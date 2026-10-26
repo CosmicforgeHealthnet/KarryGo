@@ -200,6 +200,30 @@
       ]
     },
     {
+      "name": "vendor.order.no_provider",
+      "version": 1,
+      "producer": "vendor-service",
+      "authority": "vendor-service",
+      "status": "ACTIVE",
+      "implementedEventNames": [
+        "commerce.vendor_order.no_provider",
+        "commerce.vendor_order.provider_lost"
+      ],
+      "transactionalSource": "platform cancellation after the rider search ran out",
+      "payloadFields": [
+        "business_ref",
+        "customer_ref",
+        "parent_order_ref",
+        "source_version",
+        "vendor_order_ref"
+      ],
+      "activeConsumers": null,
+      "dependencyGatedConsumers": [
+        "analytics",
+        "notification"
+      ]
+    },
+    {
       "name": "vendor.order.ready",
       "version": 1,
       "producer": "vendor-service",
@@ -972,6 +996,10 @@
     "vendor.order.accepted": [
       "commerce.vendor_order.accepted"
     ],
+    "vendor.order.no_provider": [
+      "commerce.vendor_order.no_provider",
+      "commerce.vendor_order.provider_lost"
+    ],
     "vendor.order.ready": [
       "commerce.vendor_order.ready",
       "commerce.vendor_order.ready_for_pickup"
@@ -1019,6 +1047,7 @@
     "vendor.intelligence.snapshot_updated": "vendor-service",
     "vendor.inventory.stock_changed": "vendor-service",
     "vendor.order.accepted": "vendor-service",
+    "vendor.order.no_provider": "vendor-service",
     "vendor.order.ready": "vendor-service",
     "vendor.order.rejected": "vendor-service",
     "vendor.reliability.updated": "vendor-service",
@@ -1060,6 +1089,7 @@
     "vendor.intelligence.snapshot_updated": 1,
     "vendor.inventory.stock_changed": 1,
     "vendor.order.accepted": 1,
+    "vendor.order.no_provider": 1,
     "vendor.order.ready": 1,
     "vendor.order.rejected": 1,
     "vendor.reliability.updated": 1,
@@ -1149,6 +1179,10 @@
       "search projection"
     ],
     "vendor.order.accepted": [
+      "analytics",
+      "notification"
+    ],
+    "vendor.order.no_provider": [
       "analytics",
       "notification"
     ],

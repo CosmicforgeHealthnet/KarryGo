@@ -46,6 +46,7 @@ import (
 	"cosmicforge/logistics/services/vendor-service/internal/features/crm"
 	"cosmicforge/logistics/services/vendor-service/internal/features/delivery"
 	financeprojection "cosmicforge/logistics/services/vendor-service/internal/features/finance_projection"
+	"cosmicforge/logistics/services/vendor-service/internal/features/branches"
 	"cosmicforge/logistics/services/vendor-service/internal/features/food"
 	"cosmicforge/logistics/services/vendor-service/internal/features/fulfilment"
 	"cosmicforge/logistics/services/vendor-service/internal/features/fulfilmentgroup"
@@ -139,7 +140,8 @@ import (
 // Current composition includes the existing Section 21/context/reference and
 // staff-access routes plus the three asset routes mounted by cmd/main.go.
 // Secure Admin adds seven source resource/context/case routes and three command routes.
-const ExpectedRouteCount = 900
+// The customer storefront directory adds one food and one shop listing route.
+const ExpectedRouteCount = 902
 
 // allFlagsOn enables every CRM module, because the inventory must describe the
 // full surface a fully-enabled deployment exposes.
@@ -308,6 +310,9 @@ func buildProductionRouter(t *testing.T) *gin.Engine {
 
 	cart.RegisterCustomerRoutes(customerCommerce, &cart.Service{}, customerSigner, store)
 	cart.RegisterDeliveryPreviewRoute(customerCommerce, customerSigner, func(c *gin.Context) {})
+	directory := branches.NewRepository(nil)
+	branches.RegisterCustomerRoutes(customerCommerce, "/food", branches.NewHandler(directory, food.FoodCapabilities))
+	branches.RegisterCustomerRoutes(customerCommerce, "/shop", branches.NewHandler(directory, shop.ShopCapabilities))
 	food.RegisterCustomerDiscoveryRoutes(customerCommerce, foodInternalHandler)
 	shop.RegisterCustomerDiscoveryRoutes(customerCommerce, shop.NewInventoryInternalHandler(shop.NewService(shop.Options{Flags: shopFlags}), nil))
 	checkout.RegisterCustomerRoutes(customerCommerce, &checkout.Service{}, customerSigner, store, true)

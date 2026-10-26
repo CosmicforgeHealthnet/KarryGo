@@ -1973,6 +1973,8 @@ Customer access bearer only. CUSTOMER_FOOD_ENABLED/CUSTOMER_SHOP_ENABLED and mat
 
 | Method | Path | Authority |
 | --- | --- | --- |
+| GET | `/api/v1/commerce/food/branches` | Customer bearer |
+| GET | `/api/v1/commerce/shop/branches` | Customer bearer |
 | GET | `/api/v1/commerce/food/branches/{branchId}/catalogue` | Customer bearer |
 | GET | `/api/v1/commerce/food/branches/{branchId}/items/{itemId}/sellability` | Customer bearer |
 | GET | `/api/v1/commerce/shop/branches/{branchId}/catalogue` | Customer bearer |
