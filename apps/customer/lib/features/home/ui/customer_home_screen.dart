@@ -4,6 +4,7 @@ import '../../../app/app_routes.dart';
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../../auth/data/customer_auth_api.dart';
 import '../../auth/state/customer_auth_controller.dart';
+import '../../commerce/state/commerce_controller.dart';
 import '../../dispatch/state/dispatch_booking_controller.dart';
 import '../../hauling/data/places_api.dart';
 import '../../hauling/state/hauling_booking_controller.dart';
@@ -30,6 +31,7 @@ class CustomerHomeScreen extends StatefulWidget {
     required this.haulingController,
     required this.dispatchController,
     required this.taxiController,
+    required this.commerceController,
     required this.placesApi,
     required this.notificationController,
   });
@@ -43,6 +45,7 @@ class CustomerHomeScreen extends StatefulWidget {
   final HaulingBookingController haulingController;
   final DispatchBookingController dispatchController;
   final TaxiBookingController taxiController;
+  final CommerceController commerceController;
   final PlacesApi placesApi;
   final NotificationController notificationController;
 
@@ -69,6 +72,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             haulingController: widget.haulingController,
             dispatchController: widget.dispatchController,
             taxiController: widget.taxiController,
+            commerceController: widget.commerceController,
+            authApi: widget.authApi,
             placesApi: widget.placesApi,
           ),
           CustomerTripsTab(

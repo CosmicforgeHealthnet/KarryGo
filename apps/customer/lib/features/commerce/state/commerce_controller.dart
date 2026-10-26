@@ -1,0 +1,546 @@
+import 'dart:async';
+
+import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../auth/models/customer_auth_models.dart';
+import '../../auth/state/customer_auth_controller.dart';
+import '../../wallet/data/wallet_api.dart';
+import '../data/commerce_api.dart';
+import '../models/cart.dart';
+import '../models/checkout.dart';
+import '../models/orders.dart';
+import '../models/storefront.dart';
+
+/// Where the customer wants things delivered while browsing.
+class BrowseLocation {
+  const BrowseLocation({
+    required this.latitude,
+    required this.longitude,
+    required this.label,
+    this.savedLocationId,
+  });
+
+  final double latitude;
+  final double longitude;
+  final String label;
+
+  /// Set when the location is one of the customer's saved addresses, which is
+  /// what checkout needs as the delivery address.
+  final String? savedLocationId;
+}
+
+class StorefrontListState {
+  const StorefrontListState({
+    this.storefronts = const [],
+    this.loading = false,
+    this.loadingMore = false,
+    this.hasMore = false,
+    this.error,
+  });
+
+  final List<Storefront> storefronts;
+  final bool loading;
+  final bool loadingMore;
+  final bool hasMore;
+  final String? error;
+}
+
+enum CheckoutStep {
+  idle,
+  validating,
+  needsCartChanges,
+  planning,
+  cannotDeliver,
+  quoting,
+  review,
+  paying,
+  placed,
+  failed,
+}
+
+class CheckoutState {
+  const CheckoutState({
+    this.step = CheckoutStep.idle,
+    this.domain,
+    this.speed = DeliverySpeed.balanced,
+    this.couponCode,
+    this.session,
+    this.plan,
+    this.quote,
+    this.order,
+    this.walletBalanceMinor,
+    this.error,
+  });
+
+  final CheckoutStep step;
+  final CommerceDomain? domain;
+  final DeliverySpeed speed;
+  final String? couponCode;
+  final CheckoutSession? session;
+  final FulfilmentPlan? plan;
+  final CommerceQuote? quote;
+  final ParentOrder? order;
+  final int? walletBalanceMinor;
+  final String? error;
+
+  bool get busy =>
+      step == CheckoutStep.validating ||
+      step == CheckoutStep.planning ||
+      step == CheckoutStep.quoting ||
+      step == CheckoutStep.paying;
+
+  bool get walletShort =>
+      quote != null && walletBalanceMinor != null && walletBalanceMinor! < quote!.finalPayableMinor;
+}
+
+/// Thrown when an item would join a food cart that belongs to another branch.
+class CartBranchConflict implements Exception {
+  const CartBranchConflict();
+}
+
+/// Browsing, carts and checkout for vendor commerce. Order tracking lives in
+/// [CommerceOrderController], one per open order.
+class CommerceController extends ChangeNotifier {
+  CommerceController({
+    required CommerceApi api,
+    required CustomerAuthController authController,
+    required WalletApi walletApi,
+    this.savedLocationsLoader,
+  }) : _api = api,
+       _auth = authController,
+       _walletApi = walletApi;
+
+  final CommerceApi _api;
+  final CustomerAuthController _auth;
+  final WalletApi _walletApi;
+  final Future<List<SavedLocation>> Function()? savedLocationsLoader;
+
+  CommerceApi get api => _api;
+  WalletApi get walletApi => _walletApi;
+
+  String get customerEmail {
+    final s = _auth.state;
+    return s.profileEmail.trim().isNotEmpty ? s.profileEmail.trim() : s.email.trim();
+  }
+
+  String get customerName => _auth.state.profileName.trim();
+
+  String get customerPhone => _auth.state.phone.trim();
+
+  BrowseLocation? _location;
+  final Map<CommerceDomain, StorefrontListState> _storefronts = {};
+  final Map<CommerceDomain, Cart> _carts = {};
+  final Set<CommerceDomain> _cartBusy = {};
+  CheckoutState _checkout = const CheckoutState();
+  List<ParentOrder> _orders = const [];
+  bool _ordersLoading = false;
+  String? _ordersError;
+  String? _cartError;
+
+  // Keys survive a retry of the same attempt so the server can deduplicate it.
+  String? _checkoutKey;
+  String? _quoteKey;
+  String? _approveKey;
+  String? _paymentKey;
+
+  BrowseLocation? get location => _location;
+  StorefrontListState storefronts(CommerceDomain domain) =>
+      _storefronts[domain] ?? const StorefrontListState();
+  Cart? cart(CommerceDomain domain) => _carts[domain];
+  bool cartBusy(CommerceDomain domain) => _cartBusy.contains(domain);
+  String? get cartError => _cartError;
+  CheckoutState get checkout => _checkout;
+  List<ParentOrder> get orders => _orders;
+  bool get ordersLoading => _ordersLoading;
+  String? get ordersError => _ordersError;
+
+  String? accessToken() => _auth.state.session?.accessToken;
+
+  CustomerSession? get session => _auth.state.session;
+
+  Future<String> _token() async {
+    final token = accessToken();
+    if (token == null || token.isEmpty) {
+      await _auth.handleAuthFailure();
+      throw const ApiException(code: ApiErrorCode.unauthorized, message: 'Please sign in again.');
+    }
+    return token;
+  }
+
+  Future<List<SavedLocation>> loadSavedLocations() async =>
+      await savedLocationsLoader?.call() ?? const <SavedLocation>[];
+
+  // ─── Browsing ───────────────────────────────────────────────────────────────
+
+  void setLocation(BrowseLocation location) {
+    _location = location;
+    _storefronts.clear();
+    notifyListeners();
+  }
+
+  Future<void> loadStorefronts(CommerceDomain domain) async {
+    final location = _location;
+    if (location == null) return;
+    _storefronts[domain] = StorefrontListState(storefronts: storefronts(domain).storefronts, loading: true);
+    notifyListeners();
+    try {
+      final page = await _api.listStorefronts(
+        accessToken: await _token(),
+        domain: domain,
+        latitude: location.latitude,
+        longitude: location.longitude,
+      );
+      _storefronts[domain] = StorefrontListState(storefronts: page.storefronts, hasMore: page.hasMore);
+    } catch (error) {
+      _storefronts[domain] = StorefrontListState(error: errorMessage(error));
+    }
+    notifyListeners();
+  }
+
+  Future<void> loadMoreStorefronts(CommerceDomain domain) async {
+    final location = _location;
+    final current = storefronts(domain);
+    if (location == null || !current.hasMore || current.loadingMore) return;
+    _storefronts[domain] = StorefrontListState(
+      storefronts: current.storefronts,
+      hasMore: current.hasMore,
+      loadingMore: true,
+    );
+    notifyListeners();
+    try {
+      final page = await _api.listStorefronts(
+        accessToken: await _token(),
+        domain: domain,
+        latitude: location.latitude,
+        longitude: location.longitude,
+        offset: current.storefronts.length,
+      );
+      _storefronts[domain] = StorefrontListState(
+        storefronts: [...current.storefronts, ...page.storefronts],
+        hasMore: page.hasMore,
+      );
+    } catch (error) {
+      _storefronts[domain] = StorefrontListState(
+        storefronts: current.storefronts,
+        hasMore: current.hasMore,
+        error: errorMessage(error),
+      );
+    }
+    notifyListeners();
+  }
+
+  // ─── Cart ───────────────────────────────────────────────────────────────────
+
+  Future<Cart?> openCart(CommerceDomain domain) async {
+    try {
+      final cart = await _api.openCart(accessToken: await _token(), domain: domain);
+      _carts[domain] = cart;
+      _cartError = null;
+      notifyListeners();
+      return cart;
+    } catch (error) {
+      _cartError = errorMessage(error);
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// True when adding from [branchId] would replace the current food cart.
+  bool wouldReplaceFoodCart(String branchId) {
+    final cart = _carts[CommerceDomain.food];
+    return cart != null && !cart.isEmpty && cart.foodBranchId != null && cart.foodBranchId != branchId;
+  }
+
+  Future<bool> addToCart(CommerceDomain domain, CartLineRequest line) =>
+      _mutateCart(domain, (token, cart, key) =>
+          _api.addCartItem(accessToken: token, cart: cart, line: line, idempotencyKey: key));
+
+  Future<bool> setQuantity(CommerceDomain domain, String itemId, int quantity) => quantity <= 0
+      ? removeItem(domain, itemId)
+      : _mutateCart(domain, (token, cart, key) => _api.updateCartItem(
+          accessToken: token, cart: cart, itemId: itemId, quantity: quantity, idempotencyKey: key));
+
+  Future<bool> removeItem(CommerceDomain domain, String itemId) => _mutateCart(domain,
+      (token, cart, key) => _api.removeCartItem(accessToken: token, cart: cart, itemId: itemId, idempotencyKey: key));
+
+  Future<bool> clearCart(CommerceDomain domain) => _mutateCart(
+      domain, (token, cart, key) => _api.clearCart(accessToken: token, cart: cart, idempotencyKey: key));
+
+  Future<bool> setDeliveryAddress(CommerceDomain domain, String savedLocationId) => _mutateCart(
+      domain,
+      (token, cart, key) => _api.setDeliveryAddress(
+          accessToken: token, cart: cart, addressRef: savedLocationId, idempotencyKey: key));
+
+  Future<bool> setReceiver(CommerceDomain domain, {required String name, required String phone}) => _mutateCart(
+      domain,
+      (token, cart, key) =>
+          _api.setReceiver(accessToken: token, cart: cart, name: name, phone: phone, idempotencyKey: key));
+
+  Future<bool> clearReceiver(CommerceDomain domain) => _mutateCart(
+      domain, (token, cart, key) => _api.clearReceiver(accessToken: token, cart: cart, idempotencyKey: key));
+
+  Future<DeliveryPreview?> deliveryPreview(CommerceDomain domain) async {
+    final cart = _carts[domain];
+    if (cart == null || cart.isEmpty || cart.deliveryAddress == null) return null;
+    try {
+      return await _api.deliveryPreview(accessToken: await _token(), cartId: cart.id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Applies one cart change. A version conflict means the cart changed
+  /// elsewhere: the cart is reloaded and the change tried once more.
+  Future<bool> _mutateCart(
+    CommerceDomain domain,
+    Future<Cart> Function(String token, Cart cart, String key) change,
+  ) async {
+    if (_cartBusy.contains(domain)) return false;
+    _cartBusy.add(domain);
+    _cartError = null;
+    notifyListeners();
+    try {
+      final token = await _token();
+      var cart = _carts[domain] ?? await _api.openCart(accessToken: token, domain: domain);
+      try {
+        cart = await change(token, cart, CommerceApi.newIdempotencyKey());
+      } on ApiException catch (error) {
+        if (error.statusCode != 409 || !error.message.contains('cart changed')) rethrow;
+        cart = await _api.getCart(accessToken: token, cartId: cart.id);
+        cart = await change(token, cart, CommerceApi.newIdempotencyKey());
+      }
+      _carts[domain] = cart;
+      return true;
+    } catch (error) {
+      _cartError = errorMessage(error);
+      return false;
+    } finally {
+      _cartBusy.remove(domain);
+      notifyListeners();
+    }
+  }
+
+  // ─── Checkout ───────────────────────────────────────────────────────────────
+
+  void _emitCheckout(CheckoutState next) {
+    _checkout = next;
+    notifyListeners();
+  }
+
+  CheckoutState _with({
+    CheckoutStep? step,
+    DeliverySpeed? speed,
+    String? couponCode,
+    bool clearCoupon = false,
+    CheckoutSession? session,
+    FulfilmentPlan? plan,
+    CommerceQuote? quote,
+    bool clearQuote = false,
+    ParentOrder? order,
+    int? walletBalanceMinor,
+    String? error,
+  }) {
+    final c = _checkout;
+    return CheckoutState(
+      step: step ?? c.step,
+      domain: c.domain,
+      speed: speed ?? c.speed,
+      couponCode: clearCoupon ? null : (couponCode ?? c.couponCode),
+      session: session ?? c.session,
+      plan: plan ?? c.plan,
+      quote: clearQuote ? null : (quote ?? c.quote),
+      order: order ?? c.order,
+      walletBalanceMinor: walletBalanceMinor ?? c.walletBalanceMinor,
+      error: error,
+    );
+  }
+
+  /// Validates the cart, plans delivery and prices the order.
+  Future<void> beginCheckout(CommerceDomain domain) async {
+    final cart = _carts[domain];
+    if (cart == null || cart.isEmpty || _checkout.busy) return;
+    _checkoutKey = CommerceApi.newIdempotencyKey();
+    _checkout = CheckoutState(step: CheckoutStep.validating, domain: domain, speed: _checkout.speed);
+    notifyListeners();
+    try {
+      final token = await _token();
+      final session = await _api.startCheckout(accessToken: token, cart: cart, idempotencyKey: _checkoutKey!);
+      _carts[domain] = await _api.getCart(accessToken: token, cartId: cart.id);
+      if (!session.validated) {
+        _emitCheckout(_with(step: CheckoutStep.needsCartChanges, session: session));
+        return;
+      }
+      _emitCheckout(_with(session: session));
+      await _planAndQuote();
+    } catch (error) {
+      _emitCheckout(_with(step: CheckoutStep.failed, error: errorMessage(error)));
+    }
+  }
+
+  Future<void> changeSpeed(DeliverySpeed speed) async {
+    if (_checkout.session == null || _checkout.busy) return;
+    _emitCheckout(_with(speed: speed));
+    await _planAndQuote();
+  }
+
+  Future<void> applyCoupon(String? code) async {
+    if (_checkout.plan == null || _checkout.busy) return;
+    final trimmed = code?.trim();
+    _emitCheckout(_with(couponCode: trimmed, clearCoupon: trimmed == null || trimmed.isEmpty));
+    await _quote();
+  }
+
+  Future<void> _planAndQuote() async {
+    final session = _checkout.session!;
+    _emitCheckout(_with(step: CheckoutStep.planning, clearQuote: true));
+    try {
+      final plan = await _api.planDelivery(accessToken: await _token(), sessionId: session.id, speed: _checkout.speed);
+      if (!plan.planned) {
+        _emitCheckout(_with(step: CheckoutStep.cannotDeliver, plan: plan));
+        return;
+      }
+      _emitCheckout(_with(plan: plan));
+      await _quote();
+    } catch (error) {
+      _emitCheckout(_with(step: CheckoutStep.failed, error: errorMessage(error)));
+    }
+  }
+
+  Future<void> _quote() async {
+    final session = _checkout.session!;
+    final plan = _checkout.plan!;
+    _quoteKey = CommerceApi.newIdempotencyKey();
+    _emitCheckout(_with(step: CheckoutStep.quoting, clearQuote: true));
+    try {
+      final token = await _token();
+      final quote = await _api.createQuote(
+        accessToken: token,
+        sessionId: session.id,
+        planId: plan.id,
+        couponCode: _checkout.couponCode,
+        idempotencyKey: _quoteKey!,
+      );
+      final wallet = await _walletApi.getWallet(accessToken: token);
+      _emitCheckout(_with(step: CheckoutStep.review, quote: quote, walletBalanceMinor: wallet.availableKobo));
+    } catch (error) {
+      _emitCheckout(_with(step: CheckoutStep.failed, error: errorMessage(error)));
+    }
+  }
+
+  Future<void> refreshWalletBalance() async {
+    try {
+      final wallet = await _walletApi.getWallet(accessToken: await _token());
+      _emitCheckout(_with(walletBalanceMinor: wallet.availableKobo, error: _checkout.error));
+    } catch (_) {}
+  }
+
+  /// Approves the quote and pays from the wallet, which also places the order.
+  Future<void> placeOrder() async {
+    final quote = _checkout.quote;
+    if (quote == null || _checkout.busy) return;
+    _approveKey ??= CommerceApi.newIdempotencyKey();
+    _paymentKey ??= CommerceApi.newIdempotencyKey();
+    _emitCheckout(_with(step: CheckoutStep.paying));
+    try {
+      final token = await _token();
+      final approved = quote.approved
+          ? quote
+          : await _api.approveQuote(accessToken: token, quote: quote, idempotencyKey: _approveKey!);
+      _emitCheckout(_with(step: CheckoutStep.paying, quote: approved));
+      final placed = await _api.payQuote(accessToken: token, quote: approved, idempotencyKey: _paymentKey!);
+      var payment = placed.payment;
+      for (var attempt = 0; payment.pending && attempt < 20; attempt++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        payment = await _api.getOrderPayment(accessToken: token, orderId: placed.order.id);
+      }
+      if (payment.failed) {
+        _emitCheckout(_with(step: CheckoutStep.failed, error: _paymentFailure(payment.failureCode)));
+        return;
+      }
+      final order = await _api.getOrder(accessToken: token, orderId: placed.order.id);
+      _resetAttemptKeys();
+      final domain = _checkout.domain;
+      if (domain != null) await openCart(domain);
+      _emitCheckout(_with(step: CheckoutStep.placed, order: order));
+      unawaited(loadOrders());
+    } catch (error) {
+      _emitCheckout(_with(step: CheckoutStep.failed, error: errorMessage(error)));
+    }
+  }
+
+  /// Leaves checkout. An unfinished session is cancelled so the cart and any
+  /// reserved stock are released and the cart becomes editable again.
+  Future<void> abandonCheckout() async {
+    final session = _checkout.session;
+    final domain = _checkout.domain;
+    final placed = _checkout.order != null;
+    _resetAttemptKeys();
+    _checkout = CheckoutState(speed: _checkout.speed);
+    notifyListeners();
+    if (session != null && !placed) {
+      try {
+        await _api.cancelCheckout(
+          accessToken: await _token(),
+          sessionId: session.id,
+          idempotencyKey: CommerceApi.newIdempotencyKey(),
+        );
+      } catch (_) {}
+    }
+    if (domain != null) await openCart(domain);
+  }
+
+  void _resetAttemptKeys() {
+    _checkoutKey = null;
+    _quoteKey = null;
+    _approveKey = null;
+    _paymentKey = null;
+  }
+
+  String _paymentFailure(String code) => switch (code) {
+    'INSUFFICIENT_FUNDS' || 'INSUFFICIENT_BALANCE' => 'Your wallet balance is too low for this order.',
+    _ => 'Payment could not be completed. You have not been charged.',
+  };
+
+  // ─── Orders ─────────────────────────────────────────────────────────────────
+
+  Future<void> loadOrders() async {
+    _ordersLoading = true;
+    _ordersError = null;
+    notifyListeners();
+    try {
+      _orders = await _api.listOrders(accessToken: await _token());
+    } catch (error) {
+      _ordersError = errorMessage(error);
+    } finally {
+      _ordersLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Puts the items of a past order back into the cart, as far as they are
+  /// still on sale. Returns how many lines could not be re-added.
+  Future<int> orderAgain(ParentOrder order) async {
+    final domain = order.domain == CommerceDomain.shop.wire ? CommerceDomain.shop : CommerceDomain.food;
+    await openCart(domain);
+    var skipped = 0;
+    for (final vendorOrder in order.vendorOrders) {
+      for (final line in vendorOrder.lines) {
+        final request = CartLineRequest(
+          itemRef: line.itemRef,
+          quantity: line.quantity,
+          variantRef: line.variantRef.isEmpty ? null : line.variantRef,
+          listingRef: line.listingRef.isEmpty ? null : line.listingRef,
+          sellUnitRef: line.sellUnitRef.isEmpty ? null : line.sellUnitRef,
+        );
+        if (line.itemRef.isEmpty || !await addToCart(domain, request)) skipped++;
+      }
+    }
+    return skipped;
+  }
+
+  static String errorMessage(Object error) {
+    if (error is ApiException) return error.message;
+    return 'Something went wrong. Please try again.';
+  }
+}

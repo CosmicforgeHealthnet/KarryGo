@@ -1,0 +1,349 @@
+import 'package:flutter/material.dart';
+
+import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../../wallet/ui/funding/wallet_funding_flow_screen.dart';
+import '../models/checkout.dart';
+import '../models/storefront.dart';
+import '../state/commerce_controller.dart';
+import 'commerce_scope.dart';
+import 'order_tracking_screen.dart';
+import 'widgets/commerce_widgets.dart';
+
+/// Why a shop cannot deliver, in words a customer understands.
+String deliveryReasonText(String code) => switch (code) {
+  'NO_PROVIDER_AVAILABLE' => 'No riders are available near this shop right now. Try again in a few minutes.',
+  'PICKUP_BRANCH_INACTIVE' || 'PICKUP_BRANCH_NOT_ACCEPTING_ORDERS' => 'This shop is not taking orders right now.',
+  'DELIVERY_ADDRESS_REQUIRED' => 'Add a delivery address.',
+  'OUT_OF_SERVICE_AREA' || 'ROUTE_DISTANCE_EXCEEDED' => 'Your address is too far from this shop.',
+  'WEIGHT_EXCEEDED' || 'VOLUME_EXCEEDED' || 'PACKAGE_COUNT_EXCEEDED' || 'LARGE_LOAD_UNSUPPORTED' ||
+  'SINGLE_PACKAGE_WEIGHT_EXCEEDED' || 'PACKAGE_DIMENSION_EXCEEDED' =>
+    'This order is too large for one delivery. Remove some items and try again.',
+  'TEMPERATURE_CONFLICT' || 'SEPARATION_CONFLICT' =>
+    'Some items must travel separately. Order them separately.',
+  'SLA_NOT_MET' => 'It cannot arrive in time with this delivery speed. Try another speed.',
+  'LOGISTICS_AUTHORITY_UNAVAILABLE' => 'Delivery is temporarily unavailable. Please try again shortly.',
+  _ => 'Delivery to this address is not available right now.',
+};
+
+class CheckoutScreen extends StatefulWidget {
+  const CheckoutScreen({super.key, required this.scope, required this.domain});
+
+  final CommerceScope scope;
+  final CommerceDomain domain;
+
+  @override
+  State<CheckoutScreen> createState() => _CheckoutScreenState();
+}
+
+class _CheckoutScreenState extends State<CheckoutScreen> {
+  final _coupon = TextEditingController();
+  bool _navigated = false;
+
+  CommerceController get _controller => widget.scope.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onChange);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _controller.beginCheckout(widget.domain));
+  }
+
+  void _onChange() {
+    final checkout = _controller.checkout;
+    if (checkout.step == CheckoutStep.placed && checkout.order != null && !_navigated && mounted) {
+      _navigated = true;
+      final orderId = checkout.order!.id;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => OrderTrackingScreen(scope: widget.scope, orderId: orderId, justPlaced: true)),
+        (route) => route.isFirst,
+      );
+    }
+  }
+
+  Future<bool> _leave() async {
+    final checkout = _controller.checkout;
+    if (checkout.step == CheckoutStep.paying) return false;
+    if (checkout.step != CheckoutStep.placed) await _controller.abandonCheckout();
+    return true;
+  }
+
+  Future<void> _topUp() async {
+    final token = _controller.accessToken();
+    if (token == null) return;
+    final funded = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => WalletFundingFlowScreen(
+        walletApi: _controller.walletApi,
+        accessToken: token,
+        customerEmail: _controller.customerEmail,
+      ),
+    ));
+    if (funded == true) await _controller.refreshWalletBalance();
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onChange);
+    _coupon.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _leave() && context.mounted) Navigator.of(context).pop();
+      },
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final checkout = _controller.checkout;
+          return Scaffold(
+            backgroundColor: CustomerFigmaColors.surface,
+            appBar: commerceAppBar(context, 'Checkout'),
+            body: switch (checkout.step) {
+              CheckoutStep.idle || CheckoutStep.validating => const _Working('Checking prices and stock…'),
+              CheckoutStep.planning => const _Working('Planning your delivery…'),
+              CheckoutStep.quoting => const _Working('Preparing your order summary…'),
+              CheckoutStep.paying || CheckoutStep.placed => const _Working('Placing your order…'),
+              CheckoutStep.needsCartChanges => _needsChanges(checkout),
+              CheckoutStep.cannotDeliver => _cannotDeliver(checkout),
+              CheckoutStep.failed => CommerceMessage(
+                icon: Icons.error_outline,
+                title: 'Checkout could not continue',
+                body: checkout.error,
+                actionLabel: 'Try again',
+                onAction: () async {
+                  await _controller.abandonCheckout();
+                  await _controller.beginCheckout(widget.domain);
+                },
+              ),
+              CheckoutStep.review => _review(checkout),
+            },
+            bottomNavigationBar: checkout.step == CheckoutStep.review ? _payBar(checkout) : null,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _needsChanges(CheckoutState checkout) {
+    final session = checkout.session;
+    final problems = session?.lines.where((line) => line.hasProblem || line.priceChanged).toList() ?? const [];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Some items need your attention', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Text(
+          switch (session?.failureCode) {
+            'STOCK_UNAVAILABLE' || 'RESERVATION_FAILED' => 'Some items are no longer in stock.',
+            'LINE_NOT_SELLABLE' => 'Some items are no longer on sale.',
+            _ => 'Your cart changed since you added these items.',
+          },
+          style: const TextStyle(color: CustomerFigmaColors.muted),
+        ),
+        const SizedBox(height: 12),
+        for (final line in problems)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(line.hasProblem ? Icons.remove_shopping_cart_outlined : Icons.price_change_outlined,
+                color: line.hasProblem ? const Color(0xFFC62828) : const Color(0xFFB26A00)),
+            title: Text(line.displayName),
+            subtitle: Text(line.hasProblem ? 'Not available' : 'Price is now ${money(line.unitPriceMinor)}'),
+          ),
+        const SizedBox(height: 16),
+        FigmaPrimaryButton(
+          label: 'Back to cart',
+          onPressed: () async {
+            if (await _leave() && mounted) Navigator.of(context).pop();
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _cannotDeliver(CheckoutState checkout) {
+    final groups = checkout.plan?.unserviceable ?? const [];
+    final reasons = groups.map((group) => deliveryReasonText(group.reasonCode)).toSet();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Icon(Icons.delivery_dining_outlined, size: 56, color: CustomerFigmaColors.muted),
+        const SizedBox(height: 12),
+        const Text('We cannot deliver this order', textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        for (final reason in reasons.isEmpty ? {deliveryReasonText('')} : reasons)
+          Text(reason, textAlign: TextAlign.center, style: const TextStyle(color: CustomerFigmaColors.muted)),
+        const SizedBox(height: 20),
+        const CommerceSectionTitle('Try another delivery speed'),
+        for (final speed in DeliverySpeed.values)
+          if (speed != checkout.speed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FigmaSecondaryButton(label: speed.label, onPressed: () => _controller.changeSpeed(speed)),
+            ),
+        const SizedBox(height: 8),
+        FigmaPrimaryButton(
+          label: 'Back to cart',
+          onPressed: () async {
+            if (await _leave() && mounted) Navigator.of(context).pop();
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _review(CheckoutState checkout) {
+    final quote = checkout.quote!;
+    final plan = checkout.plan;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const CommerceSectionTitle('Delivering to'),
+        CommerceCard(
+          child: Row(
+            children: [
+              const Icon(Icons.location_on_outlined, color: CustomerFigmaColors.primary),
+              const SizedBox(width: 12),
+              Expanded(child: Text(quote.address)),
+            ],
+          ),
+        ),
+        const CommerceSectionTitle('Delivery speed'),
+        ChoiceList<DeliverySpeed>(
+          options: DeliverySpeed.values,
+          selected: checkout.speed,
+          onChanged: _controller.changeSpeed,
+          title: (speed) => speed.label,
+          subtitle: (speed) => speed == checkout.speed && plan != null && plan.estimatedMinutes > 0
+              ? '${speed.detail}. About ${plan.estimatedMinutes} min.'
+              : speed.detail,
+        ),
+        const CommerceSectionTitle('Coupon'),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _coupon,
+                textCapitalization: TextCapitalization.characters,
+                decoration: InputDecoration(
+                  hintText: checkout.couponCode ?? 'Enter a code',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () {
+                _controller.applyCoupon(_coupon.text);
+                FocusScope.of(context).unfocus();
+              },
+              child: const Text('Apply'),
+            ),
+            if (checkout.couponCode != null)
+              TextButton(
+                onPressed: () {
+                  _coupon.clear();
+                  _controller.applyCoupon(null);
+                },
+                child: const Text('Remove'),
+              ),
+          ],
+        ),
+        const CommerceSectionTitle('Order summary'),
+        CommerceCard(
+          child: Column(
+            children: [
+              _row('Items', quote.productSubtotalMinor),
+              _row('Delivery', quote.deliverySubtotalMinor),
+              if (quote.feeSubtotalMinor > 0) _row('Service fee', quote.feeSubtotalMinor),
+              if (quote.taxSubtotalMinor > 0) _row('Tax', quote.taxSubtotalMinor),
+              if (quote.discountTotalMinor > 0) _row('Discount', -quote.discountTotalMinor),
+              if (quote.subsidyTotalMinor > 0) _row('Delivery discount', -quote.subsidyTotalMinor),
+              const Divider(),
+              _row('Total', quote.finalPayableMinor, bold: true),
+              if (quote.mayVary)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Weighed items may change the total, up to ${money(quote.maxAuthorizedTotalMinor)}. '
+                    'You are only charged for what you get.',
+                    style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 12),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const CommerceSectionTitle('Payment'),
+        CommerceCard(
+          child: Row(
+            children: [
+              const Icon(Icons.account_balance_wallet_outlined, color: CustomerFigmaColors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('Wallet balance: ${money(checkout.walletBalanceMinor ?? 0)}'),
+              ),
+              if (checkout.walletShort) TextButton(onPressed: _topUp, child: const Text('Top up')),
+            ],
+          ),
+        ),
+        if (checkout.walletShort)
+          const InlineError('Your wallet balance is too low for this order. Top up to continue.'),
+        if (checkout.error != null) InlineError(checkout.error!),
+        const SizedBox(height: 8),
+        const Text(
+          'Once you pay, we look for a rider straight away. If none is found within a few minutes, '
+          'the order is cancelled and you are refunded in full.',
+          style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
+  Widget _payBar(CheckoutState checkout) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: FigmaPrimaryButton(
+        label: 'Pay ${money(checkout.quote!.finalPayableMinor)}',
+        onPressed: checkout.walletShort ? null : _controller.placeOrder,
+      ),
+    ),
+  );
+
+  Widget _row(String label, int minor, {bool bold = false}) {
+    final style = TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: style)),
+          Text(minor < 0 ? '-${money(-minor)}' : money(minor), style: style),
+        ],
+      ),
+    );
+  }
+}
+
+class _Working extends StatelessWidget {
+  const _Working(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const CircularProgressIndicator(),
+        const SizedBox(height: 16),
+        Text(message, style: const TextStyle(color: CustomerFigmaColors.muted)),
+      ],
+    ),
+  );
+}

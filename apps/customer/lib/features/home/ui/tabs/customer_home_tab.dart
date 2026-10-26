@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../auth/data/customer_auth_api.dart';
 import '../../../auth/state/customer_auth_controller.dart';
+import '../../../commerce/models/storefront.dart';
+import '../../../commerce/state/commerce_controller.dart';
+import '../../../commerce/ui/commerce_home_screen.dart';
+import '../../../commerce/ui/commerce_scope.dart';
 import '../../../dispatch/state/dispatch_booking_controller.dart';
 import '../../../dispatch/ui/dispatch_flow_screen.dart';
 import '../../../hauling/data/places_api.dart';
@@ -19,6 +24,8 @@ class CustomerHomeTab extends StatelessWidget {
     required this.haulingController,
     required this.dispatchController,
     required this.taxiController,
+    required this.commerceController,
+    required this.authApi,
     required this.placesApi,
   });
 
@@ -27,7 +34,16 @@ class CustomerHomeTab extends StatelessWidget {
   final HaulingBookingController haulingController;
   final DispatchBookingController dispatchController;
   final TaxiBookingController taxiController;
+  final CommerceController commerceController;
+  final CustomerAuthApi authApi;
   final PlacesApi placesApi;
+
+  void _openCommerce(BuildContext context, CommerceDomain domain) {
+    final scope = CommerceScope(controller: commerceController, authApi: authApi, placesApi: placesApi);
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => CommerceHomeScreen(scope: scope, domain: domain)),
+    );
+  }
 
   void _openTaxiFlow(BuildContext context) {
     Navigator.of(context).push(
@@ -86,6 +102,10 @@ class CustomerHomeTab extends StatelessWidget {
           haulingController.reset();
         }
         _openHaulingFlow(context);
+      case 3:
+        _openCommerce(context, CommerceDomain.food);
+      case 4:
+        _openCommerce(context, CommerceDomain.shop);
       default:
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -315,6 +335,18 @@ class _ServicePanel extends StatelessWidget {
       icon: Icons.local_shipping_rounded,
       title: 'Truck  Hauling',
       subtitle: 'Book truck or move heavy items.',
+    ),
+    _ServiceOption(
+      emoji: '🍲',
+      icon: Icons.restaurant_rounded,
+      title: 'Order Food',
+      subtitle: 'From restaurants near you.',
+    ),
+    _ServiceOption(
+      emoji: '🛒',
+      icon: Icons.shopping_basket_rounded,
+      title: 'Shop',
+      subtitle: 'Groceries and more, delivered.',
     ),
   ];
 

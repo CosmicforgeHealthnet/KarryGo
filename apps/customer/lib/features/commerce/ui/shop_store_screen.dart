@@ -1,0 +1,454 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../models/cart.dart';
+import '../models/catalogue.dart';
+import '../models/storefront.dart';
+import 'cart_screen.dart';
+import 'commerce_scope.dart';
+import 'widgets/commerce_widgets.dart';
+
+/// A shop's catalogue, filterable by category and searchable.
+class ShopStoreScreen extends StatefulWidget {
+  const ShopStoreScreen({super.key, required this.scope, required this.storefront, this.initialQuery});
+
+  final CommerceScope scope;
+  final Storefront storefront;
+  final String? initialQuery;
+
+  @override
+  State<ShopStoreScreen> createState() => _ShopStoreScreenState();
+}
+
+class _ShopStoreScreenState extends State<ShopStoreScreen> {
+  late final _search = TextEditingController(text: widget.initialQuery);
+  List<({String ref, String name})> _categories = const [];
+  String? _category;
+  List<ShopItem> _items = const [];
+  bool _hasMore = false;
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _error;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load({bool more = false}) async {
+    final token = widget.scope.controller.accessToken();
+    if (token == null) return;
+    setState(() {
+      if (more) {
+        _loadingMore = true;
+      } else {
+        _loading = true;
+      }
+      _error = null;
+    });
+    try {
+      final page = await widget.scope.controller.api.getShopCatalogue(
+        accessToken: token,
+        branchId: widget.storefront.branchId,
+        query: _search.text.trim(),
+        categoryId: _category,
+        offset: more ? _items.length : 0,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = more ? [..._items, ...page.items] : page.items;
+        _hasMore = page.hasMore;
+        if (_category == null && _search.text.trim().isEmpty && !more) _categories = page.categories;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+        });
+      }
+    }
+  }
+
+  void _onSearch(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), _load);
+  }
+
+  /// Every variant of the tapped product, so the sheet can offer them all.
+  List<ShopItem> _variantsOf(ShopItem item) =>
+      _items.where((other) => other.productRef == item.productRef).toList(growable: false);
+
+  Future<void> _openItem(ShopItem item) async {
+    final added = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => ShopProductSheet(scope: widget.scope, initial: item, variants: _variantsOf(item)),
+    );
+    if (added == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${item.productName} added to your cart')));
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.scope.controller;
+    final store = widget.storefront;
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final cart = controller.cart(CommerceDomain.shop);
+        return Scaffold(
+          backgroundColor: CustomerFigmaColors.surface,
+          appBar: commerceAppBar(context, store.displayName),
+          bottomNavigationBar: CartBar(
+            itemCount: cart?.itemCount ?? 0,
+            totalMinor: cart?.estimatedSubtotalMinor ?? 0,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => CartScreen(scope: widget.scope, domain: CommerceDomain.shop),
+            )),
+          ),
+          body: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (_hasMore && !_loadingMore && notification.metrics.extentAfter < 300) _load(more: true);
+              return false;
+            },
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (!store.canOrder)
+                  const InlineError('This shop is not taking orders right now. You can still browse.'),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _search,
+                  onChanged: _onSearch,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Search this shop',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+                  ),
+                ),
+                if (_categories.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 40,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: const Text('All'),
+                            selected: _category == null,
+                            onSelected: (_) {
+                              _category = null;
+                              _load();
+                            },
+                          ),
+                        ),
+                        for (final category in _categories)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(category.name),
+                              selected: _category == category.ref,
+                              onSelected: (_) {
+                                _category = category.ref;
+                                _load();
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (_loading)
+                  const Padding(padding: EdgeInsets.all(40), child: CommerceMessage.loading())
+                else if (_error != null)
+                  CommerceMessage(
+                    icon: Icons.wifi_off_rounded,
+                    title: 'Could not load this shop',
+                    body: _error,
+                    actionLabel: 'Try again',
+                    onAction: _load,
+                  )
+                else if (_items.isEmpty)
+                  const CommerceMessage(icon: Icons.search_off, title: 'No products found')
+                else
+                  for (final item in _items)
+                    _ShopItemTile(
+                      item: item,
+                      enabled: store.canOrder && item.canBuy,
+                      onTap: () => _openItem(item),
+                    ),
+                if (_loadingMore) const Padding(padding: EdgeInsets.all(16), child: CommerceMessage.loading()),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ShopItemTile extends StatelessWidget {
+  const _ShopItemTile({required this.item, required this.enabled, required this.onTap});
+
+  final ShopItem item;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final stock = switch (item.stockState) {
+      'UNAVAILABLE' => 'Out of stock',
+      'PREORDER' => 'Pre-order',
+      'BACKORDER' => 'Back-order',
+      _ => null,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Opacity(
+        opacity: enabled ? 1 : 0.5,
+        child: CommerceCard(
+          onTap: enabled ? onTap : null,
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              const CommerceImage(refs: [], size: 56, icon: Icons.shopping_basket_outlined),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.productName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(
+                      [item.brand, item.variantName].where((part) => part.isNotEmpty).join(' - '),
+                      style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        if (item.startingPriceMinor != null)
+                          Text('From ${money(item.startingPriceMinor!)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                        if (stock != null) ...[
+                          const SizedBox(width: 8),
+                          StatusPill(stock, tone: item.stockState == 'UNAVAILABLE' ? PillTone.bad : PillTone.warning),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const _substitutionChoices = {
+  'EXACT_ONLY': 'Only this exact item',
+  'VENDOR_SUGGEST_AND_APPROVE': 'Suggest a replacement for me to approve',
+  'CONTACT_FIRST': 'Contact me first',
+  'AUTO_REFUND': 'Refund me',
+};
+
+/// Choose variant, pack size, amount and replacement preference.
+class ShopProductSheet extends StatefulWidget {
+  const ShopProductSheet({super.key, required this.scope, required this.initial, required this.variants});
+
+  final CommerceScope scope;
+  final ShopItem initial;
+  final List<ShopItem> variants;
+
+  @override
+  State<ShopProductSheet> createState() => _ShopProductSheetState();
+}
+
+class _ShopProductSheetState extends State<ShopProductSheet> {
+  late ShopItem _item = widget.initial;
+  late ShopSellUnit? _unit = widget.initial.sellUnits.firstOrNull;
+  late int _quantity = _unit?.minimumOrderQuantity ?? 1;
+  final _measure = TextEditingController();
+  String _substitution = 'EXACT_ONLY';
+
+  void _selectVariant(ShopItem item) => setState(() {
+    _item = item;
+    _unit = item.sellUnits.firstOrNull;
+    _quantity = _unit?.minimumOrderQuantity ?? 1;
+  });
+
+  void _selectUnit(ShopSellUnit unit) => setState(() {
+    _unit = unit;
+    _quantity = unit.minimumOrderQuantity;
+  });
+
+  int? get _measureValue => int.tryParse(_measure.text.trim());
+
+  bool get _ready {
+    final unit = _unit;
+    if (unit == null || !_item.canBuy) return false;
+    if (unit.isMeasured && (_measureValue == null || _measureValue! <= 0)) return false;
+    return true;
+  }
+
+  Future<void> _add() async {
+    final unit = _unit!;
+    final added = await widget.scope.controller.addToCart(
+      CommerceDomain.shop,
+      CartLineRequest(
+        itemRef: _item.productRef,
+        quantity: _quantity,
+        variantRef: _item.variantRef,
+        listingRef: _item.listingRef,
+        sellUnitRef: unit.id,
+        requestedMeasureRef: unit.isMeasured ? unit.measureRef : null,
+        expectedMeasureQuantity: unit.isMeasured ? _measureValue : null,
+        substitutionPolicy: _substitution,
+      ),
+    );
+    if (added && mounted) Navigator.of(context).pop(true);
+  }
+
+  @override
+  void dispose() {
+    _measure.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.scope.controller;
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final unit = _unit;
+        final busy = controller.cartBusy(CommerceDomain.shop);
+        final price = unit?.retailPriceMinor;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                    children: [
+                      Text(_item.productName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                      if (_item.brand.isNotEmpty)
+                        Text(_item.brand, style: const TextStyle(color: CustomerFigmaColors.muted)),
+                      if (_item.handlingFlags.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Wrap(
+                            spacing: 6,
+                            children: [
+                              for (final flag in _item.handlingFlags)
+                                StatusPill(flag.replaceAll('_', ' ').toLowerCase(), tone: PillTone.warning),
+                            ],
+                          ),
+                        ),
+                      if (widget.variants.length > 1) ...[
+                        const CommerceSectionTitle('Variant'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final variant in widget.variants)
+                              ChoiceChip(
+                                label: Text(variant.variantName.isNotEmpty ? variant.variantName : 'Standard'),
+                                selected: variant.listingRef == _item.listingRef && variant.variantRef == _item.variantRef,
+                                onSelected: variant.canBuy ? (_) => _selectVariant(variant) : null,
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (_item.sellUnits.length > 1) ...[
+                        const CommerceSectionTitle('Pack size'),
+                        ChoiceList<ShopSellUnit>(
+                          options: _item.sellUnits,
+                          selected: unit,
+                          onChanged: _selectUnit,
+                          title: (option) => option.displayName,
+                          trailing: (option) =>
+                              option.retailPriceMinor == null ? null : Text(money(option.retailPriceMinor!)),
+                        ),
+                      ],
+                      if (unit != null && unit.isMeasured) ...[
+                        const CommerceSectionTitle('How much do you want?'),
+                        TextField(
+                          controller: _measure,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: 'Amount',
+                            suffixText: unit.measureRef,
+                            helperText: 'This item is weighed or counted when picked. The final price may change slightly.',
+                            helperMaxLines: 2,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ],
+                      const CommerceSectionTitle('If it is out of stock'),
+                      ChoiceList<String>(
+                        options: _substitutionChoices.keys.toList(),
+                        selected: _substitution,
+                        onChanged: (value) => setState(() => _substitution = value),
+                        title: (key) => _substitutionChoices[key]!,
+                      ),
+                      const SizedBox(height: 12),
+                      if (unit != null)
+                        Center(
+                          child: QuantityStepper(
+                            value: _quantity,
+                            min: unit.minimumOrderQuantity,
+                            step: unit.orderMultiple < 1 ? 1 : unit.orderMultiple,
+                            max: 100000,
+                            onChanged: (v) => setState(() => _quantity = v),
+                          ),
+                        ),
+                      if (controller.cartError != null) InlineError(controller.cartError!),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                  child: FigmaPrimaryButton(
+                    label: _item.canBuy
+                        ? 'Add to cart${price == null || (unit?.isMeasured ?? false) ? '' : '  ${money(price * _quantity)}'}'
+                        : 'Unavailable',
+                    isLoading: busy,
+                    onPressed: _ready && !busy ? _add : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

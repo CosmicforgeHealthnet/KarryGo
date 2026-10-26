@@ -1,0 +1,406 @@
+import 'json_read.dart';
+
+/// Reason codes Dispatch reports when no rider could be found.
+const noRiderReasons = {'NO_PROVIDER_FOUND', 'REPLACEMENT_NOT_FOUND'};
+
+class VendorOrderLine {
+  const VendorOrderLine({
+    required this.id,
+    required this.itemRef,
+    required this.variantRef,
+    required this.listingRef,
+    required this.sellUnitRef,
+    required this.name,
+    required this.quantity,
+    required this.quotedTotalMinor,
+  });
+
+  factory VendorOrderLine.fromJson(Map<String, dynamic> json) => VendorOrderLine(
+    id: readString(json, 'id'),
+    itemRef: readString(json, 'item_ref'),
+    variantRef: readString(json, 'variant_ref'),
+    listingRef: readString(json, 'listing_ref'),
+    sellUnitRef: readString(json, 'sell_unit_ref'),
+    name: readString(json, 'item_name'),
+    quantity: readInt(json, 'quantity'),
+    quotedTotalMinor: readInt(json, 'quoted_total_minor'),
+  );
+
+  final String id;
+  final String itemRef;
+  final String variantRef;
+  final String listingRef;
+  final String sellUnitRef;
+  final String name;
+  final int quantity;
+  final int quotedTotalMinor;
+}
+
+/// One shop's part of an order. Each shop's part progresses on its own.
+class VendorOrder {
+  const VendorOrder({
+    required this.id,
+    required this.businessId,
+    required this.branchId,
+    required this.status,
+    required this.cancelReasonCode,
+    required this.cancelledBy,
+    required this.customerPayableMinor,
+    required this.refundAllocatedMinor,
+    required this.version,
+    required this.lines,
+  });
+
+  factory VendorOrder.fromJson(Map<String, dynamic> json) => VendorOrder(
+    id: readString(json, 'vendor_order_id'),
+    businessId: readString(json, 'business_id'),
+    branchId: readString(json, 'branch_id'),
+    status: readString(json, 'status'),
+    cancelReasonCode: readString(json, 'cancel_reason_code'),
+    cancelledBy: readString(json, 'cancelled_by'),
+    customerPayableMinor: readInt(json, 'customer_payable_minor'),
+    refundAllocatedMinor: readInt(json, 'refund_allocated_minor'),
+    version: readInt(json, 'version'),
+    lines: readMaps(json, 'lines').map(VendorOrderLine.fromJson).toList(growable: false),
+  );
+
+  final String id;
+  final String businessId;
+  final String branchId;
+  final String status;
+  final String cancelReasonCode;
+  final String cancelledBy;
+  final int customerPayableMinor;
+  final int refundAllocatedMinor;
+  final int version;
+  final List<VendorOrderLine> lines;
+
+  bool get cancelledForNoRider =>
+      status == 'CANCELLED' && cancelledBy == 'PLATFORM' && noRiderReasons.contains(cancelReasonCode);
+
+  bool get isTerminal => const {
+    'COMPLETED', 'DELIVERED', 'CANCELLED', 'REJECTED', 'REFUNDED', 'PARTIALLY_REFUNDED',
+  }.contains(status);
+
+  /// The customer may withdraw until the goods leave the vendor.
+  bool get customerCancellable => const {
+    'CREATED', 'PENDING_PAYMENT', 'PAID', 'SENT_TO_VENDOR', 'ACCEPTED',
+  }.contains(status);
+
+  bool get awaitingCustomer => status == 'SUBSTITUTION_REQUIRED' || status == 'AWAITING_CUSTOMER';
+
+  /// Customer-facing progress step, 0..4, used by the tracker.
+  int get progressStep => switch (status) {
+    'CREATED' || 'PENDING_PAYMENT' || 'PAID' || 'SENT_TO_VENDOR' => 0,
+    'ACCEPTED' => 1,
+    'PREPARING' || 'PICKING' || 'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' || 'PACKING' => 2,
+    'READY' || 'READY_FOR_PICKUP' || 'HANDED_OVER' || 'PICKED_UP' || 'DELIVERING' => 3,
+    'DELIVERED' || 'COMPLETED' => 4,
+    _ => 0,
+  };
+
+  String get statusLabel => switch (status) {
+    'CREATED' || 'PENDING_PAYMENT' => 'Confirming payment',
+    'PAID' || 'SENT_TO_VENDOR' => 'Waiting for the shop',
+    'ACCEPTED' => 'Accepted, finding a rider',
+    'PREPARING' => 'Being prepared',
+    'PICKING' => 'Items being picked',
+    'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' => 'Needs your decision',
+    'PACKING' => 'Being packed',
+    'READY' || 'READY_FOR_PICKUP' => 'Ready for the rider',
+    'HANDED_OVER' || 'PICKED_UP' => 'Picked up by the rider',
+    'DELIVERING' => 'On the way',
+    'DELIVERED' => 'Delivered',
+    'COMPLETED' => 'Completed',
+    'CANCELLED' => cancelledForNoRider ? 'Cancelled: no rider available' : 'Cancelled',
+    'REJECTED' => 'Declined by the shop',
+    'REFUND_PENDING' => 'Refund in progress',
+    'REFUNDED' => 'Refunded',
+    'PARTIALLY_REFUNDED' => 'Partly refunded',
+    _ => 'Processing',
+  };
+}
+
+class ParentOrder {
+  const ParentOrder({
+    required this.id,
+    required this.domain,
+    required this.state,
+    required this.currency,
+    required this.approvedTotalMinor,
+    required this.productSubtotalMinor,
+    required this.deliverySubtotalMinor,
+    required this.feeSubtotalMinor,
+    required this.discountTotalMinor,
+    required this.address,
+    required this.receiverName,
+    required this.receiverPhone,
+    required this.createdAt,
+    required this.vendorOrders,
+  });
+
+  factory ParentOrder.fromJson(Map<String, dynamic> json) {
+    final receiver = readMap(json, 'receiver_snapshot');
+    return ParentOrder(
+      id: readString(json, 'parent_order_id'),
+      domain: readString(json, 'domain'),
+      state: readString(json, 'state'),
+      currency: readString(json, 'currency'),
+      approvedTotalMinor: readInt(json, 'customer_approved_total_minor'),
+      productSubtotalMinor: readInt(json, 'product_subtotal_minor'),
+      deliverySubtotalMinor: readInt(json, 'delivery_subtotal_minor'),
+      feeSubtotalMinor: readInt(json, 'fee_subtotal_minor'),
+      discountTotalMinor: readInt(json, 'discount_total_minor'),
+      address: readString(readMap(json, 'address_snapshot'), 'address'),
+      receiverName: readString(receiver, 'receiver_name'),
+      receiverPhone: readString(receiver, 'receiver_phone'),
+      createdAt: readTime(json, 'created_at'),
+      vendorOrders: readMaps(json, 'vendor_orders').map(VendorOrder.fromJson).toList(growable: false),
+    );
+  }
+
+  final String id;
+  final String domain;
+  final String state;
+  final String currency;
+  final int approvedTotalMinor;
+  final int productSubtotalMinor;
+  final int deliverySubtotalMinor;
+  final int feeSubtotalMinor;
+  final int discountTotalMinor;
+  final String address;
+  final String receiverName;
+  final String receiverPhone;
+  final DateTime? createdAt;
+  final List<VendorOrder> vendorOrders;
+
+  bool get isTerminal => vendorOrders.isNotEmpty && vendorOrders.every((v) => v.isTerminal);
+  bool get anyNoRider => vendorOrders.any((v) => v.cancelledForNoRider);
+  bool get needsCustomer => vendorOrders.any((v) => v.awaitingCustomer);
+  bool get awaitingRider => vendorOrders.any((v) => v.status == 'ACCEPTED');
+
+  String get stateLabel => switch (state) {
+    'CREATED' => 'Placed',
+    'IN_PROGRESS' => 'In progress',
+    'COMPLETED' => 'Completed',
+    'PARTIALLY_COMPLETED' => 'Partly completed',
+    'CANCELLED' => 'Cancelled',
+    'REFUND_PENDING' => 'Refund in progress',
+    'REFUNDED' => 'Refunded',
+    'PARTIALLY_REFUNDED' => 'Partly refunded',
+    _ => state,
+  };
+}
+
+class OrderEta {
+  const OrderEta({required this.earliest, required this.latest, required this.delayState});
+
+  factory OrderEta.fromJson(Map<String, dynamic> json) {
+    final missions = readMaps(json, 'missions')
+        .where((m) => readString(m, 'status') == 'ACTIVE')
+        .toList();
+    if (missions.isNotEmpty) {
+      final mission = missions.first;
+      return OrderEta(
+        earliest: readTime(mission, 'earliest_at'),
+        latest: readTime(mission, 'latest_at'),
+        delayState: readString(mission, 'delay_state'),
+      );
+    }
+    final allocations = readMaps(json, 'allocations')
+        .where((a) => readString(a, 'customer_eta_status') == 'AVAILABLE')
+        .toList();
+    if (allocations.isEmpty) return const OrderEta(earliest: null, latest: null, delayState: '');
+    return OrderEta(
+      earliest: readTime(allocations.first, 'customer_eta_start'),
+      latest: readTime(allocations.first, 'customer_eta_end'),
+      delayState: '',
+    );
+  }
+
+  final DateTime? earliest;
+  final DateTime? latest;
+  final String delayState;
+
+  bool get available => latest != null;
+  bool get delayed => delayState == 'DELAYED' || delayState == 'AT_RISK';
+}
+
+// --- Replacements ------------------------------------------------------------
+
+class SubstitutionProposal {
+  const SubstitutionProposal({
+    required this.id,
+    required this.vendorOrderId,
+    required this.proposedQuantity,
+    required this.proposedPriceMinor,
+    required this.priceDifferenceMinor,
+    required this.reason,
+    required this.status,
+    required this.expiresAt,
+    required this.version,
+    required this.replacementName,
+  });
+
+  factory SubstitutionProposal.fromJson(Map<String, dynamic> json) {
+    final snapshot = readMap(json, 'ReplacementSnapshot');
+    return SubstitutionProposal(
+      id: readString(json, 'ID'),
+      vendorOrderId: readString(json, 'VendorOrderID'),
+      proposedQuantity: readInt(json, 'ProposedQuantity'),
+      proposedPriceMinor: readInt(json, 'ProposedPriceMinor'),
+      priceDifferenceMinor: readInt(json, 'PriceDifferenceMinor'),
+      reason: readString(json, 'Reason'),
+      status: readString(json, 'Status'),
+      expiresAt: readTime(json, 'ExpiresAt'),
+      version: readInt(json, 'Version'),
+      replacementName: [
+        readString(snapshot, 'product_name'),
+        readString(snapshot, 'variant_name'),
+      ].where((part) => part.isNotEmpty).join(' - '),
+    );
+  }
+
+  final String id;
+  final String vendorOrderId;
+  final int proposedQuantity;
+  final int proposedPriceMinor;
+  final int priceDifferenceMinor;
+  final String reason;
+  final String status;
+  final DateTime? expiresAt;
+  final int version;
+  final String replacementName;
+
+  bool get pending => status == 'PENDING';
+}
+
+class SubstitutionCase {
+  const SubstitutionCase({
+    required this.id,
+    required this.parentOrderId,
+    required this.vendorOrderId,
+    required this.unavailableQuantity,
+    required this.state,
+    required this.reason,
+    required this.deadlineAt,
+    required this.version,
+    required this.orderLineId,
+  });
+
+  factory SubstitutionCase.fromJson(Map<String, dynamic> json) {
+    return SubstitutionCase(
+      id: readString(json, 'ID'),
+      parentOrderId: readString(json, 'ParentOrderID'),
+      vendorOrderId: readString(json, 'VendorOrderID'),
+      unavailableQuantity: readInt(json, 'UnavailableQuantity'),
+      state: readString(json, 'State'),
+      reason: readString(json, 'Reason'),
+      deadlineAt: readTime(json, 'DeadlineAt'),
+      version: readInt(json, 'Version'),
+      orderLineId: readString(json, 'OrderLineID'),
+    );
+  }
+
+  final String id;
+  final String parentOrderId;
+  final String vendorOrderId;
+  final int unavailableQuantity;
+  final String state;
+  final String reason;
+  final DateTime? deadlineAt;
+  final int version;
+
+  /// The order line that ran short; its name comes from the order itself.
+  final String orderLineId;
+
+  bool get needsDecision => state == 'OPEN' || state == 'AWAITING_CUSTOMER';
+}
+
+// --- Support cases -----------------------------------------------------------
+
+enum SupportCategory {
+  wrongItem('WRONG_ITEM_OR_MEAL', 'Wrong item or meal'),
+  missingItem('MISSING_ITEM', 'Missing item'),
+  unauthorizedSubstitution('UNAUTHORIZED_SUBSTITUTION', 'Replaced without asking'),
+  damaged('DAMAGED_OR_SPOILT_PRODUCT', 'Damaged or spoilt'),
+  quality('QUALITY_ISSUE', 'Quality problem'),
+  vendorDelay('VENDOR_DELAY', 'Shop took too long'),
+  deliveryDelay('DELIVERY_DELAY', 'Delivery was late'),
+  pickupDispute('PICKUP_DISPUTE', 'Pickup problem'),
+  handoverDispute('RECEIVER_HANDOVER_DISPUTE', 'Not handed to the receiver'),
+  refundProblem('REFUND_PROBLEM', 'Refund problem'),
+  vendorDelivery('VENDOR_OWNED_DELIVERY_ISSUE', "Shop's own delivery problem");
+
+  const SupportCategory(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  static SupportCategory? fromWire(String value) {
+    for (final category in values) {
+      if (category.wire == value) return category;
+    }
+    return null;
+  }
+}
+
+class OrderSupportCase {
+  const OrderSupportCase({
+    required this.linkRef,
+    required this.category,
+    required this.vendorOrderRef,
+    required this.status,
+    required this.resolution,
+    required this.refundStatus,
+    required this.createdAt,
+  });
+
+  factory OrderSupportCase.fromJson(Map<String, dynamic> json) => OrderSupportCase(
+    linkRef: readString(json, 'link_ref'),
+    category: readString(json, 'category'),
+    vendorOrderRef: readString(json, 'vendor_order_ref'),
+    status: readString(json, 'status'),
+    resolution: readString(json, 'resolution'),
+    refundStatus: readString(json, 'refund_status'),
+    createdAt: readTime(json, 'created_at'),
+  );
+
+  final String linkRef;
+  final String category;
+  final String vendorOrderRef;
+  final String status;
+  final String resolution;
+  final String refundStatus;
+  final DateTime? createdAt;
+
+  String get categoryLabel => SupportCategory.fromWire(category)?.label ?? category;
+}
+
+// --- Commercial changes -------------------------------------------------------
+
+class CommercialChange {
+  const CommercialChange({
+    required this.id,
+    required this.state,
+    required this.deltaMinor,
+    required this.replacementFingerprint,
+  });
+
+  factory CommercialChange.fromJson(Map<String, dynamic> json) => CommercialChange(
+    id: readString(json, 'change_id'),
+    state: readString(json, 'state'),
+    deltaMinor: readInt(json, 'delta_minor'),
+    // The replacement quote serializes with Go field names.
+    replacementFingerprint: readString(readMap(json, 'replacement_quote'), 'Fingerprint'),
+  );
+
+  final String id;
+  final String state;
+  final int deltaMinor;
+  final String replacementFingerprint;
+
+  bool get awaitingApproval =>
+      state == 'AWAITING_CUSTOMER_APPROVAL' || state == 'REQUOTE_READY' || state == 'CHANGE_REQUESTED';
+  bool get applied => state == 'APPLIED';
+}

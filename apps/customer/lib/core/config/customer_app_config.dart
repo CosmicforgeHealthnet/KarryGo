@@ -6,6 +6,7 @@ class CustomerAppConfig {
     required this.haulingApiBaseUrl,
     required this.dispatchApiBaseUrl,
     required this.taxiApiBaseUrl,
+    required this.commerceApiBaseUrl,
     required this.notificationWsUrl,
     required this.googleMapsApiKey,
   });
@@ -25,6 +26,8 @@ class CustomerAppConfig {
   static const defaultDispatchApiBaseUrl =
       'http://192.168.1.112:8103/api/v1/customer/dispatch';
   static const defaultTaxiApiBaseUrl = 'http://192.168.1.112:8102/api/v1/taxi';
+  static const defaultCommerceApiBaseUrl =
+      'http://192.168.1.112:8112/api/v1/commerce';
   // Realtime websocket endpoint on notification-service (ws:// upgrade, token-gated).
   static const defaultNotificationWsUrl =
       'ws://192.168.1.112:8106/api/v1/notifications/ws';
@@ -59,6 +62,10 @@ class CustomerAppConfig {
         'TAXI_API_BASE_URL',
         defaultValue: defaultTaxiApiBaseUrl,
       ),
+      commerceApiBaseUrl: String.fromEnvironment(
+        'COMMERCE_API_BASE_URL',
+        defaultValue: defaultCommerceApiBaseUrl,
+      ),
       notificationWsUrl: String.fromEnvironment(
         'NOTIFICATION_WS_URL',
         defaultValue: defaultNotificationWsUrl,
@@ -80,6 +87,9 @@ class CustomerAppConfig {
   /// it carries no `/customer` segment, because taxi splits its customer and
   /// provider surfaces below this prefix.
   final String taxiApiBaseUrl;
+
+  /// Vendor service customer commerce surface: shops, carts, checkout, orders.
+  final String commerceApiBaseUrl;
   final String notificationWsUrl;
   final String googleMapsApiKey;
 }

@@ -9,6 +9,8 @@ import '../features/auth/data/customer_auth_api.dart';
 import '../features/auth/data/customer_session_store.dart';
 import '../features/auth/models/customer_auth_models.dart';
 import '../features/auth/state/customer_auth_controller.dart';
+import '../features/commerce/data/commerce_api.dart';
+import '../features/commerce/state/commerce_controller.dart';
 import '../features/dispatch/data/dispatch_api.dart';
 import '../features/dispatch/state/dispatch_booking_controller.dart';
 import '../features/taxi/data/taxi_api.dart';
@@ -59,6 +61,7 @@ class _CustomerAppState extends State<CustomerApp> {
   late final HaulingBookingController _haulingController;
   late final DispatchBookingController _dispatchController;
   late final TaxiBookingController _taxiController;
+  late final CommerceController _commerceController;
   late final PlacesApi _placesApi;
   late final NotificationApi _notificationApi;
   late final NotificationController _notificationController;
@@ -95,6 +98,7 @@ class _CustomerAppState extends State<CustomerApp> {
     if (_ownsController) _controller.dispose();
     _haulingController.dispose();
     _dispatchController.dispose();
+    _commerceController.dispose();
     _taxiController.dispose();
     _notificationController.dispose();
     _notificationApi.close();
@@ -165,6 +169,7 @@ class _CustomerAppState extends State<CustomerApp> {
               haulingController: _haulingController,
               dispatchController: _dispatchController,
               taxiController: _taxiController,
+              commerceController: _commerceController,
               placesApi: _placesApi,
               notificationController: _notificationController,
             ),
@@ -245,6 +250,22 @@ class _CustomerAppState extends State<CustomerApp> {
         accessToken: accessToken,
         onEvent: onEvent,
       ),
+      savedLocationsLoader: () async {
+        final session = _controller.state.session;
+        if (session == null) return const <SavedLocation>[];
+        return _authApi.getSavedLocations(accessToken: session.accessToken);
+      },
+    );
+
+    // Food and shop ordering from vendor-service. Order screens poll while
+    // an order is moving, so no realtime listener is needed here.
+    _commerceController = CommerceController(
+      api: CommerceApi(
+        config: ApiCoreConfig(baseUrl: config.commerceApiBaseUrl),
+        onAuthFailure: _onAuthFailure,
+      ),
+      authController: _controller,
+      walletApi: _walletApi,
       savedLocationsLoader: () async {
         final session = _controller.state.session;
         if (session == null) return const <SavedLocation>[];
