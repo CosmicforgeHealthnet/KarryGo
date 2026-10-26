@@ -656,6 +656,10 @@ func (p *fulfilmentOperationsProjection) ProjectLogisticsEvent(
 		if len(selected) > 0 && !selected[parcel.ParcelRef] {
 			continue
 		}
+		// A failure before pickup moves nothing: the vendor still holds it.
+		if custodyType == fulfilmentgroup.CustodyFailed && parcel.CustodianType == fulfilmentgroup.CustodianVendor {
+			continue
+		}
 		var operational struct {
 			EvidenceID     string `json:"evidenceId"`
 			TransferRef    string `json:"transferRef"`

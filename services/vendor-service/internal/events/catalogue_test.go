@@ -9,7 +9,7 @@ func TestSection44CatalogueIsCanonicalAndAuthoritySafe(t *testing.T) {
 	catalogue := Section44Catalogue()
 	expected := []string{
 		"vendor.business.activated", "vendor.branch.status_changed", "vendor.catalog.item_changed", "vendor.inventory.stock_changed",
-		"commerce.checkout.paid", "commerce.order.created", "vendor.order.accepted", "vendor.order.rejected", "vendor.order.ready",
+		"commerce.checkout.paid", "commerce.order.created", "vendor.order.accepted", "vendor.order.rejected", "vendor.order.no_provider", "vendor.order.ready",
 		"commerce.fulfilment.plan_created", "commerce.fulfilment.plan_replanned", "commerce.mission.requested",
 		"delivery.provider_assigned", "delivery.pickup.verified", "delivery.parcel.picked_up", "delivery.receiver.verified",
 		"delivery.completed", "delivery.failed", "delivery.returned", "commerce.refund.completed", "commerce.vendor_settlement.completed",

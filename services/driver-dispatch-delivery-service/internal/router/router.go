@@ -746,6 +746,18 @@ func registerMarketplaceRoutes(engine *gin.Engine, cfg config.Config, db *pgxpoo
 	// configured. The verifier is built from whichever of those secrets
 	// exists, so a deployment with neither mounts nothing rather than an
 	// unauthenticated repair endpoint.
+	// The weekly "no rider" report, for the operations console only.
+	if secret, ok := serviceauth.ParseSecrets(cfg.ServiceSecrets)["admin-backoffice-service"]; ok {
+		location, err := time.LoadLocation("Africa/Lagos")
+		if err != nil {
+			location = time.UTC
+		}
+		dispatchcommercemission.RegisterNoRiderReport(engine.Group("/api/v1/internal"),
+			dispatchcommercemission.NewNoRiderReportHandler(dispatchcommercemission.NewRepository(db), location),
+			authority.ServiceBoundary(serviceauth.NewVerifier(serviceauth.Secrets{"admin-backoffice-service": secret}, 5*time.Minute),
+				authority.NewPostgresNonceClaimer(db), []string{"admin-backoffice-service"}))
+	}
+
 	outboxSecrets := serviceauth.Secrets{"fleet-partner-service": cfg.FleetServiceSecret}
 	if secret, ok := serviceauth.ParseSecrets(cfg.ServiceSecrets)["admin-backoffice-service"]; ok {
 		outboxSecrets["admin-backoffice-service"] = secret

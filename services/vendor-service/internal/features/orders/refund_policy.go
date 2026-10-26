@@ -18,6 +18,7 @@ const (
 	RefundTriggerVariableFinal      RefundPolicyTrigger = "VARIABLE_WEIGHT_FINALIZATION"
 	RefundTriggerCheaperReplan      RefundPolicyTrigger = "FULFILMENT_REPLAN_PRICE_DECREASE"
 	RefundTriggerDeliveryFailure    RefundPolicyTrigger = "DELIVERY_FAILURE"
+	RefundTriggerNoProvider         RefundPolicyTrigger = "NO_PROVIDER_FOUND"
 )
 
 type RefundPolicyAction string
@@ -40,7 +41,23 @@ const (
 	DeliveryFailureCustomerCaused   DeliveryFailurePolicy = "CUSTOMER_CAUSED_NO_AUTO_REFUND"
 	DeliveryFailureReplanPossible   DeliveryFailurePolicy = "REPLAN_REQUIRED_NO_REFUND"
 	DeliveryFailureAmbiguous        DeliveryFailurePolicy = "AMBIGUOUS_SUPPORT_REVIEW"
+	// DeliveryFailureNoProvider cancels the vendor allocation: no rider ever
+	// accepted, so nothing left the vendor and the customer is refunded.
+	DeliveryFailureNoProvider DeliveryFailurePolicy = "NO_PROVIDER_CANCEL"
 )
+
+// Dispatch's reason codes for a rider search that ran out of time: the first
+// search, and the search for a replacement after a rider dropped the order.
+const (
+	ReasonNoProviderFound     = "NO_PROVIDER_FOUND"
+	ReasonReplacementNotFound = "REPLACEMENT_NOT_FOUND"
+)
+
+// noProviderReason reports whether a platform cancellation was caused by a
+// rider search running out.
+func noProviderReason(reason string) bool {
+	return reason == ReasonNoProviderFound || reason == ReasonReplacementNotFound
+}
 
 type RefundPolicyInput struct {
 	Trigger                   RefundPolicyTrigger
@@ -136,9 +153,12 @@ func EvaluateCommerceRefundPolicy(input RefundPolicyInput) (RefundPolicyDecision
 	}
 	base := RefundPolicyDecision{PolicyVersion: policyVersion, Trigger: input.Trigger, PlanVersion: input.PlanVersion}
 	switch input.Trigger {
-	case RefundTriggerVendorRejected, RefundTriggerVendorCancelled:
+	case RefundTriggerVendorRejected, RefundTriggerVendorCancelled, RefundTriggerNoProvider:
 		if !beforePreparation(input.PreviousStatus) {
 			base.Action, base.ReasonCode, base.SupportRequired = RefundActionSupport, "VALUE_CONSUMPTION_REQUIRES_REVIEW", true
+			if input.Trigger == RefundTriggerNoProvider {
+				base.ReasonCode = "NO_PROVIDER_AFTER_PREPARATION"
+			}
 			return base, base.Validate()
 		}
 		decision, err := fullAllocationRefund(input.Order, input.MaxAuthorizedMinor)
@@ -149,9 +169,12 @@ func EvaluateCommerceRefundPolicy(input RefundPolicyInput) (RefundPolicyDecision
 		decision.PolicyVersion = policyVersion
 		decision.Action = RefundActionAllocation
 		decision.Automatic = true
-		if input.Trigger == RefundTriggerVendorRejected {
+		switch input.Trigger {
+		case RefundTriggerVendorRejected:
 			decision.ReasonCode = "VENDOR_REJECTED_PREPARATION_NOT_STARTED"
-		} else {
+		case RefundTriggerNoProvider:
+			decision.ReasonCode = "NO_PROVIDER_PREPARATION_NOT_STARTED"
+		default:
 			decision.ReasonCode = "VENDOR_CANCELLED_PREPARATION_NOT_STARTED"
 		}
 		return decision, decision.Validate()
@@ -321,6 +344,12 @@ func checkedMinorSum(values ...int64) (int64, bool) {
 		total += value
 	}
 	return total, true
+}
+
+// terminalRefundTrigger reports whether the refund belongs to an allocation
+// that was cancelled or rejected outright.
+func terminalRefundTrigger(trigger RefundPolicyTrigger) bool {
+	return trigger == RefundTriggerVendorCancelled || trigger == RefundTriggerVendorRejected || trigger == RefundTriggerNoProvider
 }
 
 func beforePreparation(status VendorStatus) bool {

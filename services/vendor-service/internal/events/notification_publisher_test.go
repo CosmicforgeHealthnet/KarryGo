@@ -122,3 +122,31 @@ func TestNotificationPublisherRejectsUnknownOrRecipientlessIntent(t *testing.T) 
 		t.Fatalf("invalid intents sent %d notification requests", requests)
 	}
 }
+
+func TestNotificationPublisherNoProviderNotifiesCustomerAndVendor(t *testing.T) {
+	var got []notifications.Request
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request notifications.Request
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		got = append(got, request)
+		_, _ = w.Write([]byte(`{"success":true,"data":{"message_id":"msg","status":"accepted"}}`))
+	}))
+	defer server.Close()
+	payload := map[string]any{"customer_ref": "customer_1", "business_ref": "business_1", "vendor_order_ref": "vo_1"}
+	envelope, err := NewEnvelope("commerce.vendor_order.no_provider", 1, "VendorOrder", "vo_1", 3, "business_1", "correlation_1", "", payload, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(envelope)
+	publisher := NewNotificationPublisher(notifications.Client{BaseURL: server.URL, ServiceName: ServiceName, Secret: []byte("secret")})
+	if err = publisher.Publish(context.Background(), OutboxRecord{Payload: raw}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 ||
+		got[0].EventType != "commerce.customer.no_provider" || got[0].Recipient.ID != "customer_1" ||
+		got[1].EventType != "commerce.vendor.no_provider" || got[1].Recipient.ID != "business_1" {
+		t.Fatalf("unexpected notifications: %+v", got)
+	}
+}

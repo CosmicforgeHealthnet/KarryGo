@@ -16,6 +16,198 @@
     }
   ],
   "paths": {
+    "/food/branches": {
+      "get": {
+        "operationId": "CustomerFoodStorefronts",
+        "description": "ACTIVE food storefronts whose delivery radius contains the given point. Open branches accepting orders sort first, then by distance.",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Storefront page",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StorefrontPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid customer access bearer"
+          },
+          "403": {
+            "description": "Wrong token role/service/type"
+          },
+          "404": {
+            "description": "Disabled domain"
+          },
+          "422": {
+            "description": "Invalid coordinates or paging"
+          },
+          "429": {
+            "description": "Per-customer rate budget exhausted"
+          },
+          "503": {
+            "description": "Redis unavailable; fail closed"
+          }
+        }
+      }
+    },
+    "/shop/branches": {
+      "get": {
+        "operationId": "CustomerShopStorefronts",
+        "description": "ACTIVE shop storefronts whose delivery radius contains the given point. Open branches accepting orders sort first, then by distance.",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            }
+          },
+          {
+            "name": "lng",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Storefront page",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StorefrontPage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid customer access bearer"
+          },
+          "403": {
+            "description": "Wrong token role/service/type"
+          },
+          "404": {
+            "description": "Disabled domain"
+          },
+          "422": {
+            "description": "Invalid coordinates or paging"
+          },
+          "429": {
+            "description": "Per-customer rate budget exhausted"
+          },
+          "503": {
+            "description": "Redis unavailable; fail closed"
+          }
+        }
+      }
+    },
     "/food/branches/{branchId}/catalogue": {
       "get": {
         "operationId": "CustomerFoodCatalogue",
@@ -1092,6 +1284,86 @@
               "EXPIRED",
               "SUSPENDED"
             ]
+          }
+        }
+      },
+      "Storefront": {
+        "type": "object",
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          },
+          "business_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "brand_name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "media_refs": {
+            "type": "array",
+            "items": {}
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "address_line1": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "distance_meters": {
+            "type": "integer"
+          },
+          "is_open": {
+            "type": "boolean"
+          },
+          "accepting_orders": {
+            "type": "boolean"
+          },
+          "pickup_enabled": {
+            "type": "boolean"
+          },
+          "verified_brand": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StorefrontPage": {
+        "type": "object",
+        "properties": {
+          "storefronts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Storefront"
+            }
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "has_more": {
+            "type": "boolean"
           }
         }
       }

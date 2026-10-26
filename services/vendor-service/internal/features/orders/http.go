@@ -154,6 +154,9 @@ func orderHTTPError(err error) error {
 		return apperrors.Conflict("The quote fingerprint does not match. Reload the quote.", err)
 	case errors.Is(err, ErrVersionConflict):
 		return apperrors.Conflict("This order changed. Reload it and try again.", err)
+	case errors.Is(err, ErrAwaitingProvider):
+		return apperrors.New(409, "waiting_for_rider",
+			"No rider has accepted this order yet. Start preparing once a rider is assigned.", err)
 	case errors.Is(err, ErrOrderConflict):
 		return apperrors.Conflict("This order cannot make that transition from its current state.", err)
 	case errors.Is(err, ErrNotAttributable):

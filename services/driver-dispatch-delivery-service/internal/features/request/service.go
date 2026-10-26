@@ -54,6 +54,15 @@ type Config struct {
 	RadiusIncrementKM float64
 	MaxAttempts       int
 	BroadcastWindow   time.Duration
+	// A rider with CancelPenaltyThreshold or more cancellations within
+	// CancelPenaltyWindow is left out of a search's first round.
+	CancelPenaltyThreshold int
+	CancelPenaltyWindow    time.Duration
+}
+
+// CancellationHistory reports riders who cancelled trips repeatedly.
+type CancellationHistory interface {
+	FrequentCancellers(ctx context.Context, providerIDs []string, since time.Time, threshold int) ([]string, error)
 }
 
 type Service struct {
@@ -91,6 +100,12 @@ func NewService(repository Repository, redisClient *redis.Client, nearby NearbyP
 	if cfg.BroadcastWindow <= 0 {
 		cfg.BroadcastWindow = 30 * time.Second
 	}
+	if cfg.CancelPenaltyThreshold <= 0 {
+		cfg.CancelPenaltyThreshold = 3
+	}
+	if cfg.CancelPenaltyWindow <= 0 {
+		cfg.CancelPenaltyWindow = 7 * 24 * time.Hour
+	}
 	if notifications == nil {
 		notifications = LoggingNotificationSender{}
 	}
@@ -117,8 +132,12 @@ func (s *Service) StartBroadcast(ctx context.Context, event BookingDispatchCreat
 	if err != nil {
 		return RequestBroadcast{}, err
 	}
+	radius := s.config.InitialRadiusKM
+	if event.InitialRadiusKM > radius {
+		radius = event.InitialRadiusKM
+	}
 	broadcast, err := s.repository.CreateBroadcast(ctx, CreateBroadcastInput{
-		BookingID: event.BookingID, ServiceType: event.ServiceType, RadiusKM: s.config.InitialRadiusKM,
+		BookingID: event.BookingID, ServiceType: event.ServiceType, RadiusKM: radius,
 		Attempt: 1, BroadcastAt: now, ExpiresAt: now.Add(s.config.BroadcastWindow), BookingPayload: payload,
 	})
 	if err != nil {
@@ -129,7 +148,7 @@ func (s *Service) StartBroadcast(ctx context.Context, event BookingDispatchCreat
 		}
 		return RequestBroadcast{}, err
 	}
-	if err := s.broadcastToNearby(ctx, &broadcast, event, 1, s.config.InitialRadiusKM); err != nil {
+	if err := s.broadcastToNearby(ctx, &broadcast, event, 1, radius); err != nil {
 		return RequestBroadcast{}, err
 	}
 	return broadcast, s.scheduleExpire(broadcast)
@@ -395,6 +414,38 @@ func (s *Service) Accept(ctx context.Context, inboxID, providerID string) (Accep
 	}, nil
 }
 
+// withoutFrequentCancellers holds riders who keep cancelling out of a first
+// round, unless that would leave nobody to offer the job to. A history lookup
+// failure never blocks the offer.
+func (s *Service) withoutFrequentCancellers(ctx context.Context, bookingID string, ids []string) []string {
+	history, ok := s.repository.(CancellationHistory)
+	if !ok || len(ids) == 0 {
+		return ids
+	}
+	penalised, err := history.FrequentCancellers(ctx, ids, s.now().Add(-s.config.CancelPenaltyWindow), s.config.CancelPenaltyThreshold)
+	if err != nil {
+		log.Printf("request cancellation history lookup failed booking_id=%s error=%v; offering without penalty", bookingID, err)
+		return ids
+	}
+	if len(penalised) == 0 {
+		return ids
+	}
+	skip := make(map[string]struct{}, len(penalised))
+	for _, id := range penalised {
+		skip[id] = struct{}{}
+	}
+	kept := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, penalise := skip[id]; !penalise {
+			kept = append(kept, id)
+		}
+	}
+	if len(kept) == 0 {
+		return ids
+	}
+	return kept
+}
+
 // CancelBroadcastForBooking processes booking.dispatch.cancelled (Phase 6I).
 // Idempotent: no-op if broadcast is missing, already accepted, cancelled, or no_provider_found.
 func (s *Service) CancelBroadcastForBooking(ctx context.Context, bookingID string) error {
@@ -483,6 +534,9 @@ func (s *Service) broadcastToNearby(ctx context.Context, broadcast *RequestBroad
 			ids = append(ids, provider.ProviderID)
 			distanceByProvider[provider.ProviderID] = provider.DistanceKM
 		}
+	}
+	if attempt == 1 {
+		ids = s.withoutFrequentCancellers(ctx, event.BookingID, ids)
 	}
 	inboxes, err := s.repository.CreateInboxRows(ctx, broadcast.ID, event.BookingID, ids)
 	if err != nil {

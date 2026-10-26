@@ -107,3 +107,15 @@ func TestHandoverTemplatesAreReferenceOnly(t *testing.T) {
 		t.Fatal("handover templates interpolate producer data")
 	}
 }
+
+func TestNoProviderTemplatesSeeded(t *testing.T) {
+	content, err := os.ReadFile("009_commerce_no_provider_templates.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"commerce.customer.no_provider", "commerce.vendor.no_provider", "commerce.customer.provider_lost", "commerce.vendor.provider_lost"} {
+		if !strings.Contains(string(content), "'"+key+"','en-NG'") {
+			t.Fatalf("template %s is not seeded", key)
+		}
+	}
+}

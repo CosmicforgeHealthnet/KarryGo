@@ -263,6 +263,9 @@ func main() {
 			RadiusIncrementKM: cfg.BroadcastRadiusIncrementKM,
 			MaxAttempts:       cfg.BroadcastMaxAttempts,
 			BroadcastWindow:   cfg.BroadcastWindow,
+
+			CancelPenaltyThreshold: cfg.RiderCancelPenaltyThreshold,
+			CancelPenaltyWindow:    cfg.RiderCancelPenaltyWindow,
 		},
 	)
 	requestfeature.StartSubscribers(ctx, redisClient, requestService)
@@ -275,7 +278,10 @@ func main() {
 				Store: commerceRepository, Quotes: dispatchcommercequote.NewRepository(db),
 				Broadcast: requestService, Notifier: bookingNotifier,
 			},
-		).WithHandoverSecret(cfg.HandoverSecret)
+		).WithHandoverSecret(cfg.HandoverSecret).
+			WithBroadcastCanceller(requestService).
+			WithSearchWindows(cfg.CommerceFirstSearchWindow, cfg.CommerceReplacementSearchWindow).
+			WithPriorityRadius(cfg.CommercePriorityRadiusKM)
 		go commerceRuntime.RunRecoveryWorker(ctx, 10*time.Second)
 	}
 

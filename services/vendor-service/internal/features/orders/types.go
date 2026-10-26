@@ -199,6 +199,8 @@ var (
 	ErrFingerprintMismatch = errors.New("commerce quote fingerprint mismatch")
 
 	ErrVersionConflict = errors.New("commerce order changed since it was read")
+	// ErrAwaitingProvider refuses food preparation before a rider accepts.
+	ErrAwaitingProvider = errors.New("commerce order is waiting for a rider")
 
 	// ErrNotAttributable is returned rather than guessing. A vendor-funded
 	// benefit that names no vendor cannot be split across vendors without one

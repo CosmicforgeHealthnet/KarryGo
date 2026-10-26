@@ -79,6 +79,8 @@ const (
 	ActionDelivered          = "commerce.vendor_order.delivered"
 	ActionCompleted          = "commerce.vendor_order.completed"
 	ActionCancelled          = "commerce.vendor_order.cancelled"
+	ActionNoProvider         = "commerce.vendor_order.no_provider"
+	ActionProviderLost       = "commerce.vendor_order.provider_lost"
 	ActionRejected           = "commerce.vendor_order.rejected"
 	ActionPicking            = "commerce.vendor_order.picking"
 	ActionPacked             = "commerce.vendor_order.packed"

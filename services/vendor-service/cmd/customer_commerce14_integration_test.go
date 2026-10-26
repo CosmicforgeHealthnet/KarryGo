@@ -75,7 +75,7 @@ func TestCustomerCommerce14DiscoveryPreviewDBAndLoad(t *testing.T) {
 	limiter := ratelimit.New(client, "customer14-test:"+env.suffix)
 	router := gin.New()
 	router.Use(httpx.ErrorHandler())
-	registerCustomerDiscoveryRoutes(router, cfg, env.foodService, env.shopService, section13{}, limiter)
+	registerCustomerDiscoveryRoutes(router, cfg, env.pool, env.foodService, env.shopService, section13{}, limiter)
 	registerCartDeliveryPreview(router, cfg, env.carts, newSection17BFoodAuthority(env.pool, env.foodService), newSection17BShopAuthority(env.pool, env.shopService, env.stock), planning, limiter)
 	server := httptest.NewServer(router)
 	defer server.Close()

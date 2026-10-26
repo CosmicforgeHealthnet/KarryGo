@@ -35,7 +35,7 @@ func TestCustomerCommerce14MountedRoutesMatchOpenAPIAndRequireAuth(t *testing.T)
 	router.Use(httpx.ErrorHandler())
 	searchFlags := searchprojection.Flags{SearchEnabled: true}
 	search := section13{searchFlags: searchFlags, searchHandler: searchprojection.NewInternalHandler(searchprojection.InternalHandlerOptions{Flags: searchFlags})}
-	registerCustomerDiscoveryRoutes(router, cfg, nil, nil, search, &discoveryTestLimiter{max: 100})
+	registerCustomerDiscoveryRoutes(router, cfg, nil, nil, nil, search, &discoveryTestLimiter{max: 100})
 	registerCartDeliveryPreview(router, cfg, &previewMemoryCart{}, previewCatalogue{}, previewCatalogue{}, &fulfilment.PlanningService{}, &discoveryTestLimiter{max: 100})
 	raw, err := os.ReadFile("../docs/openapi/customer-commerce-discovery-preview.openapi.json")
 	if err != nil {

@@ -131,8 +131,12 @@ func (s *Service) ApplyDispatchCommerceEvent(ctx context.Context, envelope Dispa
 		event.VendorOrderID = target.VendorOrderID
 		if event.EventType == "DELIVERY_FAILED" {
 			preserve := strings.EqualFold(payload.State, "RETURN_REQUIRED") || strings.EqualFold(payload.State, "RETURNING")
+			policy := DeliveryFailureAmbiguous
+			if strings.EqualFold(payload.State, "EXHAUSTED") && noProviderReason(payload.ReasonCode) {
+				policy = DeliveryFailureNoProvider
+			}
 			event.Payload, _ = json.Marshal(map[string]any{
-				"financial_policy": "AMBIGUOUS", "preserve_provider_earning": preserve,
+				"financial_policy": policy, "preserve_provider_earning": preserve,
 				"dispatch_reason_code": payload.ReasonCode, "parcel_refs": payload.ParcelRefs,
 			})
 		}

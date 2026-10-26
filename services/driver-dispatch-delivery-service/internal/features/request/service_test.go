@@ -336,3 +336,31 @@ func (r *fakeRepository) setBroadcastStatus(id string, status BroadcastStatus) e
 	}
 	return nil
 }
+
+func TestStartBroadcastHonoursWiderPriorityRadius(t *testing.T) {
+	cases := []struct {
+		name      string
+		requested float64
+		want      float64
+	}{
+		{"default radius", 0, 5},
+		{"priority widens", 10, 10},
+		{"narrower request never shrinks the default", 2, 5},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeRepository()
+			service := NewService(repo, nil, fakeNearbyFinder{}, &fakeNotificationSender{}, nil, &fakeTaskEnqueuer{},
+				Config{InitialRadiusKM: 5, BroadcastWindow: 30 * time.Second})
+			event := validBookingEvent()
+			event.InitialRadiusKM = tc.requested
+			broadcast, err := service.StartBroadcast(context.Background(), event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if broadcast.BroadcastRadiusKM != tc.want {
+				t.Fatalf("radius = %v, want %v", broadcast.BroadcastRadiusKM, tc.want)
+			}
+		})
+	}
+}

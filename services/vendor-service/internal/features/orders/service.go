@@ -442,6 +442,11 @@ func (s *Service) Advance(
 	if transition == TransitionCancel {
 		request.CancelledBy = CancelByVendor
 	}
+	// Under just-in-time pickup the rider is booked from predicted readiness,
+	// so cooking must not wait for one.
+	if (transition == TransitionAccept || transition == TransitionPreparing) && !s.JITPlanningEnabled() {
+		request.RequireAssignedProvider = true
+	}
 	if transition == TransitionPack {
 		proposals, readErr := s.store.approvedSubstitutionsForOrder(ctx, current.ID)
 		if readErr != nil {

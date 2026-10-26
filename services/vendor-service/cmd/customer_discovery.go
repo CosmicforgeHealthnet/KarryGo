@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"cosmicforge/logistics/services/vendor-service/internal/config"
+	"cosmicforge/logistics/services/vendor-service/internal/features/branches"
 	"cosmicforge/logistics/services/vendor-service/internal/features/cart"
 	"cosmicforge/logistics/services/vendor-service/internal/features/food"
 	"cosmicforge/logistics/services/vendor-service/internal/features/searchprojection"
@@ -51,13 +52,16 @@ func customerDiscoveryGuards(cfg config.Config, domain cart.Domain, limiter cust
 	}
 }
 
-func registerCustomerDiscoveryRoutes(router *gin.Engine, cfg config.Config, foodService *food.Service, shopService *shop.Service, search section13, limiter customerDiscoveryLimiter) {
+func registerCustomerDiscoveryRoutes(router *gin.Engine, cfg config.Config, db branches.Queryer, foodService *food.Service, shopService *shop.Service, search section13, limiter customerDiscoveryLimiter) {
 	root := router.Group("/api/v1/commerce")
 	if search.searchHandler != nil && foodService != nil {
 		search.searchHandler.SetPublicTrustReader(foodService.CustomerTrust)
 	}
 	foodGuards := customerDiscoveryGuards(cfg, cart.DomainFood, limiter)
 	shopGuards := customerDiscoveryGuards(cfg, cart.DomainShop, limiter)
+	directory := branches.NewRepository(db)
+	branches.RegisterCustomerRoutes(root, "/food", branches.NewHandler(directory, food.FoodCapabilities), foodGuards...)
+	branches.RegisterCustomerRoutes(root, "/shop", branches.NewHandler(directory, shop.ShopCapabilities), shopGuards...)
 	food.RegisterCustomerDiscoveryRoutes(root, food.NewInternalHandler(foodService), foodGuards...)
 	shop.RegisterCustomerDiscoveryRoutes(root, shop.NewInventoryInternalHandler(shopService, nil), shopGuards...)
 	searchprojection.RegisterCustomerSearchRoutes(root, search.searchHandler, search.searchFlags, foodGuards, shopGuards)

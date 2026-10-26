@@ -32,6 +32,14 @@ var commerceNotificationCatalog = map[string][]notificationIntent{
 	"commerce.vendor_order.created":               {{"commerce.vendor.new_order", "commerce.vendor.new_order", notifications.RecipientVendor, "business_ref", nil, notifications.PriorityHigh, nil}},
 	"commerce.vendor_order.accepted":              {{"commerce.customer.order_accepted", "commerce.customer.order_accepted", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityNormal, nil}},
 	"commerce.vendor_order.rejected":              {{"commerce.customer.order_rejected", "commerce.customer.order_rejected", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityHigh, nil}},
+	"commerce.vendor_order.no_provider": {
+		{"commerce.customer.no_provider", "commerce.customer.no_provider", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityHigh, nil},
+		{"commerce.vendor.no_provider", "commerce.vendor.no_provider", notifications.RecipientVendor, "business_ref", nil, notifications.PriorityHigh, nil},
+	},
+	"commerce.vendor_order.provider_lost": {
+		{"commerce.customer.provider_lost", "commerce.customer.provider_lost", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityHigh, nil},
+		{"commerce.vendor.provider_lost", "commerce.vendor.provider_lost", notifications.RecipientVendor, "business_ref", nil, notifications.PriorityHigh, nil},
+	},
 	"commerce.vendor_order.substitution_proposed": {{"commerce.customer.substitution", "commerce.customer.substitution", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityHigh, nil}},
 	"commerce.vendor_order.substitution_approved": {{"commerce.vendor.substitution_action", "commerce.vendor.substitution_action", notifications.RecipientVendor, "business_ref", nil, notifications.PriorityHigh, nil}},
 	"commerce.vendor_order.substitution_rejected": {{"commerce.vendor.substitution_action", "commerce.vendor.substitution_action", notifications.RecipientVendor, "business_ref", nil, notifications.PriorityHigh, nil}},

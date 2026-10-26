@@ -149,6 +149,9 @@ type BookingDispatchCreatedEvent struct {
 	ServiceTier    string          `json:"service_tier"`
 	BookingPayload json.RawMessage `json:"booking_payload"`
 	OccurredAt     time.Time       `json:"occurred_at"`
+	// InitialRadiusKM widens the first broadcast round beyond the configured
+	// default, for searches that must reach riders quickly.
+	InitialRadiusKM float64 `json:"initial_radius_km,omitempty"`
 }
 
 type NearbyProvider struct {

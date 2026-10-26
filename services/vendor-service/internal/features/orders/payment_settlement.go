@@ -27,8 +27,11 @@ func (s *Service) settleOrRefundTerminalLeg(ctx context.Context, vendor VendorOr
 				}
 			}
 			trigger := RefundTriggerVendorCancelled
-			if vendor.Status == VendorStatusRejected {
+			switch {
+			case vendor.Status == VendorStatusRejected:
 				trigger = RefundTriggerVendorRejected
+			case vendor.CancelledBy == string(CancelByPlatform) && noProviderReason(vendor.CancelReasonCode):
+				trigger = RefundTriggerNoProvider
 			}
 			decision, policyErr := EvaluateCommerceRefundPolicy(RefundPolicyInput{Trigger: trigger, Order: vendor, PreviousStatus: previousStatus, MaxAuthorizedMinor: leg.AmountMinor})
 			if policyErr != nil {

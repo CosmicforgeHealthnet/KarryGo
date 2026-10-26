@@ -37,12 +37,14 @@ func (s *MultiStopMissionService) ReplaceProvider(ctx context.Context, caller, m
 		return mission, err
 	}
 	if mission.State == "SEARCHING" || mission.State == "RETRYING" || mission.State == "REPLACEMENT_REQUIRED" {
+		// A lost rider is replaced with priority; a queued retry is a routine re-offer.
+		priority := request.ReasonCode != reasonNoProviderRetry
 		if repo, ok := s.store.(*Repository); ok {
 			snapshot, fee, currency, readErr := repo.MissionExecutionSnapshot(ctx, caller, missionRef)
 			if readErr != nil {
 				return dispatchcommerce.Mission{}, readErr
 			}
-			if err = s.ensureBroadcast(ctx, snapshot, mission, fee, currency, false); err != nil {
+			if err = s.ensureBroadcast(ctx, snapshot, mission, fee, currency, false, priority); err != nil {
 				return dispatchcommerce.Mission{}, apperrors.Unavailable("Replacement was committed but marketplace broadcast is unavailable.", err)
 			}
 		}

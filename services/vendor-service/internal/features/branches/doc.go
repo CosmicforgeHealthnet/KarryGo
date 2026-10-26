@@ -1,6 +1,5 @@
-// Package branches is the reserved feature boundary for vendor branch/outlet
-// records: physical or operational locations under a vendor business, each
-// with its own address, service radius, and operating hours, used by
-// fulfilment planning to decide which branch serves a given order. Not
-// implemented in this architecture phase.
+// Package branches serves the customer storefront directory: the ACTIVE
+// branches a customer can order from at a given location, filtered by
+// commerce domain (food or shop). Branch records themselves are owned and
+// mutated by the vendors feature; this package only reads them.
 package branches

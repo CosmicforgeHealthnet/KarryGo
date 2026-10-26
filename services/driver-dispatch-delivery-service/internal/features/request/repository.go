@@ -44,6 +44,32 @@ type PostgresRepository struct {
 	emitter EventEmitter
 }
 
+// FrequentCancellers returns the riders among providerIDs who cancelled at
+// least threshold trips since the given time.
+func (r *PostgresRepository) FrequentCancellers(ctx context.Context, providerIDs []string, since time.Time, threshold int) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT t.provider_id::text
+		  FROM cancellations c
+		  JOIN trips t ON t.id = c.trip_id
+		 WHERE c.cancelled_by = 'provider' AND c.cancelled_at >= $2
+		   AND t.provider_id = ANY($1::uuid[])
+		 GROUP BY t.provider_id
+		HAVING count(*) >= $3`, providerIDs, since, threshold)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
 	return &PostgresRepository{db: db}
 }

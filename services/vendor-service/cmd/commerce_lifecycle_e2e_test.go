@@ -158,7 +158,7 @@ func runToPaidOrder(t *testing.T, env *s17bEnv, customer string, current cart.Ca
 	cfg.Flags.CommerceFulfilmentPlanningEnabled = true
 	router := gin.New()
 	router.Use(httpx.ErrorHandler())
-	registerCustomerDiscoveryRoutes(router, cfg, env.foodService, env.shopService, section13{}, &discoveryTestLimiter{max: 100})
+	registerCustomerDiscoveryRoutes(router, cfg, env.pool, env.foodService, env.shopService, section13{}, &discoveryTestLimiter{max: 100})
 	registerCartDeliveryPreview(router, cfg, env.carts, newSection17BFoodAuthority(env.pool, env.foodService), newSection17BShopAuthority(env.pool, env.shopService, env.stock), planning, &discoveryTestLimiter{max: 100})
 	token := discoveryToken(t, cfg.CustomerAccessTokenSecret, customer, "customer", "customer", "access")
 	discoveryPath := "/api/v1/commerce/shop/branches/" + branches[0] + "/catalogue"
@@ -337,7 +337,7 @@ func (r *lifecycleRun) deliver(t *testing.T, vendorOrderID string) {
 	}
 	for version, eventType := range lifecycle {
 		event := orders.LogisticsOrderEvent{EventID: mission.ID + ":" + vendorOrderID + ":" + eventType, MissionRef: ref, VendorOrderID: vendorOrderID,
-			ParentOrderID: r.order.ID, Source: mission.Service, EventType: eventType, SourceVersion: int64(version + 1),
+			ParentOrderID: r.order.ID, Source: mission.Service, EventType: eventType, SourceVersion: int64(version + 2),
 			OccurredAt: time.Now().UTC(), Payload: json.RawMessage(`{}`)}
 		if _, _, err := r.service.ApplyLogisticsEvent(context.Background(), event); err != nil {
 			t.Fatalf("%s %s: %v", mission.Service, eventType, err)
@@ -352,6 +352,35 @@ func (r *lifecycleRun) deliver(t *testing.T, vendorOrderID string) {
 		ParentOrderID: r.order.ID, Source: mission.Service, EventType: "DELIVERED", SourceVersion: 9, OccurredAt: time.Now().UTC(), Payload: json.RawMessage(`{}`)}
 	if _, _, err := r.service.ApplyLogisticsEvent(context.Background(), stranger); !errors.Is(err, orders.ErrForbidden) {
 		t.Fatalf("unrelated mission reference was accepted: %v", err)
+	}
+}
+
+// noRider reports that the rider search ran out, as Dispatch projects it.
+func (r *lifecycleRun) noRider(t *testing.T, vendorOrderID, eventID, reason string) {
+	t.Helper()
+	mission := r.mission(t, vendorOrderID)
+	payload, _ := json.Marshal(map[string]string{"financial_policy": "NO_PROVIDER_CANCEL", "dispatch_reason_code": reason})
+	event := orders.LogisticsOrderEvent{EventID: eventID, MissionRef: mission.PlanMissionRef, VendorOrderID: vendorOrderID,
+		ParentOrderID: r.order.ID, Source: orders.LogisticsDispatch, EventType: "DELIVERY_FAILED", SourceVersion: 5,
+		OccurredAt: time.Now().UTC(), Payload: payload}
+	if _, _, err := r.service.ApplyLogisticsEvent(context.Background(), event); err != nil {
+		t.Fatalf("no rider %s: %v", eventID, err)
+	}
+}
+
+// assignRider records the logistics authority's rider acceptance.
+func (r *lifecycleRun) assignRider(t *testing.T, vendorOrderID string) {
+	t.Helper()
+	mission := r.mission(t, vendorOrderID)
+	ref := mission.MissionRef
+	if mission.Service == orders.LogisticsDispatch {
+		ref = mission.PlanMissionRef
+	}
+	event := orders.LogisticsOrderEvent{EventID: mission.ID + ":" + vendorOrderID + ":PROVIDER_ASSIGNED", MissionRef: ref, VendorOrderID: vendorOrderID,
+		ParentOrderID: r.order.ID, Source: mission.Service, EventType: "PROVIDER_ASSIGNED", SourceVersion: 1,
+		OccurredAt: time.Now().UTC(), Payload: json.RawMessage(`{}`)}
+	if _, _, err := r.service.ApplyLogisticsEvent(context.Background(), event); err != nil {
+		t.Fatalf("%s PROVIDER_ASSIGNED: %v", mission.Service, err)
 	}
 }
 
@@ -405,6 +434,83 @@ func (r *lifecycleRun) complete(t *testing.T, vendorOrderID string, service orde
 	}
 }
 
+// A food order whose rider search runs out is cancelled before any cooking,
+// refunded in full, and both sides are told exactly once.
+func TestCommerceLifecycleE2E_FoodNoRiderCancelsAndRefunds(t *testing.T) {
+	env := newSection17BEnv(t, 15*time.Minute)
+	item := env.seedFoodItem("Fried Rice", 280000)
+	env.pool.Exec(context.Background(), `INSERT INTO food_item_logistics_profiles(item_id,business_id,temperature_class,package_size_class,approx_weight_grams) VALUES($1,$2,'HOT','SMALL',900)`, //nolint:errcheck
+		item.ItemID, env.businessA)
+	customer := env.customer("food_no_rider")
+	run := runToPaidOrder(t, env, customer, env.seedFoodCart(customer, item, 1), env.foodBranch)
+	vendorOrder := run.order.VendorOrders[0]
+	wallet := newCommerceWallet(run.wallet.fakeAuthority, run.order)
+	run.service.SetPaymentAuthority(orders.PaymentOptions{Authority: lifecycleCommerceWallet{wallet, run.wallet}})
+	run.advance(t, vendorOrder.ID, orders.TransitionAccept)
+
+	run.noRider(t, vendorOrder.ID, "no-rider-1:"+vendorOrder.ID, orders.ReasonNoProviderFound)
+	// Dispatch redelivers the same outcome under a new envelope.
+	run.noRider(t, vendorOrder.ID, "no-rider-2:"+vendorOrder.ID, orders.ReasonNoProviderFound)
+
+	cancelled, err := orders.NewStore(env.pool).GetVendorOrderForCustomer(context.Background(), customer, vendorOrder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cancelled.Status != orders.VendorStatusCancelled || cancelled.CancelledBy != string(orders.CancelByPlatform) ||
+		cancelled.CancelReasonCode != orders.ReasonNoProviderFound {
+		t.Fatalf("order after no rider: status=%s by=%s reason=%s", cancelled.Status, cancelled.CancelledBy, cancelled.CancelReasonCode)
+	}
+	if wallet.refunded[vendorOrder.ID] != vendorOrder.CustomerPayableMinor {
+		t.Fatalf("refunded=%d, want the full %d", wallet.refunded[vendorOrder.ID], vendorOrder.CustomerPayableMinor)
+	}
+	var notices int
+	if err = env.pool.QueryRow(context.Background(), `SELECT count(*) FROM vendor_outbox WHERE aggregate_id=$1 AND event_type='commerce.vendor_order.no_provider'`,
+		vendorOrder.ID).Scan(&notices); err != nil || notices != 1 {
+		t.Fatalf("no-rider notices=%d (%v), want 1", notices, err)
+	}
+}
+
+// A rider who drops a food order after preparation started, with no
+// replacement found, cancels the order but never refunds automatically: the
+// vendor has already spent the goods, so support settles the money.
+func TestCommerceLifecycleE2E_FoodRiderLostAfterPreparation(t *testing.T) {
+	env := newSection17BEnv(t, 15*time.Minute)
+	item := env.seedFoodItem("Egusi Soup", 350000)
+	env.pool.Exec(context.Background(), `INSERT INTO food_item_logistics_profiles(item_id,business_id,temperature_class,package_size_class,approx_weight_grams) VALUES($1,$2,'HOT','SMALL',900)`, //nolint:errcheck
+		item.ItemID, env.businessA)
+	customer := env.customer("food_rider_lost")
+	run := runToPaidOrder(t, env, customer, env.seedFoodCart(customer, item, 1), env.foodBranch)
+	vendorOrder := run.order.VendorOrders[0]
+	wallet := newCommerceWallet(run.wallet.fakeAuthority, run.order)
+	run.service.SetPaymentAuthority(orders.PaymentOptions{Authority: lifecycleCommerceWallet{wallet, run.wallet}})
+	run.advance(t, vendorOrder.ID, orders.TransitionAccept)
+	run.assignRider(t, vendorOrder.ID)
+	run.advance(t, vendorOrder.ID, orders.TransitionPreparing)
+
+	run.noRider(t, vendorOrder.ID, "rider-lost:"+vendorOrder.ID, orders.ReasonReplacementNotFound)
+
+	cancelled, err := orders.NewStore(env.pool).GetVendorOrderForCustomer(context.Background(), customer, vendorOrder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cancelled.Status != orders.VendorStatusCancelled || cancelled.CancelReasonCode != orders.ReasonReplacementNotFound {
+		t.Fatalf("order after lost rider: status=%s reason=%s", cancelled.Status, cancelled.CancelReasonCode)
+	}
+	if wallet.refundCalls != 0 || len(run.wallet.refundedFor()) != 0 {
+		t.Fatalf("prepared food was refunded automatically: commerce=%d legacy=%d", wallet.refundCalls, len(run.wallet.refundedFor()))
+	}
+	var supportReview bool
+	if err = env.pool.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM commerce_refund_policy_decisions
+		WHERE vendor_order_id=$1 AND support_required AND reason_code='NO_PROVIDER_AFTER_PREPARATION')`, vendorOrder.ID).Scan(&supportReview); err != nil || !supportReview {
+		t.Fatalf("support review recorded=%v (%v), want true", supportReview, err)
+	}
+	var notices int
+	if err = env.pool.QueryRow(context.Background(), `SELECT count(*) FROM vendor_outbox WHERE aggregate_id=$1 AND event_type='commerce.vendor_order.provider_lost'`,
+		vendorOrder.ID).Scan(&notices); err != nil || notices != 1 {
+		t.Fatalf("provider-lost notices=%d (%v), want 1", notices, err)
+	}
+}
+
 func TestCommerceLifecycleE2E_Food(t *testing.T) {
 	env := newSection17BEnv(t, 15*time.Minute)
 	item := env.seedFoodItem("Jollof Rice", 320000)
@@ -420,7 +526,16 @@ func TestCommerceLifecycleE2E_Food(t *testing.T) {
 	if run.missions.distinctCreated("") != 1 {
 		t.Fatalf("missions created=%d, want 1", run.missions.distinctCreated(""))
 	}
-	run.advance(t, vendorOrder.ID, orders.TransitionAccept, orders.TransitionPreparing, orders.TransitionReadyForPickup)
+	accepted := run.advance(t, vendorOrder.ID, orders.TransitionAccept)
+	if accepted.Status != orders.VendorStatusAccepted {
+		t.Fatalf("accept before a rider: status=%s, want ACCEPTED", accepted.Status)
+	}
+	// Food is never prepared for a delivery that has no rider yet.
+	if _, _, err := run.service.Advance(context.Background(), run.actor(), vendorOrder.ID, orders.TransitionPreparing, "", accepted.Version); !errors.Is(err, orders.ErrAwaitingProvider) {
+		t.Fatalf("preparing before a rider: %v, want ErrAwaitingProvider", err)
+	}
+	run.assignRider(t, vendorOrder.ID)
+	run.advance(t, vendorOrder.ID, orders.TransitionPreparing, orders.TransitionReadyForPickup)
 	run.complete(t, vendorOrder.ID, orders.LogisticsDispatch)
 
 	final, err := run.service.GetForCustomer(context.Background(), customer, run.order.ID)

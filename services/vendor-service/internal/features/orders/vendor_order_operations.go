@@ -448,6 +448,9 @@ func (s *Service) ApplyLogisticsEvent(ctx context.Context, event LogisticsOrderE
 	if err != nil {
 		return order, parent, err
 	}
+	if failure.Policy == DeliveryFailureNoProvider {
+		return s.cancelForNoProvider(ctx, order, parent, failure.DispatchReasonCode)
+	}
 	leg, _, err := s.store.PaymentLegForVendorOrder(ctx, order.CustomerID, order.ID)
 	if err != nil {
 		return order, parent, err
@@ -460,9 +463,80 @@ func (s *Service) ApplyLogisticsEvent(ctx context.Context, event LogisticsOrderE
 	return order, parent, err
 }
 
+// cancelForNoProvider cancels an allocation whose rider search ran out. The
+// refund follows the cancellation through the normal terminal-leg path, so it
+// is automatic before preparation and a support case after it.
+func (s *Service) cancelForNoProvider(ctx context.Context, order VendorOrder, parent ParentOrder, reason string) (VendorOrder, ParentOrder, error) {
+	if !noProviderReason(reason) {
+		reason = ReasonNoProviderFound
+	}
+	if order.Status.Terminal() {
+		if order.Status == VendorStatusCancelled && order.CancelledBy == string(CancelByPlatform) && noProviderReason(order.CancelReasonCode) {
+			previous, err := s.store.PreviousTerminalStatus(ctx, order.ID)
+			if err != nil {
+				return order, parent, err
+			}
+			return order, parent, s.store.EnsureNoProviderNotice(ctx, order, noProviderNotice(order.CancelReasonCode, previous), s.now().UTC())
+		}
+		return order, parent, nil
+	}
+	moved, movedParent, err := s.store.Transition(ctx, TransitionRequest{
+		VendorOrderID:   order.ID,
+		ExpectedVersion: order.Version,
+		Transition:      TransitionCancel,
+		CancelledBy:     CancelByPlatform,
+		ReasonCode:      reason,
+		ActorType:       "PLATFORM",
+		ActorRef:        string(LogisticsDispatch),
+		CustomerID:      order.CustomerID,
+	}, s.now().UTC())
+	if err != nil {
+		return order, parent, err
+	}
+	if err = s.store.EnsureNoProviderNotice(ctx, moved, noProviderNotice(reason, order.Status), s.now().UTC()); err != nil {
+		return moved, movedParent, err
+	}
+	return s.afterTransition(ctx, moved, movedParent, order.Status)
+}
+
+// noProviderNotice picks the notice for a rider-search cancellation: once food
+// preparation has started, the refund needs review instead of being automatic.
+func noProviderNotice(reason string, previous VendorStatus) string {
+	if reason == ReasonReplacementNotFound && !beforePreparation(previous) {
+		return ActionProviderLost
+	}
+	return ActionNoProvider
+}
+
+// EnsureNoProviderNotice records the customer and vendor notice exactly once,
+// so a redelivered Dispatch event can repair a notice lost to a crash.
+func (s *Store) EnsureNoProviderNotice(ctx context.Context, order VendorOrder, action string, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `SELECT 1 FROM commerce_vendor_orders WHERE id=$1 FOR UPDATE`, order.ID); err != nil {
+		return err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM commerce_order_events WHERE vendor_order_id=$1 AND action IN ($2,$3))`, order.ID, ActionNoProvider, ActionProviderLost).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	if err = appendEvent(ctx, tx, s.outbox, order.ParentOrderID, order.ID, order.CustomerID, action,
+		"PLATFORM", string(LogisticsDispatch), string(order.Status), string(order.Status), now); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 type deliveryFailurePayload struct {
 	Policy                  DeliveryFailurePolicy `json:"financial_policy"`
 	PreserveProviderEarning bool                  `json:"preserve_provider_earning"`
+	DispatchReasonCode      string                `json:"dispatch_reason_code"`
 }
 
 func parseDeliveryFailurePayload(raw json.RawMessage) (deliveryFailurePayload, error) {
@@ -471,7 +545,7 @@ func parseDeliveryFailurePayload(raw json.RawMessage) (deliveryFailurePayload, e
 		return payload, ErrOrderConflict
 	}
 	switch payload.Policy {
-	case DeliveryFailureDeliveryOnly, DeliveryFailureGoodsAndDelivery, DeliveryFailureCustomerCaused, DeliveryFailureReplanPossible, DeliveryFailureAmbiguous:
+	case DeliveryFailureDeliveryOnly, DeliveryFailureGoodsAndDelivery, DeliveryFailureCustomerCaused, DeliveryFailureReplanPossible, DeliveryFailureAmbiguous, DeliveryFailureNoProvider:
 		return payload, nil
 	default:
 		return payload, ErrOrderConflict

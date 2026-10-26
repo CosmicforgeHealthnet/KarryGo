@@ -52,6 +52,11 @@ type MultiStopMissionService struct {
 	now            func() time.Time
 	handoverSecret []byte
 	media          MediaAttachmentAuthorizer
+
+	canceller               BroadcastCanceller
+	firstSearchWindow       time.Duration
+	replacementSearchWindow time.Duration
+	priorityRadiusKM        float64
 }
 
 func (s *MultiStopMissionService) WithMediaAttachmentAuthorizer(authorizer MediaAttachmentAuthorizer) *MultiStopMissionService {
@@ -103,7 +108,7 @@ func (s *MultiStopMissionService) Create(ctx context.Context, caller string, req
 			return dispatchcommerce.Mission{}, apperrors.New(409, "IDEMPOTENCY_CONFLICT", "This operation key was already used for a different mission.", nil)
 		}
 		existing.Replayed = true
-		if err = s.ensureBroadcast(ctx, request, existing, 0, "NGN", true); err != nil {
+		if err = s.ensureBroadcast(ctx, request, existing, 0, "NGN", true, false); err != nil {
 			return dispatchcommerce.Mission{}, err
 		}
 		return existing, nil
@@ -137,7 +142,7 @@ func (s *MultiStopMissionService) Create(ctx context.Context, caller string, req
 	if err != nil {
 		return dispatchcommerce.Mission{}, err
 	}
-	if err = s.ensureBroadcast(ctx, request, mission, quote.FeeMinor, quote.Currency, mission.Replayed); err != nil {
+	if err = s.ensureBroadcast(ctx, request, mission, quote.FeeMinor, quote.Currency, mission.Replayed, false); err != nil {
 		return dispatchcommerce.Mission{}, apperrors.Unavailable("Mission was committed but rider matching is temporarily unavailable; read back this operation before retrying.", err)
 	}
 	return mission, nil
@@ -211,8 +216,10 @@ func verifyMissionQuote(request dispatchcommerce.MissionCreateRequest, quote com
 	return nil
 }
 
-func (s *MultiStopMissionService) ensureBroadcast(ctx context.Context, request dispatchcommerce.MissionCreateRequest, mission dispatchcommerce.Mission, fee int64, currency string, recover bool) error {
-	if mission.BookingRef == "" || mission.State != "SEARCHING" {
+// ensureBroadcast offers the mission's current booking to riders. priority
+// widens the first round, for a search replacing a rider who dropped out.
+func (s *MultiStopMissionService) ensureBroadcast(ctx context.Context, request dispatchcommerce.MissionCreateRequest, mission dispatchcommerce.Mission, fee int64, currency string, recover, priority bool) error {
+	if mission.BookingRef == "" || !searchingStates[mission.State] {
 		return nil
 	}
 	if fee == 0 {
@@ -239,6 +246,12 @@ func (s *MultiStopMissionService) ensureBroadcast(ctx context.Context, request d
 		PackageWeight: float64(totalParcelWeight(request.Parcels)) / 1000, PackageType: "commerce",
 		PackageSize: "large", IsFragile: hasFragile(request.Parcels), ServiceTier: serviceTier(request.Mode),
 		CorrelationID: request.CorrelationID, OccurredAt: s.now().UTC(),
+	}
+	if priority {
+		event.InitialRadiusKM = s.priorityRadiusKM
+		if event.InitialRadiusKM <= 0 {
+			event.InitialRadiusKM = DefaultPriorityRadiusKM
+		}
 	}
 	if recover {
 		if recovery, ok := s.broadcast.(BroadcastRecoverer); ok {

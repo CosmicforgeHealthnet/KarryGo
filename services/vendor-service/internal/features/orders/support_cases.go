@@ -235,7 +235,7 @@ func (s *Service) executeSupportAuthorizedRefund(ctx context.Context, caseRef st
 	if err != nil {
 		return err
 	}
-	terminal := record.Decision.Trigger == RefundTriggerVendorCancelled || record.Decision.Trigger == RefundTriggerVendorRejected
+	terminal := terminalRefundTrigger(record.Decision.Trigger)
 	result, err := s.executeCommerceRefund(ctx, record, terminal)
 	status := result.Status
 	if err != nil {

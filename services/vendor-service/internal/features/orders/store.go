@@ -1001,6 +1001,11 @@ type TransitionRequest struct {
 	// vendor's concurrent handover slip past between the read and the write.
 	RequireCustomerCancellable bool
 
+	// RequireAssignedProvider holds a platform-delivered food order out of
+	// preparation until a rider has accepted it, so food is never cooked for
+	// a delivery that may not happen.
+	RequireAssignedProvider bool
+
 	// BusinessID scopes a vendor staff command. CustomerID scopes a customer
 	// command. Exactly one is set, and the scope is part of the UPDATE guard
 	// so a foreign order can never be transitioned.
@@ -1071,6 +1076,21 @@ func (s *Store) Transition(
 	outcome, err := ApplyTransition(current, request.Transition, request.CancelledBy)
 	if err != nil {
 		return VendorOrder{}, ParentOrder{}, err
+	}
+	if request.RequireAssignedProvider && outcome.Status == VendorStatusPreparing &&
+		strings.EqualFold(current.Domain, "FOOD") && current.DeliveryResponsibility == DeliveryPlatform {
+		var assigned bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM commerce_logistics_order_events
+			WHERE vendor_order_id=$1 AND applied AND event_type IN ('PROVIDER_ASSIGNED','PROVIDER_ARRIVED','PICKED_UP'))`,
+			current.ID).Scan(&assigned); err != nil {
+			return VendorOrder{}, ParentOrder{}, err
+		}
+		if !assigned {
+			if request.Transition != TransitionAccept {
+				return VendorOrder{}, ParentOrder{}, ErrAwaitingProvider
+			}
+			outcome.Status = VendorStatusAccepted
+		}
 	}
 	if request.Transition == TransitionPack {
 		var unsettledRefunds int

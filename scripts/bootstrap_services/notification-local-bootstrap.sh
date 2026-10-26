@@ -35,8 +35,11 @@ ensure_role_and_db() {
 
 apply_migrations() {
   log "applying notification migrations"
-  "$PSQL_BIN" "postgres://${ROLE_NAME}:${ROLE_PASSWORD}@localhost:${PG_PORT}/${DB_NAME}?sslmode=disable" \
-    -f "$ROOT_DIR/services/notification-service/migrations/001_notifications.sql"
+  local migration
+  while IFS= read -r migration; do
+    "$PSQL_BIN" "postgres://${ROLE_NAME}:${ROLE_PASSWORD}@localhost:${PG_PORT}/${DB_NAME}?sslmode=disable" \
+      -v ON_ERROR_STOP=1 -f "$migration"
+  done < <(list_migrations "$ROOT_DIR/services/notification-service/migrations")
 }
 
 apply_seeds() {

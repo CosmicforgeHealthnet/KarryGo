@@ -419,7 +419,7 @@ func (s *Service) RecoverCommerceRefundPolicies(ctx context.Context, limit int) 
 	}
 	var recovered int
 	for _, record := range records {
-		terminal := record.Decision.Trigger == RefundTriggerVendorCancelled || record.Decision.Trigger == RefundTriggerVendorRejected
+		terminal := terminalRefundTrigger(record.Decision.Trigger)
 		order, loadErr := s.store.getVendorOrderByID(ctx, record.VendorOrderID)
 		if loadErr != nil {
 			continue

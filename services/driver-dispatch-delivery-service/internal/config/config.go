@@ -22,10 +22,20 @@ type Config struct {
 	BroadcastRadiusIncrementKM float64
 	BroadcastMaxAttempts       int
 	BroadcastWindow            time.Duration
-	WalletServiceURL           string
-	WalletServiceSecret        []byte
-	WalletServiceSource        string
-	CustomerTokenSecret        []byte
+	// How long a commerce mission may search for its first rider, and for a
+	// replacement after losing one, before it is given up.
+	CommerceFirstSearchWindow       time.Duration
+	CommerceReplacementSearchWindow time.Duration
+	// How wide a replacement search starts after a rider drops an order.
+	CommercePriorityRadiusKM float64
+	// Riders with this many cancellations within the window lose first-round
+	// offers.
+	RiderCancelPenaltyThreshold int
+	RiderCancelPenaltyWindow    time.Duration
+	WalletServiceURL            string
+	WalletServiceSecret         []byte
+	WalletServiceSource         string
+	CustomerTokenSecret         []byte
 
 	// Customer movement events. Disabled by default; enabling it requires the
 	// customer-service origin and the shared HMAC secret.
@@ -313,37 +323,42 @@ func Load() (Config, error) {
 			Password: os.Getenv("DISPATCH_DELIVERY_REDIS_PASSWORD"),
 			DB:       getEnvInt("DISPATCH_DELIVERY_REDIS_DB", 0),
 		},
-		InternalServiceKey:            getEnv("DISPATCH_DELIVERY_INTERNAL_SERVICE_KEY", "development-internal-service-key"),
-		AvailabilityServiceURL:        getEnv("AVAILABILITY_SERVICE_URL", "http://localhost:8103"),
-		BroadcastInitialRadiusKM:      getEnvFloat("BROADCAST_INITIAL_RADIUS_KM", 5),
-		BroadcastRadiusIncrementKM:    getEnvFloat("BROADCAST_RADIUS_INCREMENT_KM", 3),
-		BroadcastMaxAttempts:          getEnvInt("BROADCAST_MAX_ATTEMPTS", 3),
-		BroadcastWindow:               time.Duration(getEnvInt("BROADCAST_WINDOW_SECONDS", 30)) * time.Second,
-		WalletServiceURL:              getEnv("WALLET_SERVICE_URL", "http://localhost:8105/api/v1/payment-wallet"),
-		WalletServiceSecret:           []byte(walletServiceSecret),
-		WalletServiceSource:           getEnv("WALLET_SERVICE_SOURCE", "dispatch-delivery-service"),
-		CustomerTokenSecret:           []byte(getEnv("DISPATCH_CUSTOMER_TOKEN_SECRET", "development-customer-access-token-secret")),
-		CustomerMovementEventsEnabled: getEnvBool("DISPATCH_CUSTOMER_MOVEMENT_EVENTS_ENABLED", false),
-		CustomerServiceURL:            os.Getenv("DISPATCH_CUSTOMER_SERVICE_URL"),
-		CustomerServiceSecret:         []byte(os.Getenv("DISPATCH_CUSTOMER_SERVICE_SECRET")),
-		CustomerStandingEnforced:      getEnvBool("DISPATCH_CUSTOMER_STANDING_ENFORCED", false),
-		HandoverSecret:                []byte(getEnv("HANDOVER_CODE_SECRET", "development-handover-code-secret")),
-		AvailabilityRadiusKM:          getEnvFloat("DISPATCH_AVAILABILITY_RADIUS_KM", 10),
-		RoutesAPIKey:                  os.Getenv("DISPATCH_ROUTES_API_KEY"),
-		FleetServiceURL:               getEnv("FLEET_PARTNER_SERVICE_URL", ""),
-		FleetServiceSecret:            []byte(getEnv("FLEET_PARTNER_SERVICE_SECRET", "")),
-		VendorServiceSecret:           []byte(getEnv("VENDOR_SERVICE_SECRET", "")),
-		VerificationServiceSecret:     []byte(getEnv("VERIFICATION_SERVICE_SECRET", "")),
-		VendorServiceURL:              getEnv("VENDOR_SERVICE_URL", ""),
-		RouteServiceURL:               getEnv("DISPATCH_ROUTE_SERVICE_URL", ""),
-		RouteServiceTimeout:           time.Duration(getEnvInt("DISPATCH_ROUTE_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
-		CommerceEventDeliveryEnabled:  getEnvBool("DISPATCH_COMMERCE_EVENT_DELIVERY_ENABLED", false),
-		CommerceEventDeliveryPath:     getEnv("DISPATCH_COMMERCE_EVENT_DELIVERY_PATH", "/api/v1/internal/dispatch/v1/commerce/events"),
-		CommerceQuoteTTL:              time.Duration(getEnvInt("COMMERCE_QUOTE_TTL_SECONDS", 900)) * time.Second,
-		FleetServiceCaller:            getEnv("FLEET_PARTNER_SERVICE_CALLER", "driver-dispatch-delivery-service"),
-		FleetServiceTimeout:           time.Duration(getEnvInt("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
-		RouteServiceabilityEnabled:    getEnvBool("DISPATCH_ROUTE_SERVICEABILITY_ENABLED", false),
-		PackagePolicyEnabled:          getEnvBool("DISPATCH_PACKAGE_POLICY_ENABLED", false),
+		InternalServiceKey:              getEnv("DISPATCH_DELIVERY_INTERNAL_SERVICE_KEY", "development-internal-service-key"),
+		AvailabilityServiceURL:          getEnv("AVAILABILITY_SERVICE_URL", "http://localhost:8103"),
+		BroadcastInitialRadiusKM:        getEnvFloat("BROADCAST_INITIAL_RADIUS_KM", 5),
+		BroadcastRadiusIncrementKM:      getEnvFloat("BROADCAST_RADIUS_INCREMENT_KM", 3),
+		BroadcastMaxAttempts:            getEnvInt("BROADCAST_MAX_ATTEMPTS", 3),
+		BroadcastWindow:                 time.Duration(getEnvInt("BROADCAST_WINDOW_SECONDS", 30)) * time.Second,
+		CommerceFirstSearchWindow:       time.Duration(getEnvInt("DISPATCH_COMMERCE_FIRST_SEARCH_SECONDS", 300)) * time.Second,
+		CommerceReplacementSearchWindow: time.Duration(getEnvInt("DISPATCH_COMMERCE_REPLACEMENT_SEARCH_SECONDS", 600)) * time.Second,
+		CommercePriorityRadiusKM:        getEnvFloat("DISPATCH_COMMERCE_PRIORITY_RADIUS_KM", 10),
+		RiderCancelPenaltyThreshold:     getEnvInt("DISPATCH_RIDER_CANCEL_PENALTY_THRESHOLD", 3),
+		RiderCancelPenaltyWindow:        time.Duration(getEnvInt("DISPATCH_RIDER_CANCEL_PENALTY_DAYS", 7)) * 24 * time.Hour,
+		WalletServiceURL:                getEnv("WALLET_SERVICE_URL", "http://localhost:8105/api/v1/payment-wallet"),
+		WalletServiceSecret:             []byte(walletServiceSecret),
+		WalletServiceSource:             getEnv("WALLET_SERVICE_SOURCE", "dispatch-delivery-service"),
+		CustomerTokenSecret:             []byte(getEnv("DISPATCH_CUSTOMER_TOKEN_SECRET", "development-customer-access-token-secret")),
+		CustomerMovementEventsEnabled:   getEnvBool("DISPATCH_CUSTOMER_MOVEMENT_EVENTS_ENABLED", false),
+		CustomerServiceURL:              os.Getenv("DISPATCH_CUSTOMER_SERVICE_URL"),
+		CustomerServiceSecret:           []byte(os.Getenv("DISPATCH_CUSTOMER_SERVICE_SECRET")),
+		CustomerStandingEnforced:        getEnvBool("DISPATCH_CUSTOMER_STANDING_ENFORCED", false),
+		HandoverSecret:                  []byte(getEnv("HANDOVER_CODE_SECRET", "development-handover-code-secret")),
+		AvailabilityRadiusKM:            getEnvFloat("DISPATCH_AVAILABILITY_RADIUS_KM", 10),
+		RoutesAPIKey:                    os.Getenv("DISPATCH_ROUTES_API_KEY"),
+		FleetServiceURL:                 getEnv("FLEET_PARTNER_SERVICE_URL", ""),
+		FleetServiceSecret:              []byte(getEnv("FLEET_PARTNER_SERVICE_SECRET", "")),
+		VendorServiceSecret:             []byte(getEnv("VENDOR_SERVICE_SECRET", "")),
+		VerificationServiceSecret:       []byte(getEnv("VERIFICATION_SERVICE_SECRET", "")),
+		VendorServiceURL:                getEnv("VENDOR_SERVICE_URL", ""),
+		RouteServiceURL:                 getEnv("DISPATCH_ROUTE_SERVICE_URL", ""),
+		RouteServiceTimeout:             time.Duration(getEnvInt("DISPATCH_ROUTE_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
+		CommerceEventDeliveryEnabled:    getEnvBool("DISPATCH_COMMERCE_EVENT_DELIVERY_ENABLED", false),
+		CommerceEventDeliveryPath:       getEnv("DISPATCH_COMMERCE_EVENT_DELIVERY_PATH", "/api/v1/internal/dispatch/v1/commerce/events"),
+		CommerceQuoteTTL:                time.Duration(getEnvInt("COMMERCE_QUOTE_TTL_SECONDS", 900)) * time.Second,
+		FleetServiceCaller:              getEnv("FLEET_PARTNER_SERVICE_CALLER", "driver-dispatch-delivery-service"),
+		FleetServiceTimeout:             time.Duration(getEnvInt("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
+		RouteServiceabilityEnabled:      getEnvBool("DISPATCH_ROUTE_SERVICEABILITY_ENABLED", false),
+		PackagePolicyEnabled:            getEnvBool("DISPATCH_PACKAGE_POLICY_ENABLED", false),
 
 		CapabilityMatchingEnabled:      getEnvBool("DISPATCH_CAPABILITY_MATCHING_ENABLED", false),
 		CapabilityMatchingEnforce:      getEnvBool("DISPATCH_CAPABILITY_MATCHING_ENFORCE", false),
