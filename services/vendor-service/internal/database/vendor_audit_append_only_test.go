@@ -57,7 +57,7 @@ func TestVendorAuditLogDatabaseAppendOnly(t *testing.T) {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres append-only certification")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {

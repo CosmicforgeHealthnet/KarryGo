@@ -25,8 +25,9 @@ func TestSection14EMigrationShape(
 		t.Fatal(err)
 	}
 
+	// Checkouts with Windows line endings must match the same shape.
 	sql :=
-		string(raw)
+		strings.ReplaceAll(string(raw), "\r\n", "\n")
 
 	required :=
 		[]string{

@@ -23,7 +23,7 @@ func TestMigrationReplay(t *testing.T) {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres migration replay test")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	defer cancel()
 
 	pool, err := pgxpool.New(ctx, dsn)
@@ -119,7 +119,7 @@ func TestSection5SchemaExists(t *testing.T) {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres schema test")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	defer cancel()
 
 	pool, err := pgxpool.New(ctx, dsn)
@@ -218,7 +218,7 @@ func TestSection6SchemaAndPermissionCatalogue(t *testing.T) {
 	if dsn == "" {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres Section 6 schema test")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -465,7 +465,7 @@ func TestSection8BMigrationsRollbackAndReapplyAsAPair(t *testing.T) {
 	if dsn == "" {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres Section 8B replay")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -624,7 +624,7 @@ func TestSection8CMigrationsRollbackAndReapplyAsAPair(t *testing.T) {
 	if dsn == "" {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres Section 8C replay")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -713,7 +713,7 @@ func TestSection8DMigrationsRollbackAndReapplyAsAPair(t *testing.T) {
 	if dsn == "" {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres Section 8D replay")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -923,7 +923,7 @@ func TestSection8FMigrationsRollbackAndReapplyAsAPair(t *testing.T) {
 	if dsn == "" {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres Section 8F replay")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {

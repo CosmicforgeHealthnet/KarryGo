@@ -5,7 +5,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,7 +22,7 @@ func section14iPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		t.Skip("VENDOR_SERVICE_TEST_DATABASE_URL not set; skipping real-Postgres Section 14I certification")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), migrationReplayTimeout)
 	t.Cleanup(cancel)
 
 	pool, err := pgxpool.New(ctx, dsn)
