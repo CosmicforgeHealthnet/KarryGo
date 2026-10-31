@@ -27,7 +27,9 @@ class ChatMessage {
       senderId: json['sender_id']?.toString() ?? '',
       content: json['content']?.toString() ?? '',
       isRead: json['is_read'] == true,
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+          DateTime.now(),
     );
   }
 }
@@ -69,23 +71,24 @@ class Complaint {
       resolvedAt: json['resolved_at'] != null
           ? DateTime.tryParse(json['resolved_at'].toString())
           : null,
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(json['created_at']?.toString() ?? '') ??
           DateTime.now(),
-      updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
+      updatedAt:
+          DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
           DateTime.now(),
     );
   }
 
   String get statusLabel => switch (status) {
-        'open' => 'Open',
-        'under_review' => 'Under Review',
-        'awaiting_evidence' => 'Awaiting Evidence',
-        'resolved' => 'Resolved',
-        'closed' => 'Closed',
-        'escalated' => 'Escalated',
-        _ => status,
-      };
+    'open' => 'Open',
+    'under_review' => 'Under Review',
+    'awaiting_evidence' => 'Awaiting Evidence',
+    'resolved' => 'Resolved',
+    'closed' => 'Closed',
+    'escalated' => 'Escalated',
+    _ => status,
+  };
 
-  bool get isClosed =>
-      status == 'resolved' || status == 'closed';
+  bool get isClosed => status == 'resolved' || status == 'closed';
 }

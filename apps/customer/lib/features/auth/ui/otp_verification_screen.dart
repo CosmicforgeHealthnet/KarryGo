@@ -1,13 +1,9 @@
+import '../../../shared/design/customer_colors.dart';
 import 'dart:async';
-
-import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
-import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
-import '../../../app/app_routes.dart';
-import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../../profile_setup/ui/account_setup_widgets.dart';
 import '../state/customer_auth_controller.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
@@ -16,374 +12,395 @@ class OtpVerificationScreen extends StatefulWidget {
     required this.controller,
     required this.state,
   });
-
   final CustomerAuthController controller;
   final CustomerAuthState state;
-
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
 }
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
-  final _controllers = List.generate(6, (_) => TextEditingController());
-  final _focusNodes = List.generate(6, (_) => FocusNode());
-  String get _code => _controllers.map((c) => c.text).join();
-  bool get _complete => _code.length == 6;
-
-  static const int _resendCooldownSeconds = 30;
-
-  late int _remainingSeconds;
-  Timer? _countdownTimer;
+  final _code = TextEditingController();
+  final _focus = FocusNode();
+  Timer? _timer;
+  late DateTime _resendAt;
+  int _seconds = 30;
+  String? _submitted;
+  bool _resending = false;
+  bool get _complete => RegExp(r'^\d{6}$').hasMatch(_code.text);
 
   @override
   void initState() {
     super.initState();
-    _remainingSeconds = _resendCooldownSeconds;
-    _startCountdown();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusNodes[0].requestFocus();
+    _seedCode();
+    _resetCooldown();
+  }
+
+  void _seedCode() {
+    _code.text = widget.controller.isMock ? widget.state.debugOtp ?? '' : '';
+    _submitted = null;
+  }
+
+  void _resetCooldown() {
+    _resendAt = DateTime.now().add(const Duration(seconds: 30));
+    _seconds = 30;
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final seconds =
+          ((_resendAt.difference(DateTime.now()).inMilliseconds + 999) ~/ 1000)
+              .clamp(0, 30);
+      setState(() => _seconds = seconds);
+      if (seconds == 0) timer.cancel();
     });
+  }
+
+  @override
+  void didUpdateWidget(OtpVerificationScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.challengeId != widget.state.challengeId) {
+      _seedCode();
+      _resetCooldown();
+    }
+    if (oldWidget.state.isLoading &&
+        !widget.state.isLoading &&
+        widget.state.error != null) {
+      _submitted = null;
+    }
   }
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
-    for (final c in _controllers) {
-      c.dispose();
-    }
-    for (final f in _focusNodes) {
-      f.dispose();
-    }
+    _timer?.cancel();
+    _code.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
-  void _startCountdown() {
-    _countdownTimer?.cancel();
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) {
-        t.cancel();
-        return;
-      }
-      setState(() {
-        if (_remainingSeconds > 0) {
-          _remainingSeconds--;
-        } else {
-          t.cancel();
-        }
-      });
-    });
-  }
-
-  void _onDigitEntered(int index, String value) {
-    final digit = value.replaceAll(RegExp(r'\D'), '');
-    if (digit.isEmpty) {
-      _controllers[index].clear();
-      if (index > 0) {
-        _focusNodes[index - 1].requestFocus();
-        _controllers[index - 1].clear();
-      }
-      setState(() {});
+  void _verify() {
+    if (!_complete || widget.state.isLoading || _submitted == _code.text) {
       return;
     }
-    _controllers[index].text = digit[digit.length - 1];
-    _controllers[index].selection =
-        TextSelection.fromPosition(const TextPosition(offset: 1));
-    setState(() {});
-    if (index < 5) {
-      _focusNodes[index + 1].requestFocus();
-    } else {
-      _focusNodes[index].unfocus();
-      _verify();
+    _submitted = _code.text;
+    _focus.unfocus();
+    widget.controller.verifyOtp(_code.text);
+  }
+
+  Future<void> _resend() async {
+    if (_resending || widget.state.isLoading || _seconds > 0) return;
+    setState(() => _resending = true);
+    try {
+      await widget.controller.resendOtp();
+    } finally {
+      if (mounted) setState(() => _resending = false);
     }
-  }
-
-  void _verify() {
-    if (!_complete) return;
-    FocusScope.of(context).unfocus();
-    widget.controller.verifyOtp(_code);
-  }
-
-  void _resend() {
-    widget.controller.resendOtp();
-    setState(() => _remainingSeconds = _resendCooldownSeconds);
-    _startCountdown();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final fieldError = _fieldError(widget.state.error, 'otp');
-    final channel =
-        widget.state.identifierType == CustomerAuthIdentifierType.email
-            ? 'email'
-            : 'number';
-
-    return FigmaPhoneScaffold(
-      key: const ValueKey(CustomerAppRoutes.otpVerification),
-      bottom: FigmaPrimaryButton(
-        label: 'Continue',
-        isLoading: widget.state.isLoading,
+  Widget build(BuildContext context) => AccountSetupScaffold(
+    stage: 0,
+    title:
+        'Check your ${widget.state.identifierType == CustomerAuthIdentifierType.email ? 'email' : 'messages'}.',
+    description: widget.controller.isMock
+        ? 'Use the prefilled code to try account setup.'
+        : 'Enter the six-digit code sent to ${widget.state.activeIdentifier}.',
+    onBack: widget.controller.backToPhoneEntry,
+    busy: widget.state.isLoading,
+    action: ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _code,
+      builder: (context, value, child) => SetupAction(
+        label: 'Verify and continue',
+        busy: widget.state.isLoading && !_resending,
         onPressed: _complete && !widget.state.isLoading ? _verify : null,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          FigmaBackButton(onPressed: widget.controller.backToPhoneEntry),
-          const SizedBox(height: 8),
-          const Text(
-            'OTP Confirmation!',
-            style: TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+          decoration: BoxDecoration(
+            color: customerColor(context, const Color(0xFFE8EFEB), role: CustomerColorRole.surface),
+            borderRadius: BorderRadius.circular(22),
           ),
-          const SizedBox(height: 10),
-          Text.rich(
-            TextSpan(
-              text: 'We sent you a 6-digit code via your $channel\n',
-              style: const TextStyle(
-                color: CustomerFigmaColors.muted,
-                fontSize: 12,
-                height: 1.45,
-              ),
-              children: [
-                TextSpan(
-                  text: widget.state.activeIdentifier,
-                  style: const TextStyle(
-                    color: CustomerFigmaColors.primary,
-                    fontWeight: FontWeight.w800,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 46,
+                height: 38,
+                child: CustomPaint(
+                  painter: _CodeEnvelope(
+                    email:
+                        widget.state.identifierType ==
+                        CustomerAuthIdentifierType.email,
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          if (kDebugMode && widget.state.debugOtp != null) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: CustomerFigmaColors.primaryTint,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: CustomerFigmaColors.primary,
-                  width: 1.5,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  widget.state.activeIdentifier,
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      setupInk,
+                      role: CustomerColorRole.foreground,
+                    ),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    height: 1.5,
+                  ),
                 ),
               ),
-              child: Column(
+              TextButton(
+                onPressed: widget.state.isLoading
+                    ? null
+                    : widget.controller.backToPhoneEntry,
+                child: Text(
+                  'Change',
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      setupInk,
+                      role: CustomerColorRole.foreground,
+                    ),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 32),
+        AutofillGroup(
+          child: SizedBox(
+            height: 64,
+            child: ListenableBuilder(
+              listenable: Listenable.merge([_code, _focus]),
+              builder: (context, child) => Stack(
                 children: [
-                  const Text(
-                    'Your OTP code',
-                    style: TextStyle(
-                      color: CustomerFigmaColors.muted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Row(
+                        children: List.generate(
+                          6,
+                          (i) => Expanded(
+                            child: Container(
+                              margin: EdgeInsets.only(right: i == 5 ? 0 : 7),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: customerColor(
+                                    context,
+                                    widget.state.error != null
+                                        ? const Color(0xFFBC5341)
+                                        : _focus.hasFocus &&
+                                              i == _code.text.length.clamp(0, 5)
+                                        ? setupTeal
+                                        : const Color(0xFFDAE4DF),
+                                    role: CustomerColorRole.border,
+                                  ),
+                                  width:
+                                      _focus.hasFocus &&
+                                          i == _code.text.length.clamp(0, 5)
+                                      ? 1.8
+                                      : 1,
+                                ),
+                              ),
+                              child: Text(
+                                i < _code.text.length ? _code.text[i] : '',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                  color: customerColor(
+                                    context,
+                                    setupInk,
+                                    role: CustomerColorRole.foreground,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    widget.state.debugOtp!,
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.primary,
-                      fontSize: 36,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 8,
+                  Positioned.fill(
+                    child: TextField(
+                      controller: _code,
+                      focusNode: _focus,
+                      readOnly: widget.state.isLoading,
+                      showCursor: false,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.oneTimeCode],
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(6),
+                      ],
+                      style: TextStyle(
+                        color: customerColor(
+                          context,
+                          Colors.transparent,
+                          role: CustomerColorRole.foreground,
+                        ),
+                      ),
+                      cursorColor: Colors.transparent,
+                      decoration: InputDecoration(
+                        labelText: 'Verification code',
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
+                        labelStyle: TextStyle(
+                          color: customerColor(
+                            context,
+                            Colors.transparent,
+                            role: CustomerColorRole.foreground,
+                          ),
+                        ),
+                        filled: true,
+                        fillColor: customerColor(
+                          context,
+                          Colors.transparent,
+                          role: CustomerColorRole.surface,
+                        ),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      onChanged: (value) {
+                        _submitted = null;
+                        if (value.length == 6) _verify();
+                      },
+                      onSubmitted: (_) => _verify(),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-          ],
-          const Text(
-            'Enter OTP',
-            style: TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
+          ),
+        ),
+        SetupError(setupErrorMessage(widget.state.error)),
+        const SizedBox(height: 22),
+        TextButton(
+          onPressed: widget.state.isLoading || _seconds > 0 ? null : _resend,
+          style: TextButton.styleFrom(
+            foregroundColor: customerColor(
+              context,
+              setupInk,
+              role: CustomerColorRole.foreground,
             ),
           ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(
-              6,
-              (i) => _OtpCircle(
-                controller: _controllers[i],
-                focusNode: _focusNodes[i],
-                hasError: fieldError != null,
-                onChanged: (v) => _onDigitEntered(i, v),
-                onBackspace: i > 0
-                    ? () {
-                        _controllers[i].clear();
-                        _focusNodes[i - 1].requestFocus();
-                        _controllers[i - 1].clear();
-                        setState(() {});
-                      }
-                    : null,
-              ),
-            ),
+          child: Text(
+            _resending
+                ? 'Sending code...'
+                : _seconds > 0
+                ? 'Resend code in ${_seconds}s'
+                : 'Resend code',
+            style: const TextStyle(fontFamily: 'Inter', fontSize: 13),
           ),
-          if (fieldError != null) ...[
-            const SizedBox(height: 10),
-            CosmicforgeLogisticsFieldError(message: fieldError),
-          ],
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              TextButton(
-                onPressed: widget.state.isLoading || _remainingSeconds > 0
-                    ? null
-                    : _resend,
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  foregroundColor: CustomerFigmaColors.primary,
-                  textStyle: const TextStyle(
+        ),
+        if (kDebugMode && widget.state.debugOtp != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              children: [
+                Text(
+                  'Test code',
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      Color(0xFF73858D),
+                      role: CustomerColorRole.foreground,
+                    ),
                     fontSize: 12,
-                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                child: const Text('Resend Code'),
-              ),
-              const Spacer(),
-              Text(
-                _formatTimer(_remainingSeconds),
-                style: const TextStyle(
-                  color: CustomerFigmaColors.primary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+                const SizedBox(height: 6),
+                Text(
+                  widget.state.debugOtp!,
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      setupInk,
+                      role: CustomerColorRole.foreground,
+                    ),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 4,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          if (widget.state.error != null && fieldError == null) ...[
-            const SizedBox(height: 18),
-            CosmicforgeLogisticsErrorBanner(
-              title: widget.state.error!.title,
-              message: widget.state.error!.message,
-              onClose: widget.controller.dismissError,
+              ],
             ),
-          ],
-          const Spacer(),
-        ],
-      ),
-    );
-  }
+          ),
+      ],
+    ),
+  );
 }
 
-// ─── Single OTP circle ───────────────────────────────────────────────────────
-
-class _OtpCircle extends StatefulWidget {
-  const _OtpCircle({
-    required this.controller,
-    required this.focusNode,
-    required this.onChanged,
-    required this.hasError,
-    this.onBackspace,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final ValueChanged<String> onChanged;
-  final bool hasError;
-  final VoidCallback? onBackspace;
+class _CodeEnvelope extends CustomPainter {
+  const _CodeEnvelope({required this.email});
+  final bool email;
 
   @override
-  State<_OtpCircle> createState() => _OtpCircleState();
-}
-
-class _OtpCircleState extends State<_OtpCircle> {
-  bool _focused = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.focusNode.addListener(_onFocusChange);
-  }
-
-  void _onFocusChange() {
-    if (mounted) setState(() => _focused = widget.focusNode.hasFocus);
-  }
-
-  @override
-  void dispose() {
-    widget.focusNode.removeListener(_onFocusChange);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final filled = widget.controller.text.isNotEmpty;
-    final Color borderColor;
-    if (widget.hasError) {
-      borderColor = Colors.red.shade400;
-    } else if (_focused || filled) {
-      borderColor = CustomerFigmaColors.primary;
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = setupInk
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (email) {
+      final rect = Rect.fromLTWH(2, 6, size.width - 7, size.height - 10);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
+        Paint()..color = Colors.white,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
+        stroke,
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(5, 10)
+          ..lineTo(size.width / 2 - 1, 23)
+          ..lineTo(size.width - 8, 10),
+        stroke,
+      );
     } else {
-      borderColor = CustomerFigmaColors.border;
+      final rect = Rect.fromLTWH(10, 1, 24, size.height - 2);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
+        Paint()..color = Colors.white,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
+        stroke,
+      );
+      canvas.drawLine(const Offset(19, 5), const Offset(25, 5), stroke);
+      canvas.drawLine(
+        Offset(20, size.height - 6),
+        Offset(24, size.height - 6),
+        stroke,
+      );
     }
-
-    return Container(
-      width: 48,
-      height: 56,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: filled ? CustomerFigmaColors.primaryTint : Colors.white,
-        border: Border.all(
-          color: borderColor,
-          width: _focused || filled || widget.hasError ? 2 : 1.5,
-        ),
-      ),
-      child: KeyboardListener(
-        focusNode: FocusNode(),
-        onKeyEvent: (event) {
-          if (event is KeyDownEvent &&
-              event.logicalKey == LogicalKeyboardKey.backspace &&
-              widget.controller.text.isEmpty) {
-            widget.onBackspace?.call();
-          }
-        },
-        child: TextField(
-          controller: widget.controller,
-          focusNode: widget.focusNode,
-          keyboardType: TextInputType.number,
-          textAlign: TextAlign.center,
-          maxLength: 1,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: const TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            color: CustomerFigmaColors.primary,
-          ),
-          decoration: const InputDecoration(
-            border: InputBorder.none,
-            counterText: '',
-            contentPadding: EdgeInsets.zero,
-          ),
-          onChanged: widget.onChanged,
-        ),
-      ),
+    canvas.drawCircle(
+      Offset(size.width - 6, size.height - 7),
+      9,
+      Paint()..color = const Color(0xFFBFE8DC),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - 10, size.height - 7)
+        ..lineTo(size.width - 7, size.height - 4)
+        ..lineTo(size.width - 2, size.height - 10),
+      stroke,
     );
   }
-}
 
-String _formatTimer(int seconds) {
-  if (seconds <= 0) {
-    return '00:00';
-  }
-  final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
-  final remainder = (seconds % 60).toString().padLeft(2, '0');
-  return '$minutes:$remainder';
-}
-
-String? _fieldError(ApiException? error, String field) {
-  if (error == null) {
-    return null;
-  }
-  for (final fieldError in error.fields) {
-    if (fieldError.field == field) {
-      return fieldError.message;
-    }
-  }
-  return null;
+  @override
+  bool shouldRepaint(_CodeEnvelope oldDelegate) => email != oldDelegate.email;
 }

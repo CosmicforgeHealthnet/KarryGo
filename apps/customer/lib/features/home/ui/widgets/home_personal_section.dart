@@ -1,0 +1,272 @@
+import '../../../../shared/design/customer_colors.dart';
+import 'package:flutter/material.dart';
+import '../../../../shared/design/customer_icons.dart';
+import '../../../auth/data/customer_auth_api.dart';
+import '../../../auth/models/customer_auth_models.dart';
+import '../../../wallet/data/wallet_api.dart';
+import '../../../wallet/models/wallet_models.dart';
+
+class HomePersonalSection extends StatefulWidget {
+  const HomePersonalSection({
+    super.key,
+    required this.authApi,
+    required this.walletApi,
+    required this.token,
+    this.onPlaces,
+    this.onWallet,
+  });
+  final CustomerAuthApi authApi;
+  final WalletApi walletApi;
+  final String token;
+  final VoidCallback? onPlaces, onWallet;
+  @override
+  State<HomePersonalSection> createState() => _HomePersonalSectionState();
+}
+
+class _HomePersonalSectionState extends State<HomePersonalSection> {
+  late Future<List<SavedLocation>> _places;
+  late Future<WalletSummary> _wallet;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    _places = widget.authApi.getSavedLocations(accessToken: widget.token);
+    _wallet = widget.walletApi.getWallet(accessToken: widget.token);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Your usual places',
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  Color(0xFF092339),
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.5,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: widget.onPlaces,
+            child: Text(
+              'Manage',
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  Color(0xFF007C70),
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+      FutureBuilder<List<SavedLocation>>(
+        future: _places,
+        builder: (context, snapshot) {
+          final places = snapshot.data ?? [];
+          if (snapshot.hasError) {
+            return _retry(
+              'Your saved places could not load.',
+              () => setState(
+                () => _places = widget.authApi.getSavedLocations(
+                  accessToken: widget.token,
+                ),
+              ),
+            );
+          }
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const LinearProgressIndicator(minHeight: 2);
+          }
+          if (places.isEmpty) {
+            return _place(
+              'Add a place',
+              'Save home, work or a favourite stop.',
+            );
+          }
+          return Column(
+            children: [
+              for (var i = 0; i < places.length.clamp(0, 2); i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 9),
+                  child: _place(places[i].title, places[i].address),
+                ),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 16),
+      FutureBuilder<WalletSummary>(
+        future: _wallet,
+        builder: (context, snapshot) => Material(
+          color: customerColor(
+            context,
+            const Color(0xFFE5F2EC),
+            role: CustomerColorRole.brandSurface,
+          ),
+          borderRadius: BorderRadius.circular(21),
+          child: InkWell(
+            onTap: widget.onWallet,
+            borderRadius: BorderRadius.circular(21),
+            child: Padding(
+              padding: const EdgeInsets.all(19),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: customerColor(
+                        context,
+                        Colors.white.withValues(alpha: .7),
+                        role: CustomerColorRole.surface,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const CustomerIcon(CustomerSymbol.wallet, size: 25),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Your wallet',
+                          style: TextStyle(
+                            color: customerColor(
+                              context,
+                              Color(0xFF49665D),
+                              role: CustomerColorRole.foreground,
+                            ),
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          snapshot.data?.formattedBalance ??
+                              (snapshot.hasError
+                                  ? 'View wallet'
+                                  : 'Loading balance...'),
+                          style: TextStyle(
+                            color: customerColor(
+                              context,
+                              Color(0xFF092339),
+                              role: CustomerColorRole.foreground,
+                            ),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const CustomerIcon(CustomerSymbol.arrow, size: 20),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+  Widget _place(String title, String address) => Material(
+    color: customerColor(
+      context,
+      Colors.white,
+      role: CustomerColorRole.surface,
+    ),
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      onTap: widget.onPlaces,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Row(
+          children: [
+            CustomerIcon(
+              title.toLowerCase() == 'home'
+                  ? CustomerSymbol.home
+                  : CustomerSymbol.pin,
+              size: 23,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: customerColor(
+                        context,
+                        Color(0xFF092339),
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    address,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: customerColor(
+                        context,
+                        Color(0xFF677784),
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            CustomerIcon(
+              CustomerSymbol.arrow,
+              size: 17,
+              color: customerColor(
+                context,
+                Color(0xFF677784),
+                role: CustomerColorRole.foreground,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  Widget _retry(String message, VoidCallback retry) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          message,
+          style: TextStyle(
+            fontSize: 12,
+            color: customerColor(
+              context,
+              Color(0xFF677784),
+              role: CustomerColorRole.foreground,
+            ),
+          ),
+        ),
+      ),
+      TextButton(onPressed: retry, child: const Text('Retry')),
+    ],
+  );
+}

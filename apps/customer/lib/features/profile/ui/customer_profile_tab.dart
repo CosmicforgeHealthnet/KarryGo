@@ -1,6 +1,10 @@
+import '../../../shared/design/customer_colors.dart';
+import 'customer_appearance_screen.dart';
+import 'profile_design.dart';
 import 'package:flutter/material.dart';
 
-import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../shared/design/customer_journey.dart';
+import '../../../shared/design/customer_icons.dart';
 import '../../auth/data/customer_auth_api.dart';
 import '../../auth/models/customer_auth_models.dart';
 import '../../auth/state/customer_auth_controller.dart';
@@ -34,281 +38,248 @@ class CustomerProfileTab extends StatelessWidget {
   final PlacesApi placesApi;
   final ValueChanged<CustomerProfile> onProfileUpdated;
 
+  void _support(BuildContext context) => Navigator.of(context).push(
+    ProfileRoute<void>(
+      builder: (_) =>
+          SupportChatScreen(session: session, supportApi: supportApi),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+  Widget build(BuildContext context) => ProfileReveal(
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 32),
       children: [
-        // Avatar + Name card
-        Padding(
-          padding: const EdgeInsets.only(top: 24, bottom: 20),
+        JourneyCard(
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               CustomerProfileAvatar(photoUrl: profile.photoUrl),
-              const SizedBox(height: 14),
+              const SizedBox(height: 20),
               Text(
                 profile.displayName,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: customerTextStyle(
+                  context,
+                  journeyTitle,
+                ).copyWith(fontSize: 26),
               ),
-              const SizedBox(height: 8),
-              if (profile.phone.isNotEmpty)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      profile.phone,
-                      style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.verified_rounded, color: CustomerFigmaColors.primary, size: 14),
-                  ],
-                ),
               if (profile.email.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      profile.email,
-                      style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.verified_rounded, color: CustomerFigmaColors.primary, size: 14),
-                  ],
+                const SizedBox(height: 8),
+                Text(
+                  profile.email,
+                  style: customerTextStyle(context, journeyBody),
                 ),
               ],
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => CustomerProfileEditScreen(
-                        profile: profile,
-                        session: session,
-                        api: api,
-                        mediaUploadService: mediaUploadService,
-                        onSaved: onProfileUpdated,
-                      ),
+              if (profile.phone.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  profile.phone,
+                  style: customerTextStyle(context, journeyBody),
+                ),
+              ],
+              const SizedBox(height: 20),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  ProfileRoute<void>(
+                    builder: (_) => CustomerProfileEditScreen(
+                      profile: profile,
+                      session: session,
+                      api: api,
+                      mediaUploadService: mediaUploadService,
+                      onSaved: onProfileUpdated,
                     ),
                   ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: CustomerFigmaColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                ),
+                icon: const CustomerIcon(CustomerSymbol.edit, size: 20),
+                label: const Text('Edit personal details'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: customerColor(
+                    context,
+                    journeyInk,
+                    role: CustomerColorRole.foreground,
                   ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text('Edit Profile'),
-                      SizedBox(width: 4),
-                      Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-                    ],
+                  minimumSize: const Size(double.infinity, 52),
+                  side: BorderSide(
+                    color: customerColor(
+                      context,
+                      Color(0xFFD6E2D9),
+                      role: CustomerColorRole.border,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
         ),
-
-        const SizedBox(height: 16),
-
-        Column(
-            children: [
-              CustomerProfileMenuItem(
-                icon: Icons.map_outlined,
-                label: 'Saved Locations',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SavedLocationsScreen(
-                      session: session,
-                      api: api,
-                      placesApi: placesApi,
-                    ),
-                  ),
-                ),
-              ),
-              const CustomerProfileDivider(),
-              CustomerProfileMenuItem(
-                icon: Icons.emergency_outlined,
-                label: 'Emergency Contact',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => EmergencyContactScreen(session: session, api: api),
-                  ),
-                ),
-              ),
-              const CustomerProfileDivider(),
-              CustomerProfileMenuItem(
-                icon: Icons.bar_chart_outlined,
-                label: 'Analytics',
-                onTap: () {},
-              ),
-              const CustomerProfileDivider(),
-              CustomerProfileMenuItem(
-                icon: Icons.security_outlined,
-                label: 'Privacy',
-                onTap: () {},
-              ),
-              const CustomerProfileDivider(),
-              CustomerProfileMenuItem(
-                icon: Icons.shield_outlined,
-                label: 'Safety & Security',
-                onTap: () {},
-              ),
-              const CustomerProfileDivider(),
-              CustomerProfileMenuItem(
-                icon: Icons.chat_bubble_outline_rounded,
-                label: 'Support',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SupportChatScreen(session: session, supportApi: supportApi),
-                  ),
-                ),
-              ),
-            ],
-        ),
-
-        const SizedBox(height: 16),
-
-        InkWell(
-          onTap: controller.logout,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Row(
-              children: const [
-                Icon(Icons.logout_rounded, color: Color(0xFFA81717), size: 22),
-                SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    'Log Out',
-                    style: TextStyle(
-                      color: Color(0xFFA81717),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: Color(0xFFA81717), size: 20),
-              ],
+        const SizedBox(height: 28),
+        Text(
+          'Your everyday essentials',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: customerColor(
+              context,
+              journeyInk,
+              role: CustomerColorRole.foreground,
             ),
           ),
         ),
-
-        const SizedBox(height: 16),
-
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF7E4E4),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
-                    Text(
-                      'Delete Account',
-                      style: TextStyle(
-                        color: Color(0xFF8A1212),
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'When you delete your account, you\nlose complete access.',
-                      style: TextStyle(color: Color(0xFF8A1212), fontSize: 12),
-                    ),
-                  ],
-                ),
+        const SizedBox(height: 14),
+        CustomerProfileMenuItem(
+          icon: CustomerSymbol.pin,
+          label: 'Saved places',
+          description: 'Home, work and your usual stops',
+          onTap: () => Navigator.of(context).push(
+            ProfileRoute<void>(
+              builder: (_) => SavedLocationsScreen(
+                session: session,
+                api: api,
+                placesApi: placesApi,
               ),
-              const SizedBox(width: 12),
-              ElevatedButton(
-                onPressed: () => _confirmDeleteAccount(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFA81717),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-                child: const Text('Delete Account'),
-              ),
-            ],
+            ),
           ),
         ),
-
-        const SizedBox(height: 32),
+        CustomerProfileMenuItem(
+          icon: CustomerSymbol.shield,
+          label: 'Emergency contacts',
+          description: 'People you trust, close at hand',
+          onTap: () => Navigator.of(context).push(
+            ProfileRoute<void>(
+              builder: (_) =>
+                  EmergencyContactScreen(session: session, api: api),
+            ),
+          ),
+        ),
+        CustomerProfileMenuItem(
+          icon: CustomerSymbol.appearance,
+          label: 'Appearance',
+          description: 'Light, dark or your device setting',
+          onTap: () => Navigator.of(context).push(
+            ProfileRoute<void>(
+              builder: (_) => const CustomerAppearanceScreen(),
+            ),
+          ),
+        ),
+        CustomerProfileMenuItem(
+          icon: CustomerSymbol.chat,
+          label: 'Help and support',
+          description: 'Get help with your account or a trip',
+          onTap: () => _support(context),
+        ),
+        const SizedBox(height: 18),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () async {
+              final confirmed = await showJourneyConfirm(
+                context,
+                title: 'Sign out?',
+                message:
+                    'You can sign in again with your phone number or email.',
+                action: 'Sign out',
+                destructive: true,
+              );
+              if (confirmed == true) controller.logout();
+            },
+            icon: CustomerIcon(
+              CustomerSymbol.signOut,
+              color: customerColor(
+                context,
+                Color(0xFFA34B51),
+                role: CustomerColorRole.foreground,
+              ),
+              accent: customerColor(
+                context,
+                Color(0xFFA34B51),
+                role: CustomerColorRole.foreground,
+              ),
+              size: 21,
+            ),
+            label: Text(
+              'Sign out',
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  Color(0xFFA34B51),
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () async {
+              final contact = await showJourneyConfirm(
+                context,
+                title: 'Account deletion',
+                message:
+                    'Support can help you request deletion of your account and explain what happens to your data.',
+                action: 'Contact support',
+              );
+              if (contact == true && context.mounted) _support(context);
+            },
+            child: Text(
+              'Request account deletion',
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  Color(0xFFA34B51),
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ),
       ],
-    );
-  }
-
-  void _confirmDeleteAccount(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Account'),
-        content: const Text(
-          'Account deletion is coming soon. Please contact support if you need assistance.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }
-
-// ─── Shared profile widgets ───────────────────────────────────────────────────
 
 class CustomerProfileAvatar extends StatelessWidget {
   const CustomerProfileAvatar({super.key, this.photoUrl});
-
   final String? photoUrl;
-
   @override
   Widget build(BuildContext context) {
+    const fallback = Center(
+      child: CustomerIcon(CustomerSymbol.person, size: 48),
+    );
+    final url = photoUrl ?? '';
     return Container(
-      width: 90,
-      height: 90,
+      width: 116,
+      height: 116,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: CustomerFigmaColors.primaryPale,
-        border: Border.all(color: CustomerFigmaColors.primarySoft, width: 3),
+        color: customerColor(context, const Color(0xFFEAF3ED), role: CustomerColorRole.surface),
+        borderRadius: BorderRadius.circular(28),
       ),
-      child: ClipOval(
-        child: photoUrl != null && photoUrl!.isNotEmpty
-            ? Image.network(
-                photoUrl!,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: url.isEmpty
+            ? fallback
+            : url.startsWith('mock://')
+            ? Image.asset(
+                'assets/onboarding/everyday.png',
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const _DefaultAvatar(),
+                errorBuilder: (_, _, _) => fallback,
               )
-            : const _DefaultAvatar(),
+            : url.startsWith('assets/')
+            ? Image.asset(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              ),
       ),
     );
-  }
-}
-
-class _DefaultAvatar extends StatelessWidget {
-  const _DefaultAvatar();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Icon(Icons.person_rounded, size: 44, color: CustomerFigmaColors.primary);
   }
 }
 
@@ -317,46 +288,81 @@ class CustomerProfileMenuItem extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
+    required this.description,
     required this.onTap,
   });
-
-  final IconData icon;
-  final String label;
+  final CustomerSymbol icon;
+  final String label, description;
   final VoidCallback onTap;
-
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Row(
-          children: [
-            Icon(icon, color: CustomerFigmaColors.text, size: 22),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Material(
+      color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: customerColor(context, switch (icon) {CustomerSymbol.pin => const Color(0xFFEDF3F8), CustomerSymbol.shield => const Color(0xFFF5F0E7), _ => const Color(0xFFEDF5EF)}, role: CustomerColorRole.surface),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: CustomerIcon(icon, size: 25),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: customerColor(
+                          context,
+                          journeyInk,
+                          role: CustomerColorRole.foreground,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      description,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: customerColor(
+                          context,
+                          journeyMuted,
+                          role: CustomerColorRole.foreground,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const Icon(Icons.chevron_right_rounded, color: CustomerFigmaColors.muted, size: 20),
-          ],
+              const SizedBox(width: 8),
+              CustomerIcon(
+                CustomerSymbol.arrow,
+                size: 19,
+                color: customerColor(
+                  context,
+                  journeyMuted,
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    );
-  }
-}
-
-class CustomerProfileDivider extends StatelessWidget {
-  const CustomerProfileDivider({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Divider(height: 1, color: CustomerFigmaColors.border);
-  }
+    ),
+  );
 }

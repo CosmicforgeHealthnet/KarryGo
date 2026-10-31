@@ -4,11 +4,11 @@ import '../models/media_upload_result.dart';
 import 'media_file_api.dart';
 
 class MediaUploadService {
-  MediaUploadService({
-    required MediaFileApi api,
-    ImagePicker? picker,
-  })  : _api = api,
-        _picker = picker ?? ImagePicker();
+  MediaUploadService({required MediaFileApi api, ImagePicker? picker})
+    : _api = api,
+      _picker = picker ?? ImagePicker();
+
+  bool get isSimulated => false;
 
   final MediaFileApi _api;
   final ImagePicker _picker;

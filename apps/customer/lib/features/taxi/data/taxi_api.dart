@@ -49,7 +49,9 @@ class TaxiApi {
     final raw = data['classes'];
     if (raw is! List) return const [];
     return raw
-        .map((e) => TaxiVehicleClass.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => TaxiVehicleClass.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 

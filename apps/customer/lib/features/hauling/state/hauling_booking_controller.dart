@@ -138,9 +138,10 @@ class HaulingBookingState {
   final bool isResendingCode;
 
   double get walletBalanceNaira => (walletBalanceKobo ?? 0) / 100;
-  bool get locationsReady => pickupAddress.isNotEmpty && dropoffAddress.isNotEmpty;
+  bool get locationsReady =>
+      pickupAddress.isNotEmpty && dropoffAddress.isNotEmpty;
   bool get detailsReady =>
-      cargoDescription.isNotEmpty &&
+      cargoDescription.trim().isNotEmpty &&
       weightCategory != null &&
       truckTypeOption != null &&
       (requiresHelpers ? helperCount > 0 : true);
@@ -197,8 +198,12 @@ class HaulingBookingState {
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
       availability: availability ?? this.availability,
-      tripProgress: clearTripProgress ? 0.0 : (tripProgress ?? this.tripProgress),
-      tripStartedAt: clearTripProgress ? null : (tripStartedAt ?? this.tripStartedAt),
+      tripProgress: clearTripProgress
+          ? 0.0
+          : (tripProgress ?? this.tripProgress),
+      tripStartedAt: clearTripProgress
+          ? null
+          : (tripStartedAt ?? this.tripStartedAt),
       pickupAddress: pickupAddress ?? this.pickupAddress,
       pickupLat: pickupLat ?? this.pickupLat,
       pickupLng: pickupLng ?? this.pickupLng,
@@ -219,17 +224,28 @@ class HaulingBookingState {
       isFragile: isFragile ?? this.isFragile,
       reviewRating: reviewRating ?? this.reviewRating,
       reviewText: reviewText ?? this.reviewText,
-      recommendsDriver: clearRecommendsDriver ? null : (recommendsDriver ?? this.recommendsDriver),
+      recommendsDriver: clearRecommendsDriver
+          ? null
+          : (recommendsDriver ?? this.recommendsDriver),
       paymentMethod: paymentMethod ?? this.paymentMethod,
       walletBalanceKobo: walletBalanceKobo ?? this.walletBalanceKobo,
       fareEstimate: clearFare ? null : (fareEstimate ?? this.fareEstimate),
-      activeBooking: clearBooking ? null : (activeBooking ?? this.activeBooking),
+      activeBooking: clearBooking
+          ? null
+          : (activeBooking ?? this.activeBooking),
       bookingHistory: bookingHistory ?? this.bookingHistory,
-      providerSnapshot: clearProviderSnapshot ? null : (providerSnapshot ?? this.providerSnapshot),
-      truckSnapshot: clearProviderSnapshot ? null : (truckSnapshot ?? this.truckSnapshot),
-      providerLocation: clearProviderSnapshot ? null : (providerLocation ?? this.providerLocation),
+      providerSnapshot: clearProviderSnapshot
+          ? null
+          : (providerSnapshot ?? this.providerSnapshot),
+      truckSnapshot: clearProviderSnapshot
+          ? null
+          : (truckSnapshot ?? this.truckSnapshot),
+      providerLocation: clearProviderSnapshot
+          ? null
+          : (providerLocation ?? this.providerLocation),
       deliveryVerification: deliveryVerification ?? this.deliveryVerification,
-      pickupVerifiedLocally: pickupVerifiedLocally ?? this.pickupVerifiedLocally,
+      pickupVerifiedLocally:
+          pickupVerifiedLocally ?? this.pickupVerifiedLocally,
       isResendingCode: isResendingCode ?? this.isResendingCode,
     );
   }
@@ -245,12 +261,13 @@ class HaulingBookingController extends ChangeNotifier {
     CustomerRealtimeListener Function(
       String? Function() accessToken,
       void Function(String eventType) onEvent,
-    )? realtimeListenerFactory,
+    )?
+    realtimeListenerFactory,
     this.savedLocationsLoader,
-  })  : _api = api,
-        _auth = authController,
-        _walletApi = walletApi,
-        _realtimeFactory = realtimeListenerFactory;
+  }) : _api = api,
+       _auth = authController,
+       _walletApi = walletApi,
+       _realtimeFactory = realtimeListenerFactory;
 
   final HaulingApi _api;
   final CustomerAuthController _auth;
@@ -270,7 +287,8 @@ class HaulingBookingController extends ChangeNotifier {
   final CustomerRealtimeListener Function(
     String? Function(),
     void Function(String),
-  )? _realtimeFactory;
+  )?
+  _realtimeFactory;
   CustomerRealtimeListener? _realtime;
 
   Timer? _pollTimer;
@@ -305,10 +323,31 @@ class HaulingBookingController extends ChangeNotifier {
   // ─── Flow entry ────────────────────────────────────────────────────────────
 
   void startHaulingFlow() {
-    _emit(_state.copyWith(
-      status: HaulingFlowStatus.locationEntry,
-      clearError: true,
-    ));
+    if (_auth.isMock && _state.activeBooking == null) {
+      _state = _state.copyWith(
+        pickupAddress: '12 Admiralty Way, Lekki, Lagos',
+        pickupLat: 6.4474,
+        pickupLng: 3.4723,
+        dropoffAddress: '14 Akin Adesola Street, Victoria Island, Lagos',
+        dropoffLat: 6.4281,
+        dropoffLng: 3.4219,
+        receiverName: 'Tobi Adeyemi',
+        receiverPhone: '+2348023456789',
+        cargoDescription: 'Boxed furniture',
+        packageContent: 'Household items',
+        cargoWeightKg: 100,
+        weightCategory: WeightCategory.light,
+        truckTypeOption: HaulingTruckTypeOption.boxTruck,
+        packageSize: '2 boxes',
+      );
+    }
+
+    _emit(
+      _state.copyWith(
+        status: HaulingFlowStatus.locationEntry,
+        clearError: true,
+      ),
+    );
   }
 
   /// Re-opens an in-progress booking (active or still searching) into the live
@@ -317,11 +356,13 @@ class HaulingBookingController extends ChangeNotifier {
   /// provider/location fetches.
   void openActiveBooking(HaulageBooking booking) {
     _bumpGeneration();
-    _emit(_state.copyWith(
-      activeBooking: booking,
-      clearError: true,
-      clearProviderSnapshot: true,
-    ));
+    _emit(
+      _state.copyWith(
+        activeBooking: booking,
+        clearError: true,
+        clearProviderSnapshot: true,
+      ),
+    );
     _startPolling();
     _applyBookingUpdate(booking);
   }
@@ -353,18 +394,30 @@ class HaulingBookingController extends ChangeNotifier {
   /// details → package → payment with everything pre-filled.
   void rebookFrom(HaulageBooking booking) {
     reset();
-    setPickupLocation(booking.pickupAddress, booking.pickupLat, booking.pickupLng);
+    setPickupLocation(
+      booking.pickupAddress,
+      booking.pickupLat,
+      booking.pickupLng,
+    );
     if (booking.dropoffAddress.isNotEmpty) {
-      setDropoffLocation(booking.dropoffAddress, booking.dropoffLat, booking.dropoffLng);
+      setDropoffLocation(
+        booking.dropoffAddress,
+        booking.dropoffLat,
+        booking.dropoffLng,
+      );
     }
 
     final weight = WeightCategory.fromName(booking.weightCategory);
     if (weight != null) setWeightCategory(weight);
 
-    final truckType = HaulingTruckTypeOption.fromApiValue(booking.preferredTruckType);
+    final truckType = HaulingTruckTypeOption.fromApiValue(
+      booking.preferredTruckType,
+    );
     if (truckType != null) setTruckTypeOption(truckType);
 
-    if (booking.cargoDescription.isNotEmpty) setCargoDescription(booking.cargoDescription);
+    if (booking.cargoDescription.isNotEmpty) {
+      setCargoDescription(booking.cargoDescription);
+    }
     setRequiresHelpers(booking.requiresHelpers);
     if (booking.requiresHelpers) setHelperCount(booking.helperCount);
 
@@ -380,21 +433,25 @@ class HaulingBookingController extends ChangeNotifier {
   // ─── Location entry ────────────────────────────────────────────────────────
 
   void setPickupLocation(String address, double lat, double lng) {
-    _emit(_state.copyWith(
-      pickupAddress: address,
-      pickupLat: lat,
-      pickupLng: lng,
-      clearFare: true,
-    ));
+    _emit(
+      _state.copyWith(
+        pickupAddress: address,
+        pickupLat: lat,
+        pickupLng: lng,
+        clearFare: true,
+      ),
+    );
   }
 
   void setDropoffLocation(String address, double lat, double lng) {
-    _emit(_state.copyWith(
-      dropoffAddress: address,
-      dropoffLat: lat,
-      dropoffLng: lng,
-      clearFare: true,
-    ));
+    _emit(
+      _state.copyWith(
+        dropoffAddress: address,
+        dropoffLat: lat,
+        dropoffLng: lng,
+        clearFare: true,
+      ),
+    );
   }
 
   Future<void> checkAvailabilityAndProceed() async {
@@ -407,34 +464,42 @@ class HaulingBookingController extends ChangeNotifier {
       return;
     }
 
-    _emit(_state.copyWith(
-      status: HaulingFlowStatus.checkingAvailability,
-      isLoading: true,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        status: HaulingFlowStatus.checkingAvailability,
+        isLoading: true,
+        clearError: true,
+      ),
+    );
 
     try {
       final result = await _api.checkAvailability(accessToken: token);
       if (result.available) {
-        _emit(_state.copyWith(
-          status: HaulingFlowStatus.details,
-          isLoading: false,
-          availability: result,
-        ));
+        _emit(
+          _state.copyWith(
+            status: HaulingFlowStatus.details,
+            isLoading: false,
+            availability: result,
+          ),
+        );
         _fetchPreviewFare();
       } else {
-        _emit(_state.copyWith(
-          status: HaulingFlowStatus.unavailable,
-          isLoading: false,
-          availability: result,
-        ));
+        _emit(
+          _state.copyWith(
+            status: HaulingFlowStatus.unavailable,
+            isLoading: false,
+            availability: result,
+          ),
+        );
       }
     } catch (e) {
-      _emit(_state.copyWith(
-        status: HaulingFlowStatus.error,
-        isLoading: false,
-        error: _errorMessage(e),
-      ));
+      _emit(
+        _state.copyWith(
+          status: HaulingFlowStatus.error,
+          isLoading: false,
+          error: _errorMessage(e),
+        ),
+      );
     }
   }
 
@@ -444,22 +509,40 @@ class HaulingBookingController extends ChangeNotifier {
     // the preview matches what's charged. Falls back to a light default before
     // details are entered.
     final weight = _state.weightCategory != null ? _state.cargoWeightKg : 100;
-    _api.estimateFare(
-      pickupLat: _state.pickupLat,
-      pickupLng: _state.pickupLng,
-      dropoffLat: _state.dropoffLat,
-      dropoffLng: _state.dropoffLng,
-      cargoWeightKg: weight,
-      helperCount: _state.helperCount,
-    ).then((estimate) {
-      _emit(_state.copyWith(fareEstimate: estimate));
-    }).catchError((_) {});
+    _api
+        .estimateFare(
+          pickupLat: _state.pickupLat,
+          pickupLng: _state.pickupLng,
+          dropoffLat: _state.dropoffLat,
+          dropoffLng: _state.dropoffLng,
+          cargoWeightKg: weight,
+          helperCount: _state.helperCount,
+        )
+        .then((estimate) {
+          _emit(_state.copyWith(fareEstimate: estimate));
+        })
+        .catchError((_) {});
   }
 
   // ─── Step transitions ──────────────────────────────────────────────────────
 
   void proceedFromDetailsToPackageInfo() {
-    _emit(_state.copyWith(status: HaulingFlowStatus.packageInfo, clearError: true));
+    if (!_state.detailsReady) {
+      _emit(
+        _state.copyWith(
+          error: 'Add a load description, weight and truck type to continue.',
+        ),
+      );
+      return;
+    }
+    if (_state.scheduledAt != null &&
+        !_state.scheduledAt!.isAfter(DateTime.now())) {
+      _emit(_state.copyWith(error: 'Choose a pickup time later than now.'));
+      return;
+    }
+    _emit(
+      _state.copyWith(status: HaulingFlowStatus.packageInfo, clearError: true),
+    );
   }
 
   void proceedFromPackageInfoToPayment() {
@@ -469,11 +552,13 @@ class HaulingBookingController extends ChangeNotifier {
   // ─── Details form ──────────────────────────────────────────────────────────
 
   void setWeightCategory(WeightCategory cat) {
-    _emit(_state.copyWith(
-      weightCategory: cat,
-      cargoWeightKg: cat.kg,
-      clearFare: true,
-    ));
+    _emit(
+      _state.copyWith(
+        weightCategory: cat,
+        cargoWeightKg: cat.kg,
+        clearFare: true,
+      ),
+    );
   }
 
   void setTruckTypeOption(HaulingTruckTypeOption opt) {
@@ -485,14 +570,18 @@ class HaulingBookingController extends ChangeNotifier {
   }
 
   void setRequiresHelpers(bool v) {
-    _emit(_state.copyWith(
-      requiresHelpers: v,
-      helperCount: v ? _state.helperCount : 0,
-    ));
+    _emit(
+      _state.copyWith(
+        requiresHelpers: v,
+        helperCount: v ? (_state.helperCount > 0 ? _state.helperCount : 1) : 0,
+      ),
+    );
   }
 
   void setHelperCount(int n) {
-    _emit(_state.copyWith(helperCount: n));
+    _emit(
+      _state.copyWith(helperCount: n < 1 && _state.requiresHelpers ? 1 : n),
+    );
   }
 
   void setScheduledAt(DateTime? dt) {
@@ -538,10 +627,9 @@ class HaulingBookingController extends ChangeNotifier {
         recommendsDriver: _state.recommendsDriver,
       );
       _bumpGeneration();
-      _emit(_state.copyWith(
-        status: HaulingFlowStatus.completed,
-        isLoading: false,
-      ));
+      _emit(
+        _state.copyWith(status: HaulingFlowStatus.completed, isLoading: false),
+      );
       // Refresh the history so the just-completed trip shows under "Past".
       unawaited(loadHistory());
     } catch (e) {
@@ -606,14 +694,16 @@ class HaulingBookingController extends ChangeNotifier {
         // non-fatal: wallet fetch failure just means balance won't show
       }
 
-      _emit(_state.copyWith(
-        status: HaulingFlowStatus.payment,
-        isLoading: false,
-        fareEstimate: estimate,
-        walletBalanceKobo: walletBalance ?? _state.walletBalanceKobo,
-        // Wallet is the only payment method; preselect it.
-        paymentMethod: _state.paymentMethod ?? 'wallet',
-      ));
+      _emit(
+        _state.copyWith(
+          status: HaulingFlowStatus.payment,
+          isLoading: false,
+          fareEstimate: estimate,
+          walletBalanceKobo: walletBalance ?? _state.walletBalanceKobo,
+          // Wallet is the only payment method; preselect it.
+          paymentMethod: _state.paymentMethod ?? 'wallet',
+        ),
+      );
     } catch (e) {
       _emit(_state.copyWith(isLoading: false, error: _errorMessage(e)));
     }
@@ -626,11 +716,13 @@ class HaulingBookingController extends ChangeNotifier {
     final token = _accessToken();
     if (token == null) return;
 
-    _emit(_state.copyWith(
-      status: HaulingFlowStatus.paymentProcessing,
-      isLoading: true,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        status: HaulingFlowStatus.paymentProcessing,
+        isLoading: true,
+        clearError: true,
+      ),
+    );
 
     await _createBookingAndStartSearch(token);
   }
@@ -641,7 +733,9 @@ class HaulingBookingController extends ChangeNotifier {
   String? get accessTokenForWallet => _accessToken();
   String get customerEmail {
     final s = _auth.state;
-    return s.profileEmail.trim().isNotEmpty ? s.profileEmail.trim() : s.email.trim();
+    return s.profileEmail.trim().isNotEmpty
+        ? s.profileEmail.trim()
+        : s.email.trim();
   }
 
   /// Re-fetches the wallet balance (e.g. after returning from a top-up) so the
@@ -683,18 +777,22 @@ class HaulingBookingController extends ChangeNotifier {
         paymentMethod: 'wallet',
         scheduledAt: _state.scheduledAt,
       );
-      _emit(_state.copyWith(
-        status: HaulingFlowStatus.searching,
-        isLoading: false,
-        activeBooking: booking,
-      ));
+      _emit(
+        _state.copyWith(
+          status: HaulingFlowStatus.searching,
+          isLoading: false,
+          activeBooking: booking,
+        ),
+      );
       _startPolling();
     } catch (e) {
-      _emit(_state.copyWith(
-        status: HaulingFlowStatus.payment,
-        isLoading: false,
-        error: _errorMessage(e),
-      ));
+      _emit(
+        _state.copyWith(
+          status: HaulingFlowStatus.payment,
+          isLoading: false,
+          error: _errorMessage(e),
+        ),
+      );
     }
   }
 
@@ -714,11 +812,13 @@ class HaulingBookingController extends ChangeNotifier {
       );
       _bumpGeneration();
       _stopPolling();
-      _emit(_state.copyWith(
-        status: HaulingFlowStatus.cancelled,
-        isLoading: false,
-        activeBooking: updated,
-      ));
+      _emit(
+        _state.copyWith(
+          status: HaulingFlowStatus.cancelled,
+          isLoading: false,
+          activeBooking: updated,
+        ),
+      );
     } catch (e) {
       _emit(_state.copyWith(isLoading: false, error: _errorMessage(e)));
     }
@@ -737,14 +837,17 @@ class HaulingBookingController extends ChangeNotifier {
 
   // ─── History ───────────────────────────────────────────────────────────────
 
+  String? historyError;
   Future<void> loadHistory() async {
     final token = _accessToken();
     if (token == null) return;
     try {
+      historyError = null;
       final bookings = await _api.listBookings(accessToken: token);
       _emit(_state.copyWith(bookingHistory: bookings));
     } catch (_) {
-      // silently fail — history is non-critical
+      historyError = 'Your trip history could not be refreshed.';
+      notifyListeners();
     }
   }
 
@@ -752,7 +855,10 @@ class HaulingBookingController extends ChangeNotifier {
 
   void _startPolling() {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _pollBookingStatus());
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _pollBookingStatus(),
+    );
     _startSearchTimeout();
     _startRealtime();
   }
@@ -800,8 +906,10 @@ class HaulingBookingController extends ChangeNotifier {
     // happens to catch. The poll stays on as the safety net, relaxed because
     // the socket is doing the work.
     _startLocationSocket();
-    _locationTimer =
-        Timer.periodic(const Duration(seconds: 20), (_) => _pollDriverLocation());
+    _locationTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => _pollDriverLocation(),
+    );
   }
 
   void _stopLocationPolling() {
@@ -812,6 +920,7 @@ class HaulingBookingController extends ChangeNotifier {
   }
 
   void _startLocationSocket() {
+    if (_auth.isMock) return;
     final token = _accessToken();
     final bookingId = _state.activeBooking?.id;
     if (token == null || bookingId == null) return;
@@ -833,8 +942,10 @@ class HaulingBookingController extends ChangeNotifier {
   void _tightenLocationPoll() {
     if (_locationTimer == null) return;
     _locationTimer?.cancel();
-    _locationTimer =
-        Timer.periodic(const Duration(seconds: 8), (_) => _pollDriverLocation());
+    _locationTimer = Timer.periodic(
+      const Duration(seconds: 8),
+      (_) => _pollDriverLocation(),
+    );
   }
 
   /// Applies a position pushed over the websocket.
@@ -846,15 +957,19 @@ class HaulingBookingController extends ChangeNotifier {
       lat: point.lat,
       lng: point.lng,
       available: true,
-      updatedAt: (point.recordedAt ?? DateTime.now().toUtc()).millisecondsSinceEpoch ~/ 1000,
+      updatedAt:
+          (point.recordedAt ?? DateTime.now().toUtc()).millisecondsSinceEpoch ~/
+          1000,
       heading: point.headingDegrees,
       speed: point.speedMetersPerSecond,
       accuracy: point.accuracyMeters,
     );
-    _emit(_state.copyWith(
-      providerLocation: location,
-      tripProgress: _computeTripProgress(booking, location: location),
-    ));
+    _emit(
+      _state.copyWith(
+        providerLocation: location,
+        tripProgress: _computeTripProgress(booking, location: location),
+      ),
+    );
   }
 
   Future<void> _pollDriverLocation() async {
@@ -863,7 +978,10 @@ class HaulingBookingController extends ChangeNotifier {
     if (token == null || bookingId == null) return;
     final generation = _stateGeneration;
     try {
-      final loc = await _api.getBookingLocation(accessToken: token, bookingId: bookingId);
+      final loc = await _api.getBookingLocation(
+        accessToken: token,
+        bookingId: bookingId,
+      );
       // Flow moved on (cancelled/reset) while this was in flight — drop it.
       if (generation != _stateGeneration) return;
       final booking = _state.activeBooking;
@@ -908,12 +1026,14 @@ class HaulingBookingController extends ChangeNotifier {
           );
           _bumpGeneration();
           _stopPolling();
-          _emit(_state.copyWith(
-            status: HaulingFlowStatus.cancelled,
-            isLoading: false,
-            activeBooking: updated,
-            error: 'No trucks found nearby. Please try again later.',
-          ));
+          _emit(
+            _state.copyWith(
+              status: HaulingFlowStatus.cancelled,
+              isLoading: false,
+              activeBooking: updated,
+              error: 'No trucks found nearby. Please try again later.',
+            ),
+          );
           return;
         } catch (_) {
           // The server refused the cancel. The usual reason is that a provider
@@ -927,11 +1047,13 @@ class HaulingBookingController extends ChangeNotifier {
       }
       _bumpGeneration();
       _stopPolling();
-      _emit(_state.copyWith(
-        status: HaulingFlowStatus.cancelled,
-        isLoading: false,
-        error: 'No trucks found nearby. Please try again later.',
-      ));
+      _emit(
+        _state.copyWith(
+          status: HaulingFlowStatus.cancelled,
+          isLoading: false,
+          error: 'No trucks found nearby. Please try again later.',
+        ),
+      );
     });
   }
 
@@ -985,7 +1107,10 @@ class HaulingBookingController extends ChangeNotifier {
   /// - GPS branch: `1 - driverRemaining / totalPickupToDropoff` (real geography)
   /// - Time branch: elapsed / ETA (fallback when no GPS fix)
   /// Both branches are clamped to [0.05, 0.95] and monotonic (never regress).
-  double _computeTripProgress(HaulageBooking booking, {ProviderLocation? location}) {
+  double _computeTripProgress(
+    HaulageBooking booking, {
+    ProviderLocation? location,
+  }) {
     final prev = _state.tripProgress;
 
     final cargoStatuses = [
@@ -995,15 +1120,22 @@ class HaulingBookingController extends ChangeNotifier {
     if (!cargoStatuses.contains(booking.status)) return prev;
 
     final totalKm = _haversine(
-      booking.pickupLat, booking.pickupLng,
-      booking.dropoffLat, booking.dropoffLng,
+      booking.pickupLat,
+      booking.pickupLng,
+      booking.dropoffLat,
+      booking.dropoffLng,
     );
     if (totalKm < 0.05) return prev;
 
     double computed;
     final loc = location ?? _state.providerLocation;
     if (loc != null && loc.hasFix) {
-      final remaining = _haversine(loc.lat, loc.lng, booking.dropoffLat, booking.dropoffLng);
+      final remaining = _haversine(
+        loc.lat,
+        loc.lng,
+        booking.dropoffLat,
+        booking.dropoffLng,
+      );
       computed = (1 - remaining / totalKm).clamp(0.05, 0.95);
     } else {
       // Time-based fallback: estimate progress from elapsed time since pickup.
@@ -1022,7 +1154,8 @@ class HaulingBookingController extends ChangeNotifier {
     const r = 6371.0;
     final dLat = (lat2 - lat1) * math.pi / 180;
     final dLng = (lng2 - lng1) * math.pi / 180;
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
         math.cos(lat1 * math.pi / 180) *
             math.cos(lat2 * math.pi / 180) *
             math.sin(dLng / 2) *
@@ -1038,7 +1171,10 @@ class HaulingBookingController extends ChangeNotifier {
     _pollInFlight = true;
     final generation = _stateGeneration;
     try {
-      final booking = await _api.getBooking(accessToken: token, bookingId: bookingId);
+      final booking = await _api.getBooking(
+        accessToken: token,
+        bookingId: bookingId,
+      );
       // A local mutation (cancel/reset/review) happened while this response was
       // in flight — the data is stale, don't let it revive the old screen.
       if (generation != _stateGeneration) return;
@@ -1077,7 +1213,12 @@ class HaulingBookingController extends ChangeNotifier {
             bookingId: booking.id,
           );
           if (existing != null) {
-            _emit(_state.copyWith(status: HaulingFlowStatus.completed, activeBooking: booking));
+            _emit(
+              _state.copyWith(
+                status: HaulingFlowStatus.completed,
+                activeBooking: booking,
+              ),
+            );
             unawaited(loadHistory());
             return;
           }
@@ -1086,7 +1227,12 @@ class HaulingBookingController extends ChangeNotifier {
           // server still guards against duplicates.
         }
       }
-      _emit(_state.copyWith(status: HaulingFlowStatus.review, activeBooking: booking));
+      _emit(
+        _state.copyWith(
+          status: HaulingFlowStatus.review,
+          activeBooking: booking,
+        ),
+      );
       return;
     }
 
@@ -1100,16 +1246,19 @@ class HaulingBookingController extends ChangeNotifier {
         HaulingBookingStatus.pickedUp,
         HaulingBookingStatus.enRouteDelivery,
       ];
-      final startedAt = (cargoStatuses.contains(status) && _state.tripStartedAt == null)
+      final startedAt =
+          (cargoStatuses.contains(status) && _state.tripStartedAt == null)
           ? DateTime.now()
           : _state.tripStartedAt;
 
-      _emit(_state.copyWith(
-        status: HaulingFlowStatus.activeTrip,
-        activeBooking: booking,
-        tripStartedAt: startedAt,
-        tripProgress: _computeTripProgress(booking),
-      ));
+      _emit(
+        _state.copyWith(
+          status: HaulingFlowStatus.activeTrip,
+          activeBooking: booking,
+          tripStartedAt: startedAt,
+          tripProgress: _computeTripProgress(booking),
+        ),
+      );
       // Load the assigned provider/truck snapshot if not yet loaded.
       _maybeFetchProviderAndTruckInfo(booking);
       // The delivery code is generated once the driver starts hauling —
@@ -1126,10 +1275,12 @@ class HaulingBookingController extends ChangeNotifier {
     // When the booking dropped back to pendingMatch (provider timed out or
     // rejected), clear the previous driver so the searching view returns to the
     // "connecting" placeholder instead of showing a stale driver.
-    _emit(_state.copyWith(
-      activeBooking: booking,
-      clearProviderSnapshot: booking.providerId == null,
-    ));
+    _emit(
+      _state.copyWith(
+        activeBooking: booking,
+        clearProviderSnapshot: booking.providerId == null,
+      ),
+    );
     _maybeFetchProviderAndTruckInfo(booking);
   }
 
@@ -1145,16 +1296,22 @@ class HaulingBookingController extends ChangeNotifier {
     if (token == null) return;
 
     if (_state.providerSnapshot?.id != providerId) {
-      _api.getProvider(accessToken: token, providerId: providerId).then((p) {
-        _emit(_state.copyWith(providerSnapshot: p));
-      }).catchError((_) {});
+      _api
+          .getProvider(accessToken: token, providerId: providerId)
+          .then((p) {
+            _emit(_state.copyWith(providerSnapshot: p));
+          })
+          .catchError((_) {});
     }
 
     final truckId = booking.truckId;
     if (truckId != null && _state.truckSnapshot?.id != truckId) {
-      _api.getTruck(accessToken: token, truckId: truckId).then((t) {
-        _emit(_state.copyWith(truckSnapshot: t));
-      }).catchError((_) {});
+      _api
+          .getTruck(accessToken: token, truckId: truckId)
+          .then((t) {
+            _emit(_state.copyWith(truckSnapshot: t));
+          })
+          .catchError((_) {});
     }
   }
 
@@ -1169,8 +1326,18 @@ class HaulingBookingController extends ChangeNotifier {
     if (token == null || bookingId == null) return false;
     _emit(_state.copyWith(isLoading: true, clearError: true));
     try {
-      await _api.verifyDriver(accessToken: token, bookingId: bookingId, code: code);
-      _emit(_state.copyWith(isLoading: false, pickupVerifiedLocally: true, clearError: true));
+      await _api.verifyDriver(
+        accessToken: token,
+        bookingId: bookingId,
+        code: code,
+      );
+      _emit(
+        _state.copyWith(
+          isLoading: false,
+          pickupVerifiedLocally: true,
+          clearError: true,
+        ),
+      );
       return true;
     } catch (e) {
       _emit(_state.copyWith(isLoading: false, error: _errorMessage(e)));
@@ -1203,7 +1370,9 @@ class HaulingBookingController extends ChangeNotifier {
         accessToken: token,
         bookingId: bookingId,
       );
-      _emit(_state.copyWith(deliveryVerification: result, isResendingCode: false));
+      _emit(
+        _state.copyWith(deliveryVerification: result, isResendingCode: false),
+      );
     } catch (e) {
       _emit(_state.copyWith(isResendingCode: false, error: _errorMessage(e)));
     }
@@ -1223,11 +1392,18 @@ class HaulingBookingController extends ChangeNotifier {
   }
 
   void backToPackageInfo() {
-    _emit(_state.copyWith(status: HaulingFlowStatus.packageInfo, clearError: true));
+    _emit(
+      _state.copyWith(status: HaulingFlowStatus.packageInfo, clearError: true),
+    );
   }
 
   void backToLocationEntry() {
-    _emit(_state.copyWith(status: HaulingFlowStatus.locationEntry, clearError: true));
+    _emit(
+      _state.copyWith(
+        status: HaulingFlowStatus.locationEntry,
+        clearError: true,
+      ),
+    );
   }
 
   // ─── Utilities ─────────────────────────────────────────────────────────────

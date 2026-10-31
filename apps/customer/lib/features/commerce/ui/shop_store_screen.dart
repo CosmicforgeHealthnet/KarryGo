@@ -1,3 +1,8 @@
+import '../../../shared/design/customer_colors.dart';
+import 'cart_access.dart';
+import 'food/food_design.dart';
+import '../../../shared/design/customer_journey.dart';
+import 'widgets/catalogue_product_card.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -12,7 +17,12 @@ import 'widgets/commerce_widgets.dart';
 
 /// A shop's catalogue, filterable by category and searchable.
 class ShopStoreScreen extends StatefulWidget {
-  const ShopStoreScreen({super.key, required this.scope, required this.storefront, this.initialQuery});
+  const ShopStoreScreen({
+    super.key,
+    required this.scope,
+    required this.storefront,
+    this.initialQuery,
+  });
 
   final CommerceScope scope;
   final Storefront storefront;
@@ -32,6 +42,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
   bool _loadingMore = false;
   String? _error;
   Timer? _debounce;
+  int _requestGeneration = 0;
 
   @override
   void initState() {
@@ -40,6 +51,8 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
   }
 
   Future<void> _load({bool more = false}) async {
+    if (more && (_loading || _loadingMore || !_hasMore)) return;
+    final generation = more ? _requestGeneration : ++_requestGeneration;
     final token = widget.scope.controller.accessToken();
     if (token == null) return;
     setState(() {
@@ -47,6 +60,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
         _loadingMore = true;
       } else {
         _loading = true;
+        _loadingMore = false;
       }
       _error = null;
     });
@@ -58,16 +72,20 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
         categoryId: _category,
         offset: more ? _items.length : 0,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _items = more ? [..._items, ...page.items] : page.items;
         _hasMore = page.hasMore;
-        if (_category == null && _search.text.trim().isEmpty && !more) _categories = page.categories;
+        if (_category == null && _search.text.trim().isEmpty && !more) {
+          _categories = page.categories;
+        }
       });
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted && generation == _requestGeneration) {
+        setState(() => _error = error.toString());
+      }
     } finally {
-      if (mounted) {
+      if (mounted && generation == _requestGeneration) {
         setState(() {
           _loading = false;
           _loadingMore = false;
@@ -82,19 +100,31 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
   }
 
   /// Every variant of the tapped product, so the sheet can offer them all.
-  List<ShopItem> _variantsOf(ShopItem item) =>
-      _items.where((other) => other.productRef == item.productRef).toList(growable: false);
+  List<ShopItem> _variantsOf(ShopItem item) => _items
+      .where((other) => other.productRef == item.productRef)
+      .toList(growable: false);
 
   Future<void> _openItem(ShopItem item) async {
     final added = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => ShopProductSheet(scope: widget.scope, initial: item, variants: _variantsOf(item)),
+      showDragHandle: true,
+      backgroundColor: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => ShopProductSheet(
+        scope: widget.scope,
+        initial: item,
+        variants: _variantsOf(item),
+      ),
     );
     if (added == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${item.productName} added to your cart')));
+      showJourneyToast(context, '${item.productName} added to your cart.');
     }
   }
 
@@ -114,25 +144,50 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
       builder: (context, _) {
         final cart = controller.cart(CommerceDomain.shop);
         return Scaffold(
-          backgroundColor: CustomerFigmaColors.surface,
-          appBar: commerceAppBar(context, store.displayName),
+          backgroundColor: customerColor(
+            context,
+            CustomerFigmaColors.surface,
+            role: CustomerColorRole.surface,
+          ),
+          appBar: commerceAppBar(
+            context,
+            store.displayName,
+            actions: [
+              CommerceCartAction(
+                scope: widget.scope,
+                domain: CommerceDomain.shop,
+              ),
+            ],
+          ),
           bottomNavigationBar: CartBar(
             itemCount: cart?.itemCount ?? 0,
             totalMinor: cart?.estimatedSubtotalMinor ?? 0,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => CartScreen(scope: widget.scope, domain: CommerceDomain.shop),
-            )),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => CartScreen(
+                  scope: widget.scope,
+                  domain: CommerceDomain.shop,
+                ),
+              ),
+            ),
           ),
           body: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
-              if (_hasMore && !_loadingMore && notification.metrics.extentAfter < 300) _load(more: true);
+              if (notification.metrics.axis == Axis.vertical &&
+                  _hasMore &&
+                  !_loadingMore &&
+                  notification.metrics.extentAfter < 300) {
+                _load(more: true);
+              }
               return false;
             },
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 if (!store.canOrder)
-                  const InlineError('This shop is not taking orders right now. You can still browse.'),
+                  const InlineError(
+                    'This shop is not taking orders right now. You can still browse.',
+                  ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _search,
@@ -142,8 +197,15 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
                     hintText: 'Search this shop',
                     prefixIcon: const Icon(Icons.search),
                     filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+                    fillColor: customerColor(
+                      context,
+                      Colors.white,
+                      role: CustomerColorRole.surface,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(28),
+                      borderSide: BorderSide.none,
+                    ),
                   ),
                 ),
                 if (_categories.isNotEmpty) ...[
@@ -182,7 +244,10 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
                 ],
                 const SizedBox(height: 12),
                 if (_loading)
-                  const Padding(padding: EdgeInsets.all(40), child: CommerceMessage.loading())
+                  const Padding(
+                    padding: EdgeInsets.all(40),
+                    child: CommerceMessage.loading(),
+                  )
                 else if (_error != null)
                   CommerceMessage(
                     icon: Icons.wifi_off_rounded,
@@ -192,15 +257,42 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
                     onAction: _load,
                   )
                 else if (_items.isEmpty)
-                  const CommerceMessage(icon: Icons.search_off, title: 'No products found')
+                  const CommerceMessage(
+                    icon: Icons.search_off,
+                    title: 'No products found',
+                  )
                 else
-                  for (final item in _items)
-                    _ShopItemTile(
-                      item: item,
-                      enabled: store.canOrder && item.canBuy,
-                      onTap: () => _openItem(item),
-                    ),
-                if (_loadingMore) const Padding(padding: EdgeInsets.all(16), child: CommerceMessage.loading()),
+                  LayoutBuilder(
+                    builder: (context, box) {
+                      final scale =
+                          MediaQuery.textScalerOf(context).scale(16) / 16;
+                      final columns = box.maxWidth < 340 || scale > 1.4 ? 1 : 2;
+                      return GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: _items.length,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          mainAxisExtent: scale > 1.4 ? 260 + scale * 100 : 292,
+                          crossAxisSpacing: 18,
+                          mainAxisSpacing: 24,
+                        ),
+                        itemBuilder: (context, index) {
+                          final item = _items[index];
+                          return _ShopItemTile(
+                            item: item,
+                            enabled: store.canOrder && item.canBuy,
+                            onTap: () => _openItem(item),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                if (_loadingMore)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: CommerceMessage.loading(),
+                  ),
               ],
             ),
           ),
@@ -211,72 +303,51 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
 }
 
 class _ShopItemTile extends StatelessWidget {
-  const _ShopItemTile({required this.item, required this.enabled, required this.onTap});
-
+  const _ShopItemTile({
+    required this.item,
+    required this.enabled,
+    required this.onTap,
+  });
   final ShopItem item;
   final bool enabled;
   final VoidCallback onTap;
-
   @override
-  Widget build(BuildContext context) {
-    final stock = switch (item.stockState) {
+  Widget build(BuildContext context) => CatalogueProductCard(
+    title: item.productName,
+    images: item.mediaRefs,
+    description: [
+      item.brand,
+      item.variantName,
+    ].where((p) => p.isNotEmpty).join(' / '),
+    price: item.startingPriceMinor == null
+        ? 'Choose a pack size'
+        : 'From ${money(item.startingPriceMinor!)}',
+    enabled: enabled,
+    onTap: onTap,
+    status: switch (item.stockState) {
       'UNAVAILABLE' => 'Out of stock',
       'PREORDER' => 'Pre-order',
       'BACKORDER' => 'Back-order',
       _ => null,
-    };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Opacity(
-        opacity: enabled ? 1 : 0.5,
-        child: CommerceCard(
-          onTap: enabled ? onTap : null,
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              const CommerceImage(refs: [], size: 56, icon: Icons.shopping_basket_outlined),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item.productName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text(
-                      [item.brand, item.variantName].where((part) => part.isNotEmpty).join(' - '),
-                      style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        if (item.startingPriceMinor != null)
-                          Text('From ${money(item.startingPriceMinor!)}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                        if (stock != null) ...[
-                          const SizedBox(width: 8),
-                          StatusPill(stock, tone: item.stockState == 'UNAVAILABLE' ? PillTone.bad : PillTone.warning),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+    },
+  );
 }
 
 const _substitutionChoices = {
-  'EXACT_ONLY': 'Only this exact item',
-  'VENDOR_SUGGEST_AND_APPROVE': 'Suggest a replacement for me to approve',
+  'EXACT_ONLY': 'Keep this exact item',
+  'VENDOR_SUGGEST_AND_APPROVE': 'Ask me about a replacement',
   'CONTACT_FIRST': 'Contact me first',
   'AUTO_REFUND': 'Refund me',
 };
 
 /// Choose variant, pack size, amount and replacement preference.
 class ShopProductSheet extends StatefulWidget {
-  const ShopProductSheet({super.key, required this.scope, required this.initial, required this.variants});
+  const ShopProductSheet({
+    super.key,
+    required this.scope,
+    required this.initial,
+    required this.variants,
+  });
 
   final CommerceScope scope;
   final ShopItem initial;
@@ -309,7 +380,9 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
   bool get _ready {
     final unit = _unit;
     if (unit == null || !_item.canBuy) return false;
-    if (unit.isMeasured && (_measureValue == null || _measureValue! <= 0)) return false;
+    if (unit.isMeasured && (_measureValue == null || _measureValue! <= 0)) {
+      return false;
+    }
     return true;
   }
 
@@ -348,7 +421,9 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
         final price = unit?.retailPriceMinor;
         return SafeArea(
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.92,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -357,9 +432,31 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                     shrinkWrap: true,
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                     children: [
-                      Text(_item.productName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                      FoodPhoto(
+                        refs: _item.mediaRefs,
+                        height: 200,
+                        label: _item.productName,
+                        radius: 20,
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        _item.productName,
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                       if (_item.brand.isNotEmpty)
-                        Text(_item.brand, style: const TextStyle(color: CustomerFigmaColors.muted)),
+                        Text(
+                          _item.brand,
+                          style: TextStyle(
+                            color: customerColor(
+                              context,
+                              CustomerFigmaColors.muted,
+                              role: CustomerColorRole.foreground,
+                            ),
+                          ),
+                        ),
                       if (_item.handlingFlags.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
@@ -367,7 +464,10 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                             spacing: 6,
                             children: [
                               for (final flag in _item.handlingFlags)
-                                StatusPill(flag.replaceAll('_', ' ').toLowerCase(), tone: PillTone.warning),
+                                StatusPill(
+                                  flag.replaceAll('_', ' ').toLowerCase(),
+                                  tone: PillTone.warning,
+                                ),
                             ],
                           ),
                         ),
@@ -379,9 +479,17 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           children: [
                             for (final variant in widget.variants)
                               ChoiceChip(
-                                label: Text(variant.variantName.isNotEmpty ? variant.variantName : 'Standard'),
-                                selected: variant.listingRef == _item.listingRef && variant.variantRef == _item.variantRef,
-                                onSelected: variant.canBuy ? (_) => _selectVariant(variant) : null,
+                                label: Text(
+                                  variant.variantName.isNotEmpty
+                                      ? variant.variantName
+                                      : 'Standard',
+                                ),
+                                selected:
+                                    variant.listingRef == _item.listingRef &&
+                                    variant.variantRef == _item.variantRef,
+                                onSelected: variant.canBuy
+                                    ? (_) => _selectVariant(variant)
+                                    : null,
                               ),
                           ],
                         ),
@@ -393,8 +501,9 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           selected: unit,
                           onChanged: _selectUnit,
                           title: (option) => option.displayName,
-                          trailing: (option) =>
-                              option.retailPriceMinor == null ? null : Text(money(option.retailPriceMinor!)),
+                          trailing: (option) => option.retailPriceMinor == null
+                              ? null
+                              : Text(money(option.retailPriceMinor!)),
                         ),
                       ],
                       if (unit != null && unit.isMeasured) ...[
@@ -406,9 +515,12 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           decoration: InputDecoration(
                             hintText: 'Amount',
                             suffixText: unit.measureRef,
-                            helperText: 'This item is weighed or counted when picked. The final price may change slightly.',
+                            helperText:
+                                'This item is weighed or counted when picked. The final price may change slightly.',
                             helperMaxLines: 2,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                         ),
                       ],
@@ -416,7 +528,8 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                       ChoiceList<String>(
                         options: _substitutionChoices.keys.toList(),
                         selected: _substitution,
-                        onChanged: (value) => setState(() => _substitution = value),
+                        onChanged: (value) =>
+                            setState(() => _substitution = value),
                         title: (key) => _substitutionChoices[key]!,
                       ),
                       const SizedBox(height: 12),
@@ -425,12 +538,15 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           child: QuantityStepper(
                             value: _quantity,
                             min: unit.minimumOrderQuantity,
-                            step: unit.orderMultiple < 1 ? 1 : unit.orderMultiple,
+                            step: unit.orderMultiple < 1
+                                ? 1
+                                : unit.orderMultiple,
                             max: 100000,
                             onChanged: (v) => setState(() => _quantity = v),
                           ),
                         ),
-                      if (controller.cartError != null) InlineError(controller.cartError!),
+                      if (controller.cartError != null)
+                        InlineError(controller.cartError!),
                     ],
                   ),
                 ),

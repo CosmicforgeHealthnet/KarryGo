@@ -1,3 +1,5 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 
@@ -7,6 +9,8 @@ import '../../../support/data/support_api.dart';
 import '../../models/wallet_models.dart';
 import '../widgets/wallet_flow_scaffold.dart';
 import '../widgets/wallet_transaction_tile.dart';
+import '../widgets/wallet_success_view.dart';
+import '../../../../shared/design/customer_journey.dart';
 
 /// Log Disputes flow for a wallet transaction (mockup #3-#5).
 ///
@@ -33,9 +37,9 @@ class WalletDisputeFlowScreen extends StatefulWidget {
 
 class _WalletDisputeFlowScreenState extends State<WalletDisputeFlowScreen> {
   static const _disputeTypes = [
-    'successful withdrawal  not credited to bank',
+    'Withdrawal not received',
     'Cancelled trip',
-    'over deduction',
+    'Incorrect amount charged',
     'Pending transaction',
     'Failed transaction',
   ];
@@ -83,6 +87,7 @@ class _WalletDisputeFlowScreenState extends State<WalletDisputeFlowScreen> {
         _showSuccess();
       }
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e;
         _submitting = false;
@@ -91,52 +96,14 @@ class _WalletDisputeFlowScreenState extends State<WalletDisputeFlowScreen> {
   }
 
   void _showSuccess() {
-    showModalBottomSheet<void>(
-      context: context,
-      isDismissible: false,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: const BoxDecoration(
-                color: CustomerFigmaColors.primary,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.check_rounded,
-                  color: Colors.white, size: 32),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Dispute Submitted',
-              style: TextStyle(
-                color: CustomerFigmaColors.text,
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Our support team will review your dispute and get back to you.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            FigmaPrimaryButton(
-              label: 'Done',
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                Navigator.of(context).pop();
-              },
-            ),
-          ],
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (context) => WalletSuccessView(
+          title: 'Report sent',
+          message:
+              'Our support team will review this transaction. You can follow up through Support.',
+          primaryLabel: 'Back to wallet',
+          onPrimary: () => Navigator.of(context).pop(),
         ),
       ),
     );
@@ -145,15 +112,22 @@ class _WalletDisputeFlowScreenState extends State<WalletDisputeFlowScreen> {
   @override
   Widget build(BuildContext context) {
     return WalletFlowScaffold(
-      title: 'Log Disputes',
+      title: 'Report a payment issue',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
-          const WalletSectionLabel('Select a Transaction'),
+          Text('Let us help', style: customerTextStyle(context, journeyTitle)),
+          const SizedBox(height: 10),
+          Text(
+            'Tell us what went wrong with this transaction.',
+            style: customerTextStyle(context, journeyBody),
+          ),
+          const SizedBox(height: 26),
+          const WalletSectionLabel('Selected transaction'),
           const SizedBox(height: 12),
           WalletTransactionTile(txn: widget.transaction),
           const SizedBox(height: 20),
-          const WalletSectionLabel('Select Dispute Type'),
+          const WalletSectionLabel('What happened?'),
           const SizedBox(height: 12),
           ..._disputeTypes.map(
             (type) => Padding(
@@ -161,7 +135,9 @@ class _WalletDisputeFlowScreenState extends State<WalletDisputeFlowScreen> {
               child: _DisputeTypeTile(
                 label: type,
                 selected: _selectedType == type,
-                onTap: () => setState(() => _selectedType = type),
+                onTap: () {
+                  if (!_submitting) setState(() => _selectedType = type);
+                },
               ),
             ),
           ),
@@ -174,9 +150,9 @@ class _WalletDisputeFlowScreenState extends State<WalletDisputeFlowScreen> {
         ],
       ),
       bottom: FigmaPrimaryButton(
-        label: 'Confirm',
+        label: 'Send report',
         isLoading: _submitting,
-        onPressed: _submitting ? null : _submit,
+        onPressed: _submitting || _selectedType == null ? null : _submit,
       ),
     );
   }
@@ -200,12 +176,20 @@ class _DisputeTypeTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          color: customerColor(
+            context,
+            Colors.white,
+            role: CustomerColorRole.surface,
+          ),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected
-                ? CustomerFigmaColors.primary
-                : CustomerFigmaColors.border,
+            color: customerColor(
+              context,
+              selected
+                  ? CustomerFigmaColors.primary
+                  : CustomerFigmaColors.border,
+              role: CustomerColorRole.border,
+            ),
             width: selected ? 1.6 : 1,
           ),
         ),
@@ -214,21 +198,50 @@ class _DisputeTypeTile extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 14,
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-            Icon(
-              selected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              color: selected
-                  ? CustomerFigmaColors.primary
-                  : CustomerFigmaColors.border,
-              size: 22,
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: customerColor(
+                  context,
+                  selected ? const Color(0xFFE7F3EC) : Colors.white,
+                  role: CustomerColorRole.surface,
+                ),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: customerColor(
+                    context,
+                    selected
+                        ? const Color(0xFF91BCA6)
+                        : const Color(0xFFDCE5DF),
+                    role: CustomerColorRole.border,
+                  ),
+                ),
+              ),
+              child: selected
+                  ? Center(
+                      child: CustomerIcon(
+                        CustomerSymbol.check,
+                        size: 18,
+                        color: customerColor(
+                          context,
+                          Color(0xFF397660),
+                          role: CustomerColorRole.foreground,
+                        ),
+                      ),
+                    )
+                  : null,
             ),
           ],
         ),
@@ -246,11 +259,15 @@ class _NotesField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Additional details (optional)',
           style: TextStyle(
-            color: CustomerFigmaColors.text,
-            fontSize: 13,
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
+            fontSize: 15,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -261,7 +278,11 @@ class _NotesField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: 'Tell us more about the issue…',
             filled: true,
-            fillColor: CustomerFigmaColors.field,
+            fillColor: customerColor(
+              context,
+              CustomerFigmaColors.field,
+              role: CustomerColorRole.surface,
+            ),
             contentPadding: const EdgeInsets.all(16),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
@@ -273,7 +294,13 @@ class _NotesField extends StatelessWidget {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: CustomerFigmaColors.primary),
+              borderSide: BorderSide(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.primary,
+                  role: CustomerColorRole.border,
+                ),
+              ),
             ),
           ),
         ),
@@ -285,20 +312,7 @@ class _NotesField extends StatelessWidget {
 class _ErrorBanner extends StatelessWidget {
   const _ErrorBanner({required this.message});
   final String message;
-
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7E4E4),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFEBC4C4)),
-      ),
-      child: Text(
-        message,
-        style: const TextStyle(color: Color(0xFF8A1212), fontSize: 13),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      JourneyNotice(message, title: 'Report not sent', tone: JourneyTone.error);
 }

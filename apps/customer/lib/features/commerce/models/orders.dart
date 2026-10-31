@@ -15,16 +15,17 @@ class VendorOrderLine {
     required this.quotedTotalMinor,
   });
 
-  factory VendorOrderLine.fromJson(Map<String, dynamic> json) => VendorOrderLine(
-    id: readString(json, 'id'),
-    itemRef: readString(json, 'item_ref'),
-    variantRef: readString(json, 'variant_ref'),
-    listingRef: readString(json, 'listing_ref'),
-    sellUnitRef: readString(json, 'sell_unit_ref'),
-    name: readString(json, 'item_name'),
-    quantity: readInt(json, 'quantity'),
-    quotedTotalMinor: readInt(json, 'quoted_total_minor'),
-  );
+  factory VendorOrderLine.fromJson(Map<String, dynamic> json) =>
+      VendorOrderLine(
+        id: readString(json, 'id'),
+        itemRef: readString(json, 'item_ref'),
+        variantRef: readString(json, 'variant_ref'),
+        listingRef: readString(json, 'listing_ref'),
+        sellUnitRef: readString(json, 'sell_unit_ref'),
+        name: readString(json, 'item_name'),
+        quantity: readInt(json, 'quantity'),
+        quotedTotalMinor: readInt(json, 'quoted_total_minor'),
+      );
 
   final String id;
   final String itemRef;
@@ -61,7 +62,10 @@ class VendorOrder {
     customerPayableMinor: readInt(json, 'customer_payable_minor'),
     refundAllocatedMinor: readInt(json, 'refund_allocated_minor'),
     version: readInt(json, 'version'),
-    lines: readMaps(json, 'lines').map(VendorOrderLine.fromJson).toList(growable: false),
+    lines: readMaps(
+      json,
+      'lines',
+    ).map(VendorOrderLine.fromJson).toList(growable: false),
   );
 
   final String id;
@@ -76,25 +80,45 @@ class VendorOrder {
   final List<VendorOrderLine> lines;
 
   bool get cancelledForNoRider =>
-      status == 'CANCELLED' && cancelledBy == 'PLATFORM' && noRiderReasons.contains(cancelReasonCode);
+      status == 'CANCELLED' &&
+      cancelledBy == 'PLATFORM' &&
+      noRiderReasons.contains(cancelReasonCode);
 
   bool get isTerminal => const {
-    'COMPLETED', 'DELIVERED', 'CANCELLED', 'REJECTED', 'REFUNDED', 'PARTIALLY_REFUNDED',
+    'COMPLETED',
+    'DELIVERED',
+    'CANCELLED',
+    'REJECTED',
+    'REFUNDED',
+    'PARTIALLY_REFUNDED',
   }.contains(status);
 
   /// The customer may withdraw until the goods leave the vendor.
   bool get customerCancellable => const {
-    'CREATED', 'PENDING_PAYMENT', 'PAID', 'SENT_TO_VENDOR', 'ACCEPTED',
+    'CREATED',
+    'PENDING_PAYMENT',
+    'PAID',
+    'SENT_TO_VENDOR',
+    'ACCEPTED',
   }.contains(status);
 
-  bool get awaitingCustomer => status == 'SUBSTITUTION_REQUIRED' || status == 'AWAITING_CUSTOMER';
+  bool get awaitingCustomer =>
+      status == 'SUBSTITUTION_REQUIRED' || status == 'AWAITING_CUSTOMER';
 
   /// Customer-facing progress step, 0..4, used by the tracker.
   int get progressStep => switch (status) {
     'CREATED' || 'PENDING_PAYMENT' || 'PAID' || 'SENT_TO_VENDOR' => 0,
     'ACCEPTED' => 1,
-    'PREPARING' || 'PICKING' || 'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' || 'PACKING' => 2,
-    'READY' || 'READY_FOR_PICKUP' || 'HANDED_OVER' || 'PICKED_UP' || 'DELIVERING' => 3,
+    'PREPARING' ||
+    'PICKING' ||
+    'SUBSTITUTION_REQUIRED' ||
+    'AWAITING_CUSTOMER' ||
+    'PACKING' => 2,
+    'READY' ||
+    'READY_FOR_PICKUP' ||
+    'HANDED_OVER' ||
+    'PICKED_UP' ||
+    'DELIVERING' => 3,
     'DELIVERED' || 'COMPLETED' => 4,
     _ => 0,
   };
@@ -102,7 +126,7 @@ class VendorOrder {
   String get statusLabel => switch (status) {
     'CREATED' || 'PENDING_PAYMENT' => 'Confirming payment',
     'PAID' || 'SENT_TO_VENDOR' => 'Waiting for the shop',
-    'ACCEPTED' => 'Accepted, finding a rider',
+    'ACCEPTED' => 'Shop accepted your order',
     'PREPARING' => 'Being prepared',
     'PICKING' => 'Items being picked',
     'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' => 'Needs your decision',
@@ -112,7 +136,8 @@ class VendorOrder {
     'DELIVERING' => 'On the way',
     'DELIVERED' => 'Delivered',
     'COMPLETED' => 'Completed',
-    'CANCELLED' => cancelledForNoRider ? 'Cancelled: no rider available' : 'Cancelled',
+    'CANCELLED' =>
+      cancelledForNoRider ? 'Cancelled: no rider available' : 'Cancelled',
     'REJECTED' => 'Declined by the shop',
     'REFUND_PENDING' => 'Refund in progress',
     'REFUNDED' => 'Refunded',
@@ -155,7 +180,10 @@ class ParentOrder {
       receiverName: readString(receiver, 'receiver_name'),
       receiverPhone: readString(receiver, 'receiver_phone'),
       createdAt: readTime(json, 'created_at'),
-      vendorOrders: readMaps(json, 'vendor_orders').map(VendorOrder.fromJson).toList(growable: false),
+      vendorOrders: readMaps(
+        json,
+        'vendor_orders',
+      ).map(VendorOrder.fromJson).toList(growable: false),
     );
   }
 
@@ -174,10 +202,89 @@ class ParentOrder {
   final DateTime? createdAt;
   final List<VendorOrder> vendorOrders;
 
-  bool get isTerminal => vendorOrders.isNotEmpty && vendorOrders.every((v) => v.isTerminal);
+  bool get isTerminal =>
+      vendorOrders.isNotEmpty && vendorOrders.every((v) => v.isTerminal);
   bool get anyNoRider => vendorOrders.any((v) => v.cancelledForNoRider);
   bool get needsCustomer => vendorOrders.any((v) => v.awaitingCustomer);
   bool get awaitingRider => vendorOrders.any((v) => v.status == 'ACCEPTED');
+
+  String get deliveryProgressTitle {
+    if (anyNoRider) return 'No rider was available';
+    if (needsCustomer) return 'Your decision is needed';
+    if (vendorOrders.isEmpty) return 'Checking your order';
+    if (vendorOrders.any(
+      (v) => v.status == 'PENDING_PAYMENT' || v.status == 'CREATED',
+    )) {
+      return 'Confirming payment';
+    }
+    if (vendorOrders.every(
+      (v) => v.status == 'DELIVERED' || v.status == 'COMPLETED',
+    )) {
+      return 'Delivered';
+    }
+    if (vendorOrders.any(
+      (v) =>
+          const {'HANDED_OVER', 'PICKED_UP', 'DELIVERING'}.contains(v.status),
+    )) {
+      return 'With your rider';
+    }
+    if (vendorOrders.any(
+      (v) => const {'READY', 'READY_FOR_PICKUP'}.contains(v.status),
+    )) {
+      return 'Ready for rider pickup';
+    }
+    if (vendorOrders.any(
+      (v) => const {'PREPARING', 'PICKING', 'PACKING'}.contains(v.status),
+    )) {
+      return 'Your order is being prepared';
+    }
+    if (awaitingRider) return 'Shop accepted your order';
+    return isTerminal ? stateLabel : 'Waiting for the shop';
+  }
+
+  String get deliveryProgressMessage {
+    if (anyNoRider) {
+      return 'This order was cancelled because no rider was available. Check the payment section for its refund status.';
+    }
+    if (needsCustomer) {
+      return 'Review the update below to keep your order moving.';
+    }
+    if (vendorOrders.isEmpty) {
+      return 'We are checking the latest payment and shop updates. Rider assignment is not confirmed.';
+    }
+    if (vendorOrders.any(
+      (v) => v.status == 'PENDING_PAYMENT' || v.status == 'CREATED',
+    )) {
+      return 'Payment has not yet been confirmed. Rider assignment is not confirmed.';
+    }
+    if (vendorOrders.every(
+      (v) => v.status == 'DELIVERED' || v.status == 'COMPLETED',
+    )) {
+      return 'Your delivery is complete.';
+    }
+    if (vendorOrders.any(
+      (v) =>
+          const {'HANDED_OVER', 'PICKED_UP', 'DELIVERING'}.contains(v.status),
+    )) {
+      return 'Pickup is confirmed. Your rider is bringing your order to you.';
+    }
+    if (vendorOrders.any(
+      (v) => const {'READY', 'READY_FOR_PICKUP'}.contains(v.status),
+    )) {
+      return 'The shop has your order ready. Rider pickup has not yet been confirmed.';
+    }
+    if (vendorOrders.any(
+      (v) => const {'PREPARING', 'PICKING', 'PACKING'}.contains(v.status),
+    )) {
+      return 'The shop is working on your order. We will show here when rider pickup is confirmed.';
+    }
+    if (awaitingRider) {
+      return 'The shop has accepted. Rider pickup has not yet been confirmed.';
+    }
+    return isTerminal
+        ? 'See the details below for the final order and payment status.'
+        : 'Your order is waiting for shop confirmation. Rider assignment is not yet confirmed.';
+  }
 
   String get stateLabel => switch (state) {
     'CREATED' => 'Placed',
@@ -193,12 +300,17 @@ class ParentOrder {
 }
 
 class OrderEta {
-  const OrderEta({required this.earliest, required this.latest, required this.delayState});
+  const OrderEta({
+    required this.earliest,
+    required this.latest,
+    required this.delayState,
+  });
 
   factory OrderEta.fromJson(Map<String, dynamic> json) {
-    final missions = readMaps(json, 'missions')
-        .where((m) => readString(m, 'status') == 'ACTIVE')
-        .toList();
+    final missions = readMaps(
+      json,
+      'missions',
+    ).where((m) => readString(m, 'status') == 'ACTIVE').toList();
     if (missions.isNotEmpty) {
       final mission = missions.first;
       return OrderEta(
@@ -210,7 +322,9 @@ class OrderEta {
     final allocations = readMaps(json, 'allocations')
         .where((a) => readString(a, 'customer_eta_status') == 'AVAILABLE')
         .toList();
-    if (allocations.isEmpty) return const OrderEta(earliest: null, latest: null, delayState: '');
+    if (allocations.isEmpty) {
+      return const OrderEta(earliest: null, latest: null, delayState: '');
+    }
     return OrderEta(
       earliest: readTime(allocations.first, 'customer_eta_start'),
       latest: readTime(allocations.first, 'customer_eta_end'),
@@ -322,7 +436,10 @@ class SubstitutionCase {
 enum SupportCategory {
   wrongItem('WRONG_ITEM_OR_MEAL', 'Wrong item or meal'),
   missingItem('MISSING_ITEM', 'Missing item'),
-  unauthorizedSubstitution('UNAUTHORIZED_SUBSTITUTION', 'Replaced without asking'),
+  unauthorizedSubstitution(
+    'UNAUTHORIZED_SUBSTITUTION',
+    'Replaced without asking',
+  ),
   damaged('DAMAGED_OR_SPOILT_PRODUCT', 'Damaged or spoilt'),
   quality('QUALITY_ISSUE', 'Quality problem'),
   vendorDelay('VENDOR_DELAY', 'Shop took too long'),
@@ -356,15 +473,16 @@ class OrderSupportCase {
     required this.createdAt,
   });
 
-  factory OrderSupportCase.fromJson(Map<String, dynamic> json) => OrderSupportCase(
-    linkRef: readString(json, 'link_ref'),
-    category: readString(json, 'category'),
-    vendorOrderRef: readString(json, 'vendor_order_ref'),
-    status: readString(json, 'status'),
-    resolution: readString(json, 'resolution'),
-    refundStatus: readString(json, 'refund_status'),
-    createdAt: readTime(json, 'created_at'),
-  );
+  factory OrderSupportCase.fromJson(Map<String, dynamic> json) =>
+      OrderSupportCase(
+        linkRef: readString(json, 'link_ref'),
+        category: readString(json, 'category'),
+        vendorOrderRef: readString(json, 'vendor_order_ref'),
+        status: readString(json, 'status'),
+        resolution: readString(json, 'resolution'),
+        refundStatus: readString(json, 'refund_status'),
+        createdAt: readTime(json, 'created_at'),
+      );
 
   final String linkRef;
   final String category;
@@ -374,7 +492,8 @@ class OrderSupportCase {
   final String refundStatus;
   final DateTime? createdAt;
 
-  String get categoryLabel => SupportCategory.fromWire(category)?.label ?? category;
+  String get categoryLabel =>
+      SupportCategory.fromWire(category)?.label ?? category;
 }
 
 // --- Commercial changes -------------------------------------------------------
@@ -387,13 +506,17 @@ class CommercialChange {
     required this.replacementFingerprint,
   });
 
-  factory CommercialChange.fromJson(Map<String, dynamic> json) => CommercialChange(
-    id: readString(json, 'change_id'),
-    state: readString(json, 'state'),
-    deltaMinor: readInt(json, 'delta_minor'),
-    // The replacement quote serializes with Go field names.
-    replacementFingerprint: readString(readMap(json, 'replacement_quote'), 'Fingerprint'),
-  );
+  factory CommercialChange.fromJson(Map<String, dynamic> json) =>
+      CommercialChange(
+        id: readString(json, 'change_id'),
+        state: readString(json, 'state'),
+        deltaMinor: readInt(json, 'delta_minor'),
+        // The replacement quote serializes with Go field names.
+        replacementFingerprint: readString(
+          readMap(json, 'replacement_quote'),
+          'Fingerprint',
+        ),
+      );
 
   final String id;
   final String state;
@@ -401,6 +524,8 @@ class CommercialChange {
   final String replacementFingerprint;
 
   bool get awaitingApproval =>
-      state == 'AWAITING_CUSTOMER_APPROVAL' || state == 'REQUOTE_READY' || state == 'CHANGE_REQUESTED';
+      state == 'AWAITING_CUSTOMER_APPROVAL' ||
+      state == 'REQUOTE_READY' ||
+      state == 'CHANGE_REQUESTED';
   bool get applied => state == 'APPLIED';
 }

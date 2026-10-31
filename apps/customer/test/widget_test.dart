@@ -18,15 +18,15 @@ import 'package:image_picker/image_picker.dart';
 /// Returns a fixed fake result without opening the image picker.
 class _FakeMediaUploadService extends MediaUploadService {
   _FakeMediaUploadService()
-      : super(
-          api: MediaFileApi(
-            config: const ApiCoreConfig(
-              baseUrl: 'http://localhost:8109/api/v1/media-files',
-            ),
-            sessionStore: MemoryCustomerSessionStore(),
-            client: MockClient((_) async => http.Response('{}', 500)),
+    : super(
+        api: MediaFileApi(
+          config: const ApiCoreConfig(
+            baseUrl: 'http://localhost:8109/api/v1/media-files',
           ),
-        );
+          sessionStore: MemoryCustomerSessionStore(),
+          client: MockClient((_) async => http.Response('{}', 500)),
+        ),
+      );
 
   @override
   Future<MediaUploadResult?> pickAndUpload({
@@ -106,10 +106,7 @@ void main() {
         }
 
         if (request.url.path.endsWith('/profile/photo-url')) {
-          return http.Response(
-            jsonEncode({'success': true, 'data': {}}),
-            200,
-          );
+          return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
         }
 
         return http.Response(
@@ -131,63 +128,63 @@ void main() {
     await tester.pumpWidget(CustomerApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('Enable Location'), findsOneWidget);
+    expect(find.text('Life, with\nless effort.'), findsOneWidget);
+    await tester.tap(find.text('See what you can do'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Explore more'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Get started'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
 
-    // In test env, permission requests return denied, so use secondary buttons to skip.
-    await tester.tap(find.text('Enter location manually'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Skip for now'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('I want to receive updates'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Welcome to Cosmicforge Logistics!'), findsOneWidget);
+    expect(find.text('Sign in to Karryam'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, '8067735987');
     await tester.pumpAndSettle();
     await tester.ensureVisible(
-      find.widgetWithText(FilledButton, 'Continue').first,
+      find.widgetWithText(FilledButton, 'Send verification code').first,
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Continue').first);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'Send verification code').first,
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('OTP Confirmation!'), findsOneWidget);
-    expect(find.text('123456'), findsOneWidget); // debug OTP shown as large digits
-
-    // New 6-digit pin input: enter each digit into its own field
-    for (var i = 0; i < 6; i++) {
-      await tester.enterText(find.byType(TextField).at(i), '123456'[i]);
-      await tester.pump();
-    }
+    expect(find.text('Check your messages.'), findsOneWidget);
+    expect(find.text('123456'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '123456');
     await tester.pumpAndSettle();
-    // The 6th digit triggers auto-submit; tap Continue if still on OTP screen
-    if (find.widgetWithText(FilledButton, 'Continue').evaluate().isNotEmpty) {
-      await tester.tap(find.widgetWithText(FilledButton, 'Continue').first);
-      await tester.pumpAndSettle();
-    }
-
-    expect(find.text('Tell us about you'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField).at(0), 'Ada Okafor');
-    await tester.enterText(find.byType(TextField).at(2), 'ada@example.com');
+    expect(find.text('What should we call you?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'Ada');
+    await tester.enterText(find.byType(TextField).at(1), 'Okafor');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Continue').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Upload a Photo of yourself'), findsOneWidget);
+    expect(find.text('A face to your name.'), findsOneWidget);
 
-    await tester.tap(find.text('Upload Photo'));
+    await tester.ensureVisible(find.text('Add photo'));
+    await tester.tap(find.text('Add photo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Final Step'));
+    await tester.tap(find.text('Choose from photos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
-    expect(find.text("You're all set!"), findsOneWidget);
+    expect(find.text('Looking good.'), findsOneWidget);
 
-    await tester.tap(find.text('Continue to dashboard'));
+    await tester.tap(find.text('Finish setup'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("You're all set."), findsOneWidget);
+    await tester.tap(find.text('Go to home'));
     await tester.pumpAndSettle();
 
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Book a Taxi'), findsOneWidget);
+    expect(find.text('Where to?'), findsOneWidget);
   });
 
   testWidgets('phone continue is disabled until a number is entered', (
@@ -211,7 +208,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final button = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Continue').first,
+      find.widgetWithText(FilledButton, 'Send verification code').first,
     );
 
     expect(button.onPressed, isNull);
@@ -265,6 +262,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('What do you want to do?'), findsOneWidget);
+    expect(find.text('Where to?'), findsOneWidget);
   });
 }

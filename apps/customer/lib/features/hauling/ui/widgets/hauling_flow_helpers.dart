@@ -1,9 +1,12 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
 
 /// Wraps each hauling flow view in a consistent scaffold layout.
 Widget haulingFlowScaffold({
+  required BuildContext context,
   required Widget body,
   String? title,
   VoidCallback? onBack,
@@ -11,25 +14,35 @@ Widget haulingFlowScaffold({
   Color bg = CustomerFigmaColors.surface,
 }) {
   return Scaffold(
-    backgroundColor: bg,
+    backgroundColor: customerColor(
+      context,
+      bg,
+      role: CustomerColorRole.surface,
+    ),
     appBar: title != null
         ? AppBar(
-            backgroundColor: bg,
-            elevation: 0,
+            backgroundColor: customerColor(
+              context,
+              bg,
+              role: CustomerColorRole.surface,
+            ),
             surfaceTintColor: Colors.transparent,
-            leading: onBack != null
-                ? IconButton(
-                    onPressed: onBack,
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    color: CustomerFigmaColors.text,
-                  )
-                : null,
+            scrolledUnderElevation: 0,
+            leading: onBack == null
+                ? null
+                : CustomerBackButton(onPressed: onBack),
+            centerTitle: false,
             title: Text(
               title,
-              style: const TextStyle(
-                color: CustomerFigmaColors.text,
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.text,
+                  role: CustomerColorRole.foreground,
+                ),
               ),
             ),
           )
@@ -49,35 +62,50 @@ Widget haulingFlowScaffold({
   );
 }
 
-Widget haulingSectionLabel(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: CustomerFigmaColors.text,
+Widget haulingSectionLabel(BuildContext context, String text) => Padding(
+  padding: const EdgeInsets.only(bottom: 6),
+  child: Text(
+    text,
+    style: TextStyle(
+      color: customerColor(
+        context,
+        CustomerFigmaColors.text,
+        role: CustomerColorRole.foreground,
+      ),
+      fontSize: 13,
+      fontWeight: FontWeight.w800,
+    ),
+  ),
+);
+
+Widget haulingFareRow(BuildContext context, String label, int kobo) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 4),
+  child: Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Text(
+        label,
+        style: TextStyle(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.muted,
+            role: CustomerColorRole.foreground,
+          ),
           fontSize: 13,
-          fontWeight: FontWeight.w800,
         ),
       ),
-    );
-
-Widget haulingFareRow(String label, int kobo) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+      Text(
+        '₦${(kobo / 100).toStringAsFixed(0)}',
+        style: TextStyle(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.text,
+            role: CustomerColorRole.foreground,
           ),
-          Text(
-            '₦${(kobo / 100).toStringAsFixed(0)}',
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
       ),
-    );
+    ],
+  ),
+);

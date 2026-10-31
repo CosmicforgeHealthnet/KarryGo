@@ -1,3 +1,8 @@
+import '../../../shared/design/customer_colors.dart';
+import '../../../shared/design/customer_journey.dart';
+import '../../../shared/design/customer_icons.dart';
+import 'food/food_design.dart';
+import 'food/food_cart_photo.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
@@ -10,7 +15,12 @@ import 'report_problem_screen.dart';
 import 'widgets/commerce_widgets.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
-  const OrderTrackingScreen({super.key, required this.scope, required this.orderId, this.justPlaced = false});
+  const OrderTrackingScreen({
+    super.key,
+    required this.scope,
+    required this.orderId,
+    this.justPlaced = false,
+  });
 
   final CommerceScope scope;
   final String orderId;
@@ -21,42 +31,96 @@ class OrderTrackingScreen extends StatefulWidget {
 }
 
 class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
-  late final _order = CommerceOrderController(commerce: widget.scope.controller, orderId: widget.orderId)..start();
+  late final _order = CommerceOrderController(
+    commerce: widget.scope.controller,
+    orderId: widget.orderId,
+  )..start();
 
   String _storeName(VendorOrder vendorOrder) {
     for (final domain in CommerceDomain.values) {
-      for (final storefront in widget.scope.controller.storefronts(domain).storefronts) {
-        if (storefront.branchId == vendorOrder.branchId) return storefront.displayName;
+      for (final storefront
+          in widget.scope.controller.storefronts(domain).storefronts) {
+        if (storefront.branchId == vendorOrder.branchId) {
+          return storefront.displayName;
+        }
       }
     }
     return 'Shop';
   }
 
   Future<void> _cancel(VendorOrder vendorOrder) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel this order?'),
-        content: Text('Your order from ${_storeName(vendorOrder)} will be cancelled and refunded.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep it')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Cancel order')),
-        ],
-      ),
+    if (_order.acting) return;
+    final confirm = await showJourneyConfirm(
+      context,
+      title: 'Cancel this order?',
+      message: 'Cancel your order from ${_storeName(vendorOrder)}?',
+      action: 'Cancel order',
+      destructive: true,
     );
-    if (confirm == true) await _order.cancelVendorOrder(vendorOrder);
+    if (!confirm || !mounted) return;
+    final accepted = await _order.cancelVendorOrder(vendorOrder);
+    if (!mounted) return;
+    final current = _order.order?.vendorOrders
+        .where((o) => o.id == vendorOrder.id)
+        .firstOrNull;
+    final cancelled = accepted && current?.status == 'CANCELLED';
+    await showJourneyResponse(
+      context,
+      title: cancelled
+          ? 'Order cancelled'
+          : accepted
+          ? 'Cancellation requested'
+          : 'Could not cancel order',
+      message: cancelled
+          ? 'Your order from ${_storeName(vendorOrder)} has been cancelled. Check the payment section for any refund updates.'
+          : accepted
+          ? 'Your request was sent. Refresh the order to check its status.'
+          : _order.error ?? 'Please try again.',
+      error: !accepted,
+    );
+  }
+
+  Future<void> _decideReplacement(
+    SubstitutionCase item, {
+    required bool accept,
+  }) async {
+    if (_order.acting) return;
+    final saved = await _order.decideCase(item, accept: accept);
+    if (!mounted) return;
+    await showJourneyResponse(
+      context,
+      title: saved
+          ? (accept ? 'Replacement accepted' : 'Refund preference saved')
+          : 'Could not save your choice',
+      message: saved
+          ? (accept
+                ? 'Your choice has been sent to the shop.'
+                : 'Your choice has been recorded. Check the order for refund updates.')
+          : _order.error ?? 'Please try again.',
+      error: !saved,
+    );
   }
 
   Future<void> _orderAgain(ParentOrder order) async {
     final skipped = await widget.scope.controller.orderAgain(order);
     if (!mounted) return;
-    final domain = order.domain == CommerceDomain.shop.wire ? CommerceDomain.shop : CommerceDomain.food;
+    final domain = order.domain == CommerceDomain.shop.wire
+        ? CommerceDomain.shop
+        : CommerceDomain.food;
     if (skipped > 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$skipped item${skipped == 1 ? ' is' : 's are'} no longer available and were left out.')),
+        SnackBar(
+          content: Text(
+            '$skipped item${skipped == 1 ? ' is' : 's are'} no longer available and were left out.',
+          ),
+        ),
       );
     }
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CartScreen(scope: widget.scope, domain: domain)));
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CartScreen(scope: widget.scope, domain: domain),
+      ),
+    );
   }
 
   @override
@@ -72,19 +136,26 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       builder: (context, _) {
         final order = _order.order;
         return Scaffold(
-          backgroundColor: CustomerFigmaColors.surface,
+          backgroundColor: customerColor(
+            context,
+            CustomerFigmaColors.surface,
+            role: CustomerColorRole.surface,
+          ),
           appBar: commerceAppBar(context, 'Your order'),
           body: order == null
               ? (_order.error != null
-                  ? CommerceMessage(
-                      icon: Icons.error_outline,
-                      title: 'Could not load your order',
-                      body: _order.error,
-                      actionLabel: 'Try again',
-                      onAction: _order.refresh,
-                    )
-                  : const CommerceMessage.loading())
-              : RefreshIndicator(onRefresh: _order.refresh, child: _body(order)),
+                    ? CommerceMessage(
+                        icon: Icons.error_outline,
+                        title: 'Could not load your order',
+                        body: _order.error,
+                        actionLabel: 'Try again',
+                        onAction: _order.refresh,
+                      )
+                    : const CommerceMessage.loading())
+              : RefreshIndicator(
+                  onRefresh: _order.refresh,
+                  child: _body(order),
+                ),
         );
       },
     );
@@ -94,32 +165,26 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     final eta = _order.eta;
     final cases = _order.openCases;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
       children: [
-        if (widget.justPlaced && !order.isTerminal)
-          const _Banner(
-            icon: Icons.check_circle_outline,
-            tone: PillTone.good,
-            title: 'Order placed',
-            body: 'We are finding a rider now. You will be notified when your order is on its way.',
-          ),
-        if (order.anyNoRider)
-          _Banner(
-            icon: Icons.delivery_dining_outlined,
-            tone: PillTone.warning,
-            title: 'No rider was available',
-            body: order.vendorOrders.any((v) => v.cancelledForNoRider && v.cancelReasonCode == 'REPLACEMENT_NOT_FOUND')
-                ? 'Your rider cancelled and we could not find another, so we cancelled the order. Our team will refund you shortly.'
-                : 'We could not find a rider in time, so we cancelled the order and refunded you in full.',
-            action: FigmaPrimaryButton(label: 'Order again', onPressed: () => _orderAgain(order)),
-          ),
-        if (order.awaitingRider && !order.anyNoRider)
-          const _Banner(
-            icon: Icons.search_rounded,
-            tone: PillTone.neutral,
-            title: 'Finding a rider…',
-            body: 'The shop starts preparing your order as soon as a rider accepts it.',
-          ),
+        _Banner(
+          icon: order.anyNoRider
+              ? Icons.info_outline
+              : Icons.local_shipping_outlined,
+          tone: order.anyNoRider
+              ? PillTone.warning
+              : order.isTerminal
+              ? PillTone.good
+              : PillTone.neutral,
+          title: order.deliveryProgressTitle,
+          body: order.deliveryProgressMessage,
+          action: order.anyNoRider
+              ? FigmaPrimaryButton(
+                  label: 'Order again',
+                  onPressed: () => _orderAgain(order),
+                )
+              : null,
+        ),
         if (eta != null && eta.available && !order.isTerminal)
           _Banner(
             icon: Icons.schedule,
@@ -129,7 +194,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           ),
         if (_order.error != null) InlineError(_order.error!),
         for (final substitutionCase in cases) _caseCard(substitutionCase),
-        for (final vendorOrder in order.vendorOrders) _vendorOrderCard(vendorOrder),
+        for (final vendorOrder in order.vendorOrders)
+          _vendorOrderCard(vendorOrder),
         const CommerceSectionTitle('Delivery details'),
         CommerceCard(
           child: Column(
@@ -138,8 +204,16 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               Text(order.address),
               if (order.receiverName.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                Text('Receiver: ${order.receiverName} (${order.receiverPhone})',
-                    style: const TextStyle(color: CustomerFigmaColors.muted)),
+                Text(
+                  'Receiver: ${order.receiverName} (${order.receiverPhone})',
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.muted,
+                      role: CustomerColorRole.foreground,
+                    ),
+                  ),
+                ),
               ],
             ],
           ),
@@ -150,15 +224,21 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             children: [
               _row('Items', order.productSubtotalMinor),
               _row('Delivery', order.deliverySubtotalMinor),
-              if (order.feeSubtotalMinor > 0) _row('Service fee', order.feeSubtotalMinor),
-              if (order.discountTotalMinor > 0) _row('Discount', -order.discountTotalMinor),
+              if (order.feeSubtotalMinor > 0)
+                _row('Service fee', order.feeSubtotalMinor),
+              if (order.discountTotalMinor > 0)
+                _row('Discount', -order.discountTotalMinor),
               const Divider(),
-              _row('Paid from wallet', order.approvedTotalMinor, bold: true),
+              _row('Order total', order.approvedTotalMinor, bold: true),
               for (final vendorOrder in order.vendorOrders)
                 if (vendorOrder.refundAllocatedMinor > 0 &&
-                    (vendorOrder.status == 'CANCELLED' || vendorOrder.status == 'REJECTED' ||
+                    (vendorOrder.status == 'CANCELLED' ||
+                        vendorOrder.status == 'REJECTED' ||
                         vendorOrder.status.contains('REFUND')))
-                  _row('Refund (${_storeName(vendorOrder)})', vendorOrder.refundAllocatedMinor),
+                  _row(
+                    'Refund (${_storeName(vendorOrder)})',
+                    vendorOrder.refundAllocatedMinor,
+                  ),
             ],
           ),
         ),
@@ -171,21 +251,33 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 child: Row(
                   children: [
                     Expanded(child: Text(problem.categoryLabel)),
-                    StatusPill(problem.status.isEmpty ? 'Open' : problem.status,
-                        tone: problem.status == 'resolved' ? PillTone.good : PillTone.neutral),
+                    StatusPill(
+                      problem.status.isEmpty ? 'Open' : problem.status,
+                      tone: problem.status == 'resolved'
+                          ? PillTone.good
+                          : PillTone.neutral,
+                    ),
                   ],
                 ),
               ),
             ),
         FigmaSecondaryButton(
           label: 'Report a problem',
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => ReportProblemScreen(orderController: _order, storeName: _storeName),
-          )),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ReportProblemScreen(
+                orderController: _order,
+                storeName: _storeName,
+              ),
+            ),
+          ),
         ),
         if (order.isTerminal) ...[
           const SizedBox(height: 12),
-          FigmaPrimaryButton(label: 'Order again', onPressed: () => _orderAgain(order)),
+          FigmaPrimaryButton(
+            label: 'Order again',
+            onPressed: () => _orderAgain(order),
+          ),
         ],
       ],
     );
@@ -198,7 +290,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' => PillTone.warning,
       _ => PillTone.neutral,
     };
-    final cancelled = vendorOrder.status == 'CANCELLED' || vendorOrder.status == 'REJECTED';
+    final cancelled =
+        vendorOrder.status == 'CANCELLED' || vendorOrder.status == 'REJECTED';
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: CommerceCard(
@@ -208,23 +301,58 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(_storeName(vendorOrder), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                  child: Text(
+                    _storeName(vendorOrder),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 20,
+                    ),
+                  ),
                 ),
-                StatusPill(vendorOrder.statusLabel, tone: tone),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: StatusPill(vendorOrder.statusLabel, tone: tone),
+                ),
               ],
             ),
             if (!cancelled) ...[
               const SizedBox(height: 12),
-              _Progress(step: vendorOrder.progressStep),
+              _Progress(
+                step: vendorOrder.progressStep,
+                status: vendorOrder.status,
+              ),
             ],
             const SizedBox(height: 12),
             for (final line in vendorOrder.lines)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
+                padding: const EdgeInsets.symmetric(vertical: 10),
                 child: Row(
                   children: [
+                    ...[
+                      FoodOrderPhoto(
+                        branchId: vendorOrder.branchId,
+                        itemRef: line.itemRef,
+                        label: line.name,
+                        controller: widget.scope.controller,
+                        domain: _order.order?.domain == 'FOOD'
+                            ? CommerceDomain.food
+                            : CommerceDomain.shop,
+                        size: 48,
+                      ),
+                      const SizedBox(width: 12),
+                    ],
                     Expanded(child: Text('${line.quantity} × ${line.name}')),
-                    Text(money(line.quotedTotalMinor)),
+                    Text(
+                      money(line.quotedTotalMinor),
+                      style: customerTextStyle(context, journeyBody).copyWith(
+                        color: customerColor(
+                          context,
+                          journeyInk,
+                          role: CustomerColorRole.foreground,
+                        ),
+                        fontSize: 14,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -233,6 +361,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: _order.acting ? null : () => _cancel(vendorOrder),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
                   child: const Text('Cancel this order'),
                 ),
               ),
@@ -249,28 +380,59 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.swap_horiz_rounded, color: Color(0xFFB26A00)),
+                Icon(
+                  Icons.swap_horiz_rounded,
+                  color: customerColor(
+                    context,
+                    Color(0xFFB26A00),
+                    role: CustomerColorRole.foreground,
+                  ),
+                ),
                 SizedBox(width: 8),
-                Text('An item is short', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  'An item is short',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ],
             ),
             const SizedBox(height: 6),
-            Text('${_order.lineName(substitutionCase.orderLineId)}: '
-                '${substitutionCase.unavailableQuantity} not available.'),
+            Text(
+              '${_order.lineName(substitutionCase.orderLineId)}: '
+              '${substitutionCase.unavailableQuantity} not available.',
+            ),
             if (substitutionCase.reason.isNotEmpty)
-              Text(substitutionCase.reason, style: const TextStyle(color: CustomerFigmaColors.muted)),
+              Text(
+                substitutionCase.reason,
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.muted,
+                    role: CustomerColorRole.foreground,
+                  ),
+                ),
+              ),
             if (substitutionCase.deadlineAt != null)
-              Text('Decide by ${_time(substitutionCase.deadlineAt!)}, or we apply your saved preference.',
-                  style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 12)),
+              Text(
+                'Decide by ${_time(substitutionCase.deadlineAt!)}, or we apply your saved preference.',
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.muted,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  fontSize: 12,
+                ),
+              ),
             const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
                   child: FigmaSecondaryButton(
                     label: 'Refund me',
-                    onPressed: () => _order.decideCase(substitutionCase, accept: false),
+                    onPressed: () =>
+                        _decideReplacement(substitutionCase, accept: false),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -278,7 +440,12 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   child: FigmaPrimaryButton(
                     label: 'Accept replacement',
                     isLoading: _order.acting,
-                    onPressed: _order.acting ? null : () => _order.decideCase(substitutionCase, accept: true),
+                    onPressed: _order.acting
+                        ? null
+                        : () => _decideReplacement(
+                            substitutionCase,
+                            accept: true,
+                          ),
                   ),
                 ),
               ],
@@ -290,7 +457,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   }
 
   Widget _row(String label, int minor, {bool bold = false}) {
-    final style = TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400);
+    final style = TextStyle(
+      fontSize: 16,
+      fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -312,37 +482,119 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 }
 
 class _Progress extends StatelessWidget {
-  const _Progress({required this.step});
-
+  const _Progress({required this.step, this.status = ''});
   final int step;
-
-  static const _labels = ['Placed', 'Accepted', 'Preparing', 'On the way', 'Delivered'];
-
+  final String status;
   @override
   Widget build(BuildContext context) {
-    return Row(
+    const labels = [
+      'Placed',
+      'Accepted by the shop',
+      'Being prepared',
+      'Ready for pickup',
+      'With your rider',
+      'Delivered',
+    ];
+    final current = switch (status) {
+      'DELIVERED' || 'COMPLETED' => 5,
+      'HANDED_OVER' || 'PICKED_UP' || 'DELIVERING' => 4,
+      'READY' || 'READY_FOR_PICKUP' => 3,
+      _ => step.clamp(0, 2),
+    };
+    return Column(
       children: [
-        for (var i = 0; i < _labels.length; i++)
-          Expanded(
-            child: Column(
-              children: [
-                Container(
-                  height: 4,
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  decoration: BoxDecoration(
-                    color: i <= step ? CustomerFigmaColors.primary : CustomerFigmaColors.border,
-                    borderRadius: BorderRadius.circular(2),
+        for (var i = 0; i < labels.length; i++)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 30,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 21,
+                      height: 21,
+                      decoration: BoxDecoration(
+                        color: customerColor(
+                          context,
+                          i < current
+                              ? const Color(0xFFE2F1E6)
+                              : i == current
+                              ? foodGreen
+                              : const Color(0xFFF1F4F0),
+                          role: CustomerColorRole.surface,
+                        ),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: customerColor(
+                            context,
+                            i <= current
+                                ? const Color(0xFF6B9A82)
+                                : const Color(0xFFDDE5DB),
+                            role: CustomerColorRole.border,
+                          ),
+                        ),
+                      ),
+                      child: i < current
+                          ? CustomerIcon(
+                              CustomerSymbol.check,
+                              size: 15,
+                              color: customerColor(
+                                context,
+                                foodGreen,
+                                role: CustomerColorRole.foreground,
+                              ),
+                            )
+                          : i == current
+                          ? Center(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: customerColor(
+                                    context,
+                                    Colors.white,
+                                    role: CustomerColorRole.surface,
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: SizedBox(width: 6, height: 6),
+                              ),
+                            )
+                          : null,
+                    ),
+                    if (i < labels.length - 1)
+                      Container(
+                        width: 1,
+                        height: 20,
+                        color: customerColor(
+                          context,
+                          const Color(0xFFDDE5DB),
+                          role: CustomerColorRole.surface,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 1, bottom: 18),
+                  child: Text(
+                    labels[i],
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: i == current
+                          ? FontWeight.w700
+                          : FontWeight.w400,
+                      color: customerColor(
+                        context,
+                        i <= current ? journeyInk : journeyMuted,
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(_labels[i],
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: i <= step ? CustomerFigmaColors.text : CustomerFigmaColors.muted,
-                    )),
-              ],
-            ),
+              ),
+            ],
           ),
       ],
     );
@@ -350,7 +602,13 @@ class _Progress extends StatelessWidget {
 }
 
 class _Banner extends StatelessWidget {
-  const _Banner({required this.icon, required this.tone, required this.title, this.body, this.action});
+  const _Banner({
+    required this.icon,
+    required this.tone,
+    required this.title,
+    this.body,
+    this.action,
+  });
 
   final IconData icon;
   final PillTone tone;
@@ -360,32 +618,51 @@ class _Banner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (tone) {
-      PillTone.good => CustomerFigmaColors.success,
-      PillTone.warning => const Color(0xFFB26A00),
-      PillTone.bad => const Color(0xFFC62828),
-      PillTone.neutral => CustomerFigmaColors.primary,
-    };
+    final warning = tone == PillTone.warning || tone == PillTone.bad;
+    final compact = icon == Icons.schedule;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: CommerceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color),
-                const SizedBox(width: 8),
-                Expanded(child: Text(title, style: TextStyle(fontWeight: FontWeight.w700, color: color))),
-              ],
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!compact) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: customerColor(
+                  context,
+                  warning ? const Color(0xFFFCF2E8) : const Color(0xFFEDF4EC),
+                  role: CustomerColorRole.surface,
+                ),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: warning
+                  ? CustomerIcon(
+                      CustomerSymbol.alert,
+                      size: 28,
+                      color: customerColor(
+                        context,
+                        Color(0xFF91652B),
+                        role: CustomerColorRole.foreground,
+                      ),
+                    )
+                  : const FoodSymbol('receipt', size: 28),
             ),
-            if (body != null) ...[
-              const SizedBox(height: 6),
-              Text(body!, style: const TextStyle(color: CustomerFigmaColors.muted)),
-            ],
-            if (action != null) ...[const SizedBox(height: 12), action!],
+            const SizedBox(height: 18),
           ],
-        ),
+          Text(
+            title,
+            style: customerTextStyle(
+              context,
+              journeyTitle,
+            ).copyWith(fontSize: compact ? 21 : 30),
+          ),
+          if (body != null) ...[
+            const SizedBox(height: 11),
+            Text(body!, style: customerTextStyle(context, journeyBody)),
+          ],
+          if (action != null) ...[const SizedBox(height: 16), action!],
+        ],
       ),
     );
   }

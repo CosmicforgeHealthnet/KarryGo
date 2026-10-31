@@ -37,6 +37,7 @@ type CustomerSellability struct {
 }
 
 type CustomerDiscoveryItem struct {
+	MediaRefs          []string                  `json:"media_refs"`
 	CategoryRef        string                    `json:"category_ref"`
 	CategoryName       string                    `json:"category_name"`
 	ProductRef         string                    `json:"product_ref"`
@@ -76,7 +77,12 @@ func customerStockState(result SellabilityResult) string {
 
 // CustomerViewOf maps one internal discovery item onto the public view.
 func CustomerViewOf(item DiscoveryItem) CustomerDiscoveryItem {
+	media := item.MediaRefs
+	if media == nil {
+		media = []string{}
+	}
 	return CustomerDiscoveryItem{
+		MediaRefs:   media,
 		CategoryRef: item.CategoryRef, CategoryName: item.CategoryName,
 		ProductRef: item.ProductRef, ProductName: item.ProductName, Brand: item.Brand,
 		ProductClass: item.ProductClass, VariantRef: item.VariantRef, VariantName: item.VariantName,

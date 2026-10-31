@@ -4,7 +4,11 @@ import '../state/commerce_controller.dart';
 
 /// What every commerce screen needs, passed down as one value.
 class CommerceScope {
-  const CommerceScope({required this.controller, required this.authApi, required this.placesApi});
+  const CommerceScope({
+    required this.controller,
+    required this.authApi,
+    required this.placesApi,
+  });
 
   final CommerceController controller;
   final CustomerAuthApi authApi;

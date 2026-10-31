@@ -1,3 +1,5 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
@@ -8,6 +10,7 @@ export '../../../hauling/ui/widgets/hauling_trip_sheet_widgets.dart'
 /// Wraps each taxi flow view in a consistent scaffold, mirroring
 /// `haulingFlowScaffold` so the three booking flows feel identical.
 Widget taxiFlowScaffold({
+  required BuildContext context,
   required Widget body,
   String? title,
   VoidCallback? onBack,
@@ -15,25 +18,35 @@ Widget taxiFlowScaffold({
   Color bg = CustomerFigmaColors.surface,
 }) {
   return Scaffold(
-    backgroundColor: bg,
+    backgroundColor: customerColor(
+      context,
+      bg,
+      role: CustomerColorRole.surface,
+    ),
     appBar: title != null
         ? AppBar(
-            backgroundColor: bg,
-            elevation: 0,
+            backgroundColor: customerColor(
+              context,
+              bg,
+              role: CustomerColorRole.surface,
+            ),
             surfaceTintColor: Colors.transparent,
-            leading: onBack != null
-                ? IconButton(
-                    onPressed: onBack,
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    color: CustomerFigmaColors.text,
-                  )
-                : null,
+            scrolledUnderElevation: 0,
+            leading: onBack == null
+                ? null
+                : CustomerBackButton(onPressed: onBack),
+            centerTitle: false,
             title: Text(
               title,
-              style: const TextStyle(
-                color: CustomerFigmaColors.text,
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.text,
+                  role: CustomerColorRole.foreground,
+                ),
               ),
             ),
           )
@@ -53,12 +66,16 @@ Widget taxiFlowScaffold({
   );
 }
 
-Widget taxiSectionLabel(String text) => Padding(
+Widget taxiSectionLabel(BuildContext context, String text) => Padding(
   padding: const EdgeInsets.only(bottom: 6),
   child: Text(
     text,
-    style: const TextStyle(
-      color: CustomerFigmaColors.text,
+    style: TextStyle(
+      color: customerColor(
+        context,
+        CustomerFigmaColors.text,
+        role: CustomerColorRole.foreground,
+      ),
       fontSize: 13,
       fontWeight: FontWeight.w800,
     ),
@@ -89,19 +106,29 @@ class TaxiRouteSummary extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: CustomerFigmaColors.field,
+        color: customerColor(context, CustomerFigmaColors.field, role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CustomerFigmaColors.border),
+        border: Border.all(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.border,
+            role: CustomerColorRole.border,
+          ),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Column(
             children: [
-              const Icon(
+              Icon(
                 Icons.radio_button_checked,
                 size: 16,
-                color: CustomerFigmaColors.success,
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.success,
+                  role: CustomerColorRole.foreground,
+                ),
               ),
               SizedBox(
                 height: 26,
@@ -110,10 +137,14 @@ class TaxiRouteSummary extends StatelessWidget {
                   painter: _TaxiDottedLinePainter(),
                 ),
               ),
-              const Icon(
-                Icons.location_on,
+              CustomerIcon(
+                CustomerSymbol.pin,
                 size: 16,
-                color: Color(0xFFE9A13B),
+                color: customerColor(
+                  context,
+                  Color(0xFFE9A13B),
+                  role: CustomerColorRole.foreground,
+                ),
               ),
             ],
           ),
@@ -122,9 +153,15 @@ class TaxiRouteSummary extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _line(pickupAddress.isEmpty ? 'Pick-up' : pickupAddress),
+                _line(
+                  context,
+                  pickupAddress.isEmpty ? 'Pick-up' : pickupAddress,
+                ),
                 const SizedBox(height: 22),
-                _line(dropoffAddress.isEmpty ? 'Destination' : dropoffAddress),
+                _line(
+                  context,
+                  dropoffAddress.isEmpty ? 'Destination' : dropoffAddress,
+                ),
               ],
             ),
           ),
@@ -133,12 +170,16 @@ class TaxiRouteSummary extends StatelessWidget {
     );
   }
 
-  Widget _line(String text) => Text(
+  Widget _line(BuildContext context, String text) => Text(
     text,
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
-    style: const TextStyle(
-      color: CustomerFigmaColors.text,
+    style: TextStyle(
+      color: customerColor(
+        context,
+        CustomerFigmaColors.text,
+        role: CustomerColorRole.foreground,
+      ),
       fontSize: 13,
       fontWeight: FontWeight.w600,
     ),

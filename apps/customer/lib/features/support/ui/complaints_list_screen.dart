@@ -1,3 +1,4 @@
+import '../../../shared/design/customer_colors.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 
@@ -71,16 +72,27 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       appBar: AppBar(
-        backgroundColor: CustomerFigmaColors.surface,
+        backgroundColor: customerColor(
+          context,
+          CustomerFigmaColors.surface,
+          role: CustomerColorRole.surface,
+        ),
         elevation: 0,
-        leading:
-            FigmaBackButton(onPressed: () => Navigator.of(context).pop()),
-        title: const Text(
+        leading: FigmaBackButton(onPressed: () => Navigator.of(context).pop()),
+        title: Text(
           'Support',
           style: TextStyle(
-            color: CustomerFigmaColors.text,
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontWeight: FontWeight.w800,
             fontSize: 18,
           ),
@@ -88,55 +100,81 @@ class _ComplaintsListScreenState extends State<ComplaintsListScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh_rounded,
-                color: CustomerFigmaColors.primary),
+            icon: Icon(
+              Icons.refresh_rounded,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primary,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
             onPressed: _load,
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openNew,
-        backgroundColor: CustomerFigmaColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: customerColor(
+          context,
+          CustomerFigmaColors.primary,
+          role: CustomerColorRole.surface,
+        ),
+        foregroundColor: customerColor(
+          context,
+          CustomerFigmaColors.text,
+          role: CustomerColorRole.button,
+        ),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('New complaint',
-            style: TextStyle(fontWeight: FontWeight.w700)),
+        label: const Text(
+          'New complaint',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
       ),
       body: _loading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
-                  color: CustomerFigmaColors.primary))
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.primary,
+                  role: CustomerColorRole.surface,
+                ),
+              ),
+            )
           : _error != null
-              ? _ErrorView(error: _error!, onRetry: _load)
-              : _complaints.isEmpty
-                  ? const _EmptyView()
-                  : RefreshIndicator(
-                      color: CustomerFigmaColors.primary,
-                      onRefresh: _load,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-                        itemCount: _complaints.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          final c = _complaints[index];
-                          return _ComplaintTile(
+          ? _ErrorView(error: _error!, onRetry: _load)
+          : _complaints.isEmpty
+          ? const _EmptyView()
+          : RefreshIndicator(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primary,
+                role: CustomerColorRole.surface,
+              ),
+              onRefresh: _load,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                itemCount: _complaints.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final c = _complaints[index];
+                  return _ComplaintTile(
+                    complaint: c,
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ComplaintDetailScreen(
                             complaint: c,
-                            onTap: () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => ComplaintDetailScreen(
-                                    complaint: c,
-                                    session: widget.session,
-                                    supportApi: widget.supportApi,
-                                  ),
-                                ),
-                              );
-                              _load();
-                            },
-                          );
-                        },
-                      ),
-                    ),
+                            session: widget.session,
+                            supportApi: widget.supportApi,
+                          ),
+                        ),
+                      );
+                      _load();
+                    },
+                  );
+                },
+              ),
+            ),
     );
   }
 }
@@ -150,7 +188,11 @@ class _ComplaintTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -169,8 +211,12 @@ class _ComplaintTile extends StatelessWidget {
                       complaint.subject,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
+                      style: TextStyle(
+                        color: customerColor(
+                          context,
+                          CustomerFigmaColors.text,
+                          role: CustomerColorRole.foreground,
+                        ),
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
@@ -182,8 +228,12 @@ class _ComplaintTile extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                           _formatDate(complaint.createdAt),
-                          style: const TextStyle(
-                            color: CustomerFigmaColors.muted,
+                          style: TextStyle(
+                            color: customerColor(
+                              context,
+                              CustomerFigmaColors.muted,
+                              role: CustomerColorRole.foreground,
+                            ),
                             fontSize: 11,
                           ),
                         ),
@@ -193,7 +243,10 @@ class _ComplaintTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _StatusBadge(label: complaint.statusLabel, status: complaint.status),
+              _StatusBadge(
+                label: complaint.statusLabel,
+                status: complaint.status,
+              ),
             ],
           ),
         ),
@@ -203,8 +256,18 @@ class _ComplaintTile extends StatelessWidget {
 
   String _formatDate(DateTime dt) {
     final months = [
-      'Jan','Feb','Mar','Apr','May','Jun',
-      'Jul','Aug','Sep','Oct','Nov','Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[dt.month - 1]} ${dt.day}';
   }
@@ -220,17 +283,20 @@ class _StatusDot extends StatelessWidget {
     return Container(
       width: 10,
       height: 10,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: customerColor(context, color, role: CustomerColorRole.surface),
+      ),
     );
   }
 
   Color _colorFor(String s) => switch (s) {
-        'open' => const Color(0xFFF59E0B),
-        'under_review' => const Color(0xFF2563EB),
-        'resolved' || 'closed' => CustomerFigmaColors.primary,
-        'escalated' => const Color(0xFFA81717),
-        _ => CustomerFigmaColors.muted,
-      };
+    'open' => const Color(0xFF8A5B00),
+    'under_review' => const Color(0xFF2563EB),
+    'resolved' || 'closed' => CustomerFigmaColors.primary,
+    'escalated' => const Color(0xFFA81717),
+    _ => CustomerFigmaColors.muted,
+  };
 }
 
 class _StatusBadge extends StatelessWidget {
@@ -244,13 +310,21 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: customerColor(
+          context,
+          color.withValues(alpha: 0.1),
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: color,
+          color: customerColor(
+            context,
+            color,
+            role: CustomerColorRole.foreground,
+          ),
           fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
@@ -259,12 +333,12 @@ class _StatusBadge extends StatelessWidget {
   }
 
   Color _colorFor(String s) => switch (s) {
-        'open' => const Color(0xFFF59E0B),
-        'under_review' => const Color(0xFF2563EB),
-        'resolved' || 'closed' => CustomerFigmaColors.primary,
-        'escalated' => const Color(0xFFA81717),
-        _ => CustomerFigmaColors.muted,
-      };
+    'open' => const Color(0xFF8A5B00),
+    'under_review' => const Color(0xFF2563EB),
+    'resolved' || 'closed' => CustomerFigmaColors.primary,
+    'escalated' => const Color(0xFFA81717),
+    _ => CustomerFigmaColors.muted,
+  };
 }
 
 class _ServiceChip extends StatelessWidget {
@@ -282,13 +356,21 @@ class _ServiceChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: CustomerFigmaColors.primaryPale,
+        color: customerColor(
+          context,
+          CustomerFigmaColors.primaryPale,
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          color: CustomerFigmaColors.darkGreen,
+        style: TextStyle(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.darkGreen,
+            role: CustomerColorRole.foreground,
+          ),
           fontSize: 10,
           fontWeight: FontWeight.w700,
         ),
@@ -310,26 +392,48 @@ class _EmptyView extends StatelessWidget {
             width: 80,
             height: 80,
             decoration: BoxDecoration(
-              color: CustomerFigmaColors.primaryPale,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primaryPale,
+                role: CustomerColorRole.surface,
+              ),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.support_agent_rounded,
-                size: 38, color: CustomerFigmaColors.primary),
+            child: Icon(
+              Icons.support_agent_rounded,
+              size: 38,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primary,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'No complaints yet',
             style: TextStyle(
-              color: CustomerFigmaColors.text,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.text,
+                role: CustomerColorRole.foreground,
+              ),
               fontSize: 17,
               fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Tap the button below to raise a support request.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+            style: TextStyle(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.muted,
+                role: CustomerColorRole.foreground,
+              ),
+              fontSize: 13,
+            ),
           ),
         ],
       ),
@@ -350,13 +454,28 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline_rounded,
-                color: Color(0xFFA81717), size: 40),
+            Icon(
+              Icons.error_outline_rounded,
+              color: customerColor(
+                context,
+                Color(0xFFA81717),
+                role: CustomerColorRole.foreground,
+              ),
+              size: 40,
+            ),
             const SizedBox(height: 16),
-            Text(error.message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: CustomerFigmaColors.text, fontSize: 14)),
+            Text(
+              error.message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.text,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 14,
+              ),
+            ),
             const SizedBox(height: 20),
             FigmaPrimaryButton(label: 'Try again', onPressed: onRetry),
           ],

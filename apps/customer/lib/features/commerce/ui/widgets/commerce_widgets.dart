@@ -1,3 +1,6 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_journey.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
@@ -6,22 +9,19 @@ import '../../models/storefront.dart';
 
 String money(int minor) => formatKobo(minor);
 
-const _titleStyle = TextStyle(color: CustomerFigmaColors.text, fontWeight: FontWeight.w700, fontSize: 16);
+const _titleStyle = TextStyle(
+  color: CustomerFigmaColors.text,
+  fontWeight: FontWeight.w700,
+  fontSize: 22,
+);
 
 /// Plain white app bar used across the commerce screens.
-PreferredSizeWidget commerceAppBar(BuildContext context, String title, {List<Widget>? actions}) {
-  return AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
-    elevation: 0,
-    leading: IconButton(
-      icon: const Icon(Icons.arrow_back, color: CustomerFigmaColors.text),
-      onPressed: () => Navigator.of(context).maybePop(),
-    ),
-    title: Text(title, style: _titleStyle),
-    centerTitle: true,
-    actions: actions,
-  );
+PreferredSizeWidget commerceAppBar(
+  BuildContext context,
+  String title, {
+  List<Widget>? actions,
+}) {
+  return customerAppBar(context, title, actions: actions);
 }
 
 class CommerceSectionTitle extends StatelessWidget {
@@ -32,12 +32,17 @@ class CommerceSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 20, bottom: 8),
-    child: Text(text, style: _titleStyle),
+    child: Text(text, style: customerTextStyle(context, _titleStyle)),
   );
 }
 
 class CommerceCard extends StatelessWidget {
-  const CommerceCard({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(16)});
+  const CommerceCard({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.padding = const EdgeInsets.all(16),
+  });
 
   final Widget child;
   final VoidCallback? onTap;
@@ -45,7 +50,11 @@ class CommerceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: customerColor(
+      context,
+      Colors.white,
+      role: CustomerColorRole.surface,
+    ),
     borderRadius: BorderRadius.circular(16),
     child: InkWell(
       borderRadius: BorderRadius.circular(16),
@@ -54,7 +63,13 @@ class CommerceCard extends StatelessWidget {
         padding: padding,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: CustomerFigmaColors.border),
+          border: Border.all(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.border,
+              role: CustomerColorRole.border,
+            ),
+          ),
         ),
         child: child,
       ),
@@ -71,15 +86,39 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = switch (tone) {
-      PillTone.good => (CustomerFigmaColors.successSoft, CustomerFigmaColors.success),
+      PillTone.good => (
+        CustomerFigmaColors.successSoft,
+        CustomerFigmaColors.success,
+      ),
       PillTone.warning => (const Color(0xFFFFF4E0), const Color(0xFFB26A00)),
       PillTone.bad => (const Color(0xFFFDECEC), const Color(0xFFC62828)),
-      PillTone.neutral => (CustomerFigmaColors.primaryPale, CustomerFigmaColors.primary),
+      PillTone.neutral => (
+        CustomerFigmaColors.primaryPale,
+        const Color(0xFF006E64),
+      ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
-      child: Text(label, style: TextStyle(color: foreground, fontSize: 12, fontWeight: FontWeight.w600)),
+      decoration: BoxDecoration(
+        color: customerColor(
+          context,
+          background,
+          role: CustomerColorRole.surface,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: customerColor(
+            context,
+            foreground,
+            role: CustomerColorRole.foreground,
+          ),
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -119,12 +158,28 @@ class CommerceMessage extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: CustomerFigmaColors.muted),
+            CustomerIcon(
+              onAction != null ? CustomerSymbol.alert : CustomerSymbol.shop,
+              size: 64,
+              color: customerColor(
+                context,
+                onAction != null ? const Color(0xFF9D352F) : journeyInk,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
             const SizedBox(height: 12),
-            Text(title, textAlign: TextAlign.center, style: _titleStyle),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: customerTextStyle(context, _titleStyle),
+            ),
             if (body != null) ...[
               const SizedBox(height: 6),
-              Text(body!, textAlign: TextAlign.center, style: const TextStyle(color: CustomerFigmaColors.muted)),
+              Text(
+                body!,
+                textAlign: TextAlign.center,
+                style: customerTextStyle(context, journeyBody),
+              ),
             ],
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 16),
@@ -143,21 +198,20 @@ class InlineError extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    margin: const EdgeInsets.only(top: 12),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFDECEC),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Text(message, style: const TextStyle(color: Color(0xFFC62828))),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 16),
+    child: JourneyNotice(message, tone: JourneyTone.error),
   );
 }
 
 /// Bottom bar that opens the cart; hidden when the cart is empty.
 class CartBar extends StatelessWidget {
-  const CartBar({super.key, required this.itemCount, required this.totalMinor, required this.onTap});
+  const CartBar({
+    super.key,
+    required this.itemCount,
+    required this.totalMinor,
+    required this.onTap,
+  });
 
   final int itemCount;
   final int totalMinor;
@@ -171,7 +225,11 @@ class CartBar extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Material(
-          color: CustomerFigmaColors.primary,
+          color: customerColor(
+            context,
+            CustomerFigmaColors.primary,
+            role: CustomerColorRole.surface,
+          ),
           borderRadius: BorderRadius.circular(28),
           child: InkWell(
             borderRadius: BorderRadius.circular(28),
@@ -180,11 +238,29 @@ class CartBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               child: Row(
                 children: [
-                  Text('$itemCount item${itemCount == 1 ? '' : 's'}',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  Text(
+                    '$itemCount item${itemCount == 1 ? '' : 's'}',
+                    style: TextStyle(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.text,
+                        role: CustomerColorRole.button,
+                      ),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   const Spacer(),
-                  Text('View cart  ${money(totalMinor)}',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  Text(
+                    'View cart  ${money(totalMinor)}',
+                    style: TextStyle(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.text,
+                        role: CustomerColorRole.button,
+                      ),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -197,7 +273,12 @@ class CartBar extends StatelessWidget {
 
 /// Media refs may be full URLs; anything else shows a neutral placeholder.
 class CommerceImage extends StatelessWidget {
-  const CommerceImage({super.key, required this.refs, this.size = 64, this.icon = Icons.storefront_rounded});
+  const CommerceImage({
+    super.key,
+    required this.refs,
+    this.size = 64,
+    this.icon = Icons.storefront_rounded,
+  });
 
   final List<String> refs;
   final double size;
@@ -209,20 +290,39 @@ class CommerceImage extends StatelessWidget {
     final placeholder = Container(
       width: size,
       height: size,
-      color: CustomerFigmaColors.primaryPale,
-      child: Icon(icon, color: CustomerFigmaColors.primary, size: size * 0.45),
+      color: customerColor(
+        context,
+        CustomerFigmaColors.primaryPale,
+        role: CustomerColorRole.surface,
+      ),
+      child: CustomerIcon(
+        icon == Icons.restaurant_rounded
+            ? CustomerSymbol.food
+            : CustomerSymbol.shop,
+        size: size * 0.45,
+      ),
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: url == null
           ? placeholder
-          : Image.network(url, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, _, _) => placeholder),
+          : Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => placeholder,
+            ),
     );
   }
 }
 
 class StorefrontCard extends StatelessWidget {
-  const StorefrontCard({super.key, required this.storefront, required this.onTap});
+  const StorefrontCard({
+    super.key,
+    required this.storefront,
+    required this.onTap,
+  });
 
   final Storefront storefront;
   final VoidCallback onTap;
@@ -230,50 +330,193 @@ class StorefrontCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = storefront;
+    final food = s.capabilities.any(
+      (c) => c == 'RESTAURANT' || c == 'FAST_FOOD',
+    );
+    final image = s.mediaRefs
+        .where((ref) => ref.startsWith('http'))
+        .firstOrNull;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: CommerceCard(
-        onTap: onTap,
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            CommerceImage(refs: s.mediaRefs),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(s.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: _titleStyle),
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Material(
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: 110,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: image == null
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: food
+                                      ? [
+                                          const Color(0xFFF5E7CE),
+                                          const Color(0xFFE6EDD8),
+                                        ]
+                                      : [
+                                          const Color(0xFFDDEDE7),
+                                          const Color(0xFFE8E3F3),
+                                        ],
+                                ),
+                              ),
+                              child: Center(
+                                child: CustomerIcon(
+                                  food
+                                      ? CustomerSymbol.food
+                                      : CustomerSymbol.shop,
+                                  size: 58,
+                                ),
+                              ),
+                            )
+                          : Image.network(
+                              image,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Center(
+                                child: CustomerIcon(
+                                  food
+                                      ? CustomerSymbol.food
+                                      : CustomerSymbol.shop,
+                                  size: 58,
+                                ),
+                              ),
+                            ),
+                    ),
+                    Positioned(
+                      left: 14,
+                      top: 14,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: customerColor(
+                            context,
+                            Colors.white,
+                            role: CustomerColorRole.surface,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          s.canOrder
+                              ? 'Taking orders'
+                              : s.isOpen
+                              ? 'Orders paused'
+                              : 'Closed',
+                          style: TextStyle(
+                            color: customerColor(
+                              context,
+                              s.canOrder
+                                  ? const Color(0xFF006E5B)
+                                  : const Color(0xFF9E4C22),
+                              role: CustomerColorRole.foreground,
+                            ),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                      if (s.verifiedBrand) ...[
-                        const SizedBox(width: 4),
-                        const Icon(Icons.verified_rounded, size: 16, color: CustomerFigmaColors.success),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text('${s.addressLine1}, ${s.city}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13)),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      StatusPill(
-                        s.canOrder ? 'Open' : (s.isOpen ? 'Not taking orders' : 'Closed'),
-                        tone: s.canOrder ? PillTone.good : PillTone.bad,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(s.distanceLabel, style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 12)),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const Icon(Icons.chevron_right, color: CustomerFigmaColors.muted),
-          ],
+              Padding(
+                padding: const EdgeInsets.all(17),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.displayName,
+                            style: TextStyle(
+                              color: customerColor(
+                                context,
+                                CustomerFigmaColors.text,
+                                role: CustomerColorRole.foreground,
+                              ),
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -.4,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            s.description.isEmpty
+                                ? '${s.addressLine1}, ${s.city}'
+                                : s.description,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: customerColor(
+                                context,
+                                CustomerFigmaColors.muted,
+                                role: CustomerColorRole.foreground,
+                              ),
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 11),
+                          Row(
+                            children: [
+                              const CustomerIcon(CustomerSymbol.pin, size: 14),
+                              const SizedBox(width: 5),
+                              Text(
+                                s.distanceLabel,
+                                style: TextStyle(
+                                  color: customerColor(
+                                    context,
+                                    CustomerFigmaColors.muted,
+                                    role: CustomerColorRole.foreground,
+                                  ),
+                                  fontSize: 11,
+                                ),
+                              ),
+                              if (s.verifiedBrand) ...[
+                                const SizedBox(width: 14),
+                                const CustomerIcon(
+                                  CustomerSymbol.shield,
+                                  size: 14,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Verified',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: customerColor(
+                                      context,
+                                      CustomerFigmaColors.muted,
+                                      role: CustomerColorRole.foreground,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const CustomerIcon(CustomerSymbol.arrow, size: 21),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -299,7 +542,17 @@ class QuantityStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget button(IconData icon, int next, bool enabled) => IconButton.filledTonal(
+    Widget button(IconData icon, int next, bool enabled) => IconButton(
+      tooltip: next < value ? 'Decrease quantity' : 'Increase quantity',
+      style: IconButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        backgroundColor: customerColor(
+          context,
+          const Color(0xFFEDF2EF),
+          role: CustomerColorRole.surface,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
       onPressed: enabled && onChanged != null ? () => onChanged!(next) : null,
       icon: Icon(icon, size: 18),
     );
@@ -308,8 +561,12 @@ class QuantityStepper extends StatelessWidget {
       children: [
         button(Icons.remove, value - step, value - step >= min),
         SizedBox(
-          width: 36,
-          child: Text('$value', textAlign: TextAlign.center, style: _titleStyle),
+          width: 26,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.center,
+            style: customerTextStyle(context, _titleStyle),
+          ),
         ),
         button(Icons.add, value + step, value + step <= max),
       ],

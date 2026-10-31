@@ -1,3 +1,5 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -38,7 +40,8 @@ double haulingHaversineKm(double lat1, double lng1, double lat2, double lng2) {
   const r = 6371.0;
   final dLat = (lat2 - lat1) * math.pi / 180;
   final dLng = (lng2 - lng1) * math.pi / 180;
-  final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+  final a =
+      math.sin(dLat / 2) * math.sin(dLat / 2) +
       math.cos(lat1 * math.pi / 180) *
           math.cos(lat2 * math.pi / 180) *
           math.sin(dLng / 2) *
@@ -56,28 +59,40 @@ class HaulingDiscountBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
+            color: customerColor(
+              context,
+              Colors.black.withValues(alpha: 0.08),
+              role: CustomerColorRole.surface,
+            ),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.gpp_good, color: CustomerFigmaColors.primary, size: 32),
+          CustomerIcon(CustomerSymbol.shield, size: 32),
           SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '10% off first booking',
+                  'Know the fare before you book',
                   style: TextStyle(
-                    color: CustomerFigmaColors.text,
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.text,
+                      role: CustomerColorRole.foreground,
+                    ),
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
@@ -85,12 +100,27 @@ class HaulingDiscountBanner extends StatelessWidget {
                 SizedBox(height: 1),
                 Text(
                   'View Details',
-                  style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 12),
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.muted,
+                      role: CustomerColorRole.foreground,
+                    ),
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
           ),
-          Icon(Icons.arrow_forward, color: Color(0xFFD4D7D4), size: 20),
+          CustomerIcon(
+            CustomerSymbol.arrow,
+            color: customerColor(
+              context,
+              Color(0xFFD4D7D4),
+              role: CustomerColorRole.foreground,
+            ),
+            size: 20,
+          ),
         ],
       ),
     );
@@ -121,8 +151,12 @@ class HaulingDriverProfileBlock extends StatelessWidget {
                 provider.displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.text,
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
                   fontSize: 23,
                   fontWeight: FontWeight.w800,
                 ),
@@ -150,7 +184,11 @@ class HaulingDriverProfileBlock extends StatelessWidget {
 }
 
 class HaulingDriverAvatar extends StatelessWidget {
-  const HaulingDriverAvatar({super.key, required this.provider, this.radius = 32});
+  const HaulingDriverAvatar({
+    super.key,
+    required this.provider,
+    this.radius = 32,
+  });
 
   final ProviderSnapshot provider;
   final double radius;
@@ -164,14 +202,23 @@ class HaulingDriverAvatar extends StatelessWidget {
     ].join().toUpperCase();
     return CircleAvatar(
       radius: radius,
-      backgroundColor: CustomerFigmaColors.primaryTint,
-      backgroundImage:
-          (photo != null && photo.isNotEmpty) ? NetworkImage(photo) : null,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.primaryTint,
+        role: CustomerColorRole.surface,
+      ),
+      backgroundImage: (photo != null && photo.isNotEmpty)
+          ? NetworkImage(photo)
+          : null,
       child: (photo == null || photo.isEmpty)
           ? Text(
               initials.isEmpty ? '?' : initials,
               style: TextStyle(
-                color: CustomerFigmaColors.darkGreen,
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.darkGreen,
+                  role: CustomerColorRole.foreground,
+                ),
                 fontWeight: FontWeight.w800,
                 fontSize: radius * 0.55,
               ),
@@ -197,12 +244,23 @@ class _InfoLine extends StatelessWidget {
     return Text.rich(
       TextSpan(
         text: label,
-        style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+        style: TextStyle(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.muted,
+            role: CustomerColorRole.foreground,
+          ),
+          fontSize: 13,
+        ),
         children: [
           TextSpan(
             text: value,
             style: TextStyle(
-              color: valueColor,
+              color: customerColor(
+                context,
+                valueColor,
+                role: CustomerColorRole.foreground,
+              ),
               fontSize: 13,
               fontWeight: FontWeight.w800,
             ),
@@ -232,14 +290,22 @@ class HaulingStarRating extends StatelessWidget {
             child: Icon(
               Icons.star_rounded,
               size: 20,
-              color: i < filled ? kHaulingStarAmber : const Color(0xFFD9D9D9),
+              color: customerColor(
+                context,
+                i < filled ? kHaulingStarAmber : const Color(0xFFD9D9D9),
+                role: CustomerColorRole.foreground,
+              ),
             ),
           ),
         const SizedBox(width: 4),
         Text(
           '${rating.toStringAsFixed(1)} Rating',
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
@@ -291,12 +357,24 @@ class _StatItem extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 18, color: CustomerFigmaColors.text),
+        Icon(
+          icon,
+          size: 18,
+          color: customerColor(
+            context,
+            CustomerFigmaColors.text,
+            role: CustomerColorRole.foreground,
+          ),
+        ),
         const SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 13,
             fontWeight: FontWeight.w800,
           ),
@@ -327,8 +405,12 @@ class HaulingVehicleLine extends StatelessWidget {
     return Text.rich(
       TextSpan(
         text: desc,
-        style: const TextStyle(
-          color: CustomerFigmaColors.text,
+        style: TextStyle(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.text,
+            role: CustomerColorRole.foreground,
+          ),
           fontSize: 13,
           fontWeight: FontWeight.w800,
         ),
@@ -336,8 +418,12 @@ class HaulingVehicleLine extends StatelessWidget {
           if (truck.plateNumber.isNotEmpty)
             TextSpan(
               text: '  ${truck.plateNumber.toUpperCase()}',
-              style: const TextStyle(
-                color: CustomerFigmaColors.primary,
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.primary,
+                  role: CustomerColorRole.foreground,
+                ),
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),
@@ -391,7 +477,14 @@ class HaulingTripProgressSlider extends StatelessWidget {
                     left: 7,
                     right: 7,
                     top: 18,
-                    child: Container(height: 3, color: const Color(0xFFE3E6E3)),
+                    child: Container(
+                      height: 3,
+                      color: customerColor(
+                        context,
+                        const Color(0xFFE3E6E3),
+                        role: CustomerColorRole.surface,
+                      ),
+                    ),
                   ),
                   // Progress fill (animated)
                   AnimatedPositioned(
@@ -404,7 +497,11 @@ class HaulingTripProgressSlider extends StatelessWidget {
                       curve: animCurve,
                       height: 3,
                       width: fillWidth,
-                      color: CustomerFigmaColors.primary,
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.primary,
+                        role: CustomerColorRole.surface,
+                      ),
                     ),
                   ),
                   // Left endpoint: green donut
@@ -416,9 +513,17 @@ class HaulingTripProgressSlider extends StatelessWidget {
                       height: 16,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white,
+                        color: customerColor(
+                          context,
+                          Colors.white,
+                          role: CustomerColorRole.surface,
+                        ),
                         border: Border.all(
-                          color: CustomerFigmaColors.primary,
+                          color: customerColor(
+                            context,
+                            CustomerFigmaColors.primary,
+                            role: CustomerColorRole.border,
+                          ),
                           width: 5,
                         ),
                       ),
@@ -431,9 +536,13 @@ class HaulingTripProgressSlider extends StatelessWidget {
                     child: Container(
                       width: 14,
                       height: 14,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: CustomerFigmaColors.primarySoft,
+                        color: customerColor(
+                          context,
+                          CustomerFigmaColors.primarySoft,
+                          role: CustomerColorRole.surface,
+                        ),
                       ),
                     ),
                   ),
@@ -457,16 +566,30 @@ class HaulingTripProgressSlider extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
               'Pickup',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.muted,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 13,
+              ),
             ),
             Text(
               'Destination',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.muted,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 13,
+              ),
             ),
           ],
         ),
@@ -485,7 +608,7 @@ class HaulingPillButton extends StatelessWidget {
     required this.onPressed,
     this.isLoading = false,
     this.background = CustomerFigmaColors.primary,
-    this.foreground = Colors.white,
+    this.foreground = CustomerFigmaColors.text,
     this.height = 54,
   });
 
@@ -503,12 +626,32 @@ class HaulingPillButton extends StatelessWidget {
       child: FilledButton(
         onPressed: (onPressed != null && !isLoading) ? onPressed : null,
         style: FilledButton.styleFrom(
-          backgroundColor: background,
-          foregroundColor: foreground,
-          disabledBackgroundColor: CustomerFigmaColors.primarySoft,
-          disabledForegroundColor: Colors.white,
+          backgroundColor: customerColor(
+            context,
+            background,
+            role: CustomerColorRole.surface,
+          ),
+          foregroundColor: customerColor(
+            context,
+            foreground,
+            role: background == CustomerFigmaColors.primary
+                ? CustomerColorRole.button
+                : CustomerColorRole.foreground,
+          ),
+          disabledBackgroundColor: customerColor(
+            context,
+            CustomerFigmaColors.primarySoft,
+            role: CustomerColorRole.surface,
+          ),
+          disabledForegroundColor: customerColor(
+            context,
+            Colors.white,
+            role: CustomerColorRole.button,
+          ),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
           elevation: 0,
         ),
         child: isLoading

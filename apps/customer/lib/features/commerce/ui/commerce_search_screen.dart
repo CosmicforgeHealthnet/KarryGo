@@ -1,3 +1,8 @@
+import '../../../shared/design/customer_colors.dart';
+import '../state/commerce_controller.dart';
+import '../../../shared/design/customer_journey.dart';
+import '../../../shared/design/customer_icons.dart';
+import 'food/food_design.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,7 +18,11 @@ import 'widgets/commerce_widgets.dart';
 /// Search dishes or products. Results are limited to branches that deliver
 /// to the chosen location, so every result can actually be ordered.
 class CommerceSearchScreen extends StatefulWidget {
-  const CommerceSearchScreen({super.key, required this.scope, required this.domain});
+  const CommerceSearchScreen({
+    super.key,
+    required this.scope,
+    required this.domain,
+  });
 
   final CommerceScope scope;
   final CommerceDomain domain;
@@ -29,14 +38,22 @@ class _CommerceSearchScreenState extends State<CommerceSearchScreen> {
   List<SearchHit>? _hits;
   bool _searching = false;
   String? _error;
+  int _searchId = 0;
 
   Map<String, Storefront> get _deliverable => {
-    for (final storefront in widget.scope.controller.storefronts(widget.domain).storefronts)
+    for (final storefront
+        in widget.scope.controller.storefronts(widget.domain).storefronts)
       storefront.branchId: storefront,
   };
 
   void _onChanged(String text) {
     _debounce?.cancel();
+    _searchId++;
+    setState(() {
+      _hits = null;
+      _searching = false;
+      _error = null;
+    });
     if (text.trim().length < 2) {
       setState(() => _suggestions = const []);
       return;
@@ -45,14 +62,20 @@ class _CommerceSearchScreenState extends State<CommerceSearchScreen> {
       final token = widget.scope.controller.accessToken();
       if (token == null) return;
       try {
-        final suggestions = await widget.scope.controller.api
-            .suggestions(accessToken: token, domain: widget.domain, query: text.trim());
-        if (mounted && _query.text == text) setState(() => _suggestions = suggestions);
+        final suggestions = await widget.scope.controller.api.suggestions(
+          accessToken: token,
+          domain: widget.domain,
+          query: text.trim(),
+        );
+        if (mounted && _query.text == text) {
+          setState(() => _suggestions = suggestions);
+        }
       } catch (_) {}
     });
   }
 
   Future<void> _search(String text) async {
+    final request = ++_searchId;
     final query = text.trim();
     if (query.isEmpty) return;
     final controller = widget.scope.controller;
@@ -74,22 +97,40 @@ class _CommerceSearchScreenState extends State<CommerceSearchScreen> {
         latitude: location?.latitude,
         longitude: location?.longitude,
       );
-      if (mounted) setState(() => _hits = hits.where((hit) => _deliverable.containsKey(hit.branchRef)).toList());
+      if (mounted && request == _searchId) {
+        setState(
+          () => _hits = hits
+              .where((hit) => _deliverable.containsKey(hit.branchRef))
+              .toList(),
+        );
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted && request == _searchId) {
+        setState(() => _error = CommerceController.errorMessage(error));
+      }
     } finally {
-      if (mounted) setState(() => _searching = false);
+      if (mounted && request == _searchId) setState(() => _searching = false);
     }
   }
 
   void _open(SearchHit hit) {
     final storefront = _deliverable[hit.branchRef];
     if (storefront == null) return;
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => widget.domain == CommerceDomain.food
-          ? FoodStoreScreen(scope: widget.scope, storefront: storefront)
-          : ShopStoreScreen(scope: widget.scope, storefront: storefront, initialQuery: hit.name),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => widget.domain == CommerceDomain.food
+            ? FoodStoreScreen(
+                scope: widget.scope,
+                storefront: storefront,
+                initialQuery: hit.itemRef.isEmpty ? null : hit.name,
+              )
+            : ShopStoreScreen(
+                scope: widget.scope,
+                storefront: storefront,
+                initialQuery: hit.name,
+              ),
+      ),
+    );
   }
 
   @override
@@ -103,7 +144,11 @@ class _CommerceSearchScreenState extends State<CommerceSearchScreen> {
   Widget build(BuildContext context) {
     final hits = _hits;
     return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       appBar: commerceAppBar(context, 'Search'),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -114,23 +159,77 @@ class _CommerceSearchScreenState extends State<CommerceSearchScreen> {
             onChanged: _onChanged,
             onSubmitted: _search,
             textInputAction: TextInputAction.search,
+            style: customerTextStyle(context, journeyBody).copyWith(
+              color: customerColor(
+                context,
+                journeyInk,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
             decoration: InputDecoration(
-              hintText: widget.domain == CommerceDomain.food ? 'Jollof rice, pizza…' : 'Rice, milk, detergent…',
-              prefixIcon: const Icon(Icons.search),
+              hintText: widget.domain == CommerceDomain.food
+                  ? 'Jollof rice, pizza…'
+                  : 'Rice, milk, detergent…',
+              prefixIcon: const Padding(
+                padding: EdgeInsets.all(14),
+                child: CustomerIcon(CustomerSymbol.search),
+              ),
               filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+              fillColor: customerColor(
+                context,
+                Colors.white,
+                role: CustomerColorRole.surface,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(28),
+                borderSide: BorderSide.none,
+              ),
             ),
           ),
           for (final suggestion in _suggestions)
             ListTile(
-              leading: const Icon(Icons.north_west, size: 18),
+              leading: const CustomerIcon(CustomerSymbol.search, size: 18),
               title: Text(suggestion),
               onTap: () => _search(suggestion),
             ),
           const SizedBox(height: 12),
+          if (widget.domain == CommerceDomain.food &&
+              hits == null &&
+              !_searching &&
+              _error == null &&
+              _suggestions.isEmpty)
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 35, horizontal: 12),
+              child: Column(
+                children: [
+                  FoodSymbol('restaurant', size: 50),
+                  SizedBox(height: 22),
+                  Text(
+                    'A favourite in mind?',
+                    style: TextStyle(
+                      fontSize: 23,
+                      fontWeight: FontWeight.w700,
+                      color: customerColor(
+                        context,
+                        journeyInk,
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'Search for a dish or a restaurant. We will show results for your delivery area.',
+                    textAlign: TextAlign.center,
+                    style: customerTextStyle(context, journeyBody),
+                  ),
+                ],
+              ),
+            ),
           if (_searching)
-            const Padding(padding: EdgeInsets.all(40), child: CommerceMessage.loading())
+            const Padding(
+              padding: EdgeInsets.all(40),
+              child: CommerceMessage.loading(),
+            )
           else if (_error != null)
             CommerceMessage(
               icon: Icons.wifi_off_rounded,
@@ -157,9 +256,24 @@ class _CommerceSearchScreenState extends State<CommerceSearchScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(hit.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text(_deliverable[hit.branchRef]?.displayName ?? '',
-                                style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13)),
+                            Text(
+                              hit.name,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              _deliverable[hit.branchRef]?.displayName ?? '',
+                              style: TextStyle(
+                                color: customerColor(
+                                  context,
+                                  CustomerFigmaColors.muted,
+                                  role: CustomerColorRole.foreground,
+                                ),
+                                fontSize: 15,
+                              ),
+                            ),
                           ],
                         ),
                       ),

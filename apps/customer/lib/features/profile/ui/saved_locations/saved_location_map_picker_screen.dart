@@ -1,3 +1,5 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../mock/customer_mock_scope.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../../shared/design/customer_icons.dart';
 import '../../../hauling/data/places_api.dart';
 
 /// Result returned by [SavedLocationMapPickerScreen] when the user confirms.
@@ -62,10 +65,18 @@ class _SavedLocationMapPickerScreenState
   @override
   void initState() {
     super.initState();
-    final initial = widget.initialLatLng;
+    final initial =
+        widget.initialLatLng ??
+        (widget.placesApi is MockPlacesApi
+            ? const LatLng(6.4474, 3.4723)
+            : null);
     if (initial != null && !(initial.latitude == 0 && initial.longitude == 0)) {
       _selected = initial;
-      _selectedAddress = widget.initialAddress ?? '';
+      _selectedAddress =
+          widget.initialAddress ??
+          (widget.placesApi is MockPlacesApi
+              ? '12 Admiralty Way, Lekki, Lagos'
+              : '');
       _searchCtrl.text = _selectedAddress;
     }
   }
@@ -140,11 +151,14 @@ class _SavedLocationMapPickerScreenState
       _suggestionsError = null;
       _resolving = true;
     });
-    final address =
-        await widget.placesApi.reverseGeocode(latLng.latitude, latLng.longitude);
+    final address = await widget.placesApi.reverseGeocode(
+      latLng.latitude,
+      latLng.longitude,
+    );
     if (!mounted) return;
     setState(() {
-      _selectedAddress = address ??
+      _selectedAddress =
+          address ??
           '${latLng.latitude.toStringAsFixed(5)}, ${latLng.longitude.toStringAsFixed(5)}';
       _searchCtrl.text = _selectedAddress;
       _resolving = false;
@@ -156,6 +170,14 @@ class _SavedLocationMapPickerScreenState
   /// marker there, and fills the search field. Mirrors the permission /
   /// service handling used by the hauling location entry.
   Future<void> _useCurrentLocation() async {
+    if (widget.placesApi is MockPlacesApi) {
+      await _onMapTap(const LatLng(6.4474, 3.4723));
+      return;
+    }
+    if (CustomerMockScope.maybeOf(context) != null) {
+      await _onMapTap(const LatLng(6.4474, 3.4723));
+      return;
+    }
     if (_locating) return;
     FocusScope.of(context).unfocus();
     setState(() {
@@ -172,20 +194,22 @@ class _SavedLocationMapPickerScreenState
         _showSnack('Enable location access to use your current location.');
         return;
       }
+
       if (!await Geolocator.isLocationServiceEnabled()) {
         _showSnack('Turn on device location to use your current location.');
         return;
       }
 
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings:
-            const LocationSettings(accuracy: LocationAccuracy.high),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
       if (!mounted) return;
       final latLng = LatLng(pos.latitude, pos.longitude);
       final address =
           await widget.placesApi.reverseGeocode(pos.latitude, pos.longitude) ??
-              'Current location';
+          'Current location';
       if (!mounted) return;
       setState(() {
         _selected = latLng;
@@ -215,11 +239,13 @@ class _SavedLocationMapPickerScreenState
   void _confirm() {
     final selected = _selected;
     if (selected == null) return;
-    Navigator.of(context).pop(SavedLocationPickResult(
-      address: _selectedAddress,
-      latitude: selected.latitude,
-      longitude: selected.longitude,
-    ));
+    Navigator.of(context).pop(
+      SavedLocationPickResult(
+        address: _selectedAddress,
+        latitude: selected.latitude,
+        longitude: selected.longitude,
+      ),
+    );
   }
 
   @override
@@ -232,31 +258,41 @@ class _SavedLocationMapPickerScreenState
         children: [
           // Full-screen map
           Positioned.fill(
-            child: GoogleMap(
-              initialCameraPosition: CameraPosition(
-                target: _selected ?? _lagosCenter,
-                zoom: _selected != null ? 16 : 13,
-              ),
-              markers: {
-                if (_selected != null)
-                  Marker(
-                    markerId: const MarkerId('picked'),
-                    position: _selected!,
-                    icon: BitmapDescriptor.defaultMarkerWithHue(
-                      BitmapDescriptor.hueGreen,
+            child: CustomerMockScope.maybeOf(context) != null
+                ? GestureDetector(
+                    onTap: () => _onMapTap(const LatLng(6.4281, 3.4219)),
+                    child: const MockRouteMap(),
+                  )
+                : GoogleMap(
+                    style: Theme.of(context).brightness == Brightness.dark
+                        ? customerDarkMapStyle
+                        : null,
+                    initialCameraPosition: CameraPosition(
+                      target: _selected ?? _lagosCenter,
+                      zoom: _selected != null ? 16 : 13,
                     ),
+                    markers: {
+                      if (_selected != null)
+                        Marker(
+                          markerId: const MarkerId('picked'),
+                          position: _selected!,
+                          icon: BitmapDescriptor.defaultMarkerWithHue(
+                            BitmapDescriptor.hueGreen,
+                          ),
+                        ),
+                    },
+                    onTap: _onMapTap,
+                    myLocationEnabled: false,
+                    myLocationButtonEnabled: false,
+                    zoomControlsEnabled: false,
+                    mapToolbarEnabled: false,
+                    compassEnabled: false,
+                    onMapCreated: (ctrl) {
+                      if (!_mapController.isCompleted) {
+                        _mapController.complete(ctrl);
+                      }
+                    },
                   ),
-              },
-              onTap: _onMapTap,
-              myLocationEnabled: false,
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: false,
-              mapToolbarEnabled: false,
-              compassEnabled: false,
-              onMapCreated: (ctrl) {
-                if (!_mapController.isCompleted) _mapController.complete(ctrl);
-              },
-            ),
           ),
 
           // Top overlay: back circle + search pill + suggestions dropdown
@@ -272,17 +308,30 @@ class _SavedLocationMapPickerScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Material(
-                      color: Colors.white,
-                      shape: const CircleBorder(),
-                      elevation: 3,
-                      shadowColor: const Color(0x33000000),
+                      color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      elevation: 0,
+                      shadowColor: customerColor(
+                        context,
+                        const Color(0x33000000),
+                        role: CustomerColorRole.shadow,
+                      ),
                       child: InkWell(
                         customBorder: const CircleBorder(),
                         onTap: () => Navigator.of(context).pop(),
-                        child: const Padding(
+                        child: Padding(
                           padding: EdgeInsets.all(10),
-                          child: Icon(Icons.arrow_back,
-                              color: CustomerFigmaColors.text, size: 20),
+                          child: CustomerIcon(
+                            CustomerSymbol.back,
+                            color: customerColor(
+                              context,
+                              CustomerFigmaColors.text,
+                              role: CustomerColorRole.foreground,
+                            ),
+                            size: 20,
+                          ),
                         ),
                       ),
                     ),
@@ -368,12 +417,12 @@ class _SearchPill extends StatelessWidget {
     return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
         borderRadius: BorderRadius.all(Radius.circular(999)),
         boxShadow: [
           BoxShadow(
-            color: Color(0x1F000000),
+            color: customerColor(context, Color(0x1F000000), role: CustomerColorRole.surface),
             blurRadius: 10,
             offset: Offset(0, 3),
           ),
@@ -382,30 +431,47 @@ class _SearchPill extends StatelessWidget {
       child: Row(
         children: [
           loading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: CustomerFigmaColors.primary,
+                    color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
                   ),
                 )
-              : const Icon(Icons.location_on,
-                  color: CustomerFigmaColors.primary, size: 18),
+              : CustomerIcon(
+                  CustomerSymbol.pin,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.primary,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  size: 18,
+                ),
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
               controller: controller,
               onChanged: onChanged,
-              style: const TextStyle(
-                color: CustomerFigmaColors.text,
-                fontSize: 13,
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.text,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 15,
                 fontWeight: FontWeight.w600,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Enter location',
-                hintStyle:
-                    TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+                hintStyle: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.muted,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  fontSize: 15,
+                ),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
@@ -431,10 +497,14 @@ class _UseCurrentLocationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
       borderRadius: BorderRadius.circular(999),
       elevation: 3,
-      shadowColor: const Color(0x22000000),
+      shadowColor: customerColor(
+        context,
+        const Color(0x22000000),
+        role: CustomerColorRole.shadow,
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
         onTap: onTap,
@@ -444,22 +514,33 @@ class _UseCurrentLocationButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               loading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: CustomerFigmaColors.primary,
+                        color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
                       ),
                     )
-                  : const Icon(Icons.my_location,
-                      color: CustomerFigmaColors.primary, size: 18),
+                  : Icon(
+                      Icons.my_location,
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.primary,
+                        role: CustomerColorRole.foreground,
+                      ),
+                      size: 18,
+                    ),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 'Use my current location',
                 style: TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 13,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -487,11 +568,11 @@ class _SuggestionsDropdown extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(maxHeight: 220),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(12),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x1F000000),
+            color: customerColor(context, Color(0x1F000000), role: CustomerColorRole.surface),
             blurRadius: 10,
             offset: Offset(0, 3),
           ),
@@ -501,8 +582,14 @@ class _SuggestionsDropdown extends StatelessWidget {
         shrinkWrap: true,
         padding: EdgeInsets.zero,
         itemCount: suggestions.length,
-        separatorBuilder: (_, _) =>
-            const Divider(height: 1, color: CustomerFigmaColors.border),
+        separatorBuilder: (_, _) => Divider(
+          height: 1,
+          color: customerColor(
+            context,
+            CustomerFigmaColors.border,
+            role: CustomerColorRole.border,
+          ),
+        ),
         itemBuilder: (context, i) {
           final s = suggestions[i];
           return InkWell(
@@ -511,9 +598,13 @@ class _SuggestionsDropdown extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               child: Text(
                 s.description,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 12.5,
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  fontSize: 14,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -538,17 +629,32 @@ class _SuggestionsErrorCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7E4E4),
+        color: customerColor(context, const Color(0xFFF7E4E4), role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error_outline, color: Colors.red, size: 16),
+          Icon(
+            Icons.error_outline,
+            color: customerColor(
+              context,
+              Colors.red,
+              role: CustomerColorRole.foreground,
+            ),
+            size: 16,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(color: Colors.red, fontSize: 12),
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  Colors.red,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 12,
+              ),
             ),
           ),
         ],

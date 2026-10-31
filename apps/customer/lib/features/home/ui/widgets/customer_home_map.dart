@@ -1,3 +1,4 @@
+import '../../../../shared/design/customer_colors.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -95,7 +96,9 @@ class _CustomerHomeMapState extends State<CustomerHomeMap> {
       }
 
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
       if (!_controller.isCompleted) return;
       final ctrl = await _controller.future;
@@ -121,6 +124,9 @@ class _CustomerHomeMapState extends State<CustomerHomeMap> {
     return Stack(
       children: [
         GoogleMap(
+          style: Theme.of(context).brightness == Brightness.dark
+              ? customerDarkMapStyle
+              : null,
           initialCameraPosition: const CameraPosition(
             target: _lagosCenter,
             zoom: _defaultZoom,
@@ -156,7 +162,7 @@ class _LocateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: CustomerFigmaColors.primary,
+      color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
       shape: const CircleBorder(),
       elevation: 4,
       child: InkWell(
@@ -166,14 +172,22 @@ class _LocateButton extends StatelessWidget {
           width: 48,
           height: 48,
           child: loading
-              ? const Padding(
+              ? Padding(
                   padding: EdgeInsets.all(14),
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.white,
+                    color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
                   ),
                 )
-              : const Icon(Icons.my_location, color: Colors.white, size: 22),
+              : Icon(
+                  Icons.my_location,
+                  color: customerColor(
+                    context,
+                    Colors.white,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  size: 22,
+                ),
         ),
       ),
     );

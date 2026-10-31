@@ -1,7 +1,12 @@
+import '../../../shared/design/customer_colors.dart';
+import '../../../shared/design/customer_tab_header.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../shared/design/customer_icons.dart';
+import '../../../shared/design/customer_journey.dart';
+import '../../mock/customer_mock_scope.dart';
 import '../../auth/models/customer_auth_models.dart';
 import '../../support/data/support_api.dart';
 import '../data/wallet_api.dart';
@@ -51,10 +56,12 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
       _error = null;
     });
     try {
-      final wallet = await widget.walletApi
-          .getWallet(accessToken: widget.session.accessToken);
-      final txns = await widget.walletApi
-          .getTransactions(accessToken: widget.session.accessToken);
+      final wallet = await widget.walletApi.getWallet(
+        accessToken: widget.session.accessToken,
+      );
+      final txns = await widget.walletApi.getTransactions(
+        accessToken: widget.session.accessToken,
+      );
       if (!mounted) return;
       setState(() {
         _wallet = wallet;
@@ -80,10 +87,19 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
         ),
       ),
     );
-    if (funded == true) _load();
+    if (funded == true && mounted) _load();
   }
 
   Future<void> _openWithdrawal() async {
+    if (CustomerMockScope.maybeOf(context) == null) {
+      await showJourneyResponse(
+        context,
+        title: 'Bank withdrawals',
+        message:
+            'This wallet currently supports payments and top-ups. Bank withdrawals are not available yet.',
+      );
+      return;
+    }
     final submitted = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => WalletWithdrawalFlowScreen(
@@ -91,7 +107,7 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
         ),
       ),
     );
-    if (submitted == true && mounted) _openAllTransactions();
+    if (submitted == true && mounted) _load();
   }
 
   void _openDispute() {
@@ -101,12 +117,56 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => WalletDisputeFlowScreen(
-          session: widget.session,
-          supportApi: widget.supportApi,
-          transaction: _transactions.first,
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .7,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(22, 4, 22, 18),
+                child: Text(
+                  'Which transaction do you need help with?',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: customerColor(
+                      context,
+                      journeyInk,
+                      role: CustomerColorRole.foreground,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+                  itemCount: _transactions.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  itemBuilder: (_, index) => WalletTransactionTile(
+                    txn: _transactions[index],
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => WalletDisputeFlowScreen(
+                            session: widget.session,
+                            supportApi: widget.supportApi,
+                            transaction: _transactions[index],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -139,131 +199,118 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       appBar: widget.embedded
           ? null
           : AppBar(
-              backgroundColor: CustomerFigmaColors.surface,
+              backgroundColor: customerColor(
+                context,
+                CustomerFigmaColors.surface,
+                role: CustomerColorRole.surface,
+              ),
               elevation: 0,
               scrolledUnderElevation: 0,
-              leading:
-                  FigmaBackButton(onPressed: () => Navigator.of(context).pop()),
-              title: const Text(
+              leading: CustomerBackButton(
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              title: Text(
                 'Wallet',
                 style: TextStyle(
-                  color: CustomerFigmaColors.text,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
                   fontWeight: FontWeight.w800,
                   fontSize: 18,
                 ),
               ),
             ),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(
-                  color: CustomerFigmaColors.primary))
-          : _error != null
-              ? _ErrorView(error: _error!, onRetry: _load)
-              : RefreshIndicator(
-                  color: CustomerFigmaColors.primary,
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-                    children: [
-                      _WalletHeader(onSpendingSummary: () {}),
-                      const SizedBox(height: 16),
-                      WalletBalanceCard(
-                        wallet: _wallet,
-                        onWithdraw: _openWithdrawal,
-                      ),
-                      const SizedBox(height: 24),
-                      _QuickActions(
-                        onFund: _openFunding,
-                        onWithdraw: _openWithdrawal,
-                        onDispute: _openDispute,
-                      ),
-                      const SizedBox(height: 28),
-                      WalletSectionLabel(
-                        'Transactions History',
-                        trailing: _transactions.isEmpty
-                            ? null
-                            : GestureDetector(
-                                onTap: _openAllTransactions,
-                                child: const Text(
-                                  'View All',
-                                  style: TextStyle(
-                                    color: CustomerFigmaColors.primary,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (_transactions.isEmpty)
-                        const _EmptyTransactions()
-                      else
-                        _GroupedTransactionList(
-                          transactions: _transactions.take(10).toList(),
-                          onTap: _openTransaction,
+      body: SafeArea(
+        top: widget.embedded,
+        bottom: false,
+        child: Column(
+          children: [
+            if (widget.embedded)
+              const CustomerTabHeader(
+                key: ValueKey('wallet-fixed-header'),
+                title: 'Wallet',
+                subtitle: 'Balance and activity',
+              ),
+            Expanded(
+              child: _loading
+                  ? Center(
+                      child: CircularProgressIndicator(
+                        color: customerColor(
+                          context,
+                          CustomerFigmaColors.primary,
+                          role: CustomerColorRole.surface,
                         ),
-                    ],
-                  ),
-                ),
-    );
-  }
-}
-
-class _WalletHeader extends StatelessWidget {
-  const _WalletHeader({required this.onSpendingSummary});
-  final VoidCallback onSpendingSummary;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Text(
-                'Wallet',
-                style: TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Finance your trips with our in-app wallet',
-                style: TextStyle(
-                  color: CustomerFigmaColors.muted,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ),
-        GestureDetector(
-          onTap: onSpendingSummary,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: CustomerFigmaColors.darkGreen,
-              borderRadius: BorderRadius.circular(20),
+                      ),
+                    )
+                  : _error != null
+                  ? _ErrorView(error: _error!, onRetry: _load)
+                  : RefreshIndicator(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.primary,
+                        role: CustomerColorRole.surface,
+                      ),
+                      onRefresh: _load,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(22, 20, 22, 32),
+                        children: [
+                          WalletBalanceCard(
+                            wallet: _wallet,
+                            onWithdraw: _openWithdrawal,
+                          ),
+                          const SizedBox(height: 24),
+                          _QuickActions(
+                            onFund: _openFunding,
+                            onWithdraw: _openWithdrawal,
+                            onDispute: _openDispute,
+                          ),
+                          const SizedBox(height: 28),
+                          WalletSectionLabel(
+                            'Recent activity',
+                            trailing: _transactions.isEmpty
+                                ? null
+                                : GestureDetector(
+                                    onTap: _openAllTransactions,
+                                    child: Text(
+                                      'See all',
+                                      style: TextStyle(
+                                        color: customerColor(
+                                          context,
+                                          const Color(0xFF006E64),
+                                          role: CustomerColorRole.foreground,
+                                        ),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          const SizedBox(height: 16),
+                          if (_transactions.isEmpty)
+                            const _EmptyTransactions()
+                          else
+                            _GroupedTransactionList(
+                              transactions: _transactions.take(10).toList(),
+                              onTap: _openTransaction,
+                            ),
+                        ],
+                      ),
+                    ),
             ),
-            child: const Text(
-              '\$ Spending Summary',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -274,85 +321,97 @@ class _QuickActions extends StatelessWidget {
     required this.onWithdraw,
     required this.onDispute,
   });
-
-  final VoidCallback onFund;
-  final VoidCallback onWithdraw;
-  final VoidCallback onDispute;
-
+  final VoidCallback onFund, onWithdraw, onDispute;
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        _ActionIcon(
-          icon: Icons.account_balance_wallet_rounded,
-          iconColor: CustomerFigmaColors.primary,
-          bgColor: CustomerFigmaColors.primaryTint,
-          label: 'Fund Wallet',
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: _ActionIcon(
+          icon: Icons.add_rounded,
+          label: 'Add money',
           onTap: onFund,
         ),
-        _ActionIcon(
-          icon: Icons.savings_rounded,
-          iconColor: CustomerFigmaColors.primary,
-          bgColor: CustomerFigmaColors.primaryTint,
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: _ActionIcon(
+          icon: Icons.arrow_outward_rounded,
           label: 'Withdraw',
           onTap: onWithdraw,
         ),
-        _ActionIcon(
-          icon: Icons.receipt_long_rounded,
-          iconColor: const Color(0xFFA81717),
-          bgColor: const Color(0xFFF7E4E4),
-          label: 'Dispute',
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: _ActionIcon(
+          icon: Icons.help_outline_rounded,
+          label: 'Get help',
           onTap: onDispute,
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }
 
 class _ActionIcon extends StatelessWidget {
   const _ActionIcon({
     required this.icon,
-    required this.iconColor,
-    required this.bgColor,
     required this.label,
     required this.onTap,
   });
-
   final IconData icon;
-  final Color iconColor;
-  final Color bgColor;
   final String label;
   final VoidCallback onTap;
-
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
+  Widget build(BuildContext context) => Material(
+    color: customerColor(
+      context,
+      Colors.transparent,
+      role: CustomerColorRole.surface,
+    ),
+    borderRadius: BorderRadius.circular(20),
+    child: InkWell(
       onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: bgColor,
-              shape: BoxShape.circle,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
+        child: Column(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: .12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: 25,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
-            child: Icon(icon, color: iconColor, size: 26),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
+            const SizedBox(height: 12),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                color: customerColor(
+                  context,
+                  journeyInk,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _GroupedTransactionList extends StatelessWidget {
@@ -375,11 +434,8 @@ class _GroupedTransactionList extends StatelessWidget {
           const SizedBox(height: 8),
           ...group.items.map(
             (txn) => Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: WalletTransactionTile(
-                txn: txn,
-                onTap: () => onTap(txn),
-              ),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: WalletTransactionTile(txn: txn, onTap: () => onTap(txn)),
             ),
           ),
           const SizedBox(height: 16),
@@ -399,15 +455,17 @@ class _DateGroupHeader extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 14,
             fontWeight: FontWeight.w800,
           ),
         ),
         const SizedBox(width: 4),
-        const Icon(Icons.arrow_drop_down_rounded,
-            size: 20, color: CustomerFigmaColors.text),
       ],
     );
   }
@@ -421,16 +479,19 @@ class _EmptyTransactions extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 40),
       alignment: Alignment.center,
-      child: const Column(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.receipt_long_outlined,
-              size: 42, color: CustomerFigmaColors.muted),
+          CustomerIcon(CustomerSymbol.wallet, size: 42),
           SizedBox(height: 12),
           Text(
             'No transactions yet',
             style: TextStyle(
-              color: CustomerFigmaColors.text,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.text,
+                role: CustomerColorRole.foreground,
+              ),
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
@@ -438,7 +499,14 @@ class _EmptyTransactions extends StatelessWidget {
           SizedBox(height: 6),
           Text(
             'Fund your wallet to get started.',
-            style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+            style: TextStyle(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.muted,
+                role: CustomerColorRole.foreground,
+              ),
+              fontSize: 13,
+            ),
           ),
         ],
       ),
@@ -459,13 +527,28 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline_rounded,
-                color: Color(0xFFA81717), size: 40),
+            CustomerIcon(
+              CustomerSymbol.alert,
+              color: customerColor(
+                context,
+                Color(0xFFA34B51),
+                role: CustomerColorRole.foreground,
+              ),
+              size: 40,
+            ),
             const SizedBox(height: 16),
-            Text(error.message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: CustomerFigmaColors.text, fontSize: 14)),
+            Text(
+              error.message,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.text,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 14,
+              ),
+            ),
             const SizedBox(height: 20),
             FigmaPrimaryButton(label: 'Try again', onPressed: onRetry),
           ],

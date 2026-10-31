@@ -50,13 +50,15 @@ class LiveTripScope extends StatefulWidget {
   /// Assumed travel speed for the ETA. Trucks and bikes differ.
   final double speedKmh;
 
-  final Widget Function(BuildContext context, LiveTripTracking tracking) builder;
+  final Widget Function(BuildContext context, LiveTripTracking tracking)
+  builder;
 
   @override
   State<LiveTripScope> createState() => _LiveTripScopeState();
 }
 
-class _LiveTripScopeState extends State<LiveTripScope> with TickerProviderStateMixin {
+class _LiveTripScopeState extends State<LiveTripScope>
+    with TickerProviderStateMixin {
   late final LiveTrackController _controller;
   late TripProgress _progress;
   TripProgressSnapshot _snapshot = TripProgressSnapshot.empty;

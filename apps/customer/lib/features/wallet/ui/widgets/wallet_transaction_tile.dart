@@ -1,7 +1,8 @@
+import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
-
-import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../../shared/design/customer_journey.dart';
 import '../../models/wallet_models.dart';
+import 'wallet_status_chip.dart';
 
 class WalletTransactionTile extends StatelessWidget {
   const WalletTransactionTile({
@@ -10,106 +11,112 @@ class WalletTransactionTile extends StatelessWidget {
     this.onTap,
     this.onGoToTrips,
   });
-
   final WalletTransaction txn;
-  final VoidCallback? onTap;
-  final VoidCallback? onGoToTrips;
-
-  bool get _isTripRelated =>
-      txn.type == 'wallet_payment_hold' ||
-      txn.type == 'job_settlement' ||
-      (txn.description.isNotEmpty &&
-          txn.type != 'paystack_charge_success' &&
-          !txn.type.startsWith('withdrawal') &&
-          !txn.type.startsWith('refund'));
-
+  final VoidCallback? onTap, onGoToTrips;
   @override
   Widget build(BuildContext context) {
-    final color =
-        txn.isCredit ? CustomerFigmaColors.primary : const Color(0xFFA81717);
-
-    return InkWell(
-      onTap: onTap,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 3,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(2),
+    final scheme = Theme.of(context).colorScheme;
+    final accent = customerColor(
+      context,
+      txn.isCredit ? const Color(0xFF28735E) : journeyInk,
+      role: CustomerColorRole.foreground,
+    );
+    return Material(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: .10),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  txn.isCredit
+                      ? Icons.south_west_rounded
+                      : Icons.north_east_rounded,
+                  size: 22,
+                  color: accent,
+                ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      txn.title,
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final wide =
+                            constraints.maxWidth > 270 &&
+                            MediaQuery.textScalerOf(context).scale(1) < 1.3;
+                        final title = Text(
+                          txn.title,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        );
+                        final amount = Text(
+                          txn.formattedAmount,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        );
+                        return wide
+                            ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: title),
+                                  const SizedBox(width: 12),
+                                  amount,
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  title,
+                                  const SizedBox(height: 6),
+                                  amount,
+                                ],
+                              );
+                      },
                     ),
-                    if (txn.description.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        txn.description,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: CustomerFigmaColors.muted,
-                          fontSize: 12,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          formatTxnDate(txn.createdAt.toLocal()),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: 2),
-                    Text(
-                      _formatDate(txn.createdAt),
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.muted,
-                        fontSize: 11,
-                      ),
+                        WalletStatusChip(status: txn.status),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      txn.formattedAmount,
-                      style: TextStyle(
-                        color: color,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                    if (onGoToTrips != null)
+                      TextButton(
+                        onPressed: onGoToTrips,
+                        child: const Text('View trip'),
                       ),
-                    ),
                   ],
                 ),
               ),
-            ),
-            if (_isTripRelated)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.arrow_forward_rounded,
-                        size: 18, color: CustomerFigmaColors.primary),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Go to Trips',
-                      style: TextStyle(
-                        color: CustomerFigmaColors.primary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -127,8 +134,18 @@ String _ordinal(int day) {
 }
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 String _formatDate(DateTime dt) {
@@ -157,18 +174,18 @@ _DateGroup _dateGroup(DateTime dt) {
 }
 
 String _dateGroupLabel(_DateGroup g) => switch (g) {
-      _DateGroup.today => 'Today',
-      _DateGroup.yesterday => 'Yesterday',
-      _DateGroup.lastWeek => 'Last Week',
-      _DateGroup.earlier => 'Earlier',
-    };
+  _DateGroup.today => 'Today',
+  _DateGroup.yesterday => 'Yesterday',
+  _DateGroup.lastWeek => 'Last Week',
+  _DateGroup.earlier => 'Earlier',
+};
 
 typedef TransactionGroup = ({String label, List<WalletTransaction> items});
 
 List<TransactionGroup> groupTransactionsByDate(List<WalletTransaction> txns) {
   final map = <_DateGroup, List<WalletTransaction>>{};
   for (final txn in txns) {
-    final g = _dateGroup(txn.createdAt);
+    final g = _dateGroup(txn.createdAt.toLocal());
     (map[g] ??= []).add(txn);
   }
   final order = [
@@ -179,7 +196,6 @@ List<TransactionGroup> groupTransactionsByDate(List<WalletTransaction> txns) {
   ];
   return [
     for (final g in order)
-      if (map.containsKey(g))
-        (label: _dateGroupLabel(g), items: map[g]!),
+      if (map.containsKey(g)) (label: _dateGroupLabel(g), items: map[g]!),
   ];
 }

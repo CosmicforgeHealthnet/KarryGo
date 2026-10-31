@@ -91,7 +91,9 @@ class CheckoutState {
       step == CheckoutStep.paying;
 
   bool get walletShort =>
-      quote != null && walletBalanceMinor != null && walletBalanceMinor! < quote!.finalPayableMinor;
+      quote != null &&
+      walletBalanceMinor != null &&
+      walletBalanceMinor! < quote!.finalPayableMinor;
 }
 
 /// Thrown when an item would join a food cart that belongs to another branch.
@@ -102,6 +104,76 @@ class CartBranchConflict implements Exception {
 /// Browsing, carts and checkout for vendor commerce. Order tracking lives in
 /// [CommerceOrderController], one per open order.
 class CommerceController extends ChangeNotifier {
+  final _foodPhotos = <String, Future<Map<String, List<String>>>>{};
+  Future<List<String>> foodMediaFor(CartItem item) =>
+      foodMediaForRef(item.branchId, item.itemRef);
+  Future<List<String>> foodMediaForRef(String branchId, String itemRef) async {
+    if (itemRef.isEmpty || branchId.isEmpty) return const [];
+    final catalogue = _foodPhotos.putIfAbsent(branchId, () async {
+      final token = accessToken();
+      if (token == null) return <String, List<String>>{};
+      final stores = storefronts(CommerceDomain.food).storefronts;
+      final store = stores.where((s) => s.branchId == branchId).firstOrNull;
+      final capability = store?.capabilities.firstOrNull ?? 'RESTAURANT';
+      try {
+        final data = await api.getFoodCatalogue(
+          accessToken: token,
+          branchId: branchId,
+          capability: capability,
+        );
+        return {
+          for (final menu in data.menus)
+            for (final section in menu.sections)
+              for (final food in section.items) food.ref: food.mediaRefs,
+        };
+      } catch (_) {
+        _foodPhotos.remove(branchId);
+        return <String, List<String>>{};
+      }
+    });
+    return (await catalogue)[itemRef] ?? const [];
+  }
+
+  final _shopPhotos = <String, Future<Map<String, List<String>>>>{};
+  Future<List<String>> catalogueMediaFor(
+    CommerceDomain domain,
+    String branch,
+    String itemRef,
+    String name,
+  ) async {
+    if (domain == CommerceDomain.food) return foodMediaForRef(branch, itemRef);
+    if (branch.isEmpty || itemRef.isEmpty) return const [];
+    final key = '$branch:$name';
+    final data = _shopPhotos.putIfAbsent(key, () async {
+      final token = accessToken();
+      if (token == null) return <String, List<String>>{};
+      try {
+        final page = await api.getShopCatalogue(
+          accessToken: token,
+          branchId: branch,
+          query: name,
+        );
+        return {for (final item in page.items) item.productRef: item.mediaRefs};
+      } catch (_) {
+        _shopPhotos.remove(key);
+        return <String, List<String>>{};
+      }
+    });
+    return (await data)[itemRef] ?? const [];
+  }
+
+  bool _disposed = false;
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   CommerceController({
     required CommerceApi api,
     required CustomerAuthController authController,
@@ -121,7 +193,9 @@ class CommerceController extends ChangeNotifier {
 
   String get customerEmail {
     final s = _auth.state;
-    return s.profileEmail.trim().isNotEmpty ? s.profileEmail.trim() : s.email.trim();
+    return s.profileEmail.trim().isNotEmpty
+        ? s.profileEmail.trim()
+        : s.email.trim();
   }
 
   String get customerName => _auth.state.profileName.trim();
@@ -163,7 +237,10 @@ class CommerceController extends ChangeNotifier {
     final token = accessToken();
     if (token == null || token.isEmpty) {
       await _auth.handleAuthFailure();
-      throw const ApiException(code: ApiErrorCode.unauthorized, message: 'Please sign in again.');
+      throw const ApiException(
+        code: ApiErrorCode.unauthorized,
+        message: 'Please sign in again.',
+      );
     }
     return token;
   }
@@ -182,7 +259,10 @@ class CommerceController extends ChangeNotifier {
   Future<void> loadStorefronts(CommerceDomain domain) async {
     final location = _location;
     if (location == null) return;
-    _storefronts[domain] = StorefrontListState(storefronts: storefronts(domain).storefronts, loading: true);
+    _storefronts[domain] = StorefrontListState(
+      storefronts: storefronts(domain).storefronts,
+      loading: true,
+    );
     notifyListeners();
     try {
       final page = await _api.listStorefronts(
@@ -191,7 +271,10 @@ class CommerceController extends ChangeNotifier {
         latitude: location.latitude,
         longitude: location.longitude,
       );
-      _storefronts[domain] = StorefrontListState(storefronts: page.storefronts, hasMore: page.hasMore);
+      _storefronts[domain] = StorefrontListState(
+        storefronts: page.storefronts,
+        hasMore: page.hasMore,
+      );
     } catch (error) {
       _storefronts[domain] = StorefrontListState(error: errorMessage(error));
     }
@@ -234,7 +317,10 @@ class CommerceController extends ChangeNotifier {
 
   Future<Cart?> openCart(CommerceDomain domain) async {
     try {
-      final cart = await _api.openCart(accessToken: await _token(), domain: domain);
+      final cart = await _api.openCart(
+        accessToken: await _token(),
+        domain: domain,
+      );
       _carts[domain] = cart;
       _cartError = null;
       notifyListeners();
@@ -249,42 +335,100 @@ class CommerceController extends ChangeNotifier {
   /// True when adding from [branchId] would replace the current food cart.
   bool wouldReplaceFoodCart(String branchId) {
     final cart = _carts[CommerceDomain.food];
-    return cart != null && !cart.isEmpty && cart.foodBranchId != null && cart.foodBranchId != branchId;
+    return cart != null &&
+        !cart.isEmpty &&
+        cart.foodBranchId != null &&
+        cart.foodBranchId != branchId;
   }
 
   Future<bool> addToCart(CommerceDomain domain, CartLineRequest line) =>
-      _mutateCart(domain, (token, cart, key) =>
-          _api.addCartItem(accessToken: token, cart: cart, line: line, idempotencyKey: key));
+      _mutateCart(
+        domain,
+        (token, cart, key) => _api.addCartItem(
+          accessToken: token,
+          cart: cart,
+          line: line,
+          idempotencyKey: key,
+        ),
+      );
 
-  Future<bool> setQuantity(CommerceDomain domain, String itemId, int quantity) => quantity <= 0
+  Future<bool> setQuantity(
+    CommerceDomain domain,
+    String itemId,
+    int quantity,
+  ) => quantity <= 0
       ? removeItem(domain, itemId)
-      : _mutateCart(domain, (token, cart, key) => _api.updateCartItem(
-          accessToken: token, cart: cart, itemId: itemId, quantity: quantity, idempotencyKey: key));
+      : _mutateCart(
+          domain,
+          (token, cart, key) => _api.updateCartItem(
+            accessToken: token,
+            cart: cart,
+            itemId: itemId,
+            quantity: quantity,
+            idempotencyKey: key,
+          ),
+        );
 
-  Future<bool> removeItem(CommerceDomain domain, String itemId) => _mutateCart(domain,
-      (token, cart, key) => _api.removeCartItem(accessToken: token, cart: cart, itemId: itemId, idempotencyKey: key));
+  Future<bool> removeItem(CommerceDomain domain, String itemId) => _mutateCart(
+    domain,
+    (token, cart, key) => _api.removeCartItem(
+      accessToken: token,
+      cart: cart,
+      itemId: itemId,
+      idempotencyKey: key,
+    ),
+  );
 
   Future<bool> clearCart(CommerceDomain domain) => _mutateCart(
-      domain, (token, cart, key) => _api.clearCart(accessToken: token, cart: cart, idempotencyKey: key));
+    domain,
+    (token, cart, key) =>
+        _api.clearCart(accessToken: token, cart: cart, idempotencyKey: key),
+  );
 
-  Future<bool> setDeliveryAddress(CommerceDomain domain, String savedLocationId) => _mutateCart(
-      domain,
-      (token, cart, key) => _api.setDeliveryAddress(
-          accessToken: token, cart: cart, addressRef: savedLocationId, idempotencyKey: key));
+  Future<bool> setDeliveryAddress(
+    CommerceDomain domain,
+    String savedLocationId,
+  ) => _mutateCart(
+    domain,
+    (token, cart, key) => _api.setDeliveryAddress(
+      accessToken: token,
+      cart: cart,
+      addressRef: savedLocationId,
+      idempotencyKey: key,
+    ),
+  );
 
-  Future<bool> setReceiver(CommerceDomain domain, {required String name, required String phone}) => _mutateCart(
-      domain,
-      (token, cart, key) =>
-          _api.setReceiver(accessToken: token, cart: cart, name: name, phone: phone, idempotencyKey: key));
+  Future<bool> setReceiver(
+    CommerceDomain domain, {
+    required String name,
+    required String phone,
+  }) => _mutateCart(
+    domain,
+    (token, cart, key) => _api.setReceiver(
+      accessToken: token,
+      cart: cart,
+      name: name,
+      phone: phone,
+      idempotencyKey: key,
+    ),
+  );
 
   Future<bool> clearReceiver(CommerceDomain domain) => _mutateCart(
-      domain, (token, cart, key) => _api.clearReceiver(accessToken: token, cart: cart, idempotencyKey: key));
+    domain,
+    (token, cart, key) =>
+        _api.clearReceiver(accessToken: token, cart: cart, idempotencyKey: key),
+  );
 
   Future<DeliveryPreview?> deliveryPreview(CommerceDomain domain) async {
     final cart = _carts[domain];
-    if (cart == null || cart.isEmpty || cart.deliveryAddress == null) return null;
+    if (cart == null || cart.isEmpty || cart.deliveryAddress == null) {
+      return null;
+    }
     try {
-      return await _api.deliveryPreview(accessToken: await _token(), cartId: cart.id);
+      return await _api.deliveryPreview(
+        accessToken: await _token(),
+        cartId: cart.id,
+      );
     } catch (_) {
       return null;
     }
@@ -302,11 +446,16 @@ class CommerceController extends ChangeNotifier {
     notifyListeners();
     try {
       final token = await _token();
-      var cart = _carts[domain] ?? await _api.openCart(accessToken: token, domain: domain);
+      var cart =
+          _carts[domain] ??
+          await _api.openCart(accessToken: token, domain: domain);
       try {
         cart = await change(token, cart, CommerceApi.newIdempotencyKey());
       } on ApiException catch (error) {
-        if (error.statusCode != 409 || !error.message.contains('cart changed')) rethrow;
+        if (error.statusCode != 409 ||
+            !error.message.contains('cart changed')) {
+          rethrow;
+        }
         cart = await _api.getCart(accessToken: token, cartId: cart.id);
         cart = await change(token, cart, CommerceApi.newIdempotencyKey());
       }
@@ -361,20 +510,32 @@ class CommerceController extends ChangeNotifier {
     final cart = _carts[domain];
     if (cart == null || cart.isEmpty || _checkout.busy) return;
     _checkoutKey = CommerceApi.newIdempotencyKey();
-    _checkout = CheckoutState(step: CheckoutStep.validating, domain: domain, speed: _checkout.speed);
+    _checkout = CheckoutState(
+      step: CheckoutStep.validating,
+      domain: domain,
+      speed: _checkout.speed,
+    );
     notifyListeners();
     try {
       final token = await _token();
-      final session = await _api.startCheckout(accessToken: token, cart: cart, idempotencyKey: _checkoutKey!);
+      final session = await _api.startCheckout(
+        accessToken: token,
+        cart: cart,
+        idempotencyKey: _checkoutKey!,
+      );
       _carts[domain] = await _api.getCart(accessToken: token, cartId: cart.id);
       if (!session.validated) {
-        _emitCheckout(_with(step: CheckoutStep.needsCartChanges, session: session));
+        _emitCheckout(
+          _with(step: CheckoutStep.needsCartChanges, session: session),
+        );
         return;
       }
       _emitCheckout(_with(session: session));
       await _planAndQuote();
     } catch (error) {
-      _emitCheckout(_with(step: CheckoutStep.failed, error: errorMessage(error)));
+      _emitCheckout(
+        _with(step: CheckoutStep.failed, error: errorMessage(error)),
+      );
     }
   }
 
@@ -387,7 +548,12 @@ class CommerceController extends ChangeNotifier {
   Future<void> applyCoupon(String? code) async {
     if (_checkout.plan == null || _checkout.busy) return;
     final trimmed = code?.trim();
-    _emitCheckout(_with(couponCode: trimmed, clearCoupon: trimmed == null || trimmed.isEmpty));
+    _emitCheckout(
+      _with(
+        couponCode: trimmed,
+        clearCoupon: trimmed == null || trimmed.isEmpty,
+      ),
+    );
     await _quote();
   }
 
@@ -395,7 +561,11 @@ class CommerceController extends ChangeNotifier {
     final session = _checkout.session!;
     _emitCheckout(_with(step: CheckoutStep.planning, clearQuote: true));
     try {
-      final plan = await _api.planDelivery(accessToken: await _token(), sessionId: session.id, speed: _checkout.speed);
+      final plan = await _api.planDelivery(
+        accessToken: await _token(),
+        sessionId: session.id,
+        speed: _checkout.speed,
+      );
       if (!plan.planned) {
         _emitCheckout(_with(step: CheckoutStep.cannotDeliver, plan: plan));
         return;
@@ -403,7 +573,9 @@ class CommerceController extends ChangeNotifier {
       _emitCheckout(_with(plan: plan));
       await _quote();
     } catch (error) {
-      _emitCheckout(_with(step: CheckoutStep.failed, error: errorMessage(error)));
+      _emitCheckout(
+        _with(step: CheckoutStep.failed, error: errorMessage(error)),
+      );
     }
   }
 
@@ -422,16 +594,26 @@ class CommerceController extends ChangeNotifier {
         idempotencyKey: _quoteKey!,
       );
       final wallet = await _walletApi.getWallet(accessToken: token);
-      _emitCheckout(_with(step: CheckoutStep.review, quote: quote, walletBalanceMinor: wallet.availableKobo));
+      _emitCheckout(
+        _with(
+          step: CheckoutStep.review,
+          quote: quote,
+          walletBalanceMinor: wallet.availableKobo,
+        ),
+      );
     } catch (error) {
-      _emitCheckout(_with(step: CheckoutStep.failed, error: errorMessage(error)));
+      _emitCheckout(
+        _with(step: CheckoutStep.failed, error: errorMessage(error)),
+      );
     }
   }
 
   Future<void> refreshWalletBalance() async {
     try {
       final wallet = await _walletApi.getWallet(accessToken: await _token());
-      _emitCheckout(_with(walletBalanceMinor: wallet.availableKobo, error: _checkout.error));
+      _emitCheckout(
+        _with(walletBalanceMinor: wallet.availableKobo, error: _checkout.error),
+      );
     } catch (_) {}
   }
 
@@ -446,26 +628,47 @@ class CommerceController extends ChangeNotifier {
       final token = await _token();
       final approved = quote.approved
           ? quote
-          : await _api.approveQuote(accessToken: token, quote: quote, idempotencyKey: _approveKey!);
+          : await _api.approveQuote(
+              accessToken: token,
+              quote: quote,
+              idempotencyKey: _approveKey!,
+            );
       _emitCheckout(_with(step: CheckoutStep.paying, quote: approved));
-      final placed = await _api.payQuote(accessToken: token, quote: approved, idempotencyKey: _paymentKey!);
+      final placed = await _api.payQuote(
+        accessToken: token,
+        quote: approved,
+        idempotencyKey: _paymentKey!,
+      );
       var payment = placed.payment;
       for (var attempt = 0; payment.pending && attempt < 20; attempt++) {
         await Future<void>.delayed(const Duration(seconds: 2));
-        payment = await _api.getOrderPayment(accessToken: token, orderId: placed.order.id);
+        payment = await _api.getOrderPayment(
+          accessToken: token,
+          orderId: placed.order.id,
+        );
       }
       if (payment.failed) {
-        _emitCheckout(_with(step: CheckoutStep.failed, error: _paymentFailure(payment.failureCode)));
+        _emitCheckout(
+          _with(
+            step: CheckoutStep.failed,
+            error: _paymentFailure(payment.failureCode),
+          ),
+        );
         return;
       }
-      final order = await _api.getOrder(accessToken: token, orderId: placed.order.id);
+      final order = await _api.getOrder(
+        accessToken: token,
+        orderId: placed.order.id,
+      );
       _resetAttemptKeys();
       final domain = _checkout.domain;
       if (domain != null) await openCart(domain);
       _emitCheckout(_with(step: CheckoutStep.placed, order: order));
       unawaited(loadOrders());
     } catch (error) {
-      _emitCheckout(_with(step: CheckoutStep.failed, error: errorMessage(error)));
+      _emitCheckout(
+        _with(step: CheckoutStep.failed, error: errorMessage(error)),
+      );
     }
   }
 
@@ -498,7 +701,8 @@ class CommerceController extends ChangeNotifier {
   }
 
   String _paymentFailure(String code) => switch (code) {
-    'INSUFFICIENT_FUNDS' || 'INSUFFICIENT_BALANCE' => 'Your wallet balance is too low for this order.',
+    'INSUFFICIENT_FUNDS' ||
+    'INSUFFICIENT_BALANCE' => 'Your wallet balance is too low for this order.',
     _ => 'Payment could not be completed. You have not been charged.',
   };
 
@@ -521,7 +725,9 @@ class CommerceController extends ChangeNotifier {
   /// Puts the items of a past order back into the cart, as far as they are
   /// still on sale. Returns how many lines could not be re-added.
   Future<int> orderAgain(ParentOrder order) async {
-    final domain = order.domain == CommerceDomain.shop.wire ? CommerceDomain.shop : CommerceDomain.food;
+    final domain = order.domain == CommerceDomain.shop.wire
+        ? CommerceDomain.shop
+        : CommerceDomain.food;
     await openCart(domain);
     var skipped = 0;
     for (final vendorOrder in order.vendorOrders) {
@@ -533,7 +739,9 @@ class CommerceController extends ChangeNotifier {
           listingRef: line.listingRef.isEmpty ? null : line.listingRef,
           sellUnitRef: line.sellUnitRef.isEmpty ? null : line.sellUnitRef,
         );
-        if (line.itemRef.isEmpty || !await addToCart(domain, request)) skipped++;
+        if (line.itemRef.isEmpty || !await addToCart(domain, request)) {
+          skipped++;
+        }
       }
     }
     return skipped;

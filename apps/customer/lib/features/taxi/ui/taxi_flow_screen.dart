@@ -34,17 +34,11 @@ class TaxiFlowScreen extends StatelessWidget {
       builder: (context, _) {
         final state = controller.state;
         return switch (state.status) {
-          TaxiFlowStatus.idle ||
-          TaxiFlowStatus.modeSelection => TaxiModeSelectionView(
-            controller: controller,
-            state: state,
-          ),
+          TaxiFlowStatus.idle || TaxiFlowStatus.modeSelection =>
+            TaxiModeSelectionView(controller: controller, state: state),
 
-          TaxiFlowStatus.locationEntry ||
-          TaxiFlowStatus.checkingAvailability => TaxiLocationEntryView(
-            controller: controller,
-            placesApi: placesApi,
-          ),
+          TaxiFlowStatus.locationEntry || TaxiFlowStatus.checkingAvailability =>
+            TaxiLocationEntryView(controller: controller, placesApi: placesApi),
 
           TaxiFlowStatus.unavailable => TaxiUnavailableView(
             controller: controller,

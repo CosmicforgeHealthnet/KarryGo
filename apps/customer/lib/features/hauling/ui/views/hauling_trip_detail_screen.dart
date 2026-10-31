@@ -1,11 +1,13 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_journey.dart';
+import '../../../trips/ui/trip_history_design.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../shared/widgets/figma_customer_widgets.dart';
 import '../../data/places_api.dart';
 import '../../models/hauling_models.dart';
 import '../../state/hauling_booking_controller.dart';
 import '../hauling_flow_screen.dart';
-import '../widgets/hauling_trip_widgets.dart';
 
 /// Read-only details for a terminal booking (completed / cancelled / unmatched),
 /// matching the Figma "Trip Detail" design: driver header, completed reference +
@@ -153,9 +155,7 @@ class _HaulingTripDetailScreenState extends State<HaulingTripDetailScreen> {
           _submitting = false;
           _existingReview = review;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Thanks for your review!')),
-        );
+        showJourneyToast(context, 'Your review has been saved.');
       }
     } catch (e) {
       if (mounted) {
@@ -168,670 +168,248 @@ class _HaulingTripDetailScreenState extends State<HaulingTripDetailScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final weightLabel =
-        WeightCategory.fromName(booking.weightCategory)?.displayLabel ?? '';
-    final truckLabel =
-        HaulingTruckTypeOption.fromApiValue(
-          booking.preferredTruckType,
-        )?.displayLabel ??
-        '';
-
-    final truckSubtitle = _truck != null
-        ? [
-            _truck!.color,
-            _truck!.make,
-            _truck!.model,
-          ].where((s) => s.trim().isNotEmpty).join(' · ')
-        : '';
-
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: CustomerFigmaColors.surface,
-              shape: BoxShape.circle,
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: customerColor(
+      context,
+      journeyPaper,
+      role: CustomerColorRole.surface,
+    ),
+    appBar: customerAppBar(context, 'Truck trip details'),
+    bottomNavigationBar: _canRebook
+        ? SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+              child: JourneyButton(label: 'Book again', onPressed: _bookAgain),
             ),
-            child: IconButton(
-              icon: const Icon(
-                Icons.arrow_back,
-                color: CustomerFigmaColors.text,
-              ),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ),
+          )
+        : null,
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 30),
+      children: [
+        TripReceiptHeader(
+          service: 'Truck delivery',
+          kind: 'truck',
+          status: booking.status.name,
+          statusLabel: booking.status.displayLabel,
+          fare: booking.displayFareKobo,
+          reference: booking.id,
+          date: booking.completedAt ?? booking.scheduledAt ?? booking.createdAt,
         ),
-        title: const Text(
-          'Trip Detail',
-          style: TextStyle(
-            color: CustomerFigmaColors.text,
-            fontWeight: FontWeight.w800,
-            fontSize: 18,
-          ),
+        JourneyRoute(
+          pickup: booking.pickupAddress,
+          dropoff: booking.dropoffAddress,
         ),
-        centerTitle: true,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-        children: [
-          // Driver header
-          Center(
-            child: Column(
+        const SizedBox(height: 22),
+        if (_provider != null) ...[
+          JourneyCard(
+            child: Row(
               children: [
-                CircleAvatar(
-                  radius: 38,
-                  backgroundColor: CustomerFigmaColors.primaryPale,
-                  backgroundImage:
-                      (_provider?.profilePhotoUrl != null &&
-                          _provider!.profilePhotoUrl!.isNotEmpty)
-                      ? NetworkImage(_provider!.profilePhotoUrl!)
-                      : null,
-                  child:
-                      (_provider?.profilePhotoUrl == null ||
-                          _provider!.profilePhotoUrl!.isEmpty)
-                      ? const Icon(
-                          Icons.person,
-                          size: 40,
-                          color: CustomerFigmaColors.primary,
-                        )
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  _provider?.displayName.trim().isNotEmpty == true
-                      ? _provider!.displayName
-                      : 'Driver',
-                  style: const TextStyle(
-                    color: CustomerFigmaColors.text,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (truckSubtitle.isNotEmpty ||
-                    (_truck?.plateNumber.isNotEmpty ?? false)) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                const CustomerIcon(CustomerSymbol.person, size: 27),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        truckSubtitle,
-                        style: const TextStyle(
-                          color: CustomerFigmaColors.text,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        'Your driver',
+                        style: customerTextStyle(context, journeyBody),
                       ),
-                      if (_truck?.plateNumber.isNotEmpty ?? false) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          _truck!.plateNumber,
-                          style: const TextStyle(
-                            color: CustomerFigmaColors.primary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
+                      const SizedBox(height: 5),
+                      Text(
+                        _provider!.displayName,
+                        style: customerTextStyle(
+                          context,
+                          journeyTitle,
+                        ).copyWith(fontSize: 20),
+                      ),
                     ],
                   ),
-                ],
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
-
-          // Trip Completed reference + Date
-          _LabelValueRow(
-            label:
-                (booking.status == HaulingBookingStatus.completed ||
-                    booking.status == HaulingBookingStatus.delivered)
-                ? 'Trip Completed:'
-                : 'Trip Reference:',
-            value: booking.id,
-          ),
-          const SizedBox(height: 12),
-          _LabelValueRow(
-            label: 'Date:',
-            value: formatTripDate(
-              booking.completedAt ?? booking.scheduledAt ?? booking.createdAt,
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Route + fee card
-          _Card(
+          const SizedBox(height: 22),
+        ],
+        if (booking.receiverName.isNotEmpty || booking.receiverPhone.isNotEmpty)
+          JourneyCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _RouteMini(booking: booking),
-                const SizedBox(height: 12),
-                const Divider(height: 1, color: CustomerFigmaColors.border),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Trip Fee:',
-                      style: TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                      ),
+                Text(
+                  'Receiver',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: customerColor(
+                      context,
+                      journeyInk,
+                      role: CustomerColorRole.foreground,
                     ),
-                    Text(
-                      booking.displayFareKobo > 0
-                          ? '₦${booking.displayFareNaira.toStringAsFixed(2)}'
-                          : '—',
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
+                const SizedBox(height: 12),
+                Text(
+                  booking.receiverName,
+                  style: customerTextStyle(context, journeyBody).copyWith(
+                    color: customerColor(
+                      context,
+                      journeyInk,
+                      role: CustomerColorRole.foreground,
+                    ),
+                  ),
+                ),
+                if (booking.receiverPhone.isNotEmpty)
+                  Text(
+                    booking.receiverPhone,
+                    style: customerTextStyle(context, journeyBody),
+                  ),
               ],
             ),
           ),
-
-          // Receiver information
-          if (booking.receiverName.isNotEmpty ||
-              booking.receiverPhone.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            const _SectionHeading('Receiver Information'),
-            if (booking.receiverName.isNotEmpty)
-              _StackedField('Full Name', booking.receiverName),
-            if (booking.receiverPhone.isNotEmpty)
-              _StackedField('Phone Number', booking.receiverPhone),
-          ],
-
-          // Package information
-          if (booking.packageContent.isNotEmpty ||
-              booking.packageSize.isNotEmpty ||
-              booking.isFragile ||
-              truckLabel.isNotEmpty ||
-              weightLabel.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            const _SectionHeading('Package Information'),
-            if (booking.packageContent.isNotEmpty)
-              _StackedField('Package Content', booking.packageContent),
-            if (booking.packageSize.isNotEmpty)
-              _StackedField('Package Size', booking.packageSize),
-            if (truckLabel.isNotEmpty) _StackedField('Truck Type', truckLabel),
-            if (weightLabel.isNotEmpty) _StackedField('Weight', weightLabel),
-            if (booking.isFragile) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'Is the item fragile?',
-                style: TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                'Let us know if the item needs to be handled with extra care.',
-                style: TextStyle(
-                  color: CustomerFigmaColors.muted,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Yes',
-                style: TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ],
-
-          // Cancellation reason
-          if (booking.status == HaulingBookingStatus.cancelled &&
-              (booking.cancelReason?.isNotEmpty ?? false)) ...[
-            const SizedBox(height: 16),
-            _Card(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.info_outline,
-                    color: Color(0xFFA81717),
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Cancelled: ${booking.cancelReason}',
-                      style: const TextStyle(
-                        color: Color(0xFF8A1212),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-
-          // Review section (completed trips only). Nothing is shown while the
-          // existing-review check is in flight, to avoid flashing a
-          // submittable form before we know a review was already left.
-          if (_canReview && !_reviewLoading) ...[
-            const SizedBox(height: 28),
-            _ReviewSection(
-              rating: _rating,
-              onRate: _existingReview != null
-                  ? null
-                  : (v) => setState(() => _rating = v),
-              reviewController: _reviewCtrl,
-              recommends: _recommends,
-              onRecommend: _existingReview != null
-                  ? null
-                  : (v) => setState(() => _recommends = v),
-              readOnly: _existingReview != null,
-              error: _error,
-            ),
-            if (_existingReview == null) ...[
-              const SizedBox(height: 20),
-              FigmaPrimaryButton(
-                label: 'Submit Review',
-                isLoading: _submitting,
-                onPressed: (_rating > 0 && !_submitting) ? _submitReview : null,
-              ),
-            ],
-          ] else if (_canRebook) ...[
-            const SizedBox(height: 28),
-            FigmaPrimaryButton(label: 'Book again', onPressed: _bookAgain),
-          ],
-          const SizedBox(height: 8),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Sub-widgets ───────────────────────────────────────────────────────────
-
-class _Card extends StatelessWidget {
-  const _Card({required this.child});
-  final Widget child;
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-}
-
-class _LabelValueRow extends StatelessWidget {
-  const _LabelValueRow({required this.label, required this.value});
-  final String label;
-  final String value;
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: CustomerFigmaColors.muted,
-              fontSize: 13,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.title);
-  final String title;
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: CustomerFigmaColors.text,
-          fontSize: 17,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
-class _StackedField extends StatelessWidget {
-  const _StackedField(this.label, this.value);
-  final String label;
-  final String value;
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(
-              color: CustomerFigmaColors.muted,
-              fontSize: 14,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RouteMini extends StatelessWidget {
-  const _RouteMini({required this.booking});
-  final HaulageBooking booking;
-  @override
-  Widget build(BuildContext context) {
-    final hasDropoff = booking.dropoffAddress.isNotEmpty;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Column(
-          children: [
-            const SizedBox(height: 2),
-            _ring(filled: false),
-            if (hasDropoff) ...[
-              Container(
-                width: 2,
-                height: 30,
-                color: CustomerFigmaColors.primary,
-              ),
-              _ring(filled: true),
-            ],
-          ],
-        ),
-        const SizedBox(width: 12),
-        Expanded(
+        const SizedBox(height: 22),
+        JourneyCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _text(
-                'Pick-up',
-                booking.pickupAddress.isEmpty ? '—' : booking.pickupAddress,
+              Text(
+                'Package details',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: customerColor(
+                    context,
+                    journeyInk,
+                    role: CustomerColorRole.foreground,
+                  ),
+                ),
               ),
-              if (hasDropoff) ...[
-                const SizedBox(height: 18),
-                _text('Drop off (optional)', booking.dropoffAddress),
+              const SizedBox(height: 12),
+              Text(
+                booking.cargoDescription.isEmpty
+                    ? 'No additional description'
+                    : booking.cargoDescription,
+                style: customerTextStyle(context, journeyBody),
+              ),
+              if (booking.cargoWeightKg > 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Load: ${booking.cargoWeightKg} kg',
+                  style: customerTextStyle(context, journeyBody),
+                ),
+              ],
+              if (booking.requiresHelpers) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Loaders: ${booking.helperCount}',
+                  style: customerTextStyle(context, journeyBody),
+                ),
+              ],
+              if (booking.packageContent.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  booking.packageContent,
+                  style: customerTextStyle(context, journeyBody),
+                ),
+              ],
+              if (booking.packageSize.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Size: ${booking.packageSize}',
+                  style: customerTextStyle(context, journeyBody),
+                ),
+              ],
+              if (booking.isFragile) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Fragile - handle with care',
+                  style: customerTextStyle(context, journeyBody),
+                ),
               ],
             ],
           ),
         ),
-      ],
-    );
-  }
-
-  Widget _ring({required bool filled}) {
-    return Container(
-      width: 16,
-      height: 16,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: filled ? CustomerFigmaColors.primary : Colors.transparent,
-        border: Border.all(color: CustomerFigmaColors.primary, width: 2.5),
-      ),
-      child: filled
-          ? const Center(
-              child: CircleAvatar(radius: 2.5, backgroundColor: Colors.white),
-            )
-          : null,
-    );
-  }
-
-  Widget _text(String label, String address) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: CustomerFigmaColors.muted,
-            fontSize: 12,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          address,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ReviewSection extends StatelessWidget {
-  const _ReviewSection({
-    required this.rating,
-    required this.onRate,
-    required this.reviewController,
-    required this.recommends,
-    required this.onRecommend,
-    required this.readOnly,
-    this.error,
-  });
-
-  final int rating;
-  final ValueChanged<int>? onRate;
-  final TextEditingController reviewController;
-  final bool? recommends;
-  final ValueChanged<bool>? onRecommend;
-  final bool readOnly;
-  final String? error;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Center(
-          child: Column(
-            children: [
-              if (readOnly)
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Rating',
-                    style: TextStyle(
-                      color: CustomerFigmaColors.text,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+        if (_truck != null) ...[
+          const SizedBox(height: 20),
+          JourneyCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Vehicle',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: customerColor(
+                      context,
+                      journeyInk,
+                      role: CustomerColorRole.foreground,
                     ),
                   ),
-                )
-              else ...[
-                const Text(
-                  'How was your trip?',
-                  style: TextStyle(
-                    color: CustomerFigmaColors.text,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  '(Describe your experience with 1 to 5 stars)',
-                  style: TextStyle(
-                    color: CustomerFigmaColors.muted,
-                    fontSize: 12,
-                  ),
+                const SizedBox(height: 12),
+                Text(
+                  [
+                    _truck!.make,
+                    _truck!.model,
+                    _truck!.color,
+                  ].where((s) => s.isNotEmpty).join(' '),
+                  style: customerTextStyle(context, journeyBody),
                 ),
+                if (_truck!.plateNumber.isNotEmpty)
+                  Text(
+                    _truck!.plateNumber,
+                    style: customerTextStyle(context, journeyBody).copyWith(
+                      color: customerColor(
+                        context,
+                        journeyInk,
+                        role: CustomerColorRole.foreground,
+                      ),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
               ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Align(
-          alignment: readOnly ? Alignment.centerLeft : Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var star = 1; star <= 5; star++)
-                GestureDetector(
-                  onTap: onRate == null ? null : () => onRate!(star),
-                  child: Icon(
-                    star <= rating
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    color: star <= rating
-                        ? CustomerFigmaColors.primary
-                        : CustomerFigmaColors.primarySoft,
-                    size: 34,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'Describe your experience or Review',
-          style: TextStyle(
-            color: CustomerFigmaColors.text,
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: reviewController,
-          readOnly: readOnly,
-          maxLines: 3,
-          decoration: InputDecoration(
-            hintText: 'Enter Description here',
-            hintStyle: const TextStyle(color: CustomerFigmaColors.muted),
-            filled: true,
-            fillColor: CustomerFigmaColors.surface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
             ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'Do you Recommend this Driver?',
-          style: TextStyle(
-            color: CustomerFigmaColors.text,
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            _RecommendButton(
-              label: 'Yes, I do!',
-              selected: recommends == true,
-              onTap: onRecommend == null ? null : () => onRecommend!(true),
-            ),
-            const SizedBox(width: 12),
-            _RecommendButton(
-              label: "No, I don't!",
-              selected: recommends == false,
-              onTap: onRecommend == null ? null : () => onRecommend!(false),
-            ),
-          ],
-        ),
-        if (error != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            error!,
-            style: const TextStyle(color: Color(0xFF8A1212), fontSize: 13),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _RecommendButton extends StatelessWidget {
-  const _RecommendButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected
-              ? CustomerFigmaColors.primary
-              : CustomerFigmaColors.primarySoft,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
+        if (booking.cancelReason?.isNotEmpty ?? false) ...[
+          const SizedBox(height: 20),
+          JourneyNotice(
+            booking.cancelReason!,
+            title: 'Cancellation details',
+            tone: JourneyTone.warning,
           ),
-        ),
-      ),
-    );
-  }
+        ],
+        if (_canReview) ...[
+          const SizedBox(height: 26),
+          if (_reviewLoading)
+            const LinearProgressIndicator()
+          else ...[
+            TripReviewFields(
+              rating: _rating,
+              reviewController: _reviewCtrl,
+              recommends: _recommends,
+              readOnly: _existingReview != null,
+              rider: false,
+              onRate: _existingReview != null
+                  ? null
+                  : (v) => setState(() => _rating = v),
+              onRecommend: _existingReview != null
+                  ? null
+                  : (v) => setState(() => _recommends = v),
+              error: _error,
+            ),
+            if (_existingReview == null) ...[
+              const SizedBox(height: 16),
+              JourneyButton(
+                label: 'Send review',
+                busy: _submitting,
+                onPressed: _rating > 0 && !_submitting ? _submitReview : null,
+              ),
+            ],
+          ],
+        ],
+      ],
+    ),
+  );
 }

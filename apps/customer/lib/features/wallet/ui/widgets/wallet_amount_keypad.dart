@@ -1,6 +1,8 @@
+import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../../shared/design/customer_icons.dart';
 
 /// Custom on-screen numeric keypad used by the withdrawal amount screen
 /// (mockup #8). Emits digit presses and backspace; the parent owns the value.
@@ -20,10 +22,18 @@ class WalletAmountKeypad extends StatelessWidget {
   final bool expand;
 
   static const _keys = [
-    '1', '2', '3',
-    '4', '5', '6',
-    '7', '8', '9',
-    '.', '0', '⌫',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
+    '.',
+    '0',
+    '⌫',
   ];
 
   @override
@@ -67,21 +77,26 @@ class _KeypadButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      color: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Center(
           child: isBackspace
-              ? const Icon(
-                  Icons.backspace_outlined,
-                  color: CustomerFigmaColors.text,
-                  size: 24,
-                )
+              ? const CustomerIcon(CustomerSymbol.back, size: 24)
               : Text(
                   label,
-                  style: const TextStyle(
-                    color: CustomerFigmaColors.text,
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.text,
+                      role: CustomerColorRole.foreground,
+                    ),
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
                   ),

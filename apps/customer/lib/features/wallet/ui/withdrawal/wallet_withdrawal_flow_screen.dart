@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../state/wallet_withdrawal_controller.dart';
-import 'wallet_withdraw_account_view.dart';
 import 'wallet_withdraw_amount_view.dart';
-import 'wallet_withdraw_authorize_view.dart';
 import 'wallet_withdraw_result_view.dart';
 
 /// Entry point + router for the withdrawal flow (mockup #8 -> #11).
@@ -27,7 +25,9 @@ class _WalletWithdrawalFlowScreenState
   @override
   void initState() {
     super.initState();
-    _controller = WalletWithdrawalController(availableKobo: widget.availableKobo);
+    _controller = WalletWithdrawalController(
+      availableKobo: widget.availableKobo,
+    );
   }
 
   @override
@@ -42,16 +42,15 @@ class _WalletWithdrawalFlowScreenState
       animation: _controller,
       builder: (context, _) {
         return switch (_controller.status) {
-          WalletWithdrawalStatus.enterAmount =>
-            WalletWithdrawAmountView(controller: _controller),
-          WalletWithdrawalStatus.selectAccount =>
-            WalletWithdrawAccountView(controller: _controller),
+          WalletWithdrawalStatus.enterAmount ||
+          WalletWithdrawalStatus.selectAccount ||
           WalletWithdrawalStatus.authorize ||
-          WalletWithdrawalStatus.submitting =>
-            WalletWithdrawAuthorizeView(controller: _controller),
+          WalletWithdrawalStatus.submitting => WalletWithdrawAmountView(
+            controller: _controller,
+          ),
           WalletWithdrawalStatus.success => WalletWithdrawResultView(
-              onGoToHistory: () => Navigator.of(context).pop(true),
-            ),
+            onGoToHistory: () => Navigator.of(context).pop(true),
+          ),
         };
       },
     );

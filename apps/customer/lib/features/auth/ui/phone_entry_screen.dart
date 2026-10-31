@@ -1,11 +1,12 @@
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
-import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/app_routes.dart';
-import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../state/customer_auth_controller.dart';
+
+const _ink = Color(0xFF092339);
+const _accent = Color(0xFF00BFAE);
 
 class PhoneEntryScreen extends StatefulWidget {
   const PhoneEntryScreen({
@@ -13,10 +14,8 @@ class PhoneEntryScreen extends StatefulWidget {
     required this.controller,
     required this.state,
   });
-
   final CustomerAuthController controller;
   final CustomerAuthState state;
-
   @override
   State<PhoneEntryScreen> createState() => _PhoneEntryScreenState();
 }
@@ -25,13 +24,25 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
   late final TextEditingController _phoneController;
   late final TextEditingController _emailController;
   late CustomerAuthIdentifierType _identifierType;
+  bool get _email => _identifierType == CustomerAuthIdentifierType.email;
+  TextEditingController get _active =>
+      _email ? _emailController : _phoneController;
+  bool get _valid => _email
+      ? RegExp(
+          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+        ).hasMatch(_emailController.text.trim())
+      : RegExp(
+          r'^\+234[0-9]{10}$',
+        ).hasMatch(_normalizedPhone(_phoneController.text));
 
   @override
   void initState() {
     super.initState();
     _identifierType = widget.state.identifierType;
     _phoneController = TextEditingController(
-      text: _displayPhone(widget.state.phone),
+      text: widget.state.phone.startsWith('+234')
+          ? widget.state.phone.substring(4)
+          : widget.state.phone,
     );
     _emailController = TextEditingController(text: widget.state.email);
   }
@@ -43,526 +54,396 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final field = _identifierType == CustomerAuthIdentifierType.email
-        ? 'email'
-        : 'phone';
-    final fieldError =
-        _fieldError(widget.state.error, field) ??
-        _fieldError(widget.state.error, 'identifier');
-    final activeController = _identifierType == CustomerAuthIdentifierType.email
-        ? _emailController
-        : _phoneController;
-
-    return FigmaPhoneScaffold(
-      key: const ValueKey(CustomerAppRoutes.phoneEntry),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 18),
-            Image.asset(CustomerFigmaAssets.authCar, height: 92),
-            const SizedBox(height: 24),
-            const Text(
-              'Welcome to Cosmicforge Logistics!',
-              style: TextStyle(
-                color: CustomerFigmaColors.text,
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              "Let's get you moving.",
-              style: TextStyle(
-                color: CustomerFigmaColors.primary,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'Enter your phone number or email to continue.',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 12),
-            ),
-            const SizedBox(height: 24),
-            _IdentifierSegmentedControl(
-              value: _identifierType,
-              onChanged: (value) {
-                setState(() {
-                  _identifierType = value;
-                });
-              },
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Enter your details',
-              style: TextStyle(
-                color: CustomerFigmaColors.text,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (_identifierType == CustomerAuthIdentifierType.email)
-              _EmailField(controller: _emailController)
-            else
-              _PhoneNumberField(controller: _phoneController),
-            if (fieldError != null) ...[
-              const SizedBox(height: 8),
-              CosmicforgeLogisticsFieldError(message: fieldError),
-            ] else ...[
-              const SizedBox(height: 8),
-              const Text(
-                "We'll send you a verification code.",
-                style: TextStyle(
-                  color: CustomerFigmaColors.primary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            if (widget.state.error != null && fieldError == null) ...[
-              const SizedBox(height: 16),
-              CosmicforgeLogisticsErrorBanner(
-                title: widget.state.error!.title,
-                message: widget.state.error!.message,
-                onClose: widget.controller.dismissError,
-              ),
-            ],
-            const SizedBox(height: 34),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: activeController,
-              builder: (context, value, _) {
-                final canContinue = value.text.trim().isNotEmpty;
-                return FigmaPrimaryButton(
-                  label: 'Continue',
-                  isLoading: widget.state.isLoading,
-                  onPressed: canContinue && !widget.state.isLoading
-                      ? _continue
-                      : null,
-                );
-              },
-            ),
-            const SizedBox(height: 28),
-            const _DividerLabel(label: 'Or'),
-            const SizedBox(height: 20),
-            _SocialButton(
-              label: 'Continue with Google',
-              iconText: 'G',
-              onPressed: _showSocialUnavailable,
-            ),
-            const SizedBox(height: 12),
-            _SocialButton(
-              label: 'Continue with Apple',
-              icon: Icons.apple,
-              dark: true,
-              onPressed: _showSocialUnavailable,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _continue() {
+    if (!_valid || widget.state.isLoading) return;
     FocusScope.of(context).unfocus();
     widget.controller.startAuth(
       type: _identifierType,
-      value: _identifierType == CustomerAuthIdentifierType.email
-          ? _emailController.text
+      value: _email
+          ? _emailController.text.trim()
           : _normalizedPhone(_phoneController.text),
     );
   }
 
-  void _showSocialUnavailable() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Phone authentication is available for now.'),
+  void _switchMethod() {
+    FocusScope.of(context).unfocus();
+    setState(
+      () => _identifierType = _email
+          ? CustomerAuthIdentifierType.phone
+          : CustomerAuthIdentifierType.email,
+    );
+    widget.controller.dismissError();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final error =
+        _fieldError(widget.state.error, _email ? 'email' : 'phone') ??
+        _fieldError(widget.state.error, 'identifier') ??
+        widget.state.error?.message;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value:
+          (Theme.of(context).brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark)
+              .copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: Theme.of(
+                  context,
+                ).scaffoldBackgroundColor,
+              ),
+      child: Scaffold(
+        key: const ValueKey(CustomerAppRoutes.phoneEntry),
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, viewport) => SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 28),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (viewport.maxHeight - 56).clamp(
+                    0,
+                    double.infinity,
+                  ),
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: AutofillGroup(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              ClipRect(
+                                child: SizedBox(
+                                  width: 42,
+                                  height: 42 * 304 / 371,
+                                  child: OverflowBox(
+                                    alignment: Alignment.centerLeft,
+                                    minWidth: 42 * 1221 / 371,
+                                    maxWidth: 42 * 1221 / 371,
+                                    child: Image.asset(
+                                      'assets/branding/karryam-logo.png',
+                                      width: 42 * 1221 / 371,
+                                      excludeFromSemantics: true,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Karryam',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -.8,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 44),
+                          const Text(
+                            'Sign in to Karryam',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 27,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -.7,
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                          _SignInMethodSwitch(
+                            selected: _identifierType,
+                            enabled: !widget.state.isLoading,
+                            onChanged: (type) {
+                              if (_identifierType != type) _switchMethod();
+                            },
+                          ),
+                          const SizedBox(height: 24),
+                          Text(
+                            _email ? 'Email address' : 'Phone number',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            key: ValueKey(_identifierType),
+                            controller: _active,
+                            enabled: !widget.state.isLoading,
+                            keyboardType: _email
+                                ? TextInputType.emailAddress
+                                : TextInputType.phone,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _continue(),
+                            autofillHints: _email
+                                ? const [AutofillHints.email]
+                                : const [AutofillHints.telephoneNumberNational],
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            inputFormatters: _email
+                                ? null
+                                : [
+                                    FilteringTextInputFormatter.allow(
+                                      RegExp(r'[0-9+]'),
+                                    ),
+                                    LengthLimitingTextInputFormatter(15),
+                                  ],
+                            style: const TextStyle(fontSize: 17),
+                            decoration: InputDecoration(
+                              hintText: _email
+                                  ? 'you@example.com'
+                                  : '801 234 5678',
+                              prefixIcon: _email
+                                  ? null
+                                  : Padding(
+                                      padding: const EdgeInsets.only(
+                                        left: 16,
+                                        right: 12,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 24,
+                                            height: 16,
+                                            child: Row(
+                                              children: const [
+                                                Expanded(
+                                                  child: ColoredBox(
+                                                    color: Color(0xFF008751),
+                                                    child: SizedBox.expand(),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: ColoredBox(
+                                                    color: Colors.white,
+                                                    child: SizedBox.expand(),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: ColoredBox(
+                                                    color: Color(0xFF008751),
+                                                    child: SizedBox.expand(),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          const Text(
+                                            '+234',
+                                            style: TextStyle(fontSize: 16),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 18,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                          if (error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  error,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    height: 1.5,
+                                    color: scheme.error,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 24),
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _active,
+                            builder: (context, value, child) => SizedBox(
+                              height: 56,
+                              child: FilledButton(
+                                onPressed: _valid && !widget.state.isLoading
+                                    ? _continue
+                                    : null,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _accent,
+                                  foregroundColor: _ink,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: widget.state.isLoading
+                                    ? const SizedBox.square(
+                                        dimension: 21,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: _ink,
+                                        ),
+                                      )
+                                    : const Text(
+                                        'Send verification code',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'We’ll send a code to verify it’s you.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _IdentifierSegmentedControl extends StatelessWidget {
-  const _IdentifierSegmentedControl({
-    required this.value,
+class _SignInMethodSwitch extends StatelessWidget {
+  const _SignInMethodSwitch({
+    required this.selected,
+    required this.enabled,
     required this.onChanged,
   });
 
-  final CustomerAuthIdentifierType value;
+  final CustomerAuthIdentifierType selected;
+  final bool enabled;
   final ValueChanged<CustomerAuthIdentifierType> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final isPhone = value == CustomerAuthIdentifierType.phone;
-
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.all(5),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: CustomerFigmaColors.primaryTint,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: CustomerFigmaColors.primaryPale),
+        color: dark ? scheme.surfaceContainerHighest : const Color(0xFFEAF0EE),
+        borderRadius: BorderRadius.circular(16),
       ),
-      child: Stack(
-        children: [
-          // Sliding selected pill.
-          AnimatedAlign(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            alignment:
-                isPhone ? Alignment.centerLeft : Alignment.centerRight,
-            child: FractionallySizedBox(
-              widthFactor: 0.5,
-              heightFactor: 1,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: CustomerFigmaColors.primary,
-                  borderRadius: BorderRadius.circular(999),
-                  boxShadow: [
-                    BoxShadow(
-                      color: CustomerFigmaColors.primary.withValues(alpha: 0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                alignment: selected == CustomerAuthIdentifierType.phone
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
+                child: FractionallySizedBox(
+                  widthFactor: .5,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: dark ? const Color(0xFF123C38) : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: scheme.primary.withValues(
+                          alpha: dark ? .35 : .12,
+                        ),
+                      ),
+                      boxShadow: dark
+                          ? null
+                          : const [
+                              BoxShadow(
+                                color: Color(0x10092339),
+                                blurRadius: 8,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-          Positioned.fill(
-            child: Row(
+            Row(
               children: [
-                _SegmentTab(
-                  icon: Icons.phone_iphone_rounded,
-                  label: 'Phone',
-                  selected: isPhone,
-                  onTap: () => onChanged(CustomerAuthIdentifierType.phone),
-                ),
-                _SegmentTab(
-                  icon: Icons.alternate_email_rounded,
-                  label: 'Email',
-                  selected: !isPhone,
-                  onTap: () => onChanged(CustomerAuthIdentifierType.email),
-                ),
+                for (final type in CustomerAuthIdentifierType.values)
+                  Expanded(
+                    child: Semantics(
+                      selected: selected == type,
+                      child: TextButton(
+                        onPressed: enabled ? () => onChanged(type) : null,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          foregroundColor: selected == type
+                              ? (dark
+                                    ? scheme.onSurface
+                                    : const Color(0xFF00685F))
+                              : scheme.onSurfaceVariant,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: Text(
+                          type == CustomerAuthIdentifierType.phone
+                              ? 'Phone'
+                              : 'Email',
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SegmentTab extends StatelessWidget {
-  const _SegmentTab({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? Colors.white : CustomerFigmaColors.muted;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: 8),
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 220),
-              style: TextStyle(
-                color: color,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                height: 1,
-              ),
-              child: Text(label),
-            ),
           ],
         ),
       ),
     );
   }
-}
-
-class _PhoneNumberField extends StatelessWidget {
-  const _PhoneNumberField({required this.controller});
-
-  final TextEditingController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: CustomerFigmaColors.primary),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _NigeriaFlagMark(),
-              SizedBox(width: 8),
-              Text(
-                '+234',
-                style: TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              SizedBox(width: 2),
-              Icon(Icons.keyboard_arrow_down_rounded, size: 18),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextField(
-            controller: controller,
-            keyboardType: TextInputType.phone,
-            textInputAction: TextInputAction.done,
-            textAlignVertical: TextAlignVertical.center,
-            autofillHints: const [AutofillHints.telephoneNumber],
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
-            ],
-            decoration: InputDecoration(
-              hintText: '8067735987',
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-              constraints: const BoxConstraints(minHeight: 48, maxHeight: 48),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: CustomerFigmaColors.primary,
-                ),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: CustomerFigmaColors.primary,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: CustomerFigmaColors.primary,
-                ),
-              ),
-            ),
-            onSubmitted: (_) {},
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _EmailField extends StatelessWidget {
-  const _EmailField({required this.controller});
-
-  final TextEditingController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      keyboardType: TextInputType.emailAddress,
-      textInputAction: TextInputAction.done,
-      textAlignVertical: TextAlignVertical.center,
-      autofillHints: const [AutofillHints.email],
-      decoration: InputDecoration(
-        hintText: 'ada@example.com',
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-        constraints: const BoxConstraints(minHeight: 48, maxHeight: 48),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: CustomerFigmaColors.primary),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: CustomerFigmaColors.primary),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: CustomerFigmaColors.primary),
-        ),
-      ),
-      onSubmitted: (_) {},
-    );
-  }
-}
-
-class _NigeriaFlagMark extends StatelessWidget {
-  const _NigeriaFlagMark();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(3),
-        border: Border.all(color: CustomerFigmaColors.border),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: const [
-            _FlagStripe(color: CustomerFigmaColors.primary),
-            _FlagStripe(color: Colors.white),
-            _FlagStripe(color: CustomerFigmaColors.primary),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FlagStripe extends StatelessWidget {
-  const _FlagStripe({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(width: 7, height: 16, color: color);
-  }
-}
-
-class _DividerLabel extends StatelessWidget {
-  const _DividerLabel({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const Expanded(child: Divider(color: CustomerFigmaColors.border)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: CustomerFigmaColors.primarySoft,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        const Expanded(child: Divider(color: CustomerFigmaColors.border)),
-      ],
-    );
-  }
-}
-
-class _SocialButton extends StatelessWidget {
-  const _SocialButton({
-    required this.label,
-    required this.onPressed,
-    this.icon,
-    this.iconText,
-    this.dark = false,
-  });
-
-  final String label;
-  final VoidCallback onPressed;
-  final IconData? icon;
-  final String? iconText;
-  final bool dark;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      child: FilledButton(
-        onPressed: onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: dark ? Colors.black : Colors.white,
-          foregroundColor: dark ? Colors.white : CustomerFigmaColors.text,
-          elevation: dark ? 0 : 8,
-          shadowColor: Colors.black.withValues(alpha: 0.08),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(999),
-            side: dark
-                ? BorderSide.none
-                : const BorderSide(color: CustomerFigmaColors.border),
-          ),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null)
-              Icon(icon, size: 20)
-            else
-              Text(
-                iconText ?? '',
-                style: TextStyle(
-                  color: dark ? Colors.white : Colors.blue,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            const SizedBox(width: 12),
-            Text(label),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-String _displayPhone(String phone) {
-  if (phone.startsWith('+234')) {
-    return phone.substring(4);
-  }
-  return phone;
 }
 
 String _normalizedPhone(String phone) {
-  final value = phone.replaceAll(' ', '').trim();
-  if (value.startsWith('+')) {
-    return value;
-  }
-  if (value.startsWith('0')) {
-    return '+234${value.substring(1)}';
-  }
+  final value = phone.replaceAll(RegExp(r'\s+'), '').trim();
+  if (value.startsWith('+')) return value;
+  if (value.startsWith('0')) return '+234${value.substring(1)}';
   return '+234$value';
 }
 
 String? _fieldError(ApiException? error, String field) {
-  if (error == null) {
-    return null;
-  }
-  for (final fieldError in error.fields) {
-    if (fieldError.field == field) {
-      return fieldError.message;
-    }
+  if (error == null) return null;
+  for (final entry in error.fields) {
+    if (entry.field == field) return entry.message;
   }
   return null;
 }

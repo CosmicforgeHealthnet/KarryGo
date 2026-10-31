@@ -35,44 +35,58 @@ class DispatchFlowScreen extends StatelessWidget {
         return switch (state.status) {
           DispatchFlowStatus.idle ||
           DispatchFlowStatus.locationEntry ||
-          DispatchFlowStatus.checkingAvailability =>
-            DispatchLocationEntryView(controller: controller, placesApi: placesApi),
+          DispatchFlowStatus.checkingAvailability => DispatchLocationEntryView(
+            controller: controller,
+            placesApi: placesApi,
+          ),
 
-          DispatchFlowStatus.unavailable =>
-            DispatchUnavailableView(
-              controller: controller,
-              count: state.availability?.count ?? 0,
-            ),
+          DispatchFlowStatus.unavailable => DispatchUnavailableView(
+            controller: controller,
+            count: state.availability?.count ?? 0,
+          ),
 
-          DispatchFlowStatus.packageInfo =>
-            DispatchPackageInfoView(controller: controller, state: state),
+          DispatchFlowStatus.packageInfo => DispatchPackageInfoView(
+            controller: controller,
+            state: state,
+          ),
 
-          DispatchFlowStatus.payment =>
-            DispatchPaymentView(controller: controller),
+          DispatchFlowStatus.payment => DispatchPaymentView(
+            controller: controller,
+          ),
 
-          DispatchFlowStatus.paymentProcessing =>
-            DispatchPaymentProcessingView(controller: controller),
+          DispatchFlowStatus.paymentProcessing => DispatchPaymentProcessingView(
+            controller: controller,
+          ),
 
-          DispatchFlowStatus.searching =>
-            DispatchSearchingView(controller: controller, state: state),
+          DispatchFlowStatus.searching => DispatchSearchingView(
+            controller: controller,
+            state: state,
+          ),
 
-          DispatchFlowStatus.activeTrip =>
-            DispatchActiveTripView(controller: controller, state: state),
+          DispatchFlowStatus.activeTrip => DispatchActiveTripView(
+            controller: controller,
+            state: state,
+          ),
 
-          DispatchFlowStatus.review =>
-            DispatchReviewView(controller: controller, state: state),
+          DispatchFlowStatus.review => DispatchReviewView(
+            controller: controller,
+            state: state,
+          ),
 
-          DispatchFlowStatus.completed =>
-            DispatchCompletedView(controller: controller, state: state),
+          DispatchFlowStatus.completed => DispatchCompletedView(
+            controller: controller,
+            state: state,
+          ),
 
-          DispatchFlowStatus.cancelled =>
-            DispatchCancelledView(controller: controller, state: state),
+          DispatchFlowStatus.cancelled => DispatchCancelledView(
+            controller: controller,
+            state: state,
+          ),
 
-          DispatchFlowStatus.error =>
-            DispatchErrorView(
-              controller: controller,
-              message: state.error ?? 'Something went wrong.',
-            ),
+          DispatchFlowStatus.error => DispatchErrorView(
+            controller: controller,
+            message: state.error ?? 'Something went wrong.',
+          ),
         };
       },
     );

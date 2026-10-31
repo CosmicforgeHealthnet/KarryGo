@@ -1,3 +1,5 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
@@ -5,7 +7,9 @@ import '../../models/hauling_models.dart';
 
 /// Status → accent color used by the Trips list and the trip detail screen.
 Color tripStatusColor(HaulingBookingStatus status) {
-  if (status == HaulingBookingStatus.completed) return CustomerFigmaColors.primary;
+  if (status == HaulingBookingStatus.completed) {
+    return CustomerFigmaColors.primary;
+  }
   if (status == HaulingBookingStatus.cancelled ||
       status == HaulingBookingStatus.unmatched) {
     return const Color(0xFFA81717);
@@ -27,13 +31,17 @@ class TripStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: customerColor(context, color.withValues(alpha: 0.12), role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         status.displayLabel,
         style: TextStyle(
-          color: color,
+          color: customerColor(
+            context,
+            color,
+            role: CustomerColorRole.foreground,
+          ),
           fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
@@ -64,18 +72,18 @@ class TripCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: customerColor(context, Colors.black.withValues(alpha: 0.06), role: CustomerColorRole.surface),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Material(
-        color: Colors.transparent,
+        color: customerColor(context, Colors.transparent, role: CustomerColorRole.surface),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
@@ -90,15 +98,26 @@ class TripCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         dateLabel,
-                        style: const TextStyle(
-                          color: CustomerFigmaColors.text,
+                        style: TextStyle(
+                          color: customerColor(
+                            context,
+                            CustomerFigmaColors.text,
+                            role: CustomerColorRole.foreground,
+                          ),
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    const Icon(Icons.more_vert,
-                        color: CustomerFigmaColors.muted, size: 20),
+                    Icon(
+                      Icons.more_vert,
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.muted,
+                        role: CustomerColorRole.foreground,
+                      ),
+                      size: 20,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -110,7 +129,14 @@ class TripCard extends StatelessWidget {
                 // Route
                 _RouteBlock(booking: booking),
                 const SizedBox(height: 14),
-                const Divider(height: 1, color: CustomerFigmaColors.border),
+                Divider(
+                  height: 1,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.border,
+                    role: CustomerColorRole.border,
+                  ),
+                ),
                 const SizedBox(height: 12),
 
                 // Footer: fare + status pill
@@ -121,8 +147,12 @@ class TripCard extends StatelessWidget {
                       booking.displayFareKobo > 0
                           ? '₦${booking.displayFareNaira.toStringAsFixed(2)}'
                           : '—',
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
+                      style: TextStyle(
+                        color: customerColor(
+                          context,
+                          CustomerFigmaColors.text,
+                          role: CustomerColorRole.foreground,
+                        ),
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                       ),
@@ -153,13 +183,24 @@ class _DriverRow extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: 22,
-          backgroundColor: CustomerFigmaColors.primaryPale,
+          backgroundColor: customerColor(
+            context,
+            CustomerFigmaColors.primaryPale,
+            role: CustomerColorRole.surface,
+          ),
           backgroundImage: (photo != null && photo.isNotEmpty)
               ? NetworkImage(photo)
               : null,
           child: (photo == null || photo.isEmpty)
-              ? const Icon(Icons.person,
-                  color: CustomerFigmaColors.primary, size: 24)
+              ? CustomerIcon(
+                  CustomerSymbol.person,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.primary,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  size: 24,
+                )
               : null,
         ),
         const SizedBox(width: 12),
@@ -169,24 +210,40 @@ class _DriverRow extends StatelessWidget {
             children: [
               Text(
                 (name == null || name.isEmpty) ? 'Driver' : name,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.text,
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 3),
-              Row(
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
                 children: [
-                  const Text(
-                    'Driving with KarryGo  ',
+                  Text(
+                    'Driving with Karryam  ',
                     style: TextStyle(
-                        color: CustomerFigmaColors.muted, fontSize: 12),
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.muted,
+                        role: CustomerColorRole.foreground,
+                      ),
+                      fontSize: 12,
+                    ),
                   ),
                   Text(
                     '• 1 year',
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.primary,
+                    style: TextStyle(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.primary,
+                        role: CustomerColorRole.foreground,
+                      ),
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
@@ -194,17 +251,29 @@ class _DriverRow extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 2),
-              Row(
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
                 children: [
-                  const Text(
+                  Text(
                     'Completed Trips  ',
                     style: TextStyle(
-                        color: CustomerFigmaColors.muted, fontSize: 12),
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.muted,
+                        role: CustomerColorRole.foreground,
+                      ),
+                      fontSize: 12,
+                    ),
                   ),
                   Text(
                     '• ${_tripsLabel(provider?.totalTrips)}',
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.primary,
+                    style: TextStyle(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.primary,
+                        role: CustomerColorRole.foreground,
+                      ),
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
@@ -240,7 +309,7 @@ class _RouteBlock extends StatelessWidget {
         Column(
           children: [
             const SizedBox(height: 2),
-            _ring(filled: false),
+            _ring(context, filled: false),
             if (hasDropoff) ...[
               SizedBox(
                 height: 30,
@@ -249,7 +318,7 @@ class _RouteBlock extends StatelessWidget {
                   painter: _DottedConnectorPainter(),
                 ),
               ),
-              _ring(filled: true),
+              _ring(context, filled: true),
             ],
           ],
         ),
@@ -259,6 +328,7 @@ class _RouteBlock extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _routeText(
+                context,
                 'Pick-up',
                 booking.pickupAddress.isEmpty
                     ? 'Pickup location'
@@ -266,7 +336,11 @@ class _RouteBlock extends StatelessWidget {
               ),
               if (hasDropoff) ...[
                 const SizedBox(height: 18),
-                _routeText('Drop off (optional)', booking.dropoffAddress),
+                _routeText(
+                  context,
+                  'Drop off (optional)',
+                  booking.dropoffAddress,
+                ),
               ],
             ],
           ),
@@ -275,35 +349,61 @@ class _RouteBlock extends StatelessWidget {
     );
   }
 
-  Widget _ring({required bool filled}) {
+  Widget _ring(BuildContext context, {required bool filled}) {
     return Container(
       width: 16,
       height: 16,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: filled ? CustomerFigmaColors.primary : Colors.transparent,
-        border: Border.all(color: CustomerFigmaColors.primary, width: 2.5),
+        border: Border.all(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.primary,
+            role: CustomerColorRole.border,
+          ),
+          width: 2.5,
+        ),
       ),
       child: filled
-          ? const Center(
-              child: CircleAvatar(radius: 2.5, backgroundColor: Colors.white))
+          ? Center(
+              child: CircleAvatar(
+                radius: 2.5,
+                backgroundColor: customerColor(
+                  context,
+                  Colors.white,
+                  role: CustomerColorRole.surface,
+                ),
+              ),
+            )
           : null,
     );
   }
 
-  Widget _routeText(String label, String address) {
+  Widget _routeText(BuildContext context, String label, String address) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 12),
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.muted,
+              role: CustomerColorRole.foreground,
+            ),
+            fontSize: 12,
+          ),
         ),
         const SizedBox(height: 2),
         Text(
           address,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -366,13 +466,13 @@ class TripStatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
       decoration: BoxDecoration(
-        color: bg,
+        color: customerColor(context, bg, role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(22),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: fg,
+          color: customerColor(context, fg, role: CustomerColorRole.foreground),
           fontSize: 12.5,
           fontWeight: FontWeight.w700,
         ),
@@ -386,8 +486,18 @@ class TripStatusPill extends StatelessWidget {
 String formatTripDate(DateTime dt) {
   final d = dt.toLocal();
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
   final hour = d.hour % 12 == 0 ? 12 : d.hour % 12;
   final minute = d.minute.toString().padLeft(2, '0');

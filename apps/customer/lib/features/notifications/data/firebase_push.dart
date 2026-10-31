@@ -19,7 +19,9 @@ class FirebasePush {
   static Future<bool> ensureInitialized() async {
     if (_initialized) return true;
     try {
-      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
       _initialized = true;
       return true;
     } catch (error) {
@@ -35,7 +37,9 @@ class FirebasePush {
     try {
       final messaging = FirebaseMessaging.instance;
       final settings = await messaging.requestPermission();
-      if (settings.authorizationStatus == AuthorizationStatus.denied) return null;
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        return null;
+      }
       return await messaging.getToken();
     } catch (error) {
       if (kDebugMode) debugPrint('fcm token unavailable: $error');

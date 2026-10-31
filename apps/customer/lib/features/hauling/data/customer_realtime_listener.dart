@@ -21,8 +21,8 @@ class CustomerRealtimeListener {
     required String wsUrl,
     required this.accessToken,
     required this.onEvent,
-  })  : _fetchToken = fetchToken,
-        _wsUrl = wsUrl;
+  }) : _fetchToken = fetchToken,
+       _wsUrl = wsUrl;
 
   /// Fetches a realtime token. Returns null when the proxy is not configured
   /// (hauling-service reported 404 for the realtime-token endpoint).
@@ -80,13 +80,17 @@ class CustomerRealtimeListener {
       if (realtime == null) {
         _disabled = true;
         if (kDebugMode) {
-          debugPrint('customer realtime: disabled (proxy not configured), polling will handle updates');
+          debugPrint(
+            'customer realtime: disabled (proxy not configured), polling will handle updates',
+          );
         }
         return;
       }
       if (!realtime.isValid || !_active) return;
 
-      final uri = Uri.parse('$_wsUrl?token=${Uri.encodeComponent(realtime.token)}');
+      final uri = Uri.parse(
+        '$_wsUrl?token=${Uri.encodeComponent(realtime.token)}',
+      );
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
       _sub = channel.stream.listen(
@@ -124,7 +128,9 @@ class CustomerRealtimeListener {
     // Once the ceiling is reached, stop reconnecting and rely on the 5s poll.
     if (_attempts >= _maxReconnectAttempts) {
       if (kDebugMode) {
-        debugPrint('customer realtime: max reconnect attempts reached, relying on polling');
+        debugPrint(
+          'customer realtime: max reconnect attempts reached, relying on polling',
+        );
       }
       return;
     }

@@ -1,3 +1,5 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_journey.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 
@@ -29,46 +31,13 @@ class TaxiActiveTripView extends StatelessWidget {
   }
 
   Future<void> _confirmCancel(BuildContext context) async {
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Cancel this ride?',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: CustomerFigmaColors.text,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Your driver is already on the way.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-              ),
-              const SizedBox(height: 18),
-              FigmaPrimaryButton(
-                label: 'Yes, cancel',
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-              ),
-              const SizedBox(height: 8),
-              FigmaSecondaryButton(
-                label: 'Keep my ride',
-                onPressed: () => Navigator.of(sheetContext).pop(false),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final confirmed = await showJourneyConfirm(
+      context,
+      title: 'Cancel this ride?',
+      message:
+          'Your driver has already been assigned. Confirm to request cancellation.',
+      action: 'Cancel ride',
+      destructive: true,
     );
     if (confirmed == true) {
       await controller.cancelBooking();
@@ -79,156 +48,173 @@ class TaxiActiveTripView extends StatelessWidget {
   Widget build(BuildContext context) {
     final booking = state.activeBooking;
     final status = booking?.status ?? TaxiBookingStatus.accepted;
-    final showCode =
-        booking?.pickupVerification == PickupVerification.pending;
+    final showCode = booking?.pickupVerification == PickupVerification.pending;
     final isParcel = booking?.isParcel ?? state.rideMode.isParcel;
 
-    return taxiFlowScaffold(
-      body: ListView(
-        children: [
-          const SizedBox(height: 6),
-          Text(
-            status.activeTripHeading,
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            status.activeTripSubtitle(isParcel: isParcel),
-            style: const TextStyle(
-              color: CustomerFigmaColors.muted,
-              fontSize: 13,
-            ),
+    return JourneyPage(
+      title: status.activeTripHeading,
+      subtitle: status.activeTripSubtitle(isParcel: isParcel),
+      onBack: () => Navigator.maybePop(context),
+      action: _canCancel ? 'Cancel ride' : null,
+      destructiveAction: true,
+      onAction: _canCancel ? () => _confirmCancel(context) : null,
+      busy: state.isLoading,
+      children: [
+        const JourneyCard(child: Center(child: JourneyVehicleArt(size: 240))),
+        const SizedBox(height: 24),
+        // The handshake at the kerb: the passenger shows, the driver types.
+        if (showCode) ...[
+          CosmicforgeLogisticsVerificationCodeCard(
+            title: 'Show this code to your driver',
+            subtitle: isParcel
+                ? 'They will scan or enter it to confirm they collected the '
+                      'right package.'
+                : 'They will scan or enter it to confirm they picked up the '
+                      'right passenger.',
+            code: state.pickupCredential?.code,
+            expiresAt: state.pickupCredential?.expiresAt,
+            onResend: controller.resendPickupCode,
+            canResend: !state.isResendingCode,
           ),
           const SizedBox(height: 18),
-
-          // The handshake at the kerb: the passenger shows, the driver types.
-          if (showCode) ...[
-            CosmicforgeLogisticsVerificationCodeCard(
-              title: 'Show this code to your driver',
-              subtitle: isParcel
-                  ? 'They will scan or enter it to confirm they collected the '
-                        'right package.'
-                  : 'They will scan or enter it to confirm they picked up the '
-                        'right passenger.',
-              code: state.pickupCredential?.code,
-              expiresAt: state.pickupCredential?.expiresAt,
-              onResend: controller.resendPickupCode,
-              canResend: !state.isResendingCode,
-            ),
-            const SizedBox(height: 18),
-          ] else if (booking?.pickupVerification ==
-              PickupVerification.verified) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: CustomerFigmaColors.successSoft,
-                borderRadius: BorderRadius.circular(12),
+        ] else if (booking?.pickupVerification ==
+            PickupVerification.verified) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.successSoft,
+                role: CustomerColorRole.surface,
               ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.verified_rounded,
-                    size: 18,
-                    color: CustomerFigmaColors.success,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.verified_rounded,
+                  size: 18,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.success,
+                    role: CustomerColorRole.foreground,
                   ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Pickup confirmed by your driver.',
-                      style: TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Pickup confirmed by your driver.',
+                    style: TextStyle(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.text,
+                        role: CustomerColorRole.foreground,
                       ),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(height: 18),
-          ],
-
-          // The receiver's drop-off code. Fetched only once the package is
-          // actually moving, so its short life starts near drop-off.
-          if (isParcel &&
-              booking?.deliveryVerification == DeliveryVerification.pending) ...[
-            CosmicforgeLogisticsVerificationCodeCard(
-              title: 'Delivery code',
-              subtitle:
-                  'Give this to whoever receives the package — the driver '
-                  'scans it at drop-off.',
-              code: state.deliveryCredential?.code,
-              expiresAt: state.deliveryCredential?.expiresAt,
-              onResend: controller.resendDeliveryCode,
-              canResend: !state.isResendingDeliveryCode,
-            ),
-            const SizedBox(height: 18),
-          ],
-
-          _StatusLadder(status: status, isParcel: isParcel),
-          const SizedBox(height: 18),
-
-          TaxiRouteSummary(
-            pickupAddress: booking?.pickup?.address ?? state.pickupAddress,
-            dropoffAddress: booking?.dropoff?.address ?? state.dropoffAddress,
           ),
-          const SizedBox(height: 14),
-
-          if (booking != null)
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: CustomerFigmaColors.field,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: CustomerFigmaColors.border),
-              ),
-              child: Column(
-                children: [
-                  _DetailRow(
-                    label: 'Fare',
-                    value: formatHaulingFare(booking.displayFareKobo),
-                  ),
-                  const SizedBox(height: 8),
-                  const _DetailRow(label: 'Payment', value: 'Wallet'),
-                  if (isParcel && booking.receiverName.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    _DetailRow(label: 'Receiver', value: booking.receiverName),
-                  ],
-                ],
-              ),
-            ),
-
-          if (state.error != null) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFDECEC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFF5B5B5)),
-              ),
-              child: Text(
-                state.error!,
-                style: const TextStyle(color: Color(0xFFB3261E), fontSize: 12),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 18),
         ],
-      ),
-      bottom: _canCancel
-          ? FigmaSecondaryButton(
-              label: state.isLoading ? 'Cancelling...' : 'Cancel ride',
-              onPressed: () {
-                if (state.isLoading) return;
-                _confirmCancel(context);
-              },
-            )
-          : null,
+
+        // The receiver's drop-off code. Fetched only once the package is
+        // actually moving, so its short life starts near drop-off.
+        if (isParcel &&
+            booking?.deliveryVerification == DeliveryVerification.pending) ...[
+          CosmicforgeLogisticsVerificationCodeCard(
+            title: 'Delivery code',
+            subtitle:
+                'Give this to whoever receives the package — the driver '
+                'scans it at drop-off.',
+            code: state.deliveryCredential?.code,
+            expiresAt: state.deliveryCredential?.expiresAt,
+            onResend: controller.resendDeliveryCode,
+            canResend: !state.isResendingDeliveryCode,
+          ),
+          const SizedBox(height: 18),
+        ],
+
+        _StatusLadder(status: status, isParcel: isParcel),
+        const SizedBox(height: 18),
+
+        TaxiRouteSummary(
+          pickupAddress: booking?.pickup?.address ?? state.pickupAddress,
+          dropoffAddress: booking?.dropoff?.address ?? state.dropoffAddress,
+        ),
+        const SizedBox(height: 14),
+
+        if (booking != null)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.field,
+                role: CustomerColorRole.surface,
+              ),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.border,
+                  role: CustomerColorRole.border,
+                ),
+              ),
+            ),
+            child: Column(
+              children: [
+                _DetailRow(
+                  label: 'Fare',
+                  value: formatHaulingFare(booking.displayFareKobo),
+                ),
+                const SizedBox(height: 8),
+                const _DetailRow(label: 'Payment', value: 'Wallet'),
+                if (isParcel && booking.receiverName.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  _DetailRow(label: 'Receiver', value: booking.receiverName),
+                ],
+              ],
+            ),
+          ),
+
+        if (state.error != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: customerColor(
+                context,
+                const Color(0xFFFDECEC),
+                role: CustomerColorRole.surface,
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: customerColor(
+                  context,
+                  const Color(0xFFF5B5B5),
+                  role: CustomerColorRole.border,
+                ),
+              ),
+            ),
+            child: Text(
+              state.error!,
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  Color(0xFFB3261E),
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 15,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+      ],
     );
   }
 }
@@ -282,8 +268,9 @@ class _Step extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        done ? CustomerFigmaColors.success : CustomerFigmaColors.primarySoft;
+    final color = done
+        ? CustomerFigmaColors.success
+        : CustomerFigmaColors.primarySoft;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -292,9 +279,22 @@ class _Step extends StatelessWidget {
             Icon(
               done ? Icons.check_circle_rounded : Icons.circle_outlined,
               size: 18,
-              color: color,
+              color: customerColor(
+                context,
+                color,
+                role: CustomerColorRole.foreground,
+              ),
             ),
-            if (!isLast) Container(width: 2, height: 22, color: color),
+            if (!isLast)
+              Container(
+                width: 2,
+                height: 22,
+                color: customerColor(
+                  context,
+                  color,
+                  role: CustomerColorRole.surface,
+                ),
+              ),
           ],
         ),
         const SizedBox(width: 12),
@@ -303,10 +303,12 @@ class _Step extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              color: done
-                  ? CustomerFigmaColors.text
-                  : CustomerFigmaColors.muted,
-              fontSize: 13.5,
+              color: customerColor(
+                context,
+                done ? CustomerFigmaColors.text : CustomerFigmaColors.muted,
+                role: CustomerColorRole.foreground,
+              ),
+              fontSize: 16.5,
               fontWeight: done ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
@@ -329,16 +331,24 @@ class _DetailRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: CustomerFigmaColors.muted,
-            fontSize: 13,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.muted,
+              role: CustomerColorRole.foreground,
+            ),
+            fontSize: 16,
           ),
         ),
         Text(
           value,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
-            fontSize: 13.5,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
+            fontSize: 16.5,
             fontWeight: FontWeight.w800,
           ),
         ),

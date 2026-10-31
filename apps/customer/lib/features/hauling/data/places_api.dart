@@ -36,17 +36,21 @@ class PlacesApi {
         'Google Maps API key is not configured.',
       );
     }
-    final uri = Uri.https('maps.googleapis.com', '/maps/api/place/autocomplete/json', {
-      'input': query,
-      'components': 'country:ng',
-      'key': apiKey,
-    });
+    final uri = Uri.https(
+      'maps.googleapis.com',
+      '/maps/api/place/autocomplete/json',
+      {'input': query, 'components': 'country:ng', 'key': apiKey},
+    );
 
     late final http.Response response;
     try {
       response = await http.get(uri).timeout(const Duration(seconds: 8));
     } catch (e) {
-      developer.log('Places autocomplete network error', name: 'PlacesApi', error: e);
+      developer.log(
+        'Places autocomplete network error',
+        name: 'PlacesApi',
+        error: e,
+      );
       throw PlacesApiException('NETWORK_ERROR', e.toString());
     }
 
@@ -62,7 +66,10 @@ class PlacesApi {
     // ZERO_RESULTS is a valid empty response, not an error.
     if (status != 'OK' && status != 'ZERO_RESULTS') {
       final detail = body['error_message'] as String? ?? status;
-      developer.log('Places autocomplete denied: $status — $detail', name: 'PlacesApi');
+      developer.log(
+        'Places autocomplete denied: $status — $detail',
+        name: 'PlacesApi',
+      );
       throw PlacesApiException(status, detail);
     }
 
@@ -77,17 +84,21 @@ class PlacesApi {
 
   Future<({double lat, double lng})?> getLatLng(String placeId) async {
     if (apiKey.isEmpty) return null;
-    final uri = Uri.https('maps.googleapis.com', '/maps/api/place/details/json', {
-      'place_id': placeId,
-      'fields': 'geometry',
-      'key': apiKey,
-    });
+    final uri = Uri.https(
+      'maps.googleapis.com',
+      '/maps/api/place/details/json',
+      {'place_id': placeId, 'fields': 'geometry', 'key': apiKey},
+    );
 
     late final http.Response response;
     try {
       response = await http.get(uri).timeout(const Duration(seconds: 8));
     } catch (e) {
-      developer.log('Places details network error', name: 'PlacesApi', error: e);
+      developer.log(
+        'Places details network error',
+        name: 'PlacesApi',
+        error: e,
+      );
       return null;
     }
     if (response.statusCode != 200) return null;
@@ -98,9 +109,13 @@ class PlacesApi {
       developer.log('Places details denied: $status', name: 'PlacesApi');
       return null;
     }
-    final location = (body['result'] as Map<String, dynamic>?)?['geometry']?['location'];
+    final location =
+        (body['result'] as Map<String, dynamic>?)?['geometry']?['location'];
     if (location == null) return null;
-    return (lat: (location['lat'] as num).toDouble(), lng: (location['lng'] as num).toDouble());
+    return (
+      lat: (location['lat'] as num).toDouble(),
+      lng: (location['lng'] as num).toDouble(),
+    );
   }
 
   /// Reverse-geocodes coordinates to a human-readable formatted address.
@@ -117,7 +132,11 @@ class PlacesApi {
     try {
       response = await http.get(uri).timeout(const Duration(seconds: 8));
     } catch (e) {
-      developer.log('Reverse geocode network error', name: 'PlacesApi', error: e);
+      developer.log(
+        'Reverse geocode network error',
+        name: 'PlacesApi',
+        error: e,
+      );
       return null;
     }
     if (response.statusCode != 200) return null;
@@ -130,6 +149,7 @@ class PlacesApi {
     }
     final results = body['results'] as List<dynamic>? ?? [];
     if (results.isEmpty) return null;
-    return (results.first as Map<String, dynamic>)['formatted_address'] as String?;
+    return (results.first as Map<String, dynamic>)['formatted_address']
+        as String?;
   }
 }

@@ -1,3 +1,4 @@
+import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
@@ -19,16 +20,28 @@ class SavedLocationsHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Material(
-            color: Colors.white,
+            color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
             shape: const CircleBorder(),
             elevation: 3,
-            shadowColor: const Color(0x33000000),
+            shadowColor: customerColor(
+              context,
+              const Color(0x33000000),
+              role: CustomerColorRole.shadow,
+            ),
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: () => Navigator.of(context).pop(),
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.all(12),
-                child: Icon(Icons.arrow_back, color: CustomerFigmaColors.text, size: 20),
+                child: Icon(
+                  Icons.arrow_back,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  size: 20,
+                ),
               ),
             ),
           ),
@@ -36,11 +49,15 @@ class SavedLocationsHeader extends StatelessWidget {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
                   'Saved Locations',
                   style: TextStyle(
-                    color: CustomerFigmaColors.text,
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.text,
+                      role: CustomerColorRole.foreground,
+                    ),
                     fontSize: 21,
                     fontWeight: FontWeight.w800,
                   ),
@@ -49,7 +66,11 @@ class SavedLocationsHeader extends StatelessWidget {
                 Text(
                   'Manage your saved locations to easily book your trips.',
                   style: TextStyle(
-                    color: CustomerFigmaColors.muted,
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.muted,
+                      role: CustomerColorRole.foreground,
+                    ),
                     fontSize: 13,
                     height: 1.35,
                   ),

@@ -39,17 +39,11 @@ class CustomerAuthApi {
     required String challengeId,
     required String deviceId,
   }) async {
-    final body = _identifierBody(phone: phone, email: email)
-      ..addAll({
-        'otp': otp,
-        'challenge_id': challengeId,
-        'device_id': deviceId,
-      });
-    final data = await _sendJson(
-      'POST',
-      '/auth/verify',
-      body: body,
-    );
+    final body = _identifierBody(
+      phone: phone,
+      email: email,
+    )..addAll({'otp': otp, 'challenge_id': challengeId, 'device_id': deviceId});
+    final data = await _sendJson('POST', '/auth/verify', body: body);
     return AuthTokenResult.fromJson(data);
   }
 
@@ -105,12 +99,20 @@ class CustomerAuthApi {
     );
   }
 
-  Future<List<EmergencyContact>> getEmergencyContacts({required String accessToken}) async {
-    final data = await _sendJson('GET', '/profile/emergency-contacts', accessToken: accessToken);
+  Future<List<EmergencyContact>> getEmergencyContacts({
+    required String accessToken,
+  }) async {
+    final data = await _sendJson(
+      'GET',
+      '/profile/emergency-contacts',
+      accessToken: accessToken,
+    );
     final raw = data['contacts'];
     if (raw is! List) return [];
     return raw
-        .map((e) => EmergencyContact.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => EmergencyContact.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 
@@ -133,11 +135,21 @@ class CustomerAuthApi {
     required String accessToken,
     required String id,
   }) async {
-    await _sendJson('DELETE', '/profile/emergency-contacts/$id', accessToken: accessToken);
+    await _sendJson(
+      'DELETE',
+      '/profile/emergency-contacts/$id',
+      accessToken: accessToken,
+    );
   }
 
-  Future<List<SavedLocation>> getSavedLocations({required String accessToken}) async {
-    final data = await _sendJson('GET', '/saved-locations', accessToken: accessToken);
+  Future<List<SavedLocation>> getSavedLocations({
+    required String accessToken,
+  }) async {
+    final data = await _sendJson(
+      'GET',
+      '/saved-locations',
+      accessToken: accessToken,
+    );
     final raw = data['locations'];
     if (raw is! List) return [];
     return raw

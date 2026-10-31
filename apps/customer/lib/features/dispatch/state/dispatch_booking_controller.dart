@@ -178,10 +178,12 @@ class DispatchBookingState {
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
       availability: availability ?? this.availability,
-      tripProgress:
-          clearTripProgress ? 0.0 : (tripProgress ?? this.tripProgress),
-      tripStartedAt:
-          clearTripProgress ? null : (tripStartedAt ?? this.tripStartedAt),
+      tripProgress: clearTripProgress
+          ? 0.0
+          : (tripProgress ?? this.tripProgress),
+      tripStartedAt: clearTripProgress
+          ? null
+          : (tripStartedAt ?? this.tripStartedAt),
       pickupAddress: pickupAddress ?? this.pickupAddress,
       pickupLat: pickupLat ?? this.pickupLat,
       pickupLng: pickupLng ?? this.pickupLng,
@@ -204,7 +206,9 @@ class DispatchBookingState {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       walletBalanceKobo: walletBalanceKobo ?? this.walletBalanceKobo,
       fareEstimate: clearFare ? null : (fareEstimate ?? this.fareEstimate),
-      activeBooking: clearBooking ? null : (activeBooking ?? this.activeBooking),
+      activeBooking: clearBooking
+          ? null
+          : (activeBooking ?? this.activeBooking),
       bookingHistory: bookingHistory ?? this.bookingHistory,
       providerSnapshot: clearProviderSnapshot
           ? null
@@ -213,7 +217,8 @@ class DispatchBookingState {
           ? null
           : (providerLocation ?? this.providerLocation),
       deliveryVerification: deliveryVerification ?? this.deliveryVerification,
-      pickupVerifiedLocally: pickupVerifiedLocally ?? this.pickupVerifiedLocally,
+      pickupVerifiedLocally:
+          pickupVerifiedLocally ?? this.pickupVerifiedLocally,
       isResendingCode: isResendingCode ?? this.isResendingCode,
     );
   }
@@ -229,12 +234,13 @@ class DispatchBookingController extends ChangeNotifier {
     CustomerRealtimeListener Function(
       String? Function() accessToken,
       void Function(String eventType) onEvent,
-    )? realtimeListenerFactory,
+    )?
+    realtimeListenerFactory,
     this.savedLocationsLoader,
-  })  : _api = api,
-        _auth = authController,
-        _walletApi = walletApi,
-        _realtimeFactory = realtimeListenerFactory;
+  }) : _api = api,
+       _auth = authController,
+       _walletApi = walletApi,
+       _realtimeFactory = realtimeListenerFactory;
 
   final DispatchApi _api;
   final CustomerAuthController _auth;
@@ -254,7 +260,8 @@ class DispatchBookingController extends ChangeNotifier {
   final CustomerRealtimeListener Function(
     String? Function(),
     void Function(String),
-  )? _realtimeFactory;
+  )?
+  _realtimeFactory;
   CustomerRealtimeListener? _realtime;
 
   Timer? _pollTimer;
@@ -289,21 +296,42 @@ class DispatchBookingController extends ChangeNotifier {
   // ─── Flow entry ────────────────────────────────────────────────────────────
 
   void startDispatchFlow() {
-    _emit(_state.copyWith(
-      status: DispatchFlowStatus.locationEntry,
-      clearError: true,
-    ));
+    if (_auth.isMock && _state.activeBooking == null) {
+      _state = _state.copyWith(
+        pickupAddress: '12 Admiralty Way, Lekki, Lagos',
+        pickupLat: 6.4474,
+        pickupLng: 3.4723,
+        dropoffAddress: '14 Akin Adesola Street, Victoria Island, Lagos',
+        dropoffLat: 6.4281,
+        dropoffLng: 3.4219,
+        receiverName: 'Tobi Adeyemi',
+        receiverPhone: '+2348023456789',
+        packageDesc: 'Books and a gift',
+        packageType: 'documents',
+        packageWeight: 1.0,
+        packageSize: PackageSizeOption.small,
+      );
+    }
+
+    _emit(
+      _state.copyWith(
+        status: DispatchFlowStatus.locationEntry,
+        clearError: true,
+      ),
+    );
   }
 
   /// Re-opens an in-progress booking (active or still searching) into the live
   /// flow and resumes polling.
   void openActiveBooking(DispatchBooking booking) {
     _bumpGeneration();
-    _emit(_state.copyWith(
-      activeBooking: booking,
-      clearError: true,
-      clearProviderSnapshot: true,
-    ));
+    _emit(
+      _state.copyWith(
+        activeBooking: booking,
+        clearError: true,
+        clearProviderSnapshot: true,
+      ),
+    );
     _startPolling();
     _applyBookingUpdate(booking);
   }
@@ -335,10 +363,16 @@ class DispatchBookingController extends ChangeNotifier {
   void rebookFrom(DispatchBooking booking) {
     reset();
     setPickupLocation(
-        booking.pickupAddress, booking.pickupLat, booking.pickupLng);
+      booking.pickupAddress,
+      booking.pickupLat,
+      booking.pickupLng,
+    );
     if (booking.dropoffAddress.isNotEmpty) {
       setDropoffLocation(
-          booking.dropoffAddress, booking.dropoffLat, booking.dropoffLng);
+        booking.dropoffAddress,
+        booking.dropoffLat,
+        booking.dropoffLng,
+      );
     }
     if (booking.packageDesc.isNotEmpty) setPackageDesc(booking.packageDesc);
     if (booking.packageType.isNotEmpty) setPackageType(booking.packageType);
@@ -355,21 +389,25 @@ class DispatchBookingController extends ChangeNotifier {
   // ─── Location entry ────────────────────────────────────────────────────────
 
   void setPickupLocation(String address, double lat, double lng) {
-    _emit(_state.copyWith(
-      pickupAddress: address,
-      pickupLat: lat,
-      pickupLng: lng,
-      clearFare: true,
-    ));
+    _emit(
+      _state.copyWith(
+        pickupAddress: address,
+        pickupLat: lat,
+        pickupLng: lng,
+        clearFare: true,
+      ),
+    );
   }
 
   void setDropoffLocation(String address, double lat, double lng) {
-    _emit(_state.copyWith(
-      dropoffAddress: address,
-      dropoffLat: lat,
-      dropoffLng: lng,
-      clearFare: true,
-    ));
+    _emit(
+      _state.copyWith(
+        dropoffAddress: address,
+        dropoffLat: lat,
+        dropoffLng: lng,
+        clearFare: true,
+      ),
+    );
   }
 
   Future<void> checkAvailabilityAndProceed() async {
@@ -381,11 +419,13 @@ class DispatchBookingController extends ChangeNotifier {
       return;
     }
 
-    _emit(_state.copyWith(
-      status: DispatchFlowStatus.checkingAvailability,
-      isLoading: true,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        status: DispatchFlowStatus.checkingAvailability,
+        isLoading: true,
+        clearError: true,
+      ),
+    );
 
     try {
       final result = await _api.checkAvailability(
@@ -394,25 +434,31 @@ class DispatchBookingController extends ChangeNotifier {
         lng: _state.pickupLng,
       );
       if (result.available) {
-        _emit(_state.copyWith(
-          status: DispatchFlowStatus.packageInfo,
-          isLoading: false,
-          availability: result,
-        ));
+        _emit(
+          _state.copyWith(
+            status: DispatchFlowStatus.packageInfo,
+            isLoading: false,
+            availability: result,
+          ),
+        );
         _fetchPreviewFare();
       } else {
-        _emit(_state.copyWith(
-          status: DispatchFlowStatus.unavailable,
-          isLoading: false,
-          availability: result,
-        ));
+        _emit(
+          _state.copyWith(
+            status: DispatchFlowStatus.unavailable,
+            isLoading: false,
+            availability: result,
+          ),
+        );
       }
     } catch (e) {
-      _emit(_state.copyWith(
-        status: DispatchFlowStatus.error,
-        isLoading: false,
-        error: _errorMessage(e),
-      ));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.error,
+          isLoading: false,
+          error: _errorMessage(e),
+        ),
+      );
     }
   }
 
@@ -483,10 +529,9 @@ class DispatchBookingController extends ChangeNotifier {
         recommendsRider: _state.recommendsRider,
       );
       _bumpGeneration();
-      _emit(_state.copyWith(
-        status: DispatchFlowStatus.completed,
-        isLoading: false,
-      ));
+      _emit(
+        _state.copyWith(status: DispatchFlowStatus.completed, isLoading: false),
+      );
       unawaited(loadHistory());
     } catch (e) {
       _emit(_state.copyWith(isLoading: false, error: _errorMessage(e)));
@@ -548,14 +593,16 @@ class DispatchBookingController extends ChangeNotifier {
         // non-fatal: wallet fetch failure just means balance won't show
       }
 
-      _emit(_state.copyWith(
-        status: DispatchFlowStatus.payment,
-        isLoading: false,
-        fareEstimate: estimate,
-        walletBalanceKobo: walletBalance ?? _state.walletBalanceKobo,
-        // Wallet is the only payment method; preselect it.
-        paymentMethod: _state.paymentMethod ?? 'wallet',
-      ));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.payment,
+          isLoading: false,
+          fareEstimate: estimate,
+          walletBalanceKobo: walletBalance ?? _state.walletBalanceKobo,
+          // Wallet is the only payment method; preselect it.
+          paymentMethod: _state.paymentMethod ?? 'wallet',
+        ),
+      );
     } catch (e) {
       _emit(_state.copyWith(isLoading: false, error: _errorMessage(e)));
     }
@@ -567,11 +614,13 @@ class DispatchBookingController extends ChangeNotifier {
     final token = _accessToken();
     if (token == null) return;
 
-    _emit(_state.copyWith(
-      status: DispatchFlowStatus.paymentProcessing,
-      isLoading: true,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        status: DispatchFlowStatus.paymentProcessing,
+        isLoading: true,
+        clearError: true,
+      ),
+    );
 
     await _createBookingAndStartSearch(token);
   }
@@ -621,18 +670,22 @@ class DispatchBookingController extends ChangeNotifier {
         serviceTier: _state.serviceTier.name,
         paymentMethod: 'wallet',
       );
-      _emit(_state.copyWith(
-        status: DispatchFlowStatus.searching,
-        isLoading: false,
-        activeBooking: booking,
-      ));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.searching,
+          isLoading: false,
+          activeBooking: booking,
+        ),
+      );
       _startPolling();
     } catch (e) {
-      _emit(_state.copyWith(
-        status: DispatchFlowStatus.payment,
-        isLoading: false,
-        error: _errorMessage(e),
-      ));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.payment,
+          isLoading: false,
+          error: _errorMessage(e),
+        ),
+      );
     }
   }
 
@@ -652,11 +705,13 @@ class DispatchBookingController extends ChangeNotifier {
       );
       _bumpGeneration();
       _stopPolling();
-      _emit(_state.copyWith(
-        status: DispatchFlowStatus.cancelled,
-        isLoading: false,
-        activeBooking: updated,
-      ));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.cancelled,
+          isLoading: false,
+          activeBooking: updated,
+        ),
+      );
     } catch (e) {
       _emit(_state.copyWith(isLoading: false, error: _errorMessage(e)));
     }
@@ -674,14 +729,17 @@ class DispatchBookingController extends ChangeNotifier {
 
   // ─── History ───────────────────────────────────────────────────────────────
 
+  String? historyError;
   Future<void> loadHistory() async {
     final token = _accessToken();
     if (token == null) return;
     try {
+      historyError = null;
       final bookings = await _api.listBookings(accessToken: token);
       _emit(_state.copyWith(bookingHistory: bookings));
     } catch (_) {
-      // silently fail — history is non-critical
+      historyError = 'Your trip history could not be refreshed.';
+      notifyListeners();
     }
   }
 
@@ -689,8 +747,10 @@ class DispatchBookingController extends ChangeNotifier {
 
   void _startPolling() {
     _pollTimer?.cancel();
-    _pollTimer =
-        Timer.periodic(const Duration(seconds: 5), (_) => _pollBookingStatus());
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _pollBookingStatus(),
+    );
     _startSearchTimeout();
     _startRealtime();
   }
@@ -738,7 +798,9 @@ class DispatchBookingController extends ChangeNotifier {
     // safety net, relaxed because the socket is doing the work.
     _startLocationSocket();
     _locationTimer = Timer.periodic(
-        const Duration(seconds: 20), (_) => _pollRiderLocation());
+      const Duration(seconds: 20),
+      (_) => _pollRiderLocation(),
+    );
   }
 
   void _stopLocationPolling() {
@@ -749,6 +811,7 @@ class DispatchBookingController extends ChangeNotifier {
   }
 
   void _startLocationSocket() {
+    if (_auth.isMock) return;
     final token = _accessToken();
     final bookingId = _state.activeBooking?.id;
     if (token == null || bookingId == null) return;
@@ -771,7 +834,9 @@ class DispatchBookingController extends ChangeNotifier {
     if (_locationTimer == null) return;
     _locationTimer?.cancel();
     _locationTimer = Timer.periodic(
-        const Duration(seconds: 8), (_) => _pollRiderLocation());
+      const Duration(seconds: 8),
+      (_) => _pollRiderLocation(),
+    );
   }
 
   /// Applies a position pushed over the websocket.
@@ -784,15 +849,18 @@ class DispatchBookingController extends ChangeNotifier {
       lng: point.lng,
       available: true,
       updatedAt:
-          (point.recordedAt ?? DateTime.now().toUtc()).millisecondsSinceEpoch ~/ 1000,
+          (point.recordedAt ?? DateTime.now().toUtc()).millisecondsSinceEpoch ~/
+          1000,
       heading: point.headingDegrees,
       speed: point.speedMetersPerSecond,
       accuracy: point.accuracyMeters,
     );
-    _emit(_state.copyWith(
-      providerLocation: location,
-      tripProgress: _computeTripProgress(booking, location: location),
-    ));
+    _emit(
+      _state.copyWith(
+        providerLocation: location,
+        tripProgress: _computeTripProgress(booking, location: location),
+      ),
+    );
   }
 
   Future<void> _pollRiderLocation() async {
@@ -802,7 +870,9 @@ class DispatchBookingController extends ChangeNotifier {
     final generation = _stateGeneration;
     try {
       final loc = await _api.getBookingLocation(
-          accessToken: token, bookingId: bookingId);
+        accessToken: token,
+        bookingId: bookingId,
+      );
       // Flow moved on (cancelled/reset) while this was in flight — drop it.
       if (generation != _stateGeneration) return;
       final booking = _state.activeBooking;
@@ -846,12 +916,14 @@ class DispatchBookingController extends ChangeNotifier {
           );
           _bumpGeneration();
           _stopPolling();
-          _emit(_state.copyWith(
-            status: DispatchFlowStatus.cancelled,
-            isLoading: false,
-            activeBooking: updated,
-            error: 'No riders found nearby. Please try again later.',
-          ));
+          _emit(
+            _state.copyWith(
+              status: DispatchFlowStatus.cancelled,
+              isLoading: false,
+              activeBooking: updated,
+              error: 'No riders found nearby. Please try again later.',
+            ),
+          );
           return;
         } catch (_) {
           // Fall through to local cancel if the server call fails.
@@ -859,11 +931,13 @@ class DispatchBookingController extends ChangeNotifier {
       }
       _bumpGeneration();
       _stopPolling();
-      _emit(_state.copyWith(
-        status: DispatchFlowStatus.cancelled,
-        isLoading: false,
-        error: 'No riders found nearby. Please try again later.',
-      ));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.cancelled,
+          isLoading: false,
+          error: 'No riders found nearby. Please try again later.',
+        ),
+      );
     });
   }
 
@@ -875,23 +949,31 @@ class DispatchBookingController extends ChangeNotifier {
   // ─── Trip progress computation ──────────────────────────────────────────────
 
   /// Returns a 0..1 value for the delivery-leg progress slider.
-  double _computeTripProgress(DispatchBooking booking,
-      {ProviderLocation? location}) {
+  double _computeTripProgress(
+    DispatchBooking booking, {
+    ProviderLocation? location,
+  }) {
     final prev = _state.tripProgress;
 
     if (booking.status != DispatchBookingStatus.inTransit) return prev;
 
     final totalKm = _haversine(
-      booking.pickupLat, booking.pickupLng,
-      booking.dropoffLat, booking.dropoffLng,
+      booking.pickupLat,
+      booking.pickupLng,
+      booking.dropoffLat,
+      booking.dropoffLng,
     );
     if (totalKm < 0.05) return prev;
 
     double computed;
     final loc = location ?? _state.providerLocation;
     if (loc != null && loc.hasFix) {
-      final remaining =
-          _haversine(loc.lat, loc.lng, booking.dropoffLat, booking.dropoffLng);
+      final remaining = _haversine(
+        loc.lat,
+        loc.lng,
+        booking.dropoffLat,
+        booking.dropoffLng,
+      );
       computed = (1 - remaining / totalKm).clamp(0.05, 0.95);
     } else {
       // Time-based fallback: estimate progress from elapsed time since pickup.
@@ -910,7 +992,8 @@ class DispatchBookingController extends ChangeNotifier {
     const r = 6371.0;
     final dLat = (lat2 - lat1) * math.pi / 180;
     final dLng = (lng2 - lng1) * math.pi / 180;
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
         math.cos(lat1 * math.pi / 180) *
             math.cos(lat2 * math.pi / 180) *
             math.sin(dLng / 2) *
@@ -926,8 +1009,10 @@ class DispatchBookingController extends ChangeNotifier {
     _pollInFlight = true;
     final generation = _stateGeneration;
     try {
-      final booking =
-          await _api.getBooking(accessToken: token, bookingId: bookingId);
+      final booking = await _api.getBooking(
+        accessToken: token,
+        bookingId: bookingId,
+      );
       // A local mutation (cancel/reset/review) happened while this response was
       // in flight — the data is stale, don't let it revive the old screen.
       if (generation != _stateGeneration) return;
@@ -965,8 +1050,12 @@ class DispatchBookingController extends ChangeNotifier {
             bookingId: booking.id,
           );
           if (existing != null) {
-            _emit(_state.copyWith(
-                status: DispatchFlowStatus.completed, activeBooking: booking));
+            _emit(
+              _state.copyWith(
+                status: DispatchFlowStatus.completed,
+                activeBooking: booking,
+              ),
+            );
             unawaited(loadHistory());
             return;
           }
@@ -975,8 +1064,12 @@ class DispatchBookingController extends ChangeNotifier {
           // server still guards against duplicates.
         }
       }
-      _emit(_state.copyWith(
-          status: DispatchFlowStatus.review, activeBooking: booking));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.review,
+          activeBooking: booking,
+        ),
+      );
       return;
     }
 
@@ -986,17 +1079,20 @@ class DispatchBookingController extends ChangeNotifier {
 
       // Anchor the start time the first time the package is picked up so the
       // time-based progress branch has a reference point.
-      final startedAt = (status == DispatchBookingStatus.inTransit &&
+      final startedAt =
+          (status == DispatchBookingStatus.inTransit &&
               _state.tripStartedAt == null)
           ? DateTime.now()
           : _state.tripStartedAt;
 
-      _emit(_state.copyWith(
-        status: DispatchFlowStatus.activeTrip,
-        activeBooking: booking,
-        tripStartedAt: startedAt,
-        tripProgress: _computeTripProgress(booking),
-      ));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.activeTrip,
+          activeBooking: booking,
+          tripStartedAt: startedAt,
+          tripProgress: _computeTripProgress(booking),
+        ),
+      );
       _maybeFetchRiderInfo(booking);
       // The delivery code is generated once the rider starts the trip —
       // fetch it once so the customer can display it to the rider later.
@@ -1009,10 +1105,12 @@ class DispatchBookingController extends ChangeNotifier {
 
     // Still searching. Clear a stale rider snapshot if the booking dropped
     // back to searching without a provider.
-    _emit(_state.copyWith(
-      activeBooking: booking,
-      clearProviderSnapshot: booking.providerId == null,
-    ));
+    _emit(
+      _state.copyWith(
+        activeBooking: booking,
+        clearProviderSnapshot: booking.providerId == null,
+      ),
+    );
     _maybeFetchRiderInfo(booking);
   }
 
@@ -1044,8 +1142,18 @@ class DispatchBookingController extends ChangeNotifier {
     if (token == null || bookingId == null) return false;
     _emit(_state.copyWith(isLoading: true, clearError: true));
     try {
-      await _api.verifyDriver(accessToken: token, bookingId: bookingId, code: code);
-      _emit(_state.copyWith(isLoading: false, pickupVerifiedLocally: true, clearError: true));
+      await _api.verifyDriver(
+        accessToken: token,
+        bookingId: bookingId,
+        code: code,
+      );
+      _emit(
+        _state.copyWith(
+          isLoading: false,
+          pickupVerifiedLocally: true,
+          clearError: true,
+        ),
+      );
       return true;
     } catch (e) {
       _emit(_state.copyWith(isLoading: false, error: _errorMessage(e)));
@@ -1078,7 +1186,9 @@ class DispatchBookingController extends ChangeNotifier {
         accessToken: token,
         bookingId: bookingId,
       );
-      _emit(_state.copyWith(deliveryVerification: result, isResendingCode: false));
+      _emit(
+        _state.copyWith(deliveryVerification: result, isResendingCode: false),
+      );
     } catch (e) {
       _emit(_state.copyWith(isResendingCode: false, error: _errorMessage(e)));
     }
@@ -1093,13 +1203,18 @@ class DispatchBookingController extends ChangeNotifier {
   }
 
   void backToPackageInfo() {
-    _emit(_state.copyWith(
-        status: DispatchFlowStatus.packageInfo, clearError: true));
+    _emit(
+      _state.copyWith(status: DispatchFlowStatus.packageInfo, clearError: true),
+    );
   }
 
   void backToLocationEntry() {
-    _emit(_state.copyWith(
-        status: DispatchFlowStatus.locationEntry, clearError: true));
+    _emit(
+      _state.copyWith(
+        status: DispatchFlowStatus.locationEntry,
+        clearError: true,
+      ),
+    );
   }
 
   // ─── Utilities ─────────────────────────────────────────────────────────────

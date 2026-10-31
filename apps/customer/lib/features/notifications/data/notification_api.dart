@@ -31,7 +31,9 @@ class NotificationApi {
       accessToken: accessToken,
     );
     return raw
-        .map((e) => AppNotification.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => AppNotification.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 
@@ -40,7 +42,9 @@ class NotificationApi {
   /// Returns null when the proxy endpoint returns 404 (customer-service not
   /// configured with a notification-service URL). The caller should treat null
   /// as "realtime unavailable" and fall back to polling.
-  Future<RealtimeToken?> fetchRealtimeToken({required String accessToken}) async {
+  Future<RealtimeToken?> fetchRealtimeToken({
+    required String accessToken,
+  }) async {
     try {
       final data = await _sendJson(
         'POST',
@@ -94,13 +98,22 @@ class NotificationApi {
 
       final response = switch (method) {
         'GET' => await _client.get(uri, headers: headers),
-        'POST' => await _client.post(uri, headers: headers, body: jsonEncode(body ?? const {})),
+        'POST' => await _client.post(
+          uri,
+          headers: headers,
+          body: jsonEncode(body ?? const {}),
+        ),
         _ => throw UnsupportedError('Unsupported HTTP method: $method'),
       };
 
       final decoded = _decodeResponse(response);
-      if (response.statusCode < 200 || response.statusCode >= 300 || decoded['success'] != true) {
-        throw ApiException.fromErrorEnvelope(decoded, statusCode: response.statusCode);
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          decoded['success'] != true) {
+        throw ApiException.fromErrorEnvelope(
+          decoded,
+          statusCode: response.statusCode,
+        );
       }
       final rawData = decoded['data'];
       if (rawData is Map) return Map<String, dynamic>.from(rawData);
@@ -127,7 +140,10 @@ class NotificationApi {
       final response = await _client.get(uri, headers: headers);
       final decoded = _decodeResponse(response);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException.fromErrorEnvelope(decoded, statusCode: response.statusCode);
+        throw ApiException.fromErrorEnvelope(
+          decoded,
+          statusCode: response.statusCode,
+        );
       }
       final rawData = decoded['data'];
       if (rawData is List) return rawData;

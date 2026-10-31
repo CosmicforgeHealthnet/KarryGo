@@ -1,5 +1,6 @@
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../media/data/media_upload_service.dart';
@@ -15,6 +16,7 @@ enum CustomerAuthStatus {
   profileDetails,
   photoUpload,
   allSet,
+  setupComplete,
   authenticated,
 }
 
@@ -33,6 +35,8 @@ class CustomerAuthState {
     this.session,
     this.customer,
     this.profileName = '',
+    this.profileFirstName = '',
+    this.profileLastName = '',
     this.profileEmail = '',
     this.profilePhotoUrl,
     this.profilePhotoAssetId,
@@ -53,6 +57,8 @@ class CustomerAuthState {
   final CustomerSession? session;
   final CustomerProfile? customer;
   final String profileName;
+  final String profileFirstName;
+  final String profileLastName;
   final String profileEmail;
   final String? profilePhotoUrl;
   final String? profilePhotoAssetId;
@@ -79,6 +85,8 @@ class CustomerAuthState {
     CustomerSession? session,
     CustomerProfile? customer,
     String? profileName,
+    String? profileFirstName,
+    String? profileLastName,
     String? profileEmail,
     String? profilePhotoUrl,
     String? profilePhotoAssetId,
@@ -88,6 +96,7 @@ class CustomerAuthState {
     bool clearSession = false,
     bool clearCustomer = false,
     bool clearError = false,
+    bool clearPhoto = false,
   }) {
     return CustomerAuthState(
       status: status ?? this.status,
@@ -101,9 +110,15 @@ class CustomerAuthState {
       session: clearSession ? null : session ?? this.session,
       customer: clearCustomer ? null : customer ?? this.customer,
       profileName: profileName ?? this.profileName,
+      profileFirstName: profileFirstName ?? this.profileFirstName,
+      profileLastName: profileLastName ?? this.profileLastName,
       profileEmail: profileEmail ?? this.profileEmail,
-      profilePhotoUrl: profilePhotoUrl ?? this.profilePhotoUrl,
-      profilePhotoAssetId: profilePhotoAssetId ?? this.profilePhotoAssetId,
+      profilePhotoUrl: clearPhoto
+          ? null
+          : profilePhotoUrl ?? this.profilePhotoUrl,
+      profilePhotoAssetId: clearPhoto
+          ? null
+          : profilePhotoAssetId ?? this.profilePhotoAssetId,
       error: clearError ? null : error ?? this.error,
     );
   }
@@ -114,16 +129,34 @@ class CustomerAuthController extends ChangeNotifier {
     required CustomerAuthApi api,
     required CustomerSessionStore sessionStore,
     required MediaUploadService mediaUploadService,
+    this.isMock = false,
   }) : _api = api,
        _sessionStore = sessionStore,
        _mediaUploadService = mediaUploadService;
 
+  final bool isMock;
   final CustomerAuthApi _api;
+  static const _introStorage = FlutterSecureStorage();
+  bool _introSeen = false;
+
+  Future<bool> _readIntroSeen() async {
+    if (isMock || _sessionStore is MemoryCustomerSessionStore) {
+      return _introSeen;
+    }
+    try {
+      return await _introStorage.read(key: 'customer.introduction.seen') ==
+          'true';
+    } catch (_) {
+      return false;
+    }
+  }
+
   final CustomerSessionStore _sessionStore;
   final MediaUploadService _mediaUploadService;
 
   CustomerAuthState _state = const CustomerAuthState.checking();
   bool _handlingAuthFailure = false;
+  bool _disposed = false;
 
   CustomerAuthState get state => _state;
 
@@ -139,10 +172,17 @@ class CustomerAuthController extends ChangeNotifier {
     _setState(const CustomerAuthState.checking());
 
     try {
+      _introSeen = await _readIntroSeen();
       final savedSession = await _sessionStore.readSession();
       if (savedSession == null) {
         _setState(
-          const CustomerAuthState(status: CustomerAuthStatus.onboarding),
+          CustomerAuthState(
+            status: _introSeen
+                ? CustomerAuthStatus.phoneEntry
+                : CustomerAuthStatus.onboarding,
+            phone: isMock ? '+2348012345678' : '',
+            email: isMock ? 'ada@example.com' : '',
+          ),
         );
         return;
       }
@@ -161,14 +201,18 @@ class CustomerAuthController extends ChangeNotifier {
       }
       _setState(
         CustomerAuthState(
-          status: CustomerAuthStatus.onboarding,
+          status: _introSeen
+              ? CustomerAuthStatus.phoneEntry
+              : CustomerAuthStatus.onboarding,
           error: error.isAuthFailure ? null : error,
         ),
       );
     } catch (error) {
       _setState(
         CustomerAuthState(
-          status: CustomerAuthStatus.onboarding,
+          status: _introSeen
+              ? CustomerAuthStatus.phoneEntry
+              : CustomerAuthStatus.onboarding,
           error: ApiException.network(error),
         ),
       );
@@ -198,6 +242,7 @@ class CustomerAuthController extends ChangeNotifier {
       case CustomerAuthStatus.profileDetails:
       case CustomerAuthStatus.photoUpload:
       case CustomerAuthStatus.allSet:
+      case CustomerAuthStatus.setupComplete:
       case CustomerAuthStatus.authenticated:
         break;
     }
@@ -244,7 +289,16 @@ class CustomerAuthController extends ChangeNotifier {
     }
   }
 
-  void completeOnboarding() {
+  Future<void> completeOnboarding() async {
+    _introSeen = true;
+    if (!isMock && _sessionStore is! MemoryCustomerSessionStore) {
+      try {
+        await _introStorage.write(
+          key: 'customer.introduction.seen',
+          value: 'true',
+        );
+      } catch (_) {}
+    }
     _setState(
       _state.copyWith(status: CustomerAuthStatus.phoneEntry, clearError: true),
     );
@@ -318,8 +372,12 @@ class CustomerAuthController extends ChangeNotifier {
 
     try {
       final result = await _api.startAuth(
-        phone: type == CustomerAuthIdentifierType.phone ? normalizedValue : null,
-        email: type == CustomerAuthIdentifierType.email ? normalizedValue : null,
+        phone: type == CustomerAuthIdentifierType.phone
+            ? normalizedValue
+            : null,
+        email: type == CustomerAuthIdentifierType.email
+            ? normalizedValue
+            : null,
       );
       _setState(
         _state.copyWith(
@@ -349,9 +407,12 @@ class CustomerAuthController extends ChangeNotifier {
   }
 
   Future<void> verifyOtp(String otp) async {
+    if (_state.isLoading) return;
     final code = otp.trim();
     final challengeId = _state.challengeId;
-    if (code.length < 4 || challengeId == null || challengeId.isEmpty) {
+    if (!RegExp(r'^\d{6}$').hasMatch(code) ||
+        challengeId == null ||
+        challengeId.isEmpty) {
       _setState(
         _state.copyWith(
           error: const ApiException(
@@ -360,7 +421,7 @@ class CustomerAuthController extends ChangeNotifier {
             fields: [
               ApiFieldError(
                 field: 'otp',
-                message: 'Verification code is required.'
+                message: 'Verification code is required.',
               ),
             ],
           ),
@@ -387,23 +448,72 @@ class CustomerAuthController extends ChangeNotifier {
       final session = result.toSession(DateTime.now());
       await _sessionStore.saveSession(session);
       _setAuthenticatedSession(session);
+      if (isMock && _state.status == CustomerAuthStatus.profileDetails) {
+        _setState(
+          _state.copyWith(
+            profileName: 'Ada Okafor',
+            profileFirstName: 'Ada',
+            profileLastName: 'Okafor',
+            profileEmail: _state.email,
+          ),
+        );
+      }
     } on ApiException catch (error) {
       _setState(_state.copyWith(isLoading: false, error: error));
+    } catch (_) {
+      _setState(
+        _state.copyWith(
+          isLoading: false,
+          error: const ApiException(
+            code: ApiErrorCode.unknown,
+            message: 'We could not complete verification. Please try again.',
+          ),
+        ),
+      );
     }
   }
 
   void completeProfileDetails({
-    required String fullName,
-    required String email,
+    String? fullName,
+    String? firstName,
+    String? lastName,
+    String email = '',
   }) {
+    if (_state.isLoading) return;
+    final legacy = (fullName ?? '').trim().split(RegExp(r'\s+'));
+    final first = (firstName ?? legacy.first).trim();
+    final last = (lastName ?? legacy.skip(1).join(' ')).trim();
+    if (first.isEmpty) return;
     _setState(
       _state.copyWith(
         status: CustomerAuthStatus.photoUpload,
-        profileName: fullName.trim(),
+        profileName: [first, last].where((part) => part.isNotEmpty).join(' '),
+        profileFirstName: first,
+        profileLastName: last,
         profileEmail: email.trim(),
         clearError: true,
       ),
     );
+  }
+
+  void removeProfilePhoto() {
+    if (_state.isLoading) return;
+    _setState(_state.copyWith(clearPhoto: true, clearError: true));
+  }
+
+  void goToPhotoUpload() {
+    if (_state.isLoading) return;
+    _setState(
+      _state.copyWith(status: CustomerAuthStatus.photoUpload, clearError: true),
+    );
+  }
+
+  void completeSetup() {
+    if (_state.status != CustomerAuthStatus.setupComplete ||
+        _state.session == null) {
+      return;
+    }
+    _setState(_state.copyWith(status: CustomerAuthStatus.authenticated));
   }
 
   void goToProfileDetails() {
@@ -416,6 +526,18 @@ class CustomerAuthController extends ChangeNotifier {
   }
 
   Future<void> uploadProfilePhoto(ImageSource source) async {
+    if (_state.isLoading) return;
+    if (isMock && !_mediaUploadService.isSimulated) {
+      _setState(
+        _state.copyWith(
+          profilePhotoUrl: 'assets/onboarding/everyday.png',
+          profilePhotoAssetId: 'mock-profile-photo',
+          clearError: true,
+        ),
+      );
+      return;
+    }
+
     final session = _state.session;
     final customer = _state.customer;
     if (session == null || customer == null) return;
@@ -431,24 +553,41 @@ class CustomerAuthController extends ChangeNotifier {
         _setState(_state.copyWith(isLoading: false));
         return;
       }
-      _setState(_state.copyWith(
-        isLoading: false,
-        profilePhotoUrl: result.url,
-        profilePhotoAssetId: result.id,
-        clearError: true
-      ));
+      _setState(
+        _state.copyWith(
+          isLoading: false,
+          profilePhotoUrl: isMock
+              ? 'assets/onboarding/everyday.png'
+              : result.url,
+          profilePhotoAssetId: result.id,
+          clearError: true,
+        ),
+      );
     } on ApiException catch (error) {
       _setState(_state.copyWith(isLoading: false, error: error));
+    } catch (_) {
+      _setState(
+        _state.copyWith(
+          isLoading: false,
+          error: const ApiException(
+            code: ApiErrorCode.unknown,
+            message:
+                'We could not open or upload your photo. Check photo permissions, try again, or skip for now.',
+          ),
+        ),
+      );
     }
   }
 
   void completePhotoUpload() {
+    if (_state.isLoading) return;
     _setState(
       _state.copyWith(status: CustomerAuthStatus.allSet, clearError: true),
     );
   }
 
   Future<void> finishProfileSetup() async {
+    if (_state.isLoading || _state.status != CustomerAuthStatus.allSet) return;
     final session = _state.session;
     if (session == null) {
       backToPhoneEntry();
@@ -457,15 +596,13 @@ class CustomerAuthController extends ChangeNotifier {
 
     _setState(_state.copyWith(isLoading: true, clearError: true));
     try {
-      final nameParts = _state.profileName.trim().split(RegExp(r'\s+'));
-      final firstName = nameParts.first;
-      final lastName = nameParts.length > 1 ? nameParts.skip(1).join(' ') : '';
-      final updatedCustomer = await _api.updateProfile(
-        accessToken: session.accessToken,
-        firstName: firstName,
-        lastName: lastName,
-      );
-
+      final firstName = _state.profileFirstName.trim();
+      final lastName = _state.profileLastName.trim();
+      if (firstName.isEmpty) {
+        goToProfileDetails();
+        _setState(_state.copyWith(isLoading: false));
+        return;
+      }
       final photoUrl = _state.profilePhotoUrl;
       final assetId = _state.profilePhotoAssetId;
       if (photoUrl != null && assetId != null) {
@@ -476,17 +613,41 @@ class CustomerAuthController extends ChangeNotifier {
         );
       }
 
+      final updatedCustomer = await _api.updateProfile(
+        accessToken: session.accessToken,
+        firstName: firstName,
+        lastName: lastName,
+      );
+      if (updatedCustomer.id != session.customer.id ||
+          updatedCustomer.requiresProfile) {
+        throw const ApiException(
+          code: ApiErrorCode.unknown,
+          message: 'Your details could not be confirmed. Please try again.',
+        );
+      }
       final updatedSession = session.copyWith(customer: updatedCustomer);
       await _sessionStore.saveSession(updatedSession);
-      _setState(_state.copyWith(
-        status: CustomerAuthStatus.authenticated,
-        session: updatedSession,
-        customer: updatedCustomer,
-        isLoading: false,
-        clearError: true,
-      ));
+      _setState(
+        _state.copyWith(
+          status: CustomerAuthStatus.setupComplete,
+          session: updatedSession,
+          customer: updatedCustomer,
+          isLoading: false,
+          clearError: true,
+        ),
+      );
     } on ApiException catch (error) {
       _setState(_state.copyWith(isLoading: false, error: error));
+    } catch (_) {
+      _setState(
+        _state.copyWith(
+          isLoading: false,
+          error: const ApiException(
+            code: ApiErrorCode.unknown,
+            message: 'We could not finish saving your setup. Please try again.',
+          ),
+        ),
+      );
     }
   }
 
@@ -515,7 +676,7 @@ class CustomerAuthController extends ChangeNotifier {
     final deviceId = await _sessionStore.readOrCreateDeviceId();
     final result = await _api.refresh(
       refreshToken: session.refreshToken,
-      deviceId: deviceId
+      deviceId: deviceId,
     );
     final refreshed = result.toSession(DateTime.now());
     await _sessionStore.saveSession(refreshed);
@@ -531,19 +692,30 @@ class CustomerAuthController extends ChangeNotifier {
         session: session,
         customer: session.customer,
         phone: session.customer.phone,
+        identifierType: session.customer.phone.isEmpty
+            ? CustomerAuthIdentifierType.email
+            : _state.identifierType,
         email: session.customer.email,
-        profileEmail: session.customer.email
+        profileEmail: session.customer.email,
+        profileName: [
+          session.customer.firstName,
+          session.customer.lastName,
+        ].whereType<String>().where((part) => part.isNotEmpty).join(' '),
+        profileFirstName: session.customer.firstName ?? '',
+        profileLastName: session.customer.lastName ?? '',
       ),
     );
   }
 
   void _setState(CustomerAuthState state) {
+    if (_disposed) return;
     _state = state;
     notifyListeners();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _api.close();
     _mediaUploadService.close();
     super.dispose();

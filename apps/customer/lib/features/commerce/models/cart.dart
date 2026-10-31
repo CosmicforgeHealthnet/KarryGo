@@ -24,6 +24,7 @@ class CartOption {
 class CartItem {
   const CartItem({
     required this.id,
+    this.itemRef = '',
     required this.businessId,
     required this.branchId,
     required this.displayName,
@@ -39,6 +40,7 @@ class CartItem {
 
   factory CartItem.fromJson(Map<String, dynamic> json) => CartItem(
     id: readString(json, 'id'),
+    itemRef: readString(json, 'item_ref'),
     businessId: readString(json, 'business_id'),
     branchId: readString(json, 'branch_id'),
     displayName: readString(json, 'display_name'),
@@ -49,10 +51,14 @@ class CartItem {
     pricingBasis: readString(json, 'pricing_basis'),
     expectedMeasureQuantity: readOptionalInt(json, 'expected_measure_quantity'),
     substitutionPolicy: readString(json, 'substitution_policy'),
-    options: readMaps(json, 'options').map(CartOption.fromJson).toList(growable: false),
+    options: readMaps(
+      json,
+      'options',
+    ).map(CartOption.fromJson).toList(growable: false),
   );
 
   final String id;
+  final String itemRef;
   final String businessId;
   final String branchId;
   final String displayName;
@@ -67,7 +73,10 @@ class CartItem {
 
   /// Estimated line total. Measured goods are finalised when picked.
   int get estimatedTotalMinor {
-    final addOns = options.fold<int>(0, (sum, o) => sum + o.priceDeltaMinor * o.quantity);
+    final addOns = options.fold<int>(
+      0,
+      (sum, o) => sum + o.priceDeltaMinor * o.quantity,
+    );
     return (unitPriceMinor + addOns) * quantity;
   }
 
@@ -95,8 +104,10 @@ class CartAddress {
 class CartReceiver {
   const CartReceiver({required this.name, required this.phone});
 
-  factory CartReceiver.fromJson(Map<String, dynamic> json) =>
-      CartReceiver(name: readString(json, 'name'), phone: readString(json, 'phone'));
+  factory CartReceiver.fromJson(Map<String, dynamic> json) => CartReceiver(
+    name: readString(json, 'name'),
+    phone: readString(json, 'phone'),
+  );
 
   final String name;
   final String phone;
@@ -141,7 +152,10 @@ class Cart {
       status: CartStatus.fromWire(readString(json, 'status')),
       foodBranchId: readOptionalString(json, 'food_branch_id'),
       version: readInt(json, 'version'),
-      items: readMaps(json, 'items').map(CartItem.fromJson).toList(growable: false),
+      items: readMaps(
+        json,
+        'items',
+      ).map(CartItem.fromJson).toList(growable: false),
       deliveryAddress: address.isEmpty ? null : CartAddress.fromJson(address),
       receiver: receiver.isEmpty ? null : CartReceiver.fromJson(receiver),
     );
@@ -159,7 +173,8 @@ class Cart {
   bool get isEmpty => items.isEmpty;
   bool get isEditable => status == CartStatus.active;
   int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
-  int get estimatedSubtotalMinor => items.fold(0, (sum, item) => sum + item.estimatedTotalMinor);
+  int get estimatedSubtotalMinor =>
+      items.fold(0, (sum, item) => sum + item.estimatedTotalMinor);
 }
 
 class DeliveryPreview {
@@ -170,12 +185,13 @@ class DeliveryPreview {
     required this.completionMinutes,
   });
 
-  factory DeliveryPreview.fromJson(Map<String, dynamic> json) => DeliveryPreview(
-    serviceable: readBool(json, 'serviceable'),
-    reasonCode: readString(json, 'reason_code'),
-    deliveryCustomerMinor: readInt(json, 'delivery_customer_minor'),
-    completionMinutes: readInt(json, 'completion_minutes'),
-  );
+  factory DeliveryPreview.fromJson(Map<String, dynamic> json) =>
+      DeliveryPreview(
+        serviceable: readBool(json, 'serviceable'),
+        reasonCode: readString(json, 'reason_code'),
+        deliveryCustomerMinor: readInt(json, 'delivery_customer_minor'),
+        completionMinutes: readInt(json, 'completion_minutes'),
+      );
 
   final bool serviceable;
   final String reasonCode;
@@ -216,13 +232,19 @@ class CartLineRequest {
     if (menuRef != null) 'menu_ref': menuRef,
     if (listingRef != null) 'listing_ref': listingRef,
     if (sellUnitRef != null) 'sell_unit_ref': sellUnitRef,
-    if (requestedMeasureRef != null) 'requested_measure_ref': requestedMeasureRef,
-    if (expectedMeasureQuantity != null) 'expected_measure_quantity': expectedMeasureQuantity,
+    if (requestedMeasureRef != null)
+      'requested_measure_ref': requestedMeasureRef,
+    if (expectedMeasureQuantity != null)
+      'expected_measure_quantity': expectedMeasureQuantity,
     if (substitutionPolicy != null) 'substitution_policy': substitutionPolicy,
     if (options.isNotEmpty)
       'options': [
         for (final option in options)
-          {'group_ref': option.groupRef, 'option_ref': option.optionRef, 'quantity': option.quantity},
+          {
+            'group_ref': option.groupRef,
+            'option_ref': option.optionRef,
+            'quantity': option.quantity,
+          },
       ],
   };
 }

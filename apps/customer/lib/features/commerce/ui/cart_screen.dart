@@ -1,9 +1,14 @@
+import '../../../shared/design/customer_colors.dart';
+import '../../../shared/design/customer_journey.dart';
+import '../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../../auth/models/customer_auth_models.dart';
 import '../../profile/ui/saved_locations/saved_location_form_screen.dart';
 import '../models/cart.dart';
+import '../state/commerce_controller.dart';
+import 'food/food_cart_photo.dart';
 import '../models/storefront.dart';
 import 'checkout_screen.dart';
 import 'commerce_scope.dart';
@@ -36,7 +41,10 @@ class _CartScreenState extends State<CartScreen> {
     final controller = widget.scope.controller;
     final cart = controller.cart(_domain) ?? await controller.openCart(_domain);
     final saved = controller.location?.savedLocationId;
-    if (cart != null && cart.isEditable && cart.deliveryAddress == null && saved != null) {
+    if (cart != null &&
+        cart.isEditable &&
+        cart.deliveryAddress == null &&
+        saved != null) {
       await controller.setDeliveryAddress(_domain, saved);
     }
   }
@@ -55,25 +63,43 @@ class _CartScreenState extends State<CartScreen> {
     if (!mounted) return;
     final picked = await showModalBottomSheet<Object>(
       context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      backgroundColor: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (context) => SafeArea(
         child: ListView(
           shrinkWrap: true,
           padding: const EdgeInsets.all(20),
           children: [
-            const Text('Delivery address', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const Text(
+              'Delivery address',
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 8),
             for (final location in saved)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.location_on_outlined, color: CustomerFigmaColors.primary),
-                title: Text(location.title.isNotEmpty ? location.title : location.address),
-                subtitle: Text(location.address, maxLines: 1, overflow: TextOverflow.ellipsis),
+                leading: const CustomerIcon(CustomerSymbol.pin),
+                title: Text(
+                  location.title.isNotEmpty ? location.title : location.address,
+                ),
+                subtitle: Text(
+                  location.address,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 onTap: () => Navigator.pop(context, location),
               ),
             const SizedBox(height: 8),
-            FigmaSecondaryButton(label: 'Add a new address', onPressed: () => Navigator.pop(context, 'new')),
+            FigmaSecondaryButton(
+              label: 'Add a new address',
+              onPressed: () => Navigator.pop(context, 'new'),
+            ),
           ],
         ),
       ),
@@ -83,24 +109,35 @@ class _CartScreenState extends State<CartScreen> {
     if (picked == 'new') {
       final session = controller.session;
       if (session == null) return;
-      final created = await Navigator.of(context).push<Object?>(MaterialPageRoute(
-        builder: (_) => SavedLocationFormScreen(
-          session: session,
-          api: widget.scope.authApi,
-          placesApi: widget.scope.placesApi,
+      final created = await Navigator.of(context).push<Object?>(
+        MaterialPageRoute(
+          builder: (_) => SavedLocationFormScreen(
+            session: session,
+            api: widget.scope.authApi,
+            placesApi: widget.scope.placesApi,
+          ),
         ),
-      ));
+      );
       location = created is SavedLocation ? created : null;
     }
-    if (location != null) await controller.setDeliveryAddress(_domain, location.id);
+    if (location != null) {
+      await controller.setDeliveryAddress(_domain, location.id);
+    }
   }
 
   Future<void> _editReceiver(Cart cart) async {
     final result = await showModalBottomSheet<({String name, String phone})?>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      showDragHandle: true,
+      backgroundColor: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (_) => _ReceiverSheet(current: cart.receiver),
     );
     if (result == null) return;
@@ -108,27 +145,32 @@ class _CartScreenState extends State<CartScreen> {
     if (result.name.isEmpty) {
       await controller.clearReceiver(_domain);
     } else {
-      await controller.setReceiver(_domain, name: result.name, phone: result.phone);
+      await controller.setReceiver(
+        _domain,
+        name: result.name,
+        phone: result.phone,
+      );
     }
   }
 
   Future<void> _clear() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Clear your cart?'),
-        content: const Text('All items will be removed.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Clear')),
-        ],
-      ),
+    final confirm = await showJourneyConfirm(
+      context,
+      title: 'Clear your cart?',
+      message: 'All items in this cart will be removed.',
+      action: 'Clear cart',
+      destructive: true,
     );
-    if (confirm == true) await widget.scope.controller.clearCart(_domain);
+    if (!confirm) return;
+    final cleared = await widget.scope.controller.clearCart(_domain);
+    if (cleared && mounted) {
+      showJourneyToast(context, 'Your cart has been cleared.');
+    }
   }
 
   String _storeName(String branchId) {
-    for (final storefront in widget.scope.controller.storefronts(_domain).storefronts) {
+    for (final storefront
+        in widget.scope.controller.storefronts(_domain).storefronts) {
       if (storefront.branchId == branchId) return storefront.displayName;
     }
     return 'Shop';
@@ -143,25 +185,38 @@ class _CartScreenState extends State<CartScreen> {
         final cart = controller.cart(_domain);
         final busy = controller.cartBusy(_domain);
         return Scaffold(
-          backgroundColor: CustomerFigmaColors.surface,
-          appBar: commerceAppBar(context, 'Your cart', actions: [
-            if (cart != null && !cart.isEmpty && cart.isEditable)
-              TextButton(onPressed: busy ? null : _clear, child: const Text('Clear')),
-          ]),
+          backgroundColor: customerColor(
+            context,
+            CustomerFigmaColors.surface,
+            role: CustomerColorRole.surface,
+          ),
+          appBar: commerceAppBar(
+            context,
+            'Your cart',
+            actions: [
+              if (cart != null && !cart.isEmpty && cart.isEditable)
+                TextButton(
+                  onPressed: busy ? null : _clear,
+                  child: const Text('Clear'),
+                ),
+            ],
+          ),
           body: cart == null
               ? CommerceMessage(
                   icon: Icons.shopping_cart_outlined,
                   title: controller.cartError ?? 'Loading your cart…',
-                  actionLabel: controller.cartError == null ? null : 'Try again',
+                  actionLabel: controller.cartError == null
+                      ? null
+                      : 'Try again',
                   onAction: () => controller.openCart(_domain),
                 )
               : cart.isEmpty
-                  ? const CommerceMessage(
-                      icon: Icons.shopping_cart_outlined,
-                      title: 'Your cart is empty',
-                      body: 'Add something you like to get started.',
-                    )
-                  : _body(cart, busy),
+              ? const CommerceMessage(
+                  icon: Icons.shopping_cart_outlined,
+                  title: 'Your cart is empty',
+                  body: 'Add something you like to get started.',
+                )
+              : _body(cart, busy),
           bottomNavigationBar: cart == null || cart.isEmpty
               ? null
               : SafeArea(
@@ -169,14 +224,21 @@ class _CartScreenState extends State<CartScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: FigmaPrimaryButton(
-                      label: cart.deliveryAddress == null ? 'Add a delivery address' : 'Go to checkout',
+                      label: cart.deliveryAddress == null
+                          ? 'Add a delivery address'
+                          : 'Checkout',
                       onPressed: busy
                           ? null
                           : cart.deliveryAddress == null
-                              ? _chooseAddress
-                              : () => Navigator.of(context).push(MaterialPageRoute(
-                                    builder: (_) => CheckoutScreen(scope: widget.scope, domain: _domain),
-                                  )),
+                          ? _chooseAddress
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => CheckoutScreen(
+                                  scope: widget.scope,
+                                  domain: _domain,
+                                ),
+                              ),
+                            ),
                     ),
                   ),
                 ),
@@ -192,135 +254,224 @@ class _CartScreenState extends State<CartScreen> {
       byBranch.putIfAbsent(item.branchId, () => []).add(item);
     }
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       children: [
         if (!cart.isEditable)
-          const InlineError('A checkout is already open for this cart. Finish it, or wait a few minutes for it to expire.'),
+          const InlineError(
+            'This cart has an open checkout. Finish it or wait for it to expire.',
+          ),
         for (final entry in byBranch.entries) ...[
-          if (byBranch.length > 1 || _domain == CommerceDomain.shop) CommerceSectionTitle(_storeName(entry.key)),
+          if (byBranch.length > 1 || _domain == CommerceDomain.shop)
+            CommerceSectionTitle(_storeName(entry.key)),
           for (final item in entry.value)
             _CartItemTile(
               item: item,
+              controller: controller,
+              food: _domain == CommerceDomain.food,
               enabled: cart.isEditable && !busy,
-              onQuantity: (quantity) => controller.setQuantity(_domain, item.id, quantity),
+              onQuantity: (quantity) =>
+                  controller.setQuantity(_domain, item.id, quantity),
               onRemove: () => controller.removeItem(_domain, item.id),
             ),
         ],
         if (controller.cartError != null) InlineError(controller.cartError!),
-        const CommerceSectionTitle('Delivery'),
-        CommerceCard(
+        const SizedBox(height: 20),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const CustomerIcon(CustomerSymbol.pin, size: 22),
+          title: Text(
+            cart.deliveryAddress?.title ?? 'Delivery address',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            cart.deliveryAddress?.address ?? 'Choose an address',
+            style: const TextStyle(fontSize: 13, height: 1.5),
+          ),
+          trailing: const CustomerIcon(CustomerSymbol.arrow, size: 18),
           onTap: cart.isEditable ? _chooseAddress : null,
-          child: Row(
-            children: [
-              const Icon(Icons.location_on_outlined, color: CustomerFigmaColors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  cart.deliveryAddress == null
-                      ? 'Choose a delivery address'
-                      : '${cart.deliveryAddress!.title}\n${cart.deliveryAddress!.address}',
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: CustomerFigmaColors.muted),
-            ],
-          ),
         ),
-        const SizedBox(height: 10),
-        CommerceCard(
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const CustomerIcon(CustomerSymbol.person, size: 22),
+          title: Text(
+            cart.receiver?.name ?? 'Receiving it myself',
+            style: const TextStyle(fontSize: 14),
+          ),
+          subtitle: cart.receiver == null ? null : Text(cart.receiver!.phone),
+          trailing: Text(
+            'Change',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: customerColor(
+                context,
+                const Color(0xFF006E64),
+                role: CustomerColorRole.foreground,
+              ),
+            ),
+          ),
           onTap: cart.isEditable ? () => _editReceiver(cart) : null,
-          child: Row(
-            children: [
-              const Icon(Icons.person_outline, color: CustomerFigmaColors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(cart.receiver == null
-                    ? 'Receiving it myself'
-                    : 'Receiver: ${cart.receiver!.name}\n${cart.receiver!.phone}'),
-              ),
-              const Text('Change', style: TextStyle(color: CustomerFigmaColors.primary)),
-            ],
-          ),
         ),
-        const CommerceSectionTitle('Summary'),
-        CommerceCard(
-          child: Column(
-            children: [
-              _SummaryRow('Items', money(cart.estimatedSubtotalMinor)),
-              FutureBuilder<DeliveryPreview?>(
-                future: _previewFor(cart),
-                builder: (context, snapshot) {
-                  final preview = snapshot.data;
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const _SummaryRow('Delivery', 'Estimating…');
-                  }
-                  if (preview == null) {
-                    return _SummaryRow('Delivery', cart.deliveryAddress == null ? 'Add an address' : 'Shown at checkout');
-                  }
-                  if (!preview.serviceable) {
-                    return const _SummaryRow('Delivery', 'Not available to this address');
-                  }
-                  return _SummaryRow(
-                    'Delivery (about ${preview.completionMinutes} min)',
-                    '${money(preview.deliveryCustomerMinor)} est.',
-                  );
-                },
-              ),
-              if (cart.items.any((item) => item.isMeasured))
-                const Padding(
-                  padding: EdgeInsets.only(top: 8),
-                  child: Text('Weighed items are priced when picked, so the total may change slightly.',
-                      style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 12)),
-                ),
-            ],
-          ),
+        const Divider(),
+        const SizedBox(height: 14),
+        _SummaryRow('Items', money(cart.estimatedSubtotalMinor)),
+        FutureBuilder<DeliveryPreview?>(
+          future: _previewFor(cart),
+          builder: (context, snapshot) {
+            final preview = snapshot.data;
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const _SummaryRow('Delivery', 'Estimating...');
+            }
+            if (preview == null) {
+              return _SummaryRow(
+                'Delivery',
+                cart.deliveryAddress == null
+                    ? 'Add an address'
+                    : 'Shown at checkout',
+              );
+            }
+            if (!preview.serviceable) {
+              return const _SummaryRow('Delivery', 'Not available here');
+            }
+            return _SummaryRow(
+              'Delivery (about ${preview.completionMinutes} min)',
+              '${money(preview.deliveryCustomerMinor)} est.',
+            );
+          },
         ),
+        if (cart.items.any((item) => item.isMeasured))
+          const Padding(
+            padding: EdgeInsets.only(top: 10),
+            child: Text(
+              'Weighed items are priced when picked.',
+              style: TextStyle(fontSize: 13),
+            ),
+          ),
       ],
     );
   }
 }
 
 class _CartItemTile extends StatelessWidget {
-  const _CartItemTile({required this.item, required this.enabled, required this.onQuantity, required this.onRemove});
-
+  const _CartItemTile({
+    required this.item,
+    required this.controller,
+    required this.food,
+    required this.enabled,
+    required this.onQuantity,
+    required this.onRemove,
+  });
   final CartItem item;
-  final bool enabled;
+  final CommerceController controller;
+  final bool food, enabled;
   final ValueChanged<int> onQuantity;
   final VoidCallback onRemove;
-
   @override
   Widget build(BuildContext context) {
     final details = [
       if (item.variantName.isNotEmpty) item.variantName,
       if (item.sellUnitName.isNotEmpty) item.sellUnitName,
       for (final option in item.options) option.optionName,
-      if (item.isMeasured && item.expectedMeasureQuantity != null) 'about ${item.expectedMeasureQuantity}',
     ];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: CommerceCard(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(item.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  if (details.isNotEmpty)
-                    Text(details.join(', '), style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13)),
-                  const SizedBox(height: 4),
-                  Text(money(item.estimatedTotalMinor), style: const TextStyle(fontWeight: FontWeight.w600)),
-                ],
-              ),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: Theme.of(context).dividerColor.withValues(alpha: .35),
+          ),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ...[
+            FoodCartPhoto(
+              item: item,
+              controller: controller,
+              size: 78,
+              domain: food ? CommerceDomain.food : CommerceDomain.shop,
             ),
-            Column(
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                QuantityStepper(value: item.quantity, min: 0, onChanged: enabled ? onQuantity : null),
-                TextButton(onPressed: enabled ? onRemove : null, child: const Text('Remove')),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.displayName,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    TextButton(
+                      onPressed: enabled ? onRemove : null,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 32),
+                      ),
+                      child: const Text(
+                        'Remove',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+                if (details.isNotEmpty)
+                  Text(
+                    details.join(' / '),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                const SizedBox(height: 5),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final price = Text(
+                      money(item.estimatedTotalMinor),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    );
+                    final stepper = QuantityStepper(
+                      value: item.quantity,
+                      min: 0,
+                      onChanged: enabled ? onQuantity : null,
+                    );
+                    return box.maxWidth < 210
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              price,
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: stepper,
+                              ),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(child: price),
+                              stepper,
+                            ],
+                          );
+                  },
+                ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -361,7 +512,9 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
   late final _name = TextEditingController(text: widget.current?.name);
   late final _phone = TextEditingController(text: widget.current?.phone);
 
-  bool get _valid => !_someoneElse || (_name.text.trim().isNotEmpty && _phone.text.trim().length >= 7);
+  bool get _valid =>
+      !_someoneElse ||
+      (_name.text.trim().isNotEmpty && _phone.text.trim().length >= 7);
 
   @override
   void dispose() {
@@ -373,12 +526,20 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Who is receiving it?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const Text(
+            'Who is receiving it?',
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+          ),
           ChoiceList<bool>(
             options: const [false, true],
             selected: _someoneElse,
@@ -388,7 +549,11 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
           if (_someoneElse) ...[
             FigmaTextField(controller: _name, label: 'Their name'),
             const SizedBox(height: 12),
-            FigmaTextField(controller: _phone, label: 'Their phone number', keyboardType: TextInputType.phone),
+            FigmaTextField(
+              controller: _phone,
+              label: 'Their phone number',
+              keyboardType: TextInputType.phone,
+            ),
           ],
           const SizedBox(height: 16),
           ListenableBuilder(
@@ -397,10 +562,10 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
               label: 'Save',
               onPressed: _valid
                   ? () => Navigator.of(context).pop(
-                        _someoneElse
-                            ? (name: _name.text.trim(), phone: _phone.text.trim())
-                            : (name: '', phone: ''),
-                      )
+                      _someoneElse
+                          ? (name: _name.text.trim(), phone: _phone.text.trim())
+                          : (name: '', phone: ''),
+                    )
                   : null,
             ),
           ),

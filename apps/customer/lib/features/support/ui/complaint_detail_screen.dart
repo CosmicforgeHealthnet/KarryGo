@@ -1,3 +1,4 @@
+import '../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
@@ -33,16 +34,27 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       appBar: AppBar(
-        backgroundColor: CustomerFigmaColors.surface,
+        backgroundColor: customerColor(
+          context,
+          CustomerFigmaColors.surface,
+          role: CustomerColorRole.surface,
+        ),
         elevation: 0,
-        leading:
-            FigmaBackButton(onPressed: () => Navigator.of(context).pop()),
-        title: const Text(
+        leading: FigmaBackButton(onPressed: () => Navigator.of(context).pop()),
+        title: Text(
           'Complaint',
           style: TextStyle(
-            color: CustomerFigmaColors.text,
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontWeight: FontWeight.w800,
             fontSize: 18,
           ),
@@ -54,15 +66,9 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
           children: [
             _StatusHeader(complaint: _complaint),
             const SizedBox(height: 20),
-            _DetailSection(
-              title: 'Subject',
-              body: _complaint.subject,
-            ),
+            _DetailSection(title: 'Subject', body: _complaint.subject),
             const SizedBox(height: 16),
-            _DetailSection(
-              title: 'Description',
-              body: _complaint.description,
-            ),
+            _DetailSection(title: 'Description', body: _complaint.description),
             if (_complaint.bookingReference != null) ...[
               const SizedBox(height: 16),
               _DetailSection(
@@ -71,7 +77,10 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
               ),
             ],
             const SizedBox(height: 16),
-            _MetaRow(label: 'Service', value: _serviceLabel(_complaint.serviceType)),
+            _MetaRow(
+              label: 'Service',
+              value: _serviceLabel(_complaint.serviceType),
+            ),
             const SizedBox(height: 8),
             _MetaRow(
               label: 'Submitted',
@@ -95,16 +104,26 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   }
 
   String _serviceLabel(String s) => switch (s) {
-        'taxi' => 'Taxi ride',
-        'dispatch' => 'Dispatch delivery',
-        'hauling' => 'Truck haulage',
-        _ => 'Platform',
-      };
+    'taxi' => 'Taxi ride',
+    'dispatch' => 'Dispatch delivery',
+    'hauling' => 'Truck haulage',
+    _ => 'Platform',
+  };
 
   String _formatDate(DateTime dt) {
     final months = [
-      'Jan','Feb','Mar','Apr','May','Jun',
-      'Jul','Aug','Sep','Oct','Nov','Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
   }
@@ -120,9 +139,19 @@ class _StatusHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
+        color: customerColor(
+          context,
+          color.withValues(alpha: 0.08),
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
+        border: Border.all(
+          color: customerColor(
+            context,
+            color.withValues(alpha: 0.2),
+            role: CustomerColorRole.border,
+          ),
+        ),
       ),
       child: Row(
         children: [
@@ -130,10 +159,22 @@ class _StatusHeader extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
+              color: customerColor(
+                context,
+                color.withValues(alpha: 0.15),
+                role: CustomerColorRole.surface,
+              ),
               shape: BoxShape.circle,
             ),
-            child: Icon(_iconFor(complaint.status), color: color, size: 22),
+            child: Icon(
+              _iconFor(complaint.status),
+              color: customerColor(
+                context,
+                color,
+                role: CustomerColorRole.foreground,
+              ),
+              size: 22,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -143,7 +184,11 @@ class _StatusHeader extends StatelessWidget {
                 Text(
                   complaint.statusLabel,
                   style: TextStyle(
-                    color: color,
+                    color: customerColor(
+                      context,
+                      color,
+                      role: CustomerColorRole.foreground,
+                    ),
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
@@ -151,8 +196,12 @@ class _StatusHeader extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   _subtitleFor(complaint.status),
-                  style: const TextStyle(
-                    color: CustomerFigmaColors.muted,
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.muted,
+                      role: CustomerColorRole.foreground,
+                    ),
                     fontSize: 12,
                   ),
                 ),
@@ -165,31 +214,31 @@ class _StatusHeader extends StatelessWidget {
   }
 
   Color _colorFor(String s) => switch (s) {
-        'open' => const Color(0xFFF59E0B),
-        'under_review' => const Color(0xFF2563EB),
-        'resolved' || 'closed' => CustomerFigmaColors.primary,
-        'escalated' => const Color(0xFFA81717),
-        _ => CustomerFigmaColors.muted,
-      };
+    'open' => const Color(0xFF8A5B00),
+    'under_review' => const Color(0xFF2563EB),
+    'resolved' || 'closed' => CustomerFigmaColors.primary,
+    'escalated' => const Color(0xFFA81717),
+    _ => CustomerFigmaColors.muted,
+  };
 
   IconData _iconFor(String s) => switch (s) {
-        'open' => Icons.pending_outlined,
-        'under_review' => Icons.manage_search_rounded,
-        'resolved' => Icons.check_circle_outline_rounded,
-        'closed' => Icons.lock_outline_rounded,
-        'escalated' => Icons.warning_amber_rounded,
-        _ => Icons.help_outline_rounded,
-      };
+    'open' => Icons.pending_outlined,
+    'under_review' => Icons.manage_search_rounded,
+    'resolved' => Icons.check_circle_outline_rounded,
+    'closed' => Icons.lock_outline_rounded,
+    'escalated' => Icons.warning_amber_rounded,
+    _ => Icons.help_outline_rounded,
+  };
 
   String _subtitleFor(String s) => switch (s) {
-        'open' => 'Your complaint has been received.',
-        'under_review' => 'Our team is reviewing this.',
-        'awaiting_evidence' => 'We need more information from you.',
-        'resolved' => 'This complaint has been resolved.',
-        'closed' => 'This complaint is now closed.',
-        'escalated' => 'This has been escalated to a dispute.',
-        _ => '',
-      };
+    'open' => 'Your complaint has been received.',
+    'under_review' => 'Our team is reviewing this.',
+    'awaiting_evidence' => 'We need more information from you.',
+    'resolved' => 'This complaint has been resolved.',
+    'closed' => 'This complaint is now closed.',
+    'escalated' => 'This has been escalated to a dispute.',
+    _ => '',
+  };
 }
 
 class _DetailSection extends StatelessWidget {
@@ -204,8 +253,12 @@ class _DetailSection extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(
-            color: CustomerFigmaColors.muted,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.muted,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -215,13 +268,21 @@ class _DetailSection extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: customerColor(
+              context,
+              Colors.white,
+              role: CustomerColorRole.surface,
+            ),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             body,
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
+            style: TextStyle(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.text,
+                role: CustomerColorRole.foreground,
+              ),
               fontSize: 14,
               height: 1.5,
             ),
@@ -245,8 +306,12 @@ class _MetaRow extends StatelessWidget {
           width: 80,
           child: Text(
             label,
-            style: const TextStyle(
-              color: CustomerFigmaColors.muted,
+            style: TextStyle(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.muted,
+                role: CustomerColorRole.foreground,
+              ),
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -255,8 +320,12 @@ class _MetaRow extends StatelessWidget {
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
+            style: TextStyle(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.text,
+                role: CustomerColorRole.foreground,
+              ),
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -276,22 +345,43 @@ class _ResolutionNoteCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: CustomerFigmaColors.primaryTint,
+        color: customerColor(
+          context,
+          CustomerFigmaColors.primaryTint,
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: CustomerFigmaColors.primarySoft),
+        border: Border.all(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.primarySoft,
+            role: CustomerColorRole.border,
+          ),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.check_circle_rounded,
-                  color: CustomerFigmaColors.primary, size: 16),
+              Icon(
+                Icons.check_circle_rounded,
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.primary,
+                  role: CustomerColorRole.foreground,
+                ),
+                size: 16,
+              ),
               SizedBox(width: 6),
               Text(
                 'Resolution note',
                 style: TextStyle(
-                  color: CustomerFigmaColors.primary,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.primary,
+                    role: CustomerColorRole.foreground,
+                  ),
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
                 ),
@@ -301,8 +391,12 @@ class _ResolutionNoteCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             note,
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
+            style: TextStyle(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.text,
+                role: CustomerColorRole.foreground,
+              ),
               fontSize: 13,
               height: 1.5,
             ),

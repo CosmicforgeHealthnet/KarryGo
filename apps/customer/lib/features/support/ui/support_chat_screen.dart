@@ -1,9 +1,12 @@
+import '../../../shared/design/customer_colors.dart';
 import 'dart:async';
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../shared/design/customer_journey.dart';
+import '../../../shared/design/customer_icons.dart';
 import '../../auth/models/customer_auth_models.dart';
 import '../data/support_api.dart';
 import '../models/support_models.dart';
@@ -52,6 +55,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         accessToken: widget.session.accessToken,
         complaintId: complaint.id,
       );
+      if (!mounted) return;
       setState(() {
         _complaint = complaint;
         _messages = messages;
@@ -59,6 +63,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
       });
       _startPolling();
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e;
         _starting = false;
@@ -105,10 +110,12 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         _sending = false;
       });
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() => _sending = false);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
       }
       _inputCtrl.text = content;
     }
@@ -125,18 +132,30 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     }
 
     return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: CustomerFigmaColors.text),
+          icon: const CustomerIcon(CustomerSymbol.back),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
+        title: Text(
           'Support',
           style: TextStyle(
-            color: CustomerFigmaColors.text,
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 17,
             fontWeight: FontWeight.w800,
           ),
@@ -146,23 +165,34 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         children: [
           Expanded(
             child: _messages.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'No messages yet.\nSay hello to get started.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                          color: CustomerFigmaColors.muted, fontSize: 14),
+                        color: customerColor(
+                          context,
+                          CustomerFigmaColors.muted,
+                          role: CustomerColorRole.foreground,
+                        ),
+                        fontSize: 14,
+                      ),
                     ),
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     itemCount: _messages.length,
                     itemBuilder: (_, index) {
                       final msg = _messages[index];
-                      final showDate = index == 0 ||
+                      final showDate =
+                          index == 0 ||
                           !_sameDay(
-                              _messages[index - 1].createdAt, msg.createdAt);
+                            _messages[index - 1].createdAt,
+                            msg.createdAt,
+                          );
                       return Column(
                         children: [
                           if (showDate) _DateDivider(date: msg.createdAt),
@@ -175,11 +205,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                     },
                   ),
           ),
-          _InputBar(
-            controller: _inputCtrl,
-            sending: _sending,
-            onSend: _send,
-          ),
+          _InputBar(controller: _inputCtrl, sending: _sending, onSend: _send),
         ],
       ),
     );
@@ -205,72 +231,82 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       appBar: AppBar(
-        backgroundColor: CustomerFigmaColors.surface,
+        backgroundColor: customerColor(
+          context,
+          CustomerFigmaColors.surface,
+          role: CustomerColorRole.surface,
+        ),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: CustomerFigmaColors.text),
+          icon: const CustomerIcon(CustomerSymbol.back),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
+        title: Text(
           'Support',
           style: TextStyle(
-            color: CustomerFigmaColors.text,
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 17,
             fontWeight: FontWeight.w800,
           ),
         ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 36, 24, 28),
           children: [
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Image.asset(
-                      CustomerFigmaAssets.allSetPeople,
-                      height: 180,
-                      fit: BoxFit.contain,
-                    ),
-                    const SizedBox(height: 28),
-                    const Text(
-                      'Contact Support!',
-                      style: TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Our dedicated team is here to assist you\nwith any questions or issues related\nto your experience.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: CustomerFigmaColors.muted,
-                        fontSize: 14,
-                        height: 1.5,
-                      ),
-                    ),
-                    if (error != null) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        error!.message,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            color: Color(0xFF8A1212), fontSize: 13),
-                      ),
-                    ],
-                  ],
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(26),
+                decoration: BoxDecoration(
+                  color: customerColor(
+                    context,
+                    const Color(0xFFEAF3ED),
+                    role: CustomerColorRole.surface,
+                  ),
+                  borderRadius: BorderRadius.circular(32),
                 ),
+                child: const CustomerIcon(CustomerSymbol.shield, size: 58),
               ),
             ),
-            FigmaPrimaryButton(
-              label: 'Start Chat',
-              isLoading: starting,
+            const SizedBox(height: 32),
+            Text(
+              'How can we help?',
+              textAlign: TextAlign.center,
+              style: customerTextStyle(context, journeyTitle),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Talk to Support about a trip, payment or your account.',
+              textAlign: TextAlign.center,
+              style: customerTextStyle(context, journeyBody),
+            ),
+            const SizedBox(height: 28),
+            JourneyCard(
+              child: Text(
+                'Include a trip or payment reference when you have one. Never share your verification code or PIN.',
+                style: customerTextStyle(context, journeyBody),
+              ),
+            ),
+            const SizedBox(height: 28),
+            if (error != null)
+              JourneyNotice(
+                error!.message,
+                title: 'Chat could not be started',
+                tone: JourneyTone.error,
+              ),
+            JourneyButton(
+              label: 'Start a conversation',
+              busy: starting,
               onPressed: starting ? null : onStart,
             ),
           ],
@@ -295,26 +331,29 @@ class _MessageBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        mainAxisAlignment:
-            isOwn ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isOwn
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (!isOwn) ...[
-            _AgentAvatar(),
-            const SizedBox(width: 8),
-          ],
+          if (!isOwn) ...[_AgentAvatar(), const SizedBox(width: 8)],
           Column(
-            crossAxisAlignment:
-                isOwn ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            crossAxisAlignment: isOwn
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
             children: [
               if (!isOwn)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4, left: 4),
                   child: Text(
                     'Support Agent',
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.muted,
-                      fontSize: 11,
+                    style: TextStyle(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.muted,
+                        role: CustomerColorRole.foreground,
+                      ),
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -323,12 +362,16 @@ class _MessageBubble extends StatelessWidget {
                 constraints: BoxConstraints(
                   maxWidth: MediaQuery.of(context).size.width * 0.68,
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: isOwn
-                      ? CustomerFigmaColors.primaryPale
-                      : CustomerFigmaColors.primary,
+                  color: customerColor(
+                    context,
+                    isOwn ? const Color(0xFFE5F2EB) : Colors.white,
+                    role: CustomerColorRole.surface,
+                  ),
                   borderRadius: BorderRadius.only(
                     topLeft: const Radius.circular(16),
                     topRight: const Radius.circular(16),
@@ -339,8 +382,13 @@ class _MessageBubble extends StatelessWidget {
                 child: Text(
                   message.content,
                   style: TextStyle(
-                    color: isOwn ? CustomerFigmaColors.text : Colors.white,
-                    fontSize: 14,
+                    fontFamily: 'Inter',
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.text,
+                      role: CustomerColorRole.foreground,
+                    ),
+                    fontSize: 16,
                     height: 1.4,
                   ),
                 ),
@@ -349,9 +397,13 @@ class _MessageBubble extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
                 child: Text(
                   _formatTime(message.createdAt),
-                  style: const TextStyle(
-                    color: CustomerFigmaColors.muted,
-                    fontSize: 10,
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.muted,
+                      role: CustomerColorRole.foreground,
+                    ),
+                    fontSize: 12,
                   ),
                 ),
               ),
@@ -376,17 +428,26 @@ class _AgentAvatar extends StatelessWidget {
     return Container(
       width: 32,
       height: 32,
-      decoration: const BoxDecoration(
-        color: CustomerFigmaColors.primary,
+      decoration: BoxDecoration(
+        color: customerColor(
+          context,
+          Color(0xFFE7EFE9),
+          role: CustomerColorRole.surface,
+        ),
         shape: BoxShape.circle,
       ),
-      child: const Center(
+      child: Center(
         child: Text(
-          'A',
+          'K',
           style: TextStyle(
-            color: Colors.white,
+            color: customerColor(
+              context,
+              journeyInk,
+              role: CustomerColorRole.foreground,
+            ),
+            fontFamily: 'Inter',
             fontWeight: FontWeight.w700,
-            fontSize: 14,
+            fontSize: 16,
           ),
         ),
       ),
@@ -406,19 +467,39 @@ class _DateDivider extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          const Expanded(child: Divider(color: CustomerFigmaColors.border)),
+          Expanded(
+            child: Divider(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.border,
+                role: CustomerColorRole.border,
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
               _label(date),
-              style: const TextStyle(
-                color: CustomerFigmaColors.muted,
-                fontSize: 11,
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.muted,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          const Expanded(child: Divider(color: CustomerFigmaColors.border)),
+          Expanded(
+            child: Divider(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.border,
+                role: CustomerColorRole.border,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -442,71 +523,140 @@ class _InputBar extends StatelessWidget {
     required this.sending,
     required this.onSend,
   });
-
   final TextEditingController controller;
   final bool sending;
   final VoidCallback onSend;
-
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Colors.white,
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 10,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 12,
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
+        border: Border(
+          top: BorderSide(
+            color: customerColor(
+              context,
+              Color(0xFFE4EAE6),
+              role: CustomerColorRole.border,
+            ),
+          ),
+        ),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
             child: TextField(
               controller: controller,
-              maxLines: 4,
+              maxLines: 5,
               minLines: 1,
+              readOnly: sending,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 16,
+                height: 1.45,
+                color: customerColor(
+                  context,
+                  journeyInk,
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
-                hintText: 'Write a message...',
-                hintStyle:
-                    const TextStyle(color: CustomerFigmaColors.muted, fontSize: 14),
+                hintText: 'Write a message',
+                hintStyle: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 16,
+                  color: customerColor(
+                    context,
+                    journeyMuted,
+                    role: CustomerColorRole.foreground,
+                  ),
+                ),
                 filled: true,
-                fillColor: CustomerFigmaColors.surface,
+                fillColor: customerColor(
+                  context,
+                  const Color(0xFFF3F6F3),
+                  role: CustomerColorRole.surface,
+                ),
                 contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 10),
+                  horizontal: 18,
+                  vertical: 14,
+                ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(22),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(22),
                   borderSide: BorderSide.none,
                 ),
               ),
             ),
           ),
           const SizedBox(width: 10),
-          GestureDetector(
-            onTap: sending ? null : onSend,
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: sending
-                    ? CustomerFigmaColors.primarySoft
-                    : CustomerFigmaColors.primary,
-                shape: BoxShape.circle,
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (_, value, _) => IconButton.filled(
+              tooltip: 'Send message',
+              onPressed: sending || value.text.trim().isEmpty ? null : onSend,
+              style: IconButton.styleFrom(
+                backgroundColor: customerColor(
+                  context,
+                  journeyInk,
+                  role: CustomerColorRole.surface,
+                ),
+                foregroundColor: customerColor(
+                  context,
+                  Colors.white,
+                  role: CustomerColorRole.foreground,
+                ),
+                disabledBackgroundColor: customerColor(
+                  context,
+                  const Color(0xFFE6ECE7),
+                  role: CustomerColorRole.surface,
+                ),
+                minimumSize: const Size(50, 50),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(17),
+                ),
               ),
-              child: sending
-                  ? const Padding(
-                      padding: EdgeInsets.all(12),
+              icon: sending
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(Colors.white),
+                        color: customerColor(
+                          context,
+                          Colors.white,
+                          role: CustomerColorRole.surface,
+                        ),
                       ),
                     )
-                  : const Icon(Icons.send_rounded,
-                      color: Colors.white, size: 20),
+                  : CustomerIcon(
+                      CustomerSymbol.send,
+                      size: 23,
+                      color: customerColor(
+                        context,
+                        value.text.trim().isEmpty ? journeyMuted : Colors.white,
+                        role: CustomerColorRole.foreground,
+                      ),
+                      accent: customerColor(
+                        context,
+                        value.text.trim().isEmpty ? journeyMuted : Colors.white,
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
             ),
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
 }

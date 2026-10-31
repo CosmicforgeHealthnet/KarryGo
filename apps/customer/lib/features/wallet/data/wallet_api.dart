@@ -10,8 +10,8 @@ class WalletApi {
     required ApiCoreConfig config,
     http.Client? client,
     this.onAuthFailure,
-  })  : _config = config,
-        _client = client ?? http.Client();
+  }) : _config = config,
+       _client = client ?? http.Client();
 
   final ApiCoreConfig _config;
   final http.Client _client;
@@ -21,7 +21,11 @@ class WalletApi {
   final void Function()? onAuthFailure;
 
   Future<WalletSummary> getWallet({required String accessToken}) async {
-    final data = await _sendJson('GET', '/wallets/me', accessToken: accessToken);
+    final data = await _sendJson(
+      'GET',
+      '/wallets/me',
+      accessToken: accessToken,
+    );
     return WalletSummary.fromJson(data);
   }
 
@@ -37,8 +41,10 @@ class WalletApi {
     final raw = data['transactions'];
     if (raw is! List) return [];
     return raw
-        .map((e) =>
-            WalletTransaction.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) =>
+              WalletTransaction.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 
@@ -97,21 +103,25 @@ class WalletApi {
       final response = switch (method) {
         'GET' => await _client.get(uri, headers: headers),
         'POST' => await _client.post(
-            uri,
-            headers: headers,
-            body: jsonEncode(body ?? const {}),
-          ),
+          uri,
+          headers: headers,
+          body: jsonEncode(body ?? const {}),
+        ),
         _ => throw UnsupportedError('Unsupported HTTP method: $method'),
       };
 
       final decoded = _decode(response);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException.fromErrorEnvelope(decoded,
-            statusCode: response.statusCode);
+        throw ApiException.fromErrorEnvelope(
+          decoded,
+          statusCode: response.statusCode,
+        );
       }
       if (decoded['success'] != true) {
-        throw ApiException.fromErrorEnvelope(decoded,
-            statusCode: response.statusCode);
+        throw ApiException.fromErrorEnvelope(
+          decoded,
+          statusCode: response.statusCode,
+        );
       }
       final rawData = decoded['data'];
       if (rawData is Map) return Map<String, dynamic>.from(rawData);
@@ -130,7 +140,7 @@ class WalletApi {
     if (decoded is Map) return Map<String, dynamic>.from(decoded);
     return const {
       'success': false,
-      'error': {'code': 'unknown', 'message': 'Something went wrong.'}
+      'error': {'code': 'unknown', 'message': 'Something went wrong.'},
     };
   }
 }

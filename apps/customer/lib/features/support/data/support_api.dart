@@ -10,8 +10,8 @@ class SupportApi {
     required ApiCoreConfig config,
     http.Client? client,
     this.onAuthFailure,
-  })  : _config = config,
-        _client = client ?? http.Client();
+  }) : _config = config,
+       _client = client ?? http.Client();
 
   final ApiCoreConfig _config;
   final http.Client _client;
@@ -131,21 +131,25 @@ class SupportApi {
       final response = switch (method) {
         'GET' => await _client.get(uri, headers: headers),
         'POST' => await _client.post(
-            uri,
-            headers: headers,
-            body: jsonEncode(body ?? const {}),
-          ),
+          uri,
+          headers: headers,
+          body: jsonEncode(body ?? const {}),
+        ),
         _ => throw UnsupportedError('Unsupported HTTP method: $method'),
       };
 
       final decoded = _decodeResponse(response);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException.fromErrorEnvelope(decoded,
-            statusCode: response.statusCode);
+        throw ApiException.fromErrorEnvelope(
+          decoded,
+          statusCode: response.statusCode,
+        );
       }
       if (decoded['success'] != true) {
-        throw ApiException.fromErrorEnvelope(decoded,
-            statusCode: response.statusCode);
+        throw ApiException.fromErrorEnvelope(
+          decoded,
+          statusCode: response.statusCode,
+        );
       }
 
       final rawData = decoded['data'];
@@ -165,7 +169,7 @@ class SupportApi {
     if (decoded is Map) return Map<String, dynamic>.from(decoded);
     return const {
       'success': false,
-      'error': {'code': 'unknown', 'message': 'Something went wrong.'}
+      'error': {'code': 'unknown', 'message': 'Something went wrong.'},
     };
   }
 }

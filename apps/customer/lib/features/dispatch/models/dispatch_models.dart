@@ -3,7 +3,11 @@ import 'package:flutter/foundation.dart';
 import '../../hauling/models/hauling_models.dart' show ProviderSnapshot;
 
 export '../../hauling/models/hauling_models.dart'
-    show ProviderSnapshot, ProviderLocation, RealtimeToken, VerificationCodeResult;
+    show
+        ProviderSnapshot,
+        ProviderLocation,
+        RealtimeToken,
+        VerificationCodeResult;
 
 // ─── Booking status ──────────────────────────────────────────────────────────
 
@@ -23,16 +27,16 @@ enum DispatchBookingStatus {
 
   static DispatchBookingStatus fromString(String v) {
     return switch (v) {
-      'searching'         => DispatchBookingStatus.searching,
-      'accepted'          => DispatchBookingStatus.accepted,
-      'en_route_pickup'   => DispatchBookingStatus.enRoutePickup,
+      'searching' => DispatchBookingStatus.searching,
+      'accepted' => DispatchBookingStatus.accepted,
+      'en_route_pickup' => DispatchBookingStatus.enRoutePickup,
       'arrived_at_pickup' => DispatchBookingStatus.arrivedAtPickup,
-      'in_transit'        => DispatchBookingStatus.inTransit,
-      'delivered'         => DispatchBookingStatus.delivered,
-      'completed'         => DispatchBookingStatus.completed,
-      'cancelled'         => DispatchBookingStatus.cancelled,
-      'unmatched'         => DispatchBookingStatus.unmatched,
-      _                   => DispatchBookingStatus.unknown,
+      'in_transit' => DispatchBookingStatus.inTransit,
+      'delivered' => DispatchBookingStatus.delivered,
+      'completed' => DispatchBookingStatus.completed,
+      'cancelled' => DispatchBookingStatus.cancelled,
+      'unmatched' => DispatchBookingStatus.unmatched,
+      _ => DispatchBookingStatus.unknown,
     };
   }
 
@@ -61,16 +65,16 @@ enum DispatchBookingStatus {
   ].contains(this);
 
   String get displayLabel => switch (this) {
-    DispatchBookingStatus.searching       => 'Finding a rider...',
-    DispatchBookingStatus.accepted        => 'Rider accepted',
-    DispatchBookingStatus.enRoutePickup   => 'Rider heading to pickup',
+    DispatchBookingStatus.searching => 'Finding a rider...',
+    DispatchBookingStatus.accepted => 'Rider accepted',
+    DispatchBookingStatus.enRoutePickup => 'Rider heading to pickup',
     DispatchBookingStatus.arrivedAtPickup => 'Rider arrived at pickup',
-    DispatchBookingStatus.inTransit       => 'Package in transit',
-    DispatchBookingStatus.delivered       => 'Delivered',
-    DispatchBookingStatus.completed       => 'Completed',
-    DispatchBookingStatus.cancelled       => 'Cancelled',
-    DispatchBookingStatus.unmatched       => 'No rider available',
-    DispatchBookingStatus.unknown         => 'Unknown',
+    DispatchBookingStatus.inTransit => 'Package in transit',
+    DispatchBookingStatus.delivered => 'Delivered',
+    DispatchBookingStatus.completed => 'Completed',
+    DispatchBookingStatus.cancelled => 'Cancelled',
+    DispatchBookingStatus.unmatched => 'No rider available',
+    DispatchBookingStatus.unknown => 'Unknown',
   };
 
   /// Short label used on the Trips list status pill.
@@ -84,11 +88,11 @@ enum DispatchBookingStatus {
   };
 
   String get activeTripHeading => switch (this) {
-    DispatchBookingStatus.accepted        => 'Rider assigned, arriving soon',
-    DispatchBookingStatus.enRoutePickup   => 'Rider is on the way',
+    DispatchBookingStatus.accepted => 'Rider assigned, arriving soon',
+    DispatchBookingStatus.enRoutePickup => 'Rider is on the way',
     DispatchBookingStatus.arrivedAtPickup => 'Rider has arrived',
-    DispatchBookingStatus.inTransit       => 'Package is on its way',
-    _                                     => 'Delivery in progress',
+    DispatchBookingStatus.inTransit => 'Package is on its way',
+    _ => 'Delivery in progress',
   };
 }
 
@@ -107,15 +111,15 @@ enum PackageSizeOption {
   }
 
   String get displayLabel => switch (this) {
-    PackageSizeOption.small  => 'Small',
+    PackageSizeOption.small => 'Small',
     PackageSizeOption.medium => 'Medium',
-    PackageSizeOption.large  => 'Large',
+    PackageSizeOption.large => 'Large',
   };
 
   String get description => switch (this) {
-    PackageSizeOption.small  => 'Fits in a backpack',
+    PackageSizeOption.small => 'Fits in a backpack',
     PackageSizeOption.medium => 'Fits in a delivery box',
-    PackageSizeOption.large  => 'Needs the full carrier',
+    PackageSizeOption.large => 'Needs the full carrier',
   };
 }
 
@@ -132,12 +136,12 @@ enum ServiceTierOption {
 
   String get displayLabel => switch (this) {
     ServiceTierOption.standard => 'Standard',
-    ServiceTierOption.express  => 'Express',
+    ServiceTierOption.express => 'Express',
   };
 
   String get description => switch (this) {
     ServiceTierOption.standard => 'Regular delivery speed',
-    ServiceTierOption.express  => 'Priority pickup and delivery',
+    ServiceTierOption.express => 'Priority pickup and delivery',
   };
 }
 
@@ -189,7 +193,8 @@ class DispatchFareBreakdown {
         baseFareKobo: (j['base_fare_kobo'] as num? ?? 0).toInt(),
         distanceFareKobo: (j['distance_fare_kobo'] as num? ?? 0).toInt(),
         sizeSurchargeKobo: (j['size_surcharge_kobo'] as num? ?? 0).toInt(),
-        expressSurchargeKobo: (j['express_surcharge_kobo'] as num? ?? 0).toInt(),
+        expressSurchargeKobo: (j['express_surcharge_kobo'] as num? ?? 0)
+            .toInt(),
       );
 }
 
@@ -257,6 +262,7 @@ class DispatchBooking {
   final String? cancelReason;
   final DateTime? cancelledAt;
   final DateTime? completedAt;
+
   /// Encoded road geometry for the two legs the customer watches: the rider
   /// approaching the pickup, then the package moving to the drop-off. Empty
   /// when the service has no routing key configured, in which case the map

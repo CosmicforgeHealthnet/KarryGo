@@ -1,19 +1,21 @@
+import '../../shared/design/customer_colors.dart';
+import '../design/customer_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class CustomerFigmaColors {
-  static const primary = Color(0xFF05124D);
-  static const primarySoft = Color(0xFFC1C5D4);
-  static const primaryPale = Color(0xFFDADCE4);
-  static const darkGreen = Color(0xFF020B2E);
-  static const darkGreenAlt = Color(0xFF2761A7);
-  static const text = Color(0xFF000000);
-  static const muted = Color(0xFF5B5959);
-  static const surface = Color(0xFFF7F7F7);
+  static const primary = Color(0xFF00BFAE);
+  static const primarySoft = Color(0xFFC4DCD5);
+  static const primaryPale = Color(0xFFE7F4EF);
+  static const darkGreen = Color(0xFF092339);
+  static const darkGreenAlt = Color(0xFF007D73);
+  static const text = Color(0xFF092339);
+  static const muted = Color(0xFF586B76);
+  static const surface = Color(0xFFF8FAF8);
   static const field = Color(0xFFFEFEFE);
   static const fieldMuted = Color(0xFFF5F6F8);
   static const border = Color(0xFFE3E4E8);
-  static const primaryTint = Color(0xFFE6E8EE);
+  static const primaryTint = Color(0xFFE5F3ED);
   static const success = Color(0xFF1F9D55);
   static const successSoft = Color(0xFFE7F5EC);
 
@@ -47,7 +49,11 @@ class FigmaPhoneScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: customerColor(
+        context,
+        backgroundColor,
+        role: CustomerColorRole.surface,
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -86,17 +92,37 @@ class FigmaPrimaryButton extends StatelessWidget {
     final enabled = onPressed != null && !isLoading;
 
     return SizedBox(
-      height: 48,
+      height: 56,
       child: FilledButton(
         onPressed: enabled ? onPressed : null,
         style: FilledButton.styleFrom(
-          backgroundColor: CustomerFigmaColors.primary,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: CustomerFigmaColors.primarySoft,
-          disabledForegroundColor: Colors.white,
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          backgroundColor: customerColor(
+            context,
+            const Color(0xFF00BFAE),
+            role: CustomerColorRole.surface,
+          ),
+          foregroundColor: customerColor(
+            context,
+            const Color(0xFF092339),
+            role: CustomerColorRole.button,
+          ),
+          disabledBackgroundColor: customerColor(
+            context,
+            CustomerFigmaColors.primarySoft,
+            role: CustomerColorRole.surface,
+          ),
+          disabledForegroundColor: customerColor(
+            context,
+            const Color(0xFF536C63),
+            role: CustomerColorRole.button,
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(18),
           ),
           elevation: 0,
         ),
@@ -133,11 +159,23 @@ class FigmaSecondaryButton extends StatelessWidget {
       child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: dark
-              ? CustomerFigmaColors.darkGreen
-              : CustomerFigmaColors.primaryPale,
-          foregroundColor: dark ? Colors.white : CustomerFigmaColors.primary,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          backgroundColor: customerColor(
+            context,
+            dark
+                ? CustomerFigmaColors.darkGreen
+                : CustomerFigmaColors.primaryPale,
+            role: CustomerColorRole.surface,
+          ),
+          foregroundColor: customerColor(
+            context,
+            dark ? Colors.white : const Color(0xFF006E64),
+            role: CustomerColorRole.foreground,
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(999),
           ),
@@ -156,13 +194,7 @@ class FigmaBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onPressed,
-      child: SizedBox(
-        height: 32,
-        child: const Icon(Icons.arrow_back_rounded),
-      ),
-    );
+    return CustomerBackButton(onPressed: onPressed);
   }
 }
 
@@ -189,8 +221,16 @@ class FigmaProgressHeader extends StatelessWidget {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 7,
-              backgroundColor: CustomerFigmaColors.primaryPale,
-              color: CustomerFigmaColors.primary,
+              backgroundColor: customerColor(
+                context,
+                CustomerFigmaColors.primaryPale,
+                role: CustomerColorRole.surface,
+              ),
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primary,
+                role: CustomerColorRole.surface,
+              ),
             ),
           ),
         ),
@@ -242,7 +282,13 @@ class FigmaTextField extends StatelessWidget {
           )
         : OutlineInputBorder(
             borderRadius: BorderRadius.circular(radius),
-            borderSide: const BorderSide(color: CustomerFigmaColors.primary),
+            borderSide: BorderSide(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primary,
+                role: CustomerColorRole.border,
+              ),
+            ),
           );
 
     return Column(
@@ -250,8 +296,12 @@ class FigmaTextField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 13,
             fontWeight: FontWeight.w800,
           ),
@@ -267,7 +317,11 @@ class FigmaTextField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hintText,
             filled: true,
-            fillColor: fillColor,
+            fillColor: customerColor(
+              context,
+              fillColor,
+              role: CustomerColorRole.surface,
+            ),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 14,

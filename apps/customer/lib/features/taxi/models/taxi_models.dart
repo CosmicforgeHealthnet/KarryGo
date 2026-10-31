@@ -109,18 +109,22 @@ enum TaxiBookingStatus {
   /// the ride" when they are standing at home waiting on a package reads as a
   /// bug, not a pleasantry.
   String activeTripSubtitle({bool isParcel = false}) => switch (this) {
-    TaxiBookingStatus.accepted => isParcel
-        ? 'Your driver is heading to collect the package.'
-        : 'Your driver is heading to the pickup point.',
-    TaxiBookingStatus.enRoutePickup => isParcel
-        ? 'Have the package ready for collection.'
-        : 'Meet them at your pickup point.',
-    TaxiBookingStatus.arrivedAtPickup => isParcel
-        ? 'Show your driver the code below to hand over the package.'
-        : 'Show your driver the code below to start the trip.',
-    TaxiBookingStatus.inProgress => isParcel
-        ? 'The package is on its way to the receiver.'
-        : 'Sit back and enjoy the ride.',
+    TaxiBookingStatus.accepted =>
+      isParcel
+          ? 'Your driver is heading to collect the package.'
+          : 'Your driver is heading to the pickup point.',
+    TaxiBookingStatus.enRoutePickup =>
+      isParcel
+          ? 'Have the package ready for collection.'
+          : 'Meet them at your pickup point.',
+    TaxiBookingStatus.arrivedAtPickup =>
+      isParcel
+          ? 'Show your driver the code below to hand over the package.'
+          : 'Show your driver the code below to start the trip.',
+    TaxiBookingStatus.inProgress =>
+      isParcel
+          ? 'The package is on its way to the receiver.'
+          : 'Sit back and enjoy the ride.',
     _ => isParcel ? 'Your delivery is under way.' : 'Your ride is under way.',
   };
 }
@@ -166,8 +170,7 @@ enum TaxiRideMode {
   parcel;
 
   /// The service's own `ride_purpose` vocabulary.
-  String get wireValue =>
-      this == TaxiRideMode.parcel ? 'parcel' : 'passenger';
+  String get wireValue => this == TaxiRideMode.parcel ? 'parcel' : 'passenger';
 
   static TaxiRideMode fromString(String v) =>
       v == 'parcel' ? TaxiRideMode.parcel : TaxiRideMode.ride;
@@ -406,7 +409,9 @@ class TaxiBooking {
       pickupVerification: PickupVerification.fromString(
         (json['pickup_verification_status'] as String?) ?? '',
       ),
-      rideMode: TaxiRideMode.fromString((json['ride_purpose'] as String?) ?? ''),
+      rideMode: TaxiRideMode.fromString(
+        (json['ride_purpose'] as String?) ?? '',
+      ),
       deliveryVerification: DeliveryVerification.fromString(
         (json['delivery_verification_status'] as String?) ?? '',
       ),
@@ -417,7 +422,9 @@ class TaxiBooking {
       paymentStatus: (json['payment_status'] as String?) ?? '',
       stops: rawStops is List
           ? rawStops
-                .map((e) => TaxiStop.fromJson(Map<String, dynamic>.from(e as Map)))
+                .map(
+                  (e) => TaxiStop.fromJson(Map<String, dynamic>.from(e as Map)),
+                )
                 .toList()
           : const [],
       providerId: json['provider_id'] as String?,

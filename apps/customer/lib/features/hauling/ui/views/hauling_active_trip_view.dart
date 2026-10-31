@@ -1,3 +1,6 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_journey.dart';
+import '../../../mock/customer_mock_scope.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,16 +20,20 @@ import '../widgets/live_trip_scope.dart';
 /// map + bottom sheet with status heading, vehicle line, driver block, stats,
 /// progress slider and phase-specific actions.
 class HaulingActiveTripView extends StatelessWidget {
-  const HaulingActiveTripView({super.key, required this.controller, required this.state});
+  const HaulingActiveTripView({
+    super.key,
+    required this.controller,
+    required this.state,
+  });
 
   final HaulingBookingController controller;
   final HaulingBookingState state;
 
   bool get _tripStarted => [
-        HaulingBookingStatus.pickedUp,
-        HaulingBookingStatus.enRouteDelivery,
-        HaulingBookingStatus.delivered,
-      ].contains(state.activeBooking!.status);
+    HaulingBookingStatus.pickedUp,
+    HaulingBookingStatus.enRouteDelivery,
+    HaulingBookingStatus.delivered,
+  ].contains(state.activeBooking!.status);
 
   @override
   Widget build(BuildContext context) {
@@ -42,8 +49,8 @@ class HaulingActiveTripView extends StatelessWidget {
     final beforePickup = booking.status.isBeforePickup;
     final legOrigin = beforePickup
         ? (driverLatLng != null
-            ? TrackLatLng(driverLatLng.latitude, driverLatLng.longitude)
-            : TrackLatLng(booking.pickupLat, booking.pickupLng))
+              ? TrackLatLng(driverLatLng.latitude, driverLatLng.longitude)
+              : TrackLatLng(booking.pickupLat, booking.pickupLng))
         : TrackLatLng(booking.pickupLat, booking.pickupLng);
     final legDestination = beforePickup
         ? TrackLatLng(booking.pickupLat, booking.pickupLng)
@@ -72,12 +79,15 @@ class HaulingActiveTripView extends StatelessWidget {
       HaulingBookingStatus.enRoutePickup,
     ].contains(booking.status);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      bottomNavigationBar: const HaulingFlowBottomNav(),
-      body: Stack(
-        children: [
-          Positioned.fill(
+    return JourneyPage(
+      title: _heading(booking),
+      subtitle: _subtitle(booking.status),
+      onBack: () => Navigator.maybePop(context),
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: SizedBox(
+            height: 240,
             child: HaulingMapWidget(
               pickupLatLng: pickupLatLng,
               dropoffLatLng: dropoffLatLng,
@@ -86,133 +96,92 @@ class HaulingActiveTripView extends StatelessWidget {
               routePolyline: booking.activeRoutePolyline,
             ),
           ),
+        ),
+        const SizedBox(height: 24),
+        JourneyCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (state.providerSnapshot != null)
+                HaulingDriverProfileBlock(provider: state.providerSnapshot!)
+              else
+                const SizedBox(height: 64),
+              const SizedBox(height: 18),
 
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              width: double.infinity,
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+              HaulingTripStatsRow(
+                distanceKm: booking.distanceKm,
+                fareKobo: booking.displayFareKobo > 0
+                    ? booking.displayFareKobo
+                    : null,
               ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              const SizedBox(height: 18),
+
+              HaulingTripProgressSlider(
+                progress: tracking.progress.legFraction,
+                showTruck: _tripStarted,
               ),
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              const SizedBox(height: 20),
+
+              if (booking.status == HaulingBookingStatus.arrivedAtPickup) ...[
+                _PickupVerificationSection(
+                  controller: controller,
+                  verified: state.pickupVerifiedLocally,
+                  isLoading: state.isLoading,
+                ),
+                const SizedBox(height: 20),
+              ],
+
+              if (booking.status == HaulingBookingStatus.enRouteDelivery) ...[
+                CosmicforgeLogisticsVerificationCodeCard(
+                  title: 'Delivery verification code',
+                  subtitle:
+                      'Share this code with your driver to confirm delivery.',
+                  code: state.deliveryVerification?.code,
+                  expiresAt: state.deliveryVerification?.expiresAt,
+                  onResend: controller.resendDeliveryCode,
+                  canResend: !state.isResendingCode,
+                ),
+                const SizedBox(height: 20),
+              ],
+
+              if (state.error != null) ...[
+                JourneyNotice(state.error!, tone: JourneyTone.error),
+                const SizedBox(height: 10),
+              ],
+
+              if (_tripStarted)
+                _TripActionCircles(
+                  onShare: () => _shareTrip(context, booking),
+                  onReport: () => _report(context),
+                  onSos: () => _sos(context),
+                )
+              else
+                Row(
                   children: [
-                    Text(
-                      _heading(booking),
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 18,
+                    Expanded(
+                      child: HaulingPillButton(
+                        label: 'Call Driver',
+                        onPressed: () =>
+                            _callDriver(context, state.providerSnapshot?.phone),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _subtitle(booking.status),
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.muted,
-                        fontSize: 13,
-                        height: 1.4,
+                    if (canCancel) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: HaulingPillButton(
+                          label: 'Cancel Truck',
+                          background: const Color(0xFFF8E5E0),
+                          isLoading: state.isLoading,
+                          onPressed: () => _confirmCancel(context),
+                        ),
                       ),
-                    ),
-                    if (state.truckSnapshot != null) ...[
-                      const SizedBox(height: 10),
-                      HaulingVehicleLine(truck: state.truckSnapshot!),
                     ],
-                    const SizedBox(height: 16),
-
-                    if (state.providerSnapshot != null)
-                      HaulingDriverProfileBlock(provider: state.providerSnapshot!)
-                    else
-                      const SizedBox(height: 64),
-                    const SizedBox(height: 18),
-
-                    HaulingTripStatsRow(
-                      distanceKm: booking.distanceKm,
-                      fareKobo: booking.displayFareKobo > 0
-                          ? booking.displayFareKobo
-                          : null,
-                    ),
-                    const SizedBox(height: 18),
-
-                    HaulingTripProgressSlider(
-                      progress: tracking.progress.legFraction,
-                      showTruck: _tripStarted,
-                    ),
-                    const SizedBox(height: 20),
-
-                    if (booking.status == HaulingBookingStatus.arrivedAtPickup) ...[
-                      _PickupVerificationSection(
-                        controller: controller,
-                        verified: state.pickupVerifiedLocally,
-                        isLoading: state.isLoading,
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-
-                    if (booking.status == HaulingBookingStatus.enRouteDelivery) ...[
-                      CosmicforgeLogisticsVerificationCodeCard(
-                        title: 'Delivery verification code',
-                        subtitle: 'Share this code with your driver to confirm delivery.',
-                        code: state.deliveryVerification?.code,
-                        expiresAt: state.deliveryVerification?.expiresAt,
-                        onResend: controller.resendDeliveryCode,
-                        canResend: !state.isResendingCode,
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-
-                    if (state.error != null) ...[
-                      Text(
-                        state.error!,
-                        style: const TextStyle(color: Colors.red, fontSize: 12),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-
-                    if (_tripStarted)
-                      _TripActionCircles(
-                        onShare: () => _shareTrip(context, booking),
-                        onReport: () => _report(context),
-                        onSos: () => _sos(context),
-                      )
-                    else
-                      Row(
-                        children: [
-                          Expanded(
-                            child: HaulingPillButton(
-                              label: 'Call Driver',
-                              onPressed: () =>
-                                  _callDriver(state.providerSnapshot?.phone),
-                            ),
-                          ),
-                          if (canCancel) ...[
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: HaulingPillButton(
-                                label: 'Cancel Truck',
-                                background: CustomerFigmaColors.primarySoft,
-                                isLoading: state.isLoading,
-                                onPressed: () => _confirmCancel(context),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
                   ],
                 ),
-              ),
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -235,51 +204,73 @@ class HaulingActiveTripView extends StatelessWidget {
   }
 
   String _subtitle(HaulingBookingStatus status) => switch (status) {
-        HaulingBookingStatus.accepted ||
-        HaulingBookingStatus.enRoutePickup =>
-          'The driver has accepted your request, they are on their way to you.',
-        HaulingBookingStatus.arrivedAtPickup =>
-          'Your driver is at the pickup location.',
-        _ => 'Your trip has started, enjoy your ride.',
-      };
+    HaulingBookingStatus.accepted || HaulingBookingStatus.enRoutePickup =>
+      'The driver has accepted your request, they are on their way to you.',
+    HaulingBookingStatus.arrivedAtPickup =>
+      'Your driver is at the pickup location.',
+    _ => 'Your trip has started, enjoy your ride.',
+  };
 
   /// Minutes for the driver to reach pickup, from the live location fix.
   int? _etaToPickupMinutes(HaulageBooking booking) {
     final loc = state.providerLocation;
     if (loc == null || !loc.hasFix) return null;
     final km = haulingHaversineKm(
-        loc.lat, loc.lng, booking.pickupLat, booking.pickupLng);
+      loc.lat,
+      loc.lng,
+      booking.pickupLat,
+      booking.pickupLng,
+    );
     return haulingEtaMinutes(km);
   }
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
-  Future<void> _callDriver(String? phone) async {
+  Future<void> _callDriver(BuildContext context, String? phone) async {
     if (phone == null || phone.isEmpty) return;
+    if (CustomerMockScope.maybeOf(context) != null) {
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (_) => const SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text('Mock call connected. No phone call has been placed.'),
+          ),
+        ),
+      );
+      return;
+    }
     final uri = Uri.parse('tel:$phone');
     if (await canLaunchUrl(uri)) await launchUrl(uri);
   }
 
   Future<void> _shareTrip(BuildContext context, HaulageBooking booking) async {
-    final driver = state.providerSnapshot?.displayName ?? 'a KarryGo driver';
+    final driver = state.providerSnapshot?.displayName ?? 'a Karryam driver';
     final plate = state.truckSnapshot?.plateNumber ?? '';
-    await Clipboard.setData(ClipboardData(
-      text: 'I am on a KarryGo truck trip with $driver'
-          '${plate.isNotEmpty ? ' ($plate)' : ''}.\n'
-          'From: ${booking.pickupAddress}\n'
-          'To: ${booking.dropoffAddress}\n'
-          'Trip ref: ${booking.id}',
-    ));
+    await Clipboard.setData(
+      ClipboardData(
+        text:
+            'I am on a Karryam truck trip with $driver'
+            '${plate.isNotEmpty ? ' ($plate)' : ''}.\n'
+            'From: ${booking.pickupAddress}\n'
+            'To: ${booking.dropoffAddress}\n'
+            'Trip ref: ${booking.id}',
+      ),
+    );
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Trip details copied — share them with a contact.')),
+      showJourneyToast(
+        context,
+        'Trip details copied. You can share them with a contact.',
       );
     }
   }
 
   void _report(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Reporting is coming soon. For urgent issues use SOS.')),
+      const SnackBar(
+        content: Text('Reporting is coming soon. For urgent issues use SOS.'),
+      ),
     );
   }
 
@@ -294,14 +285,29 @@ class HaulingActiveTripView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            Text(
               'Emergency SOS',
-              style: TextStyle(color: CustomerFigmaColors.text, fontSize: 16, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.text,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Call the national emergency line (112)?',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.muted,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 16,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -309,6 +315,7 @@ class HaulingActiveTripView extends StatelessWidget {
               label: 'Call 112',
               onPressed: () async {
                 Navigator.of(context).pop();
+                if (CustomerMockScope.maybeOf(context) != null) return;
                 final uri = Uri.parse('tel:112');
                 if (await canLaunchUrl(uri)) await launchUrl(uri);
               },
@@ -324,44 +331,20 @@ class HaulingActiveTripView extends StatelessWidget {
     );
   }
 
-  void _confirmCancel(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Cancel booking?',
-              style: TextStyle(color: CustomerFigmaColors.text, fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Cancelling after assignment may incur a fee.',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FigmaPrimaryButton(
-              label: 'Yes, cancel',
-              onPressed: () {
-                Navigator.of(context).pop();
-                controller.cancelBooking(reason: 'Customer cancelled active booking');
-              },
-            ),
-            const SizedBox(height: 10),
-            FigmaSecondaryButton(
-              label: 'Keep booking',
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _confirmCancel(BuildContext context) async {
+    final confirmed = await showJourneyConfirm(
+      context,
+      title: 'Cancel this truck booking?',
+      message:
+          'Your driver has already been assigned. Confirm to request cancellation.',
+      action: 'Cancel booking',
+      destructive: true,
     );
+    if (confirmed) {
+      await controller.cancelBooking(
+        reason: 'Customer cancelled active booking',
+      );
+    }
   }
 }
 
@@ -384,17 +367,35 @@ class _PickupVerificationSection extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: CustomerFigmaColors.primaryTint,
+          color: customerColor(
+            context,
+            CustomerFigmaColors.primaryTint,
+            role: CustomerColorRole.surface,
+          ),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.check_circle, color: CustomerFigmaColors.primary),
+            Icon(
+              Icons.check_circle,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primary,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
             SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Driver verified. Waiting for them to start the trip.',
-                style: TextStyle(color: CustomerFigmaColors.text, fontSize: 13),
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  fontSize: 16,
+                ),
               ),
             ),
           ],
@@ -417,14 +418,19 @@ class _PickupVerificationSection extends StatelessWidget {
       ),
       builder: (_) => const CosmicforgeLogisticsCodeEntrySheet(
         title: 'Verify your driver',
-        subtitle: 'Scan the QR code on your driver\'s screen, or enter the code they read out.',
+        subtitle:
+            'Scan the QR code on your driver\'s screen, or enter the code they read out.',
       ),
     );
     if (code == null || code.isEmpty) return;
     final ok = await controller.verifyDriver(code);
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(controller.state.error ?? 'Incorrect code. Please try again.')),
+        SnackBar(
+          content: Text(
+            controller.state.error ?? 'Incorrect code. Please try again.',
+          ),
+        ),
       );
     }
   }
@@ -450,19 +456,31 @@ class _TripActionCircles extends StatelessWidget {
       children: [
         _ActionCircle(
           icon: Icons.shortcut,
-          iconColor: CustomerFigmaColors.text,
+          iconColor: customerColor(
+            context,
+            CustomerFigmaColors.text,
+            role: CustomerColorRole.foreground,
+          ),
           label: 'Share Trip',
           onTap: onShare,
         ),
         _ActionCircle(
           icon: Icons.warning_amber_rounded,
-          iconColor: CustomerFigmaColors.text,
+          iconColor: customerColor(
+            context,
+            CustomerFigmaColors.text,
+            role: CustomerColorRole.foreground,
+          ),
           label: 'Report',
           onTap: onReport,
         ),
         _ActionCircle(
           icon: Icons.power_settings_new,
-          iconColor: const Color(0xFFA81717),
+          iconColor: customerColor(
+            context,
+            const Color(0xFFA81717),
+            role: CustomerColorRole.foreground,
+          ),
           label: 'SOS',
           onTap: onSos,
         ),
@@ -495,18 +513,34 @@ class _ActionCircle extends StatelessWidget {
           Container(
             width: 60,
             height: 60,
-            decoration: const BoxDecoration(
-              color: kHaulingCircleGrey,
+            decoration: BoxDecoration(
+              color: customerColor(
+                context,
+                kHaulingCircleGrey,
+                role: CustomerColorRole.surface,
+              ),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 26, color: iconColor),
+            child: Icon(
+              icon,
+              size: 26,
+              color: customerColor(
+                context,
+                iconColor,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
             label,
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 13,
+            style: TextStyle(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.text,
+                role: CustomerColorRole.foreground,
+              ),
+              fontSize: 16,
               fontWeight: FontWeight.w500,
             ),
           ),

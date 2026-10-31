@@ -1,4 +1,6 @@
+import '../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/design/customer_journey.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../models/orders.dart';
@@ -7,7 +9,11 @@ import 'widgets/commerce_widgets.dart';
 
 /// Tell support what went wrong with one shop's part of an order.
 class ReportProblemScreen extends StatefulWidget {
-  const ReportProblemScreen({super.key, required this.orderController, required this.storeName});
+  const ReportProblemScreen({
+    super.key,
+    required this.orderController,
+    required this.storeName,
+  });
 
   final CommerceOrderController orderController;
   final String Function(VendorOrder vendorOrder) storeName;
@@ -17,12 +23,16 @@ class ReportProblemScreen extends StatefulWidget {
 }
 
 class _ReportProblemScreenState extends State<ReportProblemScreen> {
-  late VendorOrder? _vendorOrder = widget.orderController.order?.vendorOrders.firstOrNull;
+  late VendorOrder? _vendorOrder =
+      widget.orderController.order?.vendorOrders.firstOrNull;
   SupportCategory? _category;
   final Set<String> _lines = {};
   final _description = TextEditingController();
 
-  bool get _valid => _vendorOrder != null && _category != null && _description.text.trim().length >= 10;
+  bool get _valid =>
+      _vendorOrder != null &&
+      _category != null &&
+      _description.text.trim().length >= 10;
 
   Future<void> _submit() async {
     final sent = await widget.orderController.reportProblem(
@@ -31,12 +41,16 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       description: _description.text.trim(),
       lineIds: _lines.toList(),
     );
-    if (sent && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Thanks. Our support team will get back to you.')),
-      );
-      Navigator.of(context).pop();
-    }
+    if (!mounted) return;
+    await showJourneyResponse(
+      context,
+      title: sent ? 'Report sent' : 'Could not send report',
+      message: sent
+          ? 'Your report has been submitted. You can follow updates in this order.'
+          : widget.orderController.error ?? 'Please try again.',
+      error: !sent,
+    );
+    if (sent && mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -48,11 +62,16 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.orderController;
-    final vendorOrders = controller.order?.vendorOrders ?? const <VendorOrder>[];
+    final vendorOrders =
+        controller.order?.vendorOrders ?? const <VendorOrder>[];
     return AnimatedBuilder(
       animation: Listenable.merge([controller, _description]),
       builder: (context, _) => Scaffold(
-        backgroundColor: CustomerFigmaColors.surface,
+        backgroundColor: customerColor(
+          context,
+          CustomerFigmaColors.surface,
+          role: CustomerColorRole.surface,
+        ),
         appBar: commerceAppBar(context, 'Report a problem'),
         body: ListView(
           padding: const EdgeInsets.all(16),
@@ -107,8 +126,14 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
               decoration: InputDecoration(
                 hintText: 'Describe what happened (at least 10 characters)',
                 filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                fillColor: customerColor(
+                  context,
+                  Colors.white,
+                  role: CustomerColorRole.surface,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
             if (controller.error != null) InlineError(controller.error!),

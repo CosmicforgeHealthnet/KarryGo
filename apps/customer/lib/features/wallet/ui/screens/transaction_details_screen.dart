@@ -1,12 +1,16 @@
+import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../../shared/design/customer_journey.dart';
 import '../../../auth/models/customer_auth_models.dart';
 import '../../../support/data/support_api.dart';
 import '../../../support/ui/support_chat_screen.dart';
 import '../../models/wallet_models.dart';
 import '../widgets/wallet_flow_scaffold.dart';
 import '../widgets/wallet_status_chip.dart';
+import '../widgets/wallet_transaction_tile.dart';
+
 class TransactionDetailsScreen extends StatelessWidget {
   const TransactionDetailsScreen({
     super.key,
@@ -14,170 +18,195 @@ class TransactionDetailsScreen extends StatelessWidget {
     required this.session,
     required this.supportApi,
   });
-
   final WalletTransaction txn;
   final CustomerSession session;
   final SupportApi supportApi;
 
   @override
-  Widget build(BuildContext context) {
-    final color =
-        txn.isCredit ? CustomerFigmaColors.primary : const Color(0xFFA81717);
-
-    return WalletFlowScaffold(
-      title: 'Transaction Details',
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-        children: [
-          Center(
-            child: Column(
-              children: [
-                const Text(
-                  'Total Amount',
-                  style: TextStyle(
-                    color: CustomerFigmaColors.muted,
-                    fontSize: 14,
+  Widget build(BuildContext context) => WalletFlowScaffold(
+    title: 'Receipt',
+    actions: [
+      if (txn.reference.isNotEmpty)
+        IconButton(
+          tooltip: 'Copy reference',
+          icon: const Icon(Icons.copy_rounded, size: 21),
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: txn.reference));
+            if (context.mounted) showJourneyToast(context, 'Reference copied');
+          },
+        ),
+    ],
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
+      children: [
+        JourneyCard(
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: customerColor(
+                    context,
+                    const Color(0xFFEDF5EF),
+                    role: CustomerColorRole.surface,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Icon(
+                  txn.isCredit
+                      ? Icons.south_west_rounded
+                      : Icons.north_east_rounded,
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                txn.title,
+                textAlign: TextAlign.center,
+                style: customerTextStyle(context, journeyBody),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                txn.formattedAmount,
+                textAlign: TextAlign.center,
+                style: customerTextStyle(context, journeyTitle).copyWith(
+                  fontSize: 34,
+                  color: customerColor(
+                    context,
+                    txn.isCredit ? const Color(0xFF397660) : journeyInk,
+                    role: CustomerColorRole.foreground,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  txn.formattedAmount,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 36,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1,
+              ),
+              const SizedBox(height: 16),
+              WalletStatusChip(status: txn.status),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        JourneyCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Payment information',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: customerColor(
+                    context,
+                    journeyInk,
+                    role: CustomerColorRole.foreground,
                   ),
                 ),
-                const SizedBox(height: 12),
-                WalletStatusChip(status: txn.status),
+              ),
+              const SizedBox(height: 8),
+              _DetailRow(
+                label: 'Date and time',
+                value: formatTxnDateTime(txn.createdAt.toLocal()),
+              ),
+              Divider(
+                height: 1,
+                color: customerColor(
+                  context,
+                  Color(0xFFE4EAE6),
+                  role: CustomerColorRole.border,
+                ),
+              ),
+              _DetailRow(
+                label: 'Reference',
+                value: txn.reference.isEmpty ? 'Not provided' : txn.reference,
+              ),
+              Divider(
+                height: 1,
+                color: customerColor(
+                  context,
+                  Color(0xFFE4EAE6),
+                  role: CustomerColorRole.border,
+                ),
+              ),
+              _DetailRow(label: 'Currency', value: txn.currency),
+              if (txn.description.isNotEmpty) ...[
+                Divider(
+                  height: 1,
+                  color: customerColor(
+                    context,
+                    Color(0xFFE4EAE6),
+                    role: CustomerColorRole.border,
+                  ),
+                ),
+                _DetailRow(label: 'Description', value: txn.description),
               ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  SupportChatScreen(session: session, supportApi: supportApi),
             ),
           ),
-          const SizedBox(height: 32),
-          const Text(
-            'Transaction Details',
-            style: TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
+          icon: const Icon(Icons.help_outline_rounded, size: 21),
+          label: const Text('Get help with this transaction'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: customerColor(
+              context,
+              journeyInk,
+              role: CustomerColorRole.foreground,
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 17),
+            side: BorderSide(
+              color: customerColor(
+                context,
+                Color(0xFFD6E1DA),
+                role: CustomerColorRole.border,
+              ),
             ),
           ),
-          const SizedBox(height: 16),
-          _DetailRow(
-            label: 'Transaction ID',
-            value: txn.reference.isNotEmpty
-                ? '#${txn.reference.length > 10 ? txn.reference.substring(0, 10) : txn.reference}'
-                : '-',
-          ),
-          const Divider(height: 1, color: CustomerFigmaColors.border),
-          _DetailRow(
-            label: 'Transaction Amount',
-            value: txn.formattedAmount,
-            valueColor: color,
-          ),
-          const Divider(height: 1, color: CustomerFigmaColors.border),
-          _DetailRow(
-            label: 'Commission',
-            value: '-10%',
-            valueColor: CustomerFigmaColors.muted,
-          ),
-          const Divider(height: 1, color: CustomerFigmaColors.border),
-          _DetailRow(
-            label: 'Total',
-            value: txn.formattedAmount,
-            bold: true,
-          ),
-          const SizedBox(height: 32),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: CustomerFigmaColors.primaryTint,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Any Question about this transaction?',
-                  style: TextStyle(
-                    color: CustomerFigmaColors.muted,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                GestureDetector(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SupportChatScreen(
-                        session: session,
-                        supportApi: supportApi,
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: const [
-                      Icon(Icons.headset_mic_rounded,
-                          color: CustomerFigmaColors.primary, size: 20),
-                      SizedBox(width: 8),
-                      Text(
-                        'Contact Support',
-                        style: TextStyle(
-                          color: CustomerFigmaColors.primary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }
 
 class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-    this.valueColor,
-    this.bold = false,
-  });
-
-  final String label;
-  final String value;
-  final Color? valueColor;
-  final bool bold;
-
+  const _DetailRow({required this.label, required this.value});
+  final String label, value;
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: CustomerFigmaColors.muted,
-              fontSize: 13,
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            color: customerColor(
+              context,
+              journeyMuted,
+              role: CustomerColorRole.foreground,
             ),
           ),
-          const Spacer(),
-          Text(
-            value,
-            style: TextStyle(
-              color: valueColor ?? CustomerFigmaColors.text,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+        ),
+        const SizedBox(height: 6),
+        SelectableText(
+          value,
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 15,
+            height: 1.5,
+            fontWeight: FontWeight.w500,
+            color: customerColor(
+              context,
+              journeyInk,
+              role: CustomerColorRole.foreground,
             ),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }

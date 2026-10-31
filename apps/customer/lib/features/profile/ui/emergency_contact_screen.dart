@@ -1,8 +1,11 @@
+import '../../../shared/design/customer_colors.dart';
+import 'profile_design.dart';
+import '../../mock/customer_mock_scope.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../shared/design/customer_journey.dart';
+import '../../../shared/design/customer_icons.dart';
 import '../../auth/data/customer_auth_api.dart';
 import '../../auth/models/customer_auth_models.dart';
 
@@ -40,11 +43,13 @@ class _EmergencyContactScreenState extends State<EmergencyContactScreen> {
       final contacts = await widget.api.getEmergencyContacts(
         accessToken: widget.session.accessToken,
       );
+      if (!mounted) return;
       setState(() {
         _contacts = contacts;
         _loading = false;
       });
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e;
         _loading = false;
@@ -53,183 +58,169 @@ class _EmergencyContactScreenState extends State<EmergencyContactScreen> {
   }
 
   Future<void> _delete(EmergencyContact contact) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove Contact'),
-        content: Text('Remove ${contact.name} from emergency contacts?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Remove', style: TextStyle(color: Color(0xFFA81717))),
-          ),
-        ],
-      ),
+    final confirmed = await showJourneyConfirm(
+      context,
+      title: 'Remove contact?',
+      message: '${contact.name} will be removed from your emergency contacts.',
+      action: 'Remove contact',
+      destructive: true,
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
 
     try {
       await widget.api.deleteEmergencyContact(
         accessToken: widget.session.accessToken,
         id: contact.id,
       );
+      if (!mounted) return;
       setState(() => _contacts.removeWhere((c) => c.id == contact.id));
+      await showJourneyResponse(
+        context,
+        title: 'Emergency contact removed',
+        message: 'This entry has been removed from your account.',
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      await showJourneyResponse(
+        context,
+        title: 'Could not remove entry',
+        message: e.message,
+        error: true,
+      );
     }
   }
 
   Future<void> _openForm() async {
     final added = await Navigator.of(context).push<EmergencyContact>(
-      MaterialPageRoute(
+      ProfileRoute(
         builder: (_) => _EmergencyContactFormScreen(
           session: widget.session,
           api: widget.api,
         ),
       ),
     );
-    if (added != null) {
+    if (added != null && mounted) {
       setState(() => _contacts.add(added));
+      showJourneyToast(context, 'Emergency contact added.');
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: CustomerFigmaColors.text),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Text(
-              'Emergency Contact',
-              style: TextStyle(
-                color: CustomerFigmaColors.text,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
+  Widget build(BuildContext context) => JourneyPage(
+    title: 'Emergency contacts',
+    subtitle: 'Add someone you trust who can be contacted in an emergency.',
+    action: 'Add contact',
+    onAction: _openForm,
+    children: [
+      if (_loading)
+        Padding(
+          padding: EdgeInsets.all(48),
+          child: Center(
+            child: CircularProgressIndicator(
+              color: customerColor(
+                context,
+                journeyTeal,
+                role: CustomerColorRole.surface,
               ),
             ),
-            Text(
-              'Provide info about who we can contact.',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 11),
-            ),
-          ],
+          ),
+        )
+      else if (_error != null) ...[
+        JourneyNotice(
+          _error!.message,
+          title: 'Contacts could not be loaded',
+          tone: JourneyTone.error,
         ),
-        actions: [
+        JourneyButton(label: 'Try again', onPressed: _load),
+      ] else if (_contacts.isEmpty)
+        ProfileEmptyState(
+          title: 'Someone you can count on',
+          message:
+              'Save a family member or friend so their contact details are easy to find.',
+          action: 'Add a trusted contact',
+          onAction: _openForm,
+        )
+      else
+        for (final contact in _contacts)
           Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: ElevatedButton.icon(
-              onPressed: _openForm,
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: const Text(
-                '+ Add New',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: CustomerFigmaColors.primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20)),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: CustomerFigmaColors.primary))
-          : _error != null
-              ? _ErrorView(error: _error!, onRetry: _load)
-              : _contacts.isEmpty
-                  ? const _EmptyView()
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: _contacts.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (_, index) {
-                        final c = _contacts[index];
-                        return _ContactTile(
-                          contact: c,
-                          onDelete: () => _delete(c),
-                        );
-                      },
+            padding: const EdgeInsets.only(bottom: 16),
+            child: JourneyCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: customerColor(
+                            context,
+                            const Color(0xFFEDF4EF),
+                            role: CustomerColorRole.surface,
+                          ),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: const CustomerIcon(
+                          CustomerSymbol.person,
+                          size: 27,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          contact.name,
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: customerColor(
+                              context,
+                              journeyInk,
+                              role: CustomerColorRole.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    contact.phone,
+                    style: customerTextStyle(context, journeyBody),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    contact.relationship,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: customerColor(
+                        context,
+                        journeyMuted,
+                        role: CustomerColorRole.foreground,
+                      ),
                     ),
-    );
-  }
-}
-
-// ─── Contact tile ─────────────────────────────────────────────────────────────
-
-class _ContactTile extends StatelessWidget {
-  const _ContactTile({required this.contact, required this.onDelete});
-  final EmergencyContact contact;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        title: Text(
-          contact.name,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
-            fontWeight: FontWeight.w700,
-            fontSize: 15,
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => _delete(contact),
+                    child: Text(
+                      'Remove contact',
+                      style: TextStyle(
+                        color: customerColor(
+                          context,
+                          Color(0xFFA34B51),
+                          role: CustomerColorRole.foreground,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 2),
-            Text(
-              _formatPhone(contact.phone),
-              style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-            ),
-            Text(
-              contact.relationship,
-              style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 12),
-            ),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.chevron_right_rounded, color: CustomerFigmaColors.muted),
-          ],
-        ),
-        onLongPress: onDelete,
-      ),
-    );
-  }
-
-  String _formatPhone(String phone) {
-    if (phone.startsWith('+234') && phone.length > 4) {
-      return '🇳🇬 (+234) ${phone.substring(4)}';
-    }
-    return phone;
-  }
+    ],
+  );
 }
-
-// ─── Form screen ──────────────────────────────────────────────────────────────
 
 class _EmergencyContactFormScreen extends StatefulWidget {
   const _EmergencyContactFormScreen({required this.session, required this.api});
@@ -244,18 +235,37 @@ class _EmergencyContactFormScreen extends StatefulWidget {
 class _EmergencyContactFormScreenState
     extends State<_EmergencyContactFormScreen> {
   final _nameCtrl = TextEditingController();
+  bool _mockSeeded = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_mockSeeded && CustomerMockScope.maybeOf(context) != null) {
+      _mockSeeded = true;
+      _nameCtrl.text = 'Tobi Adeyemi';
+      _phoneCtrl.text = '08023456789';
+      _relationship = _relationships.first;
+    }
+  }
+
   final _phoneCtrl = TextEditingController();
   String? _relationship;
   bool _saving = false;
   ApiException? _error;
 
   static const _relationships = [
-    'Mother', 'Father', 'Sibling', 'Spouse', 'Friend', 'Other',
+    'Mother',
+    'Father',
+    'Sibling',
+    'Spouse',
+    'Friend',
+    'Other',
   ];
 
   bool get _canSave =>
       _nameCtrl.text.trim().isNotEmpty &&
-      _phoneCtrl.text.trim().isNotEmpty &&
+      RegExp(
+        r'^(?:\+?234|0)?[789][0-9]{9}$',
+      ).hasMatch(_phoneCtrl.text.trim().replaceAll(RegExp(r'\s+'), '')) &&
       _relationship != null;
 
   @override
@@ -282,8 +292,8 @@ class _EmergencyContactFormScreenState
       final phone = digits.startsWith('234')
           ? '+$digits'
           : digits.startsWith('0')
-              ? '+234${digits.substring(1)}'
-              : '+234$digits';
+          ? '+234${digits.substring(1)}'
+          : '+234$digits';
 
       final contact = await widget.api.addEmergencyContact(
         accessToken: widget.session.accessToken,
@@ -293,6 +303,7 @@ class _EmergencyContactFormScreenState
       );
       if (mounted) Navigator.of(context).pop(contact);
     } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e;
         _saving = false;
@@ -301,242 +312,94 @@ class _EmergencyContactFormScreenState
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: CustomerFigmaColors.text),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Text(
-              'Emergency Contact',
-              style: TextStyle(
-                color: CustomerFigmaColors.text,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
+  Widget build(BuildContext context) => JourneyPage(
+    title: 'Add a trusted contact',
+    subtitle:
+        'Choose someone who knows you well and can be reached when needed.',
+    busy: _saving,
+    children: [
+      JourneyField(
+        label: 'Full name',
+        controller: _nameCtrl,
+        hint: 'Enter their name',
+        readOnly: _saving,
+      ),
+      JourneyField(
+        label: 'Phone number',
+        controller: _phoneCtrl,
+        hint: '801 234 5678',
+        keyboardType: TextInputType.phone,
+        prefix: Padding(
+          padding: EdgeInsets.all(14),
+          child: Text(
+            '\u{1F1F3}\u{1F1EC} +234',
+            style: TextStyle(
+              fontSize: 14,
+              color: customerColor(
+                context,
+                journeyInk,
+                role: CustomerColorRole.foreground,
               ),
             ),
-            Text(
-              'Provide info about who we can contact.',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 11),
-            ),
-          ],
+          ),
+        ),
+        readOnly: _saving,
+      ),
+      Text(
+        'Relationship',
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: customerColor(
+            context,
+            journeyInk,
+            role: CustomerColorRole.foreground,
+          ),
         ),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                const Text(
-                  'Emergency Contact',
-                  style: TextStyle(
-                    color: CustomerFigmaColors.text,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                if (_error != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF7E4E4),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFEBC4C4)),
-                    ),
-                    child: Text(
-                      _error!.message,
-                      style: const TextStyle(
-                          color: Color(0xFF8A1212), fontSize: 13),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                FigmaTextField(
-                  controller: _nameCtrl,
-                  label: 'Full Name',
-                  hintText: 'Enter name',
-                  variant: FigmaTextFieldVariant.grey,
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Mobile Number',
-                  style: TextStyle(
-                    color: CustomerFigmaColors.text,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 14),
-                        decoration: const BoxDecoration(
-                          border: Border(
-                            right: BorderSide(
-                                color: CustomerFigmaColors.border, width: 1),
-                          ),
-                        ),
-                        child: const Text(
-                          '🇳🇬  (+234)',
-                          style: TextStyle(
-                            color: CustomerFigmaColors.text,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          controller: _phoneCtrl,
-                          keyboardType: TextInputType.phone,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: const InputDecoration(
-                            hintText: '8012345678',
-                            hintStyle: TextStyle(color: CustomerFigmaColors.muted),
-                            border: InputBorder.none,
-                            contentPadding:
-                                EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Relationship Type',
-                  style: TextStyle(
-                    color: CustomerFigmaColors.text,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      value: _relationship,
-                      hint: const Text(
-                        'Select Relationship Type',
-                        style: TextStyle(color: CustomerFigmaColors.muted),
-                      ),
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                          color: CustomerFigmaColors.muted),
-                      items: _relationships
-                          .map((r) => DropdownMenuItem(value: r, child: Text(r)))
-                          .toList(),
-                      onChanged: (v) => setState(() => _relationship = v),
-                    ),
-                  ),
-                ),
-              ],
+      const SizedBox(height: 10),
+      DropdownButtonFormField<String>(
+        initialValue: _relationship,
+        isExpanded: true,
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: customerColor(
+            context,
+            Colors.white,
+            role: CustomerColorRole.surface,
+          ),
+          contentPadding: const EdgeInsets.all(18),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: BorderSide(
+              color: customerColor(
+                context,
+                Color(0xFFDCE5DF),
+                role: CustomerColorRole.border,
+              ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-            child: FigmaPrimaryButton(
-              label: 'Save',
-              isLoading: _saving,
-              onPressed: _canSave && !_saving ? _save : null,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Shared widgets ───────────────────────────────────────────────────────────
-
-class _EmptyView extends StatelessWidget {
-  const _EmptyView();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: const BoxDecoration(
-              color: CustomerFigmaColors.primaryPale,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.emergency_outlined,
-                size: 34, color: CustomerFigmaColors.primary),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'No emergency contacts yet',
-            style: TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Add a contact who can be reached\nin case of an emergency.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.error, required this.onRetry});
-  final ApiException error;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded,
-                color: Color(0xFFA81717), size: 40),
-            const SizedBox(height: 16),
-            Text(error.message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: CustomerFigmaColors.text, fontSize: 14)),
-            const SizedBox(height: 20),
-            FigmaPrimaryButton(label: 'Try again', onPressed: onRetry),
-          ],
         ),
+        hint: const Text('Choose a relationship'),
+        items: _relationships
+            .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+            .toList(),
+        onChanged: _saving
+            ? null
+            : (value) => setState(() => _relationship = value),
       ),
-    );
-  }
+      const SizedBox(height: 24),
+      if (_error != null)
+        JourneyNotice(
+          _error!.message,
+          title: 'Contact not saved',
+          tone: JourneyTone.error,
+        ),
+      JourneyButton(
+        label: 'Save contact',
+        busy: _saving,
+        onPressed: _canSave && !_saving ? _save : null,
+      ),
+    ],
+  );
 }

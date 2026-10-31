@@ -1,3 +1,4 @@
+import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
@@ -5,11 +6,7 @@ import '../../../../shared/widgets/figma_customer_widgets.dart';
 /// Row of PIN entry dots (mockup #10). Filled dots reflect [length] entered of
 /// [count] total. Purely visual — PIN authorization is UI-only for now.
 class WalletPinDots extends StatelessWidget {
-  const WalletPinDots({
-    super.key,
-    required this.length,
-    this.count = 4,
-  });
+  const WalletPinDots({super.key, required this.length, this.count = 4});
 
   final int length;
   final int count;
@@ -26,11 +23,19 @@ class WalletPinDots extends StatelessWidget {
           height: 18,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: filled ? CustomerFigmaColors.primary : Colors.transparent,
+            color: customerColor(
+              context,
+              filled ? CustomerFigmaColors.primary : Colors.transparent,
+              role: CustomerColorRole.surface,
+            ),
             border: Border.all(
-              color: filled
-                  ? CustomerFigmaColors.primary
-                  : CustomerFigmaColors.border,
+              color: customerColor(
+                context,
+                filled
+                    ? CustomerFigmaColors.primary
+                    : CustomerFigmaColors.border,
+                role: CustomerColorRole.border,
+              ),
               width: 1.5,
             ),
           ),

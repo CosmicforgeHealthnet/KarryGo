@@ -1,9 +1,14 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../mock/customer_mock_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
 import '../../state/wallet_funding_controller.dart';
+import '../../models/wallet_models.dart';
 import '../widgets/wallet_flow_scaffold.dart';
+import '../../../../shared/design/customer_icons.dart';
+import '../../../../shared/design/customer_journey.dart';
 
 /// Hosts the Paystack checkout in an in-app WebView. When the WebView navigates
 /// to the payment callback (or a Paystack completion URL), it tells the
@@ -27,6 +32,7 @@ class _WalletCheckoutViewState extends State<WalletCheckoutView> {
   void initState() {
     super.initState();
     final url = widget.controller.topUp!.authorizationUrl;
+    if (url.startsWith('https://mock.karryam.invalid/')) return;
     _webController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.white)
@@ -96,18 +102,83 @@ class _WalletCheckoutViewState extends State<WalletCheckoutView> {
 
   @override
   Widget build(BuildContext context) {
+    if (CustomerMockScope.maybeOf(context) != null) {
+      return WalletFlowScaffold(
+        title: 'Complete payment',
+        onBack: widget.controller.backToAmount,
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ListView(
+            children: [
+              const SizedBox(height: 24),
+              const Center(
+                child: CustomerIcon(CustomerSymbol.wallet, size: 48),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Review your payment',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Choose a payment outcome. No card details or real money are needed.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              JourneyCard(
+                child: Column(
+                  children: [
+                    Text(
+                      'Amount to add',
+                      style: customerTextStyle(context, journeyBody),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      formatKobo(widget.controller.amountKobo),
+                      style: customerTextStyle(context, journeyTitle),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 28),
+              FilledButton(
+                onPressed: _handleCompletion,
+                child: const Text('Payment successful'),
+              ),
+              OutlinedButton(
+                onPressed: widget.controller.onCheckoutFailed,
+                child: const Text('Payment declined'),
+              ),
+              TextButton(
+                onPressed: widget.controller.backToAmount,
+                child: const Text('Cancel payment'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return WalletFlowScaffold(
-      title: 'Complete Payment',
+      title: 'Complete payment',
       onBack: widget.controller.backToAmount,
       body: Stack(
         children: [
           if (_loadError == null) WebViewWidget(controller: _webController),
           if (_loading && _loadError == null)
-            const ColoredBox(
-              color: Colors.white,
+            ColoredBox(
+              color: customerColor(
+                context,
+                Colors.white,
+                role: CustomerColorRole.surface,
+              ),
               child: Center(
                 child: CircularProgressIndicator(
-                  color: CustomerFigmaColors.primary,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.primary,
+                    role: CustomerColorRole.surface,
+                  ),
                 ),
               ),
             ),
@@ -118,15 +189,18 @@ class _WalletCheckoutViewState extends State<WalletCheckoutView> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.wifi_off_rounded,
-                        color: CustomerFigmaColors.muted, size: 40),
+                    const CustomerOutcomeArt(error: true),
                     const SizedBox(height: 16),
                     Text(
                       _loadError!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontSize: 14,
+                      style: TextStyle(
+                        color: customerColor(
+                          context,
+                          CustomerFigmaColors.text,
+                          role: CustomerColorRole.foreground,
+                        ),
+                        fontSize: 16,
                       ),
                     ),
                     const SizedBox(height: 20),

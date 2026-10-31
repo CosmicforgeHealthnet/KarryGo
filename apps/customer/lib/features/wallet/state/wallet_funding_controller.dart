@@ -11,6 +11,7 @@ enum WalletFundingStatus {
   initializing,
   checkout,
   verifying,
+  verificationPending,
   success,
   error,
 }
@@ -23,13 +24,20 @@ class WalletFundingController extends ChangeNotifier {
     required WalletApi walletApi,
     required String accessToken,
     required String customerEmail,
-  })  : _walletApi = walletApi,
-        _accessToken = accessToken,
-        _customerEmail = customerEmail;
+  }) : _walletApi = walletApi,
+       _accessToken = accessToken,
+       _customerEmail = customerEmail;
 
   final WalletApi _walletApi;
   final String _accessToken;
   final String _customerEmail;
+
+  bool _disposed = false;
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   WalletFundingStatus _status = WalletFundingStatus.enterAmount;
   WalletFundingStatus get status => _status;
@@ -51,6 +59,13 @@ class WalletFundingController extends ChangeNotifier {
 
   bool get canSubmit => _amountKobo >= minAmountKobo;
 
+  void onCheckoutFailed() {
+    _error =
+        'Your payment was declined. Try again or choose another payment method.';
+    _status = WalletFundingStatus.error;
+    notifyListeners();
+  }
+
   void selectProvider(WalletPaymentProvider provider) {
     _provider = provider;
     notifyListeners();
@@ -63,6 +78,7 @@ class WalletFundingController extends ChangeNotifier {
 
   /// Creates the top-up intent and moves to the checkout step.
   Future<void> startCheckout() async {
+    if (_status == WalletFundingStatus.initializing) return;
     if (!canSubmit) {
       _error = 'Enter at least ${formatKobo(minAmountKobo)}.';
       _status = WalletFundingStatus.error;
@@ -79,6 +95,7 @@ class WalletFundingController extends ChangeNotifier {
         amountKobo: _amountKobo,
         idempotencyKey: 'topup-${DateTime.now().microsecondsSinceEpoch}',
       );
+      if (_disposed) return;
       _topUp = result;
       if (result.authorizationUrl.isEmpty) {
         _error = 'Could not start the payment. Please try again.';
@@ -93,7 +110,7 @@ class WalletFundingController extends ChangeNotifier {
       _error = 'Something went wrong starting the payment.';
       _status = WalletFundingStatus.error;
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   /// Called when the WebView reaches the Paystack callback URL. Asks the backend
@@ -101,12 +118,15 @@ class WalletFundingController extends ChangeNotifier {
   /// not depend on the async Paystack webhook reaching the server). Retries a
   /// few times since Paystack may take a moment to mark the charge successful.
   Future<void> onCheckoutReturned() async {
+    if (_status == WalletFundingStatus.verifying || _disposed) return;
     _status = WalletFundingStatus.verifying;
     notifyListeners();
 
     final reference = _topUp?.reference;
     if (reference == null || reference.isEmpty) {
-      _status = WalletFundingStatus.success;
+      _error =
+          'We could not find the payment reference. Check your wallet activity before trying another payment.';
+      _status = WalletFundingStatus.verificationPending;
       notifyListeners();
       return;
     }
@@ -117,17 +137,20 @@ class WalletFundingController extends ChangeNotifier {
           accessToken: _accessToken,
           reference: reference,
         );
+        if (_disposed) return;
         _status = WalletFundingStatus.success;
         notifyListeners();
         return;
       } catch (_) {
         // Verification can fail transiently while Paystack settles; retry.
+        if (_disposed) return;
         await Future<void>.delayed(const Duration(seconds: 2));
       }
     }
-    // Payment likely completed but verification lagged; let the wallet refresh
-    // reflect the balance once the credit lands.
-    _status = WalletFundingStatus.success;
+    if (_disposed) return;
+    _error =
+        'Your payment is not confirmed yet. Check again before making another payment.';
+    _status = WalletFundingStatus.verificationPending;
     notifyListeners();
   }
 

@@ -1,7 +1,10 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
-import '../../../hauling/ui/widgets/hauling_trip_widgets.dart' show formatTripDate;
+import '../../../hauling/ui/widgets/hauling_trip_widgets.dart'
+    show formatTripDate;
 import '../../models/dispatch_models.dart';
 
 /// "My Trips" card for a bike delivery: mirrors the hauling TripCard layout
@@ -24,18 +27,18 @@ class DispatchTripCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: customerColor(context, Colors.black.withValues(alpha: 0.06), role: CustomerColorRole.surface),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Material(
-        color: Colors.transparent,
+        color: customerColor(context, Colors.transparent, role: CustomerColorRole.surface),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
@@ -50,8 +53,12 @@ class DispatchTripCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         dateLabel,
-                        style: const TextStyle(
-                          color: CustomerFigmaColors.text,
+                        style: TextStyle(
+                          color: customerColor(
+                            context,
+                            CustomerFigmaColors.text,
+                            role: CustomerColorRole.foreground,
+                          ),
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                         ),
@@ -69,7 +76,14 @@ class DispatchTripCard extends StatelessWidget {
                 // Route
                 _RouteBlock(booking: booking),
                 const SizedBox(height: 14),
-                const Divider(height: 1, color: CustomerFigmaColors.border),
+                Divider(
+                  height: 1,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.border,
+                    role: CustomerColorRole.border,
+                  ),
+                ),
                 const SizedBox(height: 12),
 
                 // Footer: fare + status pill
@@ -80,8 +94,12 @@ class DispatchTripCard extends StatelessWidget {
                       booking.displayFareKobo > 0
                           ? '₦${booking.displayFareNaira.toStringAsFixed(2)}'
                           : '—',
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
+                      style: TextStyle(
+                        color: customerColor(
+                          context,
+                          CustomerFigmaColors.text,
+                          role: CustomerColorRole.foreground,
+                        ),
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                       ),
@@ -108,19 +126,30 @@ class DispatchServiceBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: CustomerFigmaColors.primaryTint,
+        color: customerColor(context, CustomerFigmaColors.primaryTint, role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.electric_bike_rounded,
-              size: 14, color: CustomerFigmaColors.primary),
+          CustomerIcon(
+            CustomerSymbol.bike,
+            size: 14,
+            color: customerColor(
+              context,
+              CustomerFigmaColors.primary,
+              role: CustomerColorRole.foreground,
+            ),
+          ),
           SizedBox(width: 4),
           Text(
             'Bike',
             style: TextStyle(
-              color: CustomerFigmaColors.primary,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primary,
+                role: CustomerColorRole.foreground,
+              ),
               fontSize: 11,
               fontWeight: FontWeight.w800,
             ),
@@ -145,12 +174,24 @@ class _RiderRow extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: 22,
-          backgroundColor: CustomerFigmaColors.primaryPale,
-          backgroundImage:
-              (photo != null && photo.isNotEmpty) ? NetworkImage(photo) : null,
+          backgroundColor: customerColor(
+            context,
+            CustomerFigmaColors.primaryPale,
+            role: CustomerColorRole.surface,
+          ),
+          backgroundImage: (photo != null && photo.isNotEmpty)
+              ? NetworkImage(photo)
+              : null,
           child: (photo == null || photo.isEmpty)
-              ? const Icon(Icons.person,
-                  color: CustomerFigmaColors.primary, size: 24)
+              ? CustomerIcon(
+                  CustomerSymbol.person,
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.primary,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  size: 24,
+                )
               : null,
         ),
         const SizedBox(width: 12),
@@ -160,24 +201,40 @@ class _RiderRow extends StatelessWidget {
             children: [
               Text(
                 (name == null || name.isEmpty) ? 'Dispatch Rider' : name,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.text,
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 3),
-              Row(
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
                 children: [
-                  const Text(
-                    'Riding with KarryGo  ',
+                  Text(
+                    'Riding with Karryam  ',
                     style: TextStyle(
-                        color: CustomerFigmaColors.muted, fontSize: 12),
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.muted,
+                        role: CustomerColorRole.foreground,
+                      ),
+                      fontSize: 12,
+                    ),
                   ),
                   Text(
                     '• ${_tripsLabel(rider?.totalTrips)} deliveries',
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.primary,
+                    style: TextStyle(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.primary,
+                        role: CustomerColorRole.foreground,
+                      ),
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
@@ -211,7 +268,7 @@ class _RouteBlock extends StatelessWidget {
         Column(
           children: [
             const SizedBox(height: 2),
-            _ring(filled: false),
+            _ring(context, filled: false),
             SizedBox(
               height: 30,
               child: CustomPaint(
@@ -219,7 +276,7 @@ class _RouteBlock extends StatelessWidget {
                 painter: _DottedConnectorPainter(),
               ),
             ),
-            _ring(filled: true),
+            _ring(context, filled: true),
           ],
         ),
         const SizedBox(width: 12),
@@ -228,13 +285,14 @@ class _RouteBlock extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _routeText(
+                context,
                 'Pick-up',
                 booking.pickupAddress.isEmpty
                     ? 'Pickup location'
                     : booking.pickupAddress,
               ),
               const SizedBox(height: 18),
-              _routeText('Drop off', booking.dropoffAddress),
+              _routeText(context, 'Drop off', booking.dropoffAddress),
             ],
           ),
         ),
@@ -242,35 +300,61 @@ class _RouteBlock extends StatelessWidget {
     );
   }
 
-  Widget _ring({required bool filled}) {
+  Widget _ring(BuildContext context, {required bool filled}) {
     return Container(
       width: 16,
       height: 16,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: filled ? CustomerFigmaColors.primary : Colors.transparent,
-        border: Border.all(color: CustomerFigmaColors.primary, width: 2.5),
+        border: Border.all(
+          color: customerColor(
+            context,
+            CustomerFigmaColors.primary,
+            role: CustomerColorRole.border,
+          ),
+          width: 2.5,
+        ),
       ),
       child: filled
-          ? const Center(
-              child: CircleAvatar(radius: 2.5, backgroundColor: Colors.white))
+          ? Center(
+              child: CircleAvatar(
+                radius: 2.5,
+                backgroundColor: customerColor(
+                  context,
+                  Colors.white,
+                  role: CustomerColorRole.surface,
+                ),
+              ),
+            )
           : null,
     );
   }
 
-  Widget _routeText(String label, String address) {
+  Widget _routeText(BuildContext context, String label, String address) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 12),
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.muted,
+              role: CustomerColorRole.foreground,
+            ),
+            fontSize: 12,
+          ),
         ),
         const SizedBox(height: 2),
         Text(
           address,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -326,13 +410,17 @@ class DispatchTripStatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
       decoration: BoxDecoration(
-        color: bg,
+        color: customerColor(context, bg, role: CustomerColorRole.surface),
         borderRadius: BorderRadius.circular(22),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: customerColor(
+            context,
+            Colors.white,
+            role: CustomerColorRole.foreground,
+          ),
           fontSize: 12.5,
           fontWeight: FontWeight.w700,
         ),

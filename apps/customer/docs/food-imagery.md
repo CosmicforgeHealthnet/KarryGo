@@ -1,0 +1,6 @@
+# Food discovery image
+
+Asset: `assets/food/discovery-table.png`
+Generated with the built-in image_gen tool. Used as editorial discovery artwork and as a clearly local Mock menu fixture. Live menu images come from each restaurant's media refs; missing images use neutral food artwork.
+
+Final prompt: Create a premium photorealistic food editorial photograph for a Nigerian food delivery mobile app called Karryam. Asset only, no phone, no UI, no text, no logo. Wide landscape composition 3:2. Beautifully plated smoky Nigerian jollof rice with a piece of grilled chicken, golden fried plantain and a small fresh vegetable garnish, in one matte ivory ceramic plate on a warm pale stone tabletop. A cropped deep muted green linen napkin and a tasteful fork at one edge. Authentic food textures, individual rice grains, appetising natural colours, soft daylight from the upper left, subtle realistic shadows, commercial food photography, elegant restrained styling, sharp focus on the plate, no fake steam, no oversaturation, no cartoon elements, no hands. Plate placed in the right half with a little quiet negative space on the left. This is food imagery for a general discovery header, not a representation of a particular restaurant's product.

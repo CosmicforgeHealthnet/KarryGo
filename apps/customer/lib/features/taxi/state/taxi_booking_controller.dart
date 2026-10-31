@@ -122,6 +122,7 @@ class TaxiBookingState {
 
   bool get hasPickupFix => pickupLat != 0.0 || pickupLng != 0.0;
   bool get hasDropoffFix => dropoffLat != 0.0 || dropoffLng != 0.0;
+
   /// A parcel needs somewhere to send it and someone to receive it before the
   /// service will accept the booking; the app blocks earlier so the customer
   /// never sees a server-side field error.
@@ -197,8 +198,9 @@ class TaxiBookingState {
       deliveryCredential: deliveryCredential ?? this.deliveryCredential,
       isResendingDeliveryCode:
           isResendingDeliveryCode ?? this.isResendingDeliveryCode,
-      activeBooking:
-          clearActiveBooking ? null : (activeBooking ?? this.activeBooking),
+      activeBooking: clearActiveBooking
+          ? null
+          : (activeBooking ?? this.activeBooking),
       bookingHistory: bookingHistory ?? this.bookingHistory,
       pickupCredential: clearPickupCredential
           ? null
@@ -274,26 +276,42 @@ class TaxiBookingController extends ChangeNotifier {
   // ─── Flow entry ────────────────────────────────────────────────────────────
 
   void startTaxiFlow() {
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.modeSelection,
-      clearError: true,
-    ));
+    if (_auth.isMock && _state.activeBooking == null) {
+      _state = _state.copyWith(
+        pickupAddress: '12 Admiralty Way, Lekki, Lagos',
+        pickupLat: 6.4474,
+        pickupLng: 3.4723,
+        dropoffAddress: '14 Akin Adesola Street, Victoria Island, Lagos',
+        dropoffLat: 6.4281,
+        dropoffLng: 3.4219,
+        receiverName: 'Tobi Adeyemi',
+        receiverPhone: '+2348023456789',
+        packageDesc: 'Books and a gift',
+        packageType: 'documents',
+        packageSize: 'small',
+      );
+    }
+
+    _emit(
+      _state.copyWith(status: TaxiFlowStatus.modeSelection, clearError: true),
+    );
   }
 
   /// Locks in ride-versus-parcel and moves on to where/what.
   void selectMode(TaxiRideMode mode) {
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.locationEntry,
-      rideMode: mode,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        status: TaxiFlowStatus.locationEntry,
+        rideMode: mode,
+        clearError: true,
+      ),
+    );
   }
 
   void backToModeSelection() {
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.modeSelection,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(status: TaxiFlowStatus.modeSelection, clearError: true),
+    );
   }
 
   void reset() {
@@ -307,13 +325,15 @@ class TaxiBookingController extends ChangeNotifier {
   /// polling — used when returning from the Trips list.
   void openActiveBooking(TaxiBooking booking) {
     _bumpGeneration();
-    _emit(_state.copyWith(
-      status: booking.status.isSearching
-          ? TaxiFlowStatus.searching
-          : TaxiFlowStatus.activeTrip,
-      activeBooking: booking,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        status: booking.status.isSearching
+            ? TaxiFlowStatus.searching
+            : TaxiFlowStatus.activeTrip,
+        activeBooking: booking,
+        clearError: true,
+      ),
+    );
     _startPolling();
     if (booking.status.isSearching) _startSearchTimeout();
   }
@@ -321,28 +341,31 @@ class TaxiBookingController extends ChangeNotifier {
   // ─── Location entry ────────────────────────────────────────────────────────
 
   void setPickup({required String address, double? lat, double? lng}) {
-    _emit(_state.copyWith(
-      pickupAddress: address,
-      pickupLat: lat,
-      pickupLng: lng,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        pickupAddress: address,
+        pickupLat: lat,
+        pickupLng: lng,
+        clearError: true,
+      ),
+    );
   }
 
   void setDropoff({required String address, double? lat, double? lng}) {
-    _emit(_state.copyWith(
-      dropoffAddress: address,
-      dropoffLat: lat,
-      dropoffLng: lng,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        dropoffAddress: address,
+        dropoffLat: lat,
+        dropoffLng: lng,
+        clearError: true,
+      ),
+    );
   }
 
   void backToLocationEntry() {
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.locationEntry,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(status: TaxiFlowStatus.locationEntry, clearError: true),
+    );
   }
 
   /// Checks a driver is reachable from the pickup, then loads the fare tiles.
@@ -356,17 +379,17 @@ class TaxiBookingController extends ChangeNotifier {
       return;
     }
     if (!_state.canRequestFare) {
-      _emit(_state.copyWith(
-        error: 'Choose a pickup and destination first.',
-      ));
+      _emit(_state.copyWith(error: 'Choose a pickup and destination first.'));
       return;
     }
 
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.checkingAvailability,
-      isLoading: true,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        status: TaxiFlowStatus.checkingAvailability,
+        isLoading: true,
+        clearError: true,
+      ),
+    );
 
     try {
       final availability = await _api.checkAvailability(
@@ -375,11 +398,13 @@ class TaxiBookingController extends ChangeNotifier {
         lng: _state.pickupLng,
       );
       if (!availability.available) {
-        _emit(_state.copyWith(
-          status: TaxiFlowStatus.unavailable,
-          isLoading: false,
-          availability: availability,
-        ));
+        _emit(
+          _state.copyWith(
+            status: TaxiFlowStatus.unavailable,
+            isLoading: false,
+            availability: availability,
+          ),
+        );
         return;
       }
 
@@ -390,31 +415,37 @@ class TaxiBookingController extends ChangeNotifier {
         dropoffLng: _state.dropoffLng,
       );
       if (tiles.isEmpty) {
-        _emit(_state.copyWith(
-          status: TaxiFlowStatus.unavailable,
-          isLoading: false,
-          availability: availability,
-          error: 'No ride options are available for this route.',
-        ));
+        _emit(
+          _state.copyWith(
+            status: TaxiFlowStatus.unavailable,
+            isLoading: false,
+            availability: availability,
+            error: 'No ride options are available for this route.',
+          ),
+        );
         return;
       }
 
-      _emit(_state.copyWith(
-        status: TaxiFlowStatus.fareSelection,
-        isLoading: false,
-        availability: availability,
-        fareTiles: tiles,
-        selectedClass: tiles.first,
-      ));
+      _emit(
+        _state.copyWith(
+          status: TaxiFlowStatus.fareSelection,
+          isLoading: false,
+          availability: availability,
+          fareTiles: tiles,
+          selectedClass: tiles.first,
+        ),
+      );
       // Load the balance now so the confirm screen already knows it by the
       // time the passenger gets there.
       unawaited(refreshWalletBalance());
     } on ApiException catch (e) {
-      _emit(_state.copyWith(
-        status: TaxiFlowStatus.locationEntry,
-        isLoading: false,
-        error: e.message,
-      ));
+      _emit(
+        _state.copyWith(
+          status: TaxiFlowStatus.locationEntry,
+          isLoading: false,
+          error: e.message,
+        ),
+      );
     }
   }
 
@@ -428,19 +459,20 @@ class TaxiBookingController extends ChangeNotifier {
     if (_state.selectedClass == null) return;
     // A parcel collects its package and receiver detail between choosing a
     // car and confirming; a passenger ride goes straight to confirm.
-    _emit(_state.copyWith(
-      status: _state.rideMode.isParcel
-          ? TaxiFlowStatus.parcelDetails
-          : TaxiFlowStatus.rideOptions,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(
+        status: _state.rideMode.isParcel
+            ? TaxiFlowStatus.parcelDetails
+            : TaxiFlowStatus.rideOptions,
+        clearError: true,
+      ),
+    );
   }
 
   void backToFareSelection() {
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.fareSelection,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(status: TaxiFlowStatus.fareSelection, clearError: true),
+    );
   }
 
   void setRideNotes(String notes) => _emit(_state.copyWith(rideNotes: notes));
@@ -461,24 +493,24 @@ class TaxiBookingController extends ChangeNotifier {
   /// Surfaces which parcel detail is still missing, rather than leaving a
   /// disabled button with no explanation.
   void showParcelDetailsIncomplete() {
-    _emit(_state.copyWith(
-      error: 'Add what you are sending, and the receiver\'s name and phone.',
-    ));
+    _emit(
+      _state.copyWith(
+        error: 'Add what you are sending, and the receiver\'s name and phone.',
+      ),
+    );
   }
 
   void proceedFromParcelDetails() {
     if (!_state.canSubmitParcelDetails) return;
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.rideOptions,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(status: TaxiFlowStatus.rideOptions, clearError: true),
+    );
   }
 
   void backToParcelDetails() {
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.parcelDetails,
-      clearError: true,
-    ));
+    _emit(
+      _state.copyWith(status: TaxiFlowStatus.parcelDetails, clearError: true),
+    );
   }
 
   // ─── Wallet ────────────────────────────────────────────────────────────────
@@ -540,11 +572,13 @@ class TaxiBookingController extends ChangeNotifier {
         isFragile: _state.isFragile,
       );
       _bumpGeneration();
-      _emit(_state.copyWith(
-        status: TaxiFlowStatus.searching,
-        isLoading: false,
-        activeBooking: booking,
-      ));
+      _emit(
+        _state.copyWith(
+          status: TaxiFlowStatus.searching,
+          isLoading: false,
+          activeBooking: booking,
+        ),
+      );
       _startPolling();
       _startSearchTimeout();
     } on ApiException catch (e) {
@@ -567,11 +601,13 @@ class TaxiBookingController extends ChangeNotifier {
       _bumpGeneration();
       _stopPolling();
       _stopSearchTimeout();
-      _emit(_state.copyWith(
-        status: TaxiFlowStatus.cancelled,
-        isLoading: false,
-        activeBooking: updated,
-      ));
+      _emit(
+        _state.copyWith(
+          status: TaxiFlowStatus.cancelled,
+          isLoading: false,
+          activeBooking: updated,
+        ),
+      );
       unawaited(loadHistory());
     } on ApiException catch (e) {
       // A cancel refused because the trip already started is a real answer,
@@ -591,8 +627,10 @@ class TaxiBookingController extends ChangeNotifier {
     if (token == null || bookingId == null) return;
     final generation = _stateGeneration;
     try {
-      final credential =
-          await _api.getPickupCode(accessToken: token, bookingId: bookingId);
+      final credential = await _api.getPickupCode(
+        accessToken: token,
+        bookingId: bookingId,
+      );
       if (generation != _stateGeneration || credential == null) return;
       _emit(_state.copyWith(pickupCredential: credential));
     } on ApiException {
@@ -614,10 +652,9 @@ class TaxiBookingController extends ChangeNotifier {
         bookingId: bookingId,
       );
       if (generation != _stateGeneration) return;
-      _emit(_state.copyWith(
-        pickupCredential: credential,
-        isResendingCode: false,
-      ));
+      _emit(
+        _state.copyWith(pickupCredential: credential, isResendingCode: false),
+      );
     } on ApiException catch (e) {
       if (generation != _stateGeneration) return;
       _emit(_state.copyWith(isResendingCode: false, error: e.message));
@@ -660,10 +697,12 @@ class TaxiBookingController extends ChangeNotifier {
         bookingId: bookingId,
       );
       if (generation != _stateGeneration) return;
-      _emit(_state.copyWith(
-        deliveryCredential: credential,
-        isResendingDeliveryCode: false,
-      ));
+      _emit(
+        _state.copyWith(
+          deliveryCredential: credential,
+          isResendingDeliveryCode: false,
+        ),
+      );
     } on ApiException catch (e) {
       if (generation != _stateGeneration) return;
       _emit(_state.copyWith(isResendingDeliveryCode: false, error: e.message));
@@ -699,11 +738,13 @@ class TaxiBookingController extends ChangeNotifier {
         recommendsDriver: _state.recommendsDriver,
       );
       _bumpGeneration();
-      _emit(_state.copyWith(
-        status: TaxiFlowStatus.completed,
-        isLoading: false,
-        reviews: reviews,
-      ));
+      _emit(
+        _state.copyWith(
+          status: TaxiFlowStatus.completed,
+          isLoading: false,
+          reviews: reviews,
+        ),
+      );
       unawaited(loadHistory());
     } on ApiException catch (e) {
       _emit(_state.copyWith(isLoading: false, error: e.message));
@@ -718,14 +759,17 @@ class TaxiBookingController extends ChangeNotifier {
 
   // ─── History ───────────────────────────────────────────────────────────────
 
+  String? historyError;
   Future<void> loadHistory() async {
     final token = _accessToken();
     if (token == null) return;
     try {
+      historyError = null;
       final bookings = await _api.listBookings(accessToken: token);
       _emit(_state.copyWith(bookingHistory: bookings));
     } on ApiException {
-      // Non-fatal — the Trips tab keeps whatever it already has.
+      historyError = 'Your trip history could not be refreshed.';
+      notifyListeners();
     }
   }
 
@@ -760,8 +804,10 @@ class TaxiBookingController extends ChangeNotifier {
     _pollInFlight = true;
     final generation = _stateGeneration;
     try {
-      final booking =
-          await _api.getBooking(accessToken: token, bookingId: bookingId);
+      final booking = await _api.getBooking(
+        accessToken: token,
+        bookingId: bookingId,
+      );
       if (generation != _stateGeneration) return;
       _applyBookingUpdate(booking);
     } on ApiException {
@@ -778,38 +824,46 @@ class TaxiBookingController extends ChangeNotifier {
       _stopPolling();
       _stopSearchTimeout();
       if (status == TaxiBookingStatus.completed) {
-        _emit(_state.copyWith(
-          status: TaxiFlowStatus.review,
-          activeBooking: booking,
-        ));
+        _emit(
+          _state.copyWith(
+            status: TaxiFlowStatus.review,
+            activeBooking: booking,
+          ),
+        );
       } else {
-        _emit(_state.copyWith(
-          status: TaxiFlowStatus.cancelled,
-          activeBooking: booking,
-          error: status == TaxiBookingStatus.unmatched
-              ? 'No drivers were available. Please try again.'
-              : _state.error,
-        ));
+        _emit(
+          _state.copyWith(
+            status: TaxiFlowStatus.cancelled,
+            activeBooking: booking,
+            error: status == TaxiBookingStatus.unmatched
+                ? 'No drivers were available. Please try again.'
+                : _state.error,
+          ),
+        );
       }
       unawaited(loadHistory());
       return;
     }
 
     if (status.isSearching) {
-      _emit(_state.copyWith(
-        status: TaxiFlowStatus.searching,
-        activeBooking: booking,
-      ));
+      _emit(
+        _state.copyWith(
+          status: TaxiFlowStatus.searching,
+          activeBooking: booking,
+        ),
+      );
       return;
     }
 
     // A driver is assigned. Stop the search timeout so a slow-but-successful
     // match is never cancelled out from under the passenger.
     _stopSearchTimeout();
-    _emit(_state.copyWith(
-      status: TaxiFlowStatus.activeTrip,
-      activeBooking: booking,
-    ));
+    _emit(
+      _state.copyWith(
+        status: TaxiFlowStatus.activeTrip,
+        activeBooking: booking,
+      ),
+    );
 
     // The code only exists once the driver has arrived, and it is the
     // passenger who must display it.
@@ -839,9 +893,11 @@ class TaxiBookingController extends ChangeNotifier {
       if (_state.status != TaxiFlowStatus.searching) return;
       await cancelBooking(reason: 'search_timeout');
       if (_state.status == TaxiFlowStatus.cancelled) {
-        _emit(_state.copyWith(
-          error: 'No drivers found nearby. Please try again later.',
-        ));
+        _emit(
+          _state.copyWith(
+            error: 'No drivers found nearby. Please try again later.',
+          ),
+        );
       }
     });
   }

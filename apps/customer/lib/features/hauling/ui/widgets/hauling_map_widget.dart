@@ -1,3 +1,5 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../mock/customer_mock_scope.dart';
 import 'dart:async';
 
 import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
@@ -89,8 +91,9 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
 
   void _decodeRoute() {
     final encoded = widget.routePolyline;
-    final decoded =
-        encoded == null || encoded.isEmpty ? const <TrackLatLng>[] : TrackGeo.decodePolyline(encoded);
+    final decoded = encoded == null || encoded.isEmpty
+        ? const <TrackLatLng>[]
+        : TrackGeo.decodePolyline(encoded);
     // Feeding the route to the controller keeps the marker on the road
     // between fixes instead of cutting corners.
     widget.liveTrack?.setRoute(decoded);
@@ -157,7 +160,9 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
         Marker(
           markerId: const MarkerId('driver'),
           position: driver,
-          icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            BitmapDescriptor.hueAzure,
+          ),
           infoWindow: const InfoWindow(title: 'Driver'),
         ),
       };
@@ -180,7 +185,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
       Polyline(
         polylineId: const PolylineId('route'),
         points: [widget.pickupLatLng!, widget.dropoffLatLng!],
-        color: const Color(0xFF05124D),
+        color: customerColor(context, const Color(0xFF05124D), role: CustomerColorRole.surface),
         width: 3,
         patterns: [PatternItem.dash(20), PatternItem.gap(10)],
       ),
@@ -189,7 +194,11 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
 
   @override
   Widget build(BuildContext context) {
+    if (CustomerMockScope.maybeOf(context) != null) return const MockRouteMap();
     return GoogleMap(
+      style: Theme.of(context).brightness == Brightness.dark
+          ? customerDarkMapStyle
+          : null,
       initialCameraPosition: CameraPosition(
         target: widget.pickupLatLng ?? widget.initialCenter ?? _lagosCenter,
         zoom: _defaultZoom,

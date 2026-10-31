@@ -28,7 +28,8 @@ class CheckoutLine {
   final bool priceChanged;
   final int unitPriceMinor;
 
-  bool get hasProblem => validationStatus == 'UNAVAILABLE' || validationStatus == 'INVALID';
+  bool get hasProblem =>
+      validationStatus == 'UNAVAILABLE' || validationStatus == 'INVALID';
 }
 
 class CheckoutSession {
@@ -42,18 +43,19 @@ class CheckoutSession {
     required this.lines,
   });
 
-  factory CheckoutSession.fromJson(Map<String, dynamic> json) => CheckoutSession(
-    id: readString(json, 'id'),
-    cartId: readString(json, 'cart_id'),
-    status: readString(json, 'status'),
-    failureCode: readString(json, 'failure_code'),
-    priceChanged: readBool(json, 'price_changed'),
-    expiresAt: readTime(json, 'expires_at'),
-    lines: [
-      for (final group in readMaps(json, 'groups'))
-        ...readMaps(group, 'lines').map(CheckoutLine.fromJson),
-    ],
-  );
+  factory CheckoutSession.fromJson(Map<String, dynamic> json) =>
+      CheckoutSession(
+        id: readString(json, 'id'),
+        cartId: readString(json, 'cart_id'),
+        status: readString(json, 'status'),
+        failureCode: readString(json, 'failure_code'),
+        priceChanged: readBool(json, 'price_changed'),
+        expiresAt: readTime(json, 'expires_at'),
+        lines: [
+          for (final group in readMaps(json, 'groups'))
+            ...readMaps(group, 'lines').map(CheckoutLine.fromJson),
+        ],
+      );
 
   final String id;
   final String cartId;
@@ -64,7 +66,8 @@ class CheckoutSession {
   final List<CheckoutLine> lines;
 
   bool get validated => status == 'VALIDATED';
-  bool get failed => status == 'FAILED' || status == 'EXPIRED' || status == 'CANCELLED';
+  bool get failed =>
+      status == 'FAILED' || status == 'EXPIRED' || status == 'CANCELLED';
 }
 
 // --- Fulfilment plan --------------------------------------------------------
@@ -140,10 +143,19 @@ class FulfilmentPlan {
     status: readString(json, 'status'),
     mode: readString(json, 'mode'),
     failureCode: readString(json, 'failure_code'),
-    deliveryCustomerMinor: readInt(readMap(json, 'delivery_funding'), 'customer_minor'),
+    deliveryCustomerMinor: readInt(
+      readMap(json, 'delivery_funding'),
+      'customer_minor',
+    ),
     expiresAt: readTime(json, 'expires_at'),
-    groups: readMaps(json, 'groups').map(PlanGroup.fromJson).toList(growable: false),
-    missions: readMaps(json, 'missions').map(PlanMission.fromJson).toList(growable: false),
+    groups: readMaps(
+      json,
+      'groups',
+    ).map(PlanGroup.fromJson).toList(growable: false),
+    missions: readMaps(
+      json,
+      'missions',
+    ).map(PlanMission.fromJson).toList(growable: false),
   );
 
   final String id;
@@ -156,15 +168,22 @@ class FulfilmentPlan {
   final List<PlanMission> missions;
 
   bool get planned => status == 'PLANNED';
-  List<PlanGroup> get unserviceable => groups.where((g) => !g.serviceable).toList();
-  int get estimatedMinutes =>
-      missions.fold(0, (longest, m) => m.estimatedMinutes > longest ? m.estimatedMinutes : longest);
+  List<PlanGroup> get unserviceable =>
+      groups.where((g) => !g.serviceable).toList();
+  int get estimatedMinutes => missions.fold(
+    0,
+    (longest, m) => m.estimatedMinutes > longest ? m.estimatedMinutes : longest,
+  );
 }
 
 // --- Quote ------------------------------------------------------------------
 
 class QuoteLine {
-  const QuoteLine({required this.itemRef, required this.quantity, required this.quotedTotalMinor});
+  const QuoteLine({
+    required this.itemRef,
+    required this.quantity,
+    required this.quotedTotalMinor,
+  });
 
   factory QuoteLine.fromJson(Map<String, dynamic> json) => QuoteLine(
     itemRef: readString(json, 'item_ref'),
@@ -245,17 +264,19 @@ class PaymentOperation {
     required this.failureCode,
   });
 
-  factory PaymentOperation.fromJson(Map<String, dynamic> json) => PaymentOperation(
-    parentOrderId: readString(json, 'parent_order_id'),
-    state: readString(json, 'state'),
-    failureCode: readString(json, 'failure_code'),
-  );
+  factory PaymentOperation.fromJson(Map<String, dynamic> json) =>
+      PaymentOperation(
+        parentOrderId: readString(json, 'parent_order_id'),
+        state: readString(json, 'state'),
+        failureCode: readString(json, 'failure_code'),
+      );
 
   final String parentOrderId;
   final String state;
   final String failureCode;
 
   bool get held => state == 'HELD';
-  bool get failed => state == 'FAILED' || state == 'COMPENSATING' || state == 'COMPENSATED';
+  bool get failed =>
+      state == 'FAILED' || state == 'COMPENSATING' || state == 'COMPENSATED';
   bool get pending => !held && !failed;
 }

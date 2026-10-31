@@ -85,7 +85,9 @@ class EmergencyContact {
       name: json['name']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
       relationship: json['relationship']?.toString() ?? '',
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
+      createdAt:
+          DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+          DateTime.now(),
     );
   }
 }

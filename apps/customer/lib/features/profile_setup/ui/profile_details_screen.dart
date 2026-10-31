@@ -1,9 +1,7 @@
+import '../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-
-import '../../../app/app_routes.dart';
-import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../../auth/state/customer_auth_controller.dart';
+import 'account_setup_widgets.dart';
 
 class ProfileDetailsScreen extends StatefulWidget {
   const ProfileDetailsScreen({
@@ -11,133 +9,95 @@ class ProfileDetailsScreen extends StatefulWidget {
     required this.controller,
     required this.state,
   });
-
   final CustomerAuthController controller;
   final CustomerAuthState state;
-
   @override
   State<ProfileDetailsScreen> createState() => _ProfileDetailsScreenState();
 }
 
 class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
-  late final TextEditingController _nameController;
-  late final TextEditingController _phoneController;
-  late final TextEditingController _emailController;
-
+  late final TextEditingController _first;
+  late final TextEditingController _last;
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.state.profileName);
-    _phoneController = TextEditingController(text: widget.state.phone);
-    _emailController = TextEditingController(text: widget.state.profileEmail);
+    _first = TextEditingController(text: widget.state.profileFirstName);
+    _last = TextEditingController(text: widget.state.profileLastName);
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _phoneController.dispose();
-    _emailController.dispose();
+    _first.dispose();
+    _last.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return FigmaPhoneScaffold(
-      key: const ValueKey(CustomerAppRoutes.profileDetails),
-      bottom: _ProfileDetailsButton(
-        nameController: _nameController,
-        emailController: _emailController,
-        onContinue: _continue,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const FigmaProgressHeader(progress: 0.5),
-            const SizedBox(height: 34),
-            const Text(
-              'Tell us about you',
-              style: TextStyle(
-                color: CustomerFigmaColors.text,
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Set up your account so you can start booking rides, send packages and more.',
-              style: TextStyle(
-                color: CustomerFigmaColors.muted,
-                fontSize: 12,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 30),
-            FigmaTextField(
-              controller: _nameController,
-              label: 'Your Full Name',
-              hintText: 'Demaunix_1',
-              onSubmitted: (_) => _continue(),
-            ),
-            const SizedBox(height: 20),
-            FigmaTextField(
-              controller: _phoneController,
-              label: 'Your Phone Number',
-              keyboardType: TextInputType.phone,
-              readOnly: widget.state.phone.isNotEmpty,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')),
-              ],
-            ),
-            const SizedBox(height: 20),
-            FigmaTextField(
-              controller: _emailController,
-              label: 'Email',
-              hintText: 'Demaunix_1',
-              keyboardType: TextInputType.emailAddress,
-              readOnly: widget.state.email.isNotEmpty,
-              onSubmitted: (_) => _continue(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _continue() {
-    final fullName = _nameController.text.trim();
-    final email = _emailController.text.trim();
-    if (fullName.isEmpty || email.isEmpty) {
-      return;
-    }
-    widget.controller.completeProfileDetails(fullName: fullName, email: email);
-  }
-}
-
-class _ProfileDetailsButton extends StatelessWidget {
-  const _ProfileDetailsButton({
-    required this.nameController,
-    required this.emailController,
-    required this.onContinue,
-  });
-
-  final TextEditingController nameController;
-  final TextEditingController emailController;
-  final VoidCallback onContinue;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([nameController, emailController]),
-      builder: (context, _) {
-        final enabled =
-            nameController.text.trim().isNotEmpty &&
-            emailController.text.trim().isNotEmpty;
-        return FigmaPrimaryButton(
-          label: 'Continue',
-          onPressed: enabled ? onContinue : null,
-        );
-      },
+    if (_first.text.trim().isEmpty) return;
+    FocusScope.of(context).unfocus();
+    widget.controller.completeProfileDetails(
+      firstName: _first.text,
+      lastName: _last.text,
+      email: widget.state.email,
     );
   }
+
+  @override
+  Widget build(BuildContext context) => AccountSetupScaffold(
+    stage: 1,
+    title: 'What should we call you?',
+    description:
+        'Add your name so drivers and delivery partners know who to look for.',
+    action: ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _first,
+      builder: (context, value, child) => SetupAction(
+        label: 'Continue',
+        onPressed: value.text.trim().isEmpty ? null : _continue,
+      ),
+    ),
+    child: AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _first,
+            decoration: setupField(context, 'First name', hint: 'Ada'),
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.givenName],
+          ),
+          const SizedBox(height: 24),
+          TextField(
+            controller: _last,
+            decoration: setupField(
+              context,
+              'Last name (optional)',
+              hint: 'Okafor',
+            ),
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _continue(),
+            autofillHints: const [AutofillHints.familyName],
+          ),
+          const SizedBox(height: 28),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            decoration: BoxDecoration(
+              color: customerColor(context, const Color(0xFFEAF0EC), role: CustomerColorRole.surface),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: SetupSummary(
+              label: widget.state.email.isNotEmpty
+                  ? 'Verified email'
+                  : 'Verified phone number',
+              value: widget.state.email.isNotEmpty
+                  ? widget.state.email
+                  : widget.state.phone,
+            ),
+          ),
+          SetupError(setupErrorMessage(widget.state.error)),
+        ],
+      ),
+    ),
+  );
 }

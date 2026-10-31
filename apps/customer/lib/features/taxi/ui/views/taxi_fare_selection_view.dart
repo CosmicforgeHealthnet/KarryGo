@@ -1,158 +1,183 @@
+import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
-
-import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../../shared/design/customer_journey.dart';
+import '../../../../shared/design/customer_icons.dart';
+import '../../../wallet/models/wallet_models.dart';
 import '../../models/taxi_models.dart';
 import '../../state/taxi_booking_controller.dart';
-import '../widgets/taxi_flow_helpers.dart';
 
-/// One quote tile per vehicle class the pickup's zone supports, cheapest
-/// first (the service returns them already ordered).
 class TaxiFareSelectionView extends StatelessWidget {
   const TaxiFareSelectionView({
     super.key,
     required this.controller,
     required this.state,
   });
-
   final TaxiBookingController controller;
   final TaxiBookingState state;
-
   @override
   Widget build(BuildContext context) {
     final selected = state.selectedClass;
-    return taxiFlowScaffold(
-      title: 'Choose a ride',
+    return JourneyPage(
+      title: 'Your ride, your choice.',
+      subtitle: 'Compare the fares. Choose the car that works for you.',
+      step: 2,
       onBack: controller.backToLocationEntry,
-      body: ListView(
-        children: [
-          TaxiRouteSummary(
-            pickupAddress: state.pickupAddress,
-            dropoffAddress: state.dropoffAddress,
+      action: selected == null ? 'Choose a ride' : 'Review ${selected.label}',
+      onAction: selected == null ? null : controller.proceedToRideOptions,
+      children: [
+        JourneyRoute(
+          pickup: state.pickupAddress,
+          dropoff: state.dropoffAddress,
+          onEdit: controller.backToLocationEntry,
+        ),
+        const SizedBox(height: 25),
+        for (final tile in state.fareTiles)
+          _RideOption(
+            tile: tile,
+            selected: selected?.vehicleClass == tile.vehicleClass,
+            onTap: () => controller.selectClass(tile),
           ),
-          const SizedBox(height: 18),
-          taxiSectionLabel('Available rides'),
-          const SizedBox(height: 4),
-          for (final tile in state.fareTiles) ...[
-            _FareTileCard(
-              tile: tile,
-              selected: selected?.vehicleClass == tile.vehicleClass,
-              onTap: () => controller.selectClass(tile),
-            ),
-            const SizedBox(height: 10),
-          ],
-          if (state.error != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              state.error!,
-              style: const TextStyle(color: Colors.red, fontSize: 12),
-            ),
-          ],
-        ],
-      ),
-      bottom: FigmaPrimaryButton(
-        label: selected == null
-            ? 'Select a ride'
-            : 'Continue with ${selected.label}',
-        onPressed: selected == null ? null : controller.proceedToRideOptions,
-      ),
+        if (state.error != null)
+          JourneyNotice(state.error!, tone: JourneyTone.error),
+        const JourneyNotice(
+          'These are trip estimates, not driver arrival times. You will see your driver details after a match.',
+        ),
+      ],
     );
   }
 }
 
-class _FareTileCard extends StatelessWidget {
-  const _FareTileCard({
+class _RideOption extends StatelessWidget {
+  const _RideOption({
     required this.tile,
     required this.selected,
     required this.onTap,
   });
-
   final TaxiFareTile tile;
   final bool selected;
   final VoidCallback onTap;
-
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 17),
+    child: Semantics(
+      button: true,
+      selected: selected,
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
         decoration: BoxDecoration(
-          color: selected
-              ? CustomerFigmaColors.primaryTint
-              : CustomerFigmaColors.field,
-          borderRadius: BorderRadius.circular(14),
+          color: customerColor(context, selected ? const Color(0xFFE1F2E8) : Colors.white, role: CustomerColorRole.surface),
+          borderRadius: BorderRadius.circular(25),
           border: Border.all(
-            color: selected
-                ? CustomerFigmaColors.primary
-                : CustomerFigmaColors.border,
-            width: selected ? 1.6 : 1,
+            color: customerColor(
+              context,
+              selected ? const Color(0xFF3DAD90) : const Color(0xFFDBE5DE),
+              role: CustomerColorRole.border,
+            ),
+            width: selected ? 1.8 : 1,
           ),
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: CustomerFigmaColors.fieldMuted,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.local_taxi_rounded,
-                color: CustomerFigmaColors.primary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
+        child: Material(
+          color: customerColor(context, Colors.transparent, role: CustomerColorRole.surface),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(25),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    tile.label,
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.text,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tile.label,
+                              style: TextStyle(
+                                fontSize: 23,
+                                fontWeight: FontWeight.w700,
+                                color: customerColor(
+                                  context,
+                                  journeyInk,
+                                  role: CustomerColorRole.foreground,
+                                ),
+                                letterSpacing: -.6,
+                              ),
+                            ),
+                            const SizedBox(height: 9),
+                            Text(
+                              formatKobo(tile.fareKobo),
+                              style: TextStyle(
+                                fontSize: 23,
+                                fontWeight: FontWeight.w700,
+                                color: customerColor(
+                                  context,
+                                  journeyInk,
+                                  role: CustomerColorRole.foreground,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      JourneyVehicleArt(size: 140),
+                    ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${taxiDistanceLabel(tile.distanceKm)} · ${taxiDurationLabel(tile.durationMin)}',
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.muted,
-                      fontSize: 12,
-                    ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const CustomerIcon(CustomerSymbol.trips, size: 19),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          '${tile.distanceKm.toStringAsFixed(1)} km trip',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: customerColor(
+                              context,
+                              journeyMuted,
+                              role: CustomerColorRole.foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const CustomerIcon(CustomerSymbol.clock, size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${tile.durationMin} min',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: customerColor(
+                            context,
+                            journeyMuted,
+                            role: CustomerColorRole.foreground,
+                          ),
+                        ),
+                      ),
+                      if (selected) ...[
+                        const SizedBox(width: 14),
+                        CustomerIcon(
+                          CustomerSymbol.check,
+                          size: 22,
+                          color: customerColor(
+                            context,
+                            Color(0xFF167C63),
+                            role: CustomerColorRole.foreground,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  formatHaulingFare(tile.fareKobo),
-                  style: const TextStyle(
-                    color: CustomerFigmaColors.text,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Icon(
-                  selected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  size: 18,
-                  color: selected
-                      ? CustomerFigmaColors.primary
-                      : CustomerFigmaColors.primarySoft,
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

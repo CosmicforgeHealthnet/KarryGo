@@ -1,15 +1,16 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../profile_design.dart';
+import '../../../mock/customer_mock_scope.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../../shared/design/customer_journey.dart';
+import '../../../../shared/design/customer_icons.dart';
 import '../../../auth/data/customer_auth_api.dart';
 import '../../../auth/models/customer_auth_models.dart';
 import '../../../hauling/data/places_api.dart';
 import 'saved_location_map_picker_screen.dart';
-import 'saved_locations_header.dart';
-
-const _fieldGrey = Color(0xFFF3F4F3);
 
 /// Figma 1778 (empty) / 1782+1786 (filled): add or edit a saved location.
 /// Pass [existing] to edit; otherwise creates a new location.
@@ -57,12 +58,20 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
   void initState() {
     super.initState();
     final existing = widget.existing;
-    _titleCtrl = TextEditingController(text: existing?.title ?? '');
-    _addressCtrl = TextEditingController(text: existing?.address ?? '');
-    _descriptionCtrl = TextEditingController(text: existing?.description ?? '');
-    _address = existing?.address ?? '';
-    _latitude = existing?.latitude ?? 0;
-    _longitude = existing?.longitude ?? 0;
+    final mock = widget.placesApi is MockPlacesApi;
+    _titleCtrl = TextEditingController(
+      text: existing?.title ?? (mock ? 'Gym' : ''),
+    );
+    _addressCtrl = TextEditingController(
+      text: existing?.address ?? (mock ? '12 Admiralty Way, Lekki, Lagos' : ''),
+    );
+    _descriptionCtrl = TextEditingController(
+      text: existing?.description ?? (mock ? 'Main entrance' : ''),
+    );
+    _address =
+        existing?.address ?? (mock ? '12 Admiralty Way, Lekki, Lagos' : '');
+    _latitude = existing?.latitude ?? (mock ? 6.4474 : 0);
+    _longitude = existing?.longitude ?? (mock ? 3.4723 : 0);
   }
 
   @override
@@ -75,7 +84,7 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
 
   Future<void> _pickLocation() async {
     final result = await Navigator.of(context).push<SavedLocationPickResult>(
-      MaterialPageRoute(
+      ProfileRoute(
         builder: (_) => SavedLocationMapPickerScreen(
           placesApi: widget.placesApi,
           initialAddress: _address.isEmpty ? null : _address,
@@ -138,23 +147,12 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
     final existing = widget.existing;
     if (existing == null) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Location'),
-        content: Text('Remove "${existing.title}" from your saved locations?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child:
-                const Text('Delete', style: TextStyle(color: Color(0xFFA81717))),
-          ),
-        ],
-      ),
+    final confirmed = await showJourneyConfirm(
+      context,
+      title: 'Remove this place?',
+      message: '${existing.title} will be removed from your saved places.',
+      action: 'Remove place',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
 
@@ -179,153 +177,98 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
+  Widget build(BuildContext context) => JourneyPage(
+    title: _isEdit ? 'A familiar place.' : 'Somewhere you know.',
+    subtitle:
+        'Give this place a name. We will keep the address ready for your next booking.',
+    onBack: _saving || _deleting ? null : () => Navigator.pop(context),
+    action: _isEdit ? 'Save changes' : 'Save place',
+    onAction: _canSave ? _save : null,
+    busy: _saving || _deleting,
+    children: [
+      JourneyCard(
+        onTap: _saving || _deleting ? null : _pickLocation,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SavedLocationsHeader(
-              trailing: _isEdit
-                  ? IconButton(
-                      onPressed: _deleting ? null : _delete,
-                      icon: _deleting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Color(0xFFA81717),
-                              ),
-                            )
-                          : const Icon(Icons.delete_outline_rounded,
-                              color: Color(0xFFA81717), size: 22),
-                    )
-                  : null,
+            const CustomerIcon(CustomerSymbol.pin, size: 58),
+            const SizedBox(height: 24),
+            Text(
+              _address.isEmpty ? 'Find this place' : 'Right here.',
+              style: customerTextStyle(
+                context,
+                journeyTitle,
+              ).copyWith(fontSize: 25),
             ),
-            const SizedBox(height: 22),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                children: [
-                  const _FieldLabel('Title'),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _titleCtrl,
-                    onChanged: (_) => setState(() {}),
-                    textCapitalization: TextCapitalization.words,
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.text,
-                      fontSize: 14,
-                    ),
-                    decoration: _greyFieldDecoration(hintText: 'Home'),
-                  ),
-                  const SizedBox(height: 22),
-                  const _FieldLabel('Address'),
-                  const SizedBox(height: 10),
-                  GestureDetector(
-                    onTap: _pickLocation,
-                    child: AbsorbPointer(
-                      child: TextField(
-                        controller: _addressCtrl,
-                        readOnly: true,
-                        style: const TextStyle(
-                          color: CustomerFigmaColors.text,
-                          fontSize: 14,
-                        ),
-                        decoration: _greyFieldDecoration(
-                          hintText: 'Set location',
-                          suffixIcon: const Icon(
-                            Icons.location_on_outlined,
-                            color: CustomerFigmaColors.text,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  const _FieldLabel('Description (optional)'),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _descriptionCtrl,
-                    minLines: 3,
-                    maxLines: 4,
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.text,
-                      fontSize: 14,
-                    ),
-                    decoration:
-                        _greyFieldDecoration(hintText: 'Enter description'),
-                  ),
-                ],
-              ),
+            const SizedBox(height: 12),
+            Text(
+              _address.isEmpty
+                  ? 'Search for an address or choose a spot on the map.'
+                  : _address,
+              style: customerTextStyle(context, journeyBody),
             ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.red, fontSize: 12),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Text(
+                  'Choose on map',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: customerColor(
+                      context,
+                      journeyInk,
+                      role: CustomerColorRole.foreground,
+                    ),
+                  ),
                 ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: FigmaPrimaryButton(
-                label: 'Save',
-                isLoading: _saving,
-                onPressed: _canSave ? _save : null,
-              ),
+                SizedBox(width: 12),
+                CustomerIcon(CustomerSymbol.arrow),
+              ],
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-InputDecoration _greyFieldDecoration({
-  required String hintText,
-  Widget? suffixIcon,
-}) {
-  return InputDecoration(
-    hintText: hintText,
-    hintStyle: const TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-    filled: true,
-    fillColor: _fieldGrey,
-    suffixIcon: suffixIcon,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide.none,
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide.none,
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide.none,
-    ),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-  );
-}
-
-class _FieldLabel extends StatelessWidget {
-  const _FieldLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        color: CustomerFigmaColors.text,
-        fontSize: 14,
-        fontWeight: FontWeight.w800,
+      const SizedBox(height: 26),
+      JourneyField(
+        label: 'Name this place',
+        hint: 'Home, work or your favourite stop',
+        controller: _titleCtrl,
+        onChanged: (_) => setState(() {}),
       ),
-    );
-  }
+      const SizedBox(height: 20),
+      JourneyField(
+        label: 'Finding you (optional)',
+        hint: 'An entrance, landmark or apartment number',
+        controller: _descriptionCtrl,
+        maxLines: 3,
+      ),
+      const SizedBox(height: 24),
+      const JourneyNotice(
+        'Choose the exact spot on the map so your driver knows where to meet you.',
+      ),
+      if (_error != null) ...[
+        const SizedBox(height: 18),
+        JourneyNotice(_error!, tone: JourneyTone.error),
+      ],
+      if (_isEdit)
+        Padding(
+          padding: const EdgeInsets.only(top: 20),
+          child: TextButton(
+            onPressed: _saving || _deleting ? null : _delete,
+            child: Text(
+              'Remove this place',
+              style: TextStyle(
+                fontSize: 16,
+                color: customerColor(
+                  context,
+                  Color(0xFF9D352F),
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 }

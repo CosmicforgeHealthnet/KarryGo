@@ -1,12 +1,14 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../profile_design.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../../shared/design/customer_journey.dart';
+import '../../../../shared/design/customer_icons.dart';
 import '../../../auth/data/customer_auth_api.dart';
 import '../../../auth/models/customer_auth_models.dart';
 import '../../../hauling/data/places_api.dart';
 import 'saved_location_form_screen.dart';
-import 'saved_locations_header.dart';
 
 /// Figma 1777: list of saved locations with a "+ Add New" pill and
 /// tappable cards. Tap a card to edit; long-press to delete.
@@ -62,7 +64,7 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
 
   Future<void> _openForm({SavedLocation? existing}) async {
     final result = await Navigator.of(context).push<Object>(
-      MaterialPageRoute(
+      ProfileRoute(
         builder: (_) => SavedLocationFormScreen(
           session: widget.session,
           api: widget.api,
@@ -72,27 +74,26 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
       ),
     );
     // Saved (pops a SavedLocation) or deleted (pops true) — either way reload.
-    if (result != null) _load();
+    if (result != null && mounted) {
+      showJourneyToast(
+        context,
+        result == true
+            ? 'Place removed.'
+            : existing == null
+            ? 'Place saved. Ready for your next trip.'
+            : 'Your place has been updated.',
+      );
+      _load();
+    }
   }
 
   Future<void> _confirmDelete(SavedLocation location) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Location'),
-        content: Text('Remove "${location.title}" from your saved locations?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child:
-                const Text('Delete', style: TextStyle(color: Color(0xFFA81717))),
-          ),
-        ],
-      ),
+    final confirmed = await showJourneyConfirm(
+      context,
+      title: 'Remove this place?',
+      message: '${location.title} will be removed from your saved places.',
+      action: 'Remove place',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
 
@@ -103,202 +104,140 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
       );
       if (!mounted) return;
       setState(() => _locations.removeWhere((l) => l.id == location.id));
+      await showJourneyResponse(
+        context,
+        title: 'Place removed',
+        message: 'This entry has been removed from your account.',
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+      await showJourneyResponse(
+        context,
+        title: 'Could not remove entry',
+        message: e.message,
+        error: true,
+      );
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SavedLocationsHeader(),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.only(right: 20),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: _AddNewButton(onTap: () => _openForm()),
+  Widget build(BuildContext context) => JourneyPage(
+    title: 'Your places.',
+    subtitle:
+        'Keep your usual stops close. Choose one whenever you book a trip or delivery.',
+    onBack: () => Navigator.pop(context),
+    action: 'Add a place',
+    onAction: () => _openForm(),
+    children: [
+      if (_loading)
+        Padding(
+          padding: EdgeInsets.all(48),
+          child: Center(
+            child: CircularProgressIndicator(
+              color: customerColor(
+                context,
+                journeyTeal,
+                role: CustomerColorRole.surface,
               ),
             ),
-            const SizedBox(height: 14),
-            Expanded(child: _buildBody()),
+          ),
+        )
+      else if (_error != null) ...[
+        JourneyNotice(
+          _error!.message,
+          title: 'Your places could not be loaded',
+          tone: JourneyTone.error,
+        ),
+        TextButton(onPressed: _load, child: const Text('Try again')),
+      ] else if (_locations.isEmpty)
+        ProfileEmptyState(
+          places: true,
+          title: 'Your favourite places, saved',
+          message:
+              'Add home, work or a regular stop to choose it faster next time.',
+          action: 'Save your first place',
+          onAction: () => _openForm(),
+        )
+      else ...[
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${_locations.length} saved places',
+                style: customerTextStyle(context, journeyBody),
+              ),
+            ),
+            TextButton(onPressed: _load, child: const Text('Refresh')),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: CustomerFigmaColors.primary),
-      );
-    }
-    final error = _error;
-    if (error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline_rounded,
-                  color: Color(0xFFA81717), size: 40),
-              const SizedBox(height: 16),
-              Text(
-                error.message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: CustomerFigmaColors.text, fontSize: 14),
+        for (final location in _locations)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: JourneyCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: customerColor(
+                            context,
+                            const Color(0xFFE4F5EE),
+                            role: CustomerColorRole.surface,
+                          ),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: CustomerIcon(
+                          location.title.toLowerCase().contains('home')
+                              ? CustomerSymbol.home
+                              : CustomerSymbol.pin,
+                          size: 30,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Text(
+                          location.title,
+                          style: customerTextStyle(
+                            context,
+                            journeyTitle,
+                          ).copyWith(fontSize: 21),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Remove ${location.title}',
+                        onPressed: () => _confirmDelete(location),
+                        icon: const CustomerIcon(
+                          CustomerSymbol.close,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    location.address,
+                    style: customerTextStyle(context, journeyBody),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => _openForm(existing: location),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Edit place', style: TextStyle(fontSize: 16)),
+                        SizedBox(width: 10),
+                        CustomerIcon(CustomerSymbol.arrow, size: 20),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 20),
-              FigmaPrimaryButton(label: 'Try again', onPressed: _load),
-            ],
-          ),
-        ),
-      );
-    }
-    if (_locations.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.map_outlined, color: CustomerFigmaColors.muted, size: 40),
-              SizedBox(height: 12),
-              Text(
-                'No saved locations yet.\nAdd one to book trips faster.',
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return RefreshIndicator(
-      color: CustomerFigmaColors.primary,
-      onRefresh: _load,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
-        itemCount: _locations.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 13),
-        itemBuilder: (context, i) {
-          final location = _locations[i];
-          return _SavedLocationCard(
-            location: location,
-            onTap: () => _openForm(existing: location),
-            onLongPress: () => _confirmDelete(location),
-          );
-        },
-      ),
-    );
-  }
-}
-
-// ─── "+ Add New" pill ─────────────────────────────────────────────────────────
-
-class _AddNewButton extends StatelessWidget {
-  const _AddNewButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: CustomerFigmaColors.primary,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          child: Text(
-            '+ Add New',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Saved location card ──────────────────────────────────────────────────────
-
-class _SavedLocationCard extends StatelessWidget {
-  const _SavedLocationCard({
-    required this.location,
-    required this.onTap,
-    required this.onLongPress,
-  });
-
-  final SavedLocation location;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      elevation: 2,
-      shadowColor: const Color(0x24000000),
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      location.title,
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      location.address,
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.muted,
-                        fontSize: 13,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded,
-                  color: CustomerFigmaColors.muted, size: 22),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+      ],
+    ],
+  );
 }

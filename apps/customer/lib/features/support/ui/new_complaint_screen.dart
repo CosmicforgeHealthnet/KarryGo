@@ -1,10 +1,11 @@
+import '../../../shared/design/customer_colors.dart';
+import '../../mock/customer_mock_scope.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../../auth/models/customer_auth_models.dart';
 import '../data/support_api.dart';
-import '../models/support_models.dart';
 
 class NewComplaintScreen extends StatefulWidget {
   const NewComplaintScreen({
@@ -22,6 +23,18 @@ class NewComplaintScreen extends StatefulWidget {
 
 class _NewComplaintScreenState extends State<NewComplaintScreen> {
   final _subjectCtrl = TextEditingController();
+  bool _mockSeeded = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_mockSeeded && CustomerMockScope.maybeOf(context) != null) {
+      _mockSeeded = true;
+      _subjectCtrl.text = 'Help with my delivery';
+      _descriptionCtrl.text =
+          'Please help me check the delivery details for my booking.';
+    }
+  }
+
   final _descriptionCtrl = TextEditingController();
   final _bookingRefCtrl = TextEditingController();
 
@@ -77,16 +90,27 @@ class _NewComplaintScreenState extends State<NewComplaintScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       appBar: AppBar(
-        backgroundColor: CustomerFigmaColors.surface,
+        backgroundColor: customerColor(
+          context,
+          CustomerFigmaColors.surface,
+          role: CustomerColorRole.surface,
+        ),
         elevation: 0,
-        leading:
-            FigmaBackButton(onPressed: () => Navigator.of(context).pop()),
-        title: const Text(
+        leading: FigmaBackButton(onPressed: () => Navigator.of(context).pop()),
+        title: Text(
           'New Complaint',
           style: TextStyle(
-            color: CustomerFigmaColors.text,
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontWeight: FontWeight.w800,
             fontSize: 18,
           ),
@@ -162,32 +186,51 @@ class _ServiceTypeSelector extends StatelessWidget {
           onTap: () => onChanged(id),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: selected
-                  ? CustomerFigmaColors.primary
-                  : Colors.white,
+              color: customerColor(
+                context,
+                selected ? CustomerFigmaColors.primary : Colors.white,
+                role: CustomerColorRole.surface,
+              ),
               borderRadius: BorderRadius.circular(99),
               border: Border.all(
-                color: selected
-                    ? CustomerFigmaColors.primary
-                    : CustomerFigmaColors.border,
+                color: customerColor(
+                  context,
+                  selected
+                      ? CustomerFigmaColors.primary
+                      : CustomerFigmaColors.border,
+                  role: CustomerColorRole.border,
+                ),
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon,
-                    size: 16,
-                    color: selected
-                        ? Colors.white
-                        : CustomerFigmaColors.muted),
+                Icon(
+                  icon,
+                  size: 16,
+                  color: customerColor(
+                    context,
+                    selected
+                        ? CustomerFigmaColors.text
+                        : CustomerFigmaColors.muted,
+                    role: selected
+                        ? CustomerColorRole.button
+                        : CustomerColorRole.foreground,
+                  ),
+                ),
                 const SizedBox(width: 6),
                 Text(
                   label,
                   style: TextStyle(
-                    color: selected ? Colors.white : CustomerFigmaColors.text,
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.text,
+                      role: selected
+                          ? CustomerColorRole.button
+                          : CustomerColorRole.foreground,
+                    ),
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
@@ -219,8 +262,12 @@ class _TextAreaField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: CustomerFigmaColors.text,
+          style: TextStyle(
+            color: customerColor(
+              context,
+              CustomerFigmaColors.text,
+              role: CustomerColorRole.foreground,
+            ),
             fontSize: 13,
             fontWeight: FontWeight.w800,
           ),
@@ -233,7 +280,11 @@ class _TextAreaField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hintText,
             filled: true,
-            fillColor: CustomerFigmaColors.field,
+            fillColor: customerColor(
+              context,
+              CustomerFigmaColors.field,
+              role: CustomerColorRole.surface,
+            ),
             contentPadding: const EdgeInsets.all(16),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
@@ -245,8 +296,13 @@ class _TextAreaField extends StatelessWidget {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide:
-                  const BorderSide(color: CustomerFigmaColors.primary),
+              borderSide: BorderSide(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.primary,
+                  role: CustomerColorRole.border,
+                ),
+              ),
             ),
           ),
         ),
@@ -263,8 +319,12 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
-        color: CustomerFigmaColors.text,
+      style: TextStyle(
+        color: customerColor(
+          context,
+          CustomerFigmaColors.text,
+          role: CustomerColorRole.foreground,
+        ),
         fontSize: 15,
         fontWeight: FontWeight.w800,
       ),
@@ -281,13 +341,30 @@ class _ErrorBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7E4E4),
+        color: customerColor(
+          context,
+          const Color(0xFFF7E4E4),
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFEBC4C4)),
+        border: Border.all(
+          color: customerColor(
+            context,
+            const Color(0xFFEBC4C4),
+            role: CustomerColorRole.border,
+          ),
+        ),
       ),
       child: Text(
         message,
-        style: const TextStyle(color: Color(0xFF8A1212), fontSize: 13),
+        style: TextStyle(
+          color: customerColor(
+            context,
+            Color(0xFF8A1212),
+            role: CustomerColorRole.foreground,
+          ),
+          fontSize: 13,
+        ),
       ),
     );
   }

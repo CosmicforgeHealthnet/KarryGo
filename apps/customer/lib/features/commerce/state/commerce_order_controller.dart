@@ -34,7 +34,8 @@ class CommerceOrderController extends ChangeNotifier {
 
   ParentOrder? get order => _order;
   OrderEta? get eta => _eta;
-  List<SubstitutionCase> get openCases => _cases.where((c) => c.needsDecision).toList(growable: false);
+  List<SubstitutionCase> get openCases =>
+      _cases.where((c) => c.needsDecision).toList(growable: false);
   List<OrderSupportCase> get problems => _problems;
   bool get loading => _loading;
   bool get acting => _acting;
@@ -65,15 +66,25 @@ class CommerceOrderController extends ChangeNotifier {
       _order = order;
       _error = null;
       final results = await Future.wait<Object?>([
-        _api.getOrderEta(accessToken: token, orderId: orderId).then<Object?>((v) => v, onError: (_) => null),
-        _api.listSubstitutionCases(accessToken: token).then<Object?>((v) => v, onError: (_) => null),
-        _api.listProblems(accessToken: token, orderId: orderId).then<Object?>((v) => v, onError: (_) => null),
+        _api
+            .getOrderEta(accessToken: token, orderId: orderId)
+            .then<Object?>((v) => v, onError: (_) => null),
+        _api
+            .listSubstitutionCases(accessToken: token)
+            .then<Object?>((v) => v, onError: (_) => null),
+        _api
+            .listProblems(accessToken: token, orderId: orderId)
+            .then<Object?>((v) => v, onError: (_) => null),
       ]);
       if (results[0] is OrderEta) _eta = results[0] as OrderEta;
       if (results[1] is List<SubstitutionCase>) {
-        _cases = (results[1] as List<SubstitutionCase>).where((c) => c.parentOrderId == orderId).toList();
+        _cases = (results[1] as List<SubstitutionCase>)
+            .where((c) => c.parentOrderId == orderId)
+            .toList();
       }
-      if (results[2] is List<OrderSupportCase>) _problems = results[2] as List<OrderSupportCase>;
+      if (results[2] is List<OrderSupportCase>) {
+        _problems = results[2] as List<OrderSupportCase>;
+      }
     } catch (error) {
       _error = CommerceController.errorMessage(error);
     } finally {
@@ -92,27 +103,35 @@ class CommerceOrderController extends ChangeNotifier {
     return 'An item';
   }
 
-  Future<bool> cancelVendorOrder(VendorOrder vendorOrder) =>
-      _act((token) => _api.cancelVendorOrder(
-            accessToken: token,
-            vendorOrder: vendorOrder,
-            idempotencyKey: CommerceApi.newIdempotencyKey(),
-            reasonCode: 'CUSTOMER_CHANGED_MIND',
-          ));
+  Future<bool> cancelVendorOrder(VendorOrder vendorOrder) => _act(
+    (token) => _api.cancelVendorOrder(
+      accessToken: token,
+      vendorOrder: vendorOrder,
+      idempotencyKey: CommerceApi.newIdempotencyKey(),
+      reasonCode: 'CUSTOMER_CHANGED_MIND',
+    ),
+  );
 
-  Future<bool> decideCase(SubstitutionCase substitutionCase, {required bool accept}) =>
-      _act((token) => _api.decideSubstitutionCase(
-            accessToken: token,
-            substitutionCase: substitutionCase,
-            accept: accept,
-            idempotencyKey: CommerceApi.newIdempotencyKey(),
-          ));
+  Future<bool> decideCase(
+    SubstitutionCase substitutionCase, {
+    required bool accept,
+  }) => _act(
+    (token) => _api.decideSubstitutionCase(
+      accessToken: token,
+      substitutionCase: substitutionCase,
+      accept: accept,
+      idempotencyKey: CommerceApi.newIdempotencyKey(),
+    ),
+  );
 
   Future<SubstitutionProposal?> loadProposal(String proposalId) async {
     final token = _commerce.accessToken();
     if (token == null) return null;
     try {
-      return await _api.getSubstitution(accessToken: token, proposalId: proposalId);
+      return await _api.getSubstitution(
+        accessToken: token,
+        proposalId: proposalId,
+      );
     } catch (error) {
       _error = CommerceController.errorMessage(error);
       _notify();
@@ -120,28 +139,34 @@ class CommerceOrderController extends ChangeNotifier {
     }
   }
 
-  Future<bool> decideProposal(SubstitutionProposal proposal, {required bool approve}) =>
-      _act((token) => _api.decideSubstitution(
-            accessToken: token,
-            proposal: proposal,
-            approve: approve,
-            idempotencyKey: CommerceApi.newIdempotencyKey(),
-          ));
+  Future<bool> decideProposal(
+    SubstitutionProposal proposal, {
+    required bool approve,
+  }) => _act(
+    (token) => _api.decideSubstitution(
+      accessToken: token,
+      proposal: proposal,
+      approve: approve,
+      idempotencyKey: CommerceApi.newIdempotencyKey(),
+    ),
+  );
 
   Future<bool> reportProblem({
     required VendorOrder vendorOrder,
     required SupportCategory category,
     required String description,
     required List<String> lineIds,
-  }) => _act((token) => _api.reportProblem(
-        accessToken: token,
-        orderId: orderId,
-        vendorOrderId: vendorOrder.id,
-        category: category,
-        description: description,
-        lineIds: lineIds,
-        idempotencyKey: CommerceApi.newIdempotencyKey(),
-      ));
+  }) => _act(
+    (token) => _api.reportProblem(
+      accessToken: token,
+      orderId: orderId,
+      vendorOrderId: vendorOrder.id,
+      category: category,
+      description: description,
+      lineIds: lineIds,
+      idempotencyKey: CommerceApi.newIdempotencyKey(),
+    ),
+  );
 
   Future<bool> _act(Future<Object?> Function(String token) action) async {
     final token = _commerce.accessToken();

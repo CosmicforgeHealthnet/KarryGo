@@ -1,3 +1,4 @@
+import '../../shared/design/customer_colors.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 
@@ -67,13 +68,17 @@ class BrandMark extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
-        color: CosmicforgeLogisticsColors.primary,
+      decoration: BoxDecoration(
+        color: customerColor(context, CosmicforgeLogisticsColors.primary, role: CustomerColorRole.surface),
         shape: BoxShape.circle,
       ),
       child: Icon(
         Icons.local_shipping_rounded,
-        color: Colors.white,
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.foreground,
+        ),
         size: size * 0.48,
       ),
     );

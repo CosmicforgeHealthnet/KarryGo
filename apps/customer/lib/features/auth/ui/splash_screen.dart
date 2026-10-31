@@ -1,41 +1,28 @@
+import '../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(-0.3, -0.3),
-            radius: 1.2,
-            colors: [Color(0xFF2761A7), Color(0xFF0A1F5C), Color(0xFF05124D)],
-            stops: [0.0, 0.5, 1.0],
-          ),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset('assets/figma/splash_logo.png', width: 180),
-              const SizedBox(height: 12),
-              const Text(
-                'Cosmicforge Logistics',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
-                ),
-              ),
-            ],
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: Scaffold(
+      backgroundColor: customerColor(
+        context,
+        Color(0xFF092339),
+        role: CustomerColorRole.surface,
+      ),
+      body: Center(
+        child: Padding(
+          padding: EdgeInsets.all(40),
+          child: Image(
+            image: AssetImage('assets/branding/karryam-logo.png'),
+            width: 220,
+            semanticLabel: 'Karryam',
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }

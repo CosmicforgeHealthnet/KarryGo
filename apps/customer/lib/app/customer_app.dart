@@ -1,7 +1,12 @@
+import 'package:flutter/services.dart';
+import '../core/customer_appearance.dart';
 import 'dart:async';
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import '../features/mock/customer_mock_backend.dart';
+import '../features/mock/customer_mock_scope.dart';
 
 import '../core/config/customer_app_config.dart';
 import '../core/cosmicforge_logistics_app_theme.dart';
@@ -37,10 +42,23 @@ import '../features/profile_setup/ui/photo_upload_screen.dart';
 import '../features/profile_setup/ui/profile_details_screen.dart';
 
 class CustomerApp extends StatefulWidget {
-  const CustomerApp({super.key, this.controller, this.autoInitialize = true});
+  const CustomerApp({
+    super.key,
+    this.controller,
+    this.autoInitialize = true,
+    this.mock = false,
+    this.onSourceChanged,
+    this.onReplay,
+    this.mockBackend,
+  });
 
   final CustomerAuthController? controller;
   final bool autoInitialize;
+  final bool mock;
+  final ValueChanged<bool>? onSourceChanged;
+  final VoidCallback? onReplay;
+  final CustomerMockBackend? mockBackend;
+  bool get preview => mock && !kReleaseMode;
 
   @override
   State<CustomerApp> createState() => _CustomerAppState();
@@ -52,7 +70,11 @@ class _CustomerAppState extends State<CustomerApp> {
   // underneath, instead of leaving the cleared session hidden behind them.
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
+  final _appearance = CustomerAppearanceController();
   late final CustomerAuthController _controller;
+  late final CustomerMockBackend? _mockBackend = widget.preview
+      ? (widget.mockBackend ?? CustomerMockBackend())
+      : null;
   late final bool _ownsController;
   late final SupportApi _supportApi;
   late final WalletApi _walletApi;
@@ -71,7 +93,7 @@ class _CustomerAppState extends State<CustomerApp> {
   @override
   void initState() {
     super.initState();
-
+    _appearance.load();
 
     _ownsController = widget.controller == null;
     if (_ownsController) {
@@ -81,7 +103,6 @@ class _CustomerAppState extends State<CustomerApp> {
       _controller = widget.controller!;
     }
 
-    
     _initHaulingController();
 
     if (widget.autoInitialize) {
@@ -93,6 +114,7 @@ class _CustomerAppState extends State<CustomerApp> {
 
   @override
   void dispose() {
+    _appearance.dispose();
     _fcmTokenRefreshSub?.cancel();
     _fcmForegroundSub?.cancel();
     if (_ownsController) _controller.dispose();
@@ -102,6 +124,7 @@ class _CustomerAppState extends State<CustomerApp> {
     _taxiController.dispose();
     _notificationController.dispose();
     _notificationApi.close();
+    if (widget.mockBackend == null) _mockBackend?.dispose();
     _supportApi.close();
     _walletApi.close();
     super.dispose();
@@ -109,72 +132,157 @@ class _CustomerAppState extends State<CustomerApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Cosmicforge Logistics',
-      debugShowCheckedModeBanner: false,
-      theme: buildCosmicforgeLogisticsAppTheme(),
-      navigatorKey: _navigatorKey,
-      home: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final state = _controller.state;
-          // Open the realtime feed once authenticated; tear it down otherwise.
-          if (state.status == CustomerAuthStatus.authenticated) {
-            _notificationController.start();
-            // Resume a booking left in progress if the app was closed mid-trip
-            // (both calls are idempotent — see restoreActiveBookingIfAny).
-            _haulingController.restoreActiveBookingIfAny();
-            _dispatchController.restoreActiveBookingIfAny();
-          } else {
-            _notificationController.stop();
-            // Session ended (logout or expired-token 401): drop any pushed
-            // routes so the pre-auth screen this builder now returns is
-            // actually visible rather than hidden behind a stale screen.
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              _navigatorKey.currentState?.popUntil((route) => route.isFirst);
-            });
-          }
-          return switch (state.status) {
-            CustomerAuthStatus.checking => const SplashScreen(),
-            CustomerAuthStatus.onboarding => OnboardingScreen(
-              controller: _controller,
-            ),
-            CustomerAuthStatus.phoneEntry => PhoneEntryScreen(
-              controller: _controller,
-              state: state,
-            ),
-            CustomerAuthStatus.otpVerification => OtpVerificationScreen(
-              controller: _controller,
-              state: state,
-            ),
-            CustomerAuthStatus.profileDetails => ProfileDetailsScreen(
-              controller: _controller,
-              state: state,
-            ),
-            CustomerAuthStatus.photoUpload => PhotoUploadScreen(
-              controller: _controller,
-              state: state,
-            ),
-            CustomerAuthStatus.allSet => AllSetScreen(
-              controller: _controller,
-              state: state,
-            ),
-            CustomerAuthStatus.authenticated => CustomerHomeScreen(
-              controller: _controller,
-              state: state,
-              authApi: _authApi,
-              supportApi: _supportApi,
-              walletApi: _walletApi,
-              mediaUploadService: _mediaUploadService,
-              haulingController: _haulingController,
-              dispatchController: _dispatchController,
-              taxiController: _taxiController,
-              commerceController: _commerceController,
-              placesApi: _placesApi,
-              notificationController: _notificationController,
-            ),
-          };
-        },
+    return AnimatedBuilder(
+      animation: _appearance,
+      builder: (context, _) => CustomerAppearance(
+        controller: _appearance,
+        child: MaterialApp(
+          title: 'Karryam',
+          debugShowCheckedModeBanner: false,
+          theme: buildCosmicforgeLogisticsAppTheme(),
+          darkTheme: buildCustomerDarkTheme(),
+          themeMode: _appearance.mode,
+          navigatorKey: _navigatorKey,
+          builder: (context, child) {
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            child = AnnotatedRegion<SystemUiOverlayStyle>(
+              value:
+                  (dark
+                          ? SystemUiOverlayStyle.light
+                          : SystemUiOverlayStyle.dark)
+                      .copyWith(
+                        statusBarColor: Colors.transparent,
+                        systemNavigationBarColor: Theme.of(
+                          context,
+                        ).scaffoldBackgroundColor,
+                        systemNavigationBarIconBrightness: dark
+                            ? Brightness.light
+                            : Brightness.dark,
+                      ),
+              child: child!,
+            );
+            final backend = _mockBackend;
+            if (backend == null) return child;
+            return CustomerMockScope(
+              backend: backend,
+              child: Stack(
+                children: [
+                  child,
+                  Positioned(
+                    right: 12,
+                    bottom: MediaQuery.paddingOf(context).bottom + 84,
+                    child: Builder(
+                      builder: (context) => Material(
+                        color: const Color(0xFF092339),
+                        borderRadius: BorderRadius.circular(24),
+                        child: IconButton(
+                          icon: const Icon(
+                            Icons.science_outlined,
+                            semanticLabel: 'Mock controls',
+                            color: Colors.white,
+                          ),
+                          onPressed: () => showCustomerMockControls(
+                            _navigatorKey.currentContext!,
+                            backend,
+                            onReplay: widget.onReplay,
+                            onLive: () => widget.onSourceChanged?.call(false),
+                            onRefresh: () {
+                              _haulingController.pokeRefresh();
+                              _dispatchController.pokeRefresh();
+                              _taxiController.pokeRefresh();
+                              if (_controller.state.session != null) {
+                                _notificationController.loadFeed();
+                                _haulingController.loadHistory();
+                                _dispatchController.loadHistory();
+                                _taxiController.loadHistory();
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+          home: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final state = _controller.state;
+              // Open the realtime feed once authenticated; tear it down otherwise.
+              if (state.status == CustomerAuthStatus.authenticated) {
+                _notificationController.start();
+                // Resume a booking left in progress if the app was closed mid-trip
+                // (both calls are idempotent — see restoreActiveBookingIfAny).
+                _haulingController.restoreActiveBookingIfAny();
+                _dispatchController.restoreActiveBookingIfAny();
+              } else {
+                _notificationController.stop();
+                // Session ended (logout or expired-token 401): drop any pushed
+                // routes so the pre-auth screen this builder now returns is
+                // actually visible rather than hidden behind a stale screen.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _navigatorKey.currentState?.popUntil(
+                    (route) => route.isFirst,
+                  );
+                });
+              }
+              final screen = switch (state.status) {
+                CustomerAuthStatus.checking => const SplashScreen(),
+                CustomerAuthStatus.onboarding => OnboardingScreen(
+                  controller: _controller,
+                  onSourceChanged: kReleaseMode ? null : widget.onSourceChanged,
+                ),
+                CustomerAuthStatus.phoneEntry => PhoneEntryScreen(
+                  controller: _controller,
+                  state: state,
+                ),
+                CustomerAuthStatus.otpVerification => OtpVerificationScreen(
+                  controller: _controller,
+                  state: state,
+                ),
+                CustomerAuthStatus.profileDetails => ProfileDetailsScreen(
+                  controller: _controller,
+                  state: state,
+                ),
+                CustomerAuthStatus.photoUpload => PhotoUploadScreen(
+                  controller: _controller,
+                  state: state,
+                ),
+                CustomerAuthStatus.allSet ||
+                CustomerAuthStatus.setupComplete => AllSetScreen(
+                  controller: _controller,
+                  state: state,
+                  onReplay: widget.onReplay,
+                  onGoLive: () => widget.onSourceChanged?.call(false),
+                ),
+                CustomerAuthStatus.authenticated => CustomerHomeScreen(
+                  controller: _controller,
+                  state: state,
+                  authApi: _authApi,
+                  supportApi: _supportApi,
+                  walletApi: _walletApi,
+                  mediaUploadService: _mediaUploadService,
+                  haulingController: _haulingController,
+                  dispatchController: _dispatchController,
+                  taxiController: _taxiController,
+                  commerceController: _commerceController,
+                  placesApi: _placesApi,
+                  notificationController: _notificationController,
+                ),
+              };
+              return AnimatedSwitcher(
+                duration: Duration(
+                  milliseconds: MediaQuery.disableAnimationsOf(context)
+                      ? 0
+                      : 250,
+                ),
+                child: KeyedSubtree(key: ValueKey(state.status), child: screen),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -191,13 +299,16 @@ class _CustomerAppState extends State<CustomerApp> {
     final config = CustomerAppConfig.fromEnvironment();
     _authApi = CustomerAuthApi(
       config: ApiCoreConfig(baseUrl: config.customerApiBaseUrl),
+      client: _mockBackend?.client('customer'),
       onAuthFailure: _onAuthFailure,
     );
     _supportApi = SupportApi(
+      client: _mockBackend?.client('support'),
       config: ApiCoreConfig(baseUrl: config.supportApiBaseUrl),
       onAuthFailure: _onAuthFailure,
     );
     _walletApi = WalletApi(
+      client: _mockBackend?.client('wallet'),
       config: ApiCoreConfig(baseUrl: config.walletApiBaseUrl),
       onAuthFailure: _onAuthFailure,
     );
@@ -205,14 +316,18 @@ class _CustomerAppState extends State<CustomerApp> {
       config: ApiCoreConfig(baseUrl: config.customerApiBaseUrl),
       sessionStore: SecureCustomerSessionStore(),
     );
-    _mediaUploadService = MediaUploadService(api: mediaApi);
-
+    _mediaUploadService = widget.preview
+        ? MockMediaUploadService(api: mediaApi, backend: _mockBackend!)
+        : MediaUploadService(api: mediaApi);
   }
 
   void _initHaulingController() {
     final config = CustomerAppConfig.fromEnvironment();
-    _placesApi = PlacesApi(apiKey: config.googleMapsApiKey);
+    _placesApi = widget.preview
+        ? const MockPlacesApi()
+        : PlacesApi(apiKey: config.googleMapsApiKey);
     final haulingApi = HaulingApi(
+      client: _mockBackend?.client('hauling'),
       config: ApiCoreConfig(baseUrl: config.haulingApiBaseUrl),
       onAuthFailure: _onAuthFailure,
     );
@@ -220,12 +335,15 @@ class _CustomerAppState extends State<CustomerApp> {
       api: haulingApi,
       authController: _controller,
       walletApi: _walletApi,
-      realtimeListenerFactory: (accessToken, onEvent) => CustomerRealtimeListener(
-        fetchToken: (token) => haulingApi.fetchRealtimeToken(accessToken: token),
-        wsUrl: config.notificationWsUrl,
-        accessToken: accessToken,
-        onEvent: onEvent,
-      ),
+      realtimeListenerFactory: widget.preview
+          ? null
+          : (accessToken, onEvent) => CustomerRealtimeListener(
+              fetchToken: (token) =>
+                  haulingApi.fetchRealtimeToken(accessToken: token),
+              wsUrl: config.notificationWsUrl,
+              accessToken: accessToken,
+              onEvent: onEvent,
+            ),
       savedLocationsLoader: () async {
         final session = _controller.state.session;
         if (session == null) return const <SavedLocation>[];
@@ -237,6 +355,7 @@ class _CustomerAppState extends State<CustomerApp> {
     // minted by the dispatch-service notification proxy, the websocket connects
     // directly to notification-service; polling remains the fallback.
     final dispatchApi = DispatchApi(
+      client: _mockBackend?.client('dispatch'),
       config: ApiCoreConfig(baseUrl: config.dispatchApiBaseUrl),
       onAuthFailure: _onAuthFailure,
     );
@@ -244,12 +363,15 @@ class _CustomerAppState extends State<CustomerApp> {
       api: dispatchApi,
       authController: _controller,
       walletApi: _walletApi,
-      realtimeListenerFactory: (accessToken, onEvent) => CustomerRealtimeListener(
-        fetchToken: (token) => dispatchApi.fetchRealtimeToken(accessToken: token),
-        wsUrl: config.notificationWsUrl,
-        accessToken: accessToken,
-        onEvent: onEvent,
-      ),
+      realtimeListenerFactory: widget.preview
+          ? null
+          : (accessToken, onEvent) => CustomerRealtimeListener(
+              fetchToken: (token) =>
+                  dispatchApi.fetchRealtimeToken(accessToken: token),
+              wsUrl: config.notificationWsUrl,
+              accessToken: accessToken,
+              onEvent: onEvent,
+            ),
       savedLocationsLoader: () async {
         final session = _controller.state.session;
         if (session == null) return const <SavedLocation>[];
@@ -261,6 +383,7 @@ class _CustomerAppState extends State<CustomerApp> {
     // an order is moving, so no realtime listener is needed here.
     _commerceController = CommerceController(
       api: CommerceApi(
+        client: _mockBackend?.client('commerce'),
         config: ApiCoreConfig(baseUrl: config.commerceApiBaseUrl),
         onAuthFailure: _onAuthFailure,
       ),
@@ -278,6 +401,7 @@ class _CustomerAppState extends State<CustomerApp> {
     // driver-location endpoint, so this controller polls only. It does take
     // the wallet client -- rides are wallet-only, like hauling and dispatch.
     final taxiApi = TaxiApi(
+      client: _mockBackend?.client('taxi'),
       config: ApiCoreConfig(baseUrl: config.taxiApiBaseUrl),
       onAuthFailure: _onAuthFailure,
     );
@@ -295,6 +419,7 @@ class _CustomerAppState extends State<CustomerApp> {
     // Notifications proxy lives on the customer API base; the websocket connects
     // directly to notification-service.
     _notificationApi = NotificationApi(
+      client: _mockBackend?.client('customer'),
       config: ApiCoreConfig(baseUrl: config.customerApiBaseUrl),
       onAuthFailure: _onAuthFailure,
     );
@@ -309,12 +434,15 @@ class _CustomerAppState extends State<CustomerApp> {
       api: _notificationApi,
       authController: _controller,
       wsUrl: config.notificationWsUrl,
-      pushRegistration: pushRegistration,
+      pushRegistration: widget.preview ? null : pushRegistration,
     );
+    if (widget.preview) return;
     // Rotated FCM tokens must be re-registered or background push goes dark.
     _fcmTokenRefreshSub = FirebasePush.tokenRefresh().listen((_) {
       final accessToken = _controller.state.session?.accessToken;
-      if (accessToken != null) pushRegistration.register(accessToken: accessToken);
+      if (accessToken != null) {
+        pushRegistration.register(accessToken: accessToken);
+      }
     });
     // Foreground pushes show no system tray entry — refresh the in-app feed and
     // poke the booking poll so the update is visible immediately.
@@ -330,7 +458,10 @@ class _CustomerAppState extends State<CustomerApp> {
     _initApis();
     return CustomerAuthController(
       api: _authApi,
-      sessionStore: SecureCustomerSessionStore(),
+      sessionStore: widget.preview
+          ? MemoryCustomerSessionStore()
+          : SecureCustomerSessionStore(),
+      isMock: widget.preview,
       mediaUploadService: _mediaUploadService,
     );
   }

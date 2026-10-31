@@ -26,10 +26,17 @@ func TestDiscoveryReturnsEffectiveInventoryPricingFreshAndHandling(t *testing.T)
 	if _, err = f.pool.Exec(ctx, `INSERT INTO shop_variant_handling_flags(id,business_id,variant_id,handling_flag) VALUES($1,$2,$3,'CRUSH_SENSITIVE')`, newID("svhf_"), f.actorA.VendorID, basis.VariantRef); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = f.pool.Exec(ctx, `INSERT INTO shop_product_media(id,business_id,product_id,media_ref,position) VALUES($1,$2,$3,'detail-photo',1),($4,$2,$3,'front-photo',0)`, newID("media_"), f.actorA.VendorID, product.ID, newID("media_")); err != nil {
+		t.Fatal(err)
+	}
 	items, _, catalogueRevision, inventoryRevision, err := f.service.DiscoverCatalogue(ctx, f.actorA, scope, f.branchShop, DiscoveryOptions{ProductID: product.ID, Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(items) != 1 || len(items[0].MediaRefs) != 2 || items[0].MediaRefs[0] != "front-photo" || items[0].MediaRefs[1] != "detail-photo" {
+		t.Fatalf("ordered discovery media missing: %+v", items)
+	}
+
 	if len(items) != 1 {
 		t.Fatalf("discovery items=%d want=1", len(items))
 	}

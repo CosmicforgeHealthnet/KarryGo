@@ -153,6 +153,12 @@ class NotificationController extends ChangeNotifier {
   /// Persistence is best-effort — when secure storage is unavailable (e.g.
   /// widget tests without the plugin) everything simply renders as unread.
   Future<void> openFeed() async {
+    if (_auth.isMock) {
+      _unreadCutoff = DateTime.now();
+      markAllRead();
+      await loadFeed();
+      return;
+    }
     try {
       final stored = await _storage.read(key: _lastSeenKey);
       final millis = stored == null ? null : int.tryParse(stored);
@@ -162,7 +168,9 @@ class NotificationController extends ChangeNotifier {
         value: DateTime.now().millisecondsSinceEpoch.toString(),
       );
     } catch (error) {
-      if (kDebugMode) debugPrint('notification last-seen storage error: $error');
+      if (kDebugMode) {
+        debugPrint('notification last-seen storage error: $error');
+      }
     }
     markAllRead();
     await loadFeed();
@@ -180,9 +188,13 @@ class NotificationController extends ChangeNotifier {
       // (customer-service not configured with CUSTOMER_NOTIFICATION_BASE_URL).
       // Treat null as a permanent signal — no reconnect; rely on polling.
       final realtime = await _api.fetchRealtimeToken(accessToken: token);
-      if (realtime == null || !realtime.isValid || _disposed || !_started) return;
+      if (realtime == null || !realtime.isValid || _disposed || !_started) {
+        return;
+      }
 
-      final uri = Uri.parse('$_wsUrl?token=${Uri.encodeComponent(realtime.token)}');
+      final uri = Uri.parse(
+        '$_wsUrl?token=${Uri.encodeComponent(realtime.token)}',
+      );
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
       _socketSub = channel.stream.listen(
@@ -203,7 +215,9 @@ class NotificationController extends ChangeNotifier {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
-      final message = AppNotification.fromJson(Map<String, dynamic>.from(decoded));
+      final message = AppNotification.fromJson(
+        Map<String, dynamic>.from(decoded),
+      );
       if (message.title.isEmpty && message.body.isEmpty) return;
       _notifications.insert(0, message);
       _unread += 1;

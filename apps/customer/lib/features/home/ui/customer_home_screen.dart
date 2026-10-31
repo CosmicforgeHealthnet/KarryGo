@@ -1,3 +1,6 @@
+import '../../../shared/design/customer_colors.dart';
+import '../../wallet/ui/customer_wallet_screen.dart';
+import '../../profile/ui/saved_locations/saved_locations_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/app_routes.dart';
@@ -55,6 +58,15 @@ class CustomerHomeScreen extends StatefulWidget {
 
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   int _selectedIndex = 0;
+  void _selectTab(int index) {
+    setState(() => _selectedIndex = index);
+    if (index == 1) {
+      widget.haulingController.loadHistory();
+      widget.dispatchController.loadHistory();
+      widget.taxiController.loadHistory();
+    }
+    if (index == 2) widget.notificationController.openFeed();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,11 +74,31 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
     return Scaffold(
       key: const ValueKey(CustomerAppRoutes.home),
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       body: IndexedStack(
         index: _selectedIndex,
         children: [
           CustomerHomeTab(
+            walletApi: widget.walletApi,
+            onWallet: () => _selectTab(3),
+            onNotifications: () => _selectTab(2),
+            onProfile: () => _selectTab(4),
+            onTrips: () => _selectTab(1),
+            onSavedPlaces: session == null
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => SavedLocationsScreen(
+                        session: session,
+                        api: widget.authApi,
+                        placesApi: widget.placesApi,
+                      ),
+                    ),
+                  ),
             state: widget.state,
             controller: widget.controller,
             haulingController: widget.haulingController,
@@ -83,6 +115,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             placesApi: widget.placesApi,
           ),
           CustomerNotificationsTab(controller: widget.notificationController),
+          session == null
+              ? const _ProfilePlaceholder()
+              : CustomerWalletScreen(
+                  session: session,
+                  walletApi: widget.walletApi,
+                  supportApi: widget.supportApi,
+                  embedded: true,
+                ),
           session == null
               ? const _ProfilePlaceholder()
               : CustomerProfileScreen(
@@ -102,20 +142,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         builder: (context, _) => CustomerHomeBottomNav(
           selectedIndex: _selectedIndex,
           alertsBadgeCount: widget.notificationController.unreadCount,
-          onTap: (i) {
-            setState(() => _selectedIndex = i);
-            // Refresh the bookings list each time the Trips tab is opened.
-            if (i == 1) {
-              widget.haulingController.loadHistory();
-              widget.dispatchController.loadHistory();
-              widget.taxiController.loadHistory();
-            }
-            // Opening Alerts advances the read marker, clears the unread
-            // badge, and refreshes the feed.
-            if (i == 2) {
-              widget.notificationController.openFeed();
-            }
-          },
+          onTap: _selectTab,
         ),
       ),
     );
@@ -127,10 +154,16 @@ class _ProfilePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+    return Scaffold(
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.surface,
+        role: CustomerColorRole.surface,
+      ),
       body: Center(
-        child: CircularProgressIndicator(color: CustomerFigmaColors.primary),
+        child: CircularProgressIndicator(
+          color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
+        ),
       ),
     );
   }

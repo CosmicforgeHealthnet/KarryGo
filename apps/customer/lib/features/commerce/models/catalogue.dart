@@ -91,9 +91,10 @@ class FoodModifierGroup {
       minSelect: readInt(group, 'min_select'),
       maxSelect: readInt(group, 'max_select'),
       required: readBool(group, 'required'),
-      modifiers: readMaps(json, 'modifiers')
-          .map(FoodModifier.fromJson)
-          .toList(growable: false),
+      modifiers: readMaps(
+        json,
+        'modifiers',
+      ).map(FoodModifier.fromJson).toList(growable: false),
     );
   }
 
@@ -139,12 +140,14 @@ class FoodItem {
       allergenCodes: readStrings(json, 'allergen_codes'),
       priceMinor: readOptionalInt(price, 'effective_unit_price_minor'),
       currency: readString(price, 'currency'),
-      variants: readMaps(json, 'variants')
-          .map(FoodVariant.fromJson)
-          .toList(growable: false),
-      modifierGroups: readMaps(json, 'modifier_groups')
-          .map(FoodModifierGroup.fromJson)
-          .toList(growable: false),
+      variants: readMaps(
+        json,
+        'variants',
+      ).map(FoodVariant.fromJson).toList(growable: false),
+      modifierGroups: readMaps(
+        json,
+        'modifier_groups',
+      ).map(FoodModifierGroup.fromJson).toList(growable: false),
       sellability: Sellability.fromJson(readMap(json, 'sellability')),
       prepMinMinutes: readInt(json, 'prep_min_minutes'),
       prepMaxMinutes: readInt(json, 'prep_max_minutes'),
@@ -168,7 +171,9 @@ class FoodItem {
 
   /// Unit price for a chosen variant, before add-ons.
   int unitPriceFor(FoodVariant? variant) {
-    if (variant != null && !variant.inheritsBasePrice && variant.priceOverrideMinor != null) {
+    if (variant != null &&
+        !variant.inheritsBasePrice &&
+        variant.priceOverrideMinor != null) {
       return variant.priceOverrideMinor!;
     }
     return priceMinor ?? 0;
@@ -176,7 +181,11 @@ class FoodItem {
 }
 
 class FoodMenuSection {
-  const FoodMenuSection({required this.ref, required this.name, required this.items});
+  const FoodMenuSection({
+    required this.ref,
+    required this.name,
+    required this.items,
+  });
 
   final String ref;
   final String name;
@@ -184,7 +193,11 @@ class FoodMenuSection {
 }
 
 class FoodMenu {
-  const FoodMenu({required this.ref, required this.name, required this.sections});
+  const FoodMenu({
+    required this.ref,
+    required this.name,
+    required this.sections,
+  });
 
   factory FoodMenu.fromJson(Map<String, dynamic> json) {
     final ref = readString(json, 'ref');
@@ -192,13 +205,15 @@ class FoodMenu {
       ref: ref,
       name: readString(json, 'name'),
       sections: readMaps(json, 'sections')
-          .map((section) => FoodMenuSection(
-                ref: readString(section, 'ref'),
-                name: readString(section, 'name'),
-                items: readMaps(section, 'items')
-                    .map((item) => FoodItem.fromJson(item, ref))
-                    .toList(growable: false),
-              ))
+          .map(
+            (section) => FoodMenuSection(
+              ref: readString(section, 'ref'),
+              name: readString(section, 'name'),
+              items: readMaps(section, 'items')
+                  .map((item) => FoodItem.fromJson(item, ref))
+                  .toList(growable: false),
+            ),
+          )
           .toList(growable: false),
     );
   }
@@ -220,7 +235,10 @@ class FoodCatalogue {
   factory FoodCatalogue.fromJson(Map<String, dynamic> json) => FoodCatalogue(
     branchRef: readString(json, 'branch_ref'),
     capability: readString(json, 'capability'),
-    menus: readMaps(json, 'menus').map(FoodMenu.fromJson).toList(growable: false),
+    menus: readMaps(
+      json,
+      'menus',
+    ).map(FoodMenu.fromJson).toList(growable: false),
     trust: _trust(json),
     hasMore: readBool(readMap(json, 'pagination'), 'has_more'),
   );
@@ -231,7 +249,8 @@ class FoodCatalogue {
   final List<TrustFact> trust;
   final bool hasMore;
 
-  bool get isEmpty => menus.every((menu) => menu.sections.every((s) => s.items.isEmpty));
+  bool get isEmpty =>
+      menus.every((menu) => menu.sections.every((s) => s.items.isEmpty));
 }
 
 // --- Shop -------------------------------------------------------------------
@@ -278,6 +297,7 @@ class ShopItem {
     required this.categoryRef,
     required this.categoryName,
     required this.productRef,
+    this.mediaRefs = const [],
     required this.productName,
     required this.brand,
     required this.variantRef,
@@ -296,6 +316,7 @@ class ShopItem {
       categoryRef: readString(json, 'category_ref'),
       categoryName: readString(json, 'category_name'),
       productRef: readString(json, 'product_ref'),
+      mediaRefs: readStrings(json, 'media_refs'),
       productName: readString(json, 'product_name'),
       brand: readString(json, 'brand'),
       variantRef: readString(json, 'variant_ref'),
@@ -315,6 +336,7 @@ class ShopItem {
   final String categoryRef;
   final String categoryName;
   final String productRef;
+  final List<String> mediaRefs;
   final String productName;
   final String brand;
   final String variantRef;
@@ -330,10 +352,17 @@ class ShopItem {
 }
 
 class ShopCatalogue {
-  const ShopCatalogue({required this.items, required this.trust, required this.hasMore});
+  const ShopCatalogue({
+    required this.items,
+    required this.trust,
+    required this.hasMore,
+  });
 
   factory ShopCatalogue.fromJson(Map<String, dynamic> json) => ShopCatalogue(
-    items: readMaps(json, 'items').map(ShopItem.fromJson).toList(growable: false),
+    items: readMaps(
+      json,
+      'items',
+    ).map(ShopItem.fromJson).toList(growable: false),
     trust: _trust(json),
     hasMore: readBool(json, 'has_more'),
   );
@@ -370,7 +399,9 @@ class SearchHit {
 
   factory SearchHit.fromJson(Map<String, dynamic> json) => SearchHit(
     branchRef: readString(json, 'branch_ref'),
-    itemRef: readOptionalString(json, 'food_item_ref') ?? readString(json, 'product_ref'),
+    itemRef:
+        readOptionalString(json, 'food_item_ref') ??
+        readString(json, 'product_ref'),
     name: readString(json, 'name'),
     brand: readString(json, 'brand'),
     priceMinor: readOptionalInt(json, 'price_minor'),

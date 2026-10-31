@@ -19,18 +19,18 @@ enum HaulingBookingStatus {
 
   static HaulingBookingStatus fromString(String v) {
     return switch (v) {
-      'pending_match'        => HaulingBookingStatus.pendingMatch,
-      'awaiting_acceptance'  => HaulingBookingStatus.awaitingAcceptance,
-      'accepted'             => HaulingBookingStatus.accepted,
-      'en_route_pickup'      => HaulingBookingStatus.enRoutePickup,
-      'arrived_at_pickup'    => HaulingBookingStatus.arrivedAtPickup,
-      'picked_up'            => HaulingBookingStatus.pickedUp,
-      'en_route_delivery'    => HaulingBookingStatus.enRouteDelivery,
-      'delivered'            => HaulingBookingStatus.delivered,
-      'completed'            => HaulingBookingStatus.completed,
-      'cancelled'            => HaulingBookingStatus.cancelled,
-      'unmatched'            => HaulingBookingStatus.unmatched,
-      _                      => HaulingBookingStatus.unknown,
+      'pending_match' => HaulingBookingStatus.pendingMatch,
+      'awaiting_acceptance' => HaulingBookingStatus.awaitingAcceptance,
+      'accepted' => HaulingBookingStatus.accepted,
+      'en_route_pickup' => HaulingBookingStatus.enRoutePickup,
+      'arrived_at_pickup' => HaulingBookingStatus.arrivedAtPickup,
+      'picked_up' => HaulingBookingStatus.pickedUp,
+      'en_route_delivery' => HaulingBookingStatus.enRouteDelivery,
+      'delivered' => HaulingBookingStatus.delivered,
+      'completed' => HaulingBookingStatus.completed,
+      'cancelled' => HaulingBookingStatus.cancelled,
+      'unmatched' => HaulingBookingStatus.unmatched,
+      _ => HaulingBookingStatus.unknown,
     };
   }
 
@@ -64,18 +64,19 @@ enum HaulingBookingStatus {
   ].contains(this);
 
   String get displayLabel => switch (this) {
-    HaulingBookingStatus.pendingMatch       => 'Finding a truck...',
-    HaulingBookingStatus.awaitingAcceptance => 'Waiting for provider to accept...',
-    HaulingBookingStatus.accepted           => 'Driver accepted',
-    HaulingBookingStatus.enRoutePickup      => 'Heading to pickup',
-    HaulingBookingStatus.arrivedAtPickup    => 'Driver arrived at pickup',
-    HaulingBookingStatus.pickedUp           => 'Cargo picked up',
-    HaulingBookingStatus.enRouteDelivery    => 'En route to destination',
-    HaulingBookingStatus.delivered          => 'Delivered',
-    HaulingBookingStatus.completed          => 'Completed',
-    HaulingBookingStatus.cancelled          => 'Cancelled',
-    HaulingBookingStatus.unmatched          => 'No provider available',
-    HaulingBookingStatus.unknown            => 'Unknown',
+    HaulingBookingStatus.pendingMatch => 'Finding a truck...',
+    HaulingBookingStatus.awaitingAcceptance =>
+      'Waiting for provider to accept...',
+    HaulingBookingStatus.accepted => 'Driver accepted',
+    HaulingBookingStatus.enRoutePickup => 'Heading to pickup',
+    HaulingBookingStatus.arrivedAtPickup => 'Driver arrived at pickup',
+    HaulingBookingStatus.pickedUp => 'Cargo picked up',
+    HaulingBookingStatus.enRouteDelivery => 'En route to destination',
+    HaulingBookingStatus.delivered => 'Delivered',
+    HaulingBookingStatus.completed => 'Completed',
+    HaulingBookingStatus.cancelled => 'Cancelled',
+    HaulingBookingStatus.unmatched => 'No provider available',
+    HaulingBookingStatus.unknown => 'Unknown',
   };
 
   /// Short label used on the Trips list status pill (Figma:
@@ -91,12 +92,12 @@ enum HaulingBookingStatus {
   };
 
   String get activeTripHeading => switch (this) {
-    HaulingBookingStatus.accepted        => 'Driver assigned, arriving soon',
-    HaulingBookingStatus.enRoutePickup   => 'Driver is on the way',
+    HaulingBookingStatus.accepted => 'Driver assigned, arriving soon',
+    HaulingBookingStatus.enRoutePickup => 'Driver is on the way',
     HaulingBookingStatus.arrivedAtPickup => 'Driver has arrived',
-    HaulingBookingStatus.pickedUp        => 'Cargo picked up',
+    HaulingBookingStatus.pickedUp => 'Cargo picked up',
     HaulingBookingStatus.enRouteDelivery => 'En route to destination',
-    _                                    => 'Trip in progress',
+    _ => 'Trip in progress',
   };
 }
 
@@ -117,16 +118,16 @@ enum WeightCategory {
   }
 
   int get kg => switch (this) {
-    WeightCategory.light    => 100,
+    WeightCategory.light => 100,
     WeightCategory.moderate => 350,
-    WeightCategory.heavy    => 750,
+    WeightCategory.heavy => 750,
     WeightCategory.veryHeavy => 1500,
   };
 
   String get displayLabel => switch (this) {
-    WeightCategory.light     => 'Light (up to 200 kg)',
-    WeightCategory.moderate  => 'Moderate (200 – 500 kg)',
-    WeightCategory.heavy     => 'Heavy (500 kg – 1 ton)',
+    WeightCategory.light => 'Light (up to 200 kg)',
+    WeightCategory.moderate => 'Moderate (200 – 500 kg)',
+    WeightCategory.heavy => 'Heavy (500 kg – 1 ton)',
     WeightCategory.veryHeavy => 'Very Heavy (1 ton+)',
   };
 }
@@ -157,39 +158,39 @@ enum HaulingTruckTypeOption {
   other;
 
   String get displayLabel => switch (this) {
-    HaulingTruckTypeOption.pickupTruck       => 'Pickup Truck',
-    HaulingTruckTypeOption.boxTruck          => 'Box Truck',
-    HaulingTruckTypeOption.flatbedTruck      => 'Flatbed Truck',
+    HaulingTruckTypeOption.pickupTruck => 'Pickup Truck',
+    HaulingTruckTypeOption.boxTruck => 'Box Truck',
+    HaulingTruckTypeOption.flatbedTruck => 'Flatbed Truck',
     HaulingTruckTypeOption.refrigeratedTruck => 'Refrigerated Truck',
-    HaulingTruckTypeOption.tanker            => 'Tanker',
-    HaulingTruckTypeOption.trailer           => 'Trailer (Articulated Truck)',
-    HaulingTruckTypeOption.dumpTruck         => 'Dump Truck',
-    HaulingTruckTypeOption.lowbedTruck       => 'Lowbed Truck',
-    HaulingTruckTypeOption.craneTruck        => 'Crane Truck',
-    HaulingTruckTypeOption.container         => 'Container',
-    HaulingTruckTypeOption.van               => 'Van',
-    HaulingTruckTypeOption.tipper            => 'Tipper',
+    HaulingTruckTypeOption.tanker => 'Tanker',
+    HaulingTruckTypeOption.trailer => 'Trailer (Articulated Truck)',
+    HaulingTruckTypeOption.dumpTruck => 'Dump Truck',
+    HaulingTruckTypeOption.lowbedTruck => 'Lowbed Truck',
+    HaulingTruckTypeOption.craneTruck => 'Crane Truck',
+    HaulingTruckTypeOption.container => 'Container',
+    HaulingTruckTypeOption.van => 'Van',
+    HaulingTruckTypeOption.tipper => 'Tipper',
     // Sends an empty preferred_truck_type, which disables the matcher's type
     // filter — i.e. "any truck". Labelled to say so.
-    HaulingTruckTypeOption.other             => 'Any / Not sure',
+    HaulingTruckTypeOption.other => 'Any / Not sure',
   };
 
   String get apiValue => switch (this) {
-    HaulingTruckTypeOption.pickupTruck       => 'pickup',
-    HaulingTruckTypeOption.boxTruck          => 'box',
-    HaulingTruckTypeOption.flatbedTruck      => 'flatbed',
+    HaulingTruckTypeOption.pickupTruck => 'pickup',
+    HaulingTruckTypeOption.boxTruck => 'box',
+    HaulingTruckTypeOption.flatbedTruck => 'flatbed',
     HaulingTruckTypeOption.refrigeratedTruck => 'refrigerated',
-    HaulingTruckTypeOption.tanker            => 'tanker',
-    HaulingTruckTypeOption.trailer           => 'trailer',
-    HaulingTruckTypeOption.dumpTruck         => 'dump',
-    HaulingTruckTypeOption.lowbedTruck       => 'lowbed',
-    HaulingTruckTypeOption.craneTruck        => 'crane',
-    HaulingTruckTypeOption.container         => 'container',
-    HaulingTruckTypeOption.van               => 'van',
-    HaulingTruckTypeOption.tipper            => 'tipper',
+    HaulingTruckTypeOption.tanker => 'tanker',
+    HaulingTruckTypeOption.trailer => 'trailer',
+    HaulingTruckTypeOption.dumpTruck => 'dump',
+    HaulingTruckTypeOption.lowbedTruck => 'lowbed',
+    HaulingTruckTypeOption.craneTruck => 'crane',
+    HaulingTruckTypeOption.container => 'container',
+    HaulingTruckTypeOption.van => 'van',
+    HaulingTruckTypeOption.tipper => 'tipper',
     // Deliberately empty rather than 'other': no provider registers a truck as
     // `other`, so sending it would match nobody. Empty skips the type filter.
-    HaulingTruckTypeOption.other             => '',
+    HaulingTruckTypeOption.other => '',
   };
 
   /// Reverse of [apiValue]. The mapping is 1:1, so this round-trips exactly;
@@ -317,7 +318,9 @@ class FareEstimate {
   factory FareEstimate.fromJson(Map<String, dynamic> j) => FareEstimate(
     distanceKm: (j['distance_km'] as num).toDouble(),
     fareEstimateKobo: (j['fare_estimate_kobo'] as num).toInt(),
-    breakdownKobo: FareBreakdown.fromJson(j['breakdown'] as Map<String, dynamic>),
+    breakdownKobo: FareBreakdown.fromJson(
+      j['breakdown'] as Map<String, dynamic>,
+    ),
   );
 }
 
@@ -531,11 +534,11 @@ enum CargoType {
   String get value => name;
 
   String get displayLabel => switch (this) {
-    CargoType.furniture    => 'Furniture',
-    CargoType.equipment    => 'Equipment',
+    CargoType.furniture => 'Furniture',
+    CargoType.equipment => 'Equipment',
     CargoType.construction => 'Construction materials',
-    CargoType.food         => 'Food / perishables',
-    CargoType.general      => 'General cargo',
+    CargoType.food => 'Food / perishables',
+    CargoType.general => 'General cargo',
   };
 }
 

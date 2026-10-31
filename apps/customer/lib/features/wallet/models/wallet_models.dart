@@ -71,10 +71,10 @@ enum WalletTxnStatus {
   failed;
 
   String get label => switch (this) {
-        WalletTxnStatus.pending => 'Pending',
-        WalletTxnStatus.success => 'Successful',
-        WalletTxnStatus.failed => 'Failed',
-      };
+    WalletTxnStatus.pending => 'Pending',
+    WalletTxnStatus.success => 'Successful',
+    WalletTxnStatus.failed => 'Failed',
+  };
 }
 
 class WalletTransaction {
@@ -112,27 +112,26 @@ class WalletTransaction {
 
   /// Friendly title derived from the ledger transaction type.
   String get title => switch (type) {
-        'paystack_charge_success' => 'Wallet Top-up',
-        'wallet_payment_hold' => 'Payment',
-        'job_settlement' => 'Job Settlement',
-        'wallet_refund_processed' || 'refund_processed' => 'Refund',
-        'refund_reserved' => 'Refund Pending',
-        'refund_failed' => 'Refund Failed',
-        'withdrawal_paid' => 'Withdrawal',
-        'withdrawal_reserved' => 'Withdrawal Pending',
-        'withdrawal_reversed' || 'withdrawal_cancelled' => 'Withdrawal Reversed',
-        _ => isCredit ? 'Credit' : 'Payment',
-      };
+    'paystack_charge_success' => 'Wallet Top-up',
+    'wallet_payment_hold' => 'Payment',
+    'job_settlement' => 'Job Settlement',
+    'wallet_refund_processed' || 'refund_processed' => 'Refund',
+    'refund_reserved' => 'Refund Pending',
+    'refund_failed' => 'Refund Failed',
+    'withdrawal_paid' => 'Withdrawal',
+    'withdrawal_reserved' => 'Withdrawal Pending',
+    'withdrawal_reversed' || 'withdrawal_cancelled' => 'Withdrawal Reversed',
+    _ => isCredit ? 'Credit' : 'Payment',
+  };
 
   /// Display status derived from the transaction type, matching the mockup's
   /// pending / success / failed chip.
   WalletTxnStatus get status => switch (type) {
-        'refund_reserved' || 'withdrawal_reserved' => WalletTxnStatus.pending,
-        'refund_failed' => WalletTxnStatus.failed,
-        'withdrawal_reversed' || 'withdrawal_cancelled' =>
-          WalletTxnStatus.failed,
-        _ => WalletTxnStatus.success,
-      };
+    'refund_reserved' || 'withdrawal_reserved' => WalletTxnStatus.pending,
+    'refund_failed' => WalletTxnStatus.failed,
+    'withdrawal_reversed' || 'withdrawal_cancelled' => WalletTxnStatus.failed,
+    _ => WalletTxnStatus.success,
+  };
 
   factory WalletTransaction.fromJson(Map<String, dynamic> json) {
     return WalletTransaction(
@@ -142,7 +141,8 @@ class WalletTransaction {
       amountKobo: _int(json['amount_kobo']),
       currency: json['currency']?.toString() ?? 'NGN',
       description: json['memo']?.toString() ?? '',
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(json['created_at']?.toString() ?? '') ??
           DateTime.now(),
     );
   }

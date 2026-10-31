@@ -89,6 +89,22 @@ flutter:
 
   assets:
     - assets/figma/
+    - assets/food/
+    - assets/services/
+    - assets/branding/
+    - assets/onboarding/everyday.png
+    - assets/onboarding/ride.png
+    - assets/onboarding/send.png
+    - assets/onboarding/ribbon-everyday.png
+    - assets/onboarding/ribbon-ride.png
+    - assets/onboarding/ribbon-send.png
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter-regular.ttf
+        - asset: assets/fonts/inter-bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

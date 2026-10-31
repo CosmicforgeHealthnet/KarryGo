@@ -36,47 +36,63 @@ class HaulingFlowScreen extends StatelessWidget {
         return switch (state.status) {
           HaulingFlowStatus.idle ||
           HaulingFlowStatus.locationEntry ||
-          HaulingFlowStatus.checkingAvailability =>
-            HaulingLocationEntryView(controller: controller, placesApi: placesApi),
+          HaulingFlowStatus.checkingAvailability => HaulingLocationEntryView(
+            controller: controller,
+            placesApi: placesApi,
+          ),
 
-          HaulingFlowStatus.unavailable =>
-            HaulingUnavailableView(
-              controller: controller,
-              count: state.availability?.count ?? 0,
-            ),
+          HaulingFlowStatus.unavailable => HaulingUnavailableView(
+            controller: controller,
+            count: state.availability?.count ?? 0,
+          ),
 
-          HaulingFlowStatus.details =>
-            HaulingDetailsView(controller: controller, state: state),
+          HaulingFlowStatus.details => HaulingDetailsView(
+            controller: controller,
+            state: state,
+          ),
 
-          HaulingFlowStatus.packageInfo =>
-            HaulingPackageInfoView(controller: controller, state: state),
+          HaulingFlowStatus.packageInfo => HaulingPackageInfoView(
+            controller: controller,
+            state: state,
+          ),
 
-          HaulingFlowStatus.payment =>
-            HaulingPaymentView(controller: controller),
+          HaulingFlowStatus.payment => HaulingPaymentView(
+            controller: controller,
+          ),
 
-          HaulingFlowStatus.paymentProcessing =>
-            HaulingPaymentProcessingView(controller: controller),
+          HaulingFlowStatus.paymentProcessing => HaulingPaymentProcessingView(
+            controller: controller,
+          ),
 
-          HaulingFlowStatus.searching =>
-            HaulingSearchingView(controller: controller, state: state),
+          HaulingFlowStatus.searching => HaulingSearchingView(
+            controller: controller,
+            state: state,
+          ),
 
-          HaulingFlowStatus.activeTrip =>
-            HaulingActiveTripView(controller: controller, state: state),
+          HaulingFlowStatus.activeTrip => HaulingActiveTripView(
+            controller: controller,
+            state: state,
+          ),
 
-          HaulingFlowStatus.review =>
-            HaulingReviewView(controller: controller, state: state),
+          HaulingFlowStatus.review => HaulingReviewView(
+            controller: controller,
+            state: state,
+          ),
 
-          HaulingFlowStatus.completed =>
-            HaulingCompletedView(controller: controller, state: state),
+          HaulingFlowStatus.completed => HaulingCompletedView(
+            controller: controller,
+            state: state,
+          ),
 
-          HaulingFlowStatus.cancelled =>
-            HaulingCancelledView(controller: controller, state: state),
+          HaulingFlowStatus.cancelled => HaulingCancelledView(
+            controller: controller,
+            state: state,
+          ),
 
-          HaulingFlowStatus.error =>
-            HaulingErrorView(
-              controller: controller,
-              message: state.error ?? 'Something went wrong.',
-            ),
+          HaulingFlowStatus.error => HaulingErrorView(
+            controller: controller,
+            message: state.error ?? 'Something went wrong.',
+          ),
         };
       },
     );

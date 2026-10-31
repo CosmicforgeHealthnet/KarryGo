@@ -1,6 +1,9 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../../shared/design/customer_journey.dart';
 
 /// Generic full-screen success view (mockup #11) reused by the funding and
 /// withdrawal flows. Shows a check badge, message, and one or two actions.
@@ -29,63 +32,59 @@ class WalletSuccessView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: CustomerFigmaColors.surface,
+      backgroundColor: customerColor(
+        context,
+        journeyPaper,
+        role: CustomerColorRole.surface,
+      ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              const Spacer(),
-              Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: iconColor,
-                      shape: BoxShape.circle,
+        child: CustomScrollView(
+          slivers: [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
+                child: Column(
+                  children: [
+                    const Spacer(),
+                    const CustomerOutcomeArt(),
+                    const SizedBox(height: 28),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: customerTextStyle(context, journeyTitle),
                     ),
-                    child: Icon(icon, color: Colors.white, size: 34),
-                  ),
+                    const SizedBox(height: 14),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: customerTextStyle(context, journeyBody),
+                    ),
+                    const SizedBox(height: 40),
+                    const Spacer(),
+                    JourneyButton(label: primaryLabel, onPressed: onPrimary),
+                    if (secondaryLabel != null && onSecondary != null) ...[
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: onSecondary,
+                        child: Text(
+                          secondaryLabel!,
+                          style: TextStyle(
+                            color: customerColor(
+                              context,
+                              journeyInk,
+                              role: CustomerColorRole.foreground,
+                            ),
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 24),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: CustomerFigmaColors.muted,
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-              ),
-              const Spacer(),
-              FigmaPrimaryButton(label: primaryLabel, onPressed: onPrimary),
-              if (secondaryLabel != null && onSecondary != null) ...[
-                const SizedBox(height: 12),
-                FigmaSecondaryButton(
-                  label: secondaryLabel!,
-                  onPressed: onSecondary!,
-                ),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

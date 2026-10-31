@@ -1,3 +1,4 @@
+import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
@@ -18,7 +19,11 @@ class WalletFundingResultView extends StatelessWidget {
       primaryLabel: 'Done',
       onPrimary: onDone,
       icon: Icons.account_balance_wallet_rounded,
-      iconColor: CustomerFigmaColors.primary,
+      iconColor: customerColor(
+        context,
+        CustomerFigmaColors.primary,
+        role: CustomerColorRole.foreground,
+      ),
     );
   }
 }

@@ -1,3 +1,6 @@
+import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_journey.dart';
+import '../../../mock/customer_mock_scope.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,9 +29,9 @@ class DispatchActiveTripView extends StatelessWidget {
   final DispatchBookingState state;
 
   bool get _tripStarted => [
-        DispatchBookingStatus.inTransit,
-        DispatchBookingStatus.delivered,
-      ].contains(state.activeBooking!.status);
+    DispatchBookingStatus.inTransit,
+    DispatchBookingStatus.delivered,
+  ].contains(state.activeBooking!.status);
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +47,8 @@ class DispatchActiveTripView extends StatelessWidget {
     final beforePickup = booking.status.isBeforePickup;
     final legOrigin = beforePickup
         ? (riderLatLng != null
-            ? TrackLatLng(riderLatLng.latitude, riderLatLng.longitude)
-            : TrackLatLng(booking.pickupLat, booking.pickupLng))
+              ? TrackLatLng(riderLatLng.latitude, riderLatLng.longitude)
+              : TrackLatLng(booking.pickupLat, booking.pickupLng))
         : TrackLatLng(booking.pickupLat, booking.pickupLng);
     final legDestination = beforePickup
         ? TrackLatLng(booking.pickupLat, booking.pickupLng)
@@ -77,12 +80,15 @@ class DispatchActiveTripView extends StatelessWidget {
       DispatchBookingStatus.arrivedAtPickup,
     ].contains(booking.status);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      bottomNavigationBar: const HaulingFlowBottomNav(),
-      body: Stack(
-        children: [
-          Positioned.fill(
+    return JourneyPage(
+      title: _heading(booking),
+      subtitle: _subtitle(booking.status),
+      onBack: () => Navigator.maybePop(context),
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: SizedBox(
+            height: 240,
             child: HaulingMapWidget(
               pickupLatLng: pickupLatLng,
               dropoffLatLng: dropoffLatLng,
@@ -91,112 +97,76 @@ class DispatchActiveTripView extends StatelessWidget {
               routePolyline: booking.activeRoutePolyline,
             ),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              width: double.infinity,
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+        ),
+        const SizedBox(height: 24),
+        JourneyCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (state.providerSnapshot != null)
+                HaulingDriverProfileBlock(provider: state.providerSnapshot!)
+              else
+                const SizedBox(height: 64),
+              const SizedBox(height: 18),
+
+              HaulingTripStatsRow(
+                distanceKm: booking.distanceKm,
+                fareKobo: booking.displayFareKobo > 0
+                    ? booking.displayFareKobo
+                    : null,
               ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              const SizedBox(height: 18),
+
+              HaulingTripProgressSlider(
+                progress: tracking.progress.legFraction,
+                showTruck: _tripStarted,
               ),
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      _heading(booking),
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.text,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 18,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _subtitle(booking.status),
-                      style: const TextStyle(
-                        color: CustomerFigmaColors.muted,
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+              const SizedBox(height: 20),
 
-                    if (state.providerSnapshot != null)
-                      HaulingDriverProfileBlock(provider: state.providerSnapshot!)
-                    else
-                      const SizedBox(height: 64),
-                    const SizedBox(height: 18),
-
-                    HaulingTripStatsRow(
-                      distanceKm: booking.distanceKm,
-                      fareKobo: booking.displayFareKobo > 0
-                          ? booking.displayFareKobo
-                          : null,
-                    ),
-                    const SizedBox(height: 18),
-
-                    HaulingTripProgressSlider(
-                      progress: tracking.progress.legFraction,
-                      showTruck: _tripStarted,
-                    ),
-                    const SizedBox(height: 20),
-
-                    if (booking.status == DispatchBookingStatus.arrivedAtPickup) ...[
-                      _PickupVerificationSection(
-                        controller: controller,
-                        verified: state.pickupVerifiedLocally,
-                        isLoading: state.isLoading,
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-
-                    if (booking.status == DispatchBookingStatus.inTransit) ...[
-                      CosmicforgeLogisticsVerificationCodeCard(
-                        title: 'Delivery verification code',
-                        subtitle: 'Share this code with your rider to confirm delivery.',
-                        code: state.deliveryVerification?.code,
-                        expiresAt: state.deliveryVerification?.expiresAt,
-                        onResend: controller.resendDeliveryCode,
-                        canResend: !state.isResendingCode,
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-
-                    if (state.error != null) ...[
-                      Text(
-                        state.error!,
-                        style: const TextStyle(color: Colors.red, fontSize: 12),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-
-                    if (_tripStarted)
-                      _TripActionCircles(
-                        onShare: () => _shareTrip(context, booking),
-                        onReport: () => _report(context),
-                        onSos: () => _sos(context),
-                      )
-                    else if (canCancel)
-                      HaulingPillButton(
-                        label: 'Cancel Delivery',
-                        background: CustomerFigmaColors.primarySoft,
-                        isLoading: state.isLoading,
-                        onPressed: () => _confirmCancel(context),
-                      ),
-                  ],
+              if (booking.status == DispatchBookingStatus.arrivedAtPickup) ...[
+                _PickupVerificationSection(
+                  controller: controller,
+                  verified: state.pickupVerifiedLocally,
+                  isLoading: state.isLoading,
                 ),
-              ),
-            ),
+                const SizedBox(height: 20),
+              ],
+
+              if (booking.status == DispatchBookingStatus.inTransit) ...[
+                CosmicforgeLogisticsVerificationCodeCard(
+                  title: 'Delivery verification code',
+                  subtitle:
+                      'Share this code with your rider to confirm delivery.',
+                  code: state.deliveryVerification?.code,
+                  expiresAt: state.deliveryVerification?.expiresAt,
+                  onResend: controller.resendDeliveryCode,
+                  canResend: !state.isResendingCode,
+                ),
+                const SizedBox(height: 20),
+              ],
+
+              if (state.error != null) ...[
+                JourneyNotice(state.error!, tone: JourneyTone.error),
+                const SizedBox(height: 10),
+              ],
+
+              if (_tripStarted)
+                _TripActionCircles(
+                  onShare: () => _shareTrip(context, booking),
+                  onReport: () => _report(context),
+                  onSos: () => _sos(context),
+                )
+              else if (canCancel)
+                HaulingPillButton(
+                  label: 'Cancel Delivery',
+                  background: const Color(0xFFF8E5E0),
+                  isLoading: state.isLoading,
+                  onPressed: () => _confirmCancel(context),
+                ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -219,37 +189,43 @@ class DispatchActiveTripView extends StatelessWidget {
   }
 
   String _subtitle(DispatchBookingStatus status) => switch (status) {
-        DispatchBookingStatus.accepted ||
-        DispatchBookingStatus.enRoutePickup =>
-          'The rider has accepted your request, they are on their way to the pickup.',
-        DispatchBookingStatus.arrivedAtPickup =>
-          'Your rider is at the pickup location.',
-        _ => 'Your package has been picked up and is heading to the receiver.',
-      };
+    DispatchBookingStatus.accepted || DispatchBookingStatus.enRoutePickup =>
+      'The rider has accepted your request, they are on their way to the pickup.',
+    DispatchBookingStatus.arrivedAtPickup =>
+      'Your rider is at the pickup location.',
+    _ => 'Your package has been picked up and is heading to the receiver.',
+  };
 
   /// Minutes for the rider to reach pickup, from the live location fix.
   int? _etaToPickupMinutes(DispatchBooking booking) {
     final loc = state.providerLocation;
     if (loc == null || !loc.hasFix) return null;
     final km = haulingHaversineKm(
-        loc.lat, loc.lng, booking.pickupLat, booking.pickupLng);
+      loc.lat,
+      loc.lng,
+      booking.pickupLat,
+      booking.pickupLng,
+    );
     return haulingEtaMinutes(km);
   }
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
   Future<void> _shareTrip(BuildContext context, DispatchBooking booking) async {
-    final rider = state.providerSnapshot?.displayName ?? 'a KarryGo rider';
-    await Clipboard.setData(ClipboardData(
-      text: 'My package is on a KarryGo bike delivery with $rider.\n'
-          'From: ${booking.pickupAddress}\n'
-          'To: ${booking.dropoffAddress}\n'
-          'Delivery ref: ${booking.id}',
-    ));
+    final rider = state.providerSnapshot?.displayName ?? 'a Karryam rider';
+    await Clipboard.setData(
+      ClipboardData(
+        text:
+            'My package is on a Karryam bike delivery with $rider.\n'
+            'From: ${booking.pickupAddress}\n'
+            'To: ${booking.dropoffAddress}\n'
+            'Delivery ref: ${booking.id}',
+      ),
+    );
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Delivery details copied — share them with a contact.')),
+      showJourneyToast(
+        context,
+        'Trip details copied. You can share them with a contact.',
       );
     }
   }
@@ -257,7 +233,8 @@ class DispatchActiveTripView extends StatelessWidget {
   void _report(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-          content: Text('Reporting is coming soon. For urgent issues use SOS.')),
+        content: Text('Reporting is coming soon. For urgent issues use SOS.'),
+      ),
     );
   }
 
@@ -272,17 +249,29 @@ class DispatchActiveTripView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            Text(
               'Emergency SOS',
               style: TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800),
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.text,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Call the national emergency line (112)?',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
+              style: TextStyle(
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.muted,
+                  role: CustomerColorRole.foreground,
+                ),
+                fontSize: 16,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -290,6 +279,7 @@ class DispatchActiveTripView extends StatelessWidget {
               label: 'Call 112',
               onPressed: () async {
                 Navigator.of(context).pop();
+                if (CustomerMockScope.maybeOf(context) != null) return;
                 final uri = Uri.parse('tel:112');
                 if (await canLaunchUrl(uri)) await launchUrl(uri);
               },
@@ -305,47 +295,20 @@ class DispatchActiveTripView extends StatelessWidget {
     );
   }
 
-  void _confirmCancel(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Cancel delivery?',
-              style: TextStyle(
-                  color: CustomerFigmaColors.text,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'The rider is already assigned. Your wallet hold will be refunded.',
-              style: TextStyle(color: CustomerFigmaColors.muted, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FigmaPrimaryButton(
-              label: 'Yes, cancel',
-              onPressed: () {
-                Navigator.of(context).pop();
-                controller.cancelBooking(reason: 'Customer cancelled active delivery');
-              },
-            ),
-            const SizedBox(height: 10),
-            FigmaSecondaryButton(
-              label: 'Keep delivery',
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _confirmCancel(BuildContext context) async {
+    final confirmed = await showJourneyConfirm(
+      context,
+      title: 'Cancel this delivery?',
+      message:
+          'Your rider has already been assigned. Confirm to request cancellation.',
+      action: 'Cancel booking',
+      destructive: true,
     );
+    if (confirmed) {
+      await controller.cancelBooking(
+        reason: 'Customer cancelled active booking',
+      );
+    }
   }
 }
 
@@ -368,17 +331,31 @@ class _PickupVerificationSection extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: CustomerFigmaColors.primaryTint,
+          color: customerColor(context, CustomerFigmaColors.primaryTint, role: CustomerColorRole.surface),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.check_circle, color: CustomerFigmaColors.primary),
+            Icon(
+              Icons.check_circle,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.primary,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
             SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Rider verified. Waiting for them to start the trip.',
-                style: TextStyle(color: CustomerFigmaColors.text, fontSize: 13),
+                style: TextStyle(
+                  color: customerColor(
+                    context,
+                    CustomerFigmaColors.text,
+                    role: CustomerColorRole.foreground,
+                  ),
+                  fontSize: 16,
+                ),
               ),
             ),
           ],
@@ -401,14 +378,19 @@ class _PickupVerificationSection extends StatelessWidget {
       ),
       builder: (_) => const CosmicforgeLogisticsCodeEntrySheet(
         title: 'Verify your rider',
-        subtitle: 'Scan the QR code on your rider\'s screen, or enter the code they read out.',
+        subtitle:
+            'Scan the QR code on your rider\'s screen, or enter the code they read out.',
       ),
     );
     if (code == null || code.isEmpty) return;
     final ok = await controller.verifyDriver(code);
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(controller.state.error ?? 'Incorrect code. Please try again.')),
+        SnackBar(
+          content: Text(
+            controller.state.error ?? 'Incorrect code. Please try again.',
+          ),
+        ),
       );
     }
   }
@@ -434,19 +416,31 @@ class _TripActionCircles extends StatelessWidget {
       children: [
         _ActionCircle(
           icon: Icons.shortcut,
-          iconColor: CustomerFigmaColors.text,
+          iconColor: customerColor(
+            context,
+            CustomerFigmaColors.text,
+            role: CustomerColorRole.foreground,
+          ),
           label: 'Share Delivery',
           onTap: onShare,
         ),
         _ActionCircle(
           icon: Icons.warning_amber_rounded,
-          iconColor: CustomerFigmaColors.text,
+          iconColor: customerColor(
+            context,
+            CustomerFigmaColors.text,
+            role: CustomerColorRole.foreground,
+          ),
           label: 'Report',
           onTap: onReport,
         ),
         _ActionCircle(
           icon: Icons.power_settings_new,
-          iconColor: const Color(0xFFA81717),
+          iconColor: customerColor(
+            context,
+            const Color(0xFFA81717),
+            role: CustomerColorRole.foreground,
+          ),
           label: 'SOS',
           onTap: onSos,
         ),
@@ -479,18 +473,30 @@ class _ActionCircle extends StatelessWidget {
           Container(
             width: 60,
             height: 60,
-            decoration: const BoxDecoration(
-              color: kHaulingCircleGrey,
+            decoration: BoxDecoration(
+              color: customerColor(context, kHaulingCircleGrey, role: CustomerColorRole.surface),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 26, color: iconColor),
+            child: Icon(
+              icon,
+              size: 26,
+              color: customerColor(
+                context,
+                iconColor,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
             label,
-            style: const TextStyle(
-              color: CustomerFigmaColors.text,
-              fontSize: 13,
+            style: TextStyle(
+              color: customerColor(
+                context,
+                CustomerFigmaColors.text,
+                role: CustomerColorRole.foreground,
+              ),
+              fontSize: 16,
               fontWeight: FontWeight.w500,
             ),
           ),

@@ -11,11 +11,10 @@ class WalletWithdrawResultView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return WalletSuccessView(
-      title: 'Withdrawal Submitted',
+      title: 'Preview complete',
       message:
-          'Your withdrawal request was submitted successfully. We will notify '
-          'you once it has been processed.',
-      primaryLabel: 'Go to Transaction History',
+          'Your mock withdrawal is complete. No real money was transferred.',
+      primaryLabel: 'Back to wallet',
       onPrimary: onGoToHistory,
     );
   }

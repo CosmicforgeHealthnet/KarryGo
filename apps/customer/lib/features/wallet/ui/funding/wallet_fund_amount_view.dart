@@ -1,273 +1,179 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-
-import '../../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../mock/customer_mock_scope.dart';
+import '../../../../shared/design/customer_journey.dart';
 import '../../models/wallet_models.dart';
 import '../../state/wallet_funding_controller.dart';
 import '../widgets/wallet_flow_scaffold.dart';
+import '../widgets/wallet_money_form.dart';
 
-/// Fund Wallet entry screen (mockup #12): choose a payment provider, enter an
-/// amount, and continue to the Paystack checkout.
 class WalletFundAmountView extends StatefulWidget {
   const WalletFundAmountView({super.key, required this.controller});
-
   final WalletFundingController controller;
-
   @override
   State<WalletFundAmountView> createState() => _WalletFundAmountViewState();
 }
 
 class _WalletFundAmountViewState extends State<WalletFundAmountView> {
-  final _amountCtrl = TextEditingController();
+  late final TextEditingController _amount;
+  bool _seeded = false;
+  @override
+  void initState() {
+    super.initState();
+    final amount = widget.controller.amountKobo;
+    _amount = TextEditingController(
+      text: amount == 0 ? '' : (amount / 100).toStringAsFixed(2),
+    );
+  }
 
-  static const _presets = [1000, 2000, 5000, 10000, 20000, 50000];
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_seeded && CustomerMockScope.maybeOf(context) != null) {
+      _seeded = true;
+      if (widget.controller.amountKobo == 0) {
+        _amount.text = '5000';
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.controller.setAmountNaira(5000);
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
-    _amountCtrl.dispose();
+    _amount.dispose();
     super.dispose();
   }
 
-  void _setAmount(num naira) {
-    _amountCtrl.text = naira.toStringAsFixed(0);
-    widget.controller.setAmountNaira(naira);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = widget.controller;
-    final loading = controller.status == WalletFundingStatus.initializing;
-
-    return WalletFlowScaffold(
-      title: 'Fund Wallet',
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        children: [
-          const WalletSectionLabel('Select Payment Provider'),
-          const SizedBox(height: 12),
-          ...WalletPaymentProvider.values.map(
-            (p) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _ProviderTile(
-                provider: p,
-                selected: controller.provider == p,
-                onTap: () => controller.selectProvider(p),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          const WalletSectionLabel('Amount'),
-          const SizedBox(height: 12),
-          _AmountField(
-            controller: _amountCtrl,
-            onChanged: (v) =>
-                controller.setAmountNaira(double.tryParse(v) ?? 0),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _presets
-                .map((p) => _PresetChip(
-                      amount: p,
-                      onTap: () => _setAmount(p),
-                    ))
-                .toList(),
-          ),
-          if (controller.status == WalletFundingStatus.error &&
-              controller.error != null) ...[
-            const SizedBox(height: 16),
-            _ErrorBanner(message: controller.error!),
-          ],
-        ],
-      ),
-      bottom: FigmaPrimaryButton(
-        label: 'Continue',
-        isLoading: loading,
-        onPressed: controller.canSubmit && !loading
-            ? controller.startCheckout
-            : null,
-      ),
-    );
-  }
-}
-
-class _ProviderTile extends StatelessWidget {
-  const _ProviderTile({
-    required this.provider,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final WalletPaymentProvider provider;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final icon = provider == WalletPaymentProvider.paystackCard
-        ? Icons.credit_card_rounded
-        : Icons.account_balance_rounded;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected
-                ? CustomerFigmaColors.primary
-                : CustomerFigmaColors.border,
-            width: selected ? 1.6 : 1,
-          ),
-        ),
-        child: Row(
+  void _paymentInfo() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: CustomerFigmaColors.primaryTint,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: CustomerFigmaColors.primary, size: 20),
+            const Icon(Icons.payments_outlined, size: 36),
+            const SizedBox(height: 20),
+            const Text(
+              'Pay with Paystack',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    provider.label,
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.text,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    provider.subtitle,
-                    style: const TextStyle(
-                      color: CustomerFigmaColors.muted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
+            const SizedBox(height: 12),
+            const Text(
+              'Choose from the payment methods available on the secure checkout page. Your wallet is credited after payment is confirmed.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 15, height: 1.6),
             ),
-            Icon(
-              selected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              color: selected
-                  ? CustomerFigmaColors.primary
-                  : CustomerFigmaColors.border,
-              size: 22,
+            const SizedBox(height: 24),
+            JourneyButton(
+              label: 'Got it',
+              onPressed: () => Navigator.pop(context),
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _AmountField extends StatelessWidget {
-  const _AmountField({required this.controller, required this.onChanged});
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-      ],
-      onChanged: onChanged,
-      style: const TextStyle(
-        fontSize: 22,
-        fontWeight: FontWeight.w800,
-        color: CustomerFigmaColors.text,
-      ),
-      decoration: InputDecoration(
-        prefixText: '₦ ',
-        prefixStyle: const TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w800,
-          color: CustomerFigmaColors.text,
+    final c = widget.controller;
+    final scheme = Theme.of(context).colorScheme;
+    final busy = c.status == WalletFundingStatus.initializing;
+    return PopScope(
+      canPop: !busy,
+      child: WalletFlowScaffold(
+        title: 'Add money',
+        onBack: busy ? () {} : null,
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+          children: [
+            WalletMoneyField(
+              controller: _amount,
+              enabled: !busy,
+              onChanged: (value) => c.setAmountNaira(num.tryParse(value) ?? 0),
+              caption:
+                  'Minimum ${formatKobo(WalletFundingController.minAmountKobo)}',
+            ),
+            const SizedBox(height: 20),
+            WalletPresets(
+              amountKobo: c.amountKobo,
+              enabled: !busy,
+              onSelected: (amount) {
+                _amount.text = '$amount';
+                c.setAmountNaira(amount);
+              },
+            ),
+            const SizedBox(height: 36),
+            Text(
+              'Payment method',
+              style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.credit_card_rounded, size: 24),
+              ),
+              title: const Text(
+                'Paystack',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Choose how to pay at checkout',
+                style: TextStyle(fontSize: 13),
+              ),
+              trailing: const Icon(Icons.info_outline_rounded, size: 21),
+              onTap: _paymentInfo,
+            ),
+            const Divider(),
+            if (c.error != null) ...[
+              const SizedBox(height: 24),
+              JourneyNotice(
+                c.error!,
+                title: 'Payment not confirmed',
+                tone: JourneyTone.error,
+              ),
+            ],
+            const SizedBox(height: 24),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Payment details are entered securely on Paystack.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-        hintText: '0',
-        filled: true,
-        fillColor: CustomerFigmaColors.field,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+        bottom: JourneyButton(
+          label: busy ? 'Opening checkout...' : 'Continue to payment',
+          onPressed: c.canSubmit && !busy ? c.startCheckout : null,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: CustomerFigmaColors.primary),
-        ),
-      ),
-    );
-  }
-}
-
-class _PresetChip extends StatelessWidget {
-  const _PresetChip({required this.amount, required this.onTap});
-
-  final int amount;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: CustomerFigmaColors.primaryPale,
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: Text(
-          '₦${amount ~/ 1000}k',
-          style: const TextStyle(
-            color: CustomerFigmaColors.primary,
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7E4E4),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFEBC4C4)),
-      ),
-      child: Text(
-        message,
-        style: const TextStyle(color: Color(0xFF8A1212), fontSize: 13),
       ),
     );
   }

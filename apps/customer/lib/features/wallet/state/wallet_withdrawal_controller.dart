@@ -26,6 +26,13 @@ class WalletWithdrawalController extends ChangeNotifier {
   /// Spendable balance, used to validate the requested amount.
   final int availableKobo;
 
+  bool _disposed = false;
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   WalletWithdrawalStatus _status = WalletWithdrawalStatus.enterAmount;
   WalletWithdrawalStatus get status => _status;
 
@@ -70,10 +77,18 @@ class WalletWithdrawalController extends ChangeNotifier {
   String? _amountError;
   String? get amountError => _amountError;
 
-  bool get amountValid =>
-      amountKobo >= 10000 && amountKobo <= availableKobo;
+  bool get amountValid => amountKobo >= 10000 && amountKobo <= availableKobo;
 
   // ── Amount step ──────────────────────────────────────────────────────────
+
+  void setAmount(String value) {
+    _amountText = value;
+    _amountError = null;
+    notifyListeners();
+  }
+
+  // Explicit simulation: the mock UI must not collect a pretend security PIN.
+  Future<void> submitDemo() => _submit();
 
   void appendAmount(String digitOrDot) {
     _amountText = applyAmountKey(_amountText, digitOrDot);
@@ -133,10 +148,16 @@ class WalletWithdrawalController extends ChangeNotifier {
   }
 
   Future<void> _submit() async {
+    if (_status == WalletWithdrawalStatus.submitting ||
+        _status == WalletWithdrawalStatus.success ||
+        !amountValid ||
+        _selectedAccount == null)
+      return;
     _status = WalletWithdrawalStatus.submitting;
     notifyListeners();
     // TODO(backend): replace with real customer withdrawal API call.
     await Future<void>.delayed(const Duration(seconds: 2));
+    if (_disposed) return;
     _status = WalletWithdrawalStatus.success;
     notifyListeners();
   }
