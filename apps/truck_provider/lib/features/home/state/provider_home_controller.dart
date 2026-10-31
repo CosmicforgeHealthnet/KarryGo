@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,7 +10,10 @@ import '../../auth/models/provider_auth_models.dart';
 import '../../auth/state/provider_auth_controller.dart';
 import '../../media/data/media_upload_service.dart';
 import '../../notifications/data/provider_realtime_listener.dart';
+import '../../../core/alerts/request_alert.dart';
+import '../../../core/location/online_location_tracker.dart';
 import '../data/provider_api.dart';
+import '../models/booking_waiting.dart';
 
 /// Lagos city-center fallback used when the device location is unavailable
 /// (permission denied, services off, or a lookup error). Going online must never
@@ -137,6 +141,10 @@ class ProviderHomeController extends ChangeNotifier {
   ProviderRealtimeListener? _realtime;
 
   Timer? _heartbeatTimer;
+  final _requestAlert = RequestAlert();
+  final _alertedRequestIds = <String>{};
+  final _location = OnlineLocationTracker(appName: 'Karryam Trucks');
+  DateTime? _lastHeartbeatAt;
   Timer? _pollTimer;
 
   /// Guards the booking poll: only one request in flight at a time, and any
@@ -153,8 +161,24 @@ class ProviderHomeController extends ChangeNotifier {
   ProviderHomeState get state => _state;
 
   void _emit(ProviderHomeState next) {
+    _syncRequestAlert(next);
     _state = next;
     notifyListeners();
+  }
+
+  /// Rings for a request the driver hasn't been alerted about yet, and stops
+  /// once nothing is waiting (accepted, declined, expired) or they go offline.
+  void _syncRequestAlert(ProviderHomeState next) {
+    final waiting = {for (final b in next.pendingRequests) b.id};
+    if (waiting.isEmpty || !next.isOnline) {
+      _requestAlert.stop();
+      return;
+    }
+    final fresh = waiting.difference(_alertedRequestIds);
+    if (fresh.isNotEmpty) {
+      _alertedRequestIds.addAll(fresh);
+      _requestAlert.start();
+    }
   }
 
   String? get _token => _auth.state.session?.accessToken;
@@ -178,8 +202,32 @@ class ProviderHomeController extends ChangeNotifier {
       _startHeartbeat();
       _startPolling();
       _startRealtime();
+      onWentOnline?.call();
     } catch (e) {
       _emit(_state.copyWith(isLoading: false, error: _msg(e)));
+    }
+  }
+
+  /// Called after the driver goes online from the app; the home screen uses it
+  /// for the once-a-day fuel price prompt.
+  VoidCallback? onWentOnline;
+
+  /// Sends the driver's fuel price with their current location. Returns an
+  /// error message, or null when it was sent (or already sent today).
+  Future<String?> reportFuelPrice(FuelPriceEntry entry) async {
+    if (_token == null) return 'Please sign in again.';
+    try {
+      final pos = await _currentPosition();
+      await _withAuth((t) => _api.reportFuelPrice(
+            accessToken: t,
+            fuelType: entry.fuelType.wire,
+            pricePerLitreKobo: entry.pricePerLitreKobo,
+            lat: pos.$1,
+            lng: pos.$2,
+          ));
+      return null;
+    } catch (e) {
+      return _msg(e);
     }
   }
 
@@ -187,6 +235,8 @@ class ProviderHomeController extends ChangeNotifier {
   /// the Lagos fallback (never throws) so going online is never blocked by a
   /// permission prompt or a disabled location service.
   Future<(double, double)> _currentPosition() async {
+    final streamed = _location.recentFix;
+    if (streamed != null) return streamed;
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         return (_fallbackLat, _fallbackLng);
@@ -318,11 +368,20 @@ class ProviderHomeController extends ChangeNotifier {
       const Duration(seconds: 30),
       (_) => _sendHeartbeat(),
     );
+    // Keeps the app running with the screen off; a fix also covers a beat
+    // the timer missed while the OS held it back.
+    _location.start(onFix: () {
+      final last = _lastHeartbeatAt;
+      if (last == null || DateTime.now().difference(last) > const Duration(seconds: 25)) {
+        _sendHeartbeat();
+      }
+    });
   }
 
   Future<void> _sendHeartbeat() async {
     final token = _token;
     if (token == null) return;
+    _lastHeartbeatAt = DateTime.now();
     // `_currentPosition()` never throws (falls back to Lagos), so record the
     // fix for the live trip-progress bar even if the heartbeat POST fails.
     final pos = await _currentPosition();
@@ -374,6 +433,8 @@ class ProviderHomeController extends ChangeNotifier {
   void _stopHeartbeat() {
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
+    _lastHeartbeatAt = null;
+    _location.stop();
   }
 
   // ─── Realtime (websocket fast path) ─────────────────────────────────────────
@@ -652,6 +713,34 @@ class ProviderHomeController extends ChangeNotifier {
     }
   }
 
+  /// The active booking's waiting time. Null when unavailable: waiting time is
+  /// informational on this screen and never blocks the trip.
+  Future<BookingWaiting?> loadWaiting() async {
+    final booking = _state.activeBooking;
+    if (_token == null || booking == null) return null;
+    try {
+      return await _withAuth((t) => _api.getWaiting(accessToken: t, bookingId: booking.id));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Starts the drop-off waiting clock. Returns null and shows the error on
+  /// failure.
+  Future<BookingWaiting?> markArrivedAtDropoff() async {
+    final booking = _state.activeBooking;
+    if (_token == null || booking == null) return null;
+    _emit(_state.copyWith(isLoading: true, clearError: true));
+    try {
+      final waiting = await _withAuth((t) => _api.markArrivedAtDropoff(accessToken: t, bookingId: booking.id));
+      _emit(_state.copyWith(isLoading: false));
+      return waiting;
+    } catch (e) {
+      _emit(_state.copyWith(isLoading: false, error: _msg(e)));
+      return null;
+    }
+  }
+
   /// Confirms delivery, uploading the proof-of-delivery photo and signature to
   /// media-file-service first. Proof uploads are best-effort: a media outage
   /// must never block completing the trip, so failures fall back to confirming
@@ -791,6 +880,7 @@ class ProviderHomeController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _requestAlert.stop();
     _stopHeartbeat();
     _stopPolling();
     _stopRealtime();

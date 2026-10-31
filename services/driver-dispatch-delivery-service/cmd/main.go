@@ -37,9 +37,11 @@ import (
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/router"
 	"cosmicforge/logistics/shared/go/customerstanding"
 	"cosmicforge/logistics/shared/go/events"
+	"cosmicforge/logistics/shared/go/journeyshare"
 	"cosmicforge/logistics/shared/go/managedsettlement"
 	"cosmicforge/logistics/shared/go/mediaclient"
 	"cosmicforge/logistics/shared/go/notifications"
+	"cosmicforge/logistics/shared/go/pricingclient"
 	"cosmicforge/logistics/shared/go/providercompat"
 	"cosmicforge/logistics/shared/go/referralcontract"
 	"cosmicforge/logistics/shared/go/routing"
@@ -296,7 +298,13 @@ func main() {
 		// routesClient is nil unless DISPATCH_ROUTES_API_KEY is set, in which
 		// case routes are never fetched and the apps fall back to
 		// straight-line geometry.
-	).WithNotifier(bookingNotifier).WithRoutes(routing.New(cfg.RoutesAPIKey))
+	).WithNotifier(bookingNotifier).WithRoutes(routing.New(cfg.RoutesAPIKey)).
+		// Pickup and drop-off ETAs: road routes when DISPATCH_ROUTES_API_KEY is
+		// set, otherwise a straight-line estimate at bike speeds.
+		WithETAEstimator(&journeyshare.RouteEstimator{
+			Client: routing.New(cfg.RoutesAPIKey), Mode: routing.TravelModeTwoWheeler,
+			Fallback: journeyshare.StraightLineEstimator{SpeedKmh: 25, RoadFactor: 1.3},
+		})
 	bookingService.WithCommerceSettlement(bookingfeature.NewWalletCommerceSettlementClient(walletClient))
 	// Administrative account standing (customer-service owned). Off by
 	// default; when on, every new customer booking asks customer-service live
@@ -309,6 +317,17 @@ func main() {
 			log.Fatalf("DISPATCH_CUSTOMER_STANDING_ENFORCED: %v", standingErr)
 		}
 		bookingService.WithCustomerStanding(customerstanding.NewGate(standingClient))
+	}
+	if cfg.PricingShadowEnabled {
+		central := pricingclient.New(pricingclient.Options{
+			BaseURL: cfg.PricingURL, ServiceName: "driver-dispatch-delivery-service", Secret: cfg.PricingSecret,
+		})
+		if central.Configured() {
+			bookingService.WithPricingShadow(central)
+			log.Printf("pricing shadow on: every new booking is also priced by pricing-service for comparison")
+		} else {
+			log.Printf("DISPATCH_PRICING_SHADOW_ENABLED is set but DISPATCH_PRICING_URL or DISPATCH_PRICING_SECRET is empty: pricing shadow is off")
+		}
 	}
 	tripService.WithSettlementReconciler(bookingService, tripfeature.SettlementRetryPolicy{
 		Lease: cfg.ExternalOperationLease, MaxAttempts: cfg.ExternalOperationRetryLimit,

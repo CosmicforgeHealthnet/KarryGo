@@ -97,8 +97,8 @@ class _ChartPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          kProviderGreen.withValues(alpha: 0.45),
-          kProviderGreen.withValues(alpha: 0.02),
+          kTeal.withValues(alpha: 0.45),
+          kTeal.withValues(alpha: 0.02),
         ],
       ).createShader(Rect.fromLTRB(0, chartTop, size.width, chartBottom));
     canvas.drawPath(fillPath, fillPaint);
@@ -107,7 +107,7 @@ class _ChartPainter extends CustomPainter {
     canvas.drawPath(
       linePath,
       Paint()
-        ..color = kProviderGreen
+        ..color = kTeal
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5
         ..strokeCap = StrokeCap.round
@@ -166,7 +166,7 @@ class _ChartPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: months[i],
-          style: const TextStyle(color: kProviderMuted, fontSize: 10.5),
+          style: TextStyle(color: kProviderMuted, fontSize: 10.5),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -176,12 +176,12 @@ class _ChartPainter extends CustomPainter {
 
   void _drawHighlight(Canvas canvas, Size size, Offset point) {
     // Dot.
-    canvas.drawCircle(point, 6, Paint()..color = Colors.white);
+    canvas.drawCircle(point, 6, Paint()..color = kCard);
     canvas.drawCircle(
       point,
       6,
       Paint()
-        ..color = kProviderGreen
+        ..color = kTeal
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3,
     );
@@ -190,7 +190,7 @@ class _ChartPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: highlightLabel,
-        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+        style: TextStyle(color: kOnPrimary, fontSize: 11, fontWeight: FontWeight.w700),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -206,14 +206,14 @@ class _ChartPainter extends CustomPainter {
       Rect.fromLTWH(left, top, bubbleW, bubbleH),
       const Radius.circular(8),
     );
-    canvas.drawRRect(rect, Paint()..color = kProviderGreen);
+    canvas.drawRRect(rect, Paint()..color = kPrimary);
     // Little pointer triangle.
     final tri = Path()
       ..moveTo(point.dx - 5, top + bubbleH)
       ..lineTo(point.dx + 5, top + bubbleH)
       ..lineTo(point.dx, top + bubbleH + 6)
       ..close();
-    canvas.drawPath(tri, Paint()..color = kProviderGreen);
+    canvas.drawPath(tri, Paint()..color = kPrimary);
     tp.paint(canvas, Offset(left + padH, top + padV));
   }
 

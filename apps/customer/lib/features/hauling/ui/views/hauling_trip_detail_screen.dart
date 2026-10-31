@@ -8,6 +8,7 @@ import '../../data/places_api.dart';
 import '../../models/hauling_models.dart';
 import '../../state/hauling_booking_controller.dart';
 import '../hauling_flow_screen.dart';
+import '../widgets/hauling_trip_sheet_widgets.dart' show formatHaulingFare;
 
 /// Read-only details for a terminal booking (completed / cancelled / unmatched),
 /// matching the Figma "Trip Detail" design: driver header, completed reference +
@@ -68,6 +69,18 @@ class _HaulingTripDetailScreenState extends State<HaulingTripDetailScreen> {
     super.initState();
     _fetchProvider();
     _fetchReview();
+    _fetchWaiting();
+  }
+
+  HaulingWaiting? _waiting;
+
+  Future<void> _fetchWaiting() async {
+    final token = widget.controller.accessTokenForWallet;
+    if (token == null || booking.status == HaulingBookingStatus.unmatched) return;
+    try {
+      final w = await widget.controller.api.getWaiting(accessToken: token, bookingId: booking.id);
+      if (mounted) setState(() => _waiting = w);
+    } catch (_) {}
   }
 
   @override
@@ -201,6 +214,25 @@ class _HaulingTripDetailScreenState extends State<HaulingTripDetailScreen> {
           dropoff: booking.dropoffAddress,
         ),
         const SizedBox(height: 22),
+        if ((_waiting?.totalFeeKobo ?? 0) > 0) ...[
+          JourneyCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _waitingLabel(_waiting!.feeStatus),
+                    style: customerTextStyle(context, journeyBody),
+                  ),
+                ),
+                Text(
+                  formatHaulingFare(_waiting!.totalFeeKobo),
+                  style: customerTextStyle(context, journeyTitle),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+        ],
         if (_provider != null) ...[
           JourneyCard(
             child: Row(
@@ -413,3 +445,10 @@ class _HaulingTripDetailScreenState extends State<HaulingTripDetailScreen> {
     ),
   );
 }
+
+String _waitingLabel(String status) => switch (status) {
+      'PAID' => 'Waiting fee (paid from wallet):',
+      'OWED' => 'Waiting fee (owed):',
+      'CASH' => 'Waiting fee (paid in cash):',
+      _ => 'Waiting fee:',
+    };

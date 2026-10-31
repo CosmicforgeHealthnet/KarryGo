@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../auth/models/provider_auth_models.dart';
 import '../../auth/state/provider_auth_controller.dart';
+import '../../../core/widgets/karryam_ui.dart';
 import '../../home/ui/widgets/provider_app_colors.dart';
 import 'onboarding_shared_widgets.dart';
 
@@ -101,18 +102,20 @@ class _TruckInfoScreenState extends State<TruckInfoScreen> {
   @override
   Widget build(BuildContext context) {
     return OnboardingScaffold(
-      title: 'Truck Information',
+      title: 'Meet your truck.',
       subtitle: 'Tell us about the truck you will haul with. You can add more trucks later.',
       step: 5,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const Center(child: KTruckIllustration(width: 220)),
+          const SizedBox(height: 24),
           const OnboardingSectionLabel('Truck Type'),
           DropdownButtonFormField<String>(
             initialValue: _truckType,
             isExpanded: true,
-            hint: const Text('Select Truck Type', style: TextStyle(color: kProviderMuted, fontSize: 14)),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, color: kProviderMuted),
+            hint: Text('Select Truck Type', style: TextStyle(color: kProviderMuted, fontSize: 14)),
+            icon: Icon(Icons.keyboard_arrow_down_rounded, color: kProviderMuted),
             decoration: onboardingFieldDecoration(''),
             items: providerTruckTypeOptions
                 .map((o) => DropdownMenuItem(value: o.slug, child: Text(o.label)))
@@ -125,8 +128,8 @@ class _TruckInfoScreenState extends State<TruckInfoScreen> {
           DropdownButtonFormField<String>(
             initialValue: _licenseType,
             isExpanded: true,
-            hint: const Text('Select License Type', style: TextStyle(color: kProviderMuted, fontSize: 14)),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, color: kProviderMuted),
+            hint: Text('Select License Type', style: TextStyle(color: kProviderMuted, fontSize: 14)),
+            icon: Icon(Icons.keyboard_arrow_down_rounded, color: kProviderMuted),
             decoration: onboardingFieldDecoration(''),
             items: _licenseTypes.map((l) => DropdownMenuItem(value: l, child: Text(l))).toList(),
             onChanged: (v) => setState(() => _licenseType = v),
@@ -192,7 +195,7 @@ class _TruckInfoScreenState extends State<TruckInfoScreen> {
           ),
           const SizedBox(height: 20),
 
-          const Text(
+          Text(
             'Select types of goods you can carry',
             style: TextStyle(color: kProviderText, fontSize: 15, fontWeight: FontWeight.w800),
           ),
@@ -205,7 +208,7 @@ class _TruckInfoScreenState extends State<TruckInfoScreen> {
             ),
           const SizedBox(height: 12),
 
-          const Text(
+          Text(
             'Do you have active vehicle insurance?',
             style: TextStyle(color: kProviderText, fontSize: 15, fontWeight: FontWeight.w800),
           ),
@@ -246,13 +249,13 @@ class _GoodsRow extends StatelessWidget {
               height: 22,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: selected ? kProviderGreen : kProviderBorder, width: 2),
-                color: selected ? kProviderGreen : Colors.transparent,
+                border: Border.all(color: selected ? kTealText : kProviderBorder, width: 2),
+                color: selected ? kTealText : Colors.transparent,
               ),
-              child: selected ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
+              child: selected ? Icon(Icons.check_rounded, size: 14, color: kCard) : null,
             ),
             const SizedBox(width: 12),
-            Text(label, style: const TextStyle(color: kProviderText, fontSize: 14, fontWeight: FontWeight.w600)),
+            Text(label, style: TextStyle(color: kProviderText, fontSize: 14, fontWeight: FontWeight.w600)),
           ],
         ),
       ),
@@ -278,20 +281,20 @@ class _YesNo extends StatelessWidget {
             height: 22,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: selected ? kProviderGreen : kProviderBorder, width: 2),
+              border: Border.all(color: selected ? kTealText : kProviderBorder, width: 2),
             ),
             child: selected
                 ? Center(
                     child: Container(
                       width: 12,
                       height: 12,
-                      decoration: const BoxDecoration(shape: BoxShape.circle, color: kProviderGreen),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: kTealText),
                     ),
                   )
                 : null,
           ),
           const SizedBox(width: 8),
-          Text(label, style: const TextStyle(color: kProviderText, fontSize: 14, fontWeight: FontWeight.w600)),
+          Text(label, style: TextStyle(color: kProviderText, fontSize: 14, fontWeight: FontWeight.w600)),
         ],
       ),
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../fuel/fuel_prompt.dart';
+import '../../referrals/state/referral_controller.dart';
 import '../../auth/state/provider_auth_controller.dart';
 import '../../earnings/state/provider_earnings_controller.dart';
 import '../../earnings/ui/provider_earnings_screen.dart';
@@ -33,8 +34,10 @@ class ProviderHomeScreen extends StatefulWidget {
     required this.earningsController,
     required this.withdrawalController,
     required this.disputeController,
+    this.referralController,
     required this.tripsController,
     required this.notificationController,
+    this.tabRequests,
   });
 
   final ProviderAuthController authController;
@@ -43,8 +46,14 @@ class ProviderHomeScreen extends StatefulWidget {
   final ProviderEarningsController earningsController;
   final ProviderWithdrawalController withdrawalController;
   final ProviderDisputeController disputeController;
+
+  /// The referral dashboard; hidden from Profile when null.
+  final ProviderReferralController? referralController;
   final ProviderTripsController tripsController;
   final ProviderNotificationController notificationController;
+
+  /// Tabs requested from outside the shell (a tapped push notification).
+  final ValueNotifier<int?>? tabRequests;
 
   @override
   State<ProviderHomeScreen> createState() => _ProviderHomeScreenState();
@@ -52,6 +61,30 @@ class ProviderHomeScreen extends StatefulWidget {
 
 class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
   int _tabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.tabRequests?.addListener(_onTabRequested);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequested());
+    widget.homeController.onWentOnline = _promptFuelPrice;
+  }
+
+  @override
+  void dispose() {
+    if (widget.homeController.onWentOnline == _promptFuelPrice) {
+      widget.homeController.onWentOnline = null;
+    }
+    widget.tabRequests?.removeListener(_onTabRequested);
+    super.dispose();
+  }
+
+  void _onTabRequested() {
+    final index = widget.tabRequests?.value;
+    if (index == null || !mounted) return;
+    widget.tabRequests!.value = null;
+    _onTabTap(index);
+  }
 
   void _onTabTap(int index) {
     // Refresh the relevant tab's data when it's opened.
@@ -62,6 +95,14 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
       widget.earningsController.load();
     }
     setState(() => _tabIndex = index);
+  }
+
+  /// The first time each day the driver goes online, ask what they paid for
+  /// fuel. Skipped while a trip is on screen.
+  Future<void> _promptFuelPrice() async {
+    if (!mounted || widget.homeController.state.activeBooking != null) return;
+    if (!await FuelPromptSchedule.claimToday() || !mounted) return;
+    await showFuelPriceSheet(context, report: widget.homeController.reportFuelPrice, prompted: true);
   }
 
   void _openNotifications() {
@@ -139,7 +180,6 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
         final pendingCount = state.pendingRequests.length;
 
         return Scaffold(
-          backgroundColor: Colors.white,
           body: IndexedStack(
             index: _tabIndex,
             children: [
@@ -147,7 +187,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
                 authController: widget.authController,
                 homeController: widget.homeController,
                 state: state,
+                earningsController: widget.earningsController,
                 onNotificationsTap: _openNotifications,
+                onViewRequests: () => _onTabTap(1),
+                onViewEarnings: () => _onTabTap(3),
               ),
               ProviderRequestsScreen(
                 homeController: widget.homeController,
@@ -165,6 +208,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
                 profileController: widget.profileController,
                 disputeController: widget.disputeController,
                 withdrawalController: widget.withdrawalController,
+                referralController: widget.referralController,
+                onReportFuel: () => showFuelPriceSheet(context, report: widget.homeController.reportFuelPrice),
               ),
             ],
           ),
@@ -193,37 +238,38 @@ class _ProviderBottomNav extends StatelessWidget {
   final ValueChanged<int> onTap;
 
   static final _items = <(_NavIcon, String)>[
-    (_NavIcon.svg('assets/figma/House_01.svg'), 'Home'),
-    (_NavIcon.svg('assets/figma/Group 1000004752.svg'), 'Requests'),
-    (_NavIcon.icon(Icons.calendar_month_rounded), 'Trips'),
+    (_NavIcon.icon(Icons.home_rounded), 'Home'),
+    (_NavIcon.icon(Icons.inbox_rounded), 'Requests'),
+    (_NavIcon.icon(Icons.local_shipping_rounded), 'Trips'),
     (_NavIcon.icon(Icons.account_balance_wallet_rounded), 'Earnings'),
-    (_NavIcon.svg('assets/figma/user.svg'), 'Profile'),
+    (_NavIcon.icon(Icons.person_rounded), 'Profile'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(40),
-        boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 20, offset: Offset(0, 6))],
+        color: kCard,
+        border: Border(top: BorderSide(color: kProviderBorder)),
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (var i = 0; i < _items.length; i++)
-              _NavItem(
-                icon: _items[i].$1,
-                label: _items[i].$2,
-                selected: selectedIndex == i,
-                badge: i == 1 && pendingCount > 0 ? pendingCount : null,
-                onTap: () => onTap(i),
-              ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+          child: Row(
+            children: [
+              for (var i = 0; i < _items.length; i++)
+                Expanded(
+                  child: _NavItem(
+                    icon: _items[i].$1,
+                    label: _items[i].$2,
+                    selected: selectedIndex == i,
+                    badge: i == 1 && pendingCount > 0 ? pendingCount : null,
+                    onTap: () => onTap(i),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -247,78 +293,82 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final color = selected ? kProviderText : kProviderMuted;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: badge == null ? label : '$label, $badge new',
+      excludeSemantics: true,
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: EdgeInsets.symmetric(horizontal: selected ? 18 : 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? kProviderGreen : Colors.transparent,
-          borderRadius: BorderRadius.circular(30),
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                icon.build(selected ? Colors.white : kProviderMuted),
-                if (selected) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            if (badge != null && !selected)
-              Positioned(
-                top: -6,
-                right: -6,
-                child: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 52,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: selected ? kTealTint : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
                   alignment: Alignment.center,
-                  child: Text(
-                    badge! > 9 ? '9+' : '$badge',
-                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800),
-                  ),
+                  children: [
+                    icon.build(selected ? kTealText : kProviderMuted),
+                    if (badge != null)
+                      Positioned(
+                        top: -2,
+                        right: 8,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 16),
+                          height: 16,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFC62838),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: kCard, width: 1.5),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            badge! > 9 ? '9+' : '$badge',
+                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: color,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 11.5,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-// ─── Nav icon descriptor (asset SVG or Material icon) ─────────────────────────
+// ─── Nav icon ─────────────────────────────────────────────────────────────────
 
 class _NavIcon {
-  const _NavIcon._({this.assetPath, this.iconData});
-  factory _NavIcon.svg(String path) => _NavIcon._(assetPath: path);
-  factory _NavIcon.icon(IconData data) => _NavIcon._(iconData: data);
+  const _NavIcon._(this.iconData);
+  factory _NavIcon.icon(IconData data) => _NavIcon._(data);
 
-  final String? assetPath;
-  final IconData? iconData;
+  final IconData iconData;
 
-  Widget build(Color color) {
-    final path = assetPath;
-    if (path != null) {
-      return SvgPicture.asset(
-        path,
-        width: 22,
-        height: 22,
-        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-      );
-    }
-    return Icon(iconData, color: color, size: 22);
-  }
+  Widget build(Color color) => Icon(iconData, color: color, size: 22);
 }

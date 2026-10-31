@@ -142,12 +142,17 @@ type Service struct {
 	// routes fetches road geometry for the live map and the progress bar.
 	// nil disables route fetching; consumers then fall back to straight lines.
 	routes routing.Fetcher
+	// etaEstimator gives pickup and drop-off ETAs on location reads.
+	etaEstimator journeyshare.Estimator
 	// tripLocation is the trip-bound point projection (the same reader the
 	// Share Journey adapter uses). Customer tracking reads only through it.
 	tripLocation TripLocationReader
 	// standing enforces customer-service's administrative account standing
 	// on NEW customer bookings. nil enforces nothing.
 	standing *customerstanding.Gate
+	// pricingShadow, when set, prices every new booking centrally too, for
+	// comparison only. See pricing_shadow.go.
+	pricingShadow CentralPricing
 }
 
 // WithCustomerStanding enables DISPATCH_CUSTOMER_STANDING_ENFORCED: every new
@@ -203,6 +208,13 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 // to straight-line geometry.
 func (s *Service) WithRoutes(routes routing.Fetcher) *Service {
 	s.routes = routes
+	return s
+}
+
+// WithETAEstimator turns on pickup and drop-off ETAs on the customer's
+// location reads.
+func (s *Service) WithETAEstimator(est journeyshare.Estimator) *Service {
+	s.etaEstimator = est
 	return s
 }
 
@@ -510,6 +522,8 @@ func (s *Service) CreateBookingWithKey(ctx context.Context, customerID, idempote
 		return BookingView{}, apperrors.Unavailable("We couldn't start looking for a rider. Your wallet was not charged.", err)
 	}
 
+	s.shadowPrice(created, distance)
+
 	// Both endpoints are known now, so the delivery leg's road geometry can be
 	// fetched in the background while a rider is found.
 	s.fetchDropoffRoute(created.ID,
@@ -740,6 +754,7 @@ func (s *Service) GetLiveLocation(ctx context.Context, customerID, id string) (L
 		Lng:       *projection.Location.Lng,
 		UpdatedAt: *projection.Location.UpdatedAt,
 		State:     projection.Location.State,
+		ETAs:      journeyshare.EstimateETAs(ctx, projection, s.etaEstimator, s.now()),
 	}
 	if projection.Location.Heading != nil {
 		response.Heading = *projection.Location.Heading

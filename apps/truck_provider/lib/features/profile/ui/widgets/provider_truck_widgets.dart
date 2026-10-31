@@ -84,11 +84,11 @@ class TruckStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dotColor = onDark ? Colors.white : (active ? kProviderGreen : kProviderMuted);
+    final dotColor = onDark ? Colors.white : (active ? kTealText : kProviderMuted);
     final bg = onDark
         ? Colors.white.withValues(alpha: 0.18)
         : (active ? kProviderGreenTint : kProviderSurface);
-    final textColor = onDark ? Colors.white : (active ? kProviderGreen : kProviderMuted);
+    final textColor = onDark ? Colors.white : (active ? kTealText : kProviderMuted);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -144,7 +144,7 @@ class TruckInfoChip extends StatelessWidget {
             Icon(icon, size: 14, color: kProviderMuted),
             const SizedBox(width: 6),
           ],
-          Text(label, style: const TextStyle(color: kProviderText, fontSize: 12.5, fontWeight: FontWeight.w600)),
+          Text(label, style: TextStyle(color: kProviderText, fontSize: 12.5, fontWeight: FontWeight.w600)),
         ],
       ),
     );

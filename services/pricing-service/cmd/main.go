@@ -6,15 +6,13 @@
 // trusted route snapshot, the wallet executes the split, and the booking service
 // keeps the trip.
 //
-// At this milestone the service exposes only its health surface. Quote and
-// administration routes arrive with the policy and quote milestones; until then
-// there is nothing here that can price anything, which is deliberate -- the
-// foundations that cannot be retrofitted safely (immutability, audit,
-// idempotency, exact arithmetic) are built first.
+// Booking services ask it for quotes over signed internal routes; operators
+// administer policy through signed admin routes. Nothing here is public.
 package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -24,9 +22,16 @@ import (
 	"cosmicforge/logistics/services/pricing-service/internal/database"
 	approvalrepos "cosmicforge/logistics/services/pricing-service/internal/features/approvals/repositories"
 	approvalusecases "cosmicforge/logistics/services/pricing-service/internal/features/approvals/usecases"
+	fuelhttp "cosmicforge/logistics/services/pricing-service/internal/features/fuel/http"
+	fuelrepos "cosmicforge/logistics/services/pricing-service/internal/features/fuel/repositories"
+	fuelusecases "cosmicforge/logistics/services/pricing-service/internal/features/fuel/usecases"
 	policyhttp "cosmicforge/logistics/services/pricing-service/internal/features/policies/http"
 	policyrepos "cosmicforge/logistics/services/pricing-service/internal/features/policies/repositories"
 	policyusecases "cosmicforge/logistics/services/pricing-service/internal/features/policies/usecases"
+	quotehttp "cosmicforge/logistics/services/pricing-service/internal/features/quotes/http"
+	quotemodels "cosmicforge/logistics/services/pricing-service/internal/features/quotes/models"
+	quoterepos "cosmicforge/logistics/services/pricing-service/internal/features/quotes/repositories"
+	quoteusecases "cosmicforge/logistics/services/pricing-service/internal/features/quotes/usecases"
 	rolloutrepos "cosmicforge/logistics/services/pricing-service/internal/features/rollouts/repositories"
 	"cosmicforge/logistics/services/pricing-service/internal/jobs"
 	"cosmicforge/logistics/services/pricing-service/internal/platform/audit"
@@ -106,11 +111,27 @@ func main() {
 	)
 	verifier := serviceauth.NewVerifier(cfg.ServiceSecrets, 5*time.Minute)
 
+	quoteService := quoteusecases.NewService(quoterepos.NewStore(db), policyService, rolloutrepos.NewStore(db))
+	fuelService := fuelusecases.NewService(fuelrepos.NewStore(db), quoteLocator{quoteService}, policyService, cfg.FuelIndexWindowDays)
+
 	onWorkerError := func(name string, err error) { logging.Error("worker", "%s: %v", name, err) }
 	workers := []func(context.Context) error{
 		func(runCtx context.Context) error {
 			jobs.Job{Name: "nonce-prune", Interval: cfg.Workers.NoncePruneInterval, Pass: func(passCtx context.Context) error {
 				return servicetrust.PruneNonces(passCtx, db)
+			}}.Run(runCtx, onWorkerError)
+			return nil
+		},
+		func(runCtx context.Context) error {
+			jobs.Job{Name: "fuel-index", Interval: cfg.Workers.FuelIndexInterval, Pass: func(passCtx context.Context) error {
+				if _, err := fuelService.ComputeIndex(passCtx); err != nil {
+					return err
+				}
+				proposed, err := fuelService.Propose(passCtx)
+				if proposed > 0 {
+					logging.Notice("fuel-index", "proposed %d tariff change(s) for approval", proposed)
+				}
+				return err
 			}}.Run(runCtx, onWorkerError)
 			return nil
 		},
@@ -133,7 +154,9 @@ func main() {
 			"price simulation against any version",
 			"exact whole-kobo arithmetic",
 			"append-only audit trail",
-			"immutable quotes and historical reproducibility (next milestone)",
+			"immutable quotes: issue, bind and reconcile against the original policy versions",
+			"shadow comparison against the fares callers charge",
+			"drivers' daily fuel index, with tariff changes proposed for approval",
 		},
 		ReadyChecks: readyChecks,
 		Register: func(group *gin.RouterGroup) {
@@ -149,10 +172,36 @@ func main() {
 				Idempotency:  idempotencyStore,
 				AdminCallers: cfg.AdminCallers,
 			})
-			// Quote routes (issue, bind, reconcile) arrive with the quote
-			// milestone, behind the same signing, nonce and caller checks but a
-			// different allowlist: a booking service may price, never approve.
+			// Same signing and nonce checks, a different allowlist: a booking
+			// service may price, never approve.
+			quotehttp.RegisterRoutes(router, quotehttp.Options{
+				Handler:      quotehttp.NewHandler(quoteService),
+				Verifier:     verifier,
+				NonceStore:   db,
+				QuoteCallers: cfg.QuoteCallers,
+				AdminCallers: cfg.AdminCallers,
+			})
+			fuelhttp.RegisterRoutes(router, fuelhttp.Options{
+				Reporter:   fuelService,
+				Verifier:   verifier,
+				NonceStore: db,
+				Callers:    cfg.FuelCallers,
+			})
 		},
 		Workers: workers,
 	})
+}
+
+// quoteLocator finds a fuel report's market the way quotes find a pickup's.
+type quoteLocator struct{ quotes *quoteusecases.Service }
+
+func (l quoteLocator) Locate(ctx context.Context, lat, lng float64) (fuelusecases.Place, bool, error) {
+	place, err := l.quotes.Locate(ctx, lat, lng)
+	if errors.Is(err, quotemodels.ErrNoMarket) {
+		return fuelusecases.Place{}, false, nil
+	}
+	if err != nil {
+		return fuelusecases.Place{}, false, err
+	}
+	return fuelusecases.Place{MarketID: place.MarketID, MarketCode: place.MarketCode, ZoneID: place.ZoneID}, true, nil
 }

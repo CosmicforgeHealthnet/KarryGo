@@ -5,6 +5,15 @@ import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.da
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../core/provider_appearance.dart';
+import '../core/theme/karryam_theme.dart';
+import '../core/widgets/karryam_ui.dart';
+import '../features/referrals/data/referral_api.dart';
+import '../features/referrals/state/referral_controller.dart';
+import '../features/home/ui/widgets/provider_app_colors.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/services.dart';
+
 import '../core/config/provider_app_config.dart';
 import '../features/auth/data/provider_auth_api.dart';
 import '../features/auth/data/provider_session_store.dart';
@@ -51,6 +60,7 @@ class _TruckProviderAppState extends State<TruckProviderApp>
   late final ProviderEarningsController _earningsController;
   late final ProviderWithdrawalController _withdrawalController;
   late final ProviderDisputeController _disputeController;
+  late final ProviderReferralController _referralController;
   late final ProviderTripsController _tripsController;
   late final ProviderNotificationController _notificationController;
   late final ProviderAuthApi _authApi;
@@ -64,10 +74,17 @@ class _TruckProviderAppState extends State<TruckProviderApp>
   bool _pushRegistered = false;
   StreamSubscription<String>? _fcmTokenRefreshSub;
   StreamSubscription<dynamic>? _fcmForegroundSub;
+  StreamSubscription<dynamic>? _fcmOpenedSub;
+  final _navigatorKey = GlobalKey<NavigatorState>();
+
+  /// Tab the home shell should show next; set when a tapped push asks for one.
+  final _homeTabRequest = ValueNotifier<int?>(null);
 
   @override
   void initState() {
     super.initState();
+    providerAppearance.addListener(_onAppearanceChanged);
+    providerAppearance.restore();
 
     final config = ProviderAppConfig.fromEnvironment();
     final coreConfig = ApiCoreConfig(baseUrl: config.haulingApiBaseUrl);
@@ -142,6 +159,11 @@ class _TruckProviderAppState extends State<TruckProviderApp>
       accessToken: () => _authController.state.session?.accessToken,
     );
 
+    _referralController = ProviderReferralController(
+      api: ReferralApi(config: ApiCoreConfig(baseUrl: config.referralApiBaseUrl)),
+      accessToken: () => _authController.state.session?.accessToken,
+    );
+
     _tripsController = ProviderTripsController(
       api: _providerApi,
       accessToken: () => _authController.state.session?.accessToken,
@@ -163,6 +185,9 @@ class _TruckProviderAppState extends State<TruckProviderApp>
         (message.data['event_type'] as String?) ?? '',
       );
     });
+
+    // A tapped tray notification opens the screen it is about.
+    _fcmOpenedSub = FirebasePush.openedMessages().listen(_openFromPush);
 
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -221,6 +246,8 @@ class _TruckProviderAppState extends State<TruckProviderApp>
     WidgetsBinding.instance.removeObserver(this);
     _fcmTokenRefreshSub?.cancel();
     _fcmForegroundSub?.cancel();
+    _fcmOpenedSub?.cancel();
+    _homeTabRequest.dispose();
     _authController.removeListener(_onAuthChangedForPush);
     _authController.dispose();
     _homeController.dispose();
@@ -228,8 +255,10 @@ class _TruckProviderAppState extends State<TruckProviderApp>
     _earningsController.dispose();
     _withdrawalController.dispose();
     _disputeController.dispose();
+    _referralController.dispose();
     _tripsController.dispose();
     _notificationController.dispose();
+    providerAppearance.removeListener(_onAppearanceChanged);
     _authApi.close();
     _providerApi.close();
     _profileApi.close();
@@ -240,15 +269,60 @@ class _TruckProviderAppState extends State<TruckProviderApp>
     super.dispose();
   }
 
+  /// Refreshes, closes anything open on top of the home shell, and shows the
+  /// tab the notification is about. An active trip takes over Home by itself.
+  void _openFromPush(RemoteMessage message) {
+    _homeController.pokeRefresh();
+    final type = ((message.data['event_type'] as String?) ?? '').toLowerCase();
+    _notificationController.onRealtimeEvent(type);
+    if (_authController.state.status != ProviderAuthStatus.authenticated) return;
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    _homeTabRequest.value = switch (type) {
+      _ when type.contains('matched') || type.contains('request') => 1,
+      _ when type.contains('withdraw') || type.contains('payout') || type.contains('payment') => 3,
+      _ => 0,
+    };
+  }
+
+  void _onAppearanceChanged() => _repaintAll();
+
+  @override
+  void didChangePlatformBrightness() => _repaintAll();
+
+  /// The colour tokens are read at build time, so a theme switch rebuilds
+  /// every element (navigation stack included) instead of just the theme
+  /// dependants.
+  void _repaintAll() {
+    if (!mounted) return;
+    setState(() {});
+    void mark(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(mark);
+    }
+
+    (context as Element).visitChildren(mark);
+  }
+
+  Brightness get _brightness => switch (providerAppearance.value) {
+        ThemeMode.light => Brightness.light,
+        ThemeMode.dark => Brightness.dark,
+        ThemeMode.system => WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      };
+
   @override
   Widget build(BuildContext context) {
+    final brightness = _brightness;
+    KPalette.apply(brightness);
+    final dark = brightness == Brightness.dark;
     return MaterialApp(
-      title: 'Truck Provider',
+      title: 'Karryam Trucks',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF05124D),
-        useMaterial3: true,
-        fontFamily: 'Poppins',
+      navigatorKey: _navigatorKey,
+      theme: karryamTruckTheme(brightness),
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+            .copyWith(statusBarColor: Colors.transparent),
+        child: child!,
       ),
       home: AnimatedBuilder(
         animation: _authController,
@@ -300,8 +374,10 @@ class _TruckProviderAppState extends State<TruckProviderApp>
               earningsController: _earningsController,
               withdrawalController: _withdrawalController,
               disputeController: _disputeController,
+              referralController: _referralController,
               tripsController: _tripsController,
               notificationController: _notificationController,
+              tabRequests: _homeTabRequest,
             ),
           };
         },
@@ -320,28 +396,36 @@ class _SplashScreen extends StatelessWidget {
         width: double.infinity,
         height: double.infinity,
         decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(-0.3, -0.3),
-            radius: 1.2,
-            colors: [Color(0xFF2761A7), Color(0xFF0A1F5C), Color(0xFF05124D)],
-            stops: [0.0, 0.5, 1.0],
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF173468), kNavy, kNavyDeep],
           ),
         ),
-        child: Center(
+        child: SafeArea(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset('assets/figma/splash_logo.png', width: 180),
-              const SizedBox(height: 12),
+              const Spacer(flex: 3),
+              Image.asset('assets/brand/karryam-logo.png', width: 190, semanticLabel: 'Karryam'),
+              const SizedBox(height: 36),
+              const KTruckIllustration(width: 210, onDark: true),
+              const SizedBox(height: 28),
               const Text(
-                'Cosmicforge Logistics',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
-                ),
+                'Karryam Trucks',
+                style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.4),
               ),
+              const SizedBox(height: 6),
+              const Text(
+                'Carry more. Go further.',
+                style: TextStyle(color: Color(0xFF99E7DC), fontSize: 14, fontWeight: FontWeight.w500),
+              ),
+              const Spacer(flex: 3),
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.4, color: kTeal),
+              ),
+              const SizedBox(height: 40),
             ],
           ),
         ),
