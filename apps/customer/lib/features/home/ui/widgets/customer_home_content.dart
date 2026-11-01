@@ -2,7 +2,9 @@ import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 import '../../../../shared/design/customer_icons.dart';
 import '../../../profile/ui/customer_profile_tab.dart';
+import '../../../../shared/design/customer_journey.dart' show journeyTeal;
 import 'customer_home_bottom_nav.dart';
+import 'home_service_art.dart';
 
 const _ink = Color(0xFF092339),
     _paper = Color(0xFFF8FAF8),
@@ -169,9 +171,9 @@ class CustomerHomeContent extends StatelessWidget {
                       Text(
                         'What do you need today?',
                         style: TextStyle(
-                          fontSize: 26,
-                          height: 1.2,
-                          letterSpacing: -.6,
+                          fontSize: 29,
+                          height: 1.17,
+                          letterSpacing: -.9,
                           color: customerColor(
                             context,
                             _ink,
@@ -182,63 +184,68 @@ class CustomerHomeContent extends StatelessWidget {
                       ),
                       const SizedBox(height: 24),
                       activeBookings,
-                      _WhereToField(onTap: () => onServiceTap(0)),
+                      _WhereToCard(large: large, onTap: () => onServiceTap(0)),
                       if (quickPlaces.isNotEmpty) ...[
                         const SizedBox(height: 12),
                         _QuickPlaces(places: quickPlaces),
                       ],
-                      const SizedBox(height: 32),
-                      Text(
-                        'Services',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.2,
-                          color: customerColor(
-                            context,
-                            _ink,
-                            role: CustomerColorRole.foreground,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 22),
                       LayoutBuilder(
                         builder: (context, constraints) {
                           const services = [
-                            (0, 'Ride', CustomerSymbol.car, 'ride'),
-                            (1, 'Parcel', CustomerSymbol.parcel, 'parcel'),
-                            (3, 'Food', CustomerSymbol.food, 'food'),
-                            (4, 'Groceries', CustomerSymbol.shop, 'shop'),
-                            (2, 'Truck', CustomerSymbol.truck, 'truck'),
+                            (1, 'Send a parcel', 'Door to door', 'parcel'),
+                            (3, 'Order food', 'Find your favourites', 'food'),
+                            (
+                              4,
+                              'Shop groceries',
+                              'Your everyday essentials',
+                              'shop',
+                            ),
+                            (
+                              2,
+                              'Book a truck',
+                              'Room for bigger things',
+                              'truck',
+                            ),
                           ];
-                          final columns = large
-                              ? 3
-                              : constraints.maxWidth < 300
-                              ? 4
-                              : 5;
-                          const gap = 8.0;
-                          final width =
-                              (constraints.maxWidth - gap * (columns - 1)) /
-                              columns;
-                          return Wrap(
-                            spacing: gap,
-                            runSpacing: 16,
+                          return Column(
                             children: [
-                              for (final service in services)
-                                SizedBox(
-                                  width: width,
-                                  child: _ServiceTile(
-                                    key: ValueKey('home-service-${service.$4}'),
-                                    label: service.$2,
-                                    symbol: service.$3,
-                                    onTap: () => onServiceTap(service.$1),
+                              for (
+                                var i = 0;
+                                i < services.length;
+                                i += large ? 1 : 2
+                              )
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        for (
+                                          var j = i;
+                                          j < (large ? i + 1 : i + 2);
+                                          j++
+                                        ) ...[
+                                          if (j > i) const SizedBox(width: 12),
+                                          Expanded(
+                                            child: _ServiceTile(
+                                              title: services[j].$2,
+                                              subtitle: services[j].$3,
+                                              kind: services[j].$4,
+                                              onTap: () =>
+                                                  onServiceTap(services[j].$1),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                             ],
                           );
                         },
                       ),
-                      const SizedBox(height: 16),
                       if (commerceSection != null) ...[
                         const SizedBox(height: 10),
                         commerceSection!,
@@ -290,94 +297,122 @@ class HomeQuickPlace {
 }
 
 /// Search-style entry to the ride flow: one calm field, not a hero banner.
-class _WhereToField extends StatelessWidget {
-  const _WhereToField({required this.onTap});
+/// The ride entry at the top of home: brand coloured, with the car art,
+/// a destination bar and the "Now" timing chip.
+class _WhereToCard extends StatelessWidget {
+  const _WhereToCard({required this.large, required this.onTap});
+  final bool large;
   final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(16);
     final ink = customerColor(
       context,
       _ink,
       role: CustomerColorRole.foreground,
     );
-    return Semantics(
-      button: true,
-      label: 'Where to? Book a ride now',
-      excludeSemantics: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(
-              color: customerColor(
-                context,
-                const Color(0x0F092339),
-                role: CustomerColorRole.shadow,
+    final brand = customerColor(
+      context,
+      const Color(0xFFE5F1EC),
+      role: CustomerColorRole.brandSurface,
+    );
+    final teal = customerColor(
+      context,
+      journeyTeal,
+      role: CustomerColorRole.foreground,
+    );
+    return Material(
+      key: const ValueKey('home-where-to'),
+      color: brand,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 14, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Book a ride',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.5,
+                            color: ink,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'A driver at your door in minutes.',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: customerColor(
+                              context,
+                              _muted,
+                              role: CustomerColorRole.foreground,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  HomeServiceArt('car', width: large ? 72 : 96),
+                ],
               ),
-              blurRadius: 12,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Material(
-          key: const ValueKey('home-where-to'),
-          color: customerColor(
-            context,
-            Colors.white,
-            role: CustomerColorRole.surface,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(
-              color: customerColor(
-                context,
-                const Color(0xFFE1E7E4),
-                role: CustomerColorRole.border,
-              ),
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              const SizedBox(height: 14),
+              Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                decoration: BoxDecoration(
+                  color: customerColor(
+                    context,
+                    Colors.white,
+                    role: CustomerColorRole.surface,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x14092339),
+                      blurRadius: 10,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
                 child: Row(
                   children: [
                     CustomerIcon(
-                      CustomerSymbol.search,
+                      CustomerSymbol.pin,
                       size: 22,
-                      color: ink,
-                      accent: ink,
+                      color: teal,
+                      accent: teal,
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Where to?',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
-                          color: customerColor(
-                            context,
-                            _muted,
-                            role: CustomerColorRole.foreground,
-                          ),
+                          color: ink,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: _subtleFill(context),
-                        borderRadius: BorderRadius.circular(999),
+                        color: brand,
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -386,7 +421,6 @@ class _WhereToField extends StatelessWidget {
                             CustomerSymbol.clock,
                             size: 16,
                             color: ink,
-                            accent: ink,
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -403,7 +437,7 @@ class _WhereToField extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -489,62 +523,68 @@ class _QuickPlaces extends StatelessWidget {
 /// label underneath. Every tile shares one size so the row reads as a menu.
 class _ServiceTile extends StatelessWidget {
   const _ServiceTile({
-    super.key,
-    required this.label,
-    required this.symbol,
+    required this.title,
+    required this.subtitle,
+    required this.kind,
     required this.onTap,
   });
-  final String label;
-  final CustomerSymbol symbol;
+  final String title, subtitle, kind;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final ink = customerColor(
-      context,
-      _ink,
-      role: CustomerColorRole.foreground,
-    );
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
+    return Material(
+      color: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
+      borderRadius: BorderRadius.circular(22),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: customerColor(
+                context,
+                const Color(0xFFE6ECE8),
+                role: CustomerColorRole.border,
+              ),
+            ),
+            borderRadius: BorderRadius.circular(22),
+          ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _subtleFill(context),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: CustomerIcon(
-                  symbol,
-                  size: 26,
-                  color: ink,
-                  accent: customerColor(
+              Align(
+                alignment: Alignment.centerRight,
+                child: HomeServiceArt(kind, width: 112),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: customerColor(
                     context,
-                    const Color(0xFF007C70),
+                    _ink,
                     role: CustomerColorRole.foreground,
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 7),
               Text(
-                label,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
+                subtitle,
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  height: 1.25,
-                  color: ink,
+                  height: 1.4,
+                  color: customerColor(
+                    context,
+                    _muted,
+                    role: CustomerColorRole.foreground,
+                  ),
                 ),
               ),
             ],
@@ -554,13 +594,6 @@ class _ServiceTile extends StatelessWidget {
     );
   }
 }
-
-/// Quiet fill for chips and icon wells; kept distinct from card surfaces in
-/// both themes.
-Color _subtleFill(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-    ? const Color(0xFF2B2E33)
-    : const Color(0xFFF1F4F3);
 
 class _Shortcut extends StatelessWidget {
   const _Shortcut({
@@ -640,13 +673,24 @@ class HomeBookingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
+    // In-progress work: a neutral card with a blue status icon. Green is
+    // kept for things that are done.
     child: Material(
       color: customerColor(
         context,
-        const Color(0xFFEDF5F1),
+        Colors.white,
         role: CustomerColorRole.surface,
       ),
-      borderRadius: BorderRadius.circular(20),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: customerColor(
+            context,
+            const Color(0xFFDDE5EC),
+            role: CustomerColorRole.foreground,
+          ).withValues(alpha: .6),
+        ),
+      ),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
@@ -654,12 +698,27 @@ class HomeBookingCard extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           child: Row(
             children: [
-              CustomerIcon(
-                CustomerSymbol.trips,
-                color: customerColor(
-                  context,
-                  Color(0xFF357463),
-                  role: CustomerColorRole.foreground,
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2F6FDE).withValues(alpha: .12),
+                  shape: BoxShape.circle,
+                ),
+                child: CustomerIcon(
+                  CustomerSymbol.clock,
+                  size: 20,
+                  color: customerColor(
+                    context,
+                    const Color(0xFF2F6FDE),
+                    role: CustomerColorRole.foreground,
+                  ),
+                  accent: customerColor(
+                    context,
+                    const Color(0xFF2F6FDE),
+                    role: CustomerColorRole.foreground,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
