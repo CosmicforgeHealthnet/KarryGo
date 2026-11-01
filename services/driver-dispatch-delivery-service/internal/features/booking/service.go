@@ -69,7 +69,28 @@ type LifecycleNotifier interface {
 }
 
 type CommerceDeliverySettlementAuthority interface {
+	// SetCommerceDeliveryExecutor records, on the Wallet allocation, who
+	// executed the delivery. Wallet keeps the direct provider payout closed
+	// until it is told; it must be called before ReleaseCommerceDelivery.
+	SetCommerceDeliveryExecutor(ctx context.Context, vendorOrderID string, executor CommerceDeliveryExecutor) error
 	ReleaseCommerceDelivery(ctx context.Context, parentOrderID, vendorOrderID, providerID, completionReference string) error
+}
+
+// CommerceDeliveryExecutor is who completed a commerce delivery: an
+// independent rider (paid directly by the delivery release) or an
+// organization-managed one (settled by Fleet; never paid directly).
+type CommerceDeliveryExecutor struct {
+	ProviderID     string
+	Managed        bool
+	OrganizationID string
+	MembershipID   string
+}
+
+// commerceExecutionReader reads the executor of a booking's completed trip.
+// Dispatch, not Vendor, is the authority here: it alone knows which rider
+// finished the mission and whether they were working for an organization.
+type commerceExecutionReader interface {
+	CommerceDeliveryExecution(ctx context.Context, bookingID string) (CommerceDeliveryExecutor, bool, error)
 }
 
 type commerceMissionScopeReader interface {
@@ -989,14 +1010,45 @@ func (s *Service) HandleTripCompleted(ctx context.Context, bookingID string, com
 				if s.commerceSettlement == nil {
 					return apperrors.Unavailable("Commerce settlement authority is unavailable.", nil)
 				}
-				providerID := state.Booking.ProviderID
+				// The executor must be known before Wallet will release: an
+				// unreadable one retries rather than defaulting to
+				// independent, because paying the wrong party cannot be
+				// taken back and a deferred release can.
+				reader, ok := s.repository.(commerceExecutionReader)
+				if !ok {
+					return apperrors.Unavailable("Commerce delivery executor is unavailable.", nil)
+				}
+				executor, found, execErr := reader.CommerceDeliveryExecution(ctx, bookingID)
+				if execErr != nil {
+					return execErr
+				}
+				if !found {
+					return apperrors.Unavailable("Commerce delivery executor is not yet known.", nil)
+				}
+				// The rider of the completed trip did the work; after a
+				// replacement that is not the booking's first rider.
+				providerID := executor.ProviderID
 				if providerID == "" {
 					providerID = state.TripProviderID
 				}
 				if providerID == "" {
+					providerID = state.Booking.ProviderID
+				}
+				if providerID == "" {
 					return apperrors.Unavailable("Commerce provider settlement identity is unavailable.", nil)
 				}
+				executor.ProviderID = providerID
 				for _, vendorID := range vendorIDs {
+					if err = s.commerceSettlement.SetCommerceDeliveryExecutor(ctx, vendorID, executor); err != nil {
+						return err
+					}
+					if executor.Managed {
+						// Section 12: an organization-managed rider is never
+						// paid directly. Recording the executor closes the
+						// direct path for good; Fleet settles the split
+						// through the managed commerce release.
+						continue
+					}
 					if err = s.commerceSettlement.ReleaseCommerceDelivery(ctx, parentID, vendorID, providerID, bookingID); err != nil {
 						return err
 					}

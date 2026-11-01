@@ -37,8 +37,8 @@ func TestDeliveryReleaseAuthorityIsBoundToAuthenticatedService(t *testing.T) {
 		trusted                         bool
 	}{
 		{"vendor-service", "", "", false},
-		{"dispatch-delivery-service", "attacker_type", "dispatch_provider", true},
-		{"driver-dispatch-delivery-service", "truck_provider", "dispatch_provider", true},
+		{"dispatch-delivery-service", "attacker_type", "dispatch", true},
+		{"driver-dispatch-delivery-service", "truck_provider", "dispatch", true},
 		{"driver-hauling-service", "dispatch_provider", "truck_provider", true},
 	} {
 		providerType, trusted := deliveryReleaseAuthority(test.caller, test.requested)

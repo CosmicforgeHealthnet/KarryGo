@@ -107,12 +107,32 @@ func NewWalletCommerceSettlementClient(client walletclient.Client) *WalletCommer
 }
 
 func (c *WalletCommerceSettlementClient) ReleaseCommerceDelivery(ctx context.Context, _ string, vendorOrderID, providerID, completionReference string) error {
-	result, err := c.wallet.ReleaseCommerceDelivery(ctx, vendorOrderID, walletclient.DeliveryReleaseRequest{ProviderType: "dispatch_provider", ProviderID: providerID, CompletionReference: completionReference, IdempotencyKey: "dispatch-commerce-delivery-release-" + completionReference + "-" + vendorOrderID})
+	// walletProviderType ("dispatch"): the ledger owner prefix the rider's
+	// earnings and withdrawal endpoints read. Wallet also pins it from the
+	// authenticated caller, so this value is informational.
+	result, err := c.wallet.ReleaseCommerceDelivery(ctx, vendorOrderID, walletclient.DeliveryReleaseRequest{ProviderType: walletProviderType, ProviderID: providerID, CompletionReference: completionReference, IdempotencyKey: "dispatch-commerce-delivery-release-" + completionReference + "-" + vendorOrderID})
 	if err != nil {
 		return err
 	}
 	if result.Status != "APPLIED" {
 		return errors.New("commerce delivery settlement was not applied")
+	}
+	return nil
+}
+
+// SetCommerceDeliveryExecutor is idempotent on Wallet's side: the same
+// executor recorded again (a retry, or a re-drive after the release) succeeds.
+func (c *WalletCommerceSettlementClient) SetCommerceDeliveryExecutor(ctx context.Context, vendorOrderID string, executor CommerceDeliveryExecutor) error {
+	request := walletclient.DeliveryExecutorRequest{ExecutorMode: walletclient.DeliveryExecutorIndependent}
+	if executor.Managed {
+		request = walletclient.DeliveryExecutorRequest{ExecutorMode: walletclient.DeliveryExecutorManaged, OrganizationID: executor.OrganizationID, MembershipID: executor.MembershipID}
+	}
+	result, err := c.wallet.SetCommerceDeliveryExecutor(ctx, vendorOrderID, request)
+	if err != nil {
+		return err
+	}
+	if result.DeliveryExecutorMode != request.ExecutorMode {
+		return errors.New("commerce delivery executor was not confirmed")
 	}
 	return nil
 }

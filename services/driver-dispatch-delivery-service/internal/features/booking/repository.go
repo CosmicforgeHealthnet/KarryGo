@@ -196,6 +196,34 @@ func (r *PostgresRepository) CommerceMissionScope(ctx context.Context, bookingID
 	return parentID, vendorIDs, err == nil, err
 }
 
+// CommerceDeliveryExecution reads who executed a commerce booking's completed
+// trip. The trip's execution_mode was fixed when the rider started it, so this
+// is a recorded fact, not a live Fleet lookup that an outage could turn into
+// "independent".
+func (r *PostgresRepository) CommerceDeliveryExecution(ctx context.Context, bookingID string) (CommerceDeliveryExecutor, bool, error) {
+	var executor CommerceDeliveryExecutor
+	var mode string
+	err := r.db.QueryRow(ctx, `SELECT COALESCE(provider_id::text,''),COALESCE(execution_mode,''),COALESCE(organization_id,''),COALESCE(organization_membership_id,'')
+		FROM trips WHERE booking_id=$1::uuid AND status='completed' ORDER BY completed_at DESC NULLS LAST LIMIT 1`, bookingID).
+		Scan(&executor.ProviderID, &mode, &executor.OrganizationID, &executor.MembershipID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CommerceDeliveryExecutor{}, false, nil
+	}
+	if err != nil {
+		return CommerceDeliveryExecutor{}, false, err
+	}
+	executor.Managed = mode == "ORGANIZATION_MANAGED"
+	if executor.Managed && (executor.OrganizationID == "" || executor.MembershipID == "") {
+		// A managed trip that does not name its organization cannot be
+		// settled by anyone; refuse rather than guess independent.
+		return CommerceDeliveryExecutor{}, false, errors.New("managed commerce trip has no organization binding")
+	}
+	if !executor.Managed {
+		executor.OrganizationID, executor.MembershipID = "", ""
+	}
+	return executor, true, nil
+}
+
 func (r *PostgresRepository) ListWithDerivedState(ctx context.Context, customerID string, options ListBookingsOptions) ([]DerivedState, error) {
 	limit := options.Limit
 	if limit <= 0 || limit > 100 {

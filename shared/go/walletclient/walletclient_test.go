@@ -222,3 +222,21 @@ func TestReferralCallsUseTheReferralRoutes(t *testing.T) {
 		t.Fatalf("totals went to %s %s", rec.method, rec.path)
 	}
 }
+
+func TestSetCommerceDeliveryExecutorPutsTheExecutor(t *testing.T) {
+	var body DeliveryExecutorRequest
+	server, rec := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		successEnvelope(w, DeliveryExecutor{VendorOrderID: "cvo_1", DeliveryExecutorMode: body.ExecutorMode})
+	})
+	got, err := newClient(server.URL).SetCommerceDeliveryExecutor(context.Background(), "cvo_1", DeliveryExecutorRequest{ExecutorMode: DeliveryExecutorIndependent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.method != http.MethodPut || rec.path != "/api/v1/payment-wallet/internal/commerce/allocations/cvo_1/delivery-executor" {
+		t.Fatalf("called %s %s", rec.method, rec.path)
+	}
+	if body.ExecutorMode != DeliveryExecutorIndependent || got.DeliveryExecutorMode != DeliveryExecutorIndependent {
+		t.Fatalf("executor not carried: sent %+v got %+v", body, got)
+	}
+}

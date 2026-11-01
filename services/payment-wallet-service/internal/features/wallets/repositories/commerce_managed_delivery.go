@@ -106,11 +106,39 @@ func (r *PostgresWalletRepository) SetCommerceDeliveryExecutor(
 		// Changing the executor after the money has moved would mean the
 		// release was decided against a different fact than the one now
 		// recorded. Corrections go through a reversal, not an edit.
+		organizationID := strings.TrimSpace(input.OrganizationID)
+		membershipID := strings.TrimSpace(input.MembershipID)
+		// A vendor-owned delivery has no platform executor: its delivery
+		// money is the vendor's and is released by the vendor path, which
+		// never consults this field. Recording one would be a fact about a
+		// delivery the platform does not perform.
+		if allocation.DeliveryResponsibility != walletmodels.DeliveryResponsibilityPlatform {
+			return apperrors.Conflict("Only a platform delivery has a platform executor.", nil)
+		}
+		// Idempotent replay: the same fact recorded twice changes nothing.
+		// Checked before the release/refund guards so a caller retrying a
+		// lost response after the release still gets a success.
+		if allocation.DeliveryExecutorMode == mode &&
+			allocation.ManagedOrganizationID == organizationID &&
+			allocation.ManagedMembershipID == membershipID {
+			return nil
+		}
 		if allocation.DeliveryReleasedMinor > 0 {
 			return apperrors.Conflict("Delivery has already been released for this allocation.", nil)
 		}
-		if allocation.DeliveryExecutorMode != walletmodels.ExecutorUnknown &&
-			allocation.DeliveryExecutorMode != mode {
+		var released bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM commerce_financial_operations WHERE allocation_id=$1 AND operation_type='DELIVERY_RELEASE')`, allocation.ID).Scan(&released); err != nil {
+			return err
+		}
+		if released {
+			return apperrors.Conflict("Delivery has already been released for this allocation.", nil)
+		}
+		if allocation.Status == "REFUNDED" {
+			return apperrors.Conflict("Allocation has been refunded; its delivery executor can no longer be set.", nil)
+		}
+		// A decided executor is never rewritten -- not to another mode, and
+		// not to another organization under the same mode.
+		if allocation.DeliveryExecutorMode != walletmodels.ExecutorUnknown {
 			return apperrors.Conflict("Delivery executor mode has already been decided.", nil)
 		}
 		_, err = tx.Exec(ctx, `

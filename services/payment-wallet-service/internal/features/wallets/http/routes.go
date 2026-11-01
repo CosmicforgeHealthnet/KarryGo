@@ -86,6 +86,9 @@ func RegisterRoutes(group *gin.RouterGroup, service *walletusecases.WalletServic
 	internal.POST("/commerce/payment-intents/:parentReference/hold", handler.HoldCommerceIntent)
 	internal.POST("/commerce/allocations/:vendorOrderId/vendor-release", handler.ReleaseVendorPayable)
 	internal.POST("/commerce/allocations/:vendorOrderId/delivery-release", handler.ReleaseCommerceDelivery)
+	// Recorded by the execution authority before the delivery release: the
+	// direct provider payout stays closed while the executor is UNKNOWN.
+	internal.PUT("/commerce/allocations/:vendorOrderId/delivery-executor", handler.SetCommerceDeliveryExecutor)
 	internal.POST("/commerce/allocations/:vendorOrderId/delivery-responsibility", handler.TransitionDeliveryResponsibility)
 	internal.GET("/commerce/delivery-responsibility-transitions/:operationRef", handler.GetDeliveryResponsibilityTransition)
 	internal.POST("/commerce/allocations/:vendorOrderId/refunds", handler.RefundCommerceAllocation)

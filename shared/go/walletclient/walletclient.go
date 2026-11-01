@@ -328,6 +328,39 @@ func (c Client) ReleaseCommerceDelivery(ctx context.Context, vendorOrderID strin
 	return response, err
 }
 
+// Delivery executor modes for a platform Commerce delivery (Wallet's
+// vocabulary). INDEPENDENT opens the direct provider payout on delivery
+// release; ORGANIZATION_MANAGED keeps it closed so Fleet settles the split.
+const (
+	DeliveryExecutorIndependent = "INDEPENDENT"
+	DeliveryExecutorManaged     = "ORGANIZATION_MANAGED"
+)
+
+// DeliveryExecutorRequest records who executes a platform Commerce delivery.
+// OrganizationID and MembershipID are required for ORGANIZATION_MANAGED and
+// must be empty for INDEPENDENT.
+type DeliveryExecutorRequest struct {
+	ExecutorMode   string `json:"executor_mode"`
+	OrganizationID string `json:"organization_id,omitempty"`
+	MembershipID   string `json:"membership_id,omitempty"`
+}
+
+type DeliveryExecutor struct {
+	VendorOrderID         string `json:"vendor_order_id"`
+	DeliveryExecutorMode  string `json:"delivery_executor_mode"`
+	ManagedOrganizationID string `json:"managed_organization_id"`
+	ManagedMembershipID   string `json:"managed_membership_id"`
+}
+
+// SetCommerceDeliveryExecutor is idempotent: recording the same executor again
+// succeeds (even after the release), a different one is refused with a
+// conflict once decided, released or refunded.
+func (c Client) SetCommerceDeliveryExecutor(ctx context.Context, vendorOrderID string, request DeliveryExecutorRequest) (DeliveryExecutor, error) {
+	var response DeliveryExecutor
+	err := c.put(ctx, "/api/v1/payment-wallet/internal/commerce/allocations/"+url.PathEscape(vendorOrderID)+"/delivery-executor", request, &response)
+	return response, err
+}
+
 func (c Client) RefundCommerceAllocation(ctx context.Context, vendorOrderID string, request CommerceRefundRequest) (CommerceOperation, error) {
 	var response CommerceOperation
 	err := c.post(ctx, "/api/v1/payment-wallet/internal/commerce/allocations/"+url.PathEscape(vendorOrderID)+"/refunds", request, &response)

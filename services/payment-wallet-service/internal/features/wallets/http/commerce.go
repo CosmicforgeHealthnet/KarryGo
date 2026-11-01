@@ -48,6 +48,12 @@ type deliveryReleaseRequest struct {
 	IdempotencyKey              string `json:"idempotency_key"`
 }
 
+type deliveryExecutorRequest struct {
+	ExecutorMode   string `json:"executor_mode"`
+	OrganizationID string `json:"organization_id"`
+	MembershipID   string `json:"membership_id"`
+}
+
 type allocationRefundRequest struct {
 	ItemReference                   string `json:"item_reference"`
 	CustomerRefundMinor             int64  `json:"customer_refund_minor"`
@@ -96,7 +102,10 @@ func requireCaller(c *gin.Context, allowed ...string) bool {
 func deliveryReleaseAuthority(caller, requestedProviderType string) (providerType string, trustedServiceCompletion bool) {
 	switch caller {
 	case "dispatch-delivery-service", "driver-dispatch-delivery-service":
-		return "dispatch_provider", true
+		// "dispatch" is the ledger provider_type the rider's earnings and
+		// withdrawal endpoints read ("dispatch:<riderID>"); crediting any
+		// other prefix lands the fee in an account the rider never sees.
+		return "dispatch", true
 	case "driver-hauling-service":
 		return "truck_provider", true
 	default:
@@ -184,6 +193,34 @@ func (h *Handler) ReleaseCommerceDelivery(c *gin.Context) {
 		return
 	}
 	respondOK(c, value)
+}
+
+// SetCommerceDeliveryExecutor records who executes a platform Commerce
+// delivery. Only the execution authorities may say: they alone know whether
+// the rider who did the work is independent or organization-managed. Vendor
+// Service is deliberately not allowed -- it cannot know managed-ness, and an
+// INDEPENDENT it asserted would open the direct payout path for corporate work.
+func (h *Handler) SetCommerceDeliveryExecutor(c *gin.Context) {
+	if !requireCaller(c, "dispatch-delivery-service", "driver-dispatch-delivery-service", "driver-hauling-service", "taxi-service", "driver-taxi-service") {
+		return
+	}
+	var request deliveryExecutorRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		httpx.Abort(c, apperrors.BadRequest("Request body is invalid.", err))
+		return
+	}
+	input := walletrepositories.SetCommerceDeliveryExecutorInput{
+		VendorOrderID: c.Param("vendorOrderId"), ExecutorMode: strings.ToUpper(strings.TrimSpace(request.ExecutorMode)),
+		OrganizationID: strings.TrimSpace(request.OrganizationID), MembershipID: strings.TrimSpace(request.MembershipID),
+	}
+	if err := h.service.SetCommerceDeliveryExecutor(c, input); err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	respondOK(c, gin.H{
+		"vendor_order_id": input.VendorOrderID, "delivery_executor_mode": input.ExecutorMode,
+		"managed_organization_id": input.OrganizationID, "managed_membership_id": input.MembershipID,
+	})
 }
 
 // ReverseCommerceAllocationForDispute reverses delivery money because a

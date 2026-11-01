@@ -54,6 +54,13 @@ func (s *WalletService) ReleaseCommerceDelivery(ctx context.Context, input walle
 	return s.repository.ReleaseCommerceDelivery(ctx, input)
 }
 
+// SetCommerceDeliveryExecutor records who executes a platform Commerce
+// delivery. It is what opens the direct provider-payout path for an
+// independent rider and keeps it closed (Fleet settles) for a managed one.
+func (s *WalletService) SetCommerceDeliveryExecutor(ctx context.Context, input walletrepositories.SetCommerceDeliveryExecutorInput) error {
+	return s.repository.SetCommerceDeliveryExecutor(ctx, input)
+}
+
 func (s *WalletService) RefundCommerceAllocation(ctx context.Context, input walletrepositories.RefundCommerceAllocationInput) (walletmodels.CommerceFinancialOperation, error) {
 	return s.repository.RefundCommerceAllocation(ctx, input)
 }
