@@ -701,3 +701,29 @@ func bumpSessionVersion(
 
 	return version, err
 }
+
+// sessionHasPaidOrder reports whether an order cut from this session has had
+// its payment held. From then on the order, not checkout, owns the session's
+// stock holds and its cart.
+func sessionHasPaidOrder(
+	ctx context.Context,
+	q queryer,
+	sessionID string,
+) (bool, error) {
+	var paid bool
+
+	err := q.QueryRow(
+		ctx,
+		`
+        SELECT EXISTS (
+            SELECT 1
+            FROM commerce_parent_orders
+            WHERE checkout_session_id=$1
+              AND payment_state='HELD'
+        )
+        `,
+		sessionID,
+	).Scan(&paid)
+
+	return paid, err
+}

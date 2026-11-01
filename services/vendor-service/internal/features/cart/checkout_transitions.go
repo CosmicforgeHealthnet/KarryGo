@@ -26,6 +26,10 @@ const (
 	// HistoryCheckoutReleased records the CHECKOUT_IN_PROGRESS -> ACTIVE move
 	// made when a checkout session fails, expires or is cancelled.
 	HistoryCheckoutReleased = "commerce.cart.checkout_released"
+
+	// HistoryConverted records the CHECKOUT_IN_PROGRESS -> CONVERTED move made
+	// when the order cut from the cart's checkout is paid.
+	HistoryConverted = "commerce.cart.converted"
 )
 
 var (
@@ -230,6 +234,77 @@ func ReleaseCheckoutTx(
 		cartID,
 		customerID,
 		HistoryCheckoutReleased,
+		"",
+		"",
+		version,
+	); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
+// ConvertCheckoutTx marks a cart CONVERTED once the order cut from one of its
+// checkout sessions has been paid.
+//
+// A paid order owns the cart's lines from then on, so the cart must stop
+// occupying the one-live-cart-per-domain slot; otherwise the customer's next
+// open-cart returns the old, frozen cart and every edit is refused as "checkout
+// in progress".
+//
+// The move only happens while the cart is still in checkout under that same
+// session. A payment that lands for an older session whose cart was since
+// released and checked out again must not consume the newer checkout. It is
+// idempotent: a cart that is not in that state is left untouched and false is
+// returned.
+func ConvertCheckoutTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	customerID string,
+	cartID string,
+	checkoutSessionID string,
+) (bool, error) {
+	var version int64
+
+	err := tx.QueryRow(
+		ctx,
+		`
+        UPDATE commerce_carts c
+        SET status='CONVERTED',
+            version=c.version+1,
+            updated_at=now()
+        WHERE c.id=$1
+          AND c.customer_id=$2
+          AND c.status='CHECKOUT_IN_PROGRESS'
+          AND EXISTS (
+              SELECT 1
+              FROM commerce_checkout_sessions s
+              WHERE s.id=$3
+                AND s.cart_id=c.id
+                AND s.customer_id=c.customer_id
+                AND s.status IN ('VALIDATING','VALIDATED')
+          )
+        RETURNING c.version
+        `,
+		cartID,
+		customerID,
+		checkoutSessionID,
+	).Scan(&version)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if err = appendHistory(
+		ctx,
+		tx,
+		cartID,
+		customerID,
+		HistoryConverted,
 		"",
 		"",
 		version,

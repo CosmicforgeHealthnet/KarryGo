@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	vendorevents "cosmicforge/logistics/services/vendor-service/internal/events"
+	"cosmicforge/logistics/services/vendor-service/internal/features/cart"
 )
 
 const paymentOperationColumns = `
@@ -376,6 +377,16 @@ func refreshPaymentState(
 			if err = appendEvent(ctx, tx, outbox, parentOrderID, child.id, customerID, ActionSentToVendor, "SYSTEM", operationID, string(status), string(VendorStatusSentToVendor), now); err != nil {
 				return PaymentOperation{}, err
 			}
+		}
+	}
+
+	// The money is taken, so the order now owns the cart's lines. Converting
+	// the cart in the same transaction frees the customer's live-cart slot;
+	// without it the next open-cart returns this frozen cart and every edit is
+	// refused as "checkout in progress".
+	if state == PaymentHeld {
+		if err = convertOrderCart(ctx, tx, parentOrderID, customerID); err != nil {
+			return PaymentOperation{}, err
 		}
 	}
 
@@ -778,4 +789,18 @@ func (s *Store) MarkOperationCompensated(
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// convertOrderCart moves the order's cart to CONVERTED once its payment is
+// held. It is a no-op when the cart has already moved on (converted earlier,
+// or released and checked out again under a newer session).
+func convertOrderCart(ctx context.Context, tx pgx.Tx, parentOrderID, customerID string) error {
+	var cartID, sessionID string
+	if err := tx.QueryRow(ctx, `
+		SELECT cart_id,checkout_session_id FROM commerce_parent_orders
+		 WHERE id=$1 AND customer_id=$2`, parentOrderID, customerID).Scan(&cartID, &sessionID); err != nil {
+		return err
+	}
+	_, err := cart.ConvertCheckoutTx(ctx, tx, customerID, cartID, sessionID)
+	return err
 }

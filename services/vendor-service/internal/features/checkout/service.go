@@ -1314,6 +1314,18 @@ func (s *Service) settle(
 		return session, nil
 	}
 
+	// A paid order cut from this session owns its stock holds now. Releasing
+	// them (or handing the cart back) would take sellable stock away from an
+	// order the customer has already paid for.
+	paid, err := sessionHasPaidOrder(ctx, s.store.db, session.ID)
+	if err != nil {
+		return Session{}, err
+	}
+
+	if paid {
+		return session, nil
+	}
+
 	if err = s.beginCompensation(ctx, session); err != nil {
 		return Session{}, err
 	}
@@ -1687,6 +1699,13 @@ func (s *Service) CancelSession(
 	if !session.Status.Live() {
 		return Session{}, ErrSessionNotLive
 	}
+	// Once its order is paid the session is finished from the customer's
+	// side: there is nothing left to cancel.
+	if paid, paidErr := sessionHasPaidOrder(ctx, s.store.db, session.ID); paidErr != nil {
+		return Session{}, paidErr
+	} else if paid {
+		return Session{}, ErrSessionNotLive
+	}
 	if session.ReplacementSourceSessionID != nil {
 		_, err = s.store.db.Exec(ctx, `UPDATE commerce_checkout_sessions SET status='CANCELLED',version=version+1,updated_at=$3 WHERE id=$1 AND customer_id=$2 AND status IN ('VALIDATING','VALIDATED')`, session.ID, customerID, s.now().UTC())
 		if err != nil {
@@ -1784,10 +1803,16 @@ func (s *Service) SweepDueSessions(
 		ctx,
 		`
         SELECT id, customer_id, false
-        FROM commerce_checkout_sessions
+        FROM commerce_checkout_sessions s
         WHERE status IN ('VALIDATING','VALIDATED')
           AND replacement_source_session_id IS NULL
           AND expires_at <= $1
+          AND NOT EXISTS (
+              SELECT 1
+              FROM commerce_parent_orders o
+              WHERE o.checkout_session_id=s.id
+                AND o.payment_state='HELD'
+          )
 
         UNION ALL
 
