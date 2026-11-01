@@ -396,9 +396,15 @@ func (r *PostgresWalletRepository) HoldCommercePayment(ctx context.Context, pare
 		if postErr := r.postLedgerTransaction(ctx, tx, walletmodels.LedgerTransaction{ID: uuid.NewString(), Reference: ledgerRef, TransactionType: "commerce_payment_hold", Status: postedStatus, SourceService: "vendor-service", SourceReference: parentReference, IdempotencyKey: idempotencyKey}, entries); postErr != nil {
 			return postErr
 		}
-		if _, updateErr := tx.Exec(ctx, `UPDATE commerce_payment_intents SET status='HELD',version=version+1,updated_at=now() WHERE payment_intent_id=$1;
-			UPDATE payment_intents SET status=$2,updated_at=now() WHERE id=$1;
-			UPDATE commerce_payment_allocations SET status='HELD',version=version+1,updated_at=now() WHERE payment_intent_id=$1`, intent.PaymentIntentID, walletmodels.PaymentStatusHeld); updateErr != nil {
+		// One statement per Exec: Postgres refuses several commands in a
+		// statement that has bind parameters.
+		if _, updateErr := tx.Exec(ctx, `UPDATE commerce_payment_intents SET status='HELD',version=version+1,updated_at=now() WHERE payment_intent_id=$1`, intent.PaymentIntentID); updateErr != nil {
+			return updateErr
+		}
+		if _, updateErr := tx.Exec(ctx, `UPDATE payment_intents SET status=$2,updated_at=now() WHERE id=$1`, intent.PaymentIntentID, walletmodels.PaymentStatusHeld); updateErr != nil {
+			return updateErr
+		}
+		if _, updateErr := tx.Exec(ctx, `UPDATE commerce_payment_allocations SET status='HELD',version=version+1,updated_at=now() WHERE payment_intent_id=$1`, intent.PaymentIntentID); updateErr != nil {
 			return updateErr
 		}
 		if insertErr := r.insertCommerceOperation(ctx, tx, intent.PaymentIntentID, "", "HOLD", parentReference, "", idempotencyKey, fingerprint, "APPLIED", heldTotal, ledgerRef); insertErr != nil {
