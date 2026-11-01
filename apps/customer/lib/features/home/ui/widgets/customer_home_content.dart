@@ -297,147 +297,150 @@ class HomeQuickPlace {
 }
 
 /// Search-style entry to the ride flow: one calm field, not a hero banner.
-/// The ride entry at the top of home: brand coloured, with the car art,
-/// a destination bar and the "Now" timing chip.
+/// The ride entry at the top of home: a photo hero with the title and a
+/// destination bar laid over a navy fade.
 class _WhereToCard extends StatelessWidget {
   const _WhereToCard({required this.large, required this.onTap});
   final bool large;
   final VoidCallback onTap;
 
+  static const _navy = Color(0xFF092339);
+
   @override
   Widget build(BuildContext context) {
-    final ink = customerColor(
-      context,
-      _ink,
-      role: CustomerColorRole.foreground,
-    );
-    final brand = customerColor(
-      context,
-      const Color(0xFFE5F1EC),
-      role: CustomerColorRole.brandSurface,
-    );
     final teal = customerColor(
       context,
       journeyTeal,
       role: CustomerColorRole.foreground,
     );
-    return Material(
-      key: const ValueKey('home-where-to'),
-      color: brand,
-      borderRadius: BorderRadius.circular(22),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 14, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
+    return Semantics(
+      button: true,
+      label: 'Book a ride. Where to?',
+      child: ClipRRect(
+        key: const ValueKey('home-where-to'),
+        borderRadius: BorderRadius.circular(22),
+        child: Material(
+          color: _navy,
+          child: InkWell(
+            onTap: onTap,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Image.asset(
+                    'assets/onboarding/ride.png',
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0, -0.85),
+                    excludeFromSemantics: true,
+                  ),
+                ),
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0, .35, 1],
+                        colors: [
+                          Color(0x00092339),
+                          Color(0x33092339),
+                          Color(0xF2092339),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: large ? 200 : 236),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 18, 14, 14),
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
+                        SizedBox(height: large ? 40 : 96),
+                        const Text(
                           'Book a ride',
                           style: TextStyle(
-                            fontSize: 22,
+                            fontSize: 24,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -.5,
-                            color: ink,
+                            color: Colors.white,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
+                        const SizedBox(height: 2),
+                        const Text(
                           'A driver at your door in minutes.',
                           style: TextStyle(
                             fontSize: 14,
-                            color: customerColor(
-                              context,
-                              _muted,
-                              role: CustomerColorRole.foreground,
-                            ),
+                            color: Color(0xE6FFFFFF),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          constraints: const BoxConstraints(minHeight: 52),
+                          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              CustomerIcon(
+                                CustomerSymbol.pin,
+                                size: 22,
+                                color: teal,
+                                accent: teal,
+                              ),
+                              const SizedBox(width: 10),
+                              const Expanded(
+                                child: Text(
+                                  'Where to?',
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                    color: _navy,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFEFF3F6),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CustomerIcon(
+                                      CustomerSymbol.clock,
+                                      size: 16,
+                                      color: _navy,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Now',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: _navy,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                  HomeServiceArt('car', width: large ? 72 : 96),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Container(
-                constraints: const BoxConstraints(minHeight: 52),
-                padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-                decoration: BoxDecoration(
-                  color: customerColor(
-                    context,
-                    Colors.white,
-                    role: CustomerColorRole.surface,
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x14092339),
-                      blurRadius: 10,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
                 ),
-                child: Row(
-                  children: [
-                    CustomerIcon(
-                      CustomerSymbol.pin,
-                      size: 22,
-                      color: teal,
-                      accent: teal,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Where to?',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          color: ink,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: brand,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CustomerIcon(
-                            CustomerSymbol.clock,
-                            size: 16,
-                            color: ink,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Now',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: ink,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
