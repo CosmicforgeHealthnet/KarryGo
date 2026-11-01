@@ -73,8 +73,13 @@ func (s *ProfileService) SaveProfilePhotoURL(ctx context.Context, input SavePhot
 }
 
 func (s *ProfileService) absoluteMediaURL(value string) string {
+	// Media returns download paths relative to its API base, not the origin.
 	if strings.HasPrefix(value, "/") && s.mediaBaseURL != "" {
-		return s.mediaBaseURL + value
+		base := strings.TrimRight(s.mediaBaseURL, "/")
+		if !strings.HasSuffix(base, mediaclient.APIPath) {
+			base += mediaclient.APIPath
+		}
+		return base + value
 	}
 	return value
 }
