@@ -9,17 +9,6 @@ class HomeServiceArt extends StatelessWidget {
   final double width;
   @override
   Widget build(BuildContext context) {
-    if (kind == 'car' || kind == 'truck') {
-      return Image.asset(
-        'assets/services/home-$kind-illustration.png',
-        width: width,
-        height: width * .77,
-        fit: BoxFit.contain,
-        cacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).ceil(),
-        filterQuality: FilterQuality.medium,
-        excludeFromSemantics: true,
-      );
-    }
     final shape = switch (kind) {
       'parcel' =>
         '''
