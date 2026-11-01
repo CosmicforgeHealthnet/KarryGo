@@ -308,6 +308,21 @@ class _WhereToCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = customerColor(
+      context,
+      _navy,
+      role: CustomerColorRole.foreground,
+    );
+    final bar = customerColor(
+      context,
+      Colors.white,
+      role: CustomerColorRole.surface,
+    );
+    final chip = customerColor(
+      context,
+      const Color(0xFFEFF3F6),
+      role: CustomerColorRole.brandSurface,
+    );
     final teal = customerColor(
       context,
       journeyTeal,
@@ -381,7 +396,11 @@ class _WhereToCard extends StatelessWidget {
                           constraints: const BoxConstraints(minHeight: 52),
                           padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: bar,
+                            border:
+                                Theme.of(context).brightness == Brightness.dark
+                                ? Border.all(color: const Color(0x2EFFFFFF))
+                                : null,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Row(
@@ -393,13 +412,13 @@ class _WhereToCard extends StatelessWidget {
                                 accent: teal,
                               ),
                               const SizedBox(width: 10),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   'Where to?',
                                   style: TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w600,
-                                    color: _navy,
+                                    color: ink,
                                   ),
                                 ),
                               ),
@@ -409,24 +428,24 @@ class _WhereToCard extends StatelessWidget {
                                   vertical: 8,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFEFF3F6),
+                                  color: chip,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     CustomerIcon(
                                       CustomerSymbol.clock,
                                       size: 16,
-                                      color: _navy,
+                                      color: ink,
                                     ),
-                                    SizedBox(width: 6),
+                                    const SizedBox(width: 6),
                                     Text(
                                       'Now',
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
-                                        color: _navy,
+                                        color: ink,
                                       ),
                                     ),
                                   ],
