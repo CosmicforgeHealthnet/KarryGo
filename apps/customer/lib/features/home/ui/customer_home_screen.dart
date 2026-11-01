@@ -85,6 +85,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           CustomerHomeTab(
             walletApi: widget.walletApi,
             onWallet: () => _selectTab(3),
+            notificationController: widget.notificationController,
             onNotifications: () => _selectTab(2),
             onProfile: () => _selectTab(4),
             onTrips: () => _selectTab(1),

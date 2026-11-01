@@ -5,6 +5,7 @@ import '../widgets/home_personal_section.dart';
 import 'package:flutter/material.dart';
 
 import '../../../auth/data/customer_auth_api.dart';
+import '../../../auth/models/customer_auth_models.dart';
 import '../../../auth/state/customer_auth_controller.dart';
 import '../../../commerce/models/storefront.dart';
 import '../../../commerce/state/commerce_controller.dart';
@@ -15,11 +16,12 @@ import '../../../dispatch/ui/dispatch_flow_screen.dart';
 import '../../../hauling/data/places_api.dart';
 import '../../../hauling/state/hauling_booking_controller.dart';
 import '../../../hauling/ui/hauling_flow_screen.dart';
+import '../../../notifications/state/notification_controller.dart';
 import '../../../taxi/state/taxi_booking_controller.dart';
 import '../../../taxi/ui/taxi_flow_screen.dart';
 import '../widgets/customer_home_content.dart';
 
-class CustomerHomeTab extends StatelessWidget {
+class CustomerHomeTab extends StatefulWidget {
   const CustomerHomeTab({
     super.key,
     required this.state,
@@ -36,6 +38,7 @@ class CustomerHomeTab extends StatelessWidget {
     this.onSavedPlaces,
     this.walletApi,
     this.onWallet,
+    this.notificationController,
   });
 
   final CustomerAuthState state;
@@ -49,6 +52,62 @@ class CustomerHomeTab extends StatelessWidget {
   final WalletApi? walletApi;
   final VoidCallback? onWallet;
   final VoidCallback? onNotifications, onProfile, onTrips, onSavedPlaces;
+
+  /// Drives the unread badge on the header bell.
+  final NotificationController? notificationController;
+
+  @override
+  State<CustomerHomeTab> createState() => _CustomerHomeTabState();
+}
+
+class _CustomerHomeTabState extends State<CustomerHomeTab> {
+  Future<List<SavedLocation>>? _places;
+  String? _placesToken;
+
+  CustomerAuthController get controller => widget.controller;
+  HaulingBookingController get haulingController => widget.haulingController;
+  DispatchBookingController get dispatchController => widget.dispatchController;
+  TaxiBookingController get taxiController => widget.taxiController;
+  CommerceController get commerceController => widget.commerceController;
+  CustomerAuthApi get authApi => widget.authApi;
+  PlacesApi get placesApi => widget.placesApi;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPlaces();
+  }
+
+  @override
+  void didUpdateWidget(CustomerHomeTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _loadPlaces();
+  }
+
+  /// Saved places feed both the quick destinations under "Where to?" and the
+  /// "Your usual places" section, so they are fetched once per session.
+  void _loadPlaces() {
+    final token = widget.state.session?.accessToken;
+    if (token == _placesToken) return;
+    _placesToken = token;
+    _places = token == null
+        ? null
+        : authApi.getSavedLocations(accessToken: token);
+  }
+
+  void _rideTo(BuildContext context, SavedLocation place) {
+    // Same resume rule as the ride tile: never wipe a ride in progress.
+    if (taxiController.state.status == TaxiFlowStatus.idle) {
+      taxiController.reset();
+      taxiController.startTaxiFlow();
+      taxiController.setDropoff(
+        address: place.address,
+        lat: place.latitude,
+        lng: place.longitude,
+      );
+    }
+    _openTaxiFlow(context);
+  }
 
   void _openCommerce(BuildContext context, CommerceDomain domain) {
     final scope = CommerceScope(
@@ -140,63 +199,93 @@ class CustomerHomeTab extends StatelessWidget {
       placesApi: placesApi,
     );
     return ListenableBuilder(
-      listenable: commerceController,
-      builder: (context, _) => CustomerHomeContent(
-        commerceSection: HomeCommerceSection(scope: scope),
-        onCarts: () => openCustomerCarts(context, scope),
-        cartCount: CommerceDomain.values.fold<int>(
-          0,
-          (sum, d) => sum + (commerceController.cart(d)?.itemCount ?? 0),
-        ),
-        personalSection: walletApi == null || state.session == null
-            ? null
-            : HomePersonalSection(
-                authApi: authApi,
-                walletApi: walletApi!,
-                token: state.session!.accessToken,
-                onPlaces: onSavedPlaces,
-                onWallet: onWallet,
-              ),
-        firstName: state.session?.customer.firstName ?? state.profileFirstName,
-        onNotifications: onNotifications,
-        onProfile: onProfile,
-        onTrips: onTrips,
-        onSavedPlaces: onSavedPlaces,
-        onServiceTap: (index) => _onServiceTap(context, index),
-        activeBookings: ListenableBuilder(
-          listenable: Listenable.merge([
-            taxiController,
-            haulingController,
-            dispatchController,
-          ]),
-          builder: (context, _) {
-            final taxi = taxiController.state.activeBooking;
-            final dispatch = dispatchController.state.activeBooking;
-            final hauling = haulingController.state.activeBooking;
-            return Column(
-              children: [
-                if (taxi != null && !taxi.status.isTerminal)
-                  HomeBookingCard(
-                    title: taxi.status.displayLabel,
-                    destination: taxiController.state.dropoffAddress,
-                    onTap: () => _openTaxiFlow(context),
-                  ),
-                if (dispatch != null && !dispatch.status.isTerminal)
-                  HomeBookingCard(
-                    title: dispatch.status.displayLabel,
-                    destination: dispatch.dropoffAddress,
-                    onTap: () => _openDispatchFlow(context),
-                  ),
-                if (hauling != null && !hauling.status.isTerminal)
-                  HomeBookingCard(
-                    title: hauling.status.displayLabel,
-                    destination: hauling.dropoffAddress,
-                    onTap: () => _openHaulingFlow(context),
-                  ),
-              ],
-            );
-          },
-        ),
+      listenable: Listenable.merge([
+        commerceController,
+        controller,
+        ?widget.notificationController,
+      ]),
+      builder: (context, _) => FutureBuilder<List<SavedLocation>>(
+        future: _places,
+        builder: (context, places) => _content(context, scope, places.data),
+      ),
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    CommerceScope scope,
+    List<SavedLocation>? places,
+  ) {
+    final state = widget.state;
+    final walletApi = widget.walletApi;
+    final authState = controller.state;
+    return CustomerHomeContent(
+      commerceSection: HomeCommerceSection(scope: scope),
+      onCarts: () => openCustomerCarts(context, scope),
+      cartCount: CommerceDomain.values.fold<int>(
+        0,
+        (sum, d) => sum + (commerceController.cart(d)?.itemCount ?? 0),
+      ),
+      personalSection: walletApi == null || state.session == null
+          ? null
+          : HomePersonalSection(
+              authApi: authApi,
+              walletApi: walletApi,
+              token: state.session!.accessToken,
+              places: _places,
+              onPlaces: widget.onSavedPlaces,
+              onWallet: widget.onWallet,
+            ),
+      firstName: state.session?.customer.firstName ?? state.profileFirstName,
+      alertCount: widget.notificationController?.unreadCount ?? 0,
+      profilePhotoUrl:
+          authState.session?.customer.photoUrl ?? authState.profilePhotoUrl,
+      quickPlaces: [
+        for (final place in (places ?? const <SavedLocation>[]).take(3))
+          HomeQuickPlace(
+            label: place.title,
+            isHome: place.title.trim().toLowerCase() == 'home',
+            onTap: () => _rideTo(context, place),
+          ),
+      ],
+      onNotifications: widget.onNotifications,
+      onProfile: widget.onProfile,
+      onTrips: widget.onTrips,
+      onSavedPlaces: widget.onSavedPlaces,
+      onServiceTap: (index) => _onServiceTap(context, index),
+      activeBookings: ListenableBuilder(
+        listenable: Listenable.merge([
+          taxiController,
+          haulingController,
+          dispatchController,
+        ]),
+        builder: (context, _) {
+          final taxi = taxiController.state.activeBooking;
+          final dispatch = dispatchController.state.activeBooking;
+          final hauling = haulingController.state.activeBooking;
+          return Column(
+            children: [
+              if (taxi != null && !taxi.status.isTerminal)
+                HomeBookingCard(
+                  title: taxi.status.displayLabel,
+                  destination: taxiController.state.dropoffAddress,
+                  onTap: () => _openTaxiFlow(context),
+                ),
+              if (dispatch != null && !dispatch.status.isTerminal)
+                HomeBookingCard(
+                  title: dispatch.status.displayLabel,
+                  destination: dispatch.dropoffAddress,
+                  onTap: () => _openDispatchFlow(context),
+                ),
+              if (hauling != null && !hauling.status.isTerminal)
+                HomeBookingCard(
+                  title: hauling.status.displayLabel,
+                  destination: hauling.dropoffAddress,
+                  onTap: () => _openHaulingFlow(context),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

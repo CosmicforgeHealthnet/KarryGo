@@ -261,6 +261,7 @@ class _CartScreenState extends State<CartScreen> {
         if (!cart.isEditable)
           const InlineError(
             'This cart has an open checkout. Finish it or wait for it to expire.',
+            tone: JourneyTone.warning,
           ),
         for (final entry in byBranch.entries) ...[
           if (byBranch.length > 1 || _domain == CommerceDomain.shop)

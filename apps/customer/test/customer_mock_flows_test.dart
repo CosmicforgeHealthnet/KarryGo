@@ -620,8 +620,10 @@ void main() {
           tester.element(find.byType(CustomerApp)),
         );
       });
-      await tester.ensureVisible(find.text('Order food'));
-      await tester.tap(find.text('Order food'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('home-service-food')),
+      );
+      await tester.tap(find.byKey(const ValueKey('home-service-food')));
       await tester.pumpAndSettle();
       expect(find.text('Restaurants near you'), findsOneWidget);
       await tester.runAsync(() async {
@@ -672,11 +674,11 @@ void main() {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Book a ride'),
+        find.text('Where to?'),
         -200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Book a ride'));
+      await tester.tap(find.text('Where to?'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ride'));
       await tester.pumpAndSettle();

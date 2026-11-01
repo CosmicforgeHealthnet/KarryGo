@@ -56,8 +56,15 @@ void main() {
         ),
       );
       await tester.runAsync(() async {
-        final context=tester.element(find.byType(CustomerHomeContent));
-        await Future.wait([for(final asset in ['assets/branding/karryam-logo.png','assets/onboarding/ride.png','assets/onboarding/send.png']) precacheImage(AssetImage(asset),context)]);
+        final context = tester.element(find.byType(CustomerHomeContent));
+        await Future.wait([
+          for (final asset in [
+            'assets/branding/karryam-logo.png',
+            'assets/onboarding/ride.png',
+            'assets/onboarding/send.png',
+          ])
+            precacheImage(AssetImage(asset), context),
+        ]);
       });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -78,13 +85,13 @@ void main() {
         find.byKey(const ValueKey('home-fixed-header')),
       );
       await tester.scrollUntilVisible(
-        find.text('Book a ride'),
+        find.text('Where to?'),
         100,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.text('Book a ride'));
+      await tester.ensureVisible(find.text('Where to?'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Book a ride'));
+      await tester.tap(find.text('Where to?'));
       expect(selected, 0);
       if (spec.$1.width == 430) {
         await tester.runAsync(() async {
@@ -100,10 +107,11 @@ void main() {
         });
       }
       for (final item in [
-        ('Send a parcel', 1),
-        ('Order food', 3),
-        ('Shop groceries', 4),
-        ('Book a truck', 2),
+        ('Ride', 0),
+        ('Parcel', 1),
+        ('Food', 3),
+        ('Groceries', 4),
+        ('Truck', 2),
       ]) {
         await tester.scrollUntilVisible(
           find.text(item.$1),

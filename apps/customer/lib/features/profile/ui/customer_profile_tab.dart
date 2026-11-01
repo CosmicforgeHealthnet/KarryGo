@@ -267,23 +267,29 @@ class CustomerProfileTab extends StatelessWidget {
 }
 
 class CustomerProfileAvatar extends StatelessWidget {
-  const CustomerProfileAvatar({super.key, this.photoUrl});
+  const CustomerProfileAvatar({
+    super.key,
+    this.photoUrl,
+    this.size = 116,
+    this.borderRadius = 28,
+  });
   final String? photoUrl;
+  final double size, borderRadius;
   @override
   Widget build(BuildContext context) {
-    const fallback = Center(
-      child: CustomerIcon(CustomerSymbol.person, size: 48),
+    final fallback = Center(
+      child: CustomerIcon(CustomerSymbol.person, size: size * 48 / 116),
     );
     final url = photoUrl ?? '';
     return Container(
-      width: 116,
-      height: 116,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: customerColor(context, const Color(0xFFEAF3ED), role: CustomerColorRole.surface),
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(borderRadius),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(borderRadius),
         child: url.isEmpty
             ? fallback
             : url.startsWith('mock://')
@@ -301,6 +307,8 @@ class CustomerProfileAvatar extends StatelessWidget {
             : Image.network(
                 url,
                 fit: BoxFit.cover,
+                loadingBuilder: (_, child, progress) =>
+                    progress == null ? child : fallback,
                 errorBuilder: (_, _, _) => fallback,
               ),
       ),

@@ -483,7 +483,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
         ),
         if (checkout.walletShort)
-          const InlineError('Add money to your wallet to place this order.'),
+          const InlineError(
+            'Add money to your wallet to place this order.',
+            tone: JourneyTone.warning,
+          ),
         if (checkout.error != null) InlineError(checkout.error!),
       ],
     );

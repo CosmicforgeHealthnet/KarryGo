@@ -198,7 +198,7 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
         ],
         if (_savedError != null) ...[
           const SizedBox(height: 18),
-          JourneyNotice(_savedError!),
+          JourneyNotice(_savedError!, tone: JourneyTone.warning),
           TextButton(
             onPressed: _load,
             child: const Text('Reload saved places'),

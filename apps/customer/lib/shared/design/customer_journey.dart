@@ -434,8 +434,91 @@ class JourneyField extends StatelessWidget {
   );
 }
 
+/// Semantic tone of a [JourneyNotice].
+///
+/// * [info]: neutral guidance or a state the customer should know about.
+/// * [success]: a confirmation that something worked.
+/// * [warning]: something needs attention but nothing has failed.
+/// * [error]: something failed or cannot continue.
 enum JourneyTone { info, success, error, warning }
 
+/// Resolved colours for one [JourneyTone] in the current brightness.
+@immutable
+class JourneyNoticePalette {
+  const JourneyNoticePalette({
+    required this.background,
+    required this.border,
+    required this.accent,
+    required this.text,
+  });
+  final Color background, border, accent, text;
+
+  static JourneyNoticePalette of(BuildContext context, JourneyTone tone) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return switch ((tone, dark)) {
+      (JourneyTone.info, false) => const JourneyNoticePalette(
+        background: Color(0xFFEEF4FC),
+        border: Color(0xFFC9DCF5),
+        accent: Color(0xFF2563B5),
+        text: Color(0xFF17365F),
+      ),
+      (JourneyTone.info, true) => const JourneyNoticePalette(
+        background: Color(0xFF16243A),
+        border: Color(0xFF2A4366),
+        accent: Color(0xFF8AB8F5),
+        text: Color(0xFFDCE8F9),
+      ),
+      (JourneyTone.success, false) => const JourneyNoticePalette(
+        background: Color(0xFFEAF6EF),
+        border: Color(0xFFBFE3CD),
+        accent: Color(0xFF1B7A4C),
+        text: Color(0xFF14532F),
+      ),
+      (JourneyTone.success, true) => const JourneyNoticePalette(
+        background: Color(0xFF132C21),
+        border: Color(0xFF24503B),
+        accent: Color(0xFF7FD3A6),
+        text: Color(0xFFD6F1E2),
+      ),
+      (JourneyTone.warning, false) => const JourneyNoticePalette(
+        background: Color(0xFFFFF6E5),
+        border: Color(0xFFF1D7A0),
+        accent: Color(0xFF9A5B00),
+        text: Color(0xFF5C3A00),
+      ),
+      (JourneyTone.warning, true) => const JourneyNoticePalette(
+        background: Color(0xFF33270F),
+        border: Color(0xFF5C451A),
+        accent: Color(0xFFF2C46D),
+        text: Color(0xFFF8E8C6),
+      ),
+      (JourneyTone.error, false) => const JourneyNoticePalette(
+        background: Color(0xFFFDEEEC),
+        border: Color(0xFFF3C3BD),
+        accent: Color(0xFFC0362C),
+        text: Color(0xFF7A1F17),
+      ),
+      (JourneyTone.error, true) => const JourneyNoticePalette(
+        background: Color(0xFF3A1C1A),
+        border: Color(0xFF66302C),
+        accent: Color(0xFFF29B92),
+        text: Color(0xFFF9DCD8),
+      ),
+    };
+  }
+}
+
+/// The leading symbol for each [JourneyTone].
+CustomerSymbol journeyToneSymbol(JourneyTone tone) => switch (tone) {
+  JourneyTone.info => CustomerSymbol.info,
+  JourneyTone.success => CustomerSymbol.success,
+  JourneyTone.warning => CustomerSymbol.alert,
+  JourneyTone.error => CustomerSymbol.error,
+};
+
+/// An inline notice: a tinted, bordered strip with a tone icon. It is
+/// deliberately distinct from plain surface cards so the customer can tell
+/// guidance, confirmation, warning and failure apart at a glance.
 class JourneyNotice extends StatelessWidget {
   const JourneyNotice(
     this.message, {
@@ -446,43 +529,36 @@ class JourneyNotice extends StatelessWidget {
   final String message;
   final JourneyTone tone;
   final String? title;
+
+  static const _toneLabel = {
+    JourneyTone.info: 'Information',
+    JourneyTone.success: 'Success',
+    JourneyTone.warning: 'Warning',
+    JourneyTone.error: 'Error',
+  };
+
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = switch (tone) {
-      JourneyTone.error => (const Color(0xFFFCECE9), const Color(0xFF9D352F)),
-      JourneyTone.warning => (const Color(0xFFFFF3DC), const Color(0xFF855713)),
-      JourneyTone.success => (const Color(0xFFE5F4EA), const Color(0xFF176747)),
-      JourneyTone.info => (const Color(0xFFEAF2EE), journeyInk),
-    };
+    final palette = JourneyNoticePalette.of(context, tone);
     return Semantics(
       liveRegion: true,
+      label: _toneLabel[tone],
       child: Container(
-        padding: const EdgeInsets.all(17),
+        padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: customerColor(context, bg, role: CustomerColorRole.surface),
-          borderRadius: BorderRadius.circular(19),
+          color: palette.background,
+          border: Border.all(color: palette.border),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             CustomerIcon(
-              tone == JourneyTone.error || tone == JourneyTone.warning
-                  ? CustomerSymbol.alert
-                  : tone == JourneyTone.success
-                  ? CustomerSymbol.check
-                  : CustomerSymbol.shield,
-              color: customerColor(
-                context,
-                fg,
-                role: CustomerColorRole.foreground,
-              ),
-              accent: customerColor(
-                context,
-                fg,
-                role: CustomerColorRole.foreground,
-              ),
-              size: 23,
+              journeyToneSymbol(tone),
+              color: palette.accent,
+              accent: palette.accent,
+              size: 22,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -493,28 +569,22 @@ class JourneyNotice extends StatelessWidget {
                     Text(
                       title!,
                       style: TextStyle(
-                        color: customerColor(
-                          context,
-                          fg,
-                          role: CustomerColorRole.foreground,
-                        ),
-                        fontSize: 16,
+                        fontFamily: 'Inter',
+                        color: palette.text,
+                        fontSize: 15,
+                        height: 1.35,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                   ],
                   Text(
                     message,
                     style: TextStyle(
                       fontFamily: 'Inter',
-                      fontSize: 15,
-                      height: 1.5,
-                      color: customerColor(
-                        context,
-                        fg,
-                        role: CustomerColorRole.foreground,
-                      ),
+                      fontSize: 14,
+                      height: 1.45,
+                      color: palette.text,
                     ),
                   ),
                 ],

@@ -187,6 +187,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
                 if (!store.canOrder)
                   const InlineError(
                     'This shop is not taking orders right now. You can still browse.',
+                    tone: JourneyTone.warning,
                   ),
                 const SizedBox(height: 8),
                 TextField(

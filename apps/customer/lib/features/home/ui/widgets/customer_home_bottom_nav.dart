@@ -2,6 +2,9 @@ import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
+/// Badge text for unread alerts, shared by the bottom nav and the home bell.
+String alertBadgeLabel(int count) => count > 9 ? '9+' : '$count';
+
 class CustomerHomeBottomNav extends StatelessWidget {
   const CustomerHomeBottomNav({
     super.key,
@@ -59,7 +62,7 @@ class CustomerHomeBottomNav extends StatelessWidget {
       NavigationDestination(
         icon: Badge(
           isLabelVisible: alertsBadgeCount > 0,
-          label: Text(alertsBadgeCount > 99 ? '99+' : '$alertsBadgeCount'),
+          label: Text(alertBadgeLabel(alertsBadgeCount)),
           child: const CustomerIcon(CustomerSymbol.bell),
         ),
         selectedIcon: const CustomerIcon(CustomerSymbol.bell),

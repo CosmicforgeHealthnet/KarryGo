@@ -12,12 +12,17 @@ class HomePersonalSection extends StatefulWidget {
     required this.authApi,
     required this.walletApi,
     required this.token,
+    this.places,
     this.onPlaces,
     this.onWallet,
   });
   final CustomerAuthApi authApi;
   final WalletApi walletApi;
   final String token;
+
+  /// Saved places already being fetched by the home tab; fetched here when
+  /// absent.
+  final Future<List<SavedLocation>>? places;
   final VoidCallback? onPlaces, onWallet;
   @override
   State<HomePersonalSection> createState() => _HomePersonalSectionState();
@@ -33,7 +38,9 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
   }
 
   void _load() {
-    _places = widget.authApi.getSavedLocations(accessToken: widget.token);
+    _places =
+        widget.places ??
+        widget.authApi.getSavedLocations(accessToken: widget.token);
     _wallet = widget.walletApi.getWallet(accessToken: widget.token);
   }
 

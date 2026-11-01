@@ -193,15 +193,19 @@ class CommerceMessage extends StatelessWidget {
   }
 }
 
+/// Inline notice for commerce screens. Defaults to the error tone; pass
+/// [tone] for guidance ([JourneyTone.info]), something that needs attention
+/// ([JourneyTone.warning]) or a confirmation ([JourneyTone.success]).
 class InlineError extends StatelessWidget {
-  const InlineError(this.message, {super.key});
+  const InlineError(this.message, {super.key, this.tone = JourneyTone.error});
 
   final String message;
+  final JourneyTone tone;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 16),
-    child: JourneyNotice(message, tone: JourneyTone.error),
+    child: JourneyNotice(message, tone: tone),
   );
 }
 

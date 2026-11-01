@@ -34,6 +34,9 @@ enum CustomerSymbol {
   trash,
   send,
   appearance,
+  info,
+  error,
+  success,
 }
 
 class CustomerIcon extends StatelessWidget {
@@ -109,6 +112,12 @@ class CustomerIcon extends StatelessWidget {
       CustomerSymbol.trash =>
         '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
       CustomerSymbol.check => '<path d="m4 12 5 5L20 6"/>',
+      CustomerSymbol.info =>
+        '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01" stroke="$tint"/>',
+      CustomerSymbol.error =>
+        '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6" stroke="$tint"/>',
+      CustomerSymbol.success =>
+        '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6" stroke="$tint"/>',
     };
     return ExcludeSemantics(
       child: SvgPicture.string(
@@ -195,7 +204,11 @@ class CustomerOutcomeArt extends StatelessWidget {
                 width: 100,
                 height: 112,
                 decoration: BoxDecoration(
-                  color: customerColor(context, color.withValues(alpha: .1), role: CustomerColorRole.surface),
+                  color: customerColor(
+                    context,
+                    color.withValues(alpha: .1),
+                    role: CustomerColorRole.surface,
+                  ),
                   borderRadius: BorderRadius.circular(23),
                 ),
               ),
@@ -206,7 +219,11 @@ class CustomerOutcomeArt extends StatelessWidget {
                 width: 82,
                 height: 104,
                 decoration: BoxDecoration(
-                  color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+                  color: customerColor(
+                    context,
+                    Colors.white,
+                    role: CustomerColorRole.surface,
+                  ),
                   border: Border.all(
                     color: customerColor(
                       context,
@@ -241,7 +258,11 @@ class CustomerOutcomeArt extends StatelessWidget {
                 width: 9,
                 height: 9,
                 decoration: BoxDecoration(
-                  color: customerColor(context, color, role: CustomerColorRole.surface),
+                  color: customerColor(
+                    context,
+                    color,
+                    role: CustomerColorRole.surface,
+                  ),
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
@@ -253,7 +274,11 @@ class CustomerOutcomeArt extends StatelessWidget {
                 width: 5,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: customerColor(context, color.withValues(alpha: .5), role: CustomerColorRole.surface),
+                  color: customerColor(
+                    context,
+                    color.withValues(alpha: .5),
+                    role: CustomerColorRole.surface,
+                  ),
                   shape: BoxShape.circle,
                 ),
               ),
