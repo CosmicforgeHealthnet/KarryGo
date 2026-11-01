@@ -34,6 +34,9 @@ type Config struct {
 
 	// HandoverSecret signs/verifies pickup & delivery handover codes (QR/OTP).
 	HandoverSecret []byte
+	// TrackTokenSecret signs the short-lived booking-scoped tokens that
+	// authorise the customer live-track websocket.
+	TrackTokenSecret []byte
 
 	// Token TTLs
 	AccessTokenTTL  time.Duration
@@ -257,6 +260,7 @@ func Load() Config {
 		ProviderOTPSecret:     []byte(os.Getenv("HAULING_PROVIDER_OTP_SECRET")),
 		CustomerTokenSecret:   []byte(os.Getenv("HAULING_CUSTOMER_TOKEN_SECRET")),
 		HandoverSecret:        []byte(getEnv("HANDOVER_CODE_SECRET", "development-handover-code-secret")),
+		TrackTokenSecret:      []byte(getEnv("HAULING_TRACK_TOKEN_SECRET", "development-hauling-track-token-secret")),
 
 		AccessTokenTTL:  time.Duration(getEnvInt("HAULING_ACCESS_TOKEN_TTL_SECONDS", 3600)) * time.Second,
 		RefreshTokenTTL: time.Duration(getEnvInt("HAULING_REFRESH_TOKEN_TTL_DAYS", 30)) * 24 * time.Hour,

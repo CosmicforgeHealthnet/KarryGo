@@ -21,7 +21,7 @@ class TaxiCompletedView extends StatelessWidget {
       Navigator.maybePop(context);
     },
     fare: state.activeBooking?.displayFareKobo,
-    pickup: state.pickupAddress,
-    dropoff: state.dropoffAddress,
+    pickup: state.activeBooking?.pickup?.address ?? state.pickupAddress,
+    dropoff: state.activeBooking?.dropoff?.address ?? state.dropoffAddress,
   );
 }

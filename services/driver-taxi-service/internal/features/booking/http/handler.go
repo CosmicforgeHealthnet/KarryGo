@@ -93,6 +93,20 @@ func (h *BookingHandler) GetBooking(c *gin.Context) {
 	respond(c, nethttp.StatusOK, booking.Public())
 }
 
+// GetAssignedDriver: GET /customer/bookings/:id/driver.
+func (h *BookingHandler) GetAssignedDriver(c *gin.Context) {
+	id, ok := customerID(c)
+	if !ok {
+		return
+	}
+	driver, err := h.bookings.GetAssignedDriver(c.Request.Context(), c.Param("id"), id)
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	respond(c, nethttp.StatusOK, driver)
+}
+
 func (h *BookingHandler) ListBookings(c *gin.Context) {
 	id, ok := customerID(c)
 	if !ok {

@@ -17,6 +17,7 @@ type WalletService struct {
 	repository        *walletrepositories.PostgresWalletRepository
 	pinStore          TransactionPinStore
 	bankStore         BankAccountStore
+	withdrawals       WithdrawalStore
 	paystack          walletclients.PaystackClient
 	notifier          *walletclients.WalletNotifier
 	defaultCurrency   string
@@ -40,6 +41,8 @@ type Options struct {
 	PinStore TransactionPinStore
 	// BankStore defaults to Repository; overridable for unit tests.
 	BankStore         BankAccountStore
+	// Withdrawals defaults to Repository; overridable for unit tests.
+	Withdrawals       WithdrawalStore
 	Paystack          walletclients.PaystackClient
 	Notifier          *walletclients.WalletNotifier
 	DefaultCurrency   string
@@ -132,9 +135,14 @@ func NewWalletService(opts Options) *WalletService {
 	if bankStore == nil && opts.Repository != nil {
 		bankStore = opts.Repository
 	}
+	withdrawals := opts.Withdrawals
+	if withdrawals == nil && opts.Repository != nil {
+		withdrawals = opts.Repository
+	}
 	return &WalletService{
 		repository:        opts.Repository,
 		pinStore:          pinStore,
+		withdrawals:       withdrawals,
 		bankStore:         bankStore,
 		paystack:          opts.Paystack,
 		notifier:          notifier,
@@ -460,6 +468,16 @@ func (s *WalletService) ResolveBankAccount(ctx context.Context, input ResolveBan
 }
 
 func (s *WalletService) RequestWithdrawal(ctx context.Context, input RequestWithdrawalInput) (walletmodels.Withdrawal, error) {
+	if input.ProviderType == walletmodels.WithdrawalOwnerCustomer {
+		return walletmodels.Withdrawal{}, apperrors.Forbidden("You do not have access to this action.", nil)
+	}
+	return s.requestWithdrawal(ctx, input, walletmodels.WithdrawalFromJobEarnings, "Karry Go provider withdrawal ")
+}
+
+// requestWithdrawal is the shared payout path for providers and customers:
+// validate, check the PIN before touching any account, reserve the funds from
+// the owner's funding source, then start the Paystack transfer.
+func (s *WalletService) requestWithdrawal(ctx context.Context, input RequestWithdrawalInput, fundingSource, reasonPrefix string) (walletmodels.Withdrawal, error) {
 	fields := validateAmountAndIdempotency(input.AmountKobo, input.IdempotencyKey)
 	if input.AmountKobo < s.withdrawalMinKobo {
 		fields = append(fields, apperrors.FieldViolation{Field: "amount_kobo", Message: "Withdrawal amount is below the minimum."})
@@ -479,14 +497,14 @@ func (s *WalletService) RequestWithdrawal(ctx context.Context, input RequestWith
 	if err := s.VerifyTransactionPin(ctx, input.ProviderType, input.ProviderID, input.Pin); err != nil {
 		return walletmodels.Withdrawal{}, err
 	}
-	account, err := s.repository.GetProviderBankAccount(ctx, input.ProviderType, input.ProviderID, input.BankAccountID)
+	account, err := s.bankStore.GetProviderBankAccount(ctx, input.ProviderType, input.ProviderID, input.BankAccountID)
 	if err != nil {
 		return walletmodels.Withdrawal{}, err
 	}
 	if !s.paystackBalanceCanCover(ctx, walletmodels.DefaultCurrency(input.Currency), input.AmountKobo) {
 		return walletmodels.Withdrawal{}, apperrors.Conflict("Paystack Balance is not enough to process this withdrawal yet.", nil)
 	}
-	withdrawal, created, err := s.repository.RequestWithdrawal(ctx, walletrepositories.CreateWithdrawalInput{
+	withdrawal, created, err := s.withdrawals.RequestWithdrawal(ctx, walletrepositories.CreateWithdrawalInput{
 		Reference:      walletrepositories.Reference("wd"),
 		ProviderType:   input.ProviderType,
 		ProviderID:     input.ProviderID,
@@ -494,6 +512,7 @@ func (s *WalletService) RequestWithdrawal(ctx context.Context, input RequestWith
 		AmountKobo:     input.AmountKobo,
 		Currency:       walletmodels.DefaultCurrency(input.Currency),
 		IdempotencyKey: input.IdempotencyKey,
+		FundingSource:  fundingSource,
 	})
 	if err != nil {
 		return walletmodels.Withdrawal{}, err
@@ -501,7 +520,7 @@ func (s *WalletService) RequestWithdrawal(ctx context.Context, input RequestWith
 	if !created {
 		return withdrawal, nil
 	}
-	return s.startWithdrawalTransfer(ctx, withdrawal, account.RecipientCode, "Karry Go provider withdrawal ")
+	return s.startWithdrawalTransfer(ctx, withdrawal, account.RecipientCode, reasonPrefix)
 }
 
 // startWithdrawalTransfer sends a reserved withdrawal to Paystack. If the
@@ -515,14 +534,14 @@ func (s *WalletService) startWithdrawalTransfer(ctx context.Context, withdrawal 
 		Reference:     withdrawal.Reference,
 	})
 	if err != nil {
-		restored, restoreErr := s.repository.CancelWithdrawalReservation(ctx, withdrawal.ID, err.Error())
+		restored, restoreErr := s.withdrawals.CancelWithdrawalReservation(ctx, withdrawal.ID, err.Error())
 		if restoreErr != nil {
 			return walletmodels.Withdrawal{}, restoreErr
 		}
 		return restored, apperrors.Unavailable("Paystack transfer could not be started.", err)
 	}
 	requiresOTP := transfer.Status == "otp" || transfer.Status == "pending_otp"
-	return s.repository.MarkWithdrawalTransferStarted(ctx, withdrawal.ID, transfer.TransferCode, stringID(transfer.ID), requiresOTP)
+	return s.withdrawals.MarkWithdrawalTransferStarted(ctx, withdrawal.ID, transfer.TransferCode, stringID(transfer.ID), requiresOTP)
 }
 
 func (s *WalletService) RequestRefund(ctx context.Context, input RefundInput) (walletmodels.Refund, error) {

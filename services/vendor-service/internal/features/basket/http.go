@@ -540,7 +540,7 @@ func expectedVersion(c *gin.Context) (int64, bool) {
 	raw := strings.TrimSpace(c.Query("expected_version"))
 
 	if raw == "" {
-		raw = strings.TrimSpace(c.GetHeader("If-Match"))
+		raw = strings.Trim(strings.TrimSpace(c.GetHeader("If-Match")), `"`)
 	}
 
 	version, err := strconv.ParseInt(raw, 10, 64)

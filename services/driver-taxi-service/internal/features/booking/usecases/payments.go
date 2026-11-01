@@ -29,7 +29,10 @@ import (
 	"time"
 
 	bookingmodels "cosmicforge/logistics/services/taxi-service/internal/features/booking/models"
+	availabilitymodels "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/models"
+	"cosmicforge/logistics/services/taxi-service/internal/outbox"
 	"cosmicforge/logistics/shared/go/apperrors"
+	"cosmicforge/logistics/shared/go/logging"
 	"cosmicforge/logistics/shared/go/walletclient"
 )
 
@@ -188,14 +191,42 @@ func (s *BookingService) refundIfHeld(ctx context.Context, booking bookingmodels
 // Wallet's own message is kept only as the cause (logs), because it is
 // written for the passenger, not the driver.
 func holdFailureError(err error) *apperrors.Error {
-	var refusal *walletclient.RequestError
-	if errors.As(err, &refusal) && refusal.Status >= http.StatusBadRequest &&
-		refusal.Status < http.StatusInternalServerError &&
-		refusal.Status != http.StatusRequestTimeout && refusal.Status != http.StatusTooManyRequests {
+	if isDefinitiveRefusal(err) {
 		return apperrors.New(http.StatusConflict, CodePaymentFailed,
 			"The passenger's wallet payment was declined, so this ride can't be accepted.", err)
 	}
 	return apperrors.Unavailable("Payment could not be processed. Try again.", err)
+}
+
+// isDefinitiveRefusal reports whether Wallet answered the hold with a final
+// 4xx (insufficient balance, invalid intent), as opposed to a transport or
+// transient failure whose outcome may change on retry.
+func isDefinitiveRefusal(err error) bool {
+	var refusal *walletclient.RequestError
+	return errors.As(err, &refusal) && refusal.Status >= http.StatusBadRequest &&
+		refusal.Status < http.StatusInternalServerError &&
+		refusal.Status != http.StatusRequestTimeout && refusal.Status != http.StatusTooManyRequests
+}
+
+// endForPaymentFailure ends the search once the customer's wallet has
+// definitively refused the fare: every further offer would fail the same way,
+// leaving the passenger watching a search that cannot succeed. The offered
+// driver is released back to AVAILABLE in the same transition.
+func (s *BookingService) endForPaymentFailure(ctx context.Context, bookingID, providerID string) {
+	ended, err := s.withTransition(ctx, bookingID, providerID, availabilitymodels.StateAvailable, "payment_failed", outbox.EventBookingUnmatched,
+		func(exec Executor) (bookingmodels.Booking, error) {
+			return s.bookings.MarkPaymentFailed(ctx, exec, bookingID, providerID)
+		})
+	if err != nil {
+		logging.Notice("taxi-payments", "booking=%s not ended after payment refusal: %v", bookingID, err)
+		return
+	}
+	if s.availability != nil {
+		_ = s.availability.ReleaseMatchLock(ctx, providerID)
+	}
+	if s.notifier != nil {
+		s.notifier.NotifyCustomerUnmatched(ctx, ended.CustomerID, bookingID, notifyData(ended))
+	}
 }
 
 // CodePaymentFailed is the error code an accept carries when Wallet

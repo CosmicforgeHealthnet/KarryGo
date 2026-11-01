@@ -95,11 +95,13 @@ class DispatchApi {
     bool isFragile = false,
     String serviceTier = 'standard',
     String paymentMethod = 'wallet',
+    String? idempotencyKey,
   }) async {
     final data = await _sendJson(
       'POST',
       '/bookings',
       accessToken: accessToken,
+      headers: {'Idempotency-Key': ?idempotencyKey},
       body: {
         'pickup': {
           'lat': pickupLat,
@@ -224,13 +226,50 @@ class DispatchApi {
     }
   }
 
-  /// The websocket URL that streams the assigned rider's live position.
-  ///
-  /// The token travels in the query string because a websocket handshake
-  /// cannot carry an Authorization header, which is why the service validates
-  /// it there. Returns null when the base URL is not an http(s) origin.
-  Uri? bookingTrackUri({
+  /// The assigned rider's name and phone. Null when no rider is reachable:
+  /// none assigned yet, the delivery has ended (409) or no phone (404).
+  Future<DispatchRiderContact?> getRiderContact({
     required String accessToken,
+    required String bookingId,
+  }) async {
+    try {
+      final data = await _sendJson(
+        'GET',
+        '/bookings/$bookingId/rider-contact',
+        accessToken: accessToken,
+      );
+      return DispatchRiderContact.fromJson(data);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404 || e.statusCode == 409) return null;
+      rethrow;
+    }
+  }
+
+  /// Mints a short-lived token for the live-track socket. Null when the
+  /// booking is not trackable (404); the caller then polls instead.
+  Future<String?> fetchTrackToken({
+    required String accessToken,
+    required String bookingId,
+  }) async {
+    try {
+      final data = await _sendJson(
+        'POST',
+        '/bookings/$bookingId/track-token',
+        accessToken: accessToken,
+      );
+      final token = data['token'];
+      return token is String && token.isNotEmpty ? token : null;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// The websocket URL that streams the assigned rider's live position,
+  /// authorised by a [fetchTrackToken] token. Null when the base URL is not
+  /// an http(s) origin.
+  Uri? bookingTrackUri({
+    required String trackToken,
     required String bookingId,
   }) {
     final base = Uri.tryParse(_config.baseUrl);
@@ -241,7 +280,7 @@ class DispatchApi {
     return base.replace(
       scheme: scheme,
       path: path,
-      queryParameters: {'token': accessToken},
+      queryParameters: {'track_token': trackToken},
     );
   }
 
@@ -350,28 +389,30 @@ class DispatchApi {
     Map<String, dynamic>? body,
     String? accessToken,
     Uri? overrideUri,
+    Map<String, String> headers = const {},
   }) async {
     try {
       final uri = overrideUri ?? _config.uri(path);
-      final headers = {
+      final requestHeaders = {
+        ...headers,
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         if (accessToken != null) 'Authorization': 'Bearer $accessToken',
       };
 
       final response = switch (method) {
-        'GET' => await _client.get(uri, headers: headers),
+        'GET' => await _client.get(uri, headers: requestHeaders),
         'POST' => await _client.post(
           uri,
-          headers: headers,
+          headers: requestHeaders,
           body: jsonEncode(body ?? const {}),
         ),
         'PUT' => await _client.put(
           uri,
-          headers: headers,
+          headers: requestHeaders,
           body: jsonEncode(body ?? const {}),
         ),
-        'DELETE' => await _client.delete(uri, headers: headers),
+        'DELETE' => await _client.delete(uri, headers: requestHeaders),
         _ => throw UnsupportedError('Unsupported HTTP method: $method'),
       };
 

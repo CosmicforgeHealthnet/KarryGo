@@ -894,6 +894,9 @@ func main() {
 	// isolated VendorOrders from an approved quote. Composed with no Wallet
 	// or mission-execution dependency: it creates orders, not payments.
 	orderService := buildSection17EOrderService(cfg, db, evaluator, inventoryStockService, quoteService, productionService, abuseLimiter, events.NewDomainPublisher(outboxRepo))
+	if orderService != nil && checkoutService != nil {
+		orderService.SetReplacementCheckoutSettler(replacementCheckoutSettler{db: db, checkout: checkoutService})
+	}
 
 	// Fulfilment readiness and just-in-time orchestration.
 	//
@@ -1472,7 +1475,7 @@ func main() {
 			// Customer V4 §27.2: every customer commerce route below is
 			// registered after this, so each is measured by family/outcome.
 			router.Use(commerceRequestMetrics())
-			registerCustomerDiscoveryRoutes(router, cfg, db, foodService, shopService, section13Components, abuseLimiter)
+			registerCustomerDiscoveryRoutes(router, cfg, db, foodService, shopService, section13Components, abuseLimiter, assetMedia)
 			shareService := &customershare.Service{DB: db, EnabledAuthorities: map[string]bool{"DISPATCH": cfg.Flags.DispatchCommerceIntegrationEnabled, "HAULING": cfg.Flags.HaulingCommerceIntegrationEnabled, "TAXI_GOODS": cfg.Flags.TaxiGoodsDeliveryEnabled, "VENDOR_OWN_DELIVERY": cfg.Flags.VendorOwnDeliveryEnabled}, Enabled: cfg.Flags.DispatchCommerceIntegrationEnabled || cfg.Flags.HaulingCommerceIntegrationEnabled || cfg.Flags.TaxiGoodsDeliveryEnabled || cfg.Flags.VendorOwnDeliveryEnabled, Logistics: &journeyshare.Client{Caller: "vendor-service", Endpoints: map[string]journeyshare.Endpoint{"DISPATCH": {BaseURL: cfg.DispatchURL, Secret: []byte(cfg.DispatchSecret)}, "HAULING": {BaseURL: cfg.HaulingURL, Secret: []byte(cfg.HaulingSecret)}, "TAXI_GOODS": {BaseURL: cfg.TaxiURL, Secret: []byte(cfg.TaxiSecret)}}, Paths: map[string]string{"DISPATCH": "/internal/dispatch/v1/commerce-share/missions/", "HAULING": "/internal/hauling/v1/commerce-share/missions/", "TAXI_GOODS": "/internal/taxi/v1/commerce-share/missions/"}}}
 			customershare.Register(router, shareService, journeyshare.RedisBoundary(inboundVerifier, redisClient, "customer-service"))
 			customerCartService := registerSection17ACustomerCartRoutes(

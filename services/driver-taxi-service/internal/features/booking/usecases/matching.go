@@ -221,7 +221,7 @@ func (s *BookingService) matchBooking(ctx context.Context, bookingID string) {
 	// leaves that booking alone rather than clobbering it.
 	if _, err := s.withTransition(ctx, bookingID, "", "", "", outbox.EventBookingUnmatched,
 		func(exec Executor) (bookingmodels.Booking, error) {
-			return s.bookings.MarkUnmatched(ctx, exec, bookingID, "No driver was found nearby.")
+			return s.bookings.MarkUnmatched(ctx, exec, bookingID, bookingmodels.UnmatchedReasonNoDriver)
 		}); err != nil {
 		logging.Notice("taxi-matcher", "booking=%s already resolved by the time the search window elapsed", bookingID)
 	} else if s.notifier != nil {
@@ -532,6 +532,9 @@ func (s *BookingService) AcceptBooking(ctx context.Context, bookingID, providerI
 	}
 
 	if err := s.holdPayment(ctx, existing); err != nil {
+		if isDefinitiveRefusal(err) {
+			s.endForPaymentFailure(ctx, bookingID, providerID)
+		}
 		return bookingmodels.Booking{}, holdFailureError(err)
 	}
 

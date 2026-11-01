@@ -192,6 +192,7 @@ class HaulingBookingState {
     bool clearScheduledAt = false,
     bool clearProviderSnapshot = false,
     bool clearRecommendsDriver = false,
+    bool clearDeliveryVerification = false,
   }) {
     return HaulingBookingState(
       status: status ?? this.status,
@@ -243,7 +244,9 @@ class HaulingBookingState {
       providerLocation: clearProviderSnapshot
           ? null
           : (providerLocation ?? this.providerLocation),
-      deliveryVerification: deliveryVerification ?? this.deliveryVerification,
+      deliveryVerification: clearDeliveryVerification
+          ? null
+          : (deliveryVerification ?? this.deliveryVerification),
       pickupVerifiedLocally:
           pickupVerifiedLocally ?? this.pickupVerifiedLocally,
       isResendingCode: isResendingCode ?? this.isResendingCode,
@@ -295,6 +298,9 @@ class HaulingBookingController extends ChangeNotifier {
   Timer? _searchTimeoutTimer;
   Timer? _locationTimer;
   WebSocketTrackSource? _locationSocket;
+  int _socketEpoch = 0;
+  int _socketRestarts = 0;
+  static const _maxSocketRestarts = 3;
 
   HaulingBookingState _state = const HaulingBookingState.idle();
   HaulingBookingState get state => _state;
@@ -304,6 +310,7 @@ class HaulingBookingController extends ChangeNotifier {
   /// is dropped — otherwise a poll that started just before a cancel can land
   /// after it and revive the searching/active screen with stale data.
   bool _pollInFlight = false;
+  bool _deliveryCodeInFlight = false;
   int _stateGeneration = 0;
 
   /// Guards [restoreActiveBookingIfAny] so it only ever runs once per app
@@ -336,7 +343,7 @@ class HaulingBookingController extends ChangeNotifier {
   // ─── Flow entry ────────────────────────────────────────────────────────────
 
   void startHaulingFlow() {
-    if (_auth.isMock && _state.activeBooking == null) {
+    if (_auth.isMock && !kReleaseMode && _state.activeBooking == null) {
       _state = _state.copyWith(
         pickupAddress: '12 Admiralty Way, Lekki, Lagos',
         pickupLat: 6.4474,
@@ -369,8 +376,11 @@ class HaulingBookingController extends ChangeNotifier {
   /// provider/location fetches.
   void openActiveBooking(HaulageBooking booking) {
     _bumpGeneration();
+    final base = _state.activeBooking?.id == booking.id
+        ? _state
+        : _withoutBookingScopedState(_state);
     _emit(
-      _state.copyWith(
+      base.copyWith(
         activeBooking: booking,
         clearError: true,
         clearProviderSnapshot: true,
@@ -766,10 +776,91 @@ class HaulingBookingController extends ChangeNotifier {
 
   // ─── Booking creation ──────────────────────────────────────────────────────
 
+  /// Idempotency-Key for the booking-create request. Minted once per confirm
+  /// attempt and reused on retries after an ambiguous failure (network, 5xx,
+  /// 408, 429) so a lost response cannot create a second booking. Cleared on
+  /// success, on a definitive 4xx, on [reset], and replaced whenever the
+  /// request inputs change.
+  String? _createKey;
+  String? _createKeyInputs;
+
+  @visibleForTesting
+  String? get pendingIdempotencyKey => _createKey;
+
+  String _createInputsSignature() => [
+    _state.pickupAddress,
+    _state.pickupLat,
+    _state.pickupLng,
+    _state.dropoffAddress,
+    _state.dropoffLat,
+    _state.dropoffLng,
+    _state.truckTypeOption?.apiValue ?? '',
+    _state.cargoWeightKg,
+    _state.cargoDescription,
+    _state.requiresHelpers,
+    _state.helperCount,
+    _state.weightCategory?.name ?? '',
+    _state.receiverName,
+    _state.receiverPhone,
+    _state.packageContent,
+    _state.packageSize,
+    _state.isFragile,
+    _state.scheduledAt?.toUtc().toIso8601String() ?? '',
+  ].join('|');
+
+  void _clearCreateKey() {
+    _createKey = null;
+    _createKeyInputs = null;
+  }
+
+  static bool _isRetryableCreateFailure(ApiException e) {
+    final code = e.statusCode;
+    if (code == null || code >= 500) return true;
+    return code == 408 || code == 429;
+  }
+
+  /// A UUID v4 from a secure random source.
+  static String _newIdempotencyKey() {
+    final random = math.Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  /// After a 409 idempotency_conflict the key already produced a booking:
+  /// pick it up from history instead of reporting an error.
+  Future<bool> _resumeCreatedBooking() async {
+    await loadHistory();
+    for (final b in _state.bookingHistory) {
+      if (b.status.isSearching || b.status.isActive) {
+        _emit(
+          _state.copyWith(
+            status: HaulingFlowStatus.searching,
+            isLoading: false,
+            clearError: true,
+          ),
+        );
+        openActiveBooking(b);
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _createBookingAndStartSearch(String token) async {
+    final inputs = _createInputsSignature();
+    if (_createKey == null || _createKeyInputs != inputs) {
+      _createKey = _newIdempotencyKey();
+      _createKeyInputs = inputs;
+    }
+    final key = _createKey!;
     try {
       final booking = await _api.createBooking(
         accessToken: token,
+        idempotencyKey: key,
         pickupAddress: _state.pickupAddress,
         pickupLat: _state.pickupLat,
         pickupLng: _state.pickupLng,
@@ -790,15 +881,28 @@ class HaulingBookingController extends ChangeNotifier {
         paymentMethod: 'wallet',
         scheduledAt: _state.scheduledAt,
       );
+      _clearCreateKey();
+      _bumpGeneration();
       _emit(
-        _state.copyWith(
+        _withoutBookingScopedState(_state).copyWith(
           status: HaulingFlowStatus.searching,
           isLoading: false,
           activeBooking: booking,
+          clearProviderSnapshot: true,
         ),
       );
       _startPolling();
     } catch (e) {
+      if (e is ApiException &&
+          e.statusCode == 409 &&
+          e.code == 'idempotency_conflict') {
+        _clearCreateKey();
+        if (await _resumeCreatedBooking()) return;
+      } else if (e is! ApiException || !_isRetryableCreateFailure(e)) {
+        // A definitive rejection created nothing, so the corrected retry is a
+        // new request. Ambiguous outcomes keep the key for a safe replay.
+        _clearCreateKey();
+      }
       _emit(
         _state.copyWith(
           status: HaulingFlowStatus.payment,
@@ -918,7 +1022,7 @@ class HaulingBookingController extends ChangeNotifier {
     // (about one every four seconds on a trip) instead of whatever a poll
     // happens to catch. The poll stays on as the safety net, relaxed because
     // the socket is doing the work.
-    _startLocationSocket();
+    unawaited(_startLocationSocket());
     _locationTimer = Timer.periodic(
       const Duration(seconds: 20),
       (_) => _pollDriverLocation(),
@@ -928,27 +1032,61 @@ class HaulingBookingController extends ChangeNotifier {
   void _stopLocationPolling() {
     _locationTimer?.cancel();
     _locationTimer = null;
+    _socketEpoch++;
+    _socketRestarts = 0;
     _locationSocket?.stop();
     _locationSocket = null;
   }
 
-  void _startLocationSocket() {
+  /// Connects the live-track socket with a freshly minted track token. The
+  /// token only lives a few minutes, so every reconnect after the socket gives
+  /// up (an expired token fails the handshake) mints a new one. Repeated
+  /// failures without a single position mean tracking is down: poll instead.
+  Future<void> _startLocationSocket() async {
     if (_auth.isMock) return;
     final token = _accessToken();
     final bookingId = _state.activeBooking?.id;
     if (token == null || bookingId == null) return;
 
-    final uri = _api.bookingTrackUri(accessToken: token, bookingId: bookingId);
-    if (uri == null) return;
+    final epoch = ++_socketEpoch;
+    String? trackToken;
+    try {
+      trackToken = await _api.fetchTrackToken(
+        accessToken: token,
+        bookingId: bookingId,
+      );
+    } catch (_) {
+      trackToken = null;
+    }
+    if (epoch != _socketEpoch ||
+        _locationTimer == null ||
+        _state.activeBooking?.id != bookingId) {
+      return;
+    }
+    final uri = trackToken == null
+        ? null
+        : _api.bookingTrackUri(trackToken: trackToken, bookingId: bookingId);
+    if (uri == null) {
+      _tightenLocationPoll();
+      return;
+    }
 
     _locationSocket?.stop();
     _locationSocket = WebSocketTrackSource(
       url: uri.toString(),
-      // If the service has no live-track route configured the socket gives up
-      // and the poll below carries the trip on its own.
-      onUnavailable: _tightenLocationPoll,
+      onUnavailable: () {
+        if (epoch != _socketEpoch) return;
+        if (++_socketRestarts > _maxSocketRestarts) {
+          _tightenLocationPoll();
+          return;
+        }
+        unawaited(_startLocationSocket());
+      },
     );
-    _locationSocket!.start(_onTrackedPosition);
+    _locationSocket!.start((point) {
+      _socketRestarts = 0;
+      _onTrackedPosition(point);
+    });
   }
 
   /// Falls back to the original poll cadence once the socket has given up.
@@ -1192,8 +1330,25 @@ class HaulingBookingController extends ChangeNotifier {
       // in flight — the data is stale, don't let it revive the old screen.
       if (generation != _stateGeneration) return;
       await _applyBookingUpdate(booking);
+    } on ApiException catch (e) {
+      if (generation != _stateGeneration) return;
+      // The booking is gone or no longer ours: polling again cannot recover it.
+      if (isBookingGone(e)) {
+        _stopPolling();
+        _stopLocationPolling();
+        _stopSearchTimeout();
+        _emit(
+          _state.copyWith(
+            status: HaulingFlowStatus.error,
+            isLoading: false,
+            error:
+                'We could not load this booking any more. '
+                'Check your trips for its latest status.',
+          ),
+        );
+      }
     } catch (_) {
-      // network hiccup — keep polling
+      // Transient network failure: the next tick retries.
     } finally {
       _pollInFlight = false;
     }
@@ -1274,8 +1429,8 @@ class HaulingBookingController extends ChangeNotifier {
       );
       // Load the assigned provider/truck snapshot if not yet loaded.
       _maybeFetchProviderAndTruckInfo(booking);
-      // The delivery code is generated once the driver starts hauling —
-      // fetch it once so the customer can display it to the driver later.
+      // The delivery code is generated once the driver starts hauling. Every
+      // poll retries until it arrives, so one failed fetch is not final.
       if (status == HaulingBookingStatus.enRouteDelivery &&
           _state.deliveryVerification == null) {
         unawaited(_fetchDeliveryCode());
@@ -1308,10 +1463,14 @@ class HaulingBookingController extends ChangeNotifier {
     final token = _accessToken();
     if (token == null) return;
 
-    if (_state.providerSnapshot?.id != providerId) {
+    // Phone is only released once the driver accepts, so refetch until it is.
+    final known = _state.providerSnapshot;
+    if (known?.id != providerId ||
+        (booking.status.isActive && (known?.phone ?? '').isEmpty)) {
       _api
-          .getProvider(accessToken: token, providerId: providerId)
+          .getBookingProvider(accessToken: token, bookingId: booking.id)
           .then((p) {
+            if (p == null || _state.activeBooking?.id != booking.id) return;
             _emit(_state.copyWith(providerSnapshot: p));
           })
           .catchError((_) {});
@@ -1320,8 +1479,9 @@ class HaulingBookingController extends ChangeNotifier {
     final truckId = booking.truckId;
     if (truckId != null && _state.truckSnapshot?.id != truckId) {
       _api
-          .getTruck(accessToken: token, truckId: truckId)
+          .getBookingTruck(accessToken: token, bookingId: booking.id)
           .then((t) {
+            if (t == null || _state.activeBooking?.id != booking.id) return;
             _emit(_state.copyWith(truckSnapshot: t));
           })
           .catchError((_) {});
@@ -1361,15 +1521,19 @@ class HaulingBookingController extends ChangeNotifier {
   Future<void> _fetchDeliveryCode() async {
     final token = _accessToken();
     final bookingId = _state.activeBooking?.id;
-    if (token == null || bookingId == null) return;
+    if (token == null || bookingId == null || _deliveryCodeInFlight) return;
+    _deliveryCodeInFlight = true;
     try {
       final result = await _api.getVerificationCode(
         accessToken: token,
         bookingId: bookingId,
       );
+      if (_state.activeBooking?.id != bookingId) return;
       _emit(_state.copyWith(deliveryVerification: result));
     } catch (_) {
-      // Missed/failed fetch — the resend button lets the customer retry.
+      // Retried on the next poll while the code is still missing.
+    } finally {
+      _deliveryCodeInFlight = false;
     }
   }
 
@@ -1393,9 +1557,23 @@ class HaulingBookingController extends ChangeNotifier {
 
   // ─── Navigation helpers ────────────────────────────────────────────────────
 
+  /// Returns a finished flow to idle so the next booking starts clean. A flow
+  /// still in progress (including one being filled in) is left untouched.
+  /// Unmatched bookings land on [HaulingFlowStatus.cancelled]; a submitted or
+  /// skipped review lands on [HaulingFlowStatus.completed].
+  void resetIfFinished() {
+    const finished = {
+      HaulingFlowStatus.completed,
+      HaulingFlowStatus.cancelled,
+      HaulingFlowStatus.error,
+    };
+    if (finished.contains(_state.status)) reset();
+  }
+
   void reset() {
     _bumpGeneration();
     _stopPolling();
+    _clearCreateKey();
     _emit(const HaulingBookingState.idle());
     // tripProgress/tripStartedAt are reset by the idle constructor defaults.
   }
@@ -1421,9 +1599,36 @@ class HaulingBookingController extends ChangeNotifier {
 
   // ─── Utilities ─────────────────────────────────────────────────────────────
 
-  String _errorMessage(Object e) {
-    if (e is ApiException) return e.message;
-    return e.toString();
+  static const genericErrorMessage = 'Something went wrong. Please try again.';
+
+  /// Server messages are written for customers; anything else (socket errors,
+  /// parse failures) is not, so it is replaced by a generic line.
+  @visibleForTesting
+  static String errorMessageFor(Object e) {
+    if (e is ApiException && e.message.trim().isNotEmpty) return e.message;
+    return genericErrorMessage;
+  }
+
+  /// A booking the server no longer shows us will not come back by polling.
+  @visibleForTesting
+  static bool isBookingGone(ApiException e) =>
+      e.statusCode == 404 || e.statusCode == 403;
+
+  String _errorMessage(Object e) => errorMessageFor(e);
+
+  /// Drops everything that belongs to one booking so a different booking never
+  /// shows the previous trip's code, driver position or review draft.
+  HaulingBookingState _withoutBookingScopedState(HaulingBookingState s) {
+    return s.copyWith(
+      clearDeliveryVerification: true,
+      pickupVerifiedLocally: false,
+      isResendingCode: false,
+      clearProviderSnapshot: true,
+      clearTripProgress: true,
+      reviewRating: 0,
+      reviewText: '',
+      clearRecommendsDriver: true,
+    );
   }
 
   @override

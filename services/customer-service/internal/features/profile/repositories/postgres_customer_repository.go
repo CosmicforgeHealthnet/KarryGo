@@ -91,7 +91,7 @@ func (r *PostgresCustomerRepository) GetByID(ctx context.Context, id string) (pr
 	row := r.db.QueryRow(ctx, `
 		SELECT id::text, COALESCE(phone, ''), COALESCE(email, ''), first_name, last_name, onboarding_status, status, profile_photo_url, profile_photo_asset_id, created_at, updated_at
 		FROM customers
-		WHERE id = $1
+		WHERE id = $1 AND deleted_at IS NULL
 	`, id)
 
 	customer, err := scanCustomer(row)
@@ -105,7 +105,7 @@ func (r *PostgresCustomerRepository) UpdateProfilePhoto(ctx context.Context, id,
 	row := r.db.QueryRow(ctx, `
 		UPDATE customers
 		SET profile_photo_url = $2, profile_photo_asset_id = $3, updated_at = now()
-		WHERE id = $1
+		WHERE id = $1 AND deleted_at IS NULL
 		RETURNING id::text, COALESCE(phone, ''), COALESCE(email, ''), first_name, last_name, onboarding_status, status, profile_photo_url, profile_photo_asset_id, created_at, updated_at
 	`, id, photoURL, assetID)
 
@@ -122,7 +122,7 @@ func (r *PostgresCustomerRepository) UpdateProfile(ctx context.Context, id, firs
 		SET first_name = $2, last_name = $3,
 		    onboarding_status = CASE WHEN onboarding_status = $4 THEN $5 ELSE onboarding_status END,
 		    updated_at = now()
-		WHERE id = $1
+		WHERE id = $1 AND deleted_at IS NULL
 		RETURNING id::text, COALESCE(phone, ''), COALESCE(email, ''), first_name, last_name, onboarding_status, status, profile_photo_url, profile_photo_asset_id, created_at, updated_at
 	`, id, firstName, lastName, profilemodels.OnboardingProfileNeeded, profilemodels.OnboardingComplete)
 

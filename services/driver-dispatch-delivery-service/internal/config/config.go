@@ -49,7 +49,9 @@ type Config struct {
 	CustomerStandingEnforced bool
 	// HandoverSecret signs/verifies pickup & delivery handover codes (QR/OTP).
 	// Service-local — no other service needs to match this value.
-	HandoverSecret       []byte
+	HandoverSecret []byte
+	// TrackTokenSecret signs short-lived customer live-track websocket tickets.
+	TrackTokenSecret     []byte
 	AvailabilityRadiusKM float64
 
 	// RoutesAPIKey enables road-route lookups for the live delivery map and
@@ -348,6 +350,7 @@ func Load() (Config, error) {
 		CustomerServiceSecret:           []byte(os.Getenv("DISPATCH_CUSTOMER_SERVICE_SECRET")),
 		CustomerStandingEnforced:        getEnvBool("DISPATCH_CUSTOMER_STANDING_ENFORCED", false),
 		HandoverSecret:                  []byte(getEnv("HANDOVER_CODE_SECRET", "development-handover-code-secret")),
+		TrackTokenSecret:                []byte(getEnv("DISPATCH_TRACK_TOKEN_SECRET", "development-dispatch-track-token-secret")),
 		AvailabilityRadiusKM:            getEnvFloat("DISPATCH_AVAILABILITY_RADIUS_KM", 10),
 		RoutesAPIKey:                    os.Getenv("DISPATCH_ROUTES_API_KEY"),
 		FleetServiceURL:                 getEnv("FLEET_PARTNER_SERVICE_URL", ""),
@@ -519,6 +522,9 @@ func Load() (Config, error) {
 	}
 	if cfg.AppEnv != "development" && cfg.AppEnv != "test" && strings.HasPrefix(string(cfg.HandoverSecret), "development-") {
 		return Config{}, fmt.Errorf("a deployment handover key is required outside development")
+	}
+	if cfg.AppEnv != "development" && cfg.AppEnv != "test" && strings.HasPrefix(string(cfg.TrackTokenSecret), "development-") {
+		return Config{}, fmt.Errorf("DISPATCH_TRACK_TOKEN_SECRET must be set outside development")
 	}
 	if (cfg.PickupEvidenceGateEnabled || cfg.DeliveryEvidenceGateEnabled || cfg.HandoverQREnabled) && !cfg.HandoverChallengeEnabled {
 		return Config{}, fmt.Errorf("DISPATCH_HANDOVER_CHALLENGE_ENABLED is required for evidence gates and handover QR")

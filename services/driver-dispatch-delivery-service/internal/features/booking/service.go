@@ -1160,3 +1160,18 @@ func validationError(field, message string) error {
 	err.Code = apperrors.CodeValidationFailed
 	return err
 }
+
+// ResolveRiderContactTarget returns the rider the customer may call: the
+// current provider of an active trip on their own booking. Before a rider is
+// assigned or once the trip has ended the contact is withheld (409), so a
+// rider's number never outlives the job that justified sharing it.
+func (s *Service) ResolveRiderContactTarget(ctx context.Context, customerID, id string) (string, error) {
+	state, err := s.getOwnedBooking(ctx, customerID, id)
+	if err != nil {
+		return "", err
+	}
+	if state.TripProviderID == "" || !activeTripStatuses[state.TripStatus] {
+		return "", apperrors.Conflict("Rider contact is only available while a rider is on your delivery.", nil)
+	}
+	return state.TripProviderID, nil
+}

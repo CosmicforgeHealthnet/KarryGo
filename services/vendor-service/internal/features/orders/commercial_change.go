@@ -175,6 +175,9 @@ func (s *Service) RequestCommercialChange(ctx context.Context, customerID, paren
 	} else if !errors.Is(lookupErr, ErrCommercialChangeNotFound) {
 		return CommercialChange{}, lookupErr
 	}
+	if err = s.store.verifyOrderChangeCart(ctx, customerID, parent.ID, request.CheckoutSessionID); err != nil {
+		return CommercialChange{}, err
+	}
 	quote, err := s.changeQuotes.CreateReplacementQuote(ctx, customerID, request.CheckoutSessionID, request.FulfilmentPlanID)
 	if err != nil {
 		return CommercialChange{}, err
@@ -203,6 +206,7 @@ func (s *Service) ApproveCommercialChange(ctx context.Context, customerID, chang
 		return CommercialChange{}, err
 	}
 	if change.State == ChangeApplied {
+		s.settleReplacementCheckout(ctx, change)
 		return change, nil
 	}
 	if change.State == ChangeApproved {
@@ -368,6 +372,7 @@ func (s *Service) applyApprovedCommercialChange(ctx context.Context, change Comm
 	if err != nil {
 		return change, err
 	}
+	s.settleReplacementCheckout(ctx, applied)
 	var proposalID string
 	if err = s.store.db.QueryRow(ctx, `SELECT replace(idempotency_key,'substitution-change-','') FROM commerce_order_adjustments WHERE change_id=$1 AND idempotency_key LIKE 'substitution-change-%' LIMIT 1`, change.ID).Scan(&proposalID); err == nil && proposalID != "" {
 		proposal, readErr := s.store.GetSubstitutionForCustomer(ctx, change.CustomerID, proposalID)

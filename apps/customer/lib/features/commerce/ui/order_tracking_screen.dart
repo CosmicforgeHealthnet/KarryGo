@@ -11,6 +11,7 @@ import '../models/storefront.dart';
 import '../state/commerce_order_controller.dart';
 import 'cart_screen.dart';
 import 'commerce_scope.dart';
+import 'delivery_change_sheet.dart';
 import 'report_problem_screen.dart';
 import 'widgets/commerce_widgets.dart';
 
@@ -98,6 +99,42 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 : 'Your choice has been recorded. Check the order for refund updates.')
           : _order.error ?? 'Please try again.',
       error: !saved,
+    );
+  }
+
+  Future<void> _decideProposal(
+    SubstitutionProposal proposal, {
+    required bool approve,
+  }) async {
+    final saved = await _order.decideReplacement(proposal, approve: approve);
+    if (!mounted) return;
+    if (!saved && _order.change != null) return; // shown as a price card
+    await showJourneyResponse(
+      context,
+      title: saved
+          ? (approve ? 'Replacement approved' : 'Replacement declined')
+          : 'Could not save your choice',
+      message: saved
+          ? 'Your choice has been sent to the shop.'
+          : _order.error ?? 'Please try again.',
+      error: !saved,
+    );
+  }
+
+  Future<void> _decideChange({required bool approve}) async {
+    final ok = await _order.decideChange(approve: approve);
+    if (!mounted) return;
+    await showJourneyResponse(
+      context,
+      title: ok
+          ? (approve ? 'Change approved' : 'Order kept as it was')
+          : 'Could not save your choice',
+      message: ok
+          ? (approve
+                ? 'Your order has been updated. Any price difference is settled in your wallet.'
+                : 'Nothing about your order has changed.')
+          : _order.error ?? 'Please try again.',
+      error: !ok,
     );
   }
 
@@ -193,6 +230,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             body: eta.delayed ? 'Running a little late.' : null,
           ),
         if (_order.error != null) InlineError(_order.error!),
+        if (_order.change case final change?)
+          if (change.awaitingApproval)
+            CommercialChangeCard(
+              change: change,
+              busy: _order.changing,
+              onDecide: (approve) => _decideChange(approve: approve),
+            ),
         for (final substitutionCase in cases) _caseCard(substitutionCase),
         for (final vendorOrder in order.vendorOrders)
           _vendorOrderCard(vendorOrder),
@@ -212,6 +256,17 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                       CustomerFigmaColors.muted,
                       role: CustomerColorRole.foreground,
                     ),
+                  ),
+                ),
+              ],
+              if (order.deliveryChangeable && _order.change == null) ...[
+                const SizedBox(height: 12),
+                FigmaSecondaryButton(
+                  label: 'Change delivery',
+                  onPressed: () => showDeliveryChangeSheet(
+                    context,
+                    order: _order,
+                    savedLocations: widget.scope.controller.loadSavedLocations,
                   ),
                 ),
               ],
@@ -425,6 +480,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   fontSize: 12,
                 ),
               ),
+            for (final proposal in _order.proposalsFor(substitutionCase))
+              _proposalTile(proposal),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -446,6 +503,79 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                             substitutionCase,
                             accept: true,
                           ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _proposalTile(SubstitutionProposal proposal) {
+    final difference = proposal.priceDifferenceMinor;
+    final muted = TextStyle(
+      fontSize: 13,
+      color: customerColor(
+        context,
+        CustomerFigmaColors.muted,
+        role: CustomerColorRole.foreground,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: customerColor(
+            context,
+            const Color(0xFFF6F8F4),
+            role: CustomerColorRole.surface,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Offered: ${proposal.proposedQuantity} × '
+              '${proposal.replacementName.isEmpty ? 'a replacement' : proposal.replacementName}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${money(proposal.proposedPriceMinor)} · '
+              '${difference == 0
+                  ? 'same price'
+                  : difference > 0
+                  ? '${money(difference)} more'
+                  : '${money(-difference)} less'}',
+              style: muted,
+            ),
+            if (proposal.expiresAt != null)
+              Text('Offer ends ${_time(proposal.expiresAt!)}', style: muted),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: FigmaSecondaryButton(
+                    label: 'Reject',
+                    onPressed: () {
+                      if (!_order.acting) {
+                        _decideProposal(proposal, approve: false);
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FigmaPrimaryButton(
+                    label: 'Approve',
+                    isLoading: _order.acting,
+                    onPressed: _order.acting
+                        ? null
+                        : () => _decideProposal(proposal, approve: true),
                   ),
                 ),
               ],

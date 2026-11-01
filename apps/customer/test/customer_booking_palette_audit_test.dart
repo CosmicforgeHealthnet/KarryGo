@@ -63,6 +63,7 @@ import 'package:customer/features/commerce/ui/shop_store_screen.dart'
     as extra32;
 import 'package:customer/features/support/data/support_api.dart';
 import 'package:customer/features/wallet/state/wallet_funding_controller.dart';
+import 'package:customer/features/wallet/data/wallet_withdrawal_gateway.dart';
 import 'package:customer/features/wallet/state/wallet_withdrawal_controller.dart';
 import 'package:customer/features/commerce/data/commerce_api.dart';
 import 'package:customer/features/commerce/state/commerce_controller.dart';
@@ -315,13 +316,15 @@ void main() {
       accessToken: session.accessToken,
       customerEmail: session.customer.email,
     )..setAmountNaira(5000);
-    final withdrawal = WalletWithdrawalController(availableKobo: 7500000);
+    final withdrawal = WalletWithdrawalController(
+      gateway: MockWalletWithdrawalGateway(latency: Duration.zero),
+      availableKobo: 7500000,
+    );
     for (final digit in '1000'.split('')) {
       withdrawal.appendAmount(digit);
     }
     withdrawal.confirmAmount();
-    withdrawal.selectAccount(withdrawal.bankAccounts.first);
-    withdrawal.confirmAccount();
+    withdrawal.selectAccount(MockWalletWithdrawalGateway.demoAccounts.first);
     final commerce = CommerceController(
       api: CommerceApi(
         config: config('commerce'),

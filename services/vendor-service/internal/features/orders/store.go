@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	vendorevents "cosmicforge/logistics/services/vendor-service/internal/events"
+	"cosmicforge/logistics/services/vendor-service/internal/platform/customermedia"
 )
 
 type queryer interface {
@@ -390,6 +391,9 @@ func insertVendorOrderLines(
 			commitment, snapshot, now); err != nil {
 			return err
 		}
+		if err = snapshotOrderLineCartItem(ctx, tx, parentID, lineID, line.CartItemID, now); err != nil {
+			return err
+		}
 
 		// Shop picking is driven by order-time evidence, never by a later live
 		// catalogue read. Legacy FOOD lines remain unchanged.
@@ -654,8 +658,19 @@ func (s *Store) ListParents(ctx context.Context, customerID string, limit int) (
 		return nil, err
 	}
 
-	// The summary list deliberately carries no vendor orders: a customer
-	// listing does not need every allocation of every past purchase.
+	// History needs each allocation's items and terminal state to render and
+	// reorder; money allocations stay on the order detail read.
+	ids := make([]string, len(orders))
+	for i := range orders {
+		ids[i] = orders[i].ID
+	}
+	vendorOrders, err := loadVendorOrdersForParents(ctx, s.db, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range orders {
+		orders[i].VendorOrders = vendorOrders[orders[i].ID]
+	}
 	return orders, nil
 }
 
@@ -805,26 +820,45 @@ func scanVendorOrder(row scanner) (VendorOrder, error) {
 	return order, err
 }
 
+// lineColumns reads a line plus the current catalogue media of the item it
+// snapshots, scoped to the allocation's own business. The media are display
+// only: the line's commercial evidence never depends on them.
+const lineColumns = `l.id,l.quote_line_ref,l.cart_item_id,l.item_name,l.item_ref,l.variant_ref,l.listing_ref,
+	       l.sell_unit_ref,l.quantity,l.unit_price_minor,l.quoted_total_minor,l.max_authorized_total_minor,
+	       l.discount_allocated_minor,l.fee_allocated_minor,l.tax_allocated_minor,
+	       l.pricing_basis,l.requested_measure_ref,l.expected_measure_quantity,
+	       l.measure_underfill_bps,l.measure_overfill_bps,l.price_reference,l.catalogue_revision,
+	       l.inventory_revision,l.inventory_item_ref,l.online_price_disclosure,
+	       l.store_price_parity_claimed,l.delivery_commitment,
+	       COALESCE((SELECT array_agg(m.media_ref ORDER BY m.position,m.media_ref) FROM (
+	           SELECT media_ref,position FROM food_item_media WHERE item_id=l.item_ref AND business_id=v.business_id
+	           UNION ALL
+	           SELECT media_ref,position FROM shop_product_media WHERE product_id=l.item_ref AND business_id=v.business_id) m),
+	         '{}'::text[]),
+	       l.vendor_order_id
+	  FROM commerce_vendor_order_lines l
+	  JOIN commerce_vendor_orders v ON v.id=l.vendor_order_id`
+
 func loadLines(ctx context.Context, q queryer, vendorOrderID string) ([]OrderLine, error) {
-	rows, err := q.Query(ctx, `
-		SELECT id,quote_line_ref,cart_item_id,item_name,item_ref,variant_ref,listing_ref,
-		       sell_unit_ref,quantity,unit_price_minor,quoted_total_minor,max_authorized_total_minor,
-		       discount_allocated_minor,fee_allocated_minor,tax_allocated_minor,
-		       pricing_basis,requested_measure_ref,expected_measure_quantity,
-		       measure_underfill_bps,measure_overfill_bps,price_reference,catalogue_revision,
-		       inventory_revision,inventory_item_ref,online_price_disclosure,
-		       store_price_parity_claimed,delivery_commitment
-		  FROM commerce_vendor_order_lines
-		 WHERE vendor_order_id=$1 ORDER BY cart_item_id,id`, vendorOrderID)
+	lines, _, err := scanLines(ctx, q, `SELECT `+lineColumns+` WHERE l.vendor_order_id=$1 ORDER BY l.cart_item_id,l.id`, vendorOrderID)
+	return lines, err
+}
+
+// scanLines returns the lines in query order and the owning vendor order of each.
+func scanLines(ctx context.Context, q queryer, query string, arg any) ([]OrderLine, []string, error) {
+	rows, err := q.Query(ctx, query, arg)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 
 	var lines []OrderLine
+	var owners []string
 	for rows.Next() {
 		var line OrderLine
 		var commitment []byte
+		var mediaRefs []string
+		var owner string
 		if err = rows.Scan(
 			&line.ID, &line.QuoteLineRef, &line.CartItemID, &line.ItemName, &line.ItemRef,
 			&line.VariantRef, &line.ListingRef, &line.SellUnitRef, &line.Quantity,
@@ -834,13 +868,67 @@ func loadLines(ctx context.Context, q queryer, vendorOrderID string) ([]OrderLin
 			&line.MeasureUnderfillBps, &line.MeasureOverfillBps, &line.PriceReference,
 			&line.CatalogueRevision, &line.InventoryRevision, &line.InventoryItemRef,
 			&line.OnlinePriceDisclosure, &line.StorePriceParityClaimed, &commitment,
+			&mediaRefs, &owner,
 		); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		line.DeliveryCommitment = json.RawMessage(commitment)
+		line.MediaRefs = mediaRefs
+		line.ImageURLs = customermedia.URLs(mediaRefs)
 		lines = append(lines, line)
+		owners = append(owners, owner)
 	}
-	return lines, rows.Err()
+	return lines, owners, rows.Err()
+}
+
+// loadVendorOrdersForParents reads every allocation and line for a page of
+// purchases in two queries, so a history page costs the same however many
+// purchases it holds. Allocations are not read: a summary needs none.
+func loadVendorOrdersForParents(ctx context.Context, q queryer, parentIDs []string) (map[string][]VendorOrder, error) {
+	byParent := make(map[string][]VendorOrder, len(parentIDs))
+	if len(parentIDs) == 0 {
+		return byParent, nil
+	}
+	rows, err := q.Query(ctx,
+		`SELECT `+vendorColumns+` FROM commerce_vendor_orders v
+		  WHERE v.parent_order_id=ANY($1) ORDER BY v.parent_order_id, v.quote_group_ref, v.id`, parentIDs)
+	if err != nil {
+		return nil, err
+	}
+	var orders []VendorOrder
+	for rows.Next() {
+		order, scanErr := scanVendorOrder(rows)
+		if scanErr != nil {
+			rows.Close()
+			return nil, scanErr
+		}
+		orders = append(orders, order)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(orders) == 0 {
+		return byParent, nil
+	}
+
+	ids := make([]string, len(orders))
+	for i := range orders {
+		ids[i] = orders[i].ID
+	}
+	lines, owners, err := scanLines(ctx, q, `SELECT `+lineColumns+` WHERE l.vendor_order_id=ANY($1) ORDER BY l.vendor_order_id,l.cart_item_id,l.id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	linesByOrder := make(map[string][]OrderLine, len(orders))
+	for i := range lines {
+		linesByOrder[owners[i]] = append(linesByOrder[owners[i]], lines[i])
+	}
+	for _, order := range orders {
+		order.Lines = linesByOrder[order.ID]
+		byParent[order.ParentOrderID] = append(byParent[order.ParentOrderID], order)
+	}
+	return byParent, nil
 }
 
 func loadAllocations(ctx context.Context, q queryer, vendorOrderID string) ([]Allocation, error) {

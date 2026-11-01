@@ -67,6 +67,22 @@ Wallet summary for the authenticated customer.
 Body: `{ "amount_kobo": 100000, "currency": "NGN", "customer_email": "…", "idempotency_key": "…" }`
 Returns a `PaymentIntent` with `authorization_url` for the Paystack checkout. `201`.
 
+### Customer payouts (customer bearer)
+Customers withdraw only their `customer_available` (top-up) balance; referral and
+promotional balances stay spend-only. Same rules as providers: min/max limits,
+transaction PIN with lockout (5 failures → 15 min), idempotency key, Paystack
+transfer; a failed/cancelled transfer restores `customer_available`. Rows live in the
+provider tables with `provider_type = "customer"` (`funding_source = "customer_wallet"`).
+
+- `GET /bank-accounts` → `{ bank_accounts: [ProviderBankAccount] }` (default first).
+- `POST /bank-accounts/resolve` — body `{ account_number, bank_code }` → `{ account_number, account_name, bank_id }`.
+- `POST /bank-accounts` — body `{ bank_code, bank_name, account_number, currency }` → `ProviderBankAccount`. `201`. First account becomes default.
+- `DELETE /bank-accounts/:id` → `{ deleted: true }`.
+- `PUT /bank-accounts/:id/default` → `ProviderBankAccount`.
+- `POST /withdrawals` — body `{ bank_account_id, amount_kobo, currency, idempotency_key, pin }` → `Withdrawal`. `201`.
+- `GET /withdrawals?limit=` → `{ withdrawals: [Withdrawal] }` newest first.
+- `GET /pin/status` → `{ pin_set }`; `POST /pin` `{ pin }` → `201 { pin_set: true }`; `PUT /pin` `{ current_pin, new_pin }` → `{ pin_set: true }`.
+
 ---
 
 ## Provider endpoints (provider bearer)

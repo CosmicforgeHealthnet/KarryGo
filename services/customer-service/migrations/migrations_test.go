@@ -67,3 +67,20 @@ func TestMarketingConsentMigrationHistoryIsAppendOnly(t *testing.T) {
 		t.Fatal("marketing consent must never be defaulted or backfilled")
 	}
 }
+
+func TestAccountDeletionMigrationRelaxesIdentifierCheckOnlyForDeletedRows(t *testing.T) {
+	content, err := os.ReadFile("021_customer_account_deletion.sql")
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	sql := string(content)
+	for _, fragment := range []string{
+		"ADD COLUMN IF NOT EXISTS deleted_at timestamptz",
+		"CHECK (phone IS NOT NULL OR email IS NOT NULL OR deleted_at IS NOT NULL)",
+		"CHECK ((status = 'deleted') = (deleted_at IS NOT NULL))",
+	} {
+		if !strings.Contains(sql, fragment) {
+			t.Fatalf("expected migration to contain %q", fragment)
+		}
+	}
+}

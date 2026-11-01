@@ -138,11 +138,7 @@ void main() {
 
       final stops = body['stops'] as List;
       expect(stops, hasLength(2));
-      expect(stops.first, {
-        'address': 'Yaba',
-        'lat': 6.5244,
-        'lng': 3.3792,
-      });
+      expect(stops.first, {'address': 'Yaba', 'lat': 6.5244, 'lng': 3.3792});
       expect((stops.last as Map)['address'], 'Lekki Phase 1');
     });
 
@@ -374,24 +370,27 @@ void main() {
       expect(credential, isNull);
     });
 
-    test('resendDeliveryCode hits the delivery route, not the pickup one', () async {
-      late http.Request captured;
-      final api = buildApi((request) async {
-        captured = request;
-        return ok({'code': '123456', 'expires_at': '2026-09-01T12:00:00Z'});
-      });
+    test(
+      'resendDeliveryCode hits the delivery route, not the pickup one',
+      () async {
+        late http.Request captured;
+        final api = buildApi((request) async {
+          captured = request;
+          return ok({'code': '123456', 'expires_at': '2026-09-01T12:00:00Z'});
+        });
 
-      final credential = await api.resendDeliveryCode(
-        accessToken: 't',
-        bookingId: 'b-1',
-      );
-      expect(captured.method, 'POST');
-      expect(
-        captured.url.path,
-        '/api/v1/taxi/customer/bookings/b-1/delivery-code/resend',
-      );
-      expect(credential.code, '123456');
-    });
+        final credential = await api.resendDeliveryCode(
+          accessToken: 't',
+          bookingId: 'b-1',
+        );
+        expect(captured.method, 'POST');
+        expect(
+          captured.url.path,
+          '/api/v1/taxi/customer/bookings/b-1/delivery-code/resend',
+        );
+        expect(credential.code, '123456');
+      },
+    );
   });
 
   test('reviews parse both sides with withholding honoured', () async {
@@ -417,5 +416,66 @@ void main() {
     expect(reviews.theirs.submitted, isTrue);
     expect(reviews.theirs.visible, isFalse);
     expect(reviews.theirs.reviewText, isEmpty);
+  });
+
+  test('getTracking parses ETAs and the driver position', () async {
+    final api = buildApi(
+      (_) async => ok({
+        'eta_seconds': {'pickup': 120},
+        'location': {'available': true, 'lat': 6.5, 'lng': 3.4},
+      }),
+    );
+    final t = await api.getTracking(accessToken: 't', bookingId: 'b-1');
+    expect(t.pickupEta, isNotNull);
+    expect(t.dropoffEta, isNull);
+    expect(t.driverLat, 6.5);
+    expect(t.hasDriverLocation, isTrue);
+  });
+
+  test('fetchRealtimeToken returns null when the proxy is absent', () async {
+    late http.Request captured;
+    final api = buildApi((req) async {
+      captured = req;
+      return http.Response('{"success":false}', 404);
+    });
+    expect(await api.fetchRealtimeToken(accessToken: 't'), isNull);
+    expect(
+      captured.url.path,
+      '/api/v1/taxi/customer/notifications/realtime-token',
+    );
+  });
+
+  test(
+    'getDriver is null before assignment and parses once assigned',
+    () async {
+      var assigned = false;
+      final api = buildApi((_) async {
+        if (!assigned) return http.Response('{"success":false}', 404);
+        return ok({
+          'driver': {'display_name': 'Musa', 'rating': 4.8, 'phone': ''},
+          'vehicle': {
+            'make': 'Toyota',
+            'model': 'Corolla',
+            'colour': 'Blue',
+            'plate': 'ABC123',
+          },
+        });
+      });
+      expect(await api.getDriver(accessToken: 't', bookingId: 'b-1'), isNull);
+      assigned = true;
+      final d = await api.getDriver(accessToken: 't', bookingId: 'b-1');
+      expect(d!.displayName, 'Musa');
+      expect(d.vehicleLine, 'Blue Toyota Corolla');
+      expect(d.phone, isEmpty);
+    },
+  );
+
+  test('outcome_reason drives the cancelled copy', () {
+    final b = TaxiBooking.fromJson({
+      ...bookingJson(status: 'cancelled'),
+      'outcome_reason': 'PAYMENT_FAILED',
+    });
+    expect(b.isPaymentFailure, isTrue);
+    expect(b.outcomeMessage, 'Your wallet balance is too low for this ride.');
   });
 }

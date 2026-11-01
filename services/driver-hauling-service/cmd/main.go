@@ -594,7 +594,7 @@ func main() {
 			provideruploadshttp.RegisterUploadRoutes(group, uploadService, authService)
 			capability.registerRoutes(group, authService, cfg.ServiceSecrets)
 			availabilityhttp.RegisterAvailabilityRoutes(group, availService, authService, customerSigner)
-			bookinghttp.RegisterBookingRoutes(group, bookingService, authService, customerSigner, providerRepo, truckRepo, redisClient)
+			bookinghttp.RegisterBookingRoutes(group, bookingService, authService, customerSigner, cfg.TrackTokenSecret, providerRepo, truckRepo, redisClient)
 			group.Group("/provider", sharedauth.BearerMiddleware(authService.AccessSigner(), providerauthusecases.ProviderRole, providerauthusecases.ProviderService)).
 				POST(fuelrelay.Path, fuelrelay.Handler(fuelReporter, providerSubject))
 			notificationhttp.RegisterNotificationRoutes(group, notificationClient, authService.AccessSigner(), customerSigner)

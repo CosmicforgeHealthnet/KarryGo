@@ -61,28 +61,40 @@ class HaulingApi {
 
   // ─── Provider + truck info (for customer display) ──────────────────────────
 
-  Future<ProviderSnapshot> getProvider({
+  /// The driver assigned to [bookingId], or null while none is assigned.
+  Future<ProviderSnapshot?> getBookingProvider({
     required String accessToken,
-    required String providerId,
+    required String bookingId,
   }) async {
-    final data = await _sendJson(
-      'GET',
-      '/customer/providers/$providerId',
-      accessToken: accessToken,
+    final data = await _getOrNullWhenMissing(
+      '/customer/bookings/$bookingId/provider',
+      accessToken,
     );
-    return ProviderSnapshot.fromJson(data);
+    return data == null ? null : ProviderSnapshot.fromJson(data);
   }
 
-  Future<TruckSnapshot> getTruck({
+  /// The truck assigned to [bookingId], or null while none is assigned.
+  Future<TruckSnapshot?> getBookingTruck({
     required String accessToken,
-    required String truckId,
+    required String bookingId,
   }) async {
-    final data = await _sendJson(
-      'GET',
-      '/customer/trucks/$truckId',
-      accessToken: accessToken,
+    final data = await _getOrNullWhenMissing(
+      '/customer/bookings/$bookingId/truck',
+      accessToken,
     );
-    return TruckSnapshot.fromJson(data);
+    return data == null ? null : TruckSnapshot.fromJson(data);
+  }
+
+  Future<Map<String, dynamic>?> _getOrNullWhenMissing(
+    String path,
+    String accessToken,
+  ) async {
+    try {
+      return await _sendJson('GET', path, accessToken: accessToken);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
   }
 
   // ─── Bookings ──────────────────────────────────────────────────────────────
@@ -108,6 +120,7 @@ class HaulingApi {
     bool isFragile = false,
     String paymentMethod = 'wallet',
     DateTime? scheduledAt,
+    String? idempotencyKey,
   }) async {
     final body = <String, dynamic>{
       'pickup_address': pickupAddress,
@@ -137,6 +150,7 @@ class HaulingApi {
       '/customer/bookings',
       accessToken: accessToken,
       body: body,
+      headers: {'Idempotency-Key': ?idempotencyKey},
     );
     return HaulageBooking.fromJson(data);
   }
@@ -235,13 +249,32 @@ class HaulingApi {
     return ProviderLocation.fromJson(data);
   }
 
+  /// Mints a single-use-window token for the live-track websocket. Returns
+  /// null when the booking is not trackable, so the caller keeps polling.
+  Future<String?> fetchTrackToken({
+    required String accessToken,
+    required String bookingId,
+  }) async {
+    try {
+      final data = await _sendJson(
+        'POST',
+        '/customer/bookings/$bookingId/track-token',
+        accessToken: accessToken,
+      );
+      final token = data['token'];
+      return token is String && token.isNotEmpty ? token : null;
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
   /// The websocket URL that streams the assigned driver's live position.
   ///
-  /// The token travels in the query string because a websocket handshake
-  /// cannot carry an Authorization header, which is why the service validates
-  /// it there. Returns null when the base URL is not an http(s) origin.
+  /// [trackToken] comes from [fetchTrackToken]; the service no longer accepts
+  /// the access token here. Returns null when the base URL is not http(s).
   Uri? bookingTrackUri({
-    required String accessToken,
+    required String trackToken,
     required String bookingId,
   }) {
     final base = Uri.tryParse(_config.baseUrl);
@@ -255,7 +288,7 @@ class HaulingApi {
     return base.replace(
       scheme: scheme,
       path: path,
-      queryParameters: {'token': accessToken},
+      queryParameters: {'token': trackToken},
     );
   }
 
@@ -352,28 +385,30 @@ class HaulingApi {
     String path, {
     Map<String, dynamic>? body,
     String? accessToken,
+    Map<String, String> headers = const {},
   }) async {
     try {
       final uri = _config.uri(path);
-      final headers = {
+      final requestHeaders = {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         if (accessToken != null) 'Authorization': 'Bearer $accessToken',
+        ...headers,
       };
 
       final response = switch (method) {
-        'GET' => await _client.get(uri, headers: headers),
+        'GET' => await _client.get(uri, headers: requestHeaders),
         'POST' => await _client.post(
           uri,
-          headers: headers,
+          headers: requestHeaders,
           body: jsonEncode(body ?? const {}),
         ),
         'PUT' => await _client.put(
           uri,
-          headers: headers,
+          headers: requestHeaders,
           body: jsonEncode(body ?? const {}),
         ),
-        'DELETE' => await _client.delete(uri, headers: headers),
+        'DELETE' => await _client.delete(uri, headers: requestHeaders),
         _ => throw UnsupportedError('Unsupported HTTP method: $method'),
       };
 

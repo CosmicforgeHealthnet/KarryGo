@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../../mock/customer_mock_scope.dart';
 import '../../../../shared/design/customer_journey.dart';
 import '../../models/wallet_models.dart';
 import '../../state/wallet_withdrawal_controller.dart';
 import '../widgets/wallet_flow_scaffold.dart';
 import '../widgets/wallet_money_form.dart';
+import 'wallet_bank_accounts_screen.dart';
+import 'wallet_withdrawal_history_screen.dart';
 
 class WalletWithdrawAmountView extends StatefulWidget {
   const WalletWithdrawAmountView({super.key, required this.controller});
@@ -53,12 +54,42 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
                   selected: controller.selectedAccount?.id == account.id,
                   onTap: () => Navigator.pop(context, account),
                 ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.settings_outlined),
+                label: const Text('Manage bank accounts'),
+              ),
             ],
           ),
         ),
       ),
     );
-    if (bank != null && mounted) controller.selectAccount(bank);
+    if (!mounted) return;
+    if (bank != null) {
+      controller.selectAccount(bank);
+    } else {
+      await _manageAccounts();
+    }
+  }
+
+  Future<void> _manageAccounts() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            WalletBankAccountsScreen(gateway: widget.controller.gateway),
+      ),
+    );
+    if (mounted) await widget.controller.refreshAccounts();
+  }
+
+  void _openHistory() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            WalletWithdrawalHistoryScreen(gateway: widget.controller.gateway),
+      ),
+    );
   }
 
   Future<void> _review() async {
@@ -100,7 +131,7 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
               WalletReceiptRow('From', 'Karryam wallet'),
               const SizedBox(height: 16),
               Text(
-                'Mock preview. No money will leave your wallet or reach a bank.',
+                'Next you will confirm with your transaction PIN. Bank transfers usually arrive within minutes but can take longer.',
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.5,
@@ -123,7 +154,7 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
     );
     if (!mounted) return;
     setState(() => _reviewing = false);
-    if (confirmed == true) await c.submitDemo();
+    if (confirmed == true) await c.startAuthorize();
   }
 
   @override
@@ -131,13 +162,18 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final busy = c.status == WalletWithdrawalStatus.submitting;
-    // Only the mock entry point exposes withdrawals until a customer API exists.
-    final mock = CustomerMockScope.maybeOf(context) != null;
     return PopScope(
       canPop: !busy,
       child: WalletFlowScaffold(
         title: 'Withdraw',
         onBack: busy ? () {} : null,
+        actions: [
+          IconButton(
+            tooltip: 'Withdrawal history',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: _openHistory,
+          ),
+        ],
         body: ListView(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
           children: [
@@ -145,7 +181,9 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
               controller: _amount,
               enabled: !busy,
               onChanged: c.setAmount,
-              caption: 'Available ${formatKobo(c.availableKobo)}',
+              caption: c.pendingKobo > 0
+                  ? 'Available ${formatKobo(c.availableKobo)} · ${formatKobo(c.pendingKobo)} pending'
+                  : 'Available ${formatKobo(c.availableKobo)}',
             ),
             const SizedBox(height: 20),
             WalletPresets(
@@ -162,18 +200,30 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
               style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
-            if (c.selectedAccount case final account?)
+            if (c.loading)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (c.loadError case final e?)
+              JourneyNotice(e.message, tone: JourneyTone.error)
+            else if (c.selectedAccount case final account?)
               WalletBankTile(account: account, onTap: busy ? null : _chooseBank)
             else
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.account_balance_outlined),
-                title: const Text('Choose bank account'),
+                title: const Text('Add a bank account'),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: busy ? null : _chooseBank,
+                onTap: busy ? null : _manageAccounts,
               ),
             const Divider(),
-            if (c.amountText.isNotEmpty && !c.amountValid)
+            if (c.amountError case final err?)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: JourneyNotice(err, tone: JourneyTone.error),
+              )
+            else if (c.amountText.isNotEmpty && !c.amountValid)
               Padding(
                 padding: const EdgeInsets.only(top: 16),
                 child: Text(
@@ -195,7 +245,7 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Mock preview uses sample bank accounts. No real transfer is made.',
+                    'Only your available balance can be withdrawn. Money held for active trips stays in escrow.',
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.5,
@@ -209,14 +259,7 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
         ),
         bottom: JourneyButton(
           label: busy ? 'Submitting...' : 'Review withdrawal',
-          onPressed:
-              mock &&
-                  c.amountValid &&
-                  c.selectedAccount != null &&
-                  !busy &&
-                  !_reviewing
-              ? _review
-              : null,
+          onPressed: c.canReview && !busy && !_reviewing ? _review : null,
         ),
       ),
     );

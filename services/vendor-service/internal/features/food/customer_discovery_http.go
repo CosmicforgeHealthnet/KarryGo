@@ -2,6 +2,7 @@ package food
 
 import (
 	"context"
+	"cosmicforge/logistics/services/vendor-service/internal/platform/customermedia"
 	"cosmicforge/logistics/services/vendor-service/internal/publictrust"
 	"github.com/gin-gonic/gin"
 	"time"
@@ -34,7 +35,7 @@ func customerCatalogueView(snapshot DiscoverySnapshot) gin.H {
 					}
 					groups = append(groups, gin.H{"group": gin.H{"id": g.Group.ID, "name": g.Group.Name, "description": g.Group.Description, "min_select": g.Group.MinSelect, "max_select": g.Group.MaxSelect, "required": g.Group.Required}, "modifiers": modifiers})
 				}
-				view := gin.H{"ref": item.Ref, "name": item.Name, "description": item.Description, "media_refs": item.MediaRefs, "dietary_codes": item.DietaryCodes, "allergen_codes": item.AllergenCodes, "variants": variants, "modifier_groups": groups, "sellability": customerSellability(item.Sellability), "prep_min_minutes": item.Prep.PrepMinMinutes, "prep_max_minutes": item.Prep.PrepMaxMinutes}
+				view := gin.H{"ref": item.Ref, "name": item.Name, "description": item.Description, "media_refs": item.MediaRefs, "image_urls": customermedia.URLs(item.MediaRefs), "dietary_codes": item.DietaryCodes, "allergen_codes": item.AllergenCodes, "variants": variants, "modifier_groups": groups, "sellability": customerSellability(item.Sellability), "prep_min_minutes": item.Prep.PrepMinMinutes, "prep_max_minutes": item.Prep.PrepMaxMinutes}
 				if item.Price != nil {
 					view["price"] = gin.H{"currency": item.Price.Currency, "effective_unit_price_minor": item.Price.EffectiveUnitPriceMinor}
 				}

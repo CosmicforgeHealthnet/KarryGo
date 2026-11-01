@@ -67,7 +67,11 @@ class _RideOption extends StatelessWidget {
             ? Duration.zero
             : const Duration(milliseconds: 200),
         decoration: BoxDecoration(
-          color: customerColor(context, selected ? const Color(0xFFE1F2E8) : Colors.white, role: CustomerColorRole.surface),
+          color: customerColor(
+            context,
+            selected ? const Color(0xFFE1F2E8) : Colors.white,
+            role: CustomerColorRole.surface,
+          ),
           borderRadius: BorderRadius.circular(25),
           border: Border.all(
             color: customerColor(
@@ -79,7 +83,11 @@ class _RideOption extends StatelessWidget {
           ),
         ),
         child: Material(
-          color: customerColor(context, Colors.transparent, role: CustomerColorRole.surface),
+          color: customerColor(
+            context,
+            Colors.transparent,
+            role: CustomerColorRole.surface,
+          ),
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(25),

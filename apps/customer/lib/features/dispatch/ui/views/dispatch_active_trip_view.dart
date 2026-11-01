@@ -1,11 +1,9 @@
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
-import '../../../mock/customer_mock_scope.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../../shared/trip/trip_safety_actions.dart';
 
 import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
 
@@ -75,6 +73,8 @@ class DispatchActiveTripView extends StatelessWidget {
     final riderLatLng = (riderLoc != null && riderLoc.hasFix)
         ? LatLng(riderLoc.lat, riderLoc.lng)
         : null;
+    final contactPhone = state.riderContact?.phone ?? '';
+    final riderPhone = contactPhone.isEmpty ? null : contactPhone;
     final canCancel = [
       DispatchBookingStatus.accepted,
       DispatchBookingStatus.enRoutePickup,
@@ -135,7 +135,7 @@ class DispatchActiveTripView extends StatelessWidget {
               if (booking.status == DispatchBookingStatus.arrivedAtPickup) ...[
                 _PickupVerificationSection(
                   controller: controller,
-                  verified: state.pickupVerifiedLocally,
+                  verified: state.pickupVerified,
                   isLoading: state.isLoading,
                 ),
                 const SizedBox(height: 20),
@@ -159,18 +159,41 @@ class DispatchActiveTripView extends StatelessWidget {
                 const SizedBox(height: 10),
               ],
 
-              if (_tripStarted)
+              if (_tripStarted) ...[
+                if (riderPhone != null) ...[
+                  HaulingPillButton(
+                    label: 'Call Rider',
+                    onPressed: () => callPhone(context, riderPhone),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 _TripActionCircles(
                   onShare: () => _shareTrip(context, booking),
                   onReport: () => _report(context),
                   onSos: () => _sos(context),
-                )
-              else if (canCancel)
-                HaulingPillButton(
-                  label: 'Cancel Delivery',
-                  background: const Color(0xFFF8E5E0),
-                  isLoading: state.isLoading,
-                  onPressed: () => _confirmCancel(context),
+                ),
+              ] else
+                Row(
+                  children: [
+                    if (riderPhone != null)
+                      Expanded(
+                        child: HaulingPillButton(
+                          label: 'Call Rider',
+                          onPressed: () => callPhone(context, riderPhone),
+                        ),
+                      ),
+                    if (riderPhone != null && canCancel)
+                      const SizedBox(width: 12),
+                    if (canCancel)
+                      Expanded(
+                        child: HaulingPillButton(
+                          label: 'Cancel Delivery',
+                          background: const Color(0xFFF8E5E0),
+                          isLoading: state.isLoading,
+                          onPressed: () => _confirmCancel(context),
+                        ),
+                      ),
+                  ],
                 ),
             ],
           ),
@@ -209,7 +232,10 @@ class DispatchActiveTripView extends StatelessWidget {
   int? _etaToPickupMinutes(DispatchBooking booking) {
     final serverEta = state.providerLocation?.pickupEta;
     if (serverEta != null) {
-      return (serverEta.difference(DateTime.now()).inSeconds / 60).ceil().clamp(1, 600);
+      return (serverEta.difference(DateTime.now()).inSeconds / 60).ceil().clamp(
+        1,
+        600,
+      );
     }
     final loc = state.providerLocation;
     if (loc == null || !loc.hasFix) return null;
@@ -224,87 +250,32 @@ class DispatchActiveTripView extends StatelessWidget {
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
-  Future<void> _shareTrip(BuildContext context, DispatchBooking booking) async {
+  Future<void> _shareTrip(BuildContext context, DispatchBooking booking) {
     final rider = state.providerSnapshot?.displayName ?? 'a Karryam rider';
-    await Clipboard.setData(
-      ClipboardData(
-        text:
-            'My package is on a Karryam bike delivery with $rider.\n'
-            'From: ${booking.pickupAddress}\n'
-            'To: ${booking.dropoffAddress}\n'
-            'Delivery ref: ${booking.id}',
-      ),
+    return shareTrip(
+      context,
+      'My package is on a Karryam bike delivery with $rider.\n'
+      'From: ${booking.pickupAddress}\n'
+      'To: ${booking.dropoffAddress}\n'
+      'Delivery ref: ${booking.id}',
     );
-    if (context.mounted) {
-      showJourneyToast(
-        context,
-        'Trip details copied. You can share them with a contact.',
-      );
-    }
   }
 
   void _report(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Reporting is coming soon. For urgent issues use SOS.'),
-      ),
+    final bookingId = state.activeBooking?.id;
+    if (bookingId == null) return;
+    reportTripProblem(
+      context,
+      serviceType: 'dispatch',
+      bookingReference: bookingId,
     );
   }
 
   void _sos(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Emergency SOS',
-              style: TextStyle(
-                color: customerColor(
-                  context,
-                  CustomerFigmaColors.text,
-                  role: CustomerColorRole.foreground,
-                ),
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Call the national emergency line (112)?',
-              style: TextStyle(
-                color: customerColor(
-                  context,
-                  CustomerFigmaColors.muted,
-                  role: CustomerColorRole.foreground,
-                ),
-                fontSize: 16,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FigmaPrimaryButton(
-              label: 'Call 112',
-              onPressed: () async {
-                Navigator.of(context).pop();
-                if (CustomerMockScope.maybeOf(context) != null) return;
-                final uri = Uri.parse('tel:112');
-                if (await canLaunchUrl(uri)) await launchUrl(uri);
-              },
-            ),
-            const SizedBox(height: 10),
-            FigmaSecondaryButton(
-              label: 'Not now',
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        ),
-      ),
+    triggerSos(
+      context,
+      serviceType: 'dispatch',
+      bookingReference: state.activeBooking?.id,
     );
   }
 
@@ -344,7 +315,11 @@ class _PickupVerificationSection extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: customerColor(context, CustomerFigmaColors.primaryTint, role: CustomerColorRole.surface),
+          color: customerColor(
+            context,
+            CustomerFigmaColors.primaryTint,
+            role: CustomerColorRole.surface,
+          ),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -487,7 +462,11 @@ class _ActionCircle extends StatelessWidget {
             width: 60,
             height: 60,
             decoration: BoxDecoration(
-              color: customerColor(context, kHaulingCircleGrey, role: CustomerColorRole.surface),
+              color: customerColor(
+                context,
+                kHaulingCircleGrey,
+                role: CustomerColorRole.surface,
+              ),
               shape: BoxShape.circle,
             ),
             child: Icon(

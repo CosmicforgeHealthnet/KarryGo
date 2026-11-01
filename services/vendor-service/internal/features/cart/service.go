@@ -296,6 +296,7 @@ func (s *Service) CreateOrGetActiveCart(
             WHERE customer_id=$1
               AND domain=$2
               AND status IN ('ACTIVE','CHECKOUT_IN_PROGRESS')
+              AND purpose='SHOPPING'
             FOR UPDATE
             `,
 			customerID,
@@ -380,6 +381,7 @@ func (s *Service) CreateOrGetActiveCart(
             WHERE customer_id=$1
               AND domain=$2
               AND status IN ('ACTIVE','CHECKOUT_IN_PROGRESS')
+              AND purpose='SHOPPING'
             FOR UPDATE
             `,
 			customerID,

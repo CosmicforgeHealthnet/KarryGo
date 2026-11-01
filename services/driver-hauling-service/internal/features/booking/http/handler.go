@@ -17,8 +17,9 @@ import (
 
 type BookingHandler struct {
 	svc          *bookingusecases.BookingService
-	providerRepo providerauthrepositories.ProviderRepository
-	truckRepo    providerprofilerepositories.TruckRepository
+	bookings     customerBookingReader
+	providerRepo providerReader
+	truckRepo    truckReader
 }
 
 func NewBookingHandler(
@@ -26,7 +27,16 @@ func NewBookingHandler(
 	providerRepo providerauthrepositories.ProviderRepository,
 	truckRepo providerprofilerepositories.TruckRepository,
 ) *BookingHandler {
-	return &BookingHandler{svc: svc, providerRepo: providerRepo, truckRepo: truckRepo}
+	h := &BookingHandler{svc: svc, bookings: svc}
+	// Assigning a nil repository to an interface field would make it
+	// non-nil; keep the fields nil so a missing dependency stays detectable.
+	if providerRepo != nil {
+		h.providerRepo = providerRepo
+	}
+	if truckRepo != nil {
+		h.truckRepo = truckRepo
+	}
+	return h
 }
 
 // ─── Customer handlers ────────────────────────────────────────────────────────
@@ -60,7 +70,7 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 		return
 	}
 
-	booking, err := h.svc.CreateBooking(c.Request.Context(), bookingusecases.CreateBookingInput{
+	result, err := h.svc.CreateBookingWithKey(c.Request.Context(), c.GetHeader("Idempotency-Key"), bookingusecases.CreateBookingInput{
 		CustomerID:         claims.Subject,
 		PickupAddress:      req.PickupAddress,
 		PickupLat:          req.PickupLat,
@@ -88,7 +98,11 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 		httpx.Abort(c, err)
 		return
 	}
-	c.JSON(nethttp.StatusCreated, gin.H{"success": true, "data": booking})
+	status := nethttp.StatusCreated
+	if result.Replayed {
+		status = nethttp.StatusOK
+	}
+	c.JSON(status, gin.H{"success": true, "data": result.Booking})
 }
 
 // InitiateCardPayment starts the up-front Paystack payment for a card booking and
@@ -284,52 +298,6 @@ func (h *BookingHandler) ResendVerificationCode(c *gin.Context) {
 		return
 	}
 	c.JSON(nethttp.StatusOK, gin.H{"success": true, "data": view})
-}
-
-// GetPublicProvider returns a safe public view of a provider for display in the customer app.
-func (h *BookingHandler) GetPublicProvider(c *gin.Context) {
-	_, ok := sharedauth.ClaimsFromContext(c)
-	if !ok {
-		httpx.Abort(c, apperrors.Unauthorized("Authentication is required.", nil))
-		return
-	}
-	provider, err := h.providerRepo.GetByID(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		httpx.Abort(c, err)
-		return
-	}
-	c.JSON(nethttp.StatusOK, gin.H{"success": true, "data": gin.H{
-		"id":                provider.ID,
-		"first_name":        provider.FirstName,
-		"last_name":         provider.LastName,
-		"profile_photo_url": provider.ProfilePhotoURL,
-		"phone":             provider.Phone,
-		"rating":            provider.Rating,
-		"total_trips":       provider.TotalTrips,
-		"created_at":        provider.CreatedAt,
-	}})
-}
-
-// GetPublicTruck returns a safe public view of a truck for display in the customer app.
-func (h *BookingHandler) GetPublicTruck(c *gin.Context) {
-	_, ok := sharedauth.ClaimsFromContext(c)
-	if !ok {
-		httpx.Abort(c, apperrors.Unauthorized("Authentication is required.", nil))
-		return
-	}
-	truck, err := h.truckRepo.GetByIDAnywhere(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		httpx.Abort(c, err)
-		return
-	}
-	c.JSON(nethttp.StatusOK, gin.H{"success": true, "data": gin.H{
-		"id":           truck.ID,
-		"make":         truck.Make,
-		"model":        truck.Model,
-		"color":        truck.Color,
-		"plate_number": truck.PlateNumber,
-		"truck_type":   truck.TruckType,
-	}})
 }
 
 // ─── Provider handlers ────────────────────────────────────────────────────────

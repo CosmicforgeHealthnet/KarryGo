@@ -2,9 +2,14 @@ package bookingusecases
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"net/mail"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -300,7 +305,123 @@ type CreateBookingInput struct {
 	ScheduledAt        *time.Time
 }
 
+// CodeIdempotencyConflict is returned when an Idempotency-Key is reused with
+// different booking details.
+const CodeIdempotencyConflict apperrors.Code = "idempotency_conflict"
+
+// idempotentBookingStore is the optional repository capability behind
+// Idempotency-Key support. Repositories without it reject keyed creates.
+type idempotentBookingStore interface {
+	FindByCreateKey(ctx context.Context, customerID, key string) (bookingmodels.Booking, string, bool, error)
+	CreateIdempotent(ctx context.Context, b bookingmodels.Booking, key, fingerprint string) (bookingmodels.Booking, string, bool, error)
+}
+
+// CreateBookingResult is a created booking and whether it is a replay of an
+// earlier create with the same Idempotency-Key.
+type CreateBookingResult struct {
+	Booking  bookingmodels.PublicBooking
+	Replayed bool
+}
+
+func idempotencyConflict() error {
+	return apperrors.New(http.StatusConflict, CodeIdempotencyConflict, "Idempotency-Key was already used for different booking details.", nil)
+}
+
+// bookingCreateFingerprint hashes the customer-supplied create body so a
+// keyed retry can be told apart from a different request reusing the key.
+func bookingCreateFingerprint(in CreateBookingInput) string {
+	scheduled := ""
+	if in.ScheduledAt != nil {
+		scheduled = in.ScheduledAt.UTC().Format(time.RFC3339Nano)
+	}
+	paymentMethod := strings.TrimSpace(in.PaymentMethod)
+	if paymentMethod == "" {
+		paymentMethod = bookingmodels.PaymentMethodWallet
+	}
+	parts := []string{
+		strings.TrimSpace(in.PickupAddress), strconv.FormatFloat(in.PickupLat, 'f', -1, 64), strconv.FormatFloat(in.PickupLng, 'f', -1, 64),
+		strings.TrimSpace(in.DropoffAddress), strconv.FormatFloat(in.DropoffLat, 'f', -1, 64), strconv.FormatFloat(in.DropoffLng, 'f', -1, 64),
+		truckcatalog.Canonical(in.PreferredTruckType), strconv.Itoa(in.CargoWeightKg), strings.TrimSpace(in.CargoDescription),
+		strconv.FormatBool(in.RequiresHelpers), strconv.Itoa(in.HelperCount), strings.TrimSpace(in.WeightCategory),
+		strings.TrimSpace(in.ReceiverName), strings.TrimSpace(in.ReceiverPhone), strings.ToLower(strings.TrimSpace(in.ReceiverEmail)),
+		strings.TrimSpace(in.ReceiverCustomerID), strings.TrimSpace(in.PackageContent), strings.TrimSpace(in.PackageSize),
+		strconv.FormatBool(in.IsFragile), paymentMethod, scheduled,
+	}
+	encoded, _ := json.Marshal(parts)
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
+}
+
 func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingInput) (bookingmodels.PublicBooking, error) {
+	result, err := s.CreateBookingWithKey(ctx, "", input)
+	return result.Booking, err
+}
+
+// CreateBookingWithKey creates a booking with optional customer-scoped
+// Idempotency-Key replay safety. An empty key behaves exactly like a plain
+// create. With a key, the same customer + key + body returns the booking
+// already created (no second event, route fetch or matching dispatch), and the
+// same key with a different body is refused with idempotency_conflict.
+func (s *BookingService) CreateBookingWithKey(ctx context.Context, idempotencyKey string, input CreateBookingInput) (CreateBookingResult, error) {
+	idempotencyKey = strings.TrimSpace(idempotencyKey)
+	if len(idempotencyKey) > 200 {
+		return CreateBookingResult{}, apperrors.Validation("Idempotency-Key is too long.", []apperrors.FieldViolation{{Field: "Idempotency-Key", Message: "Use at most 200 characters."}})
+	}
+	var store idempotentBookingStore
+	fingerprint := ""
+	if idempotencyKey != "" {
+		var ok bool
+		store, ok = s.bookings.(idempotentBookingStore)
+		if !ok {
+			return CreateBookingResult{}, apperrors.Unavailable("Idempotent booking creation is temporarily unavailable.", nil)
+		}
+		fingerprint = bookingCreateFingerprint(input)
+		// A retry of a create that already produced a booking replays it before
+		// any gate: a hold or empty provider pool after creation must not hide
+		// the booking from the retrying client.
+		existing, stored, found, err := store.FindByCreateKey(ctx, input.CustomerID, idempotencyKey)
+		if err != nil {
+			return CreateBookingResult{}, err
+		}
+		if found {
+			if stored != fingerprint {
+				return CreateBookingResult{}, idempotencyConflict()
+			}
+			return CreateBookingResult{Booking: existing.Public(), Replayed: true}, nil
+		}
+	}
+	booking, err := s.prepareBooking(ctx, input)
+	if err != nil {
+		return CreateBookingResult{}, err
+	}
+	var created bookingmodels.Booking
+	if store != nil {
+		var stored string
+		var replayed bool
+		created, stored, replayed, err = store.CreateIdempotent(ctx, booking, idempotencyKey, fingerprint)
+		if err != nil {
+			return CreateBookingResult{}, err
+		}
+		if replayed {
+			// A concurrent duplicate won the unique index; it owns the side effects.
+			if stored != fingerprint {
+				return CreateBookingResult{}, idempotencyConflict()
+			}
+			return CreateBookingResult{Booking: created.Public(), Replayed: true}, nil
+		}
+	} else {
+		created, err = s.bookings.Create(ctx, booking)
+		if err != nil {
+			return CreateBookingResult{}, err
+		}
+	}
+	s.afterBookingCreated(ctx, created, input)
+	return CreateBookingResult{Booking: created.Public()}, nil
+}
+
+// prepareBooking validates the input, applies the standing and availability
+// gates and builds the booking row. It writes nothing.
+func (s *BookingService) prepareBooking(ctx context.Context, input CreateBookingInput) (bookingmodels.Booking, error) {
 	var fields []apperrors.FieldViolation
 	if strings.TrimSpace(input.PickupAddress) == "" {
 		fields = append(fields, apperrors.FieldViolation{Field: "pickup_address", Message: "Pickup address is required."})
@@ -348,24 +469,24 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 		fields = append(fields, apperrors.FieldViolation{Field: "payment_method", Message: "Cash payment is not enabled."})
 	}
 	if len(fields) > 0 {
-		return bookingmodels.PublicBooking{}, apperrors.Validation("Please check your booking details.", fields)
+		return bookingmodels.Booking{}, apperrors.Validation("Please check your booking details.", fields)
 	}
 
 	// Administrative standing gates every NEW customer booking before any
 	// insert, event, route fetch or matching. CustomerID is the verified
 	// bearer subject. Existing bookings are never re-checked.
 	if _, err := s.customerStanding.Allow(ctx, input.CustomerID); err != nil {
-		return bookingmodels.PublicBooking{}, err
+		return bookingmodels.Booking{}, err
 	}
 
 	// Gate on the live provider list (which prunes stale entries), not a raw
 	// SCARD, so we don't accept a booking off expired online keys.
 	online, err := s.availability.GetOnlineProviders(ctx)
 	if err != nil {
-		return bookingmodels.PublicBooking{}, err
+		return bookingmodels.Booking{}, err
 	}
 	if len(online) == 0 {
-		return bookingmodels.PublicBooking{}, apperrors.Unavailable("No truck providers are currently available. Please try again shortly.", nil)
+		return bookingmodels.Booking{}, apperrors.Unavailable("No truck providers are currently available. Please try again shortly.", nil)
 	}
 
 	dist := haversineKm(input.PickupLat, input.PickupLng, input.DropoffLat, input.DropoffLng)
@@ -406,12 +527,13 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 	if booking.ReceiverName == "" && booking.ReceiverPhone == "" && booking.ReceiverCustomerID == "" {
 		booking.ReceiverCustomerID = input.CustomerID
 	}
+	return booking, nil
+}
 
-	created, err := s.bookings.Create(ctx, booking)
-	if err != nil {
-		return bookingmodels.PublicBooking{}, err
-	}
-
+// afterBookingCreated runs the side effects of a freshly inserted booking:
+// the audit event, shadow pricing, route fetch and matching dispatch.
+func (s *BookingService) afterBookingCreated(ctx context.Context, created bookingmodels.Booking, input CreateBookingInput) {
+	dist := haversineKm(input.PickupLat, input.PickupLng, input.DropoffLat, input.DropoffLng)
 	_ = s.addEvent(ctx, created.ID, "booking_created", bookingmodels.ActorCustomer, input.CustomerID)
 	s.shadowPrice(created, dist)
 	// Both endpoints are known now, so the cargo leg's road geometry can be
@@ -420,7 +542,6 @@ func (s *BookingService) CreateBooking(ctx context.Context, input CreateBookingI
 		geo.Point{Lat: input.PickupLat, Lng: input.PickupLng},
 		geo.Point{Lat: input.DropoffLat, Lng: input.DropoffLng})
 	s.startMatchGoroutine(created.ID, input.PickupLat, input.PickupLng)
-	return created.Public(), nil
 }
 
 // ProviderLocation is the live position of the provider assigned to a booking.

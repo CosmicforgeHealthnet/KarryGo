@@ -153,6 +153,66 @@ func (r *PostgresBookingRepository) Create(ctx context.Context, b bookingmodels.
 	return scanBooking(row)
 }
 
+// FindByCreateKey returns the booking a customer already created with an
+// Idempotency-Key, plus the request fingerprint stored with it.
+func (r *PostgresBookingRepository) FindByCreateKey(ctx context.Context, customerID, key string) (bookingmodels.Booking, string, bool, error) {
+	var fingerprint, id string
+	err := r.db.QueryRow(ctx, `SELECT id::text, create_request_fingerprint FROM haulage_bookings WHERE customer_id = $1 AND create_idempotency_key = $2`, customerID, key).Scan(&id, &fingerprint)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return bookingmodels.Booking{}, "", false, nil
+	}
+	if err != nil {
+		return bookingmodels.Booking{}, "", false, err
+	}
+	b, err := r.GetByID(ctx, id)
+	if err != nil {
+		return bookingmodels.Booking{}, "", false, err
+	}
+	return b, fingerprint, true, nil
+}
+
+// CreateIdempotent inserts the booking bound to (customer_id, key). When a
+// concurrent request already won the unique index it returns that booking with
+// replayed=true and its stored fingerprint, so the caller can compare bodies.
+func (r *PostgresBookingRepository) CreateIdempotent(ctx context.Context, b bookingmodels.Booking, key, fingerprint string) (bookingmodels.Booking, string, bool, error) {
+	row := r.db.QueryRow(ctx, `
+		INSERT INTO haulage_bookings (
+			id, customer_id, pickup_address, pickup_lat, pickup_lng,
+			dropoff_address, dropoff_lat, dropoff_lng,
+			cargo_type, preferred_truck_type, cargo_weight_kg, cargo_description,
+			requires_helpers, helper_count,
+			weight_category, receiver_name, receiver_phone, package_content, package_size, is_fragile,
+			distance_km, fare_estimate_kobo, payment_method, payment_status, status, scheduled_at,
+			receiver_email, receiver_customer_id, create_idempotency_key, create_request_fingerprint
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,NULLIF($28,'')::uuid,$29,$30)
+		ON CONFLICT (customer_id, create_idempotency_key) WHERE create_idempotency_key IS NOT NULL DO NOTHING
+		RETURNING `+bookingSelectCols,
+		b.ID, b.CustomerID,
+		b.PickupAddress, b.PickupLat, b.PickupLng,
+		b.DropoffAddress, b.DropoffLat, b.DropoffLng,
+		b.CargoType, b.PreferredTruckType, b.CargoWeightKg, b.CargoDescription,
+		b.RequiresHelpers, b.HelperCount,
+		b.WeightCategory, b.ReceiverName, b.ReceiverPhone, b.PackageContent, b.PackageSize, b.IsFragile,
+		b.DistanceKm, b.FareEstimateKobo, b.PaymentMethod, b.PaymentStatus, b.Status, b.ScheduledAt,
+		b.ReceiverEmail, b.ReceiverCustomerID, key, fingerprint,
+	)
+	created, err := scanBooking(row)
+	if err == nil {
+		return created, fingerprint, false, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return bookingmodels.Booking{}, "", false, err
+	}
+	existing, stored, found, err := r.FindByCreateKey(ctx, b.CustomerID, key)
+	if err != nil {
+		return bookingmodels.Booking{}, "", false, err
+	}
+	if !found {
+		return bookingmodels.Booking{}, "", false, apperrors.Conflict("Booking creation is already in progress. Please retry.", nil)
+	}
+	return existing, stored, true, nil
+}
+
 func (r *PostgresBookingRepository) GetByID(ctx context.Context, id string) (bookingmodels.Booking, error) {
 	row := r.db.QueryRow(ctx, `SELECT `+bookingSelectCols+` FROM haulage_bookings WHERE id = $1`, id)
 	b, err := scanBooking(row)

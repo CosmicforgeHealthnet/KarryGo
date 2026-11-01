@@ -1,11 +1,10 @@
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
+import '../../../../shared/trip/trip_safety_actions.dart';
 import '../../../mock/customer_mock_scope.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
 
@@ -133,7 +132,10 @@ class HaulingActiveTripView extends StatelessWidget {
               ],
               if (booking.status == HaulingBookingStatus.arrivedAtPickup ||
                   booking.status == HaulingBookingStatus.enRouteDelivery) ...[
-                HaulingWaitingCard(status: booking.status, load: controller.loadWaiting),
+                HaulingWaitingCard(
+                  status: booking.status,
+                  load: controller.loadWaiting,
+                ),
                 const SizedBox(height: 16),
               ],
 
@@ -167,8 +169,8 @@ class HaulingActiveTripView extends StatelessWidget {
               if (_tripStarted)
                 _TripActionCircles(
                   onShare: () => _shareTrip(context, booking),
-                  onReport: () => _report(context),
-                  onSos: () => _sos(context),
+                  onReport: () => _report(context, booking),
+                  onSos: () => _sos(context, booking),
                 )
               else
                 Row(
@@ -230,7 +232,10 @@ class HaulingActiveTripView extends StatelessWidget {
   int? _etaToPickupMinutes(HaulageBooking booking) {
     final serverEta = state.providerLocation?.pickupEta;
     if (serverEta != null) {
-      return (serverEta.difference(DateTime.now()).inSeconds / 60).ceil().clamp(1, 600);
+      return (serverEta.difference(DateTime.now()).inSeconds / 60).ceil().clamp(
+        1,
+        600,
+      );
     }
     final loc = state.providerLocation;
     if (loc == null || !loc.hasFix) return null;
@@ -245,108 +250,49 @@ class HaulingActiveTripView extends StatelessWidget {
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
+  bool _isMock(BuildContext context) =>
+      CustomerMockScope.maybeOf(context) != null;
+
   Future<void> _callDriver(BuildContext context, String? phone) async {
-    if (phone == null || phone.isEmpty) return;
-    if (CustomerMockScope.maybeOf(context) != null) {
-      await showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        builder: (_) => const SafeArea(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text('Mock call connected. No phone call has been placed.'),
-          ),
-        ),
+    if (_isMock(context)) {
+      showJourneyToast(
+        context,
+        'Mock call connected. No phone call has been placed.',
       );
       return;
     }
-    final uri = Uri.parse('tel:$phone');
-    if (await canLaunchUrl(uri)) await launchUrl(uri);
+    await callPhone(context, phone);
   }
 
-  Future<void> _shareTrip(BuildContext context, HaulageBooking booking) async {
+  Future<void> _shareTrip(BuildContext context, HaulageBooking booking) {
     final driver = state.providerSnapshot?.displayName ?? 'a Karryam driver';
     final plate = state.truckSnapshot?.plateNumber ?? '';
-    await Clipboard.setData(
-      ClipboardData(
-        text:
-            'I am on a Karryam truck trip with $driver'
-            '${plate.isNotEmpty ? ' ($plate)' : ''}.\n'
-            'From: ${booking.pickupAddress}\n'
-            'To: ${booking.dropoffAddress}\n'
-            'Trip ref: ${booking.id}',
-      ),
+    return shareTrip(
+      context,
+      'I am on a Karryam truck trip with $driver'
+      '${plate.isNotEmpty ? ' ($plate)' : ''}.\n'
+      'From: ${booking.pickupAddress}\n'
+      'To: ${booking.dropoffAddress}\n'
+      'Trip ref: ${booking.id}',
     );
-    if (context.mounted) {
-      showJourneyToast(
+  }
+
+  Future<void> _report(BuildContext context, HaulageBooking booking) =>
+      reportTripProblem(
         context,
-        'Trip details copied. You can share them with a contact.',
+        serviceType: 'hauling',
+        bookingReference: booking.id,
       );
+
+  Future<void> _sos(BuildContext context, HaulageBooking booking) async {
+    if (_isMock(context)) {
+      showJourneyToast(context, 'Mock SOS. No emergency call has been placed.');
+      return;
     }
-  }
-
-  void _report(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Reporting is coming soon. For urgent issues use SOS.'),
-      ),
-    );
-  }
-
-  void _sos(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Emergency SOS',
-              style: TextStyle(
-                color: customerColor(
-                  context,
-                  CustomerFigmaColors.text,
-                  role: CustomerColorRole.foreground,
-                ),
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Call the national emergency line (112)?',
-              style: TextStyle(
-                color: customerColor(
-                  context,
-                  CustomerFigmaColors.muted,
-                  role: CustomerColorRole.foreground,
-                ),
-                fontSize: 16,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            FigmaPrimaryButton(
-              label: 'Call 112',
-              onPressed: () async {
-                Navigator.of(context).pop();
-                if (CustomerMockScope.maybeOf(context) != null) return;
-                final uri = Uri.parse('tel:112');
-                if (await canLaunchUrl(uri)) await launchUrl(uri);
-              },
-            ),
-            const SizedBox(height: 10),
-            FigmaSecondaryButton(
-              label: 'Not now',
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-          ],
-        ),
-      ),
+    await triggerSos(
+      context,
+      serviceType: 'hauling',
+      bookingReference: booking.id,
     );
   }
 

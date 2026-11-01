@@ -135,7 +135,7 @@ class FoodItem {
       menuRef: menuRef,
       name: readString(json, 'name'),
       description: readString(json, 'description'),
-      mediaRefs: readStrings(json, 'media_refs'),
+      mediaRefs: readMediaRefs(json),
       dietaryCodes: readStrings(json, 'dietary_codes'),
       allergenCodes: readStrings(json, 'allergen_codes'),
       priceMinor: readOptionalInt(price, 'effective_unit_price_minor'),
@@ -316,7 +316,7 @@ class ShopItem {
       categoryRef: readString(json, 'category_ref'),
       categoryName: readString(json, 'category_name'),
       productRef: readString(json, 'product_ref'),
-      mediaRefs: readStrings(json, 'media_refs'),
+      mediaRefs: readMediaRefs(json),
       productName: readString(json, 'product_name'),
       brand: readString(json, 'brand'),
       variantRef: readString(json, 'variant_ref'),
@@ -395,6 +395,7 @@ class SearchHit {
     required this.priceMinor,
     required this.distanceMeters,
     required this.available,
+    this.imageUrls = const [],
   });
 
   factory SearchHit.fromJson(Map<String, dynamic> json) => SearchHit(
@@ -406,7 +407,11 @@ class SearchHit {
     brand: readString(json, 'brand'),
     priceMinor: readOptionalInt(json, 'price_minor'),
     distanceMeters: readOptionalInt(json, 'distance_meters'),
-    available: readString(json, 'availability_status') != 'UNAVAILABLE',
+    available: !const {
+      'UNAVAILABLE',
+      'OUT_OF_STOCK',
+    }.contains(readString(json, 'availability_status')),
+    imageUrls: readStrings(json, 'image_urls'),
   );
 
   final String branchRef;
@@ -416,4 +421,7 @@ class SearchHit {
   final int? priceMinor;
   final int? distanceMeters;
   final bool available;
+
+  /// Customer-loadable images (see CommerceMedia); may be empty.
+  final List<String> imageUrls;
 }

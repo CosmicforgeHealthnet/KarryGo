@@ -1,6 +1,7 @@
 package shop
 
 import (
+	"cosmicforge/logistics/services/vendor-service/internal/platform/customermedia"
 	"cosmicforge/logistics/services/vendor-service/internal/publictrust"
 	"net/http"
 	"time"
@@ -38,7 +39,8 @@ type CustomerSellability struct {
 
 type CustomerDiscoveryItem struct {
 	MediaRefs          []string                  `json:"media_refs"`
-	CategoryRef        string                    `json:"category_ref"`
+	ImageURLs          []string                  `json:"image_urls"`
+	CategoryRef      string                    `json:"category_ref"`
 	CategoryName       string                    `json:"category_name"`
 	ProductRef         string                    `json:"product_ref"`
 	ProductName        string                    `json:"product_name"`
@@ -83,6 +85,7 @@ func CustomerViewOf(item DiscoveryItem) CustomerDiscoveryItem {
 	}
 	return CustomerDiscoveryItem{
 		MediaRefs:   media,
+		ImageURLs:   customermedia.URLs(media),
 		CategoryRef: item.CategoryRef, CategoryName: item.CategoryName,
 		ProductRef: item.ProductRef, ProductName: item.ProductName, Brand: item.Brand,
 		ProductClass: item.ProductClass, VariantRef: item.VariantRef, VariantName: item.VariantName,

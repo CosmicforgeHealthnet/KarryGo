@@ -185,7 +185,11 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
       Polyline(
         polylineId: const PolylineId('route'),
         points: [widget.pickupLatLng!, widget.dropoffLatLng!],
-        color: customerColor(context, const Color(0xFF05124D), role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          const Color(0xFF05124D),
+          role: CustomerColorRole.surface,
+        ),
         width: 3,
         patterns: [PatternItem.dash(20), PatternItem.gap(10)],
       ),

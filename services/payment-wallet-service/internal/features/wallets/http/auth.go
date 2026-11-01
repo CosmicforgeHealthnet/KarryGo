@@ -3,6 +3,7 @@ package wallethttp
 import (
 	"github.com/gin-gonic/gin"
 
+	walletmodels "cosmicforge/logistics/services/payment-wallet-service/internal/features/wallets/models"
 	"cosmicforge/logistics/shared/go/apperrors"
 	sharedauth "cosmicforge/logistics/shared/go/auth"
 	"cosmicforge/logistics/shared/go/httpx"
@@ -40,6 +41,11 @@ func canonicalProviderType(service string) string {
 func providerBearerMiddleware(secrets map[string][]byte) gin.HandlerFunc {
 	signers := map[string]*sharedauth.TokenSigner{}
 	for service, secret := range secrets {
+		// "customer" is the owner type of customer payout rows; a provider
+		// keyed under it would share their bank accounts, PIN and balance.
+		if canonicalProviderType(service) == walletmodels.WithdrawalOwnerCustomer {
+			continue
+		}
 		signers[service] = sharedauth.NewTokenSigner(secret)
 	}
 

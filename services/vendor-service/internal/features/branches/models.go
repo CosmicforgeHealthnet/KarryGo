@@ -29,6 +29,7 @@ type Storefront struct {
 	BrandName       string          `json:"brand_name,omitempty"`
 	Description     string          `json:"description,omitempty"`
 	MediaRefs       json.RawMessage `json:"media_refs"`
+	ImageURLs       []string        `json:"image_urls"`
 	Capabilities    []string        `json:"capabilities"`
 	AddressLine1    string          `json:"address_line1"`
 	City            string          `json:"city"`

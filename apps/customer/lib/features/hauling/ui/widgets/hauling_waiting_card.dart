@@ -10,7 +10,11 @@ import 'hauling_trip_sheet_widgets.dart';
 /// free time runs out. Loads when shown and when the trip status changes,
 /// then ticks locally every second; hidden while the driver isn't waiting.
 class HaulingWaitingCard extends StatefulWidget {
-  const HaulingWaitingCard({super.key, required this.status, required this.load});
+  const HaulingWaitingCard({
+    super.key,
+    required this.status,
+    required this.load,
+  });
 
   final Object status;
   final Future<HaulingWaiting?> Function() load;
@@ -57,7 +61,9 @@ class _HaulingWaitingCardState extends State<HaulingWaitingCard> {
   Widget build(BuildContext context) {
     final w = _waiting;
     final stop = w?.running;
-    if (w == null || stop == null || stop.arrivedAt == null) return const SizedBox.shrink();
+    if (w == null || stop == null || stop.arrivedAt == null) {
+      return const SizedBox.shrink();
+    }
 
     final now = DateTime.now();
     final waited = now.difference(stop.arrivedAt!);
@@ -65,7 +71,8 @@ class _HaulingWaitingCardState extends State<HaulingWaitingCard> {
     final freeUntil = stop.freeUntil;
     final inFreeTime = freeUntil != null && now.isBefore(freeUntil);
     final where = stop.stop == 'DROPOFF' ? 'drop-off' : 'pickup';
-    final rate = '${formatHaulingFare(w.blockFeeKobo)} per ${w.blockMinutes} min';
+    final rate =
+        '${formatHaulingFare(w.blockFeeKobo)} per ${w.blockMinutes} min';
     final note = inFreeTime
         ? 'Free for ${freeUntil.difference(now).inMinutes + 1} more min. After that, waiting costs $rate.'
         : 'Waiting is now charged at $rate, added to your trip.';
@@ -73,12 +80,19 @@ class _HaulingWaitingCardState extends State<HaulingWaitingCard> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: inFreeTime ? CustomerFigmaColors.successSoft : const Color(0xFFFFF4DC),
+        color: inFreeTime
+            ? CustomerFigmaColors.successSoft
+            : const Color(0xFFFFF4DC),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
-          Icon(Icons.timer_outlined, color: inFreeTime ? CustomerFigmaColors.success : const Color(0xFF805500)),
+          Icon(
+            Icons.timer_outlined,
+            color: inFreeTime
+                ? CustomerFigmaColors.success
+                : const Color(0xFF805500),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -86,10 +100,21 @@ class _HaulingWaitingCardState extends State<HaulingWaitingCard> {
               children: [
                 Text(
                   'Driver waiting at $where · ${_clock(waited)}',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: CustomerFigmaColors.text),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: CustomerFigmaColors.text,
+                  ),
                 ),
                 const SizedBox(height: 4),
-                Text(note, style: const TextStyle(fontSize: 12, height: 1.35, color: CustomerFigmaColors.muted)),
+                Text(
+                  note,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.35,
+                    color: CustomerFigmaColors.muted,
+                  ),
+                ),
               ],
             ),
           ),
@@ -97,7 +122,11 @@ class _HaulingWaitingCardState extends State<HaulingWaitingCard> {
             const SizedBox(width: 10),
             Text(
               formatHaulingFare(fee),
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF805500)),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF805500),
+              ),
             ),
           ],
         ],

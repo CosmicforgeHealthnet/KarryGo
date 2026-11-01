@@ -16,6 +16,7 @@ func RegisterBookingRoutes(
 	svc *bookingusecases.BookingService,
 	authSvc *providerauthusecases.AuthService,
 	customerSigner *sharedauth.TokenSigner,
+	trackTokenSecret []byte,
 	providerRepo providerauthrepositories.ProviderRepository,
 	truckRepo providerprofilerepositories.TruckRepository,
 	redisClient *redis.Client,
@@ -24,15 +25,6 @@ func RegisterBookingRoutes(
 
 	// Public fare estimation (no auth)
 	group.POST("/customer/bookings/estimate", handler.EstimateFare)
-
-	// Live-track websocket. Registered outside the bearer group because a
-	// websocket handshake cannot carry an Authorization header; the handler
-	// validates the token from the query string and checks that the caller
-	// owns the booking before subscribing them to anything.
-	if redisClient != nil {
-		track := NewTrackHandler(svc, customerSigner, redisClient)
-		group.GET("/customer/bookings/:id/track", track.StreamBookingTrack)
-	}
 
 	// Customer routes (bearer auth: role=customer, service=customer)
 	customerGroup := group.Group("/customer")
@@ -50,8 +42,18 @@ func RegisterBookingRoutes(
 	customerGroup.GET("/bookings/:id/verification-code", handler.GetVerificationCode)
 	RegisterReceiverCredentialRoute(customerGroup, handler)
 	customerGroup.POST("/bookings/:id/verification-code/resend", handler.ResendVerificationCode)
-	customerGroup.GET("/providers/:id", handler.GetPublicProvider)
-	customerGroup.GET("/trucks/:id", handler.GetPublicTruck)
+	customerGroup.GET("/bookings/:id/provider", handler.GetBookingProvider)
+	customerGroup.GET("/bookings/:id/truck", handler.GetBookingTruck)
+
+	// Live-track websocket. The socket sits outside the bearer group because a
+	// websocket handshake cannot carry an Authorization header; it accepts only
+	// the short-lived booking-scoped token minted by the bearer route, so the
+	// long-lived access token never travels in a URL.
+	if redisClient != nil {
+		track := NewTrackHandler(svc, NewTrackTokens(trackTokenSecret, TrackTokenTTL), redisClient)
+		customerGroup.POST("/bookings/:id/track-token", track.IssueTrackToken)
+		group.GET("/customer/bookings/:id/track", track.StreamBookingTrack)
+	}
 
 	// Provider routes (bearer auth: role=truck_provider, service=hauling)
 	providerGroup := group.Group("/provider")

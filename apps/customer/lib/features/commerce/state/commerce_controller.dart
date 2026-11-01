@@ -7,7 +7,10 @@ import '../../auth/models/customer_auth_models.dart';
 import '../../auth/state/customer_auth_controller.dart';
 import '../../wallet/data/wallet_api.dart';
 import '../data/commerce_api.dart';
+import '../data/commerce_media.dart';
 import '../models/cart.dart';
+import '../models/basket.dart';
+import '../models/catalogue.dart';
 import '../models/checkout.dart';
 import '../models/orders.dart';
 import '../models/storefront.dart';
@@ -105,8 +108,10 @@ class CartBranchConflict implements Exception {
 /// [CommerceOrderController], one per open order.
 class CommerceController extends ChangeNotifier {
   final _foodPhotos = <String, Future<Map<String, List<String>>>>{};
-  Future<List<String>> foodMediaFor(CartItem item) =>
-      foodMediaForRef(item.branchId, item.itemRef);
+  Future<List<String>> foodMediaFor(CartItem item) async =>
+      item.imageUrls.isNotEmpty
+      ? item.imageUrls
+      : foodMediaForRef(item.branchId, item.itemRef);
   Future<List<String>> foodMediaForRef(String branchId, String itemRef) async {
     if (itemRef.isEmpty || branchId.isEmpty) return const [];
     final catalogue = _foodPhotos.putIfAbsent(branchId, () async {
@@ -181,7 +186,9 @@ class CommerceController extends ChangeNotifier {
     this.savedLocationsLoader,
   }) : _api = api,
        _auth = authController,
-       _walletApi = walletApi;
+       _walletApi = walletApi {
+    CommerceMedia.configure(apiBaseUrl: api.baseUrl, accessToken: accessToken);
+  }
 
   final CommerceApi _api;
   final CustomerAuthController _auth;
@@ -311,6 +318,85 @@ class CommerceController extends ChangeNotifier {
       );
     }
     notifyListeners();
+  }
+
+  // --- Search ---
+
+  /// Searches the domain. When platform search is switched off (404) it falls
+  /// back to searching the catalogues of nearby storefronts directly.
+  Future<List<SearchHit>> search(CommerceDomain domain, String query) async {
+    final token = await _token();
+    final location = _location;
+    try {
+      return await _api.search(
+        accessToken: token,
+        domain: domain,
+        query: query,
+        latitude: location?.latitude,
+        longitude: location?.longitude,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) rethrow;
+    }
+    if (storefronts(domain).storefronts.isEmpty) await loadStorefronts(domain);
+    final stores = storefronts(domain).storefronts.take(10);
+    final pages = await Future.wait(
+      stores.map((store) => _searchStore(token, domain, store, query)),
+    );
+    return pages.expand((hits) => hits).toList(growable: false);
+  }
+
+  Future<List<SearchHit>> _searchStore(
+    String token,
+    CommerceDomain domain,
+    Storefront store,
+    String query,
+  ) async {
+    try {
+      if (domain == CommerceDomain.shop) {
+        final page = await _api.getShopCatalogue(
+          accessToken: token,
+          branchId: store.branchId,
+          query: query,
+        );
+        return [
+          for (final item in page.items)
+            SearchHit(
+              branchRef: store.branchId,
+              itemRef: item.productRef,
+              name: item.productName,
+              brand: item.brand.isEmpty ? store.name : item.brand,
+              priceMinor: item.startingPriceMinor,
+              distanceMeters: null,
+              available: item.sellable,
+              imageUrls: item.mediaRefs,
+            ),
+        ];
+      }
+      final catalogue = await _api.getFoodCatalogue(
+        accessToken: token,
+        branchId: store.branchId,
+        capability: store.capabilities.firstOrNull ?? 'RESTAURANT',
+        query: query,
+      );
+      return [
+        for (final menu in catalogue.menus)
+          for (final section in menu.sections)
+            for (final food in section.items)
+              SearchHit(
+                branchRef: store.branchId,
+                itemRef: food.ref,
+                name: food.name,
+                brand: store.name,
+                priceMinor: food.priceMinor,
+                distanceMeters: null,
+                available: food.sellability.sellable,
+                imageUrls: food.mediaRefs,
+              ),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   // ─── Cart ───────────────────────────────────────────────────────────────────
@@ -583,6 +669,9 @@ class CommerceController extends ChangeNotifier {
     final session = _checkout.session!;
     final plan = _checkout.plan!;
     _quoteKey = CommerceApi.newIdempotencyKey();
+    // A new quote is a new purchase attempt.
+    _approveKey = null;
+    _paymentKey = null;
     _emitCheckout(_with(step: CheckoutStep.quoting, clearQuote: true));
     try {
       final token = await _token();
@@ -728,9 +817,22 @@ class CommerceController extends ChangeNotifier {
     final domain = order.domain == CommerceDomain.shop.wire
         ? CommerceDomain.shop
         : CommerceDomain.food;
+    var full = order;
+    if (full.vendorOrders.isEmpty) {
+      try {
+        full = await _api.getOrder(
+          accessToken: await _token(),
+          orderId: order.id,
+        );
+      } catch (error) {
+        _cartError = errorMessage(error);
+        notifyListeners();
+        rethrow;
+      }
+    }
     await openCart(domain);
     var skipped = 0;
-    for (final vendorOrder in order.vendorOrders) {
+    for (final vendorOrder in full.vendorOrders) {
       for (final line in vendorOrder.lines) {
         final request = CartLineRequest(
           itemRef: line.itemRef,
@@ -745,6 +847,117 @@ class CommerceController extends ChangeNotifier {
       }
     }
     return skipped;
+  }
+
+  // --- After-order delivery change ---
+
+  /// Builds the checkout session and fulfilment plan a commercial change needs.
+  ///
+  /// vendor-service creates a dedicated change cart from the placed order, so
+  /// the customer's active shopping cart is never touched.
+  Future<({CheckoutSession session, FulfilmentPlan plan})>
+  prepareDeliveryChange(
+    ParentOrder order, {
+    String? savedLocationId,
+    required DeliverySpeed speed,
+  }) async {
+    final token = await _token();
+    final String cartId;
+    try {
+      cartId = (await _api.openChangeCart(
+        accessToken: token,
+        orderId: order.id,
+        idempotencyKey: CommerceApi.newIdempotencyKey(),
+      )).cartId;
+    } on ApiException catch (error) {
+      if (error.statusCode == 409) {
+        throw const ApiException(
+          code: ApiErrorCode.conflict,
+          message: 'This order can no longer be changed.',
+          statusCode: 409,
+        );
+      }
+      rethrow;
+    }
+    var cart = await _api.getCart(accessToken: token, cartId: cartId);
+    if (savedLocationId != null &&
+        savedLocationId != cart.deliveryAddress?.sourceAddressRef) {
+      cart = await _api.setDeliveryAddress(
+        accessToken: token,
+        cart: cart,
+        addressRef: savedLocationId,
+        idempotencyKey: CommerceApi.newIdempotencyKey(),
+      );
+    }
+    final session = await _api.startCheckout(
+      accessToken: token,
+      cart: cart,
+      idempotencyKey: CommerceApi.newIdempotencyKey(),
+    );
+    if (!session.validated) {
+      await releaseDeliveryChange(session.id);
+      throw const ApiException(
+        code: ApiErrorCode.conflict,
+        message: 'Some items in this order can no longer be repriced.',
+      );
+    }
+    final plan = await _api.planDelivery(
+      accessToken: token,
+      sessionId: session.id,
+      speed: speed,
+    );
+    if (!plan.planned) {
+      await releaseDeliveryChange(session.id);
+      throw const ApiException(
+        code: ApiErrorCode.conflict,
+        message: 'That delivery option is not available for this order.',
+      );
+    }
+    return (session: session, plan: plan);
+  }
+
+  /// Cancels a change's checkout session; the server retires the change cart.
+  Future<void> releaseDeliveryChange(String sessionId) async {
+    try {
+      await _api.cancelCheckout(
+        accessToken: await _token(),
+        sessionId: sessionId,
+        idempotencyKey: CommerceApi.newIdempotencyKey(),
+      );
+    } catch (_) {}
+  }
+
+  // --- Basket optimisation ---
+
+  Future<BasketOptimization> optimizeShopCart() async =>
+      _api.optimizeCart(accessToken: await _token(), speed: _checkout.speed);
+
+  /// Applies a basket proposal (cheaper basket or recurring run) to the shop
+  /// cart and reloads it. The cart is priced afresh at checkout.
+  Future<bool> acceptBasket(String proposalId) async {
+    try {
+      final token = await _token();
+      final accepted = await _api.acceptBasketProposal(
+        accessToken: token,
+        proposalId: proposalId,
+      );
+      final cartId = accepted.cartId.isNotEmpty
+          ? accepted.cartId
+          : _carts[CommerceDomain.shop]?.id;
+      if (cartId != null) {
+        _carts[CommerceDomain.shop] = await _api.getCart(
+          accessToken: token,
+          cartId: cartId,
+        );
+      }
+      _cartError = null;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      _cartError = errorMessage(error);
+      notifyListeners();
+      return false;
+    }
   }
 
   static String errorMessage(Object error) {

@@ -1,3 +1,5 @@
+import 'json_read.dart';
+
 /// Which half of the commerce marketplace a screen is browsing.
 enum CommerceDomain {
   food('food', 'FOOD'),
@@ -41,9 +43,7 @@ class Storefront {
       name: json['name'] as String? ?? '',
       brandName: json['brand_name'] as String? ?? '',
       description: json['description'] as String? ?? '',
-      mediaRefs: (json['media_refs'] as List? ?? const [])
-          .map((ref) => ref.toString())
-          .toList(growable: false),
+      mediaRefs: readMediaRefs(json),
       capabilities: (json['capabilities'] as List? ?? const [])
           .map((capability) => capability.toString())
           .toList(growable: false),

@@ -92,3 +92,20 @@ class Complaint {
 
   bool get isClosed => status == 'resolved' || status == 'closed';
 }
+
+/// A help-centre article shown on the FAQ screen.
+class HelpArticle {
+  const HelpArticle({required this.id, required this.category, required this.title, required this.body});
+
+  factory HelpArticle.fromJson(Map<String, dynamic> json) => HelpArticle(
+    id: json['id']?.toString() ?? '',
+    category: json['category']?.toString() ?? '',
+    title: json['title']?.toString() ?? '',
+    body: json['body']?.toString() ?? '',
+  );
+
+  final String id;
+  final String category;
+  final String title;
+  final String body;
+}

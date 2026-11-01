@@ -116,8 +116,13 @@ func TestAcceptBooking_WalletRefusalReachesTheDriverAsPaymentFailed(t *testing.T
 	if ferr != nil {
 		t.Fatalf("GetByIDForProvider: %v", ferr)
 	}
-	if final.Status != bookingmodels.StatusAwaitingAccept || final.PaymentStatus != bookingmodels.PaymentUnpaid {
-		t.Errorf("booking = %q/%q, want unchanged awaiting_acceptance/unpaid", final.Status, final.PaymentStatus)
+	// A definitive refusal ends the search: offering the ride to the next
+	// driver would only be refused the same way.
+	if final.Status != bookingmodels.StatusUnmatched || final.PaymentStatus != bookingmodels.PaymentUnpaid {
+		t.Errorf("booking = %q/%q, want unmatched/unpaid", final.Status, final.PaymentStatus)
+	}
+	if got := final.Public().OutcomeReason; got != bookingmodels.OutcomePaymentFailed {
+		t.Errorf("outcome_reason = %q, want %q", got, bookingmodels.OutcomePaymentFailed)
 	}
 	if len(pc.refundCalls) != 0 {
 		t.Errorf("a refused hold moved no money, so nothing may be refunded; got %d refunds", len(pc.refundCalls))

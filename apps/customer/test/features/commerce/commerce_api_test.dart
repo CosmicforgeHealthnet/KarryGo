@@ -173,18 +173,18 @@ void main() {
     expect(order.isTerminal, isTrue);
   });
 
-  test('substitution cases parse the Go field names', () async {
+  test('substitution cases parse the customer view', () async {
     final api = buildApi((_) async => ok([
           {
-            'ID': 'case-1', 'ParentOrderID': 'o-1', 'VendorOrderID': 'vo-1', 'OrderLineID': 'line-1',
-            'UnavailableQuantity': 2, 'State': 'AWAITING_CUSTOMER', 'Reason': 'Out of stock', 'Version': 2,
+            'case_id': 'case-1', 'parent_order_id': 'o-1', 'vendor_order_id': 'vo-1', 'order_line_id': 'line-1',
+            'unavailable_quantity': 2, 'state': 'AWAITING_CUSTOMER', 'reason': 'Out of stock', 'version': 2,
           },
         ]));
     final cases = await api.listSubstitutionCases(accessToken: 't');
     expect(cases.single.needsDecision, isTrue);
     expect(cases.single.orderLineId, 'line-1');
 
-    final decideApi = buildApi((_) async => ok(<String, dynamic>{'ID': 'case-1', 'State': 'APPROVED', 'Version': 3}));
+    final decideApi = buildApi((_) async => ok(<String, dynamic>{'case_id': 'case-1', 'state': 'APPROVED', 'version': 3}));
     await decideApi.decideSubstitutionCase(
       accessToken: 't', substitutionCase: cases.single, accept: true, idempotencyKey: 'k');
     expect(requests.single.url.path, '/api/v1/commerce/substitution-cases/case-1/accept');

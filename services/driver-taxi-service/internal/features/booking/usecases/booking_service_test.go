@@ -25,6 +25,7 @@ type fakeBookingRepo struct {
 	createErr  error
 	createdSeq int
 	events     []bookingmodels.BookingEvent
+	driver     *bookingmodels.AssignedDriver
 }
 
 func newFakeBookingRepo() *fakeBookingRepo {
@@ -318,6 +319,20 @@ func (f *fakeBookingRepo) MarkUnmatched(ctx context.Context, exec bookingreposit
 	b.CancelReason = &reason
 	f.byID[bookingID] = b
 	return b, nil
+}
+
+func (f *fakeBookingRepo) MarkPaymentFailed(ctx context.Context, exec bookingrepositories.Executor, bookingID, providerID string) (bookingmodels.Booking, error) {
+	return f.transition(bookingID, providerID, true, []bookingmodels.Status{bookingmodels.StatusAwaitingAccept}, bookingmodels.StatusUnmatched, func(b *bookingmodels.Booking) {
+		reason, by := bookingmodels.UnmatchedReasonPaymentFailed, "system"
+		b.CancelReason, b.CancelledBy = &reason, &by
+	})
+}
+
+func (f *fakeBookingRepo) GetAssignedDriver(ctx context.Context, bookingID string) (bookingmodels.AssignedDriver, error) {
+	if f.driver == nil {
+		return bookingmodels.AssignedDriver{}, apperrors.NotFound("No driver has been assigned to this ride yet.", nil)
+	}
+	return *f.driver, nil
 }
 
 func (f *fakeBookingRepo) MarkEnRoutePickup(ctx context.Context, exec bookingrepositories.Executor, bookingID, providerID string) (bookingmodels.Booking, error) {

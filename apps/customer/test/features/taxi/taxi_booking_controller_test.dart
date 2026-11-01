@@ -23,7 +23,7 @@ class _StubMediaUploadService extends MediaUploadService {
           config: const ApiCoreConfig(
             baseUrl: 'http://localhost:8109/api/v1/media-files',
           ),
-            sessionStore: MemoryCustomerSessionStore(),
+          sessionStore: MemoryCustomerSessionStore(),
           client: MockClient((_) async => http.Response('{}', 500)),
         ),
       );
@@ -47,7 +47,9 @@ void main() {
       ),
       authController: CustomerAuthController(
         api: CustomerAuthApi(
-          config: ApiCoreConfig(baseUrl: 'http://localhost:8101/api/v1/customer'),
+          config: ApiCoreConfig(
+            baseUrl: 'http://localhost:8101/api/v1/customer',
+          ),
           client: client,
         ),
         sessionStore: MemoryCustomerSessionStore(),

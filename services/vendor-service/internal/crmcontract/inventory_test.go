@@ -141,7 +141,7 @@ import (
 // staff-access routes plus the three asset routes mounted by cmd/main.go.
 // Secure Admin adds seven source resource/context/case routes and three command routes.
 // The customer storefront directory adds one food and one shop listing route.
-const ExpectedRouteCount = 902
+const ExpectedRouteCount = 906
 
 // allFlagsOn enables every CRM module, because the inventory must describe the
 // full surface a fully-enabled deployment exposes.
@@ -315,6 +315,7 @@ func buildProductionRouter(t *testing.T) *gin.Engine {
 	branches.RegisterCustomerRoutes(customerCommerce, "/shop", branches.NewHandler(directory, shop.ShopCapabilities))
 	food.RegisterCustomerDiscoveryRoutes(customerCommerce, foodInternalHandler)
 	shop.RegisterCustomerDiscoveryRoutes(customerCommerce, shop.NewInventoryInternalHandler(shop.NewService(shop.Options{Flags: shopFlags}), nil))
+	assets.RegisterCustomerRoutes(customerCommerce, assets.NewCustomerHandler(nil, nil))
 	checkout.RegisterCustomerRoutes(customerCommerce, &checkout.Service{}, customerSigner, store, true)
 	fulfilment.RegisterCustomerRoutes(
 		customerCommerce,

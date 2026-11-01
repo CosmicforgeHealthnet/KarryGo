@@ -395,7 +395,7 @@ func (a *basketCarts) LoadForOptimization(
 		  FROM commerce_carts c
 		  LEFT JOIN commerce_cart_addresses a ON a.cart_id = c.id
 		 WHERE c.customer_id = $1 AND c.status = 'ACTIVE'
-		   AND c.domain = 'SHOP'
+		   AND c.domain = 'SHOP' AND c.purpose = 'SHOPPING'
 		 ORDER BY c.updated_at DESC
 		 LIMIT 1`,
 		strings.TrimSpace(customerID),

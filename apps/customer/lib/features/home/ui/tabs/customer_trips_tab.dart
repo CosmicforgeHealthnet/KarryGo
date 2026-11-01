@@ -120,11 +120,11 @@ class _CustomerTripsTabState extends State<CustomerTripsTab>
       }
       _providerInFlight.add(id);
       widget.controller.api
-          .getProvider(accessToken: token, providerId: id)
+          .getBookingProvider(accessToken: token, bookingId: b.id)
           .then((p) {
             if (!mounted) return;
             setState(() {
-              _providers[id] = p;
+              if (p != null) _providers[id] = p;
               _providerInFlight.remove(id);
             });
           })

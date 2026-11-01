@@ -162,6 +162,13 @@ type BookingRepository interface {
 	// match that lands concurrently with the search window expiring is never
 	// clobbered.
 	MarkUnmatched(ctx context.Context, exec Executor, bookingID, reason string) (bookingmodels.Booking, error)
+	// MarkPaymentFailed: awaiting_acceptance -> unmatched, guarded on the
+	// offered provider, when the wallet definitively refused the escrow hold.
+	// Re-offering would only fail the same way for every other driver.
+	MarkPaymentFailed(ctx context.Context, exec Executor, bookingID, providerID string) (bookingmodels.Booking, error)
+	// GetAssignedDriver reads the passenger-facing identity of the provider
+	// and vehicle assigned to a booking.
+	GetAssignedDriver(ctx context.Context, bookingID string) (bookingmodels.AssignedDriver, error)
 
 	// Every transition below is a guarded compare-and-set: WHERE id=... AND
 	// provider_id=... AND status=<expected prior status>. Zero rows affected
@@ -449,6 +456,53 @@ func (r *PostgresBookingRepository) MarkUnmatched(ctx context.Context, exec Exec
 		string(bookingmodels.StatusUnmatched), reason, cancelledBy, bookingID, string(bookingmodels.StatusPendingMatch),
 	)
 	return scanTransitionResult(row)
+}
+
+func (r *PostgresBookingRepository) MarkPaymentFailed(ctx context.Context, exec Executor, bookingID, providerID string) (bookingmodels.Booking, error) {
+	if exec == nil {
+		exec = r.db
+	}
+	row := exec.QueryRow(ctx, `
+		UPDATE taxi_bookings
+		   SET status = $1, cancelled_at = now(), updated_at = now(),
+		       cancel_reason = $2, cancelled_by = 'system'
+		WHERE id = $3 AND provider_id = $4 AND status = $5
+		RETURNING `+bookingColumns,
+		string(bookingmodels.StatusUnmatched), bookingmodels.UnmatchedReasonPaymentFailed,
+		bookingID, providerID, string(bookingmodels.StatusAwaitingAccept),
+	)
+	return scanTransitionResult(row)
+}
+
+// GetAssignedDriver prefers the vehicle bound to the booking and falls back
+// to the provider's most recent active vehicle.
+func (r *PostgresBookingRepository) GetAssignedDriver(ctx context.Context, bookingID string) (bookingmodels.AssignedDriver, error) {
+	var d bookingmodels.AssignedDriver
+	var rating *float64
+	err := r.db.QueryRow(ctx, `
+		SELECT p.first_name, p.last_name, COALESCE(p.profile_photo_url, ''), p.rating, COALESCE(p.phone, ''),
+		       COALESCE(v.make, ''), COALESCE(v.model, ''), COALESCE(v.color, ''),
+		       COALESCE(v.plate_number, ''), COALESCE(v.vehicle_class, b.vehicle_class)
+		  FROM taxi_bookings b
+		  JOIN taxi_providers p ON p.id = b.provider_id
+		  LEFT JOIN LATERAL (
+		        SELECT make, model, color, plate_number, vehicle_class
+		          FROM vehicles
+		         WHERE (b.vehicle_id IS NOT NULL AND id = b.vehicle_id)
+		            OR (b.vehicle_id IS NULL AND provider_id = p.id AND status = 'active')
+		         ORDER BY created_at DESC
+		         LIMIT 1) v ON true
+		 WHERE b.id = $1`, bookingID,
+	).Scan(&d.FirstName, &d.LastName, &d.PhotoURL, &rating, &d.Phone,
+		&d.Make, &d.Model, &d.Colour, &d.Plate, &d.VehicleClass)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return bookingmodels.AssignedDriver{}, apperrors.NotFound("No driver has been assigned to this ride yet.", nil)
+	}
+	if err != nil {
+		return bookingmodels.AssignedDriver{}, err
+	}
+	d.Rating = rating
+	return d, nil
 }
 
 func (r *PostgresBookingRepository) MarkEnRoutePickup(ctx context.Context, exec Executor, bookingID, providerID string) (bookingmodels.Booking, error) {

@@ -634,6 +634,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 	}
 	if bookingService != nil {
 		customerSigner := sharedauth.NewTokenSigner(cfg.CustomerTokenSecret)
+		trackTokens := bookingfeature.NewTrackTokenSigner(cfg.TrackTokenSecret)
 		bookingService.WithRolloutPolicy(rolloutPolicy)
 		// Customer tracking reuses the Share Journey trip-bound reader: only the
 		// current assignment's point, never the rider's global position.
@@ -648,7 +649,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 		bookingfeature.RegisterRoutes(
 			engine,
 			customerSigner,
-			bookingfeature.NewHandler(bookingService, profileService),
+			bookingfeature.NewHandler(bookingService, profileService).WithTrackTokens(trackTokens),
 		)
 		// Live-track websocket for the customer's trip map. Needs Redis for
 		// the rider location pub/sub; without it the app keeps polling
@@ -656,7 +657,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 		if redisClient != nil {
 			bookingfeature.RegisterTrackRoute(
 				engine,
-				bookingfeature.NewTrackHandler(bookingService, customerSigner, redisClient),
+				bookingfeature.NewTrackHandler(bookingService, customerSigner, trackTokens, redisClient),
 			)
 		}
 	}

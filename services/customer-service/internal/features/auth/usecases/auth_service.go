@@ -32,6 +32,7 @@ type AuthService struct {
 	standing   AccountStanding
 	customers  profilerepositories.CustomerRepository
 	sessions   authrepositories.RefreshSessionRepository
+	deletions  authrepositories.AccountDeletionRepository
 	challenges authrepositories.OTPChallengeRepository
 	otpSender  authclients.OTPSender
 
@@ -70,6 +71,8 @@ type Options struct {
 	// Standing, when set, refuses login and refresh for login-blocked
 	// customers. The database guard on customer_sessions backs it up.
 	Standing AccountStanding
+	// Deletions performs self-service account deletion.
+	Deletions authrepositories.AccountDeletionRepository
 }
 
 func NewAuthService(opts Options) *AuthService {
@@ -77,6 +80,7 @@ func NewAuthService(opts Options) *AuthService {
 		standing:           opts.Standing,
 		customers:          opts.Customers,
 		sessions:           opts.Sessions,
+		deletions:          opts.Deletions,
 		challenges:         opts.Challenges,
 		otpSender:          opts.OTPSender,
 		accessSigner:       sharedauth.NewTokenSigner(opts.AccessTokenSecret),
@@ -315,6 +319,18 @@ func (s *AuthService) Me(ctx context.Context, customerID string) (profilemodels.
 	}
 
 	return foundCustomer.Public(), nil
+}
+
+// DeleteAccount deletes the authenticated customer's account. It is
+// idempotent: deleting an already-deleted account succeeds without change.
+func (s *AuthService) DeleteAccount(ctx context.Context, customerID string) error {
+	if s.deletions == nil {
+		return apperrors.Unavailable("Account deletion is temporarily unavailable.", nil)
+	}
+	if _, err := s.deletions.DeleteAccount(ctx, customerID); err != nil {
+		return apperrors.Internal("Your account could not be deleted. Please try again.", err)
+	}
+	return nil
 }
 
 func (s *AuthService) AccessSigner() *sharedauth.TokenSigner {

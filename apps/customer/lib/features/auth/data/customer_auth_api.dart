@@ -38,11 +38,15 @@ class CustomerAuthApi {
     required String otp,
     required String challengeId,
     required String deviceId,
+    String? referralCode,
   }) async {
     final body = _identifierBody(
       phone: phone,
       email: email,
     )..addAll({'otp': otp, 'challenge_id': challengeId, 'device_id': deviceId});
+    final code = referralCode?.trim() ?? '';
+    // Used by the server only when this verification creates the account.
+    if (code.isNotEmpty) body['referral_code'] = code;
     final data = await _sendJson('POST', '/auth/verify', body: body);
     return AuthTokenResult.fromJson(data);
   }
@@ -209,6 +213,11 @@ class CustomerAuthApi {
     required String id,
   }) async {
     await _sendJson('DELETE', '/saved-locations/$id', accessToken: accessToken);
+  }
+
+  /// Permanently deletes the signed-in customer's account.
+  Future<void> deleteAccount({required String accessToken}) async {
+    await _sendJson('DELETE', '/me', accessToken: accessToken);
   }
 
   Future<CustomerProfile> me({required String accessToken}) async {

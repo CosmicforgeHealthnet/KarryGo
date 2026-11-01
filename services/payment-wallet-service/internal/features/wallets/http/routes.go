@@ -19,6 +19,18 @@ func RegisterRoutes(group *gin.RouterGroup, service *walletusecases.WalletServic
 	customer.GET("/wallets/me/transactions", handler.CustomerTransactions)
 	customer.POST("/topups", handler.CreateTopUp)
 	customer.POST("/topups/:reference/verify", handler.VerifyTopUp)
+	// Customer payouts reuse the provider bank-account, PIN and withdrawal
+	// rules; only customer_available is withdrawable.
+	customer.GET("/bank-accounts", handler.CustomerListBankAccounts)
+	customer.POST("/bank-accounts/resolve", handler.ResolveBankAccount)
+	customer.POST("/bank-accounts", handler.CustomerRegisterBankAccount)
+	customer.DELETE("/bank-accounts/:id", handler.CustomerDeleteBankAccount)
+	customer.PUT("/bank-accounts/:id/default", handler.CustomerSetDefaultBankAccount)
+	customer.POST("/withdrawals", handler.CustomerRequestWithdrawal)
+	customer.GET("/withdrawals", handler.CustomerListWithdrawals)
+	customer.GET("/pin/status", handler.CustomerTransactionPinStatus)
+	customer.POST("/pin", handler.CustomerSetTransactionPin)
+	customer.PUT("/pin", handler.CustomerChangeTransactionPin)
 
 	provider := group.Group("/provider")
 	provider.Use(providerBearerMiddleware(providerAccessSecrets))

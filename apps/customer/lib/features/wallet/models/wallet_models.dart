@@ -158,23 +158,50 @@ class WalletTransaction {
 /// `₦204,000.00`. Shared by wallet UI that works in kobo.
 String formatKobo(int kobo) => _formatNaira(kobo);
 
-/// A bank account a customer can withdraw to.
-///
-/// NOTE: the payment-wallet-service has no customer bank-account or withdrawal
-/// endpoints yet, so these are mocked client-side. See
-/// [WalletWithdrawalController] for the TODO marker.
+/// A bank account the customer has linked for withdrawals
+/// (payment-wallet-service `GET /bank-accounts`).
 class BankAccount {
   const BankAccount({
     required this.id,
     required this.bankName,
     required this.accountNumber,
     required this.accountName,
+    this.bankCode = '',
+    this.currency = 'NGN',
+    this.status = 'active',
+    this.isDefault = false,
   });
 
   final String id;
+  final String bankCode;
   final String bankName;
   final String accountNumber;
   final String accountName;
+  final String currency;
+  final String status;
+  final bool isDefault;
+
+  factory BankAccount.fromJson(Map<String, dynamic> j) => BankAccount(
+    id: j['id']?.toString() ?? '',
+    bankCode: j['bank_code']?.toString() ?? '',
+    bankName: j['bank_name']?.toString() ?? '',
+    accountNumber: j['account_number']?.toString() ?? '',
+    accountName: j['account_name']?.toString() ?? '',
+    currency: j['currency']?.toString() ?? 'NGN',
+    status: j['status']?.toString() ?? 'active',
+    isDefault: j['is_default'] == true,
+  );
+
+  BankAccount copyWith({bool? isDefault}) => BankAccount(
+    id: id,
+    bankCode: bankCode,
+    bankName: bankName,
+    accountNumber: accountNumber,
+    accountName: accountName,
+    currency: currency,
+    status: status,
+    isDefault: isDefault ?? this.isDefault,
+  );
 
   /// Masked number for list display, e.g. `•••• 4321`.
   String get maskedNumber {
@@ -182,6 +209,125 @@ class BankAccount {
     return '•••• ${accountNumber.substring(accountNumber.length - 4)}';
   }
 }
+
+/// Result of `POST /bank-accounts/resolve` (Paystack name lookup).
+class ResolvedBankAccount {
+  const ResolvedBankAccount({
+    required this.accountNumber,
+    required this.accountName,
+  });
+  final String accountNumber;
+  final String accountName;
+
+  factory ResolvedBankAccount.fromJson(Map<String, dynamic> j) =>
+      ResolvedBankAccount(
+        accountNumber: j['account_number']?.toString() ?? '',
+        accountName: j['account_name']?.toString() ?? '',
+      );
+}
+
+enum WithdrawalStatus {
+  pending('Pending'),
+  processing('Processing'),
+  requiresOtp('Awaiting bank'),
+  paid('Paid'),
+  failed('Failed'),
+  reversed('Reversed');
+
+  const WithdrawalStatus(this.label);
+  final String label;
+
+  static WithdrawalStatus parse(String? raw) => switch (raw) {
+    'processing' => WithdrawalStatus.processing,
+    'requires_otp' => WithdrawalStatus.requiresOtp,
+    'paid' => WithdrawalStatus.paid,
+    'failed' => WithdrawalStatus.failed,
+    'reversed' => WithdrawalStatus.reversed,
+    _ => WithdrawalStatus.pending,
+  };
+
+  bool get isInFlight =>
+      this == WithdrawalStatus.pending ||
+      this == WithdrawalStatus.processing ||
+      this == WithdrawalStatus.requiresOtp;
+
+  WalletTxnStatus get chip => switch (this) {
+    WithdrawalStatus.paid => WalletTxnStatus.success,
+    WithdrawalStatus.failed ||
+    WithdrawalStatus.reversed => WalletTxnStatus.failed,
+    _ => WalletTxnStatus.pending,
+  };
+}
+
+/// A withdrawal (`POST /withdrawals`, `GET /withdrawals`).
+class CustomerWithdrawal {
+  const CustomerWithdrawal({
+    required this.id,
+    required this.reference,
+    required this.bankAccountId,
+    required this.amountKobo,
+    required this.status,
+    this.currency = 'NGN',
+    this.failureReason,
+    this.createdAt,
+  });
+
+  final String id;
+  final String reference;
+  final String bankAccountId;
+  final int amountKobo;
+  final String currency;
+  final WithdrawalStatus status;
+  final String? failureReason;
+  final DateTime? createdAt;
+
+  factory CustomerWithdrawal.fromJson(Map<String, dynamic> j) {
+    final reason = j['failure_reason']?.toString();
+    return CustomerWithdrawal(
+      id: j['id']?.toString() ?? '',
+      reference: j['reference']?.toString() ?? '',
+      bankAccountId: j['bank_account_id']?.toString() ?? '',
+      amountKobo: (j['amount_kobo'] as num? ?? 0).toInt(),
+      currency: j['currency']?.toString() ?? 'NGN',
+      status: WithdrawalStatus.parse(j['status']?.toString()),
+      failureReason: (reason == null || reason.isEmpty) ? null : reason,
+      createdAt: DateTime.tryParse(
+        j['created_at']?.toString() ?? '',
+      )?.toLocal(),
+    );
+  }
+}
+
+/// A Nigerian bank for the add-bank-account picker. Codes are the standard
+/// CBN/Paystack codes used by the resolve endpoint (copied from the truck
+/// provider app).
+class NigerianBank {
+  const NigerianBank(this.name, this.code);
+  final String name;
+  final String code;
+}
+
+const nigerianBanks = <NigerianBank>[
+  NigerianBank('Access Bank', '044'),
+  NigerianBank('Citibank', '023'),
+  NigerianBank('Ecobank', '050'),
+  NigerianBank('Fidelity Bank', '070'),
+  NigerianBank('First Bank of Nigeria', '011'),
+  NigerianBank('First City Monument Bank (FCMB)', '214'),
+  NigerianBank('Guaranty Trust Bank (GTBank)', '058'),
+  NigerianBank('Heritage Bank', '030'),
+  NigerianBank('Keystone Bank', '082'),
+  NigerianBank('Polaris Bank', '076'),
+  NigerianBank('Providus Bank', '101'),
+  NigerianBank('Stanbic IBTC Bank', '221'),
+  NigerianBank('Standard Chartered Bank', '068'),
+  NigerianBank('Sterling Bank', '232'),
+  NigerianBank('Union Bank', '032'),
+  NigerianBank('United Bank for Africa (UBA)', '033'),
+  NigerianBank('Unity Bank', '215'),
+  NigerianBank('Wema Bank', '035'),
+  NigerianBank('Zenith Bank', '057'),
+];
 
 /// A funding payment provider option shown on the Fund Wallet screen.
 enum WalletPaymentProvider {

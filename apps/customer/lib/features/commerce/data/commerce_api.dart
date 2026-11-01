@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:http/http.dart' as http;
 
+import '../models/basket.dart';
 import '../models/cart.dart';
 import '../models/catalogue.dart';
 import '../models/checkout.dart';
@@ -24,6 +25,8 @@ class CommerceApi {
        _client = client ?? http.Client();
 
   final ApiCoreConfig _config;
+
+  String get baseUrl => _config.baseUrl;
   final http.Client _client;
   final void Function()? onAuthFailure;
 
@@ -530,6 +533,40 @@ class CommerceApi {
     ),
   );
 
+  /// Replacement proposals across an order's vendor orders.
+  Future<List<SubstitutionProposal>> listOrderSubstitutions({
+    required String accessToken,
+    required String orderId,
+  }) async => _proposals(
+    await _request(
+      'GET',
+      '/orders/$orderId/substitutions',
+      accessToken: accessToken,
+    ),
+  );
+
+  /// Replacement proposals for one shortage case.
+
+  Future<List<SubstitutionProposal>> listCaseProposals({
+    required String accessToken,
+    required String caseId,
+  }) async => _proposals(
+    await _request(
+      'GET',
+      '/substitution-cases/$caseId/proposals',
+      accessToken: accessToken,
+    ),
+  );
+
+  static List<SubstitutionProposal> _proposals(Object? data) {
+    final list = data is Map ? data['proposals'] : data;
+    if (list is! List) return const [];
+    return list
+        .whereType<Map>()
+        .map((p) => SubstitutionProposal.fromJson(Map<String, dynamic>.from(p)))
+        .toList(growable: false);
+  }
+
   // ─── Problems ───────────────────────────────────────────────────────────────
 
   Future<OrderSupportCase> reportProblem({
@@ -588,6 +625,22 @@ class CommerceApi {
     ),
   );
 
+  /// Creates (or returns) the server-owned cart a change is priced from.
+  /// 409 means the order is past its change window.
+  Future<ChangeCart> openChangeCart({
+    required String accessToken,
+    required String orderId,
+    required String idempotencyKey,
+  }) async => ChangeCart.fromJson(
+    await _send(
+      'POST',
+      '/orders/$orderId/change-cart',
+      accessToken: accessToken,
+      idempotencyKey: idempotencyKey,
+      body: const {},
+    ),
+  );
+
   Future<CommercialChange> getChange({
     required String accessToken,
     required String orderId,
@@ -616,6 +669,143 @@ class CommerceApi {
           : const {},
     ),
   );
+
+  // --- Basket optimisation and recurring baskets ---
+
+  /// Prices cheaper ways to buy the customer's active shop cart.
+  Future<BasketOptimization> optimizeCart({
+    required String accessToken,
+    SubstitutionAllowance allowance =
+        SubstitutionAllowance.sameProductAnyVendor,
+    DeliverySpeed? speed,
+  }) async => BasketOptimization.fromJson(
+    await _send(
+      'POST',
+      '/basket/cart/optimize',
+      accessToken: accessToken,
+      body: {
+        'substitution_allowance': allowance.wire,
+        'fulfilment_preference': ?speed?.wire,
+      },
+    ),
+  );
+
+  Future<BasketVariant> getBasketProposal({
+    required String accessToken,
+    required String proposalId,
+  }) async => BasketVariant.fromJson(
+    await _send(
+      'GET',
+      '/basket/proposals/$proposalId',
+      accessToken: accessToken,
+    ),
+  );
+
+  /// Rewrites the active cart to the proposal. The cart must be requoted.
+  Future<BasketAcceptance> acceptBasketProposal({
+    required String accessToken,
+    required String proposalId,
+  }) async => BasketAcceptance.fromJson(
+    await _send(
+      'POST',
+      '/basket/proposals/$proposalId/accept',
+      accessToken: accessToken,
+    ),
+  );
+
+  Future<List<RecurringBasket>> listRecurringBaskets({
+    required String accessToken,
+  }) async {
+    final data = await _send(
+      'GET',
+      '/basket/recurring',
+      accessToken: accessToken,
+    );
+    return readTemplates(data);
+  }
+
+  static List<RecurringBasket> readTemplates(Map<String, dynamic> data) =>
+      (data['templates'] as List? ?? const [])
+          .whereType<Map>()
+          .map((t) => RecurringBasket.fromJson(Map<String, dynamic>.from(t)))
+          .toList(growable: false);
+
+  Future<RecurringBasket> createRecurringBasket({
+    required String accessToken,
+    required RecurringBasketDraft draft,
+  }) async => RecurringBasket.fromJson(
+    await _send(
+      'POST',
+      '/basket/recurring',
+      accessToken: accessToken,
+      body: draft.toJson(),
+    ),
+  );
+
+  Future<RecurringBasket> getRecurringBasket({
+    required String accessToken,
+    required String templateId,
+  }) async => RecurringBasket.fromJson(
+    await _send(
+      'GET',
+      '/basket/recurring/$templateId',
+      accessToken: accessToken,
+    ),
+  );
+
+  Future<RecurringBasket> updateRecurringBasket({
+    required String accessToken,
+    required RecurringBasket basket,
+    required RecurringBasketDraft draft,
+  }) async => RecurringBasket.fromJson(
+    await _send(
+      'PUT',
+      '/basket/recurring/${basket.id}',
+      accessToken: accessToken,
+      query: {'expected_version': '${basket.version}'},
+      body: draft.toJson(),
+    ),
+  );
+
+  Future<RecurringBasket> setRecurringBasketEnabled({
+    required String accessToken,
+    required RecurringBasket basket,
+    required bool enabled,
+  }) async => RecurringBasket.fromJson(
+    await _send(
+      'PUT',
+      '/basket/recurring/${basket.id}/state',
+      accessToken: accessToken,
+      query: {'expected_version': '${basket.version}'},
+      body: {'enabled': enabled},
+    ),
+  );
+
+  Future<BasketOccurrence> generateRecurringBasket({
+    required String accessToken,
+    required String templateId,
+  }) async => BasketOccurrence.fromJson(
+    await _send(
+      'POST',
+      '/basket/recurring/$templateId/generate',
+      accessToken: accessToken,
+    ),
+  );
+
+  Future<List<BasketOccurrence>> listBasketOccurrences({
+    required String accessToken,
+    required String templateId,
+  }) async {
+    final data = await _send(
+      'GET',
+      '/basket/recurring/$templateId/occurrences',
+      accessToken: accessToken,
+    );
+    return (data['occurrences'] as List? ?? const [])
+        .whereType<Map>()
+        .map((o) => BasketOccurrence.fromJson(Map<String, dynamic>.from(o)))
+        .toList(growable: false);
+  }
 
   // ─── Transport ──────────────────────────────────────────────────────────────
 

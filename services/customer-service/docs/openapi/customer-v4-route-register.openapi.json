@@ -246,6 +246,39 @@
             "CustomerBearer": []
           }
         ]
+      },
+      "delete": {
+        "operationId": "delete_api_v1_customer_me",
+        "x-handler": "cosmicforge/logistics/services/customer-service/internal/features/auth/http.(*AuthHandler).DeleteAccount-fm",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ],
+        "description": "Deletes the authenticated customer account: revokes all sessions, anonymises identifiers and removes personal data. Idempotent. Success data: {\"deleted\": true}."
       }
     },
     "/api/v1/customer/profile": {

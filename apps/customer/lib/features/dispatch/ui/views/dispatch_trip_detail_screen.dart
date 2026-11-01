@@ -236,7 +236,11 @@ class _DispatchTripDetailScreenState extends State<DispatchTripDetailScreen> {
                 Text(
                   booking.receiverName,
                   style: customerTextStyle(context, journeyBody).copyWith(
-                    color: customerColor(context, journeyInk, role: CustomerColorRole.foreground),
+                    color: customerColor(
+                      context,
+                      journeyInk,
+                      role: CustomerColorRole.foreground,
+                    ),
                   ),
                 ),
                 if (booking.receiverPhone.isNotEmpty)

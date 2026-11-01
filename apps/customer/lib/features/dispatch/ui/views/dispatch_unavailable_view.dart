@@ -16,7 +16,7 @@ class DispatchUnavailableView extends StatelessWidget {
     message:
         'We could not find an available rider near your pickup. Try again or choose another pickup.',
     action: 'Try again',
-    onAction: controller.startDispatchFlow,
+    onAction: controller.checkAvailabilityAndProceed,
     busy: controller.state.isLoading,
     secondary: 'Change pickup',
     onSecondary: controller.backToLocationEntry,

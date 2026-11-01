@@ -23,6 +23,8 @@ class PhoneEntryScreen extends StatefulWidget {
 class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
   late final TextEditingController _phoneController;
   late final TextEditingController _emailController;
+  late final TextEditingController _inviteController;
+  bool _showInvite = false;
   late CustomerAuthIdentifierType _identifierType;
   bool get _email => _identifierType == CustomerAuthIdentifierType.email;
   TextEditingController get _active =>
@@ -45,18 +47,24 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
           : widget.state.phone,
     );
     _emailController = TextEditingController(text: widget.state.email);
+    _inviteController = TextEditingController(
+      text: widget.controller.referralCode,
+    );
+    _showInvite = _inviteController.text.isNotEmpty;
   }
 
   @override
   void dispose() {
     _phoneController.dispose();
     _emailController.dispose();
+    _inviteController.dispose();
     super.dispose();
   }
 
   void _continue() {
     if (!_valid || widget.state.isLoading) return;
     FocusScope.of(context).unfocus();
+    widget.controller.setReferralCode(_inviteController.text);
     widget.controller.startAuth(
       type: _identifierType,
       value: _email
@@ -254,6 +262,45 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
                               ),
                             ),
                           ),
+                          const SizedBox(height: 8),
+                          if (!_showInvite)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                onPressed: widget.state.isLoading
+                                    ? null
+                                    : () => setState(() => _showInvite = true),
+                                child: const Text('Have an invite code?'),
+                              ),
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: TextField(
+                                controller: _inviteController,
+                                enabled: !widget.state.isLoading,
+                                textCapitalization: TextCapitalization.characters,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(r'[A-Za-z0-9-]'),
+                                  ),
+                                  LengthLimitingTextInputFormatter(24),
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: 'Invite code (optional)',
+                                  helperText: 'Only applies to new accounts.',
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 16,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (error != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 12),

@@ -89,14 +89,7 @@ class _CommerceSearchScreenState extends State<CommerceSearchScreen> {
       _error = null;
     });
     try {
-      final location = controller.location;
-      final hits = await controller.api.search(
-        accessToken: token,
-        domain: widget.domain,
-        query: query,
-        latitude: location?.latitude,
-        longitude: location?.longitude,
-      );
+      final hits = await controller.search(widget.domain, query);
       if (mounted && request == _searchId) {
         setState(
           () => _hits = hits

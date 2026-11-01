@@ -77,6 +77,7 @@ class DispatchBookingState {
     this.deliveryVerification,
     this.pickupVerifiedLocally = false,
     this.isResendingCode = false,
+    this.riderContact,
   });
 
   const DispatchBookingState.idle() : this(status: DispatchFlowStatus.idle);
@@ -123,6 +124,13 @@ class DispatchBookingState {
   final bool pickupVerifiedLocally;
   final bool isResendingCode;
 
+  final DispatchRiderContact? riderContact;
+
+  /// The server's pickup verification wins; the local flag only bridges the
+  /// gap until the next booking refresh confirms it.
+  bool get pickupVerified =>
+      activeBooking?.pickupVerifiedAt != null || pickupVerifiedLocally;
+
   double get walletBalanceNaira => (walletBalanceKobo ?? 0) / 100;
   bool get locationsReady =>
       pickupAddress.isNotEmpty && dropoffAddress.isNotEmpty;
@@ -167,11 +175,14 @@ class DispatchBookingState {
     VerificationCodeResult? deliveryVerification,
     bool? pickupVerifiedLocally,
     bool? isResendingCode,
+    DispatchRiderContact? riderContact,
+    bool clearRiderContact = false,
     bool clearError = false,
     bool clearFare = false,
     bool clearBooking = false,
     bool clearProviderSnapshot = false,
     bool clearRecommendsRider = false,
+    bool clearDeliveryVerification = false,
   }) {
     return DispatchBookingState(
       status: status ?? this.status,
@@ -216,10 +227,15 @@ class DispatchBookingState {
       providerLocation: clearProviderSnapshot
           ? null
           : (providerLocation ?? this.providerLocation),
-      deliveryVerification: deliveryVerification ?? this.deliveryVerification,
+      deliveryVerification: clearDeliveryVerification
+          ? null
+          : (deliveryVerification ?? this.deliveryVerification),
       pickupVerifiedLocally:
           pickupVerifiedLocally ?? this.pickupVerifiedLocally,
       isResendingCode: isResendingCode ?? this.isResendingCode,
+      riderContact: clearRiderContact
+          ? null
+          : (riderContact ?? this.riderContact),
     );
   }
 }
@@ -284,6 +300,26 @@ class DispatchBookingController extends ChangeNotifier {
   /// one-shot lifecycle hook, so it needs its own idempotency flag.
   bool _restoreAttempted = false;
 
+  /// Idempotency key for the booking-create request. Minted once per confirm
+  /// draft and reused on retries so a lost response cannot charge twice.
+  String? _createKey;
+
+  @visibleForTesting
+  String? get pendingIdempotencyKey => _createKey;
+
+  /// Whether [_createKey] has already been sent, so a 409 on a retry can be
+  /// read as "this booking already exists" rather than a conflict.
+  bool _createKeySent = false;
+
+  bool _deliveryCodeInFlight = false;
+  bool _riderContactInFlight = false;
+
+  /// Live-track socket bookkeeping: each connect attempt bumps the epoch so a
+  /// stale callback cannot restart a socket that was replaced or stopped.
+  int _socketEpoch = 0;
+  int _socketRestarts = 0;
+  static const _maxSocketRestarts = 3;
+
   void _bumpGeneration() => _stateGeneration++;
 
   void _emit(DispatchBookingState next) {
@@ -325,11 +361,20 @@ class DispatchBookingController extends ChangeNotifier {
   /// flow and resumes polling.
   void openActiveBooking(DispatchBooking booking) {
     _bumpGeneration();
+    final switching = _state.activeBooking?.id != booking.id;
+    if (switching) _stopLocationPolling();
     _emit(
       _state.copyWith(
         activeBooking: booking,
         clearError: true,
         clearProviderSnapshot: true,
+        clearTripProgress: switching,
+        clearDeliveryVerification: switching,
+        pickupVerifiedLocally: switching ? false : null,
+        reviewRating: switching ? 0 : null,
+        reviewText: switching ? '' : null,
+        clearRecommendsRider: switching,
+        clearRiderContact: switching,
       ),
     );
     _startPolling();
@@ -593,6 +638,7 @@ class DispatchBookingController extends ChangeNotifier {
         // non-fatal: wallet fetch failure just means balance won't show
       }
 
+      _createKey ??= _newIdempotencyKey();
       _emit(
         _state.copyWith(
           status: DispatchFlowStatus.payment,
@@ -651,9 +697,13 @@ class DispatchBookingController extends ChangeNotifier {
   // ─── Booking creation ──────────────────────────────────────────────────────
 
   Future<void> _createBookingAndStartSearch(String token) async {
+    final key = _createKey ??= _newIdempotencyKey();
+    final isRetry = _createKeySent;
+    _createKeySent = true;
     try {
       final booking = await _api.createBooking(
         accessToken: token,
+        idempotencyKey: key,
         pickupAddress: _state.pickupAddress,
         pickupLat: _state.pickupLat,
         pickupLng: _state.pickupLng,
@@ -670,6 +720,7 @@ class DispatchBookingController extends ChangeNotifier {
         serviceTier: _state.serviceTier.name,
         paymentMethod: 'wallet',
       );
+      _clearCreateKey();
       _emit(
         _state.copyWith(
           status: DispatchFlowStatus.searching,
@@ -679,6 +730,15 @@ class DispatchBookingController extends ChangeNotifier {
       );
       _startPolling();
     } catch (e) {
+      if (isRetry && e is ApiException && e.statusCode == 409) {
+        // The first attempt did create the booking; pick it up instead of
+        // reporting a conflict.
+        if (await _resumeCreatedBooking()) return;
+      }
+      // A definitive rejection means nothing was created, so the corrected
+      // retry is a new request. Transport/5xx outcomes are ambiguous: the key
+      // is kept and a retry replays the original request.
+      if (e is ApiException && _isDefinitiveRejection(e)) _clearCreateKey();
       _emit(
         _state.copyWith(
           status: DispatchFlowStatus.payment,
@@ -687,6 +747,24 @@ class DispatchBookingController extends ChangeNotifier {
         ),
       );
     }
+  }
+
+  Future<bool> _resumeCreatedBooking() async {
+    await loadHistory();
+    for (final b in _state.bookingHistory) {
+      if (b.status.isSearching || b.status.isActive) {
+        _clearCreateKey();
+        _emit(_state.copyWith(isLoading: false, clearError: true));
+        openActiveBooking(b);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _clearCreateKey() {
+    _createKey = null;
+    _createKeySent = false;
   }
 
   // ─── Cancel ────────────────────────────────────────────────────────────────
@@ -796,37 +874,70 @@ class DispatchBookingController extends ChangeNotifier {
     // The websocket is the fast path: it carries every fix the rider reports
     // instead of whatever a poll happens to catch. The poll stays on as the
     // safety net, relaxed because the socket is doing the work.
-    _startLocationSocket();
     _locationTimer = Timer.periodic(
       const Duration(seconds: 20),
       (_) => _pollRiderLocation(),
     );
+    unawaited(_startLocationSocket());
   }
 
   void _stopLocationPolling() {
     _locationTimer?.cancel();
     _locationTimer = null;
+    _socketEpoch++;
+    _socketRestarts = 0;
     _locationSocket?.stop();
     _locationSocket = null;
   }
 
-  void _startLocationSocket() {
+  /// Connects the live-track socket with a freshly minted track token. The
+  /// token lives only minutes, so every reconnect (including after a rejected
+  /// handshake) mints a new one. Repeated failures fall back to polling.
+  Future<void> _startLocationSocket() async {
     if (_auth.isMock) return;
     final token = _accessToken();
     final bookingId = _state.activeBooking?.id;
     if (token == null || bookingId == null) return;
 
-    final uri = _api.bookingTrackUri(accessToken: token, bookingId: bookingId);
-    if (uri == null) return;
+    final epoch = ++_socketEpoch;
+    String? trackToken;
+    try {
+      trackToken = await _api.fetchTrackToken(
+        accessToken: token,
+        bookingId: bookingId,
+      );
+    } catch (_) {
+      trackToken = null;
+    }
+    if (epoch != _socketEpoch ||
+        _locationTimer == null ||
+        _state.activeBooking?.id != bookingId) {
+      return;
+    }
+    final uri = trackToken == null
+        ? null
+        : _api.bookingTrackUri(trackToken: trackToken, bookingId: bookingId);
+    if (uri == null) {
+      _tightenLocationPoll();
+      return;
+    }
 
     _locationSocket?.stop();
     _locationSocket = WebSocketTrackSource(
       url: uri.toString(),
-      // If the service has no live-track route configured the socket gives up
-      // and the poll carries the delivery on its own.
-      onUnavailable: _tightenLocationPoll,
+      onUnavailable: () {
+        if (epoch != _socketEpoch) return;
+        if (++_socketRestarts > _maxSocketRestarts) {
+          _tightenLocationPoll();
+          return;
+        }
+        unawaited(_startLocationSocket());
+      },
     );
-    _locationSocket!.start(_onTrackedPosition);
+    _locationSocket!.start((point) {
+      _socketRestarts = 0;
+      _onTrackedPosition(point);
+    });
   }
 
   /// Falls back to the original poll cadence once the socket has given up.
@@ -903,7 +1014,14 @@ class DispatchBookingController extends ChangeNotifier {
 
   void _startSearchTimeout() {
     _searchTimeoutTimer?.cancel();
-    _searchTimeoutTimer = Timer(searchTimeout, () async {
+    // Anchored to the booking's creation so re-opening the flow does not
+    // restart the clock.
+    final createdAt = _state.activeBooking?.createdAt;
+    var remaining = createdAt == null
+        ? searchTimeout
+        : createdAt.add(searchTimeout).difference(DateTime.now());
+    if (remaining.isNegative) remaining = Duration.zero;
+    _searchTimeoutTimer = Timer(remaining, () async {
       if (_state.status != DispatchFlowStatus.searching) return;
       final bookingId = _state.activeBooking?.id;
       final token = _accessToken();
@@ -1094,8 +1212,11 @@ class DispatchBookingController extends ChangeNotifier {
         ),
       );
       _maybeFetchRiderInfo(booking);
-      // The delivery code is generated once the rider starts the trip —
-      // fetch it once so the customer can display it to the rider later.
+      if (_state.riderContact?.phone.isNotEmpty != true) {
+        unawaited(_fetchRiderContact());
+      }
+      // The delivery code is generated once the rider starts the trip; keep
+      // asking on each poll until it arrives.
       if (status == DispatchBookingStatus.inTransit &&
           _state.deliveryVerification == null) {
         unawaited(_fetchDeliveryCode());
@@ -1103,10 +1224,17 @@ class DispatchBookingController extends ChangeNotifier {
       return;
     }
 
-    // Still searching. Clear a stale rider snapshot if the booking dropped
-    // back to searching without a provider.
+    // Still searching, or a status this build does not know yet (treated as
+    // in progress without dropping a live trip screen). Clear a stale rider
+    // snapshot if the booking fell back to searching without a provider.
+    final keepLiveScreen =
+        status == DispatchBookingStatus.unknown &&
+        _state.status == DispatchFlowStatus.activeTrip;
     _emit(
       _state.copyWith(
+        status: keepLiveScreen
+            ? DispatchFlowStatus.activeTrip
+            : DispatchFlowStatus.searching,
         activeBooking: booking,
         clearProviderSnapshot: booking.providerId == null,
       ),
@@ -1128,6 +1256,25 @@ class DispatchBookingController extends ChangeNotifier {
             _emit(_state.copyWith(providerSnapshot: p));
           })
           .catchError((_) {});
+    }
+  }
+
+  Future<void> _fetchRiderContact() async {
+    final token = _accessToken();
+    final bookingId = _state.activeBooking?.id;
+    if (token == null || bookingId == null || _riderContactInFlight) return;
+    _riderContactInFlight = true;
+    try {
+      final contact = await _api.getRiderContact(
+        accessToken: token,
+        bookingId: bookingId,
+      );
+      if (contact == null || _state.activeBooking?.id != bookingId) return;
+      _emit(_state.copyWith(riderContact: contact));
+    } catch (_) {
+      // Retried on the next poll.
+    } finally {
+      _riderContactInFlight = false;
     }
   }
 
@@ -1164,15 +1311,19 @@ class DispatchBookingController extends ChangeNotifier {
   Future<void> _fetchDeliveryCode() async {
     final token = _accessToken();
     final bookingId = _state.activeBooking?.id;
-    if (token == null || bookingId == null) return;
+    if (token == null || bookingId == null || _deliveryCodeInFlight) return;
+    _deliveryCodeInFlight = true;
     try {
       final result = await _api.getVerificationCode(
         accessToken: token,
         bookingId: bookingId,
       );
+      if (_state.activeBooking?.id != bookingId) return;
       _emit(_state.copyWith(deliveryVerification: result));
     } catch (_) {
-      // Missed/failed fetch — the resend button lets the customer retry.
+      // Retried on the next poll while the code is still missing.
+    } finally {
+      _deliveryCodeInFlight = false;
     }
   }
 
@@ -1199,16 +1350,33 @@ class DispatchBookingController extends ChangeNotifier {
   void reset() {
     _bumpGeneration();
     _stopPolling();
+    _clearCreateKey();
     _emit(const DispatchBookingState.idle());
   }
 
+  /// Returns a finished flow to idle so the next entry starts a fresh draft.
+  /// A booking that is still live is left untouched.
+  void resetIfFinished() {
+    switch (_state.status) {
+      case DispatchFlowStatus.completed:
+      case DispatchFlowStatus.cancelled:
+      case DispatchFlowStatus.error:
+      case DispatchFlowStatus.unavailable:
+        reset();
+      default:
+        break;
+    }
+  }
+
   void backToPackageInfo() {
+    _clearCreateKey();
     _emit(
       _state.copyWith(status: DispatchFlowStatus.packageInfo, clearError: true),
     );
   }
 
   void backToLocationEntry() {
+    _clearCreateKey();
     _emit(
       _state.copyWith(
         status: DispatchFlowStatus.locationEntry,
@@ -1220,8 +1388,30 @@ class DispatchBookingController extends ChangeNotifier {
   // ─── Utilities ─────────────────────────────────────────────────────────────
 
   String _errorMessage(Object e) {
-    if (e is ApiException) return e.message;
-    return e.toString();
+    if (e is ApiException) {
+      final fieldMessages = e.fields
+          .map((f) => f.message.trim())
+          .where((m) => m.isNotEmpty)
+          .toList();
+      if (fieldMessages.isNotEmpty) return fieldMessages.join('\n');
+      return e.message;
+    }
+    return 'Something went wrong. Please try again.';
+  }
+
+  static bool _isDefinitiveRejection(ApiException e) {
+    final code = e.statusCode;
+    if (code == null || code < 400 || code >= 500) return false;
+    return code != 408 && code != 409 && code != 429;
+  }
+
+  static String _newIdempotencyKey() {
+    final random = math.Random.secure();
+    final hex = List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    return 'dispatch-create-$hex';
   }
 
   @override

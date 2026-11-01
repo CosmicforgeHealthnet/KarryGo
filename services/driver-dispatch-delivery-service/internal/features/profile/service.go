@@ -768,3 +768,25 @@ func validationBadRequest(message string, fields []apperrors.FieldViolation) *ap
 	err.Fields = fields
 	return err
 }
+
+// RiderContact is the minimum a customer needs to call the rider currently on
+// their delivery. Callers must authorise the request against an active trip.
+type RiderContact struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+}
+
+func (s *Service) GetRiderContact(ctx context.Context, providerID string) (RiderContact, error) {
+	provider, ok, err := s.repository.GetProviderByID(ctx, strings.TrimSpace(providerID))
+	if err != nil {
+		return RiderContact{}, err
+	}
+	if !ok || strings.TrimSpace(provider.Phone) == "" {
+		return RiderContact{}, apperrors.NotFound("Rider contact is not available.", nil)
+	}
+	contact := RiderContact{Phone: provider.Phone}
+	if provider.FullName != nil {
+		contact.Name = strings.TrimSpace(*provider.FullName)
+	}
+	return contact, nil
+}

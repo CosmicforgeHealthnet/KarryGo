@@ -214,6 +214,7 @@ func main() {
 		OTPDebug:           cfg.OTPDebug,
 		TestLogin:          testLogin,
 		Standing:           accountStanding,
+		Deletions:          authrepositories.NewPostgresAccountDeletionRepository(db),
 	})
 
 	shareRepo := &sharerepositories.Postgres{DB: db}

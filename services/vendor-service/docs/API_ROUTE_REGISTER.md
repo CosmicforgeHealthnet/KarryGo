@@ -1268,6 +1268,8 @@ separate authenticated path and never creates a platform mission.
 | POST | /api/v1/commerce/substitutions/{proposalId}/reject |
 | GET | /api/v1/commerce/substitution-cases |
 | GET | /api/v1/commerce/substitution-cases/{caseId} |
+| GET | /api/v1/commerce/substitution-cases/{caseId}/proposals |
+| GET | /api/v1/commerce/orders/{orderId}/substitutions |
 | POST | /api/v1/commerce/substitution-cases/{caseId}/accept |
 | POST | /api/v1/commerce/substitution-cases/{caseId}/reject |
 | POST | /api/v1/vendor/commerce/orders/{vendorOrderId}/reject |
@@ -1474,6 +1476,7 @@ all rather than routes that can only answer 503.
 | GET | /api/v1/commerce/orders/{orderId}/payment | Read the payment operation bound to one purchase |
 | POST | /api/v1/commerce/orders/{orderId}/commercial-changes | Request a material customer change and create a replacement quote |
 | GET | /api/v1/commerce/orders/{orderId}/commercial-changes/{changeId} | Read the durable change/replacement quote chain |
+| POST | /api/v1/commerce/orders/{orderId}/change-cart | Rebuild a placed order (lines and Food options) into its own ORDER_CHANGE cart for a commercial change; checkout of it reserves no stock |
 | POST | /api/v1/commerce/commercial-changes/{changeId}/approve | Explicitly approve the replacement quote and apply its Wallet delta |
 | POST | /api/v1/commerce/commercial-changes/{changeId}/reject | Reject a replacement quote without moving money |
 
@@ -1984,6 +1987,7 @@ Customer access bearer only. CUSTOMER_FOOD_ENABLED/CUSTOMER_SHOP_ENABLED and mat
 | POST | `/api/v1/commerce/shop/search` | Customer bearer |
 | GET | `/api/v1/commerce/shop/search/suggestions` | Customer bearer |
 | GET | `/api/v1/commerce/carts/{cartId}/delivery-preview` | Customer bearer |
+| GET | `/api/v1/commerce/media/{ref}` | Customer bearer; streams only images attached to an ACTIVE food item, shop product or brand of an ACTIVE business (`Cache-Control: private, max-age=3600`) |
 
 ### Pastry attached option-group discovery (11 October 2026)
 
@@ -2045,3 +2049,13 @@ These source-owned routes are mounted at the root, never under public Swagger or
 | POST | /internal/vendor/v1/admin/commands | Fixed owner action |
 | GET | /internal/vendor/v1/admin/commands/{kind}/{id} | Native decision history |
 | GET | /internal/vendor/v1/admin/commands/{kind}/{id}/{key} | Original command readback |
+
+### Customer images, substitution listing and customer views - 1 November 2026
+
+- `GET /api/v1/commerce/media/{ref}` streams catalogue/storefront images. Customer catalogue items, storefronts, order lines and substitution proposals now carry `image_urls` (relative `/api/v1/commerce/media/<ref>` paths) next to the existing `media_refs`.
+- `GET /api/v1/commerce/substitution-cases/{caseId}/proposals` (owner-only, every proposal on the case) and `GET /api/v1/commerce/orders/{orderId}/substitutions` (owner-only, PENDING proposals) return `{proposals: [...]}`.
+- Customer substitution case/proposal reads and commercial-change `replacement_quote` now serialize explicit snake_case views; vendor staff routes are unchanged.
+- `GET /api/v1/commerce/orders` now includes `vendor_orders` with `lines` (no money allocations) per purchase.
+- `POST /api/v1/commerce/orders/{orderId}/change-cart` rebuilds a placed order into an ORDER_CHANGE cart (migration 000137) from cart lines frozen when the order was cut. Change carts sit outside the one-live-cart rule, check out without reserving stock, can never become an order, and must carry exactly the order's goods. Applying a commercial change now cancels the checkout it was quoted from (releasing only that checkout's own hold, never the order's) and retires an order-change cart.
+
+Current inventory: 906 mounted routes; 916 OpenAPI operations.

@@ -99,6 +99,7 @@ enum TaxiBookingStatus {
     TaxiBookingStatus.enRoutePickup => 'Your driver is on the way',
     TaxiBookingStatus.arrivedAtPickup => 'Your driver has arrived',
     TaxiBookingStatus.inProgress => 'Trip has started',
+    TaxiBookingStatus.scheduled => 'Ride scheduled',
     _ => 'Ride in progress',
   };
 
@@ -125,6 +126,8 @@ enum TaxiBookingStatus {
       isParcel
           ? 'The package is on its way to the receiver.'
           : 'Sit back and enjoy the ride.',
+    TaxiBookingStatus.scheduled =>
+      'We will start looking for a driver closer to your pickup time.',
     _ => isParcel ? 'Your delivery is under way.' : 'Your ride is under way.',
   };
 }
@@ -330,6 +333,7 @@ class TaxiBooking {
     this.isFragile = false,
     this.cancelReason,
     this.cancelledBy,
+    this.outcomeReason,
     this.scheduledAt,
     this.acceptedAt,
     this.arrivedAt,
@@ -370,6 +374,23 @@ class TaxiBooking {
   final DateTime? completedAt;
   final DateTime? cancelledAt;
   final DateTime? createdAt;
+
+  /// Why a finished booking ended, e.g. `PAYMENT_FAILED`. Null while live or
+  /// after a normal completion.
+  final String? outcomeReason;
+
+  bool get isPaymentFailure => outcomeReason == 'PAYMENT_FAILED';
+
+  /// Customer-facing explanation of [outcomeReason], or null when generic.
+  String? get outcomeMessage => switch (outcomeReason) {
+    'PAYMENT_FAILED' => 'Your wallet balance is too low for this ride.',
+    'NO_DRIVER_AVAILABLE' => 'No drivers were available. Please try again.',
+    'SEARCH_TIMEOUT' => 'No drivers found nearby. Please try again later.',
+    'CUSTOMER_CANCELLED' => 'You cancelled this request.',
+    'DRIVER_CANCELLED' => 'Your driver cancelled this ride.',
+    'ADMIN_CANCELLED' => 'This ride was cancelled by Karryam support.',
+    _ => null,
+  };
 
   bool get isParcel => rideMode.isParcel;
 
@@ -440,6 +461,7 @@ class TaxiBooking {
       isFragile: json['is_fragile'] == true,
       cancelReason: json['cancel_reason'] as String?,
       cancelledBy: json['cancelled_by'] as String?,
+      outcomeReason: json['outcome_reason'] as String?,
       scheduledAt: _date(json['scheduled_at']),
       acceptedAt: _date(json['accepted_at']),
       arrivedAt: _date(json['arrived_at']),
@@ -471,6 +493,105 @@ class TaxiHandoverCredential {
     return TaxiHandoverCredential(
       code: (json['code'] as String?) ?? '',
       expiresAt: raw is String ? DateTime.tryParse(raw)?.toLocal() : null,
+    );
+  }
+}
+
+/// What `GET /customer/bookings/:id/location` reports while a ride is live:
+/// the ETAs, plus the driver's last fix when the service is sharing it.
+@immutable
+class TaxiTracking {
+  const TaxiTracking({
+    this.pickupEta,
+    this.dropoffEta,
+    this.driverLat,
+    this.driverLng,
+    this.driverHeading,
+  });
+
+  final DateTime? pickupEta;
+  final DateTime? dropoffEta;
+  final double? driverLat;
+  final double? driverLng;
+  final double? driverHeading;
+
+  bool get hasDriverLocation => driverLat != null && driverLng != null;
+
+  factory TaxiTracking.fromJson(Map<String, dynamic> json, {DateTime? now}) {
+    final base = now ?? DateTime.now();
+    final seconds = json['eta_seconds'];
+    DateTime? eta(String key) {
+      final secs = seconds is Map ? (seconds[key] as num?)?.toInt() : null;
+      return secs == null ? null : base.add(Duration(seconds: secs));
+    }
+
+    final location = json['location'];
+    final available =
+        location is Map &&
+        location['available'] == true &&
+        json['location_state'] != 'UNAVAILABLE';
+    double? coord(String key) =>
+        available ? (location[key] as num?)?.toDouble() : null;
+
+    return TaxiTracking(
+      pickupEta: eta('pickup'),
+      dropoffEta: eta('dropoff'),
+      driverLat: coord('lat'),
+      driverLng: coord('lng'),
+      driverHeading: coord('heading'),
+    );
+  }
+}
+
+/// The assigned driver and car, from `GET /customer/bookings/:id/driver`.
+/// [phone] is empty unless the trip is active.
+@immutable
+class TaxiDriverInfo {
+  const TaxiDriverInfo({
+    required this.displayName,
+    this.photoUrl = '',
+    this.rating,
+    this.phone = '',
+    this.make = '',
+    this.model = '',
+    this.colour = '',
+    this.plate = '',
+    this.vehicleClass = '',
+  });
+
+  final String displayName;
+  final String photoUrl;
+  final double? rating;
+  final String phone;
+  final String make;
+  final String model;
+  final String colour;
+  final String plate;
+  final String vehicleClass;
+
+  /// "Blue Toyota Corolla", skipping whatever the service left blank.
+  String get vehicleLine =>
+      [colour, make, model].where((v) => v.trim().isNotEmpty).join(' ');
+
+  factory TaxiDriverInfo.fromJson(Map<String, dynamic> json) {
+    Map<String, dynamic> section(String key) {
+      final v = json[key];
+      return v is Map ? Map<String, dynamic>.from(v) : const {};
+    }
+
+    final driver = section('driver');
+    final vehicle = section('vehicle');
+    String str(Map<String, dynamic> m, String k) => (m[k] as String?) ?? '';
+    return TaxiDriverInfo(
+      displayName: str(driver, 'display_name'),
+      photoUrl: str(driver, 'photo_url'),
+      rating: (driver['rating'] as num?)?.toDouble(),
+      phone: str(driver, 'phone'),
+      make: str(vehicle, 'make'),
+      model: str(vehicle, 'model'),
+      colour: str(vehicle, 'colour'),
+      plate: str(vehicle, 'plate'),
+      vehicleClass: str(vehicle, 'vehicle_class'),
     );
   }
 }

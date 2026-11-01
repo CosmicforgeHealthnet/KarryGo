@@ -10,6 +10,8 @@ import '../models/cart.dart';
 import '../state/commerce_controller.dart';
 import 'food/food_cart_photo.dart';
 import '../models/storefront.dart';
+import 'basket/cheaper_basket_sheet.dart';
+import 'basket/recurring_baskets_screen.dart';
 import 'checkout_screen.dart';
 import 'commerce_scope.dart';
 import 'widgets/commerce_widgets.dart';
@@ -312,6 +314,40 @@ class _CartScreenState extends State<CartScreen> {
           ),
           onTap: cart.isEditable ? () => _editReceiver(cart) : null,
         ),
+        if (_domain == CommerceDomain.shop && cart.isEditable) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: FigmaSecondaryButton(
+                  label: 'Find a cheaper basket',
+                  onPressed: () {
+                    if (!busy) {
+                      showCheaperBasketSheet(
+                        context,
+                        controller: controller,
+                        cart: cart,
+                      );
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FigmaSecondaryButton(
+                  label: 'Repeat orders',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          RecurringBasketsScreen(scope: widget.scope),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
         const Divider(),
         const SizedBox(height: 14),
         _SummaryRow('Items', money(cart.estimatedSubtotalMinor)),

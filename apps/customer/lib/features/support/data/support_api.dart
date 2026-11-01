@@ -112,6 +112,83 @@ class SupportApi {
         .toList();
   }
 
+  /// Raises an emergency case at the top of the support queue. Location and
+  /// booking context are best-effort: an SOS is never refused for lacking them.
+  Future<Complaint> sendSos({
+    required String accessToken,
+    required String serviceType,
+    String? description,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final data = await _sendJson(
+      'POST',
+      '/sos',
+      accessToken: accessToken,
+      body: {
+        'service_type': serviceType,
+        'description': ?description,
+        'lat': ?latitude,
+        'lng': ?longitude,
+      },
+    );
+    return Complaint.fromJson(data);
+  }
+
+  Future<List<HelpArticle>> listFaqs({required String accessToken}) async {
+    final data = await _sendJson('GET', '/support/faqs?audience=customer', accessToken: accessToken);
+    final raw = data['faqs'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => HelpArticle.fromJson(Map<String, dynamic>.from(e)))
+        .toList(growable: false);
+  }
+
+  Future<void> markMessagesRead({required String accessToken, required String complaintId}) async {
+    await _sendJson('POST', '/complaints/$complaintId/messages/read', accessToken: accessToken);
+  }
+
+  /// Attaches an uploaded file (see EvidenceUploader) to a complaint.
+  Future<void> addEvidence({
+    required String accessToken,
+    required String complaintId,
+    required String mediaRef,
+    String? note,
+  }) async {
+    await _sendJson(
+      'POST',
+      '/complaints/$complaintId/evidence',
+      accessToken: accessToken,
+      body: {'media_asset_id': mediaRef, 'note': ?note},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> listEvidence({
+    required String accessToken,
+    required String complaintId,
+  }) async {
+    final data = await _sendJson('GET', '/complaints/$complaintId/evidence', accessToken: accessToken);
+    final raw = data['evidence'];
+    if (raw is! List) return const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(growable: false);
+  }
+
+  /// Escalates a complaint to a formal dispute against the other party.
+  Future<void> escalateToDispute({
+    required String accessToken,
+    required String complaintId,
+    required String respondentType,
+    required String respondentId,
+  }) async {
+    await _sendJson(
+      'POST',
+      '/complaints/$complaintId/dispute',
+      accessToken: accessToken,
+      body: {'respondent_type': respondentType, 'respondent_id': respondentId},
+    );
+  }
+
   void close() => _client.close();
 
   Future<Map<String, dynamic>> _sendJson(

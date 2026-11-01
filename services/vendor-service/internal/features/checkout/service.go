@@ -237,6 +237,19 @@ func (s *Service) StartCheckout(
 		)
 	}
 
+	// An order-change cart re-quotes a placed order whose stock is already
+	// held by that order, so its checkout validates without reserving again.
+	var purpose string
+	if err = s.store.db.QueryRow(ctx, `SELECT purpose FROM commerce_carts WHERE id=$1 AND customer_id=$2`, current.ID, customerID).Scan(&purpose); err != nil {
+		return Session{}, err
+	}
+	if purpose == CartPurposeOrderChange {
+		for i := range groups {
+			groups[i].RequiresStockReservation = false
+			groups[i].ReservationStatus = ReservationNotRequired
+		}
+	}
+
 	return s.reserveAndFinalize(
 		ctx,
 		customerID,
@@ -244,6 +257,9 @@ func (s *Service) StartCheckout(
 		groups,
 	)
 }
+
+// CartPurposeOrderChange marks a cart rebuilt from a placed order.
+const CartPurposeOrderChange = "ORDER_CHANGE"
 
 // revalidateLines re-resolves every cart line against its owning authority.
 //

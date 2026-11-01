@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../../../shared/design/customer_icons.dart';
 import '../../../shared/design/customer_journey.dart';
-import '../../mock/customer_mock_scope.dart';
 import '../../auth/models/customer_auth_models.dart';
 import '../../support/data/support_api.dart';
 import '../data/wallet_api.dart';
@@ -91,19 +90,13 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
   }
 
   Future<void> _openWithdrawal() async {
-    if (CustomerMockScope.maybeOf(context) == null) {
-      await showJourneyResponse(
-        context,
-        title: 'Bank withdrawals',
-        message:
-            'This wallet currently supports payments and top-ups. Bank withdrawals are not available yet.',
-      );
-      return;
-    }
     final submitted = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => WalletWithdrawalFlowScreen(
           availableKobo: _wallet?.availableKobo ?? 0,
+          pendingKobo: _wallet?.pendingKobo ?? 0,
+          walletApi: widget.walletApi,
+          accessToken: widget.session.accessToken,
         ),
       ),
     );

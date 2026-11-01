@@ -671,6 +671,24 @@ func (s *BookingService) GetByIDForCustomer(ctx context.Context, id, customerID 
 	return s.bookings.GetByIDForCustomer(ctx, id, customerID)
 }
 
+// GetAssignedDriver returns the driver and vehicle for the customer's own
+// booking. Another customer's booking and a booking with no committed driver
+// are both 404, so neither can be probed.
+func (s *BookingService) GetAssignedDriver(ctx context.Context, id, customerID string) (bookingmodels.PublicAssignedDriver, error) {
+	booking, err := s.GetByIDForCustomer(ctx, id, customerID)
+	if err != nil {
+		return bookingmodels.PublicAssignedDriver{}, err
+	}
+	if !booking.HasAssignedDriver() {
+		return bookingmodels.PublicAssignedDriver{}, apperrors.NotFound("No driver has been assigned to this ride yet.", nil)
+	}
+	driver, err := s.bookings.GetAssignedDriver(ctx, booking.ID)
+	if err != nil {
+		return bookingmodels.PublicAssignedDriver{}, err
+	}
+	return driver.Public(booking.DriverContactable()), nil
+}
+
 func (s *BookingService) ListByCustomer(ctx context.Context, customerID string, limit int) ([]bookingmodels.Booking, error) {
 	return s.bookings.ListByCustomer(ctx, strings.TrimSpace(customerID), limit)
 }

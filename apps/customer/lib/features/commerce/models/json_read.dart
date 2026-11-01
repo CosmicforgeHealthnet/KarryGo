@@ -47,3 +47,10 @@ List<String> readStrings(Map<String, dynamic> json, String key) {
   if (value is! List) return const [];
   return value.map((item) => item.toString()).toList(growable: false);
 }
+
+/// Media for a catalogue entry. Resolved `image_urls` (commerce media paths or
+/// https URLs) come first; raw `media_refs` remain as a fallback.
+List<String> readMediaRefs(Map<String, dynamic> json) => [
+  ...readStrings(json, 'image_urls'),
+  ...readStrings(json, 'media_refs'),
+];

@@ -230,6 +230,7 @@ class DispatchBooking {
     this.cancelReason,
     this.cancelledAt,
     this.completedAt,
+    this.pickupVerifiedAt,
     this.routePickupPolyline = '',
     this.routeDropoffPolyline = '',
     required this.createdAt,
@@ -262,6 +263,10 @@ class DispatchBooking {
   final String? cancelReason;
   final DateTime? cancelledAt;
   final DateTime? completedAt;
+
+  /// When the customer verified the rider at pickup. Server-owned, so it
+  /// survives an app restart.
+  final DateTime? pickupVerifiedAt;
 
   /// Encoded road geometry for the two legs the customer watches: the rider
   /// approaching the pickup, then the package moving to the drop-off. Empty
@@ -311,6 +316,9 @@ class DispatchBooking {
     completedAt: j['completed_at'] != null
         ? DateTime.tryParse(j['completed_at'] as String)
         : null,
+    pickupVerifiedAt: DateTime.tryParse(
+      j['pickup_verified_at'] as String? ?? '',
+    ),
     routePickupPolyline: j['route_pickup_polyline'] as String? ?? '',
     routeDropoffPolyline: j['route_dropoff_polyline'] as String? ?? '',
     createdAt: DateTime.parse(j['created_at'] as String),
@@ -321,6 +329,23 @@ class DispatchBooking {
   /// no route to draw and consumers fall back to a straight line.
   String get activeRoutePolyline =>
       status.isBeforePickup ? routePickupPolyline : routeDropoffPolyline;
+}
+
+// ─── Rider contact ────────────────────────────────────────────────────────────
+
+/// How to reach the assigned rider while the delivery is live.
+@immutable
+class DispatchRiderContact {
+  const DispatchRiderContact({required this.name, required this.phone});
+
+  final String name;
+  final String phone;
+
+  factory DispatchRiderContact.fromJson(Map<String, dynamic> j) =>
+      DispatchRiderContact(
+        name: j['name'] as String? ?? '',
+        phone: j['phone'] as String? ?? '',
+      );
 }
 
 // ─── Availability ─────────────────────────────────────────────────────────────

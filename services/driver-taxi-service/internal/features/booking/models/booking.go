@@ -335,6 +335,9 @@ type PublicBooking struct {
 
 	CancelReason *string `json:"cancel_reason,omitempty"`
 	CancelledBy  *string `json:"cancelled_by,omitempty"`
+	// OutcomeReason is the machine-readable reason a booking ended without a
+	// ride; absent while the booking is live or once it completed.
+	OutcomeReason OutcomeReason `json:"outcome_reason,omitempty"`
 
 	MatchedAt   *time.Time `json:"matched_at,omitempty"`
 	AcceptedAt  *time.Time `json:"accepted_at,omitempty"`
@@ -390,6 +393,7 @@ func (b Booking) Public() PublicBooking {
 		DispatchStartAt:            b.DispatchStartAt,
 		CancelReason:               b.CancelReason,
 		CancelledBy:                b.CancelledBy,
+		OutcomeReason:              b.OutcomeReason(),
 		MatchedAt:                  b.MatchedAt,
 		AcceptedAt:                 b.AcceptedAt,
 		ArrivedAt:                  b.ArrivedAt,
@@ -412,6 +416,61 @@ func (b Booking) Public() PublicBooking {
 		}
 	}
 	return pub
+}
+
+// OutcomeReason classifies why a booking ended without a completed ride.
+type OutcomeReason string
+
+const (
+	OutcomePaymentFailed     OutcomeReason = "PAYMENT_FAILED"
+	OutcomeNoDriverAvailable OutcomeReason = "NO_DRIVER_AVAILABLE"
+	OutcomeCustomerCancelled OutcomeReason = "CUSTOMER_CANCELLED"
+	OutcomeSearchTimeout     OutcomeReason = "SEARCH_TIMEOUT"
+	OutcomeDriverCancelled   OutcomeReason = "DRIVER_CANCELLED"
+	OutcomeAdminCancelled    OutcomeReason = "ADMIN_CANCELLED"
+)
+
+// System-written cancel reasons. OutcomeReason keys off these exact strings,
+// so they are the only text the matcher may store for an unmatched booking.
+const (
+	UnmatchedReasonNoDriver      = "No driver was found nearby."
+	UnmatchedReasonPaymentFailed = "Your wallet balance is too low for this ride."
+	// CustomerReasonSearchTimeout is the reason the passenger app sends when
+	// it gives up searching on the customer's behalf.
+	CustomerReasonSearchTimeout = "search_timeout"
+)
+
+// OutcomeReason derives the terminal reason from the persisted status,
+// cancel_reason and cancelled_by. Empty for a live or completed booking.
+func (b Booking) OutcomeReason() OutcomeReason {
+	reason := ""
+	if b.CancelReason != nil {
+		reason = *b.CancelReason
+	}
+	by := ""
+	if b.CancelledBy != nil {
+		by = *b.CancelledBy
+	}
+	switch b.Status {
+	case StatusUnmatched:
+		if reason == UnmatchedReasonPaymentFailed {
+			return OutcomePaymentFailed
+		}
+		return OutcomeNoDriverAvailable
+	case StatusCancelled:
+		switch by {
+		case "customer":
+			if reason == CustomerReasonSearchTimeout {
+				return OutcomeSearchTimeout
+			}
+			return OutcomeCustomerCancelled
+		case "provider":
+			return OutcomeDriverCancelled
+		case "admin":
+			return OutcomeAdminCancelled
+		}
+	}
+	return ""
 }
 
 // IsParcel reports whether this booking carries a package rather than a

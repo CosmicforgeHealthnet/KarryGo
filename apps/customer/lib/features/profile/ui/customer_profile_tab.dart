@@ -14,6 +14,7 @@ import '../../support/data/support_api.dart';
 import '../../support/ui/support_chat_screen.dart';
 import 'customer_profile_edit_screen.dart';
 import 'emergency_contact_screen.dart';
+import '../../referrals/ui/invite_friends_screen.dart';
 import 'saved_locations/saved_locations_screen.dart';
 
 class CustomerProfileTab extends StatelessWidget {
@@ -152,6 +153,16 @@ class CustomerProfileTab extends StatelessWidget {
           ),
         ),
         CustomerProfileMenuItem(
+          icon: CustomerSymbol.star,
+          label: 'Invite friends',
+          description: 'Share your code and earn rewards',
+          onTap: () => Navigator.of(context).push(
+            ProfileRoute<void>(
+              builder: (_) => InviteFriendsScreen(session: session),
+            ),
+          ),
+        ),
+        CustomerProfileMenuItem(
           icon: CustomerSymbol.appearance,
           label: 'Appearance',
           description: 'Light, dark or your device setting',
@@ -214,17 +225,31 @@ class CustomerProfileTab extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: TextButton(
             onPressed: () async {
-              final contact = await showJourneyConfirm(
+              final confirmed = await showJourneyConfirm(
                 context,
-                title: 'Account deletion',
+                title: 'Delete your account?',
                 message:
-                    'Support can help you request deletion of your account and explain what happens to your data.',
-                action: 'Contact support',
+                    'Your profile, saved places and contacts will be removed and you will be signed out. Past trips are kept for our records. This cannot be undone.',
+                action: 'Delete account',
+                destructive: true,
               );
-              if (contact == true && context.mounted) _support(context);
+              if (confirmed != true || !context.mounted) return;
+              try {
+                await api.deleteAccount(accessToken: session.accessToken);
+                controller.logout();
+              } catch (_) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'We could not delete your account. Please try again.',
+                    ),
+                  ),
+                );
+              }
             },
             child: Text(
-              'Request account deletion',
+              'Delete account',
               style: TextStyle(
                 color: customerColor(
                   context,

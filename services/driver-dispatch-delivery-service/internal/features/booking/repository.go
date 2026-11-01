@@ -61,7 +61,8 @@ const derivedStateSelect = `
 		COALESCE(t.provider_id::text, ''),
 		COALESCE(t.delivery_code, ''),
 		t.delivery_code_expires_at,
-		COALESCE(t.delivery_code_attempts, 0)
+		COALESCE(t.delivery_code_attempts, 0),
+		t.pickup_code_verified_at
 	FROM dispatch_bookings b
 	LEFT JOIN request_broadcasts rb ON rb.booking_id = b.id
 	LEFT JOIN trips t ON t.booking_id = b.id`
@@ -382,7 +383,7 @@ func scanDerivedState(row rowScanner) (DerivedState, error) {
 	var providerID pgtype.Text
 	var packageWeight pgtype.Float8
 	var cancelledAt, completedAt pgtype.Timestamptz
-	var deliveryCodeExpiresAt pgtype.Timestamptz
+	var deliveryCodeExpiresAt, pickupVerifiedAt pgtype.Timestamptz
 	err := row.Scan(
 		&state.Booking.ID, &state.Booking.CustomerID, &state.Booking.Status,
 		&state.Booking.PickupAddress, &state.Booking.PickupLat, &state.Booking.PickupLng,
@@ -401,6 +402,7 @@ func scanDerivedState(row rowScanner) (DerivedState, error) {
 		&cancelledAt, &completedAt, &state.Booking.CreatedAt, &state.Booking.UpdatedAt,
 		&state.BroadcastStatus, &state.TripID, &state.TripStatus, &state.TripProviderID,
 		&state.DeliveryCode, &deliveryCodeExpiresAt, &state.DeliveryCodeAttempts,
+		&pickupVerifiedAt,
 	)
 	if err != nil {
 		return DerivedState{}, err
@@ -408,6 +410,10 @@ func scanDerivedState(row rowScanner) (DerivedState, error) {
 	if deliveryCodeExpiresAt.Valid {
 		expires := deliveryCodeExpiresAt.Time
 		state.DeliveryCodeExpiresAt = &expires
+	}
+	if pickupVerifiedAt.Valid {
+		verified := pickupVerifiedAt.Time.UTC()
+		state.PickupVerifiedAt = &verified
 	}
 	if providerID.Valid {
 		state.Booking.ProviderID = providerID.String

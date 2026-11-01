@@ -1,3 +1,4 @@
+import '../../data/commerce_media.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
 import '../../../../shared/design/customer_icons.dart';
@@ -286,7 +287,7 @@ class CommerceImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = refs.where((ref) => ref.startsWith('http')).firstOrNull;
+    final url = CommerceMedia.firstLoadable(refs);
     final placeholder = Container(
       width: size,
       height: size,
@@ -306,12 +307,11 @@ class CommerceImage extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: url == null
           ? placeholder
-          : Image.network(
+          : CommerceMedia.image(
               url,
               width: size,
               height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => placeholder,
+              fallback: placeholder,
             ),
     );
   }
@@ -333,9 +333,7 @@ class StorefrontCard extends StatelessWidget {
     final food = s.capabilities.any(
       (c) => c == 'RESTAURANT' || c == 'FAST_FOOD',
     );
-    final image = s.mediaRefs
-        .where((ref) => ref.startsWith('http'))
-        .firstOrNull;
+    final image = CommerceMedia.firstLoadable(s.mediaRefs);
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Material(
@@ -380,10 +378,9 @@ class StorefrontCard extends StatelessWidget {
                                 ),
                               ),
                             )
-                          : Image.network(
+                          : CommerceMedia.image(
                               image,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Center(
+                              fallback: Center(
                                 child: CustomerIcon(
                                   food
                                       ? CustomerSymbol.food

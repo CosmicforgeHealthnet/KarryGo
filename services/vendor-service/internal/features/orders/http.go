@@ -210,7 +210,7 @@ func (h *Handler) requestCommercialChange(c *gin.Context) {
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"success": true, "data": change})
+	c.JSON(http.StatusCreated, gin.H{"success": true, "data": customerCommercialChange(change)})
 }
 
 func (h *Handler) getCommercialChange(c *gin.Context) {
@@ -227,7 +227,7 @@ func (h *Handler) getCommercialChange(c *gin.Context) {
 		return
 	}
 	c.Header("ETag", strconv.FormatInt(change.Version, 10))
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": change})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": customerCommercialChange(change)})
 }
 
 func (h *Handler) approveCommercialChange(c *gin.Context) {
@@ -250,7 +250,7 @@ func (h *Handler) approveCommercialChange(c *gin.Context) {
 		return
 	}
 	c.Header("ETag", strconv.FormatInt(change.Version, 10))
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": change})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": customerCommercialChange(change)})
 }
 
 func (h *Handler) rejectCommercialChange(c *gin.Context) {
@@ -267,7 +267,7 @@ func (h *Handler) rejectCommercialChange(c *gin.Context) {
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": change})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": customerCommercialChange(change)})
 }
 
 // -----------------------------------------------------------------------------
@@ -575,8 +575,7 @@ func (h *Handler) getSubstitution(c *gin.Context) {
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
-	c.Header("ETag", strconv.FormatInt(p.Version, 10))
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": p})
+	h.respondCustomerProposal(c, p)
 }
 
 func (h *Handler) respondSubstitution(approve bool) gin.HandlerFunc {
@@ -595,8 +594,7 @@ func (h *Handler) respondSubstitution(approve bool) gin.HandlerFunc {
 			httpx.RespondError(c, orderHTTPError(err))
 			return
 		}
-		c.Header("ETag", strconv.FormatInt(p.Version, 10))
-		c.JSON(http.StatusOK, gin.H{"success": true, "data": p})
+		h.respondCustomerProposal(c, p)
 	}
 }
 
@@ -654,6 +652,7 @@ func RegisterCustomerRoutes(
 	// shape remains parity-testable against the fully enabled production surface.
 	if paymentEnabled {
 		group.POST("/orders/:orderId/commercial-changes", handler.requestCommercialChange)
+		group.POST("/orders/:orderId/change-cart", handler.startOrderChangeCart)
 		group.GET("/orders/:orderId/commercial-changes/:changeId", handler.getCommercialChange)
 		group.POST("/commercial-changes/:changeId/approve", handler.approveCommercialChange)
 		group.POST("/commercial-changes/:changeId/reject", handler.rejectCommercialChange)
@@ -664,6 +663,8 @@ func RegisterCustomerRoutes(
 	group.POST("/substitutions/:proposalId/reject", handler.respondSubstitution(false))
 	group.GET("/substitution-cases", handler.pendingSubstitutionCases)
 	group.GET("/substitution-cases/:caseId", handler.getSubstitutionCase)
+	group.GET("/substitution-cases/:caseId/proposals", handler.listCaseProposals)
+	group.GET("/orders/:orderId/substitutions", handler.listOrderSubstitutions)
 	group.POST("/substitution-cases/:caseId/accept", handler.respondSubstitutionCase(true))
 	group.POST("/substitution-cases/:caseId/reject", handler.respondSubstitutionCase(false))
 

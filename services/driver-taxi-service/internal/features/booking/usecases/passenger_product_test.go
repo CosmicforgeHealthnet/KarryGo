@@ -17,7 +17,9 @@ type staticPolicy struct {
 	err    error
 }
 
-func (p staticPolicy) CurrentPolicy(context.Context) (capability.Policy, error) { return p.policy, p.err }
+func (p staticPolicy) CurrentPolicy(context.Context) (capability.Policy, error) {
+	return p.policy, p.err
+}
 
 type staticHints capability.CustomerMobilityHints
 

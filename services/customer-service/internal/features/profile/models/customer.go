@@ -4,6 +4,7 @@ import "time"
 
 const (
 	StatusActive            = "active"
+	StatusDeleted           = "deleted"
 	OnboardingProfileNeeded = "profile_required"
 	OnboardingComplete      = "complete"
 )

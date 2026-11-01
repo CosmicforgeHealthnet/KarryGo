@@ -18,49 +18,67 @@ void main() {
   }
 
   Map<String, dynamic> bookingJson({String status = 'searching'}) => {
-        'id': 'b-1',
-        'customer_id': 'c-1',
-        'provider_id': '',
-        'pickup_address': 'Surulere',
-        'pickup_lat': 6.5,
-        'pickup_lng': 3.35,
-        'dropoff_address': 'Ikeja',
-        'dropoff_lat': 6.6,
-        'dropoff_lng': 3.35,
-        'distance_km': 11.2,
-        'fare_amount_kobo': 281600,
-        'currency': 'NGN',
-        'payment_method': 'wallet',
-        'payment_status': 'held',
-        'receiver_name': 'Ada',
-        'receiver_phone': '+2348011111111',
-        'package_desc': 'Documents',
-        'package_size': 'small',
-        'is_fragile': false,
-        'service_tier': 'standard',
-        'status': status,
-        'created_at': '2026-07-09T10:00:00Z',
-      };
+    'id': 'b-1',
+    'customer_id': 'c-1',
+    'provider_id': '',
+    'pickup_address': 'Surulere',
+    'pickup_lat': 6.5,
+    'pickup_lng': 3.35,
+    'dropoff_address': 'Ikeja',
+    'dropoff_lat': 6.6,
+    'dropoff_lng': 3.35,
+    'distance_km': 11.2,
+    'fare_amount_kobo': 281600,
+    'currency': 'NGN',
+    'payment_method': 'wallet',
+    'payment_status': 'held',
+    'receiver_name': 'Ada',
+    'receiver_phone': '+2348011111111',
+    'package_desc': 'Documents',
+    'package_size': 'small',
+    'is_fragile': false,
+    'service_tier': 'standard',
+    'status': status,
+    'created_at': '2026-07-09T10:00:00Z',
+  };
 
   test('status mapping covers every backend wire status', () {
-    expect(DispatchBookingStatus.fromString('searching'),
-        DispatchBookingStatus.searching);
-    expect(DispatchBookingStatus.fromString('accepted'),
-        DispatchBookingStatus.accepted);
-    expect(DispatchBookingStatus.fromString('en_route_pickup'),
-        DispatchBookingStatus.enRoutePickup);
-    expect(DispatchBookingStatus.fromString('arrived_at_pickup'),
-        DispatchBookingStatus.arrivedAtPickup);
-    expect(DispatchBookingStatus.fromString('in_transit'),
-        DispatchBookingStatus.inTransit);
-    expect(DispatchBookingStatus.fromString('delivered'),
-        DispatchBookingStatus.delivered);
-    expect(DispatchBookingStatus.fromString('completed'),
-        DispatchBookingStatus.completed);
-    expect(DispatchBookingStatus.fromString('cancelled'),
-        DispatchBookingStatus.cancelled);
-    expect(DispatchBookingStatus.fromString('unmatched'),
-        DispatchBookingStatus.unmatched);
+    expect(
+      DispatchBookingStatus.fromString('searching'),
+      DispatchBookingStatus.searching,
+    );
+    expect(
+      DispatchBookingStatus.fromString('accepted'),
+      DispatchBookingStatus.accepted,
+    );
+    expect(
+      DispatchBookingStatus.fromString('en_route_pickup'),
+      DispatchBookingStatus.enRoutePickup,
+    );
+    expect(
+      DispatchBookingStatus.fromString('arrived_at_pickup'),
+      DispatchBookingStatus.arrivedAtPickup,
+    );
+    expect(
+      DispatchBookingStatus.fromString('in_transit'),
+      DispatchBookingStatus.inTransit,
+    );
+    expect(
+      DispatchBookingStatus.fromString('delivered'),
+      DispatchBookingStatus.delivered,
+    );
+    expect(
+      DispatchBookingStatus.fromString('completed'),
+      DispatchBookingStatus.completed,
+    );
+    expect(
+      DispatchBookingStatus.fromString('cancelled'),
+      DispatchBookingStatus.cancelled,
+    );
+    expect(
+      DispatchBookingStatus.fromString('unmatched'),
+      DispatchBookingStatus.unmatched,
+    );
 
     expect(DispatchBookingStatus.searching.isSearching, isTrue);
     expect(DispatchBookingStatus.inTransit.isActive, isTrue);
@@ -153,8 +171,10 @@ void main() {
       );
     });
 
-    final location =
-        await api.getBookingLocation(accessToken: 'token', bookingId: 'b-1');
+    final location = await api.getBookingLocation(
+      accessToken: 'token',
+      bookingId: 'b-1',
+    );
     expect(location.available, isFalse);
     expect(location.hasFix, isFalse);
   });
@@ -171,8 +191,10 @@ void main() {
       );
     });
 
-    final review =
-        await api.getReviewForBooking(accessToken: 'token', bookingId: 'b-1');
+    final review = await api.getReviewForBooking(
+      accessToken: 'token',
+      bookingId: 'b-1',
+    );
     expect(review, isNull);
   });
 
@@ -190,5 +212,64 @@ void main() {
     expect(snapshot.displayName, 'Chidi Eze Okafor');
     expect(snapshot.rating, 4.7);
     expect(snapshot.totalTrips, 210);
+  });
+
+  test(
+    'track socket uses a minted track token, never the access token',
+    () async {
+      final api = buildApi((req) async {
+        expect(req.method, 'POST');
+        expect(
+          req.url.path,
+          '/api/v1/customer/dispatch/bookings/b-1/track-token',
+        );
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {'token': 'tt-1', 'expires_at': '2026-10-31T10:05:00Z'},
+          }),
+          201,
+        );
+      });
+      final token = await api.fetchTrackToken(
+        accessToken: 'secret',
+        bookingId: 'b-1',
+      );
+      expect(token, 'tt-1');
+
+      final uri = api.bookingTrackUri(trackToken: token!, bookingId: 'b-1')!;
+      expect(uri.scheme, 'ws');
+      expect(uri.path, '/api/v1/customer/dispatch/bookings/b-1/track');
+      expect(uri.queryParameters, {'track_token': 'tt-1'});
+    },
+  );
+
+  test('untrackable booking and missing rider contact map to null', () async {
+    final api = buildApi(
+      (req) async => http.Response(
+        jsonEncode({
+          'success': false,
+          'error': {'code': 'not_found', 'message': 'Not found.'},
+        }),
+        404,
+      ),
+    );
+    expect(
+      await api.fetchTrackToken(accessToken: 't', bookingId: 'b-1'),
+      isNull,
+    );
+    expect(
+      await api.getRiderContact(accessToken: 't', bookingId: 'b-1'),
+      isNull,
+    );
+  });
+
+  test('pickup_verified_at is parsed when present', () {
+    final verified = DispatchBooking.fromJson({
+      ...bookingJson(),
+      'pickup_verified_at': '2026-10-31T10:00:00Z',
+    });
+    expect(verified.pickupVerifiedAt, DateTime.utc(2026, 10, 31, 10));
+    expect(DispatchBooking.fromJson(bookingJson()).pickupVerifiedAt, isNull);
   });
 }

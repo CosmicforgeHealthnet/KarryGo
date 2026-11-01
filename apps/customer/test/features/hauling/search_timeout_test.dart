@@ -44,18 +44,21 @@ void main() {
       }
     });
 
-    test('adopts server-resolved terminal states rather than inventing one', () {
-      for (final status in [
-        HaulingBookingStatus.cancelled,
-        HaulingBookingStatus.unmatched,
-      ]) {
-        expect(
-          HaulingBookingController.shouldAdoptServerStatusOnTimeout(status),
-          isTrue,
-          reason: 'the server already resolved $status; show what it says',
-        );
-      }
-    });
+    test(
+      'adopts server-resolved terminal states rather than inventing one',
+      () {
+        for (final status in [
+          HaulingBookingStatus.cancelled,
+          HaulingBookingStatus.unmatched,
+        ]) {
+          expect(
+            HaulingBookingController.shouldAdoptServerStatusOnTimeout(status),
+            isTrue,
+            reason: 'the server already resolved $status; show what it says',
+          );
+        }
+      },
+    );
 
     test('covers every status, so a new one cannot be silently mishandled', () {
       for (final status in HaulingBookingStatus.values) {

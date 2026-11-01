@@ -110,12 +110,14 @@ class CustomerHomeTab extends StatelessWidget {
       case 1:
         // Don't wipe a booking restored/in-progress from a previous session —
         // resume it instead of starting a fresh one.
+        dispatchController.resetIfFinished();
         if (dispatchController.state.status == DispatchFlowStatus.idle) {
           dispatchController.reset();
           dispatchController.startDispatchFlow();
         }
         _openDispatchFlow(context);
       case 2:
+        haulingController.resetIfFinished();
         if (haulingController.state.status == HaulingFlowStatus.idle) {
           haulingController.reset();
           haulingController.startHaulingFlow();
@@ -126,12 +128,7 @@ class CustomerHomeTab extends StatelessWidget {
       case 4:
         _openCommerce(context, CommerceDomain.shop);
       default:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Coming soon!'),
-            duration: Duration(seconds: 2),
-          ),
-        );
+        break;
     }
   }
 

@@ -31,7 +31,11 @@ class TripStatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: customerColor(context, color.withValues(alpha: 0.12), role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          color.withValues(alpha: 0.12),
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
@@ -72,18 +76,30 @@ class TripCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
-        color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: customerColor(context, Colors.black.withValues(alpha: 0.06), role: CustomerColorRole.surface),
+            color: customerColor(
+              context,
+              Colors.black.withValues(alpha: 0.06),
+              role: CustomerColorRole.surface,
+            ),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Material(
-        color: customerColor(context, Colors.transparent, role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          Colors.transparent,
+          role: CustomerColorRole.surface,
+        ),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),

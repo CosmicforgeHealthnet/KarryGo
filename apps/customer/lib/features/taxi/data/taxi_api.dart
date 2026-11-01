@@ -160,9 +160,9 @@ class TaxiApi {
     return TaxiBooking.fromJson(data);
   }
 
-  /// When the driver should reach the pickup and the drop-off. Both are null
-  /// when tracking is off or no estimate is possible right now.
-  Future<(DateTime?, DateTime?)> getEtas({
+  /// Live tracking for an assigned ride: ETAs and, when shared, the driver's
+  /// position. Fields are null when tracking is off or no estimate is possible.
+  Future<TaxiTracking> getTracking({
     required String accessToken,
     required String bookingId,
   }) async {
@@ -171,13 +171,26 @@ class TaxiApi {
       '/customer/bookings/$bookingId/location',
       accessToken: accessToken,
     );
-    final seconds = data['eta_seconds'];
-    DateTime? at(String key) {
-      final secs = seconds is Map ? (seconds[key] as num?)?.toInt() : null;
-      return secs == null ? null : DateTime.now().add(Duration(seconds: secs));
-    }
+    return TaxiTracking.fromJson(data);
+  }
 
-    return (at('pickup'), at('dropoff'));
+  /// The assigned driver and car. Returns null while no driver is assigned
+  /// (the service answers 404 until then).
+  Future<TaxiDriverInfo?> getDriver({
+    required String accessToken,
+    required String bookingId,
+  }) async {
+    try {
+      final data = await _sendJson(
+        'GET',
+        '/customer/bookings/$bookingId/driver',
+        accessToken: accessToken,
+      );
+      return TaxiDriverInfo.fromJson(data);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
   }
 
   Future<List<TaxiBooking>> listBookings({required String accessToken}) async {
@@ -313,6 +326,38 @@ class TaxiApi {
         accessToken: accessToken,
       );
       return TaxiBookingReviews.fromJson(data);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  // ─── Realtime ──────────────────────────────────────────────────────────────
+
+  /// Mints a websocket token for the customer notification channel. Returns
+  /// null when the service has no notification proxy configured (404), in
+  /// which case polling is the only update path.
+  Future<RealtimeToken?> fetchRealtimeToken({
+    required String accessToken,
+  }) async {
+    try {
+      final data = await _sendJson(
+        'POST',
+        '/customer/notifications/realtime-token',
+        accessToken: accessToken,
+      );
+      final ttl = (data['expires_in'] as num?)?.toInt();
+      return RealtimeToken(
+        token: (data['token'] as String?) ?? '',
+        expiresAt:
+            (data['expires_at'] as String?) ??
+            (ttl == null
+                ? ''
+                : DateTime.now()
+                      .add(Duration(seconds: ttl))
+                      .toUtc()
+                      .toIso8601String()),
+      );
     } on ApiException catch (e) {
       if (e.statusCode == 404) return null;
       rethrow;

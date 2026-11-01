@@ -588,18 +588,20 @@ class CustomerMockBackend extends ChangeNotifier {
     if (lines.isEmpty) return;
     final cid = id('replacement');
     substitutionCases[cid] = {
-      'ID': cid,
-      'ParentOrderID': order['parent_order_id'],
-      'VendorOrderID': vendor['id'],
-      'OrderLineID': lines.first['id'],
-      'UnavailableQuantity': 1,
-      'State': 'AWAITING_CUSTOMER',
-      'Reason':
+      'id': cid,
+      'case_id': cid,
+      'parent_order_id': order['parent_order_id'],
+      'vendor_order_id': vendor['id'],
+      'order_line_id': lines.first['id'],
+      'unavailable_quantity': 1,
+      'state': 'AWAITING_CUSTOMER',
+      'reason':
           'This item is unavailable. Would you like the shop to offer an alternative?',
-      'DeadlineAt': DateTime.now()
+      'deadline_at': DateTime.now()
           .add(const Duration(minutes: 10))
           .toIso8601String(),
-      'Version': 1,
+      'version': 1,
+      'proposal_ids': <String>[],
     };
     vendor['status'] = 'SUBSTITUTION_REQUIRED';
     notifyListeners();
@@ -656,28 +658,30 @@ class CustomerMockBackend extends ChangeNotifier {
       final cid = parts[parts.indexOf('substitution-cases') + 1];
       final c = substitutionCases[cid];
       if (c == null) return null;
-      c['State'] = path.endsWith('/accept') ? 'ACCEPTED' : 'REJECTED';
-      c['Version'] = (c['Version'] as int) + 1;
+      c['state'] = path.endsWith('/accept') ? 'ACCEPTED' : 'REJECTED';
+      c['version'] = (c['version'] as int) + 1;
       return c;
     }
     if (path.contains('/substitutions/')) {
       return {
-        'ID': path.split('/').last,
-        'VendorOrderID': 'vendor-order',
-        'ProposedQuantity': 1,
-        'ProposedPriceMinor': 300000,
-        'PriceDifferenceMinor': 0,
-        'Reason': 'A similar item is available.',
-        'Status': path.endsWith('/approve')
+        'id': path.split('/').last,
+        'proposal_id': path.split('/').last,
+        'vendor_order_id': 'vendor-order',
+        'proposed_quantity': 1,
+        'proposed_price_minor': 300000,
+        'price_difference_minor': 0,
+        'reason': 'A similar item is available.',
+        'status': path.endsWith('/approve')
             ? 'APPROVED'
             : path.endsWith('/reject')
             ? 'REJECTED'
             : 'PENDING',
-        'ExpiresAt': DateTime.now()
+        'expires_at': DateTime.now()
             .add(const Duration(minutes: 10))
             .toIso8601String(),
-        'Version': 1,
-        'ReplacementSnapshot': {'product_name': 'Suggested alternative'},
+        'version': 1,
+        'replacement': {'product_name': 'Suggested alternative'},
+        'replacement_name': 'Suggested alternative',
       };
     }
     if (path.contains('/commercial-changes/')) {

@@ -431,6 +431,11 @@ type OrderLine struct {
 	OnlinePriceDisclosure   string          `json:"online_price_disclosure"`
 	StorePriceParityClaimed bool            `json:"store_price_parity_claimed"`
 	DeliveryCommitment      json.RawMessage `json:"delivery_commitment"`
+
+	// MediaRefs and ImageURLs are the item's current catalogue images, for
+	// display only. ImageURLs are customer read paths for the same refs.
+	MediaRefs []string `json:"media_refs,omitempty"`
+	ImageURLs []string `json:"image_urls,omitempty"`
 }
 
 // VendorOrder is one vendor/branch allocation with its own independent status,

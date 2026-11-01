@@ -182,7 +182,16 @@ type TransactionPin struct {
 const (
 	WithdrawalFromJobEarnings      = "job_earnings"
 	WithdrawalFromReferralEarnings = "referral_earnings"
+	// WithdrawalFromCustomerWallet pays a customer out of customer_available
+	// only; referral and promotional balances are spend-only.
+	WithdrawalFromCustomerWallet = "customer_wallet"
 )
+
+// WithdrawalOwnerCustomer is the owner type stored in the provider_type column
+// of provider_bank_accounts, provider_transaction_pins and withdrawals for
+// customer-owned rows. Those tables predate customer payouts and key owners
+// generically on (provider_type, provider_id).
+const WithdrawalOwnerCustomer = "customer"
 
 type Withdrawal struct {
 	ID                   string    `json:"id"`

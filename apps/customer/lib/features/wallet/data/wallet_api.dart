@@ -84,6 +84,153 @@ class WalletApi {
     return getWallet(accessToken: accessToken);
   }
 
+  // ── Bank accounts + withdrawals ──────────────────────────────────────────
+
+  Future<List<BankAccount>> listBankAccounts({
+    required String accessToken,
+  }) async {
+    final data = await _sendJson(
+      'GET',
+      '/bank-accounts',
+      accessToken: accessToken,
+    );
+    return _list(data['bank_accounts'], BankAccount.fromJson);
+  }
+
+  Future<ResolvedBankAccount> resolveBankAccount({
+    required String accessToken,
+    required String accountNumber,
+    required String bankCode,
+  }) async {
+    final data = await _sendJson(
+      'POST',
+      '/bank-accounts/resolve',
+      accessToken: accessToken,
+      body: {'account_number': accountNumber, 'bank_code': bankCode},
+    );
+    return ResolvedBankAccount.fromJson(data);
+  }
+
+  Future<BankAccount> addBankAccount({
+    required String accessToken,
+    required String bankCode,
+    required String bankName,
+    required String accountNumber,
+  }) async {
+    final data = await _sendJson(
+      'POST',
+      '/bank-accounts',
+      accessToken: accessToken,
+      body: {
+        'bank_code': bankCode,
+        'bank_name': bankName,
+        'account_number': accountNumber,
+        'currency': 'NGN',
+      },
+    );
+    return BankAccount.fromJson(data);
+  }
+
+  Future<void> deleteBankAccount({
+    required String accessToken,
+    required String id,
+  }) async {
+    await _sendJson('DELETE', '/bank-accounts/$id', accessToken: accessToken);
+  }
+
+  Future<BankAccount> setDefaultBankAccount({
+    required String accessToken,
+    required String id,
+  }) async {
+    final data = await _sendJson(
+      'PUT',
+      '/bank-accounts/$id/default',
+      accessToken: accessToken,
+    );
+    return BankAccount.fromJson(data);
+  }
+
+  /// Reuse [idempotencyKey] when retrying the same attempt; use a new one for
+  /// a new attempt.
+  Future<CustomerWithdrawal> requestWithdrawal({
+    required String accessToken,
+    required String bankAccountId,
+    required int amountKobo,
+    required String idempotencyKey,
+    required String pin,
+  }) async {
+    final data = await _sendJson(
+      'POST',
+      '/withdrawals',
+      accessToken: accessToken,
+      body: {
+        'bank_account_id': bankAccountId,
+        'amount_kobo': amountKobo,
+        'currency': 'NGN',
+        'idempotency_key': idempotencyKey,
+        'pin': pin,
+      },
+    );
+    return CustomerWithdrawal.fromJson(data);
+  }
+
+  Future<List<CustomerWithdrawal>> listWithdrawals({
+    required String accessToken,
+    int limit = 50,
+  }) async {
+    final data = await _sendJson(
+      'GET',
+      '/withdrawals?limit=$limit',
+      accessToken: accessToken,
+    );
+    return _list(data['withdrawals'], CustomerWithdrawal.fromJson);
+  }
+
+  Future<bool> getPinStatus({required String accessToken}) async {
+    final data = await _sendJson(
+      'GET',
+      '/pin/status',
+      accessToken: accessToken,
+    );
+    return data['pin_set'] == true;
+  }
+
+  Future<void> setPin({
+    required String accessToken,
+    required String pin,
+  }) async {
+    await _sendJson(
+      'POST',
+      '/pin',
+      accessToken: accessToken,
+      body: {'pin': pin},
+    );
+  }
+
+  Future<void> changePin({
+    required String accessToken,
+    required String currentPin,
+    required String newPin,
+  }) async {
+    await _sendJson(
+      'PUT',
+      '/pin',
+      accessToken: accessToken,
+      body: {'current_pin': currentPin, 'new_pin': newPin},
+    );
+  }
+
+  static List<T> _list<T>(
+    Object? raw,
+    T Function(Map<String, dynamic>) parse,
+  ) {
+    if (raw is! List) return [];
+    return raw
+        .whereType<Map>()
+        .map((e) => parse(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
   void close() => _client.close();
 
   Future<Map<String, dynamic>> _sendJson(
@@ -107,6 +254,12 @@ class WalletApi {
           headers: headers,
           body: jsonEncode(body ?? const {}),
         ),
+        'PUT' => await _client.put(
+          uri,
+          headers: headers,
+          body: jsonEncode(body ?? const {}),
+        ),
+        'DELETE' => await _client.delete(uri, headers: headers),
         _ => throw UnsupportedError('Unsupported HTTP method: $method'),
       };
 

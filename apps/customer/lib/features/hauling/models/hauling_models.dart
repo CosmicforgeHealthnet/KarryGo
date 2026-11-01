@@ -673,13 +673,15 @@ class HaulingWaitingStop {
 
   bool get reached => arrivedAt != null;
 
-  factory HaulingWaitingStop.fromJson(Map<String, dynamic> j) => HaulingWaitingStop(
-        stop: j['stop'] as String? ?? '',
-        arrivedAt: DateTime.tryParse(j['arrived_at'] as String? ?? '')?.toLocal(),
-        freeUntil: DateTime.tryParse(j['free_until'] as String? ?? '')?.toLocal(),
-        feeKobo: (j['fee_kobo'] as num?)?.toInt() ?? 0,
-        running: j['running'] as bool? ?? false,
-      );
+  factory HaulingWaitingStop.fromJson(
+    Map<String, dynamic> j,
+  ) => HaulingWaitingStop(
+    stop: j['stop'] as String? ?? '',
+    arrivedAt: DateTime.tryParse(j['arrived_at'] as String? ?? '')?.toLocal(),
+    freeUntil: DateTime.tryParse(j['free_until'] as String? ?? '')?.toLocal(),
+    feeKobo: (j['fee_kobo'] as num?)?.toInt() ?? 0,
+    running: j['running'] as bool? ?? false,
+  );
 }
 
 /// Waiting time at pickup and drop-off. Past the free time, the driver's wait
@@ -709,16 +711,16 @@ class HaulingWaiting {
   }
 
   factory HaulingWaiting.fromJson(Map<String, dynamic> j) => HaulingWaiting(
-        freeMinutes: (j['free_minutes'] as num?)?.toInt() ?? 0,
-        blockMinutes: (j['block_minutes'] as num?)?.toInt() ?? 0,
-        blockFeeKobo: (j['block_fee_kobo'] as num?)?.toInt() ?? 0,
-        stops: (j['stops'] as List? ?? const [])
-            .whereType<Map>()
-            .map((m) => HaulingWaitingStop.fromJson(Map<String, dynamic>.from(m)))
-            .toList(),
-        totalFeeKobo: (j['total_fee_kobo'] as num?)?.toInt() ?? 0,
-        feeStatus: j['fee_status'] as String? ?? '',
-      );
+    freeMinutes: (j['free_minutes'] as num?)?.toInt() ?? 0,
+    blockMinutes: (j['block_minutes'] as num?)?.toInt() ?? 0,
+    blockFeeKobo: (j['block_fee_kobo'] as num?)?.toInt() ?? 0,
+    stops: (j['stops'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => HaulingWaitingStop.fromJson(Map<String, dynamic>.from(m)))
+        .toList(),
+    totalFeeKobo: (j['total_fee_kobo'] as num?)?.toInt() ?? 0,
+    feeStatus: j['fee_status'] as String? ?? '',
+  );
 
   /// Same rule as the server: free time, then every started block.
   int feeFor(Duration waited) {

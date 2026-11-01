@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../auth/models/customer_auth_models.dart';
 import '../../auth/state/customer_auth_controller.dart';
+import '../../hauling/data/customer_realtime_listener.dart';
 import '../../wallet/data/wallet_api.dart';
 import '../data/taxi_api.dart';
 import '../models/taxi_models.dart';
@@ -69,6 +70,9 @@ class TaxiBookingState {
     this.reviewText = '',
     this.recommendsDriver,
     this.reviews,
+    this.tracking,
+    this.confirmKey,
+    this.driver,
   });
 
   const TaxiBookingState.idle() : this(status: TaxiFlowStatus.idle);
@@ -119,6 +123,17 @@ class TaxiBookingState {
   final String reviewText;
   final bool? recommendsDriver;
   final TaxiBookingReviews? reviews;
+
+  /// Live ETAs and driver position for [activeBooking]; null until tracked.
+  final TaxiTracking? tracking;
+
+  /// The Idempotency-Key for the current confirm attempt. Kept across retries
+  /// so a lost response can never create a second ride; dropped once the
+  /// booking exists or the request is edited.
+  final String? confirmKey;
+
+  /// The assigned driver and car; null until one is assigned.
+  final TaxiDriverInfo? driver;
 
   bool get hasPickupFix => pickupLat != 0.0 || pickupLng != 0.0;
   bool get hasDropoffFix => dropoffLat != 0.0 || dropoffLng != 0.0;
@@ -171,7 +186,16 @@ class TaxiBookingState {
     int? reviewRating,
     String? reviewText,
     bool? recommendsDriver,
+    bool clearRecommendsDriver = false,
     TaxiBookingReviews? reviews,
+    bool clearReviews = false,
+    bool clearDeliveryCredential = false,
+    TaxiTracking? tracking,
+    bool clearTracking = false,
+    String? confirmKey,
+    bool clearConfirmKey = false,
+    TaxiDriverInfo? driver,
+    bool clearDriver = false,
   }) {
     return TaxiBookingState(
       status: status ?? this.status,
@@ -195,7 +219,9 @@ class TaxiBookingState {
       packageType: packageType ?? this.packageType,
       packageSize: packageSize ?? this.packageSize,
       isFragile: isFragile ?? this.isFragile,
-      deliveryCredential: deliveryCredential ?? this.deliveryCredential,
+      deliveryCredential: clearDeliveryCredential
+          ? null
+          : (deliveryCredential ?? this.deliveryCredential),
       isResendingDeliveryCode:
           isResendingDeliveryCode ?? this.isResendingDeliveryCode,
       activeBooking: clearActiveBooking
@@ -208,8 +234,34 @@ class TaxiBookingState {
       isResendingCode: isResendingCode ?? this.isResendingCode,
       reviewRating: reviewRating ?? this.reviewRating,
       reviewText: reviewText ?? this.reviewText,
-      recommendsDriver: recommendsDriver ?? this.recommendsDriver,
-      reviews: reviews ?? this.reviews,
+      recommendsDriver: clearRecommendsDriver
+          ? null
+          : (recommendsDriver ?? this.recommendsDriver),
+      reviews: clearReviews ? null : (reviews ?? this.reviews),
+      tracking: clearTracking ? null : (tracking ?? this.tracking),
+      confirmKey: clearConfirmKey ? null : (confirmKey ?? this.confirmKey),
+      driver: clearDriver ? null : (driver ?? this.driver),
+    );
+  }
+
+  /// Adopts [booking] as the active one. When it is a different booking, all
+  /// state that belonged to the previous ride (handover codes, review draft,
+  /// tracking) is dropped so it can never leak onto the new one.
+  TaxiBookingState withBooking(TaxiBooking booking, TaxiFlowStatus status) {
+    final isNew = activeBooking?.id != booking.id;
+    return copyWith(
+      status: status,
+      activeBooking: booking,
+      clearPickupCredential: isNew,
+      clearDeliveryCredential: isNew,
+      clearReviews: isNew,
+      clearRecommendsDriver: isNew,
+      clearTracking: isNew,
+      clearDriver: isNew,
+      reviewRating: isNew ? 0 : null,
+      reviewText: isNew ? '' : null,
+      isResendingCode: isNew ? false : null,
+      isResendingDeliveryCode: isNew ? false : null,
     );
   }
 }
@@ -218,10 +270,8 @@ class TaxiBookingState {
 
 /// Drives the passenger ride flow against driver-taxi-service.
 ///
-/// Deliberately simpler than the dispatch controller in two ways, both forced
-/// by the backend rather than chosen: taxi exposes no customer-facing driver
-/// location endpoint (so there is no live car marker to poll) and no customer
-/// realtime channel (so polling is the only update path, not a fallback).
+/// Polling is the source of truth; the optional realtime channel only makes
+/// it faster by triggering an immediate poll when a push arrives.
 ///
 /// Rides are wallet-only, like hauling and dispatch. The wallet is charged on
 /// driver acceptance, so this controller loads the balance up front purely to
@@ -231,10 +281,18 @@ class TaxiBookingController extends ChangeNotifier {
     required TaxiApi api,
     required CustomerAuthController authController,
     required WalletApi walletApi,
+    CustomerRealtimeListener Function(
+      String? Function() accessToken,
+      void Function(String eventType) onEvent,
+    )?
+    realtimeListenerFactory,
     this.savedLocationsLoader,
   }) : _api = api,
        _auth = authController,
-       _walletApi = walletApi;
+       _walletApi = walletApi,
+       _realtimeFactory = realtimeListenerFactory;
+
+  static const _genericError = 'Something went wrong. Please try again.';
 
   final TaxiApi _api;
   final CustomerAuthController _auth;
@@ -249,8 +307,18 @@ class TaxiBookingController extends ChangeNotifier {
   /// duplicating the HTTP client.
   TaxiApi get api => _api;
 
+  final CustomerRealtimeListener Function(
+    String? Function(),
+    void Function(String),
+  )?
+  _realtimeFactory;
+  CustomerRealtimeListener? _realtime;
+
   Timer? _pollTimer;
   Timer? _searchTimeoutTimer;
+
+  /// [restoreActiveBookingIfAny] runs once per app session.
+  bool _restoreAttempted = false;
 
   TaxiBookingState _state = const TaxiBookingState.idle();
   TaxiBookingState get state => _state;
@@ -276,6 +344,15 @@ class TaxiBookingController extends ChangeNotifier {
   // ─── Flow entry ────────────────────────────────────────────────────────────
 
   void startTaxiFlow() {
+    final previous = _state.activeBooking;
+    if (previous != null && previous.status.isTerminal) {
+      _bumpGeneration();
+      _state = TaxiBookingState(
+        status: TaxiFlowStatus.idle,
+        bookingHistory: _state.bookingHistory,
+        walletBalanceKobo: _state.walletBalanceKobo,
+      );
+    }
     if (_auth.isMock && _state.activeBooking == null) {
       _state = _state.copyWith(
         pickupAddress: '12 Admiralty Way, Lekki, Lagos',
@@ -304,6 +381,7 @@ class TaxiBookingController extends ChangeNotifier {
         status: TaxiFlowStatus.locationEntry,
         rideMode: mode,
         clearError: true,
+        clearConfirmKey: true,
       ),
     );
   }
@@ -322,20 +400,57 @@ class TaxiBookingController extends ChangeNotifier {
   }
 
   /// Re-opens an in-progress ride (active or still searching) and resumes
-  /// polling — used when returning from the Trips list.
+  /// polling — used when returning from the Trips list or after an app restart.
   void openActiveBooking(TaxiBooking booking) {
     _bumpGeneration();
+    final pickup = booking.pickup, dropoff = booking.dropoff;
     _emit(
-      _state.copyWith(
-        status: booking.status.isSearching
-            ? TaxiFlowStatus.searching
-            : TaxiFlowStatus.activeTrip,
-        activeBooking: booking,
-        clearError: true,
-      ),
+      _state
+          .withBooking(
+            booking,
+            booking.status.isSearching
+                ? TaxiFlowStatus.searching
+                : TaxiFlowStatus.activeTrip,
+          )
+          .copyWith(
+            rideMode: booking.rideMode,
+            pickupAddress: pickup?.address,
+            pickupLat: pickup?.lat,
+            pickupLng: pickup?.lng,
+            dropoffAddress: dropoff?.address,
+            dropoffLat: dropoff?.lat,
+            dropoffLng: dropoff?.lng,
+            clearError: true,
+            clearConfirmKey: true,
+          ),
     );
     _startPolling();
     if (booking.status.isSearching) _startSearchTimeout();
+  }
+
+  /// Re-adopts the newest searching or active ride after the app was killed,
+  /// so the passenger lands back on it instead of an empty home screen.
+  /// Runs once per session and never interrupts a flow already under way.
+  Future<void> restoreActiveBookingIfAny() async {
+    if (_restoreAttempted) return;
+    _restoreAttempted = true;
+    if (_state.status != TaxiFlowStatus.idle) return;
+    await loadHistory();
+    if (_state.status != TaxiFlowStatus.idle) return;
+    final newest = _newestInFlight();
+    if (newest != null) openActiveBooking(newest);
+  }
+
+  TaxiBooking? _newestInFlight() {
+    TaxiBooking? newest;
+    for (final b in _state.bookingHistory) {
+      if (!b.status.isSearching && !b.status.isActive) continue;
+      final at = b.createdAt ?? DateTime(0);
+      if (newest == null || at.isAfter(newest.createdAt ?? DateTime(0))) {
+        newest = b;
+      }
+    }
+    return newest;
   }
 
   // ─── Location entry ────────────────────────────────────────────────────────
@@ -347,6 +462,7 @@ class TaxiBookingController extends ChangeNotifier {
         pickupLat: lat,
         pickupLng: lng,
         clearError: true,
+        clearConfirmKey: true,
       ),
     );
   }
@@ -358,6 +474,7 @@ class TaxiBookingController extends ChangeNotifier {
         dropoffLat: lat,
         dropoffLng: lng,
         clearError: true,
+        clearConfirmKey: true,
       ),
     );
   }
@@ -438,12 +555,12 @@ class TaxiBookingController extends ChangeNotifier {
       // Load the balance now so the confirm screen already knows it by the
       // time the passenger gets there.
       unawaited(refreshWalletBalance());
-    } on ApiException catch (e) {
+    } catch (e) {
       _emit(
         _state.copyWith(
           status: TaxiFlowStatus.locationEntry,
           isLoading: false,
-          error: e.message,
+          error: e is ApiException ? e.message : _genericError,
         ),
       );
     }
@@ -452,7 +569,13 @@ class TaxiBookingController extends ChangeNotifier {
   // ─── Fare + options ────────────────────────────────────────────────────────
 
   void selectClass(TaxiFareTile tile) {
-    _emit(_state.copyWith(selectedClass: tile, clearError: true));
+    _emit(
+      _state.copyWith(
+        selectedClass: tile,
+        clearError: true,
+        clearConfirmKey: true,
+      ),
+    );
   }
 
   void proceedToRideOptions() {
@@ -475,20 +598,27 @@ class TaxiBookingController extends ChangeNotifier {
     );
   }
 
-  void setRideNotes(String notes) => _emit(_state.copyWith(rideNotes: notes));
+  void setRideNotes(String notes) =>
+      _emit(_state.copyWith(rideNotes: notes, clearConfirmKey: true));
 
   // ─── Parcel details ────────────────────────────────────────────────────────
 
   void setPackageDesc(String v) =>
-      _emit(_state.copyWith(packageDesc: v, clearError: true));
-  void setPackageType(String v) => _emit(_state.copyWith(packageType: v));
+      _editRequest(_state.copyWith(packageDesc: v, clearError: true));
+  void setPackageType(String v) =>
+      _editRequest(_state.copyWith(packageType: v));
   void setPackageSize(String v) =>
-      _emit(_state.copyWith(packageSize: v, clearError: true));
-  void setIsFragile(bool v) => _emit(_state.copyWith(isFragile: v));
+      _editRequest(_state.copyWith(packageSize: v, clearError: true));
+  void setIsFragile(bool v) => _editRequest(_state.copyWith(isFragile: v));
   void setReceiverName(String v) =>
-      _emit(_state.copyWith(receiverName: v, clearError: true));
+      _editRequest(_state.copyWith(receiverName: v, clearError: true));
   void setReceiverPhone(String v) =>
-      _emit(_state.copyWith(receiverPhone: v, clearError: true));
+      _editRequest(_state.copyWith(receiverPhone: v, clearError: true));
+
+  /// A changed request is a new request, so it must not reuse the previous
+  /// attempt's idempotency key (the service would reject the new body).
+  void _editRequest(TaxiBookingState next) =>
+      _emit(next.copyWith(clearConfirmKey: true));
 
   /// Surfaces which parcel detail is still missing, rather than leaving a
   /// disabled button with no explanation.
@@ -551,7 +681,8 @@ class TaxiBookingController extends ChangeNotifier {
     final selected = _state.selectedClass;
     if (selected == null) return;
 
-    _emit(_state.copyWith(isLoading: true, clearError: true));
+    final key = _state.confirmKey ?? TaxiApi.newIdempotencyKey();
+    _emit(_state.copyWith(isLoading: true, clearError: true, confirmKey: key));
     try {
       final booking = await _api.createBooking(
         accessToken: token,
@@ -570,20 +701,33 @@ class TaxiBookingController extends ChangeNotifier {
         packageType: _state.packageType,
         packageSize: _state.packageSize,
         isFragile: _state.isFragile,
+        idempotencyKey: key,
       );
       _bumpGeneration();
       _emit(
-        _state.copyWith(
-          status: TaxiFlowStatus.searching,
-          isLoading: false,
-          activeBooking: booking,
-        ),
+        _state
+            .withBooking(booking, TaxiFlowStatus.searching)
+            .copyWith(isLoading: false, clearConfirmKey: true),
       );
       _startPolling();
       _startSearchTimeout();
     } on ApiException catch (e) {
+      // 409: this attempt is still being processed (or already produced a
+      // ride). Adopt the ride the service holds rather than booking again.
+      if (e.statusCode == 409 && await _adoptInFlightBooking()) return;
       _emit(_state.copyWith(isLoading: false, error: e.message));
+    } catch (_) {
+      _emit(_state.copyWith(isLoading: false, error: _genericError));
     }
+  }
+
+  Future<bool> _adoptInFlightBooking() async {
+    await loadHistory();
+    final booking = _newestInFlight();
+    if (booking == null) return false;
+    _emit(_state.copyWith(isLoading: false, clearConfirmKey: true));
+    openActiveBooking(booking);
+    return true;
   }
 
   Future<void> cancelBooking({String reason = 'customer_cancelled'}) async {
@@ -614,6 +758,8 @@ class TaxiBookingController extends ChangeNotifier {
       // not a transient failure: surface it and let the poll keep the screen
       // truthful rather than pretending the ride ended.
       _emit(_state.copyWith(isLoading: false, error: e.message));
+    } catch (_) {
+      _emit(_state.copyWith(isLoading: false, error: _genericError));
     }
   }
 
@@ -631,7 +777,7 @@ class TaxiBookingController extends ChangeNotifier {
         accessToken: token,
         bookingId: bookingId,
       );
-      if (generation != _stateGeneration || credential == null) return;
+      if (!_isCurrent(generation, bookingId) || credential == null) return;
       _emit(_state.copyWith(pickupCredential: credential));
     } on ApiException {
       // Non-fatal: the code card simply stays in its loading state and the
@@ -655,9 +801,14 @@ class TaxiBookingController extends ChangeNotifier {
       _emit(
         _state.copyWith(pickupCredential: credential, isResendingCode: false),
       );
-    } on ApiException catch (e) {
+    } catch (e) {
       if (generation != _stateGeneration) return;
-      _emit(_state.copyWith(isResendingCode: false, error: e.message));
+      _emit(
+        _state.copyWith(
+          isResendingCode: false,
+          error: e is ApiException ? e.message : _genericError,
+        ),
+      );
     }
   }
 
@@ -676,7 +827,7 @@ class TaxiBookingController extends ChangeNotifier {
         accessToken: token,
         bookingId: bookingId,
       );
-      if (generation != _stateGeneration || credential == null) return;
+      if (!_isCurrent(generation, bookingId) || credential == null) return;
       _emit(_state.copyWith(deliveryCredential: credential));
     } on ApiException {
       // Non-fatal: the card stays in its loading state and the next poll
@@ -703,9 +854,14 @@ class TaxiBookingController extends ChangeNotifier {
           isResendingDeliveryCode: false,
         ),
       );
-    } on ApiException catch (e) {
+    } catch (e) {
       if (generation != _stateGeneration) return;
-      _emit(_state.copyWith(isResendingDeliveryCode: false, error: e.message));
+      _emit(
+        _state.copyWith(
+          isResendingDeliveryCode: false,
+          error: e is ApiException ? e.message : _genericError,
+        ),
+      );
     }
   }
 
@@ -748,6 +904,8 @@ class TaxiBookingController extends ChangeNotifier {
       unawaited(loadHistory());
     } on ApiException catch (e) {
       _emit(_state.copyWith(isLoading: false, error: e.message));
+    } catch (_) {
+      _emit(_state.copyWith(isLoading: false, error: _genericError));
     }
   }
 
@@ -767,7 +925,7 @@ class TaxiBookingController extends ChangeNotifier {
       historyError = null;
       final bookings = await _api.listBookings(accessToken: token);
       _emit(_state.copyWith(bookingHistory: bookings));
-    } on ApiException {
+    } catch (_) {
       historyError = 'Your trip history could not be refreshed.';
       notifyListeners();
     }
@@ -782,32 +940,53 @@ class TaxiBookingController extends ChangeNotifier {
       (_) => _pollBookingStatus(),
     );
     _pollBookingStatus();
+    _startRealtime();
   }
 
   void _stopPolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
+    _realtime?.stop();
   }
 
-  /// Forces an immediate refresh (e.g. after a push notification).
+  void _startRealtime() {
+    final factory = _realtimeFactory;
+    if (factory == null) return;
+    _realtime ??= factory(_accessToken, (_) => _pollBookingStatus());
+    _realtime!.start();
+  }
+
+  /// Forces an immediate refresh (e.g. after a push notification). With no
+  /// ride being tracked, the push may concern any trip, so history reloads.
   void pokeRefresh() {
-    if (_pollTimer == null) return;
+    if (_pollTimer == null) {
+      unawaited(loadHistory());
+      return;
+    }
     _pollBookingStatus();
   }
 
   /// When the driver should reach the pickup and the drop-off, refreshed with
   /// the booking poll while a trip is active.
-  DateTime? pickupEta;
-  DateTime? dropoffEta;
+  DateTime? get pickupEta => _state.tracking?.pickupEta;
+  DateTime? get dropoffEta => _state.tracking?.dropoffEta;
 
-  Future<void> _refreshEtas(String token, String bookingId, int generation) async {
+  bool _isCurrent(int generation, String bookingId) =>
+      generation == _stateGeneration && _state.activeBooking?.id == bookingId;
+
+  Future<void> _refreshTracking(
+    String token,
+    String bookingId,
+    int generation,
+  ) async {
     try {
-      final (pickup, dropoff) = await _api.getEtas(accessToken: token, bookingId: bookingId);
-      if (generation != _stateGeneration) return;
-      pickupEta = pickup;
-      dropoffEta = dropoff;
-      notifyListeners();
-    } on ApiException {
+      final tracking = await _api.getTracking(
+        accessToken: token,
+        bookingId: bookingId,
+      );
+      if (!_isCurrent(generation, bookingId)) return;
+      _emit(_state.copyWith(tracking: tracking));
+    } catch (_) {
       // Tracking off or briefly unavailable: keep the last estimate.
     }
   }
@@ -825,15 +1004,14 @@ class TaxiBookingController extends ChangeNotifier {
         accessToken: token,
         bookingId: bookingId,
       );
-      if (generation != _stateGeneration) return;
+      if (!_isCurrent(generation, bookingId)) return;
       _applyBookingUpdate(booking);
       if (booking.status.isActive) {
-        await _refreshEtas(token, bookingId, generation);
-      } else if (pickupEta != null || dropoffEta != null) {
-        pickupEta = dropoffEta = null;
-        notifyListeners();
+        await _refreshTracking(token, bookingId, generation);
+      } else if (_state.tracking != null) {
+        _emit(_state.copyWith(clearTracking: true));
       }
-    } on ApiException {
+    } catch (_) {
       // Transient — the next tick retries rather than tearing down the screen.
     } finally {
       _pollInFlight = false;
@@ -847,21 +1025,18 @@ class TaxiBookingController extends ChangeNotifier {
       _stopPolling();
       _stopSearchTimeout();
       if (status == TaxiBookingStatus.completed) {
-        _emit(
-          _state.copyWith(
-            status: TaxiFlowStatus.review,
-            activeBooking: booking,
-          ),
-        );
+        unawaited(_enterReviewUnlessReviewed(booking));
       } else {
         _emit(
-          _state.copyWith(
-            status: TaxiFlowStatus.cancelled,
-            activeBooking: booking,
-            error: status == TaxiBookingStatus.unmatched
-                ? 'No drivers were available. Please try again.'
-                : _state.error,
-          ),
+          _state
+              .withBooking(booking, TaxiFlowStatus.cancelled)
+              .copyWith(
+                error:
+                    booking.outcomeMessage ??
+                    (status == TaxiBookingStatus.unmatched
+                        ? 'No drivers were available. Please try again.'
+                        : _state.error),
+              ),
         );
       }
       unawaited(loadHistory());
@@ -869,37 +1044,78 @@ class TaxiBookingController extends ChangeNotifier {
     }
 
     if (status.isSearching) {
-      _emit(
-        _state.copyWith(
-          status: TaxiFlowStatus.searching,
-          activeBooking: booking,
-        ),
-      );
+      _emit(_state.withBooking(booking, TaxiFlowStatus.searching));
       return;
     }
 
     // A driver is assigned. Stop the search timeout so a slow-but-successful
     // match is never cancelled out from under the passenger.
     _stopSearchTimeout();
-    _emit(
-      _state.copyWith(
-        status: TaxiFlowStatus.activeTrip,
-        activeBooking: booking,
-      ),
-    );
+    _emit(_state.withBooking(booking, TaxiFlowStatus.activeTrip));
 
-    // The code only exists once the driver has arrived, and it is the
-    // passenger who must display it.
+    // The phone is only released once the trip is active, so refetch until
+    // it arrives.
+    final driver = _state.driver;
+    if (driver == null || driver.phone.isEmpty) unawaited(loadDriver());
+
+    // Codes are short-lived: fetch when missing and again once expired while
+    // the driver is still waiting on one.
+    final pickup = _state.pickupCredential;
     if (booking.pickupVerification == PickupVerification.pending &&
-        _state.pickupCredential == null) {
+        (pickup == null || pickup.isExpired)) {
       unawaited(loadPickupCode());
     }
-    // A parcel's drop-off code becomes available once the package is moving.
+    final delivery = _state.deliveryCredential;
     if (booking.isParcel &&
         booking.deliveryVerification == DeliveryVerification.pending &&
-        _state.deliveryCredential == null) {
+        (delivery == null || delivery.isExpired)) {
       unawaited(loadDeliveryCode());
     }
+  }
+
+  Future<void> loadDriver() async {
+    final token = _accessToken();
+    final bookingId = _state.activeBooking?.id;
+    if (token == null || bookingId == null) return;
+    final generation = _stateGeneration;
+    try {
+      final driver = await _api.getDriver(
+        accessToken: token,
+        bookingId: bookingId,
+      );
+      if (!_isCurrent(generation, bookingId) || driver == null) return;
+      _emit(_state.copyWith(driver: driver));
+    } catch (_) {
+      // Non-fatal: the card keeps its placeholder until the next poll.
+    }
+  }
+
+  /// A ride already reviewed elsewhere (trip detail, another device) goes
+  /// straight to the completed screen instead of asking again.
+  Future<void> _enterReviewUnlessReviewed(TaxiBooking booking) async {
+    final generation = _stateGeneration;
+    final token = _accessToken();
+    TaxiBookingReviews? reviews;
+    if (token != null) {
+      try {
+        reviews = await _api.getReviews(
+          accessToken: token,
+          bookingId: booking.id,
+        );
+      } catch (_) {
+        // Unknown: ask for the review; the service refuses a duplicate.
+      }
+    }
+    if (generation != _stateGeneration) return;
+    final reviewed = reviews?.iHaveReviewed ?? false;
+    _emit(
+      _state
+          .withBooking(
+            booking,
+            reviewed ? TaxiFlowStatus.completed : TaxiFlowStatus.review,
+          )
+          .copyWith(reviews: reviews),
+    );
   }
 
   /// How long to wait for a driver before giving up.
@@ -933,6 +1149,7 @@ class TaxiBookingController extends ChangeNotifier {
   @override
   void dispose() {
     _stopPolling();
+    _realtime?.stop();
     _stopSearchTimeout();
     super.dispose();
   }

@@ -2,6 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"cosmicforge/logistics/services/vendor-service/internal/features/checkout"
 
 	"cosmicforge/logistics/services/vendor-service/internal/features/checkoutquote"
 	"cosmicforge/logistics/services/vendor-service/internal/features/orders"
@@ -60,3 +65,31 @@ func replacementQuote(q checkoutquote.Quote) orders.ReplacementQuote {
 }
 
 var _ orders.CommercialChangeQuoteAuthority = section17FChangeQuoteAuthority{}
+
+// replacementCheckoutSettler closes the checkout a commercial change was quoted
+// from once the change is applied. Cancelling goes through the checkout
+// service, so a session that reserved stock releases only its OWN duplicate
+// hold; the order keeps the reservation it was cut with, which lives on the
+// order's original session and is never touched here. An order-change cart is
+// then retired, so it cannot be checked out a second time.
+type replacementCheckoutSettler struct {
+	db       *pgxpool.Pool
+	checkout *checkout.Service
+}
+
+func (a replacementCheckoutSettler) SettleReplacementCheckout(ctx context.Context, customerID, sessionID string) error {
+	var ordered bool
+	if err := a.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM commerce_parent_orders WHERE checkout_session_id=$1)`, sessionID).Scan(&ordered); err != nil || ordered {
+		return err
+	}
+	if _, err := a.checkout.CancelSession(ctx, customerID, sessionID); err != nil && !errors.Is(err, checkout.ErrSessionNotLive) {
+		return err
+	}
+	_, err := a.db.Exec(ctx, `UPDATE commerce_carts c SET status='CONVERTED',version=c.version+1,updated_at=now()
+		  FROM commerce_checkout_sessions s
+		 WHERE s.id=$1 AND s.customer_id=$2 AND c.id=s.cart_id AND c.customer_id=$2
+		   AND c.purpose='ORDER_CHANGE' AND c.status IN ('ACTIVE','CHECKOUT_IN_PROGRESS')`, sessionID, customerID)
+	return err
+}
+
+var _ orders.ReplacementCheckoutSettler = replacementCheckoutSettler{}

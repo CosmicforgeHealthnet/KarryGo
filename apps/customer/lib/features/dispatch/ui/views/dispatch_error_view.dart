@@ -20,8 +20,7 @@ class DispatchErrorView extends StatelessWidget {
       if (prior != null) {
         controller.rebookFrom(prior);
       } else {
-        controller.reset();
-        controller.startDispatchFlow();
+        controller.backToLocationEntry();
       }
     },
     secondary: 'Back to home',

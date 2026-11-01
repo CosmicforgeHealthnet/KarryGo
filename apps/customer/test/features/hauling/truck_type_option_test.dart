@@ -72,10 +72,12 @@ void main() {
       expect(covered, containsAll(_backendTruckTypes.difference({'other'})));
     });
 
-    test('"Any / Not sure" sends an empty value so the type filter is skipped',
-        () {
-      expect(HaulingTruckTypeOption.other.apiValue, isEmpty);
-    });
+    test(
+      '"Any / Not sure" sends an empty value so the type filter is skipped',
+      () {
+        expect(HaulingTruckTypeOption.other.apiValue, isEmpty);
+      },
+    );
 
     test('fromApiValue round-trips every option exactly', () {
       for (final option in HaulingTruckTypeOption.values) {
@@ -100,8 +102,9 @@ void main() {
     });
 
     test('exposes a Van option, which providers can register', () {
-      final labels =
-          HaulingTruckTypeOption.values.map((o) => o.displayLabel).toList();
+      final labels = HaulingTruckTypeOption.values
+          .map((o) => o.displayLabel)
+          .toList();
       expect(labels, contains('Van'));
       expect(HaulingTruckTypeOption.van.apiValue, 'van');
     });

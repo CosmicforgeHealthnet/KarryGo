@@ -719,8 +719,11 @@ func (r *PostgresWalletRepository) RequestWithdrawal(ctx context.Context, input 
 			return err
 		}
 		if balance < input.AmountKobo {
-			if input.FundingSource == walletmodels.WithdrawalFromReferralEarnings {
+			switch input.FundingSource {
+			case walletmodels.WithdrawalFromReferralEarnings:
 				return apperrors.Conflict("Referral earnings are not enough for this withdrawal.", nil)
+			case walletmodels.WithdrawalFromCustomerWallet:
+				return apperrors.Conflict("Wallet balance is not enough for this withdrawal.", nil)
 			}
 			return apperrors.Conflict("Provider earnings are not enough for this withdrawal.", nil)
 		}
@@ -770,6 +773,27 @@ func (r *PostgresWalletRepository) RequestWithdrawal(ctx context.Context, input 
 		return getErr
 	})
 	return withdrawal, created, err
+}
+
+// ListWithdrawals returns an owner's withdrawals, newest first.
+func (r *PostgresWalletRepository) ListWithdrawals(ctx context.Context, providerType string, providerID string, limit int) ([]walletmodels.Withdrawal, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	rows, err := r.db.Query(ctx, selectWithdrawalSQL()+` WHERE provider_type = $1 AND provider_id = $2 ORDER BY created_at DESC, id DESC LIMIT $3`, providerType, providerID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	withdrawals := []walletmodels.Withdrawal{}
+	for rows.Next() {
+		withdrawal, err := scanWithdrawal(rows)
+		if err != nil {
+			return nil, err
+		}
+		withdrawals = append(withdrawals, withdrawal)
+	}
+	return withdrawals, rows.Err()
 }
 
 func (r *PostgresWalletRepository) GetWithdrawalByIdempotency(ctx context.Context, providerType string, providerID string, idempotencyKey string) (walletmodels.Withdrawal, error) {
@@ -1645,13 +1669,19 @@ func providerOwnerID(providerType string, providerID string) string {
 // touch the referral balance, and referral withdrawals never touch job
 // earnings.
 func withdrawalSourceAccount(fundingSource, payableType string) string {
-	if fundingSource == walletmodels.WithdrawalFromReferralEarnings {
+	switch fundingSource {
+	case walletmodels.WithdrawalFromReferralEarnings:
 		return walletmodels.AccountProviderReferralAvailable
+	case walletmodels.WithdrawalFromCustomerWallet:
+		return walletmodels.AccountCustomerAvailable
 	}
 	return payableType
 }
 
 func payableOwner(providerType string, providerID string) (string, string, string) {
+	if providerType == walletmodels.WithdrawalOwnerCustomer {
+		return walletmodels.OwnerTypeCustomer, providerID, walletmodels.AccountCustomerAvailable
+	}
 	if providerType == "vendor_business" {
 		return walletmodels.OwnerTypeVendor, providerID, walletmodels.AccountVendorPayable
 	}
@@ -1677,7 +1707,7 @@ func availableAccountFor(ownerType string) string {
 
 func pendingAccountFor(ownerType string) string {
 	switch ownerType {
-	case walletmodels.OwnerTypeProvider:
+	case walletmodels.OwnerTypeCustomer, walletmodels.OwnerTypeProvider:
 		return walletmodels.AccountWithdrawalPending
 	case walletmodels.OwnerTypeVendor:
 		return walletmodels.AccountWithdrawalPending

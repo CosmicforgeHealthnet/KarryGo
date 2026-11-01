@@ -13,6 +13,7 @@ class VendorOrderLine {
     required this.name,
     required this.quantity,
     required this.quotedTotalMinor,
+    this.imageUrls = const [],
   });
 
   factory VendorOrderLine.fromJson(Map<String, dynamic> json) =>
@@ -25,6 +26,7 @@ class VendorOrderLine {
         name: readString(json, 'item_name'),
         quantity: readInt(json, 'quantity'),
         quotedTotalMinor: readInt(json, 'quoted_total_minor'),
+        imageUrls: readStrings(json, 'image_urls'),
       );
 
   final String id;
@@ -35,6 +37,9 @@ class VendorOrderLine {
   final String name;
   final int quantity;
   final int quotedTotalMinor;
+
+  /// Customer-loadable images (see CommerceMedia); may be empty.
+  final List<String> imageUrls;
 }
 
 /// One shop's part of an order. Each shop's part progresses on its own.
@@ -100,6 +105,10 @@ class VendorOrder {
     'PAID',
     'SENT_TO_VENDOR',
     'ACCEPTED',
+    'PREPARING',
+    'PICKING',
+    'PACKING',
+    'READY_FOR_PICKUP',
   }.contains(status);
 
   bool get awaitingCustomer =>
@@ -158,6 +167,7 @@ class ParentOrder {
     required this.feeSubtotalMinor,
     required this.discountTotalMinor,
     required this.address,
+    this.addressRef = '',
     required this.receiverName,
     required this.receiverPhone,
     required this.createdAt,
@@ -177,6 +187,10 @@ class ParentOrder {
       feeSubtotalMinor: readInt(json, 'fee_subtotal_minor'),
       discountTotalMinor: readInt(json, 'discount_total_minor'),
       address: readString(readMap(json, 'address_snapshot'), 'address'),
+      addressRef: readString(
+        readMap(json, 'address_snapshot'),
+        'source_address_ref',
+      ),
       receiverName: readString(receiver, 'receiver_name'),
       receiverPhone: readString(receiver, 'receiver_phone'),
       createdAt: readTime(json, 'created_at'),
@@ -197,13 +211,32 @@ class ParentOrder {
   final int feeSubtotalMinor;
   final int discountTotalMinor;
   final String address;
+
+  /// Saved-location id the order was delivered to.
+  final String addressRef;
   final String receiverName;
   final String receiverPhone;
   final DateTime? createdAt;
   final List<VendorOrder> vendorOrders;
 
-  bool get isTerminal =>
-      vendorOrders.isNotEmpty && vendorOrders.every((v) => v.isTerminal);
+  static const terminalStates = {
+    'COMPLETED',
+    'PARTIALLY_COMPLETED',
+    'CANCELLED',
+    'REFUNDED',
+    'PARTIALLY_REFUNDED',
+  };
+
+  /// List views may omit vendor orders; then the parent state decides.
+  bool get isTerminal => vendorOrders.isEmpty
+      ? terminalStates.contains(state)
+      : vendorOrders.every((v) => v.isTerminal);
+
+  /// Delivery may still be changed while no shop has handed goods over.
+  bool get deliveryChangeable =>
+      vendorOrders.isNotEmpty &&
+      vendorOrders.any((v) => !v.isTerminal) &&
+      vendorOrders.every((v) => v.isTerminal || v.customerCancellable);
   bool get anyNoRider => vendorOrders.any((v) => v.cancelledForNoRider);
   bool get needsCustomer => vendorOrders.any((v) => v.awaitingCustomer);
   bool get awaitingRider => vendorOrders.any((v) => v.status == 'ACCEPTED');
@@ -354,29 +387,43 @@ class SubstitutionProposal {
     required this.expiresAt,
     required this.version,
     required this.replacementName,
+    this.caseId = '',
+    this.orderLineId = '',
+    this.imageUrls = const [],
   });
 
   factory SubstitutionProposal.fromJson(Map<String, dynamic> json) {
-    final snapshot = readMap(json, 'ReplacementSnapshot');
+    final replacement = readMap(json, 'replacement');
+    final name = readString(json, 'replacement_name');
     return SubstitutionProposal(
-      id: readString(json, 'ID'),
-      vendorOrderId: readString(json, 'VendorOrderID'),
-      proposedQuantity: readInt(json, 'ProposedQuantity'),
-      proposedPriceMinor: readInt(json, 'ProposedPriceMinor'),
-      priceDifferenceMinor: readInt(json, 'PriceDifferenceMinor'),
-      reason: readString(json, 'Reason'),
-      status: readString(json, 'Status'),
-      expiresAt: readTime(json, 'ExpiresAt'),
-      version: readInt(json, 'Version'),
-      replacementName: [
-        readString(snapshot, 'product_name'),
-        readString(snapshot, 'variant_name'),
-      ].where((part) => part.isNotEmpty).join(' - '),
+      id: readString(json, 'proposal_id'),
+      vendorOrderId: readString(json, 'vendor_order_id'),
+      caseId: readString(json, 'case_id'),
+      orderLineId: readString(json, 'order_line_id'),
+      proposedQuantity: readInt(json, 'proposed_quantity'),
+      proposedPriceMinor: readInt(json, 'proposed_price_minor'),
+      priceDifferenceMinor: readInt(json, 'price_difference_minor'),
+      reason: readString(json, 'reason'),
+      status: readString(json, 'status'),
+      expiresAt: readTime(json, 'expires_at'),
+      version: readInt(json, 'version'),
+      replacementName: name.isNotEmpty
+          ? name
+          : [
+              readString(replacement, 'product_name'),
+              readString(replacement, 'variant_name'),
+            ].where((part) => part.isNotEmpty).join(' - '),
+      imageUrls: [
+        ...readStrings(json, 'image_urls'),
+        ...readStrings(replacement, 'image_urls'),
+      ],
     );
   }
 
   final String id;
   final String vendorOrderId;
+  final String caseId;
+  final String orderLineId;
   final int proposedQuantity;
   final int proposedPriceMinor;
   final int priceDifferenceMinor;
@@ -385,8 +432,10 @@ class SubstitutionProposal {
   final DateTime? expiresAt;
   final int version;
   final String replacementName;
+  final List<String> imageUrls;
 
   bool get pending => status == 'PENDING';
+  bool get expired => expiresAt != null && expiresAt!.isBefore(DateTime.now());
 }
 
 class SubstitutionCase {
@@ -404,15 +453,15 @@ class SubstitutionCase {
 
   factory SubstitutionCase.fromJson(Map<String, dynamic> json) {
     return SubstitutionCase(
-      id: readString(json, 'ID'),
-      parentOrderId: readString(json, 'ParentOrderID'),
-      vendorOrderId: readString(json, 'VendorOrderID'),
-      unavailableQuantity: readInt(json, 'UnavailableQuantity'),
-      state: readString(json, 'State'),
-      reason: readString(json, 'Reason'),
-      deadlineAt: readTime(json, 'DeadlineAt'),
-      version: readInt(json, 'Version'),
-      orderLineId: readString(json, 'OrderLineID'),
+      id: readString(json, 'case_id'),
+      parentOrderId: readString(json, 'parent_order_id'),
+      vendorOrderId: readString(json, 'vendor_order_id'),
+      unavailableQuantity: readInt(json, 'unavailable_quantity'),
+      state: readString(json, 'state'),
+      reason: readString(json, 'reason'),
+      deadlineAt: readTime(json, 'deadline_at'),
+      version: readInt(json, 'version'),
+      orderLineId: readString(json, 'order_line_id'),
     );
   }
 
@@ -498,34 +547,82 @@ class OrderSupportCase {
 
 // --- Commercial changes -------------------------------------------------------
 
+/// The cart vendor-service rebuilds from a placed order for a change.
+class ChangeCart {
+  const ChangeCart({required this.cartId, required this.cartVersion});
+
+  factory ChangeCart.fromJson(Map<String, dynamic> json) => ChangeCart(
+    cartId: readString(json, 'cart_id'),
+    cartVersion: readInt(json, 'cart_version'),
+  );
+
+  final String cartId;
+  final int cartVersion;
+}
+
 class CommercialChange {
   const CommercialChange({
     required this.id,
     required this.state,
     required this.deltaMinor,
     required this.replacementFingerprint,
+    this.parentOrderId = '',
+    this.currency = '',
+    this.originalTotalMinor = 0,
+    this.replacementTotalMinor = 0,
+    this.replacementAddress = '',
+    this.replacementMode = '',
+    this.replacementExpiresAt,
+    this.walletStatus = '',
   });
 
-  factory CommercialChange.fromJson(Map<String, dynamic> json) =>
-      CommercialChange(
-        id: readString(json, 'change_id'),
-        state: readString(json, 'state'),
-        deltaMinor: readInt(json, 'delta_minor'),
-        // The replacement quote serializes with Go field names.
-        replacementFingerprint: readString(
-          readMap(json, 'replacement_quote'),
-          'Fingerprint',
-        ),
-      );
+  factory CommercialChange.fromJson(Map<String, dynamic> json) {
+    final quote = readMap(json, 'replacement_quote');
+    final total = readInt(quote, 'final_payable_minor');
+    return CommercialChange(
+      id: readString(json, 'change_id'),
+      parentOrderId: readString(json, 'parent_order_id'),
+      state: readString(json, 'state'),
+      deltaMinor: readInt(json, 'delta_minor'),
+      currency: readString(json, 'currency'),
+      originalTotalMinor: readInt(json, 'original_total_minor'),
+      replacementFingerprint: readString(quote, 'quote_fingerprint'),
+      replacementTotalMinor: total != 0 ? total : readInt(quote, 'total_minor'),
+      replacementAddress: readString(
+        readMap(quote, 'address_snapshot'),
+        'address',
+      ),
+      replacementMode: readString(quote, 'selected_fulfilment_mode'),
+      replacementExpiresAt: readTime(quote, 'expires_at'),
+      walletStatus: readString(json, 'wallet_status'),
+    );
+  }
 
   final String id;
+  final String parentOrderId;
   final String state;
   final int deltaMinor;
+  final String currency;
+  final int originalTotalMinor;
   final String replacementFingerprint;
+  final int replacementTotalMinor;
+  final String replacementAddress;
+  final String replacementMode;
+  final DateTime? replacementExpiresAt;
+  final String walletStatus;
 
+  /// The replacement is priced and waits for the customer's decision.
   bool get awaitingApproval =>
-      state == 'AWAITING_CUSTOMER_APPROVAL' ||
-      state == 'REQUOTE_READY' ||
-      state == 'CHANGE_REQUESTED';
+      (state == 'AWAITING_CUSTOMER_APPROVAL' || state == 'REQUOTE_READY') &&
+      replacementFingerprint.isNotEmpty;
+
+  /// Still being priced; poll until [awaitingApproval] or a final state.
+  bool get pricing =>
+      state == 'CHANGE_REQUESTED' ||
+      ((state == 'AWAITING_CUSTOMER_APPROVAL' || state == 'REQUOTE_READY') &&
+          replacementFingerprint.isEmpty);
+  bool get approved => state == 'APPROVED';
   bool get applied => state == 'APPLIED';
+  bool get closed =>
+      state == 'APPLIED' || state == 'REJECTED' || state == 'EXPIRED';
 }

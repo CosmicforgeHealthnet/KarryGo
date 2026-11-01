@@ -12,10 +12,16 @@ class NewComplaintScreen extends StatefulWidget {
     super.key,
     required this.session,
     required this.supportApi,
+    this.initialServiceType,
+    this.initialBookingReference,
   });
 
   final CustomerSession session;
   final SupportApi supportApi;
+
+  /// Pre-fills the form when it is opened from a specific trip or order.
+  final String? initialServiceType;
+  final String? initialBookingReference;
 
   @override
   State<NewComplaintScreen> createState() => _NewComplaintScreenState();
@@ -36,9 +42,9 @@ class _NewComplaintScreenState extends State<NewComplaintScreen> {
   }
 
   final _descriptionCtrl = TextEditingController();
-  final _bookingRefCtrl = TextEditingController();
+  late final _bookingRefCtrl = TextEditingController(text: widget.initialBookingReference);
 
-  String _serviceType = 'taxi';
+  late String _serviceType = widget.initialServiceType ?? 'taxi';
   bool _submitting = false;
   ApiException? _error;
 

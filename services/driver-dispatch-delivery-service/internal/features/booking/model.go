@@ -123,6 +123,10 @@ type DerivedState struct {
 	DeliveryCode          string
 	DeliveryCodeExpiresAt *time.Time
 	DeliveryCodeAttempts  int
+
+	// PickupVerifiedAt is when the customer confirmed the rider's pickup
+	// credential; nil until then.
+	PickupVerifiedAt *time.Time
 }
 
 // WireStatus maps the persisted booking + broadcast + trip state onto the
@@ -169,11 +173,13 @@ type BookingView struct {
 	Booking
 	Status     string                       `json:"status"`
 	TripID     string                       `json:"trip_id,omitempty"`
+	// Deliberately not omitempty: null means "not verified yet".
+	PickupVerifiedAt *time.Time `json:"pickup_verified_at"`
 	Operations *BookingOperationsProjection `json:"operations,omitempty"`
 }
 
 func (d DerivedState) View() BookingView {
-	view := BookingView{Booking: d.Booking, Status: d.WireStatus(), TripID: d.TripID}
+	view := BookingView{Booking: d.Booking, Status: d.WireStatus(), TripID: d.TripID, PickupVerifiedAt: d.PickupVerifiedAt}
 	if view.ProviderID == "" && d.TripProviderID != "" {
 		view.ProviderID = d.TripProviderID
 	}

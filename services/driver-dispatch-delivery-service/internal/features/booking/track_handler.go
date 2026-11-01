@@ -33,14 +33,16 @@ type TrackHandler struct {
 	service        *Service
 	customerSigner *sharedauth.TokenSigner
 	redis          *redis.Client
+	trackTokens    *TrackTokenSigner
 	upgrader       websocket.Upgrader
 }
 
-func NewTrackHandler(service *Service, customerSigner *sharedauth.TokenSigner, redisClient *redis.Client) *TrackHandler {
+func NewTrackHandler(service *Service, customerSigner *sharedauth.TokenSigner, trackTokens *TrackTokenSigner, redisClient *redis.Client) *TrackHandler {
 	return &TrackHandler{
 		service:        service,
 		customerSigner: customerSigner,
 		redis:          redisClient,
+		trackTokens:    trackTokens,
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  1024,
 			WriteBufferSize: 1024,
@@ -56,7 +58,8 @@ func NewTrackHandler(service *Service, customerSigner *sharedauth.TokenSigner, r
 //
 // It sits outside the bearer middleware group because a websocket handshake
 // cannot carry an Authorization header; the handler validates the token from
-// the query string itself.
+// the query string itself (track_token preferred, legacy access token
+// accepted).
 func RegisterTrackRoute(engine *gin.Engine, handler *TrackHandler) {
 	engine.GET("/api/v1/customer/dispatch/bookings/:id/track", handler.StreamBookingTrack)
 }
@@ -64,13 +67,13 @@ func RegisterTrackRoute(engine *gin.Engine, handler *TrackHandler) {
 // StreamBookingTrack upgrades to a websocket carrying the assigned rider's
 // position updates for one booking.
 func (h *TrackHandler) StreamBookingTrack(c *gin.Context) {
-	claims, ok := h.authenticate(c)
+	bookingID := c.Param("id")
+	customer, ok := h.authenticate(c, bookingID)
 	if !ok {
 		return
 	}
 
-	bookingID := c.Param("id")
-	providerID, err := h.service.ResolveTrackTarget(c.Request.Context(), claims.Subject, bookingID)
+	providerID, err := h.service.ResolveTrackTarget(c.Request.Context(), customer, bookingID)
 	if err != nil {
 		httpx.Abort(c, err)
 		return
@@ -96,7 +99,7 @@ func (h *TrackHandler) StreamBookingTrack(c *gin.Context) {
 	pubsub := h.redis.Subscribe(ctx, availability.ProviderLocationChannel(providerID))
 	defer func() { _ = pubsub.Close() }()
 
-	h.writeCurrentPosition(ctx, conn, claims.Subject, bookingID, providerID)
+	h.writeCurrentPosition(ctx, conn, customer, bookingID, providerID)
 
 	// A reader is required for the connection to observe client-side closes;
 	// inbound frames are ignored, this stream is server to client.
@@ -119,28 +122,43 @@ func (h *TrackHandler) StreamBookingTrack(c *gin.Context) {
 	}
 }
 
-// authenticate validates the customer access token carried in the query
-// string, mirroring what the bearer middleware would have done.
-func (h *TrackHandler) authenticate(c *gin.Context) (sharedauth.Claims, bool) {
+// authenticate resolves the customer opening the socket. The preferred
+// credential is a track_token from POST /bookings/:id/track-token: bound to
+// this booking and expiring within minutes, so a logged URL is near useless.
+// The access-token path remains for clients that predate track tokens.
+func (h *TrackHandler) authenticate(c *gin.Context, bookingID string) (string, bool) {
+	if ticket := strings.TrimSpace(c.Query("track_token")); ticket != "" {
+		if h.trackTokens == nil {
+			httpx.Abort(c, apperrors.Unavailable("Live tracking is unavailable.", nil))
+			return "", false
+		}
+		customer, err := h.trackTokens.Verify(ticket, bookingID)
+		if err != nil {
+			httpx.Abort(c, apperrors.Unauthorized("This tracking link has expired. Please reopen the map.", err))
+			return "", false
+		}
+		return customer, true
+	}
+
 	token := strings.TrimSpace(c.Query("token"))
 	if token == "" {
 		token = strings.TrimSpace(strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "))
 	}
 	if token == "" || h.customerSigner == nil {
 		httpx.Abort(c, apperrors.Unauthorized("Authentication is required.", nil))
-		return sharedauth.Claims{}, false
+		return "", false
 	}
 
 	claims, err := h.customerSigner.Verify(token)
 	if err != nil {
 		httpx.Abort(c, apperrors.Unauthorized("Your session has expired. Please sign in again.", err))
-		return sharedauth.Claims{}, false
+		return "", false
 	}
 	if claims.Type != sharedauth.TokenTypeAccess || claims.Role != "customer" || claims.Service != "customer" {
 		httpx.Abort(c, apperrors.Forbidden("You do not have access to this action.", nil))
-		return sharedauth.Claims{}, false
+		return "", false
 	}
-	return claims, true
+	return claims.Subject, true
 }
 
 // writeCurrentPosition sends the last known fix immediately on connect, so the

@@ -8,6 +8,15 @@
   "servers": [{ "url": "/api/v1/commerce" }],
   "security": [{ "customerBearer": [] }],
   "paths": {
+    "/orders/{orderId}/change-cart": {
+      "post": {
+        "operationId": "startCommerceOrderChangeCart",
+        "summary": "Rebuild a placed order into its own change cart",
+        "description": "Owner-only. Rebuilds the order's live lines (including Food options, from the cart lines frozen when the order was cut) into an ORDER_CHANGE cart separate from the customer's shopping cart, copying the order's delivery address and receiver. Change the address or receiver on that cart, then use the ordinary checkout, fulfilment-plan and commercial-change routes with it. Checking out a change cart reserves no stock (the order already holds it), its quote can never become a new order, and a commercial change from it is refused if its goods differ from the order's. Repeating the call returns the same live change cart (200). Refused with 409 once any live vendor order is past the customer cancellation window. The body must be empty or {}.",
+        "parameters": [{ "$ref": "#/components/parameters/OrderId" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "responses": { "201": { "description": "Change cart created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OrderChangeCartEnvelope" } } } }, "200": { "description": "Existing live change cart", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OrderChangeCartEnvelope" } } } }, "401": { "$ref": "#/components/responses/ErrorResponse" }, "404": { "$ref": "#/components/responses/ErrorResponse" }, "409": { "$ref": "#/components/responses/ErrorResponse" } }
+      }
+    },
     "/orders/{orderId}/commercial-changes": {
       "post": {
         "operationId": "requestCommerceCommercialChange",
@@ -150,6 +159,7 @@
       }
     },
     "schemas": {
+      "OrderChangeCartEnvelope": { "type": "object", "properties": { "success": { "type": "boolean" }, "data": { "type": "object", "required": ["cart_id", "cart_version", "domain", "parent_order_id", "created"], "properties": { "cart_id": { "type": "string" }, "cart_version": { "type": "integer", "format": "int64" }, "domain": { "type": "string", "enum": ["FOOD", "SHOP"] }, "parent_order_id": { "type": "string" }, "created": { "type": "boolean" } } } } },
       "StartPaymentRequest": {
         "type": "object",
         "additionalProperties": false,

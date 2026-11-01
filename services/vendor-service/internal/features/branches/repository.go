@@ -6,6 +6,8 @@ import (
 	"math"
 
 	"github.com/jackc/pgx/v5"
+
+	"cosmicforge/logistics/services/vendor-service/internal/platform/customermedia"
 )
 
 type Queryer interface {
@@ -106,6 +108,7 @@ func (r *Repository) List(ctx context.Context, q Query) (Page, error) {
 			s.BrandName = businessName
 		}
 		s.MediaRefs = json.RawMessage(mediaRefs)
+		s.ImageURLs = customermedia.URLsFromJSON(s.MediaRefs)
 		s.DistanceMeters = int(math.Round(distance))
 		page.Storefronts = append(page.Storefronts, s)
 	}

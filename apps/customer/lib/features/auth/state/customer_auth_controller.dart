@@ -319,6 +319,12 @@ class CustomerAuthController extends ChangeNotifier {
     _setState(_state.copyWith(clearError: true));
   }
 
+  String _referralCode = '';
+
+  /// Optional invite code typed on sign-up. Only counts for a new account.
+  String get referralCode => _referralCode;
+  void setReferralCode(String value) => _referralCode = value.trim().toUpperCase();
+
   Future<void> startAuth({
     required CustomerAuthIdentifierType type,
     required String value,
@@ -444,6 +450,7 @@ class CustomerAuthController extends ChangeNotifier {
         otp: code,
         challengeId: challengeId,
         deviceId: deviceId,
+        referralCode: _referralCode,
       );
       final session = result.toSession(DateTime.now());
       await _sessionStore.saveSession(session);

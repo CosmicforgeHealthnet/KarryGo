@@ -93,6 +93,15 @@ func (a *section17EQuoteAuthority) LoadApprovedQuote(
 	if err != nil {
 		return orders.QuoteSource{}, err
 	}
+	// A quote built from an order-change cart re-prices an existing order. It
+	// reserved no stock and must never become a second order.
+	var changeCart bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM commerce_carts WHERE id=$1 AND purpose='ORDER_CHANGE')`, source.CartID).Scan(&changeCart); err != nil {
+		return orders.QuoteSource{}, err
+	}
+	if changeCart {
+		return orders.QuoteSource{}, orders.ErrQuoteNotOrderable
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return orders.QuoteSource{}, err
 	}

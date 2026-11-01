@@ -20,9 +20,21 @@ type RiderProfileReader interface {
 	GetPublicProfile(ctx context.Context, providerID string) (profile.PublicProfile, error)
 }
 
+// RiderContactReader resolves an assigned rider's callable contact.
+type RiderContactReader interface {
+	GetRiderContact(ctx context.Context, providerID string) (profile.RiderContact, error)
+}
+
 type Handler struct {
-	service *Service
-	riders  RiderProfileReader
+	service     *Service
+	riders      RiderProfileReader
+	trackTokens *TrackTokenSigner
+}
+
+// WithTrackTokens enables POST /bookings/:id/track-token.
+func (h *Handler) WithTrackTokens(signer *TrackTokenSigner) *Handler {
+	h.trackTokens = signer
+	return h
 }
 
 func NewHandler(service *Service, riders RiderProfileReader) *Handler {
@@ -46,6 +58,8 @@ func RegisterRoutes(engine *gin.Engine, customerSigner *sharedauth.TokenSigner, 
 	authed.POST("/bookings/:id/review", handler.SubmitReview)
 	authed.GET("/bookings/:id/review", handler.GetReview)
 	authed.GET("/bookings/:id/location", handler.GetLocation)
+	authed.GET("/bookings/:id/rider-contact", handler.GetRiderContact)
+	authed.POST("/bookings/:id/track-token", handler.IssueTrackToken)
 	authed.POST("/bookings/:id/verify-driver", handler.VerifyDriverAtPickup)
 	authed.GET("/bookings/:id/verification-code", handler.GetVerificationCode)
 	authed.POST("/bookings/:id/verification-code/resend", handler.ResendVerificationCode)
@@ -271,4 +285,53 @@ func (h *Handler) GetRider(c *gin.Context) {
 		return
 	}
 	apiresponse.RespondSuccess(c, http.StatusOK, "Rider profile fetched.", result)
+}
+
+// GetRiderContact returns the assigned rider's name and phone, only to the
+// booking's owner and only while the trip is active.
+func (h *Handler) GetRiderContact(c *gin.Context) {
+	customer, ok := customerID(c)
+	if !ok {
+		return
+	}
+	contacts, ok := h.riders.(RiderContactReader)
+	if !ok {
+		httpx.Abort(c, apperrors.Unavailable("Rider contact is temporarily unavailable.", nil))
+		return
+	}
+	providerID, err := h.service.ResolveRiderContactTarget(c.Request.Context(), customer, c.Param("id"))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	contact, err := contacts.GetRiderContact(c.Request.Context(), providerID)
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	apiresponse.RespondSuccess(c, http.StatusOK, "Rider contact fetched.", contact)
+}
+
+// IssueTrackToken mints a short-lived ticket for the live-track websocket so
+// the socket URL never carries the customer's access token.
+func (h *Handler) IssueTrackToken(c *gin.Context) {
+	customer, ok := customerID(c)
+	if !ok {
+		return
+	}
+	if h.trackTokens == nil {
+		httpx.Abort(c, apperrors.Unavailable("Live tracking is unavailable.", nil))
+		return
+	}
+	bookingID := c.Param("id")
+	if _, err := h.service.ResolveTrackTarget(c.Request.Context(), customer, bookingID); err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	token, err := h.trackTokens.Issue(customer, bookingID)
+	if err != nil {
+		httpx.Abort(c, apperrors.Internal("Could not start live tracking.", err))
+		return
+	}
+	apiresponse.RespondSuccess(c, http.StatusCreated, "Track token issued.", token)
 }

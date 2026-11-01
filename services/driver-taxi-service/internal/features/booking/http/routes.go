@@ -50,6 +50,7 @@ func RegisterBookingRoutes(
 	})
 	customer.GET("/bookings", handler.ListBookings)
 	customer.GET("/bookings/:id", handler.GetBooking)
+	customer.GET("/bookings/:id/driver", handler.GetAssignedDriver)
 	customer.PUT("/bookings/:id/cancel", handler.CancelByCustomer)
 	// Pickup verification (phase B5): the passenger's own display screen.
 	customer.GET("/bookings/:id/pickup-code", handler.GetPickupCode)

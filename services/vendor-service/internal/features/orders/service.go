@@ -75,6 +75,7 @@ type Service struct {
 	payments        PaymentAuthority
 	customerEmail   CustomerEmailResolver
 	changeQuotes    CommercialChangeQuoteAuthority
+	changeCheckout  ReplacementCheckoutSettler
 	production      ProductionActivator
 	deliveryFunding DeliveryFundingAuthority
 	refundSupport   RefundSupportAuthority

@@ -7,6 +7,7 @@ class CustomerAppConfig {
     required this.dispatchApiBaseUrl,
     required this.taxiApiBaseUrl,
     required this.commerceApiBaseUrl,
+    this.referralApiBaseUrl = defaultReferralApiBaseUrl,
     required this.notificationWsUrl,
     required this.googleMapsApiKey,
   });
@@ -28,6 +29,8 @@ class CustomerAppConfig {
   static const defaultTaxiApiBaseUrl = 'http://192.168.1.112:8102/api/v1/taxi';
   static const defaultCommerceApiBaseUrl =
       'http://192.168.1.112:8112/api/v1/commerce';
+  static const defaultReferralApiBaseUrl =
+      'http://192.168.1.112:8114/api/v1/referrals';
   // Realtime websocket endpoint on notification-service (ws:// upgrade, token-gated).
   static const defaultNotificationWsUrl =
       'ws://192.168.1.112:8106/api/v1/notifications/ws';
@@ -35,6 +38,40 @@ class CustomerAppConfig {
   // --dart-define=GOOGLE_MAPS_API_KEY=... (never commit one here). PlacesApi
   // already surfaces a friendly MISSING_KEY error when this is empty.
   static const defaultGoogleMapsApiKey = '';
+
+  /// Settings a store build cannot ship with: every backend must be public and
+  /// encrypted, and the Maps key must be present. Empty means the config is
+  /// fit for release.
+  List<String> releaseProblems() {
+    final problems = <String>[];
+    void checkUrl(String name, String value, String secureScheme) {
+      final uri = Uri.tryParse(value);
+      if (uri == null || uri.scheme != secureScheme) {
+        problems.add('$name must use $secureScheme://');
+      } else if (_isPrivateHost(uri.host)) {
+        problems.add('$name points at a local address (${uri.host})');
+      }
+    }
+
+    checkUrl('CUSTOMER_API_BASE_URL', customerApiBaseUrl, 'https');
+    checkUrl('SUPPORT_API_BASE_URL', supportApiBaseUrl, 'https');
+    checkUrl('WALLET_API_BASE_URL', walletApiBaseUrl, 'https');
+    checkUrl('HAULING_API_BASE_URL', haulingApiBaseUrl, 'https');
+    checkUrl('DISPATCH_API_BASE_URL', dispatchApiBaseUrl, 'https');
+    checkUrl('TAXI_API_BASE_URL', taxiApiBaseUrl, 'https');
+    checkUrl('COMMERCE_API_BASE_URL', commerceApiBaseUrl, 'https');
+    checkUrl('REFERRAL_API_BASE_URL', referralApiBaseUrl, 'https');
+    checkUrl('NOTIFICATION_WS_URL', notificationWsUrl, 'wss');
+    if (googleMapsApiKey.isEmpty) problems.add('GOOGLE_MAPS_API_KEY is not set');
+    return problems;
+  }
+
+  static bool _isPrivateHost(String host) =>
+      host == 'localhost' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      RegExp(r'^172\.(1[6-9]|2[0-9]|3[01])\.').hasMatch(host);
 
   factory CustomerAppConfig.fromEnvironment() {
     return const CustomerAppConfig(
@@ -66,6 +103,10 @@ class CustomerAppConfig {
         'COMMERCE_API_BASE_URL',
         defaultValue: defaultCommerceApiBaseUrl,
       ),
+      referralApiBaseUrl: String.fromEnvironment(
+        'REFERRAL_API_BASE_URL',
+        defaultValue: defaultReferralApiBaseUrl,
+      ),
       notificationWsUrl: String.fromEnvironment(
         'NOTIFICATION_WS_URL',
         defaultValue: defaultNotificationWsUrl,
@@ -90,6 +131,8 @@ class CustomerAppConfig {
 
   /// Vendor service customer commerce surface: shops, carts, checkout, orders.
   final String commerceApiBaseUrl;
+  /// Referral programme: my invite code and dashboard.
+  final String referralApiBaseUrl;
   final String notificationWsUrl;
   final String googleMapsApiKey;
 }

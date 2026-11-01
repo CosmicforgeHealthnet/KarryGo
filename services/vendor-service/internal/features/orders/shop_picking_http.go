@@ -2,7 +2,6 @@ package orders
 
 import (
 	"net/http"
-	"strconv"
 
 	"cosmicforge/logistics/shared/go/httpx"
 	"github.com/gin-gonic/gin"
@@ -91,7 +90,12 @@ func (h *Handler) pendingSubstitutionCases(c *gin.Context) {
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": cases})
+	views, err := h.customerCaseViews(c.Request.Context(), customerID, cases)
+	if err != nil {
+		httpx.RespondError(c, orderHTTPError(err))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": views})
 }
 
 func (h *Handler) getSubstitutionCase(c *gin.Context) {
@@ -99,13 +103,7 @@ func (h *Handler) getSubstitutionCase(c *gin.Context) {
 	if !ok {
 		return
 	}
-	caseEvidence, err := h.service.store.GetSubstitutionCaseForCustomer(c.Request.Context(), customerID, c.Param("caseId"))
-	if err != nil {
-		httpx.RespondError(c, orderHTTPError(err))
-		return
-	}
-	c.Header("ETag", strconv.FormatInt(caseEvidence.Version, 10))
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": caseEvidence})
+	h.respondCustomerCase(c, customerID, c.Param("caseId"))
 }
 
 func (h *Handler) respondSubstitutionCase(accept bool) gin.HandlerFunc {
@@ -119,11 +117,10 @@ func (h *Handler) respondSubstitutionCase(accept bool) gin.HandlerFunc {
 			httpx.RespondError(c, err)
 			return
 		}
-		caseEvidence, err := h.service.store.RespondSubstitutionCase(c.Request.Context(), customerID, c.Param("caseId"), version, accept, customerID, h.service.now().UTC())
-		if err != nil {
+		if _, err = h.service.store.RespondSubstitutionCase(c.Request.Context(), customerID, c.Param("caseId"), version, accept, customerID, h.service.now().UTC()); err != nil {
 			httpx.RespondError(c, orderHTTPError(err))
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"success": true, "data": caseEvidence})
+		h.respondCustomerCase(c, customerID, c.Param("caseId"))
 	}
 }

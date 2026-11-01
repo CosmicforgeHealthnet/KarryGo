@@ -19,4 +19,5 @@ func RegisterCustomerRoutes(group *gin.RouterGroup, authService *authusecases.Au
 	protected := group.Group("")
 	protected.Use(sharedauth.BearerMiddleware(authService.AccessSigner(), authusecases.CustomerRole, authusecases.CustomerService))
 	protected.GET("/me", handler.Me)
+	protected.DELETE("/me", handler.DeleteAccount)
 }

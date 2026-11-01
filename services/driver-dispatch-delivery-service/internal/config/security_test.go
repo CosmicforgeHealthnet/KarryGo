@@ -17,6 +17,10 @@ func TestHandoverKeyMustBeSeparateAndProductionSafe(t *testing.T) {
 		}
 	}
 	t.Setenv("HANDOVER_CODE_SECRET", "separate-test-handover-key")
+	if _, err := Load(); err == nil {
+		t.Fatal("development track-token key accepted in production")
+	}
+	t.Setenv("DISPATCH_TRACK_TOKEN_SECRET", "separate-test-track-key")
 	if _, err := Load(); err != nil {
 		t.Fatal(err)
 	}

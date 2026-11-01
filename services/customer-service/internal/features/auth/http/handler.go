@@ -116,3 +116,18 @@ func (h *AuthHandler) Me(c *gin.Context) {
 
 	respondOK(c, customer)
 }
+
+func (h *AuthHandler) DeleteAccount(c *gin.Context) {
+	claims, ok := sharedauth.ClaimsFromContext(c)
+	if !ok {
+		httpx.Abort(c, apperrors.Unauthorized("Authentication is required.", nil))
+		return
+	}
+
+	if err := h.auth.DeleteAccount(c.Request.Context(), claims.Subject); err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+
+	respondOK(c, gin.H{"deleted": true})
+}

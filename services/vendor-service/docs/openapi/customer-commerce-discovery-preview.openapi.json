@@ -789,6 +789,81 @@
         },
         "description": "Always revalidate and recompute against current cart/recipient/address, branch and logistics evidence. No body, pickup coordinates, customer ID, provider or price input. Cache-Control: no-store. Checkout separately revalidates; fingerprint/cart_version are preview evidence only."
       }
+    },
+    "/media/{ref}": {
+      "get": {
+        "operationId": "CustomerCommerceMedia",
+        "description": "Streams one catalogue or storefront image. Served only when the ref is attached to an ACTIVE food item or shop product, or a brand, of an ACTIVE business; documents and KYC files are never resolvable. Customer views expose these as image_urls (relative paths /api/v1/commerce/media/<ref>).",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image bytes",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "private, max-age=3600"
+                  ]
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid customer access bearer"
+          },
+          "404": {
+            "description": "Unknown or not customer-visible ref"
+          },
+          "429": {
+            "description": "Discovery rate limit"
+          },
+          "503": {
+            "description": "Media authority unavailable"
+          }
+        },
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {

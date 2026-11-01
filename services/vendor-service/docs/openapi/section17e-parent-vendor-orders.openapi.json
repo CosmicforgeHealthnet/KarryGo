@@ -1829,6 +1829,74 @@
         ],
         "summary": "Mark this vendor allocation ready for collection"
       }
+    },
+    "/commerce/substitution-cases/{caseId}/proposals": {
+      "get": {
+        "description": "Owner-only. Proposals in creation order.",
+        "operationId": "customer_list_substitution_case_proposals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caseId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK. data.proposals is an array of CustomerSubstitutionProposal: {id, proposal_id, case_id, vendor_order_id, order_line_id, proposed_quantity, proposed_price_minor, price_difference_minor, reason, status, expires_at, version, replacement:{product_name, variant_name, brand, sell_unit_name, price_minor}, replacement_name, image_urls}."
+          },
+          "401": {
+            "description": "Missing or invalid customer bearer"
+          },
+          "404": {
+            "description": "Not the caller's case or order"
+          }
+        },
+        "security": [
+          {
+            "customerBearer": []
+          }
+        ],
+        "summary": "List every proposal on one customer-owned case"
+      }
+    },
+    "/commerce/orders/{orderId}/substitutions": {
+      "get": {
+        "description": "Owner-only. Only proposals still awaiting the customer's decision.",
+        "operationId": "customer_list_order_pending_substitutions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK. data.proposals is an array of CustomerSubstitutionProposal: {id, proposal_id, case_id, vendor_order_id, order_line_id, proposed_quantity, proposed_price_minor, price_difference_minor, reason, status, expires_at, version, replacement:{product_name, variant_name, brand, sell_unit_name, price_minor}, replacement_name, image_urls}."
+          },
+          "401": {
+            "description": "Missing or invalid customer bearer"
+          },
+          "404": {
+            "description": "Not the caller's case or order"
+          }
+        },
+        "security": [
+          {
+            "customerBearer": []
+          }
+        ],
+        "summary": "List PENDING substitution proposals on one customer-owned order"
+      }
     }
   },
   "servers": [

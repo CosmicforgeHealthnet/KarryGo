@@ -126,8 +126,8 @@ func sorted(set map[string]bool) []string {
 func TestSection17FRoutesEqualTheContract(t *testing.T) {
 	code, spec := paymentRoutes(t), specRoutes(t)
 
-	if len(code) != 6 {
-		t.Fatalf("Section 17F routes=%d want 6: %v", len(code), sorted(code))
+	if len(code) != 7 {
+		t.Fatalf("Section 17F routes=%d want 7: %v", len(code), sorted(code))
 	}
 	if strings.Join(sorted(code), "\n") != strings.Join(sorted(spec), "\n") {
 		t.Fatalf("code/spec drift\ncode=%v\nspec=%v", sorted(code), sorted(spec))

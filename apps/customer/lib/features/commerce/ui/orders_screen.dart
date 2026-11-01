@@ -131,10 +131,7 @@ class _OrderTile extends StatelessWidget {
         .where((n) => n.isNotEmpty)
         .toList();
     final date = order.createdAt;
-    final bad =
-        order.anyNoRider ||
-        order.state == 'CANCELLED' ||
-        order.state == 'REJECTED';
+    final bad = order.anyNoRider || order.state == 'CANCELLED';
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: JourneyCard(

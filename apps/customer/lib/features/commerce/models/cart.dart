@@ -25,6 +25,9 @@ class CartItem {
   const CartItem({
     required this.id,
     this.itemRef = '',
+    this.variantRef = '',
+    this.listingRef = '',
+    this.sellUnitRef = '',
     required this.businessId,
     required this.branchId,
     required this.displayName,
@@ -36,11 +39,15 @@ class CartItem {
     required this.expectedMeasureQuantity,
     required this.substitutionPolicy,
     required this.options,
+    this.imageUrls = const [],
   });
 
   factory CartItem.fromJson(Map<String, dynamic> json) => CartItem(
     id: readString(json, 'id'),
     itemRef: readString(json, 'item_ref'),
+    variantRef: readString(json, 'variant_ref'),
+    listingRef: readString(json, 'listing_ref'),
+    sellUnitRef: readString(json, 'sell_unit_ref'),
     businessId: readString(json, 'business_id'),
     branchId: readString(json, 'branch_id'),
     displayName: readString(json, 'display_name'),
@@ -55,10 +62,17 @@ class CartItem {
       json,
       'options',
     ).map(CartOption.fromJson).toList(growable: false),
+    imageUrls: readStrings(json, 'image_urls'),
   );
+
+  /// Customer-loadable images (see CommerceMedia); may be empty.
+  final List<String> imageUrls;
 
   final String id;
   final String itemRef;
+  final String variantRef;
+  final String listingRef;
+  final String sellUnitRef;
   final String businessId;
   final String branchId;
   final String displayName;

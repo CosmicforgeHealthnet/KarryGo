@@ -76,9 +76,14 @@ class _HaulingTripDetailScreenState extends State<HaulingTripDetailScreen> {
 
   Future<void> _fetchWaiting() async {
     final token = widget.controller.accessTokenForWallet;
-    if (token == null || booking.status == HaulingBookingStatus.unmatched) return;
+    if (token == null || booking.status == HaulingBookingStatus.unmatched) {
+      return;
+    }
     try {
-      final w = await widget.controller.api.getWaiting(accessToken: token, bookingId: booking.id);
+      final w = await widget.controller.api.getWaiting(
+        accessToken: token,
+        bookingId: booking.id,
+      );
       if (mounted) setState(() => _waiting = w);
     } catch (_) {}
   }
@@ -93,21 +98,22 @@ class _HaulingTripDetailScreenState extends State<HaulingTripDetailScreen> {
     final token = widget.controller.accessTokenForWallet;
     final providerId = booking.providerId;
     if (token == null || providerId == null || providerId.isEmpty) return;
+    final api = widget.controller.api;
     try {
-      final p = await widget.controller.api.getProvider(
+      final p = await api.getBookingProvider(
         accessToken: token,
-        providerId: providerId,
+        bookingId: booking.id,
       );
-      if (mounted) setState(() => _provider = p);
+      if (mounted && p != null) setState(() => _provider = p);
     } catch (_) {}
     final truckId = booking.truckId;
     if (truckId != null && truckId.isNotEmpty) {
       try {
-        final t = await widget.controller.api.getTruck(
+        final t = await api.getBookingTruck(
           accessToken: token,
-          truckId: truckId,
+          bookingId: booking.id,
         );
-        if (mounted) setState(() => _truck = t);
+        if (mounted && t != null) setState(() => _truck = t);
       } catch (_) {}
     }
   }
@@ -447,8 +453,8 @@ class _HaulingTripDetailScreenState extends State<HaulingTripDetailScreen> {
 }
 
 String _waitingLabel(String status) => switch (status) {
-      'PAID' => 'Waiting fee (paid from wallet):',
-      'OWED' => 'Waiting fee (owed):',
-      'CASH' => 'Waiting fee (paid in cash):',
-      _ => 'Waiting fee:',
-    };
+  'PAID' => 'Waiting fee (paid from wallet):',
+  'OWED' => 'Waiting fee (owed):',
+  'CASH' => 'Waiting fee (paid in cash):',
+  _ => 'Waiting fee:',
+};

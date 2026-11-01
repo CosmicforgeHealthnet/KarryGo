@@ -1,3 +1,4 @@
+import '../../data/commerce_media.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -59,10 +60,7 @@ class FoodPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     final ref = refs
         .where(
-          (r) =>
-              r.startsWith('https://') ||
-              r.startsWith('http://') ||
-              r.startsWith('assets/food/'),
+          (r) => r.startsWith('assets/food/') || CommerceMedia.isLoadable(r),
         )
         .firstOrNull;
     final fallback = Container(
@@ -87,11 +85,10 @@ class FoodPhoto extends StatelessWidget {
             ? fallback
             : ref.startsWith('assets/')
             ? _assetPhoto(ref, fallback)
-            : Image.network(
+            : CommerceMedia.image(
                 ref,
-                fit: BoxFit.cover,
+                fallback: fallback,
                 semanticLabel: label,
-                errorBuilder: (_, _, _) => fallback,
               ),
       ),
     );

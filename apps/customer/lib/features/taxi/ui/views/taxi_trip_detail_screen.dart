@@ -140,6 +140,7 @@ class _TaxiTripDetailScreenState extends State<TaxiTripDetailScreen> {
       c.setPackageDesc(b.packageDesc);
       c.setPackageType(b.packageType);
       c.setPackageSize(b.packageSize);
+      c.setIsFragile(b.isFragile);
     }
     Navigator.pushReplacement(
       context,
