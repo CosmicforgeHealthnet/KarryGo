@@ -1,6 +1,7 @@
 package authusecases
 
 import (
+	"log"
 	"context"
 	"crypto/hmac"
 	"time"
@@ -35,6 +36,7 @@ type AuthService struct {
 	deletions  authrepositories.AccountDeletionRepository
 	challenges authrepositories.OTPChallengeRepository
 	otpSender  authclients.OTPSender
+	emailLinks EmailLinkStore
 
 	accessSigner *sharedauth.TokenSigner
 
@@ -73,6 +75,8 @@ type Options struct {
 	Standing AccountStanding
 	// Deletions performs self-service account deletion.
 	Deletions authrepositories.AccountDeletionRepository
+	// EmailLinks lets a signed-in customer add or change a verified email.
+	EmailLinks EmailLinkStore
 }
 
 func NewAuthService(opts Options) *AuthService {
@@ -83,6 +87,7 @@ func NewAuthService(opts Options) *AuthService {
 		deletions:          opts.Deletions,
 		challenges:         opts.Challenges,
 		otpSender:          opts.OTPSender,
+		emailLinks:         opts.EmailLinks,
 		accessSigner:       sharedauth.NewTokenSigner(opts.AccessTokenSecret),
 		otpSecret:          opts.OTPSecret,
 		refreshTokenSecret: opts.RefreshTokenSecret,
@@ -144,7 +149,12 @@ func (s *AuthService) StartAuth(ctx context.Context, input StartAuthInput) (Star
 	if s.otpSender != nil {
 		destination := authclients.OTPDestination{Type: identifier.Type, Value: identifier.Value}
 		if err := s.otpSender.SendOTP(ctx, destination, otp); err != nil {
-			return StartAuthResult{}, apperrors.Unavailable("OTP delivery is temporarily unavailable.", err)
+			// In debug the code is returned to the app anyway, so a missing
+			// local email/SMS provider must not block sign-in.
+			if !s.otpDebug {
+				return StartAuthResult{}, apperrors.Unavailable("OTP delivery is temporarily unavailable.", err)
+			}
+			log.Printf("customer_auth_otp delivery_failed type=%s debug=true err=%v", identifier.Type, err)
 		}
 	}
 

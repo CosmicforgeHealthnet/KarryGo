@@ -225,6 +225,41 @@ class CustomerAuthApi {
     return CustomerProfile.fromJson(data);
   }
 
+  /// Sends a 6-digit code to [email] so a signed-in customer can add or
+  /// change the email on their account.
+  Future<StartAuthResult> startEmailLink({
+    required String accessToken,
+    required String email,
+  }) async {
+    final data = await _sendJson(
+      'POST',
+      '/profile/email/start',
+      body: {'email': email.trim().toLowerCase()},
+      accessToken: accessToken,
+    );
+    return StartAuthResult.fromJson(data);
+  }
+
+  /// Verifies the emailed code and returns the updated customer.
+  Future<CustomerProfile> verifyEmailLink({
+    required String accessToken,
+    required String email,
+    required String challengeId,
+    required String otp,
+  }) async {
+    final data = await _sendJson(
+      'POST',
+      '/profile/email/verify',
+      body: {
+        'email': email.trim().toLowerCase(),
+        'challenge_id': challengeId,
+        'otp': otp.trim(),
+      },
+      accessToken: accessToken,
+    );
+    return CustomerProfile.fromJson(data);
+  }
+
   void close() {
     _client.close();
   }

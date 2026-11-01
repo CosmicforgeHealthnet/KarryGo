@@ -7,6 +7,7 @@ class OnboardingPreviewClient extends http.BaseClient {
   String? _firstName;
   String? _lastName;
   String? _challenge;
+  String? _linkChallenge;
   String? _photoUrl;
   int _sequence = 0;
 
@@ -54,6 +55,21 @@ class OnboardingPreviewClient extends http.BaseClient {
           'expires_in': 900,
           'customer': _profile,
         };
+      }
+    } else if (path.endsWith('/profile/email/start')) {
+      _linkChallenge = 'preview-email-${++_sequence}';
+      data = {
+        'challenge_id': _linkChallenge,
+        'expires_in': 300,
+        'debug_otp': '123456',
+      };
+    } else if (path.endsWith('/profile/email/verify')) {
+      if (body['otp'] != '123456' || body['challenge_id'] != _linkChallenge) {
+        status = 422;
+        error = 'Use 123456 for this Mock preview.';
+      } else {
+        _email = body['email']?.toString() ?? _email;
+        data = _profile;
       }
     } else if (path.endsWith('/profile') && request.method == 'PUT') {
       _firstName = body['first_name']?.toString();

@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../../../shared/design/customer_icons.dart';
 import '../../../shared/design/customer_journey.dart';
+import '../../auth/data/customer_auth_api.dart';
 import '../../auth/models/customer_auth_models.dart';
+import '../../profile/ui/customer_email_link_screen.dart';
 import '../../support/data/support_api.dart';
 import '../data/wallet_api.dart';
 import '../models/wallet_models.dart';
@@ -25,12 +27,21 @@ class CustomerWalletScreen extends StatefulWidget {
     required this.session,
     required this.walletApi,
     required this.supportApi,
+    this.authApi,
+    this.onCustomerUpdated,
     this.embedded = false,
   });
 
   final CustomerSession session;
   final WalletApi walletApi;
   final SupportApi supportApi;
+
+  /// When set, a customer without an email is offered the add-email flow
+  /// before a card top-up instead of being sent to a checkout that fails.
+  final CustomerAuthApi? authApi;
+
+  /// Receives the customer once an email is verified, so the session updates.
+  final ValueChanged<CustomerProfile>? onCustomerUpdated;
   final bool embedded;
 
   @override
@@ -76,13 +87,31 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
     }
   }
 
+  /// An email verified from this screen, used until the session catches up.
+  String? _linkedEmail;
+
   Future<void> _openFunding() async {
+    var email = _linkedEmail ?? widget.session.customer.email;
+    final authApi = widget.authApi;
+    if (email.trim().isEmpty && authApi != null) {
+      if (!await showAddEmailForCardSheet(context) || !mounted) return;
+      final updated = await openEmailLinkFlow(
+        context,
+        api: authApi,
+        accessToken: widget.session.accessToken,
+      );
+      if (updated == null || updated.email.isEmpty || !mounted) return;
+      widget.onCustomerUpdated?.call(updated);
+      setState(() => _linkedEmail = updated.email);
+      email = updated.email;
+    }
+    if (!mounted) return;
     final funded = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => WalletFundingFlowScreen(
           walletApi: widget.walletApi,
           accessToken: widget.session.accessToken,
-          customerEmail: widget.session.customer.email,
+          customerEmail: email,
         ),
       ),
     );

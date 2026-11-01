@@ -121,6 +121,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   session: session,
                   walletApi: widget.walletApi,
                   supportApi: widget.supportApi,
+                  authApi: widget.authApi,
+                  onCustomerUpdated: widget.controller.applyCustomerUpdate,
                   embedded: true,
                 ),
           session == null

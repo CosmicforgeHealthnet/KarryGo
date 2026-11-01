@@ -25,3 +25,13 @@ type refreshRequest struct {
 type logoutRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
+
+type startEmailLinkRequest struct {
+	Email string `json:"email"`
+}
+
+type verifyEmailLinkRequest struct {
+	Email       string `json:"email"`
+	ChallengeID string `json:"challenge_id"`
+	OTP         string `json:"otp"`
+}

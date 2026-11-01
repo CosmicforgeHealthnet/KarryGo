@@ -117,6 +117,9 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     placesApi: widget.placesApi,
                     onProfileUpdated: (profile) {
                       setState(() => _profile = profile);
+                      // Keep the live session in step (e.g. a newly
+                      // verified email is needed by wallet card top-ups).
+                      widget.controller.applyCustomerUpdate(profile);
                       widget.onProfileUpdated?.call(profile);
                     },
                   ),

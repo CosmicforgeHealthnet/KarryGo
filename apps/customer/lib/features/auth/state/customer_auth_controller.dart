@@ -658,6 +658,25 @@ class CustomerAuthController extends ChangeNotifier {
     }
   }
 
+  /// Applies a customer record the server just returned (for example after a
+  /// verified email change) to the live session, so every screen that reads
+  /// the session -- the wallet's card top-up in particular -- sees it at
+  /// once. Tokens are kept; a record for a different customer is ignored.
+  Future<void> applyCustomerUpdate(CustomerProfile customer) async {
+    final session = _state.session;
+    if (session == null || customer.id != session.customer.id) return;
+    final updatedSession = session.copyWith(customer: customer);
+    await _sessionStore.saveSession(updatedSession);
+    _setState(
+      _state.copyWith(
+        session: updatedSession,
+        customer: customer,
+        email: customer.email,
+        profileEmail: customer.email,
+      ),
+    );
+  }
+
   Future<void> logout() async {
     final refreshToken = _state.session?.refreshToken;
     _setState(_state.copyWith(isLoading: true, clearError: true));

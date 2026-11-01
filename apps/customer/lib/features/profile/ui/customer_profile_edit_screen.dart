@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../shared/design/customer_journey.dart';
+import 'customer_email_link_screen.dart';
 import 'customer_profile_tab.dart';
 import '../../auth/data/customer_auth_api.dart';
 import '../../auth/models/customer_auth_models.dart';
@@ -36,12 +37,14 @@ class _CustomerProfileEditScreenState extends State<CustomerProfileEditScreen> {
   bool _saving = false;
   bool _uploadingPhoto = false;
   String? _photoUrl;
+  late String _email;
   ApiException? _error;
 
   @override
   void initState() {
     super.initState();
     _photoUrl = widget.profile.photoUrl;
+    _email = widget.profile.email;
     _initialName =
         '${widget.profile.firstName ?? ''} ${widget.profile.lastName ?? ''}'
             .trim();
@@ -88,6 +91,19 @@ class _CustomerProfileEditScreenState extends State<CustomerProfileEditScreen> {
         _saving = false;
       });
     }
+  }
+
+  Future<void> _linkEmail() async {
+    final updated = await openEmailLinkFlow(
+      context,
+      api: widget.api,
+      accessToken: widget.session.accessToken,
+      currentEmail: _email,
+    );
+    if (updated == null || !mounted) return;
+    widget.onSaved(updated);
+    setState(() => _email = updated.email);
+    showJourneyToast(context, 'Email address verified.');
   }
 
   Future<void> _changePhoto() async {
@@ -199,24 +215,42 @@ class _CustomerProfileEditScreenState extends State<CustomerProfileEditScreen> {
               ),
               const SizedBox(height: 16),
             ],
-            if (widget.profile.email.isNotEmpty) ...[
-              Text(
-                'Email address',
-                style: customerTextStyle(context, journeyBody),
-              ),
-              const SizedBox(height: 6),
-              SelectableText(
-                widget.profile.email,
-                style: TextStyle(
-                  fontSize: 16,
-                  color: customerColor(
-                    context,
-                    journeyInk,
-                    role: CustomerColorRole.foreground,
-                  ),
+            Text(
+              'Email address',
+              style: customerTextStyle(context, journeyBody),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: _email.isEmpty
+                      ? Text(
+                          'Add an email for receipts and card payments.',
+                          style: customerTextStyle(
+                            context,
+                            journeyBody,
+                          ).copyWith(fontSize: 14),
+                        )
+                      : SelectableText(
+                          _email,
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: customerColor(
+                              context,
+                              journeyInk,
+                              role: CustomerColorRole.foreground,
+                            ),
+                          ),
+                        ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                OutlinedButton(
+                  key: const Key('profile-email-link'),
+                  onPressed: _saving || _uploadingPhoto ? null : _linkEmail,
+                  child: Text(_email.isEmpty ? 'Add email' : 'Change'),
+                ),
+              ],
+            ),
           ],
         ),
       ),

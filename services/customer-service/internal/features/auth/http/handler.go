@@ -117,6 +117,62 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	respondOK(c, customer)
 }
 
+// StartEmailLink sends a code to an email the signed-in customer wants on
+// their account.
+func (h *AuthHandler) StartEmailLink(c *gin.Context) {
+	claims, ok := sharedauth.ClaimsFromContext(c)
+	if !ok {
+		httpx.Abort(c, apperrors.Unauthorized("Authentication is required.", nil))
+		return
+	}
+	var request startEmailLinkRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		httpx.Abort(c, apperrors.BadRequest("Request body is invalid.", err))
+		return
+	}
+
+	result, err := h.auth.StartEmailLink(c.Request.Context(), authusecases.StartEmailLinkInput{
+		CustomerID: claims.Subject,
+		Email:      request.Email,
+	})
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+
+	respond(c, nethttp.StatusCreated, result)
+}
+
+// VerifyEmailLink checks the code and returns the updated customer, in the
+// same shape as GET /me.
+func (h *AuthHandler) VerifyEmailLink(c *gin.Context) {
+	claims, ok := sharedauth.ClaimsFromContext(c)
+	if !ok {
+		httpx.Abort(c, apperrors.Unauthorized("Authentication is required.", nil))
+		return
+	}
+	var request verifyEmailLinkRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		httpx.Abort(c, apperrors.BadRequest("Request body is invalid.", err))
+		return
+	}
+
+	customer, err := h.auth.VerifyEmailLink(c.Request.Context(), authusecases.VerifyEmailLinkInput{
+		CustomerID:  claims.Subject,
+		Email:       request.Email,
+		ChallengeID: request.ChallengeID,
+		OTP:         request.OTP,
+		IPAddress:   c.ClientIP(),
+		UserAgent:   c.Request.UserAgent(),
+	})
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+
+	respondOK(c, customer)
+}
+
 func (h *AuthHandler) DeleteAccount(c *gin.Context) {
 	claims, ok := sharedauth.ClaimsFromContext(c)
 	if !ok {

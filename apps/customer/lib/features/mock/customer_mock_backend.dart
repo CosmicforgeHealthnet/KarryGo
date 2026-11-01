@@ -190,6 +190,7 @@ class CustomerMockBackend extends ChangeNotifier {
     if (service == 'customer' &&
         (path.contains('/auth/') ||
             path.endsWith('/me') ||
+            path.contains('/profile/email/') ||
             path.endsWith('/profile') ||
             path.endsWith('/photo-url'))) {
       if (failNextService == service) {

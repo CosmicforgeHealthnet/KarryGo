@@ -215,6 +215,7 @@ func main() {
 		TestLogin:          testLogin,
 		Standing:           accountStanding,
 		Deletions:          authrepositories.NewPostgresAccountDeletionRepository(db),
+		EmailLinks:         customerRepo,
 	})
 
 	shareRepo := &sharerepositories.Postgres{DB: db}
