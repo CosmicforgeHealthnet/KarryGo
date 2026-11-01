@@ -455,12 +455,16 @@ func (p *fulfilmentOperationsProjection) MissionExecution(
 		Mode: order.SelectedFulfilmentMode, ServiceClass: missionServiceClass(order, requested),
 		LoadingDurationSeconds: slot.LoadingDurationSeconds,
 	}
+	// quotedWeight is the load the checkout quote was priced on. It is used
+	// below only when the packed parcels carry no measured weight, so the
+	// mission states the same load the customer's quote was made for.
+	var quotedWeight int64
 	if err = p.db.QueryRow(ctx, `
-		SELECT authority_quote_id,authority_quote_reference
+		SELECT authority_quote_id,authority_quote_reference,COALESCE(authority_quote_revision,0),total_weight_grams
 		  FROM commerce_fulfilment_missions
 		 WHERE id=$1 AND customer_id=$2`,
 		requested.PlanMissionRef, order.CustomerID,
-	).Scan(&execution.AuthorityQuoteID, &execution.AuthorityQuoteReference); err != nil {
+	).Scan(&execution.AuthorityQuoteID, &execution.AuthorityQuoteReference, &execution.AuthorityQuoteRevision, &quotedWeight); err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return orders.MissionExecution{}, err
 		}
@@ -469,13 +473,18 @@ func (p *fulfilmentOperationsProjection) MissionExecution(
 		// normal checkout mission must carry the frozen authority identity.
 		execution.AuthorityQuoteID = ""
 		execution.AuthorityQuoteReference = ""
+		execution.AuthorityQuoteRevision = 0
 	}
 	// An escalated slot executes on the escalation authority's own quote.
+	// Its revision is not recorded, so it is never presented as an approved
+	// checkout quote to honour.
 	if escalation, escalated, escErr := p.escalationFor(ctx, order, requested.PlanMissionRef); escErr != nil {
 		return orders.MissionExecution{}, escErr
 	} else if escalated {
 		execution.AuthorityQuoteID = escalation.AuthorityQuoteID
 		execution.AuthorityQuoteReference = escalation.AuthorityQuoteReference
+		execution.AuthorityQuoteRevision = 0
+		quotedWeight = escalation.WeightGrams
 	}
 	for _, stop := range slot.PickupStops() {
 		readyFrom, readyTo := p.readyWindow(ctx, order.ID, byUnit[stop.UnitID], now)
@@ -501,6 +510,7 @@ func (p *fulfilmentOperationsProjection) MissionExecution(
 			})
 		}
 	}
+	applyQuotedWeight(execution.Parcels, quotedWeight)
 	latestReady := now
 	for _, stop := range execution.Stops {
 		if stop.ReadyTo.After(latestReady) {
@@ -583,6 +593,29 @@ func missionServiceClass(order orders.ParentOrder, mission orders.MissionPlan) s
 		}
 	}
 	return "COMMERCE"
+}
+
+// applyQuotedWeight gives unmeasured parcels the load the checkout quote was
+// priced on. A parcel packed without a scale reading would otherwise reach the
+// authority as weightless, a different load from the one the customer was
+// quoted for. Measured parcels are left alone: a real reading is better
+// evidence than the checkout estimate.
+func applyQuotedWeight(parcels []orders.MissionParcel, quotedWeight int64) {
+	if quotedWeight <= 0 || len(parcels) == 0 {
+		return
+	}
+	for _, parcel := range parcels {
+		if parcel.WeightGrams > 0 {
+			return
+		}
+	}
+	share, remainder := quotedWeight/int64(len(parcels)), quotedWeight%int64(len(parcels))
+	for index := range parcels {
+		parcels[index].WeightGrams = share
+		if int64(index) < remainder {
+			parcels[index].WeightGrams++
+		}
+	}
 }
 
 func physicalStopRef(stop fulfilmentgroup.Stop) string {

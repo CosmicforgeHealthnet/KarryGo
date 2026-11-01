@@ -92,7 +92,7 @@ func (s *Service) ApplyDispatchCommerceEvent(ctx context.Context, envelope Dispa
 		payload.SourceVersion != envelope.AggregateVersion {
 		return ErrOrderConflict
 	}
-	targets, err := s.store.dispatchCommerceTargets(ctx, payload.OperationRef, payload.ParcelRefs)
+	targets, err := s.store.dispatchCommerceTargets(ctx, payload.OperationRef, payload.MissionRef, payload.ParcelRefs)
 	if err != nil {
 		return err
 	}
@@ -238,7 +238,9 @@ func dispatchOrderEvent(eventType string, payload dispatchCommercePayload) (stri
 		return "PROVIDER_REASSIGNED", true
 	case "PICKING_UP":
 		return "PROVIDER_ARRIVED", true
-	case "IN_PROGRESS", "DELIVERING":
+	case "IN_PROGRESS", "DELIVERING", "IN_TRANSIT":
+		// IN_TRANSIT is the mission state once every pickup is collected:
+		// the rider is on the way to the customer.
 		return "DELIVERING", true
 	case "COMPLETED", "DELIVERED":
 		return "DELIVERED", true
@@ -251,7 +253,14 @@ func dispatchOrderEvent(eventType string, payload dispatchCommercePayload) (stri
 	}
 }
 
-func (s *Store) dispatchCommerceTargets(ctx context.Context, operationRef string, parcelRefs []string) ([]dispatchCommerceTarget, error) {
+// dispatchCommerceTargets resolves a Dispatch fact to Vendor's own platform
+// mission: by the operation reference Vendor reserved for it, or by the
+// canonical Dispatch mission reference Vendor recorded when the mission was
+// created (external_ref). Order activation creates missions under its own
+// operation reference ("vfm_..."), not the reserved "cm-..." one, so matching
+// on the reserved reference alone never found those missions and every
+// Dispatch event for a paid order was refused as not ready.
+func (s *Store) dispatchCommerceTargets(ctx context.Context, operationRef, canonicalMissionRef string, parcelRefs []string) ([]dispatchCommerceTarget, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT DISTINCT g.parent_order_id,p.vendor_order_id,pm.slot_ref
 		  FROM commerce_platform_mission_refs r
@@ -259,9 +268,10 @@ func (s *Store) dispatchCommerceTargets(ctx context.Context, operationRef string
 		  JOIN commerce_fulfilment_plan_missions pm ON pm.id=r.plan_mission_id
 		  JOIN commerce_fulfilment_plan_mission_parcels mp ON mp.plan_mission_id=pm.id
 		  JOIN commerce_fulfilment_parcels p ON p.id=mp.parcel_id
-		 WHERE r.mission_ref=$1 AND r.authority='DISPATCH'
-		   AND (cardinality($2::text[])=0 OR p.parcel_ref=ANY($2::text[]))
-		 ORDER BY p.vendor_order_id`, strings.TrimSpace(operationRef), parcelRefs)
+		 WHERE r.authority='DISPATCH'
+		   AND (r.mission_ref=$1 OR ($3<>'' AND r.external_ref=$3))
+		   AND (COALESCE(cardinality($2::text[]),0)=0 OR p.parcel_ref=ANY($2::text[]))
+		 ORDER BY p.vendor_order_id`, strings.TrimSpace(operationRef), parcelRefs, strings.TrimSpace(canonicalMissionRef))
 	if err != nil {
 		return nil, err
 	}

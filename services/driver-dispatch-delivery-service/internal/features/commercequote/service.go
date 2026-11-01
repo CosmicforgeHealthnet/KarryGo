@@ -243,11 +243,7 @@ func packageSizeFor(load commercequote.Load) string {
 }
 
 func tierFor(urgency commercequote.Urgency) string {
-	if urgency == commercequote.UrgencyImmediate {
-		return dispatchpricing.TierExpress
-	}
-
-	return dispatchpricing.TierStandard
+	return commerceTier(urgency == commercequote.UrgencyImmediate)
 }
 
 // refusal builds a stored refusal. It carries no fee and no currency, which is

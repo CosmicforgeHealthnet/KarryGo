@@ -31,6 +31,14 @@ type runtimeFact struct {
 	CreatedAt         time.Time
 	SearchDeadlineAt  *time.Time
 	EverAssigned      bool
+
+	// MissionTripID and MissionProviderID are what the mission itself
+	// records, as opposed to TripID/ProviderID which come from the live
+	// booking. Comparing the two is how the worker tells an assignment it
+	// still has to make from one it already made.
+	MissionTripID     string
+	MissionProviderID string
+	ReplacementState  string
 }
 
 const (
@@ -154,9 +162,18 @@ func (s *MultiStopMissionService) runRecoveryPass(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if fact.TripStatus == "completed" {
+		if fact.TripStatus == "completed" && fact.ReplacementState != "NONE" {
 			if err = repo.ReconcileCompleted(ctx, fact, now); err != nil && ctx.Err() == nil {
 				log.Printf("commerce mission recovery: completion reconcile mission_ref=%s: %v", fact.MissionRef, err)
+			}
+			continue
+		}
+		if fact.TripID != "" && fact.ReplacementState == "NONE" && tripProgressStage(fact.TripStatus) > tripStageNone {
+			// The rider trip is the source of truth for how far an ordinary
+			// (non-replacement) mission has got. This catches the mission up
+			// if the immediate sync from the trip endpoint was lost.
+			if err = repo.syncCommerceTrip(ctx, fact.TripID, now); err != nil && ctx.Err() == nil {
+				log.Printf("commerce mission recovery: trip progress mission_ref=%s: %v", fact.MissionRef, err)
 			}
 			continue
 		}
@@ -238,7 +255,7 @@ func queueBackoff(attempt int) time.Duration {
 }
 
 func (r *Repository) ListRuntimeFacts(ctx context.Context) ([]runtimeFact, error) {
-	rows, err := r.db.Query(ctx, `SELECT m.id::text,m.canonical_ref,m.booking_id::text,m.runtime_state,m.queue_state,m.source_version,m.assignment_attempt,COALESCE(m.promised_by,'epoch'::timestamptz),COALESCE(b.status,''),COALESCE(b.accepted_by_provider_id::text,''),COALESCE(t.id::text,''),COALESCE(t.status,''),m.next_retry_at,m.created_at,m.search_deadline_at,m.ever_assigned FROM commerce_missions m LEFT JOIN request_broadcasts b ON b.booking_id=m.booking_id LEFT JOIN trips t ON t.booking_id=m.booking_id WHERE m.plan_version>0 AND m.runtime_state NOT IN ('COMPLETED','CANCELLED','EXHAUSTED') ORDER BY m.created_at LIMIT 100`)
+	rows, err := r.db.Query(ctx, `SELECT m.id::text,m.canonical_ref,m.booking_id::text,m.runtime_state,m.queue_state,m.source_version,m.assignment_attempt,COALESCE(m.promised_by,'epoch'::timestamptz),COALESCE(b.status,''),COALESCE(b.accepted_by_provider_id::text,''),COALESCE(t.id::text,''),COALESCE(t.status,''),m.next_retry_at,m.created_at,m.search_deadline_at,m.ever_assigned,COALESCE(m.trip_id::text,''),COALESCE(m.current_provider_id::text,''),m.replacement_state FROM commerce_missions m LEFT JOIN request_broadcasts b ON b.booking_id=m.booking_id LEFT JOIN trips t ON t.booking_id=m.booking_id WHERE m.plan_version>0 AND m.runtime_state NOT IN ('COMPLETED','CANCELLED','EXHAUSTED') ORDER BY m.created_at LIMIT 100`)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +263,7 @@ func (r *Repository) ListRuntimeFacts(ctx context.Context) ([]runtimeFact, error
 	var facts []runtimeFact
 	for rows.Next() {
 		var fact runtimeFact
-		if err = rows.Scan(&fact.MissionID, &fact.MissionRef, &fact.BookingID, &fact.State, &fact.QueueState, &fact.Version, &fact.AssignmentAttempt, &fact.PromisedBy, &fact.BroadcastStatus, &fact.ProviderID, &fact.TripID, &fact.TripStatus, &fact.NextRetryAt, &fact.CreatedAt, &fact.SearchDeadlineAt, &fact.EverAssigned); err != nil {
+		if err = rows.Scan(&fact.MissionID, &fact.MissionRef, &fact.BookingID, &fact.State, &fact.QueueState, &fact.Version, &fact.AssignmentAttempt, &fact.PromisedBy, &fact.BroadcastStatus, &fact.ProviderID, &fact.TripID, &fact.TripStatus, &fact.NextRetryAt, &fact.CreatedAt, &fact.SearchDeadlineAt, &fact.EverAssigned, &fact.MissionTripID, &fact.MissionProviderID, &fact.ReplacementState); err != nil {
 			return nil, err
 		}
 		facts = append(facts, fact)
@@ -256,6 +273,11 @@ func (r *Repository) ListRuntimeFacts(ctx context.Context) ([]runtimeFact, error
 
 func (r *Repository) ReconcileAssigned(ctx context.Context, fact runtimeFact, now time.Time) error {
 	if fact.State == "ASSIGNED" && fact.TripID != "" {
+		return nil
+	}
+	if assignmentAlreadyRecorded(fact) {
+		// Re-recording the same rider on every pass bumped the version and
+		// re-sent PROVIDER_ASSIGNED to Vendor every ten seconds, forever.
 		return nil
 	}
 	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{})
@@ -302,6 +324,16 @@ func (r *Repository) ReconcileAssigned(ctx context.Context, fact runtimeFact, no
 		return err
 	}
 	return r.emitRuntimeEvent(ctx, tx, fact.MissionID, fact.MissionRef, state, "ASSIGNED", "", version, now, func() error { return tx.Commit(ctx) })
+}
+
+// assignmentAlreadyRecorded reports whether the mission already names the
+// accepted rider and has moved past searching, so there is nothing to assign.
+func assignmentAlreadyRecorded(fact runtimeFact) bool {
+	if fact.ReplacementState != "" && fact.ReplacementState != "NONE" {
+		return false
+	}
+	return !searchingStates[fact.State] && fact.MissionProviderID != "" &&
+		fact.MissionProviderID == fact.ProviderID && fact.MissionTripID == fact.TripID
 }
 
 func (r *Repository) ReconcileCompleted(ctx context.Context, fact runtimeFact, now time.Time) error {
@@ -424,6 +456,19 @@ func (r *Repository) MarkSearchExpired(ctx context.Context, missionID, missionRe
 func (r *Repository) emitRuntimeEvent(ctx context.Context, tx pgx.Tx,
 	missionID, missionRef, state, queue, reason string, version int64,
 	now time.Time, commit func() error) error {
+	if err := r.emitRuntimeEventTx(ctx, tx, missionID, missionRef, state, queue, reason, version, now); err != nil {
+		return err
+	}
+	return commit()
+}
+
+// emitRuntimeEventTx writes the mission-changed fact to the Vendor outbox in
+// the caller's transaction. While a rider holds the mission it carries the
+// rider's customer-safe display (first name, masked contact, vehicle) so the
+// customer can see who is coming without Vendor ever reading Dispatch data.
+func (r *Repository) emitRuntimeEventTx(ctx context.Context, tx pgx.Tx,
+	missionID, missionRef, state, queue, reason string, version int64,
+	now time.Time) error {
 	if r.events != nil {
 		var operationRef, missionSlotRef, providerRef string
 		var planVersion int64
@@ -446,19 +491,29 @@ func (r *Repository) emitRuntimeEvent(ctx context.Context, tx pgx.Tx,
 			refs = append(refs, ref)
 		}
 		rows.Close()
+		payload := map[string]any{
+			"missionRef": missionRef, "operationRef": operationRef,
+			"missionSlotRef": missionSlotRef, "state": state, "queueState": queue,
+			"reasonCode": reason, "parcelRefs": refs,
+			"providerRef": providerRef, "planVersion": planVersion,
+			"sourceVersion": version, "occurredAt": now,
+		}
+		if providerRef != "" && riderDisplayStates[state] {
+			display, err := riderDisplayTx(ctx, tx, providerRef)
+			if err != nil {
+				return err
+			}
+			for key, value := range display {
+				payload[key] = value
+			}
+		}
 		if err = r.events.EmitTarget(ctx, tx, vendorServiceTarget,
 			"commerce.mission.changed.v1", "COMMERCE_MISSION", missionRef,
-			version, "", "", map[string]any{
-				"missionRef": missionRef, "operationRef": operationRef,
-				"missionSlotRef": missionSlotRef, "state": state, "queueState": queue,
-				"reasonCode": reason, "parcelRefs": refs,
-				"providerRef": providerRef, "planVersion": planVersion,
-				"sourceVersion": version, "occurredAt": now,
-			}); err != nil {
+			version, "", "", payload); err != nil {
 			return err
 		}
 	}
-	return commit()
+	return nil
 }
 
 var _ = strings.TrimSpace

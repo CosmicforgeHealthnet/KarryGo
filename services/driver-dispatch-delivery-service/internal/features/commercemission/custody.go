@@ -46,9 +46,15 @@ func custodyRegistration(missionRef, tenantRef, operationRef, correlationID stri
 		OperationRef: operationRef, CorrelationID: correlationID, MissionRef: missionRef, TenantRef: tenantRef,
 		ReceiverChallengeRef: custodyReceiverChallengeRef(missionRef), SourceVersion: 1,
 	}
+	// Packages are grouped by the stop they are collected at, not by the
+	// parcel's own manifest_ref. The contract lets a parcel carry its own
+	// parcel-level manifest identity (Vendor sends "<parcel>-v1") while the
+	// stop carries the consignment manifest; keying by parcel.ManifestRef left
+	// every stop manifest with no packages, custody refused the topology as
+	// invalid, and no Vendor commerce mission could ever be created.
 	packages := map[string][]custodyops.PackageInput{}
 	for _, parcel := range parcels {
-		key := parcel.ManifestRef
+		key := strings.TrimSpace(parcel.PickupStopRef)
 		packages[key] = append(packages[key], custodyops.PackageInput{
 			PackageRef: parcel.ParcelRef, PackageCount: parcel.PackageCount,
 			WeightGrams: parcel.WeightGrams, VolumeML: parcel.VolumeMl,
@@ -59,7 +65,7 @@ func custodyRegistration(missionRef, tenantRef, operationRef, correlationID stri
 		command.Manifests = append(command.Manifests, custodyops.ManifestInput{
 			ManifestRef: stop.ManifestRef, ManifestVersion: stop.ManifestVersion, PickupStopRef: stop.StopRef,
 			SourceAuthority: "VENDOR", SourceManifestChecksum: stop.ManifestRef, VendorRef: stop.VendorRef,
-			VendorBranchRef: stop.BranchRef, Packages: packages[stop.ManifestRef],
+			VendorBranchRef: stop.BranchRef, Packages: packages[strings.TrimSpace(stop.StopRef)],
 		})
 	}
 	command.Stops = append(command.Stops, custodyops.StopInput{StopRef: CustodyDropoffStopRef, StopType: "DROPOFF", Sequence: len(ordered) + 1})

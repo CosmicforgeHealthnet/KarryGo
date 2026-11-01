@@ -142,3 +142,123 @@ func TestDispatchAdapterRecoversUnknownCancelByCanonicalMission(t *testing.T) {
 		t.Fatalf("unknown cancellation was not reconciled once: cancels=%d mission reads=%d", cancelAttempts, missionReadbacks)
 	}
 }
+
+// A paid order's mission carries the checkout quote the customer approved, on
+// both the route quote and the mission create, and Dispatch's honoured fee is
+// accepted. The route is never re-priced into a stuck order.
+func TestDispatchAdapterPresentsTheApprovedCheckoutQuote(t *testing.T) {
+	now := time.Now().UTC()
+	secret := "adapter-secret"
+	verifier := serviceauth.NewVerifier(serviceauth.Secrets{dispatchcommerce.SignatureCaller: []byte(secret)}, time.Minute)
+	var quoted dispatchcommerce.QuoteRequest
+	var created dispatchcommerce.MissionCreateRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := verifier.VerifyRequest(r); err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet:
+			_ = json.NewEncoder(w).Encode(dispatchcommerce.Envelope[dispatchcommerce.MotorcycleCapability]{Success: true, Data: dispatchcommerce.MotorcycleCapability{Class: "MOTORCYCLE", Version: 1}})
+		case r.URL.Path == dispatchcommerce.APIBase+dispatchcommerce.QuotePath:
+			_ = json.NewDecoder(r.Body).Decode(&quoted)
+			fingerprint, _ := dispatchcommerce.Fingerprint(quoted)
+			// Dispatch honours the bound fee instead of its own route price.
+			_ = json.NewEncoder(w).Encode(dispatchcommerce.Envelope[dispatchcommerce.Quote]{Success: true, Data: dispatchcommerce.Quote{QuoteID: "dcq-1", QuoteReference: quoted.QuoteReference, Revision: 1, RequestFingerprint: fingerprint, Serviceable: true, FeeMinor: quoted.ApprovedQuote.FeeMinor, Currency: "NGN", ExpiresAt: now.Add(time.Hour)}})
+		case r.URL.Path == dispatchcommerce.APIBase+dispatchcommerce.MissionPath:
+			_ = json.NewDecoder(r.Body).Decode(&created)
+			_ = json.NewEncoder(w).Encode(dispatchcommerce.Envelope[dispatchcommerce.Mission]{Success: true, Data: dispatchcommerce.Mission{MissionRef: "dcm-1", OperationRef: created.OperationRef, State: "SEARCHING", Version: 1}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	request := dispatchAdapterRequest(now)
+	request.Execution.AuthorityQuoteID = "dq_checkout"
+	request.Execution.AuthorityQuoteReference = "vfq_checkout"
+	request.Execution.AuthorityQuoteRevision = 3
+	authority := newSection17FMissionAuthority(true, server.URL, secret, false, "", "", time.Second)
+	result, err := authority.CreateMission(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := dispatchcommerce.ApprovedQuote{QuoteID: "dq_checkout", QuoteReference: "vfq_checkout", QuoteRevision: 3, FeeMinor: 12_000, Currency: "NGN"}
+	if quoted.ApprovedQuote == nil || *quoted.ApprovedQuote != want {
+		t.Fatalf("route quote did not carry the approved quote: %+v", quoted.ApprovedQuote)
+	}
+	if created.ApprovedQuote == nil || *created.ApprovedQuote != want {
+		t.Fatalf("mission did not carry the approved quote: %+v", created.ApprovedQuote)
+	}
+	if result.Status != orders.MissionAccepted || result.AcceptedFeeMinor != 12_000 {
+		t.Fatalf("honoured mission not accepted at the paid fee: %+v", result)
+	}
+}
+
+// An approved quote Dispatch cannot honour (expired, unknown) is a refusal
+// with Dispatch's reason, so the paid order takes the refused-mission path
+// instead of sitting PENDING on an error forever.
+func TestDispatchAdapterTurnsAnUnhonourableApprovedQuoteIntoARefusal(t *testing.T) {
+	now := time.Now().UTC()
+	secret := "adapter-secret"
+	verifier := serviceauth.NewVerifier(serviceauth.Secrets{dispatchcommerce.SignatureCaller: []byte(secret)}, time.Minute)
+	creates := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := verifier.VerifyRequest(r); err != nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet:
+			_ = json.NewEncoder(w).Encode(dispatchcommerce.Envelope[dispatchcommerce.MotorcycleCapability]{Success: true, Data: dispatchcommerce.MotorcycleCapability{Class: "MOTORCYCLE", Version: 1}})
+		case r.URL.Path == dispatchcommerce.APIBase+dispatchcommerce.QuotePath:
+			var request dispatchcommerce.QuoteRequest
+			_ = json.NewDecoder(r.Body).Decode(&request)
+			_ = json.NewEncoder(w).Encode(dispatchcommerce.Envelope[dispatchcommerce.Quote]{Success: true, Data: dispatchcommerce.Quote{QuoteID: "dcq-2", QuoteReference: request.QuoteReference, Revision: 1, Serviceable: false, ReasonCode: "APPROVED_QUOTE_EXPIRED", ExpiresAt: now.Add(time.Hour)}})
+		default:
+			creates++
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	request := dispatchAdapterRequest(now)
+	request.Execution.AuthorityQuoteID, request.Execution.AuthorityQuoteReference, request.Execution.AuthorityQuoteRevision = "dq_old", "vfq_old", 1
+	authority := newSection17FMissionAuthority(true, server.URL, secret, false, "", "", time.Second)
+	result, err := authority.CreateMission(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != orders.MissionRefused || result.RefusalCode != "APPROVED_QUOTE_EXPIRED" || creates != 0 {
+		t.Fatalf("unhonourable quote not refused cleanly: %+v creates=%d", result, creates)
+	}
+}
+
+func TestApprovedQuoteBindingOnlyForTheFrozenCheckoutQuote(t *testing.T) {
+	now := time.Now().UTC()
+	request := dispatchAdapterRequest(now)
+	if approvedQuoteBinding(request) != nil {
+		t.Fatal("an execution with no checkout quote has nothing to honour")
+	}
+	request.Execution.AuthorityQuoteID, request.Execution.AuthorityQuoteReference = "dq_escalated", "esc_ref"
+	if approvedQuoteBinding(request) != nil {
+		t.Fatal("an escalation (no recorded revision) must not be presented as the approved quote")
+	}
+}
+
+// Unmeasured parcels carry the load the checkout quote was priced on, so the
+// mission describes the same delivery the customer was quoted for.
+func TestApplyQuotedWeightFillsOnlyUnmeasuredParcels(t *testing.T) {
+	parcels := []orders.MissionParcel{{ParcelRef: "a"}, {ParcelRef: "b"}, {ParcelRef: "c"}}
+	applyQuotedWeight(parcels, 1001)
+	if parcels[0].WeightGrams+parcels[1].WeightGrams+parcels[2].WeightGrams != 1001 || parcels[0].WeightGrams != 334 {
+		t.Fatalf("quoted weight not apportioned: %+v", parcels)
+	}
+	measured := []orders.MissionParcel{{ParcelRef: "a", WeightGrams: 900}, {ParcelRef: "b"}}
+	applyQuotedWeight(measured, 5000)
+	if measured[0].WeightGrams != 900 || measured[1].WeightGrams != 0 {
+		t.Fatalf("a measured parcel set must be left as measured: %+v", measured)
+	}
+}

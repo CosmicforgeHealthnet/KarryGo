@@ -67,6 +67,48 @@ type SecureHandoverGate interface {
 	MarkInTransit(ctx context.Context, tripID string) error
 }
 
+// CommerceMissionSync lets the ordinary rider trip endpoints drive the
+// commerce mission a trip executes (food/shop delivery). The trip stays the
+// rider's only workflow; the mission follows it, and Vendor hears about
+// pickup and delivery through the mission's outbox. Satisfied by the commerce
+// mission repository; nil for deployments without commerce.
+type CommerceMissionSync interface {
+	SyncCommerceTrip(ctx context.Context, tripID string) error
+	CommercePickupVerified(ctx context.Context, tripID string) (bool, error)
+}
+
+// WithCommerceMissions wires the commerce mission sync (call after NewService).
+func (s *Service) WithCommerceMissions(sync CommerceMissionSync) *Service {
+	s.commerce = sync
+	return s
+}
+
+// syncCommerce is best-effort by design: the trip transition is already
+// committed and must not be reported as failed because a follow-on projection
+// stumbled. The commerce recovery worker re-runs the same idempotent sync.
+func (s *Service) syncCommerce(ctx context.Context, tripID string) {
+	if s.commerce == nil {
+		return
+	}
+	if err := s.commerce.SyncCommerceTrip(ctx, tripID); err != nil {
+		log.Printf("trip commerce sync: trip_id=%s: %v", tripID, err)
+	}
+}
+
+// commercePickupVerified reports whether the store verified this rider at a
+// commerce pickup, which stands in for the customer's verification.
+func (s *Service) commercePickupVerified(ctx context.Context, tripID string) bool {
+	if s.commerce == nil {
+		return false
+	}
+	verified, err := s.commerce.CommercePickupVerified(ctx, tripID)
+	if err != nil {
+		log.Printf("trip commerce pickup verification: trip_id=%s: %v", tripID, err)
+		return false
+	}
+	return verified
+}
+
 func (s *Service) secureHandoverRequired(ctx context.Context, tripID string) (bool, error) {
 	if s.secureHandover == nil {
 		return false, nil
@@ -105,6 +147,7 @@ type Service struct {
 	settlementPolicy SettlementRetryPolicy
 	notifier         CustomerNotifier
 	secureHandover   SecureHandoverGate
+	commerce         CommerceMissionSync
 	now              func() time.Time
 	handoverSecret   []byte
 
@@ -186,6 +229,7 @@ func (s *Service) HandleRequestAccepted(ctx context.Context, event RequestAccept
 	if err != nil || trip == nil {
 		return trip, err
 	}
+	s.syncCommerce(ctx, trip.ID)
 	// Publish trip.created (Phase 7M). Consumers should deduplicate on trip_id.
 	if s.events != nil {
 		_ = s.events.PublishTripCreated(ctx, TripCreatedEvent{
@@ -457,6 +501,7 @@ func (s *Service) MarkArrived(ctx context.Context, tripID, providerID string) (A
 	if updated == nil {
 		return ArrivedResponse{}, apperrors.Conflict("Trip status has already changed.", nil)
 	}
+	s.syncCommerce(ctx, tripID)
 	arrivedAt := now
 	if updated.ArrivedAt != nil {
 		arrivedAt = *updated.ArrivedAt
@@ -530,7 +575,7 @@ func (s *Service) StartTrip(ctx context.Context, tripID, providerID string) (Sta
 		if !ready {
 			return StartTripResponse{}, apperrors.New(409, "SECURE_PICKUP_INCOMPLETE", "Pickup verification, parcel scans, or evidence are incomplete.", nil)
 		}
-	} else if trip.PickupCodeVerifiedAt == nil {
+	} else if trip.PickupCodeVerifiedAt == nil && !s.commercePickupVerified(ctx, tripID) {
 		return StartTripResponse{}, apperrors.Conflict("The customer has not verified you yet.", nil)
 	}
 	now := s.now()
@@ -548,6 +593,7 @@ func (s *Service) StartTrip(ctx context.Context, tripID, providerID string) (Sta
 	if updated == nil {
 		return StartTripResponse{}, apperrors.Conflict("Trip status has already changed.", nil)
 	}
+	s.syncCommerce(ctx, tripID)
 	if protected {
 		if err = s.secureHandover.EnsureDelivery(ctx, tripID, "trip-start-delivery:"+tripID); err != nil {
 			return StartTripResponse{}, err
@@ -774,6 +820,7 @@ func (s *Service) CompleteTrip(ctx context.Context, tripID, providerID string) (
 	if updatedTrip == nil {
 		return CompleteResponse{}, apperrors.Conflict("Trip status has already changed.", nil)
 	}
+	s.syncCommerce(ctx, tripID)
 	completedAt := now
 	if updatedTrip.CompletedAt != nil {
 		completedAt = *updatedTrip.CompletedAt

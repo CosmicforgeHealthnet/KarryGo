@@ -7,13 +7,13 @@
   },
   "paths": {
     "/api/v1/internal/dispatch/v1/commerce/quotes": {
-      "post": {"summary": "Quote a route-aware commerce delivery", "security": [{"serviceHmacV2": []}], "responses": {"200": {"description": "Authoritative quote"}, "400": {"description": "Invalid or unserviceable request"}, "401": {"description": "Invalid service identity"}, "503": {"description": "Route authority unavailable"}}}
+      "post": {"summary": "Quote a route-aware commerce delivery", "description": "Optional approved_quote {quote_id, quote_reference, quote_revision, fee_minor, currency} names the checkout quote this service issued and the customer paid. Dispatch verifies it against its own record and honours that fee (the route still sets sequence, windows and ETA). An unknown, superseded, expired, non-serviceable or fee-mismatched binding is answered as an unserviceable quote with reason APPROVED_QUOTE_UNKNOWN, APPROVED_QUOTE_MISMATCH, APPROVED_QUOTE_EXPIRED or APPROVED_QUOTE_NOT_SERVICEABLE; it is never re-priced. Without a binding, express is charged only for hot (urgent) parcels, the same rule as the checkout quote.", "security": [{"serviceHmacV2": []}], "responses": {"200": {"description": "Authoritative quote"}, "400": {"description": "Invalid or unserviceable request"}, "401": {"description": "Invalid service identity"}, "503": {"description": "Route authority unavailable"}}}
     },
     "/api/v1/internal/dispatch/v1/commerce/capabilities/motorcycle": {
       "get": {"summary": "Read the current motorcycle capability", "security": [{"serviceHmacV2": []}], "responses": {"200": {"description": "Capability snapshot"}, "401": {"description": "Invalid service identity"}}}
     },
     "/api/v1/internal/dispatch/v1/commerce/missions": {
-      "post": {"summary": "Create a mission bound to an immutable plan and quote", "security": [{"serviceHmacV2": []}], "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}], "responses": {"200": {"description": "Canonical mission"}, "400": {"description": "Invalid mission"}, "401": {"description": "Invalid service identity"}, "409": {"description": "Binding or idempotency conflict"}}}
+      "post": {"summary": "Create a mission bound to an immutable plan and quote", "description": "approved_quote, when present, must equal the binding on the referenced route quote; the mission is created for the honoured fee.", "security": [{"serviceHmacV2": []}], "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}], "responses": {"200": {"description": "Canonical mission"}, "400": {"description": "Invalid mission"}, "401": {"description": "Invalid service identity"}, "409": {"description": "Binding or idempotency conflict"}}}
     },
     "/api/v1/internal/dispatch/v1/commerce/missions/operations/{operationRef}": {
       "get": {"summary": "Read a mission by caller-scoped operation", "security": [{"serviceHmacV2": []}], "parameters": [{"$ref": "#/components/parameters/OperationRef"}], "responses": {"200": {"description": "Canonical mission"}, "404": {"description": "Operation not found"}}}

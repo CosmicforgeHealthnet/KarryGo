@@ -63,6 +63,7 @@ type MultiStopStore interface {
 
 type MultiStopService struct {
 	store    MultiStopStore
+	approved ApprovedQuoteReader
 	routes   RoutePlanner
 	live     LiveAvailability
 	radiusKM float64
@@ -71,7 +72,10 @@ type MultiStopService struct {
 }
 
 type MultiStopOptions struct {
-	Store    MultiStopStore
+	Store MultiStopStore
+	// Approved reads the checkout quotes this service issued, so a route
+	// quote bound to one honours its fee. Defaults to Store when it can.
+	Approved ApprovedQuoteReader
 	Routes   RoutePlanner
 	Live     LiveAvailability
 	RadiusKM float64
@@ -89,7 +93,12 @@ func NewMultiStop(options MultiStopOptions) *MultiStopService {
 	if options.Now == nil {
 		options.Now = time.Now
 	}
-	return &MultiStopService{store: options.Store, routes: options.Routes, live: options.Live, radiusKM: options.RadiusKM, ttl: options.TTL, now: options.Now}
+	if options.Approved == nil {
+		if reader, ok := options.Store.(ApprovedQuoteReader); ok {
+			options.Approved = reader
+		}
+	}
+	return &MultiStopService{store: options.Store, approved: options.Approved, routes: options.Routes, live: options.Live, radiusKM: options.RadiusKM, ttl: options.TTL, now: options.Now}
 }
 
 func Capability(now time.Time) dispatchcommerce.MotorcycleCapability {
@@ -136,6 +145,24 @@ func (s *MultiStopService) Quote(ctx context.Context, caller string, request dis
 		record.SupplyState = SupplyUnknown
 		return s.persist(ctx, record)
 	}
+	var approved *ApprovedQuoteRecord
+	if request.ApprovedQuote != nil {
+		if s.approved == nil {
+			// Unable to verify is not the same as "not approved": fail
+			// closed and retryable rather than refusing a paid order.
+			return dispatchcommerce.Quote{}, ErrUnavailable
+		}
+		stored, found, readErr := s.approved.FindApprovedQuote(ctx, caller, request.ApprovedQuote.QuoteID)
+		if readErr != nil {
+			return dispatchcommerce.Quote{}, ErrUnavailable
+		}
+		if reason := verifyApprovedQuote(*request.ApprovedQuote, stored, found, s.now().UTC()); reason != "" {
+			record.ReasonCode = reason
+			record.SupplyState = SupplyUnknown
+			return s.persist(ctx, record)
+		}
+		approved = &stored
+	}
 
 	points, physicalStops := routePoints(request)
 	plan, err := s.routes.Plan(ctx, points, request.Mode)
@@ -175,10 +202,6 @@ func (s *MultiStopService) Quote(ctx context.Context, caller string, request dis
 	}
 
 	distanceKM := float64(plan.DistanceMeters) / 1000
-	tier := dispatchpricing.TierStandard
-	if request.Mode == dispatchcommerce.ModeFastest {
-		tier = dispatchpricing.TierExpress
-	}
 	record.Serviceable = true
 	record.ReasonCode = commerceReasonServiceable
 	record.SupplyState = supply
@@ -186,8 +209,17 @@ func (s *MultiStopService) Quote(ctx context.Context, caller string, request dis
 	record.RouteEvidenceVersion = plan.EvidenceVersion
 	record.DistanceMeters = plan.DistanceMeters
 	record.EstimatedSeconds = plan.DurationSeconds
-	record.FeeMinor = dispatchpricing.FareKobo(distanceKM, multiStopPackageSize(request.Parcels), tier)
-	record.Currency = strings.ToUpper(strings.TrimSpace(request.Currency))
+	if approved != nil {
+		// The customer already approved and paid this authority's fee. The
+		// route above still decides sequence, windows and ETA; it does not
+		// get a second say on the price.
+		record.FeeMinor = approved.FeeMinor
+		record.Currency = strings.ToUpper(strings.TrimSpace(approved.Currency))
+	} else {
+		tier := commerceTier(parcelsAreUrgent(request.Parcels))
+		record.FeeMinor = dispatchpricing.FareKobo(distanceKM, multiStopPackageSize(request.Parcels), tier)
+		record.Currency = strings.ToUpper(strings.TrimSpace(request.Currency))
+	}
 	record.AvailableProviders = available
 	record.RouteSnapshot, _ = json.Marshal(sequence)
 	return s.persist(ctx, record)

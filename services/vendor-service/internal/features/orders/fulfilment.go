@@ -245,12 +245,19 @@ type MissionExecution struct {
 	PlanFingerprint         string
 	AuthorityQuoteID        string
 	AuthorityQuoteReference string
-	Mode                    string
-	ServiceClass            string
-	Stops                   []MissionStop
-	Parcels                 []MissionParcel
-	PromisedBy              time.Time
-	LoadingDurationSeconds  int64
+	// AuthorityQuoteRevision is the revision of the checkout quote the
+	// customer approved. With the id and reference it lets the authority
+	// recognise its own earlier answer and honour that fee, rather than
+	// pricing the delivery a second time at mission creation. Zero when the
+	// execution is not bound to the frozen checkout quote (an escalation or a
+	// hybrid fallback), in which case the authority quotes afresh.
+	AuthorityQuoteRevision int64
+	Mode                   string
+	ServiceClass           string
+	Stops                  []MissionStop
+	Parcels                []MissionParcel
+	PromisedBy             time.Time
+	LoadingDurationSeconds int64
 }
 
 type MissionStop struct {

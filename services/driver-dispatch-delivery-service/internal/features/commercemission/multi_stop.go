@@ -192,24 +192,21 @@ func verifyMissionQuote(request dispatchcommerce.MissionCreateRequest, quote com
 	if quoted.Plan == nil || !reflect.DeepEqual(*quoted.Plan, request.Plan) {
 		return apperrors.New(409, "STALE_PLAN", "The immutable plan binding differs from the quoted plan.", nil)
 	}
-	quotedSemantics := struct {
-		Mode         dispatchcommerce.Mode
-		ServiceClass string
-		PickupStops  []dispatchcommerce.PickupStop
-		Receiver     dispatchcommerce.Point
-		Parcels      []dispatchcommerce.Parcel
-		Vehicle      dispatchcommerce.VehicleRequirement
-		PromisedBy   time.Time
-	}{quoted.Mode, quoted.ServiceClass, quoted.PickupStops, quoted.Receiver, quoted.Parcels, quoted.Vehicle, quoted.PromisedBy}
-	missionSemantics := struct {
-		Mode         dispatchcommerce.Mode
-		ServiceClass string
-		PickupStops  []dispatchcommerce.PickupStop
-		Receiver     dispatchcommerce.Point
-		Parcels      []dispatchcommerce.Parcel
-		Vehicle      dispatchcommerce.VehicleRequirement
-		PromisedBy   time.Time
-	}{request.Mode, request.ServiceClass, request.PickupStops, request.Receiver, request.Parcels, request.Vehicle, request.PromisedBy}
+	// The customer-approved quote binding is part of the semantics: a route
+	// quote that honoured one approved fee cannot be spent on a mission that
+	// names a different one (or none).
+	type semantics struct {
+		Mode          dispatchcommerce.Mode
+		ServiceClass  string
+		PickupStops   []dispatchcommerce.PickupStop
+		Receiver      dispatchcommerce.Point
+		Parcels       []dispatchcommerce.Parcel
+		Vehicle       dispatchcommerce.VehicleRequirement
+		PromisedBy    time.Time
+		ApprovedQuote *dispatchcommerce.ApprovedQuote
+	}
+	quotedSemantics := semantics{quoted.Mode, quoted.ServiceClass, quoted.PickupStops, quoted.Receiver, quoted.Parcels, quoted.Vehicle, quoted.PromisedBy, quoted.ApprovedQuote}
+	missionSemantics := semantics{request.Mode, request.ServiceClass, request.PickupStops, request.Receiver, request.Parcels, request.Vehicle, request.PromisedBy, request.ApprovedQuote}
 	if !reflect.DeepEqual(quotedSemantics, missionSemantics) {
 		return apperrors.New(409, "QUOTE_MISMATCH", "The mission route, parcels or requirements differ from the quoted request.", nil)
 	}

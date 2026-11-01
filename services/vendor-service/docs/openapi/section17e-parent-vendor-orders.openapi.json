@@ -1046,6 +1046,9 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/CustomerDelivery"
           }
         },
         "required": [
@@ -1087,6 +1090,72 @@
           "CANCELLED"
         ],
         "type": "string"
+      },
+      "CustomerDelivery": {
+        "description": "Customer view of a platform delivery's progress, projected from the facts Dispatch reported for this vendor order. Present only on customer order reads of a platform (PLATFORM_LOGISTICS) delivery once a rider search exists. Vendor holds no rider data of its own; the rider block is Dispatch's customer-safe display and appears only while the delivery is active (assigned, at_pickup, picked_up).",
+        "properties": {
+          "status": {
+            "enum": [
+              "searching",
+              "assigned",
+              "at_pickup",
+              "picked_up",
+              "delivered",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "rider": {
+            "$ref": "#/components/schemas/CustomerRider"
+          },
+          "assigned_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "arrived_at_pickup_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "picked_up_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "delivered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "failed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "CustomerRider": {
+        "description": "Limited rider display: first name, a masked contact number and the vehicle. Never a full name or a dialable number.",
+        "properties": {
+          "first_name": {
+            "type": "string"
+          },
+          "contact_masked": {
+            "description": "Country prefix and last four digits only, e.g. +234******0002.",
+            "type": "string"
+          },
+          "vehicle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_name"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {

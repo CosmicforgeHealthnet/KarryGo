@@ -317,6 +317,7 @@ func (h *Handler) getOrder(c *gin.Context) {
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
+	h.service.attachCustomerDelivery(c.Request.Context(), &order)
 	c.Header("ETag", strconv.FormatInt(order.Version, 10))
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": order})
 }
@@ -335,6 +336,11 @@ func (h *Handler) listOrders(c *gin.Context) {
 	if orders == nil {
 		orders = []ParentOrder{}
 	}
+	parents := make([]*ParentOrder, len(orders))
+	for index := range orders {
+		parents[index] = &orders[index]
+	}
+	h.service.attachCustomerDelivery(c.Request.Context(), parents...)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"orders": orders}})
 }
 

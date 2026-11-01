@@ -42,6 +42,90 @@ class VendorOrderLine {
   final List<String> imageUrls;
 }
 
+/// The rider assigned to a vendor order's platform delivery.
+class OrderRider {
+  const OrderRider({required this.firstName, this.contactMasked, this.vehicle});
+
+  factory OrderRider.fromJson(Map<String, dynamic> json) => OrderRider(
+    firstName: readString(json, 'first_name'),
+    contactMasked: readOptionalString(json, 'contact_masked'),
+    vehicle: readOptionalString(json, 'vehicle'),
+  );
+
+  final String firstName;
+  final String? contactMasked;
+  final String? vehicle;
+
+  /// The rider's first name, or a neutral fallback when none was shared.
+  String get displayName => firstName.isEmpty ? 'Your rider' : firstName;
+}
+
+/// Platform rider progress for one vendor order. Absent for the shop's own
+/// delivery, pickup orders, and before any rider search exists.
+class OrderDelivery {
+  const OrderDelivery({
+    required this.status,
+    this.rider,
+    this.assignedAt,
+    this.arrivedAtPickupAt,
+    this.pickedUpAt,
+    this.deliveredAt,
+    this.failedAt,
+    this.updatedAt,
+  });
+
+  factory OrderDelivery.fromJson(Map<String, dynamic> json) {
+    final rider = readMap(json, 'rider');
+    return OrderDelivery(
+      status: readString(json, 'status'),
+      rider: rider.isEmpty ? null : OrderRider.fromJson(rider),
+      assignedAt: readTime(json, 'assigned_at'),
+      arrivedAtPickupAt: readTime(json, 'arrived_at_pickup_at'),
+      pickedUpAt: readTime(json, 'picked_up_at'),
+      deliveredAt: readTime(json, 'delivered_at'),
+      failedAt: readTime(json, 'failed_at'),
+      updatedAt: readTime(json, 'updated_at'),
+    );
+  }
+
+  /// Null when the key is absent, empty, or carries no status.
+  static OrderDelivery? maybeFromJson(Map<String, dynamic> json) {
+    if (json.isEmpty) return null;
+    final delivery = OrderDelivery.fromJson(json);
+    return delivery.status.isEmpty ? null : delivery;
+  }
+
+  static const searching = 'searching';
+  static const assigned = 'assigned';
+  static const atPickup = 'at_pickup';
+  static const pickedUp = 'picked_up';
+  static const delivered = 'delivered';
+  static const failed = 'failed';
+
+  final String status;
+  final OrderRider? rider;
+  final DateTime? assignedAt;
+  final DateTime? arrivedAtPickupAt;
+  final DateTime? pickedUpAt;
+  final DateTime? deliveredAt;
+  final DateTime? failedAt;
+  final DateTime? updatedAt;
+
+  /// A rider search or ride is still under way.
+  bool get isActive => rank >= 0;
+  bool get isDelivered => status == delivered;
+  bool get isFailed => status == failed;
+
+  /// How far an active delivery has got; -1 when not active.
+  int get rank => switch (status) {
+    searching => 0,
+    assigned => 1,
+    atPickup => 2,
+    pickedUp => 3,
+    _ => -1,
+  };
+}
+
 /// One shop's part of an order. Each shop's part progresses on its own.
 class VendorOrder {
   const VendorOrder({
@@ -55,6 +139,7 @@ class VendorOrder {
     required this.refundAllocatedMinor,
     required this.version,
     required this.lines,
+    this.delivery,
   });
 
   factory VendorOrder.fromJson(Map<String, dynamic> json) => VendorOrder(
@@ -71,6 +156,7 @@ class VendorOrder {
       json,
       'lines',
     ).map(VendorOrderLine.fromJson).toList(growable: false),
+    delivery: OrderDelivery.maybeFromJson(readMap(json, 'delivery')),
   );
 
   final String id;
@@ -83,6 +169,9 @@ class VendorOrder {
   final int refundAllocatedMinor;
   final int version;
   final List<VendorOrderLine> lines;
+
+  /// Platform rider progress; null when there is none to show.
+  final OrderDelivery? delivery;
 
   bool get cancelledForNoRider =>
       status == 'CANCELLED' &&
@@ -241,19 +330,57 @@ class ParentOrder {
   bool get needsCustomer => vendorOrders.any((v) => v.awaitingCustomer);
   bool get awaitingRider => vendorOrders.any((v) => v.status == 'ACCEPTED');
 
+  /// Every shop's part has reached the customer.
+  bool get allDelivered =>
+      vendorOrders.isNotEmpty &&
+      vendorOrders.every(
+        (v) =>
+            v.status == 'DELIVERED' ||
+            v.status == 'COMPLETED' ||
+            (v.delivery?.isDelivered ?? false),
+      );
+
+  /// A still-open shop part whose platform delivery failed.
+  bool get deliveryFailed =>
+      vendorOrders.any((v) => !v.isTerminal && (v.delivery?.isFailed ?? false));
+
+  /// The most advanced rider search or ride still under way, if any.
+  OrderDelivery? get activeDelivery {
+    OrderDelivery? best;
+    for (final vendorOrder in vendorOrders) {
+      final delivery = vendorOrder.delivery;
+      if (vendorOrder.isTerminal || delivery == null || !delivery.isActive) {
+        continue;
+      }
+      if (best == null || delivery.rank > best.rank) best = delivery;
+    }
+    return best;
+  }
+
+  /// The rider of [activeDelivery], when one has been assigned.
+  OrderRider? get activeRider => activeDelivery?.rider;
+
+  bool get _paymentPending => vendorOrders.any(
+    (v) => v.status == 'PENDING_PAYMENT' || v.status == 'CREATED',
+  );
+
+  static const _riderPending =
+      'We will show your rider here once one is assigned.';
+
   String get deliveryProgressTitle {
     if (anyNoRider) return 'No rider was available';
     if (needsCustomer) return 'Your decision is needed';
     if (vendorOrders.isEmpty) return 'Checking your order';
-    if (vendorOrders.any(
-      (v) => v.status == 'PENDING_PAYMENT' || v.status == 'CREATED',
-    )) {
-      return 'Confirming payment';
-    }
-    if (vendorOrders.every(
-      (v) => v.status == 'DELIVERED' || v.status == 'COMPLETED',
-    )) {
-      return 'Delivered';
+    if (_paymentPending) return 'Confirming payment';
+    if (allDelivered) return 'Delivered';
+    if (deliveryFailed) return 'Delivery problem';
+    if (activeDelivery case final delivery?) {
+      return switch (delivery.status) {
+        OrderDelivery.assigned => 'Rider assigned',
+        OrderDelivery.atPickup => 'Rider at the shop',
+        OrderDelivery.pickedUp => 'On the way',
+        _ => 'Finding a rider',
+      };
     }
     if (vendorOrders.any(
       (v) =>
@@ -283,17 +410,28 @@ class ParentOrder {
       return 'Review the update below to keep your order moving.';
     }
     if (vendorOrders.isEmpty) {
-      return 'We are checking the latest payment and shop updates. Rider assignment is not confirmed.';
+      return 'We are checking the latest payment and shop updates. $_riderPending';
     }
-    if (vendorOrders.any(
-      (v) => v.status == 'PENDING_PAYMENT' || v.status == 'CREATED',
-    )) {
-      return 'Payment has not yet been confirmed. Rider assignment is not confirmed.';
+    if (_paymentPending) {
+      return 'Payment has not yet been confirmed. $_riderPending';
     }
-    if (vendorOrders.every(
-      (v) => v.status == 'DELIVERED' || v.status == 'COMPLETED',
-    )) {
-      return 'Your delivery is complete.';
+    if (allDelivered) return 'Your delivery is complete.';
+    if (deliveryFailed) {
+      return 'Something went wrong with your delivery. We are looking into it. If you need help, report a problem below.';
+    }
+    if (activeDelivery case final delivery?) {
+      final name = delivery.rider?.displayName ?? 'Your rider';
+      return switch (delivery.status) {
+        OrderDelivery.assigned => [
+          '$name is on the way to the shop.',
+          if (delivery.rider?.vehicle case final vehicle?) 'Vehicle: $vehicle.',
+        ].join(' '),
+        OrderDelivery.atPickup =>
+          '$name has arrived at the shop to collect your order.',
+        OrderDelivery.pickedUp =>
+          '$name has your order and is on the way to you.',
+        _ => 'We are finding a rider to collect your order from the shop.',
+      };
     }
     if (vendorOrders.any(
       (v) =>
@@ -304,19 +442,19 @@ class ParentOrder {
     if (vendorOrders.any(
       (v) => const {'READY', 'READY_FOR_PICKUP'}.contains(v.status),
     )) {
-      return 'The shop has your order ready. Rider pickup has not yet been confirmed.';
+      return 'The shop has your order ready. $_riderPending';
     }
     if (vendorOrders.any(
       (v) => const {'PREPARING', 'PICKING', 'PACKING'}.contains(v.status),
     )) {
-      return 'The shop is working on your order. We will show here when rider pickup is confirmed.';
+      return 'The shop is working on your order. $_riderPending';
     }
     if (awaitingRider) {
-      return 'The shop has accepted. Rider pickup has not yet been confirmed.';
+      return 'The shop has accepted your order. $_riderPending';
     }
     return isTerminal
         ? 'See the details below for the final order and payment status.'
-        : 'Your order is waiting for shop confirmation. Rider assignment is not yet confirmed.';
+        : 'Your order is waiting for shop confirmation. $_riderPending';
   }
 
   String get stateLabel => switch (state) {

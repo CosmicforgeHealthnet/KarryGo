@@ -128,11 +128,38 @@ type VehicleRequirement struct {
 	RequiredHandling   []string `json:"required_handling,omitempty"`
 }
 
+// ApprovedQuote names the delivery quote the customer approved and paid for
+// at checkout. It is the authority's OWN earlier answer (the commerce quote
+// it issued and persisted), so the authority verifies it against its own
+// record and honours its fee instead of pricing the route a second time. A
+// quote it cannot honour (unknown, superseded, expired, or a fee that is not
+// the one it issued) is refused, never silently re-priced.
+type ApprovedQuote struct {
+	QuoteID        string `json:"quote_id"`
+	QuoteReference string `json:"quote_reference"`
+	QuoteRevision  int64  `json:"quote_revision"`
+	FeeMinor       int64  `json:"fee_minor"`
+	Currency       string `json:"currency"`
+}
+
+func (a *ApprovedQuote) valid() bool {
+	if a == nil {
+		return true
+	}
+	return strings.TrimSpace(a.QuoteID) != "" && strings.TrimSpace(a.QuoteReference) != "" &&
+		a.QuoteRevision >= 1 && a.FeeMinor > 0 && len(strings.TrimSpace(a.Currency)) == 3
+}
+
 type QuoteRequest struct {
 	QuoteReference string       `json:"quote_reference"`
 	Mode           Mode         `json:"mode"`
 	ServiceClass   string       `json:"service_class"`
 	Plan           *PlanBinding `json:"plan,omitempty"`
+
+	// ApprovedQuote, when present, binds this route quote to the customer's
+	// approved checkout quote: the route is still planned for sequencing and
+	// windows, but the fee is the approved one.
+	ApprovedQuote *ApprovedQuote `json:"approved_quote,omitempty"`
 
 	PickupStops []PickupStop       `json:"pickup_stops"`
 	Receiver    Point              `json:"receiver"`
@@ -214,6 +241,7 @@ type MissionCreateRequest struct {
 	ReceiverCustomerRef string             `json:"receiver_customer_ref,omitempty"`
 	Plan                PlanBinding        `json:"plan"`
 	Quote               QuoteBinding       `json:"quote"`
+	ApprovedQuote       *ApprovedQuote     `json:"approved_quote,omitempty"`
 	Mode                Mode               `json:"mode"`
 	ServiceClass        string             `json:"service_class"`
 	PickupStops         []PickupStop       `json:"pickup_stops"`
@@ -367,6 +395,9 @@ func (r QuoteRequest) Validate() (string, bool) {
 	if !r.PromisedBy.IsZero() && !r.PromisedBy.After(time.Now().Add(-time.Minute)) {
 		return "promised_by is stale", false
 	}
+	if !r.ApprovedQuote.valid() {
+		return "approved_quote is incomplete", false
+	}
 	return validateStopsAndParcels(r.PickupStops, r.Parcels, r.Receiver, r.Vehicle)
 }
 
@@ -381,6 +412,9 @@ func (r MissionCreateRequest) Validate() (string, bool) {
 	if len(r.PickupStops) < 1 || len(r.PickupStops) > MaxPickupStops ||
 		len(r.Parcels) < 1 || len(r.Parcels) > MaxParcels {
 		return "pickup or parcel bounds exceeded", false
+	}
+	if !r.ApprovedQuote.valid() {
+		return "approved_quote is incomplete", false
 	}
 	return validateStopsAndParcels(r.PickupStops, r.Parcels, r.Receiver, r.Vehicle)
 }

@@ -35,6 +35,7 @@ import (
 	tripsettlement "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/tripsettlement"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/observability"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/router"
+	"cosmicforge/logistics/shared/go/custodyops"
 	"cosmicforge/logistics/shared/go/customerstanding"
 	"cosmicforge/logistics/shared/go/events"
 	"cosmicforge/logistics/shared/go/journeyshare"
@@ -274,7 +275,15 @@ func main() {
 	if len(cfg.VendorServiceSecret) > 0 {
 		commerceRepository := dispatchcommercemission.NewRepository(db).WithTargetEventEmitter(
 			marketplace.NewLegacyEventEmitter(marketplace.NewRepository(db), true),
-		)
+		).
+			// The same shared custody ledger the commerce endpoints write: the
+			// trip-driven pickup collects custody here and completion delivers
+			// it, so both paths account for the same manifests.
+			WithCustody(custodyops.NewRepository(db, "DISPATCH"),
+				custodyops.MediaFileAuthorizer{Client: mediaClient, AllowedOwners: map[string]struct{}{"dispatch-delivery-service": {}, "driver-dispatch-delivery-service": {}, "vendor-service": {}}})
+		// The rider's ordinary trip endpoints drive the commerce mission, so
+		// Vendor hears picked-up and delivered from the trip the rider runs.
+		tripService.WithCommerceMissions(commerceRepository)
 		commerceRuntime := dispatchcommercemission.NewMultiStopMission(
 			dispatchcommercemission.MultiStopMissionOptions{
 				Store: commerceRepository, Quotes: dispatchcommercequote.NewRepository(db),

@@ -305,3 +305,209 @@ func (h *Handler) listOrderSubstitutions(c *gin.Context) {
 	proposals, err := h.service.store.ListPendingOrderProposalsForCustomer(c.Request.Context(), customerID, c.Param("orderId"))
 	h.respondCustomerProposals(c, proposals, err)
 }
+
+// Customer delivery progress.
+//
+// A platform delivery is executed by Dispatch, which reports its facts
+// (mission created, rider assigned, arrived, picked up, delivered, failed)
+// through its outbox. Each fact is already recorded verbatim, per vendor
+// order, in commerce_logistics_order_events. The customer view below is a
+// projection of those recorded facts: Vendor holds no rider data of its own
+// and the customer sees only what Dispatch chose to share (first name, a
+// masked contact and the vehicle), and only while the delivery is active.
+
+// Customer delivery statuses, in the order a delivery moves through them.
+const (
+	DeliverySearching = "searching"
+	DeliveryAssigned  = "assigned"
+	DeliveryAtPickup  = "at_pickup"
+	DeliveryPickedUp  = "picked_up"
+	DeliveryDelivered = "delivered"
+	DeliveryFailed    = "failed"
+)
+
+// CustomerDelivery is one vendor order's delivery progress.
+type CustomerDelivery struct {
+	Status            string         `json:"status"`
+	Rider             *CustomerRider `json:"rider,omitempty"`
+	AssignedAt        *time.Time     `json:"assigned_at,omitempty"`
+	ArrivedAtPickupAt *time.Time     `json:"arrived_at_pickup_at,omitempty"`
+	PickedUpAt        *time.Time     `json:"picked_up_at,omitempty"`
+	DeliveredAt       *time.Time     `json:"delivered_at,omitempty"`
+	FailedAt          *time.Time     `json:"failed_at,omitempty"`
+	UpdatedAt         *time.Time     `json:"updated_at,omitempty"`
+}
+
+// CustomerRider is the limited rider view shared while a delivery is active.
+type CustomerRider struct {
+	FirstName     string `json:"first_name"`
+	ContactMasked string `json:"contact_masked,omitempty"`
+	Vehicle       string `json:"vehicle,omitempty"`
+}
+
+type deliveryFact struct {
+	EventType  string
+	OccurredAt time.Time
+	Payload    json.RawMessage
+}
+
+type deliveryRiderPayload struct {
+	State         string `json:"state"`
+	FirstName     string `json:"providerFirstName"`
+	ContactMasked string `json:"providerContactMasked"`
+	Vehicle       string `json:"vehicleLabel"`
+}
+
+func deliveryRank(status string) int {
+	switch status {
+	case DeliverySearching:
+		return 1
+	case DeliveryAssigned:
+		return 2
+	case DeliveryAtPickup:
+		return 3
+	case DeliveryPickedUp:
+		return 4
+	case DeliveryDelivered, DeliveryFailed:
+		return 5
+	}
+	return 0
+}
+
+// deriveCustomerDelivery folds the recorded authority facts into the
+// customer view. Facts never walk the delivery backwards except a rider
+// replacement before pickup, which genuinely puts the order back to
+// "searching". A non-platform allocation has no delivery block.
+func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDelivery {
+	if order.DeliveryResponsibility != DeliveryPlatform || len(facts) == 0 {
+		return nil
+	}
+	view := &CustomerDelivery{}
+	var rider *CustomerRider
+	at := func(t time.Time) *time.Time { value := t.UTC(); return &value }
+	advance := func(status string) bool {
+		if deliveryRank(status) > deliveryRank(view.Status) {
+			view.Status = status
+			return true
+		}
+		return false
+	}
+	for _, fact := range facts {
+		var payload deliveryRiderPayload
+		_ = json.Unmarshal(fact.Payload, &payload)
+		known := true
+		switch strings.ToUpper(strings.TrimSpace(fact.EventType)) {
+		case "MISSION_CREATED":
+			advance(DeliverySearching)
+		case "PROVIDER_ASSIGNED":
+			if advance(DeliveryAssigned) || view.Status == DeliveryAssigned {
+				view.AssignedAt = at(fact.OccurredAt)
+			}
+			if payload.FirstName != "" {
+				rider = &CustomerRider{FirstName: payload.FirstName, ContactMasked: payload.ContactMasked, Vehicle: payload.Vehicle}
+			}
+		case "PROVIDER_REASSIGNED":
+			if payload.FirstName != "" {
+				// A replacement rider has taken over.
+				rider = &CustomerRider{FirstName: payload.FirstName, ContactMasked: payload.ContactMasked, Vehicle: payload.Vehicle}
+				advance(DeliveryAssigned)
+			} else if deliveryRank(view.Status) < deliveryRank(DeliveryPickedUp) {
+				// The rider dropped out before pickup: the search starts over.
+				view.Status, rider, view.AssignedAt, view.ArrivedAtPickupAt = DeliverySearching, nil, nil, nil
+			}
+		case "PROVIDER_ARRIVED":
+			if advance(DeliveryAtPickup) {
+				view.ArrivedAtPickupAt = at(fact.OccurredAt)
+			}
+		case "PICKED_UP", "DELIVERING":
+			if advance(DeliveryPickedUp) {
+				view.PickedUpAt = at(fact.OccurredAt)
+			}
+		case "DELIVERED":
+			if view.Status != DeliveryDelivered {
+				view.Status = DeliveryDelivered
+				view.DeliveredAt = at(fact.OccurredAt)
+			}
+		case "DELIVERY_FAILED", "RETURNING":
+			if view.Status != DeliveryDelivered && view.Status != DeliveryFailed {
+				view.Status = DeliveryFailed
+				view.FailedAt = at(fact.OccurredAt)
+			}
+		default:
+			known = false
+		}
+		if known {
+			view.UpdatedAt = at(fact.OccurredAt)
+		}
+	}
+	// The vendor order is the commercial record: once it says delivered the
+	// delivery is complete even if the closing authority fact is still in
+	// flight.
+	if (order.Status == VendorStatusDelivered || order.Status == VendorStatusCompleted) && view.Status != DeliveryDelivered {
+		view.Status = DeliveryDelivered
+	}
+	if view.Status == "" {
+		return nil
+	}
+	active := view.Status == DeliveryAssigned || view.Status == DeliveryAtPickup || view.Status == DeliveryPickedUp
+	if active && !order.Status.Terminal() && rider != nil {
+		view.Rider = rider
+	}
+	return view
+}
+
+// customerDeliveryFacts reads the recorded authority facts for these vendor
+// orders, oldest first.
+func (s *Store) customerDeliveryFacts(ctx context.Context, vendorOrderIDs []string) (map[string][]deliveryFact, error) {
+	out := map[string][]deliveryFact{}
+	if s == nil || s.db == nil || len(vendorOrderIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT vendor_order_id,event_type,occurred_at,COALESCE(payload,'{}'::jsonb)
+		  FROM commerce_logistics_order_events
+		 WHERE vendor_order_id=ANY($1)
+		 ORDER BY occurred_at,source_version,received_at,id`, vendorOrderIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var vendorOrderID string
+		var fact deliveryFact
+		if err = rows.Scan(&vendorOrderID, &fact.EventType, &fact.OccurredAt, &fact.Payload); err != nil {
+			return nil, err
+		}
+		out[vendorOrderID] = append(out[vendorOrderID], fact)
+	}
+	return out, rows.Err()
+}
+
+// attachCustomerDelivery adds each platform vendor order's delivery progress
+// to customer order reads. A read-model fault never fails the order read: the
+// order is returned without the block and the app falls back to statuses.
+func (s *Service) attachCustomerDelivery(ctx context.Context, parents ...*ParentOrder) {
+	if s == nil || s.store == nil {
+		return
+	}
+	var ids []string
+	for _, parent := range parents {
+		for _, vendorOrder := range parent.VendorOrders {
+			if vendorOrder.DeliveryResponsibility == DeliveryPlatform {
+				ids = append(ids, vendorOrder.ID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	facts, err := s.store.customerDeliveryFacts(ctx, ids)
+	if err != nil {
+		return
+	}
+	for _, parent := range parents {
+		for index := range parent.VendorOrders {
+			vendorOrder := &parent.VendorOrders[index]
+			vendorOrder.Delivery = deriveCustomerDelivery(*vendorOrder, facts[vendorOrder.ID])
+		}
+	}
+}

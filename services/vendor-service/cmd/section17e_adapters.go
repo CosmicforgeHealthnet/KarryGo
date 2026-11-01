@@ -208,12 +208,25 @@ func loadSection17EReceiver(
 	ctx context.Context, q section17EQueryer, source *orders.QuoteSource,
 ) error {
 	var name, phone, receiverCustomerID string
+	// Entering checkout bumps the cart version (and paying converts it), so by
+	// the time an order is cut the cart is never still at the quoted version.
+	// Requiring c.version=$3 alone therefore silently dropped every receiver
+	// and the order went out with no delivery contact. A cart locked in (or
+	// converted from) the quote's own checkout session cannot be edited, so
+	// its receiver is the one the quote froze provided it was last written
+	// before that session began.
 	err := q.QueryRow(ctx, `
 		SELECT r.receiver_name,r.receiver_phone,COALESCE(r.receiver_customer_id::text,'')
 		  FROM commerce_cart_receivers r
 		  JOIN commerce_carts c ON c.id=r.cart_id
-		 WHERE r.cart_id=$1 AND c.customer_id=$2 AND c.version=$3`,
-		source.CartID, source.CustomerID, source.CartVersion).Scan(&name, &phone, &receiverCustomerID)
+		 WHERE r.cart_id=$1 AND c.customer_id=$2
+		   AND (c.version=$3
+		        OR (c.status IN ('CHECKOUT_IN_PROGRESS','CONVERTED')
+		            AND EXISTS (SELECT 1 FROM commerce_checkout_sessions s
+		                         WHERE s.id=$4 AND s.cart_id=c.id AND s.customer_id=c.customer_id
+		                           AND s.cart_version=$3 AND r.updated_at<=s.created_at)))`,
+		source.CartID, source.CustomerID, source.CartVersion, source.CheckoutSessionID,
+	).Scan(&name, &phone, &receiverCustomerID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// No receiver is a normal purchase: the customer is the recipient.
 		return nil

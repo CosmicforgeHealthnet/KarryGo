@@ -44,6 +44,9 @@ func (a *section17FMissionAuthority) createDispatchMission(
 	if !quote.Serviceable {
 		return orders.MissionResult{Status: orders.MissionRefused, RefusalCode: quote.ReasonCode}, nil
 	}
+	// With an approved-quote binding Dispatch honours the paid fee itself (or
+	// refuses above), so this only trips for an unbound execution whose fresh
+	// route price differs from what the customer paid.
 	if quote.FeeMinor != request.AgreedFeeMinor || !strings.EqualFold(quote.Currency, request.Currency) {
 		return orders.MissionResult{}, fmt.Errorf("dispatch route quote changed the customer-approved delivery terms")
 	}
@@ -55,7 +58,8 @@ func (a *section17FMissionAuthority) createDispatchMission(
 			QuoteID: quote.QuoteID, QuoteReference: quote.QuoteReference,
 			QuoteRevision: quote.Revision, QuoteFingerprint: quote.RequestFingerprint,
 		},
-		Mode: quoteRequest.Mode, ServiceClass: quoteRequest.ServiceClass,
+		ApprovedQuote: quoteRequest.ApprovedQuote,
+		Mode:          quoteRequest.Mode, ServiceClass: quoteRequest.ServiceClass,
 		PickupStops: quoteRequest.PickupStops, Receiver: quoteRequest.Receiver,
 		Parcels: quoteRequest.Parcels, Vehicle: quoteRequest.Vehicle,
 		PromisedBy:       quoteRequest.PromisedBy,
@@ -198,7 +202,8 @@ func dispatchQuoteRequest(
 
 	return dispatchcommerce.QuoteRequest{
 		QuoteReference: request.MissionRef + "-route-v1", Mode: mode,
-		ServiceClass: strings.ToUpper(strings.TrimSpace(execution.ServiceClass)),
+		ApprovedQuote: approvedQuoteBinding(request),
+		ServiceClass:  strings.ToUpper(strings.TrimSpace(execution.ServiceClass)),
 		Plan: &dispatchcommerce.PlanBinding{
 			PlanRef: execution.PlanRef, PlanVersion: execution.PlanVersion,
 			PlanFingerprint: execution.PlanFingerprint, MissionSlotRef: request.PlanMissionRef,
@@ -220,6 +225,24 @@ func dispatchQuoteRequest(
 		PromisedBy: execution.PromisedBy, Currency: strings.ToUpper(strings.TrimSpace(request.Currency)),
 		CorrelationID: request.ParentOrderID,
 	}, nil
+}
+
+// approvedQuoteBinding names the checkout quote the customer approved and
+// paid, so Dispatch honours its own earlier fee instead of re-pricing the
+// route. Only an execution still bound to that frozen quote carries one; an
+// escalation or fallback has no approved Dispatch quote to present.
+func approvedQuoteBinding(request orders.MissionRequest) *dispatchcommerce.ApprovedQuote {
+	execution := request.Execution
+	if execution == nil || strings.TrimSpace(execution.AuthorityQuoteID) == "" ||
+		strings.TrimSpace(execution.AuthorityQuoteReference) == "" ||
+		execution.AuthorityQuoteRevision < 1 || request.AgreedFeeMinor <= 0 {
+		return nil
+	}
+	return &dispatchcommerce.ApprovedQuote{
+		QuoteID: strings.TrimSpace(execution.AuthorityQuoteID), QuoteReference: strings.TrimSpace(execution.AuthorityQuoteReference),
+		QuoteRevision: execution.AuthorityQuoteRevision, FeeMinor: request.AgreedFeeMinor,
+		Currency: strings.ToUpper(strings.TrimSpace(request.Currency)),
+	}
 }
 
 func dispatchMode(value string) dispatchcommerce.Mode {

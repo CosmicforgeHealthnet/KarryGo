@@ -208,7 +208,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           icon: order.anyNoRider
               ? Icons.info_outline
               : Icons.local_shipping_outlined,
-          tone: order.anyNoRider
+          tone: order.anyNoRider || order.deliveryFailed
               ? PillTone.warning
               : order.isTerminal
               ? PillTone.good
@@ -222,6 +222,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 )
               : null,
         ),
+        if (order.activeRider case final rider?) _riderCard(rider),
         if (eta != null && eta.available && !order.isTerminal)
           _Banner(
             icon: Icons.schedule,
@@ -422,6 +423,56 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   child: const Text('Cancel this order'),
                 ),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _riderCard(OrderRider rider) {
+    final muted = TextStyle(
+      color: customerColor(
+        context,
+        CustomerFigmaColors.muted,
+        role: CustomerColorRole.foreground,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: CommerceCard(
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: customerColor(
+                context,
+                CustomerFigmaColors.primaryPale,
+                role: CustomerColorRole.surface,
+              ),
+              child: Icon(
+                Icons.two_wheeler_rounded,
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.darkGreenAlt,
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    rider.displayName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  if (rider.vehicle case final vehicle?)
+                    Text(vehicle, style: muted),
+                  if (rider.contactMasked case final contact?)
+                    Text(contact, style: muted),
+                ],
+              ),
+            ),
           ],
         ),
       ),

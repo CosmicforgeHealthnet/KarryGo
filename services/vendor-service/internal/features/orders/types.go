@@ -507,6 +507,11 @@ type VendorOrder struct {
 	Lines       []OrderLine  `json:"lines,omitempty"`
 	Allocations []Allocation `json:"allocations,omitempty"`
 	DeliveryETA *DeliveryETA `json:"delivery_eta,omitempty"`
+
+	// Delivery is the customer view of a platform delivery's progress
+	// (rider assigned, at the shop, on the way, delivered). It is populated
+	// only on customer order reads; see customer_views.go.
+	Delivery *CustomerDelivery `json:"delivery,omitempty"`
 }
 
 // ParentOrder is one customer commerce purchase.
