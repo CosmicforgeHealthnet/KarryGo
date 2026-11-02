@@ -129,12 +129,10 @@ void main() {
       );
       await tester.runAsync(() async {
         final context = tester.element(find.byType(NavigationBar));
-        for (final vehicle in ['car', 'truck']) {
-          await precacheImage(
-            AssetImage('assets/services/home-$vehicle-illustration.png'),
-            context,
-          );
-        }
+        await precacheImage(
+          const AssetImage('assets/onboarding/ride.png'),
+          context,
+        );
       });
       await tester.pump(const Duration(seconds: 1));
       final nav = find.byType(NavigationBar);
