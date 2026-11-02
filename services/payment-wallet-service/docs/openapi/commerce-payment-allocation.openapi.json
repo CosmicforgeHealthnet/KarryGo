@@ -26,7 +26,7 @@
         "additionalProperties": false,
         "required": ["completion_reference", "idempotency_key"],
         "properties": {
-          "provider_type": {"type": "string", "description": "Ignored and authority-bound by Wallet for authenticated Dispatch or Hauling callers; empty for Vendor-owned delivery."},
+          "provider_type": {"type": "string", "description": "Ignored and authority-bound by Wallet for authenticated Dispatch, Hauling or Taxi callers; empty for Vendor-owned delivery."},
           "provider_id": {"type": "string", "description": "Assigned provider identity supplied by the completion-owning logistics service; empty for Vendor-owned delivery."},
           "completion_reference": {"type": "string", "minLength": 1},
           "expected_snapshot_fingerprint": {"type": "string", "description": "Required for Vendor-owned delivery. Wallet resolves its immutable allocation fingerprint internally for authenticated Dispatch or Hauling completion."},

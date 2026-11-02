@@ -20,6 +20,7 @@ import (
 	"cosmicforge/logistics/shared/go/handover"
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"cosmicforge/logistics/shared/go/observability"
+	"cosmicforge/logistics/shared/go/providercompat"
 )
 
 type MarketResolver interface {
@@ -32,6 +33,10 @@ type CandidateStore interface {
 }
 
 type SettlementAuthority interface {
+	// SetCommerceDeliveryExecutor records, on the Wallet allocation, who
+	// executed the delivery. Wallet keeps the direct provider payout closed
+	// until it is told; it must be called before ReleaseCommerceDelivery.
+	SetCommerceDeliveryExecutor(ctx context.Context, vendorOrderID string, executor DeliveryExecutor) error
 	ReleaseCommerceDelivery(context.Context, string, string, string, string) error
 }
 
@@ -66,6 +71,10 @@ type Options struct {
 	Metrics      *observability.Metrics
 	// GoodsCandidates loads hard-gate facts; defaults to the repository.
 	GoodsCandidates func(context.Context, []string) ([]capability.Candidate, error)
+	// Corporate classifies the provider who completed a commerce mission
+	// (independent or organization-managed) for its Wallet settlement. Nil
+	// means this deployment has no Fleet, so no managed providers exist.
+	Corporate providercompat.CorporateContextReader
 }
 
 type Service struct {
@@ -88,6 +97,7 @@ type Service struct {
 	receiverReadLimiter journeyshare.Limiter
 
 	goodsCandidates func(context.Context, []string) ([]capability.Candidate, error)
+	corporate       providercompat.CorporateContextReader
 }
 
 func NewService(options Options) *Service {
@@ -107,7 +117,7 @@ func NewService(options Options) *Service {
 		settlement: options.Settlement, media: options.Media, notifier: options.Notifier, pricing: options.Pricing, enabled: options.Enabled,
 		secret: options.HandoverSecret, quoteTTL: options.QuoteTTL, radiusKM: options.MatchRadiusKM, now: options.Now,
 		caps: options.Capabilities, policies: options.Policies, metrics: goodsMetrics{m: options.Metrics},
-		goodsCandidates: options.GoodsCandidates, receiverReadLimiter: options.ReceiverReadLimiter}
+		goodsCandidates: options.GoodsCandidates, receiverReadLimiter: options.ReceiverReadLimiter, corporate: options.Corporate}
 }
 
 func (s *Service) Enabled() bool { return s != nil && s.enabled }
@@ -717,18 +727,18 @@ func (s *Service) Complete(ctx context.Context, providerID, missionRef string) (
 	return updated, nil
 }
 
+// settle is the ONLY settlement a Taxi Goods mission has: the customer paid
+// Vendor, so the money moves through the commerce delivery release and never
+// through the passenger booking settlement path. A deferred settlement
+// (executor unknown, Wallet unreachable) is marked FAILED, which the
+// settlement worker retries; every Wallet call here is idempotent.
 func (s *Service) settle(ctx context.Context, mission Mission) {
 	if s.settlement == nil {
 		_ = s.repo.CompleteSettlement(ctx, mission.ID, false)
 		return
 	}
-	ok := true
-	for _, vendor := range mission.VendorOrderRefs {
-		if err := s.settlement.ReleaseCommerceDelivery(ctx, mission.ParentOrderRef, vendor, mission.ProviderID, mission.ID); err != nil {
-			ok = false
-		}
-	}
-	_ = s.repo.CompleteSettlement(ctx, mission.ID, ok)
+	err := settleCommerceMission(ctx, mission, s.repo, s.corporate, s.settlement)
+	_ = s.repo.CompleteSettlement(ctx, mission.ID, err == nil)
 }
 
 func (s *Service) ReconcileSettlements(ctx context.Context, limit int) error {

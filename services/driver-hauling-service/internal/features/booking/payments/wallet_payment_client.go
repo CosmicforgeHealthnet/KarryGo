@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	bookingmodels "cosmicforge/logistics/services/hauling-service/internal/features/booking/models"
 	bookingusecases "cosmicforge/logistics/services/hauling-service/internal/features/booking/usecases"
 	"cosmicforge/logistics/shared/go/walletclient"
 )
@@ -111,12 +112,33 @@ func (c *WalletPaymentClient) Settle(ctx context.Context, bookingID string, paym
 }
 
 func (c *WalletPaymentClient) ReleaseCommerceDelivery(ctx context.Context, _ string, vendorOrderID, providerID, completionReference string) error {
+	// providerType ("truck_provider"): the ledger owner prefix the provider's
+	// earnings and withdrawal endpoints read. Wallet also pins it from the
+	// authenticated caller, so this value is informational.
 	result, err := c.wallet.ReleaseCommerceDelivery(ctx, vendorOrderID, walletclient.DeliveryReleaseRequest{ProviderType: providerType, ProviderID: providerID, CompletionReference: completionReference, IdempotencyKey: "hauling-commerce-delivery-release-" + completionReference + "-" + vendorOrderID})
 	if err != nil {
 		return err
 	}
 	if result.Status != "APPLIED" {
 		return fmt.Errorf("commerce delivery settlement was not applied")
+	}
+	return nil
+}
+
+// SetCommerceDeliveryExecutor is idempotent on Wallet's side: the same
+// executor recorded again (a retry, or a reconciler pass after the release)
+// succeeds.
+func (c *WalletPaymentClient) SetCommerceDeliveryExecutor(ctx context.Context, vendorOrderID string, executor bookingmodels.CommerceDeliveryExecutor) error {
+	request := walletclient.DeliveryExecutorRequest{ExecutorMode: walletclient.DeliveryExecutorIndependent}
+	if executor.Managed {
+		request = walletclient.DeliveryExecutorRequest{ExecutorMode: walletclient.DeliveryExecutorManaged, OrganizationID: executor.OrganizationID, MembershipID: executor.MembershipID}
+	}
+	result, err := c.wallet.SetCommerceDeliveryExecutor(ctx, vendorOrderID, request)
+	if err != nil {
+		return err
+	}
+	if result.DeliveryExecutorMode != request.ExecutorMode {
+		return fmt.Errorf("commerce delivery executor was not confirmed")
 	}
 	return nil
 }

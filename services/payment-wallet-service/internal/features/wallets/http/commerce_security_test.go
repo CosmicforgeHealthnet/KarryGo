@@ -40,6 +40,8 @@ func TestDeliveryReleaseAuthorityIsBoundToAuthenticatedService(t *testing.T) {
 		{"dispatch-delivery-service", "attacker_type", "dispatch", true},
 		{"driver-dispatch-delivery-service", "truck_provider", "dispatch", true},
 		{"driver-hauling-service", "dispatch_provider", "truck_provider", true},
+		{"taxi-service", "truck_provider", "taxi", true},
+		{"driver-taxi-service", "", "taxi", true},
 	} {
 		providerType, trusted := deliveryReleaseAuthority(test.caller, test.requested)
 		if providerType != test.providerType || trusted != test.trusted {

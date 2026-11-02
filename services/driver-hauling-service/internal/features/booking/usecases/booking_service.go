@@ -103,7 +103,18 @@ type executionProviderBinder interface {
 }
 
 type CommerceDeliverySettlementAuthority interface {
+	// SetCommerceDeliveryExecutor records, on the Wallet allocation, who
+	// executed the delivery. Wallet keeps the direct provider payout closed
+	// until it is told; it must be called before ReleaseCommerceDelivery.
+	SetCommerceDeliveryExecutor(ctx context.Context, vendorOrderID string, executor bookingmodels.CommerceDeliveryExecutor) error
 	ReleaseCommerceDelivery(ctx context.Context, parentOrderID, vendorOrderID, providerID, completionReference string) error
+}
+
+// commerceExecutionReader reads the executor of a completed commerce booking.
+// Hauling, not Vendor, is the authority here: it alone knows which provider
+// finished the job and whether they were working for an organization.
+type commerceExecutionReader interface {
+	CommerceDeliveryExecution(ctx context.Context, bookingID string) (bookingmodels.CommerceDeliveryExecutor, bool, error)
 }
 
 type commerceMissionScopeReader interface {
@@ -1712,16 +1723,12 @@ func (s *BookingService) settleOnComplete(ctx context.Context, bookingID string)
 	if err != nil {
 		return
 	}
-	// HLG-025: an organization-managed job is NEVER paid directly to the
-	// provider once isolation is on. The route is read from the booking's own
-	// persisted settlement mode, so a Fleet outage cannot reroute corporate
-	// work onto the legacy path. This gate covers BOTH the plain wallet
-	// settlement below and the Commerce delivery release, because both move
-	// money to the executing provider.
-	if !s.routeCompletedSettlement(ctx, bookingID) {
-		s.settleWaiting(ctx, b, "") // fleet-managed: settled outside the customer's wallet
-		return
-	}
+	// A Vendor commerce delivery settles ONLY through the commerce release:
+	// the customer paid Vendor, not this booking, so the ordinary booking
+	// settlement below must never also run for it (the provider would be paid
+	// twice for the same job). It is decided before the managed gate because
+	// the commerce path makes its own executor decision, which Wallet needs
+	// recorded for managed and independent providers alike.
 	if scopes, ok := s.bookings.(commerceMissionScopeReader); ok {
 		parentID, vendorIDs, commerce, scopeErr := scopes.CommerceMissionScope(ctx, bookingID)
 		if scopeErr != nil {
@@ -1729,16 +1736,23 @@ func (s *BookingService) settleOnComplete(ctx context.Context, bookingID string)
 		}
 		if commerce {
 			s.settleWaiting(ctx, b, "") // vendor delivery: not charged waiting time
-			if s.commerceSettlement == nil || b.ProviderID == nil || strings.TrimSpace(*b.ProviderID) == "" {
-				return
-			}
-			for _, vendorID := range vendorIDs {
-				if err = s.commerceSettlement.ReleaseCommerceDelivery(ctx, parentID, vendorID, *b.ProviderID, bookingID); err != nil {
-					return
-				}
+			if err = s.settleCommerceDelivery(ctx, b, parentID, vendorIDs); err != nil {
+				// Deferred, not failed: the commerce reconciler re-runs this
+				// for every completed commerce booking, and every Wallet call
+				// here is idempotent.
+				logging.Notice("hauling-settlement", "commerce booking=%s settlement deferred: %v", bookingID, err)
 			}
 			return
 		}
+	}
+	// HLG-025: an organization-managed job is NEVER paid directly to the
+	// provider once isolation is on. The route is read from the booking's own
+	// persisted settlement mode, so a Fleet outage cannot reroute corporate
+	// work onto the legacy path. (Commerce deliveries are gated above by the
+	// recorded executor instead.)
+	if !s.routeCompletedSettlement(ctx, bookingID) {
+		s.settleWaiting(ctx, b, "") // fleet-managed: settled outside the customer's wallet
+		return
 	}
 	if b.PaymentMethod == bookingmodels.PaymentMethodCash {
 		s.settleWaiting(ctx, b, "cash")

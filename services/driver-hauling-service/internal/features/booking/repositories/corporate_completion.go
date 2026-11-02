@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	bookingmodels "cosmicforge/logistics/services/hauling-service/internal/features/booking/models"
 	"cosmicforge/logistics/services/hauling-service/internal/features/completedwork"
 )
 
@@ -87,4 +88,35 @@ func completedAtFor(ctx context.Context, tx pgx.Tx, bookingID string) (time.Time
 		return time.Now().UTC(), nil
 	}
 	return completedAt.UTC(), nil
+}
+
+// CommerceDeliveryExecution reads who executed a completed commerce booking.
+// Hauling's booking row is its execution record: provider_id is the provider
+// who finished the job (recovery rebinds it on replacement) and the execution
+// binding was fixed when the job started. found=false means the booking is not
+// yet completed; the caller defers rather than guessing.
+func (r *PostgresBookingRepository) CommerceDeliveryExecution(ctx context.Context, bookingID string) (bookingmodels.CommerceDeliveryExecutor, bool, error) {
+	var executor bookingmodels.CommerceDeliveryExecutor
+	var mode string
+	err := r.db.QueryRow(ctx, `
+		SELECT COALESCE(provider_id::text,''), COALESCE(execution_mode,''),
+		       COALESCE(corporate_organization_id,''), COALESCE(membership_id,'')
+		  FROM haulage_bookings WHERE id = $1::uuid AND status = 'completed'`, bookingID).
+		Scan(&executor.ProviderID, &mode, &executor.OrganizationID, &executor.MembershipID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return bookingmodels.CommerceDeliveryExecutor{}, false, nil
+	}
+	if err != nil {
+		return bookingmodels.CommerceDeliveryExecutor{}, false, err
+	}
+	executor.Managed = mode == completedwork.ExecutionModeManaged
+	if executor.Managed && (executor.OrganizationID == "" || executor.MembershipID == "") {
+		// A managed job that does not name its organization cannot be settled
+		// by anyone; refuse rather than guess independent.
+		return bookingmodels.CommerceDeliveryExecutor{}, false, errors.New("managed commerce booking has no organization binding")
+	}
+	if !executor.Managed {
+		executor.OrganizationID, executor.MembershipID = "", ""
+	}
+	return executor, true, nil
 }

@@ -553,8 +553,9 @@ func main() {
 			CumulativeFitEnabled:  cfg.GoodsCumulativeFitEnabled,
 			RecoveryEnabled:       cfg.RecoveryEnabled,
 		},
-		Policies: capabilityService,
-		Metrics:  metrics,
+		Policies:  capabilityService,
+		Metrics:   metrics,
+		Corporate: fleetProviderContext,
 	})
 	// ONE durable outbox, one worker, two destinations (Section 8 TAX-016).
 	// Vendor lifecycle rows and Fleet completed-work rows share the same

@@ -108,6 +108,10 @@ func deliveryReleaseAuthority(caller, requestedProviderType string) (providerTyp
 		return "dispatch", true
 	case "driver-hauling-service":
 		return "truck_provider", true
+	case "taxi-service", "driver-taxi-service":
+		// Taxi Goods. "taxi" is the provider_type ordinary taxi settlement
+		// credits and the driver's earnings/withdrawal endpoints read.
+		return "taxi", true
 	default:
 		return requestedProviderType, false
 	}
@@ -177,7 +181,7 @@ func (h *Handler) ReleaseVendorPayable(c *gin.Context) {
 }
 
 func (h *Handler) ReleaseCommerceDelivery(c *gin.Context) {
-	if !requireCaller(c, "vendor-service", "dispatch-delivery-service", "driver-dispatch-delivery-service", "driver-hauling-service") {
+	if !requireCaller(c, "vendor-service", "dispatch-delivery-service", "driver-dispatch-delivery-service", "driver-hauling-service", "taxi-service", "driver-taxi-service") {
 		return
 	}
 	var request deliveryReleaseRequest
@@ -309,7 +313,7 @@ func (h *Handler) RefundCommerceAllocation(c *gin.Context) {
 }
 
 func (h *Handler) GetCommerceOperation(c *gin.Context) {
-	if !requireCaller(c, "vendor-service", "dispatch-delivery-service", "driver-dispatch-delivery-service", "driver-hauling-service") {
+	if !requireCaller(c, "vendor-service", "dispatch-delivery-service", "driver-dispatch-delivery-service", "driver-hauling-service", "taxi-service", "driver-taxi-service") {
 		return
 	}
 	value, err := h.service.CommerceOperation(c, c.Param("operationType"), c.Param("idempotencyKey"))

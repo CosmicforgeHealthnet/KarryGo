@@ -91,6 +91,9 @@ func (a *WalletAdapter) ReleaseCommerceDelivery(ctx context.Context, parentOrder
 		return ErrUnavailable
 	}
 	key := "taxi-goods-delivery-release-" + completionReference + "-" + vendorOrderID
+	// "taxi" is the ledger provider_type the driver's earnings and withdrawal
+	// endpoints read (and the type ordinary taxi settlement credits). Wallet
+	// also pins it from the authenticated caller, so this is informational.
 	result, err := a.client.ReleaseCommerceDelivery(ctx, vendorOrderID, walletclient.DeliveryReleaseRequest{ProviderType: "taxi", ProviderID: providerID, CompletionReference: completionReference, IdempotencyKey: key})
 	if err != nil {
 		if recovered, readErr := a.client.GetCommerceOperation(ctx, "DELIVERY_RELEASE", key); readErr == nil && strings.EqualFold(strings.TrimSpace(recovered.Status), "APPLIED") {
@@ -100,6 +103,26 @@ func (a *WalletAdapter) ReleaseCommerceDelivery(ctx context.Context, parentOrder
 	}
 	if !strings.EqualFold(strings.TrimSpace(result.Status), "APPLIED") {
 		return fmt.Errorf("wallet commerce settlement is not applied: %s", result.Status)
+	}
+	return nil
+}
+
+// SetCommerceDeliveryExecutor is idempotent on Wallet's side: the same
+// executor recorded again (a settlement retry) succeeds.
+func (a *WalletAdapter) SetCommerceDeliveryExecutor(ctx context.Context, vendorOrderID string, executor DeliveryExecutor) error {
+	if a == nil {
+		return ErrUnavailable
+	}
+	request := walletclient.DeliveryExecutorRequest{ExecutorMode: walletclient.DeliveryExecutorIndependent}
+	if executor.Managed {
+		request = walletclient.DeliveryExecutorRequest{ExecutorMode: walletclient.DeliveryExecutorManaged, OrganizationID: executor.OrganizationID, MembershipID: executor.MembershipID}
+	}
+	result, err := a.client.SetCommerceDeliveryExecutor(ctx, vendorOrderID, request)
+	if err != nil {
+		return err
+	}
+	if result.DeliveryExecutorMode != request.ExecutorMode {
+		return fmt.Errorf("wallet did not confirm the commerce delivery executor")
 	}
 	return nil
 }
