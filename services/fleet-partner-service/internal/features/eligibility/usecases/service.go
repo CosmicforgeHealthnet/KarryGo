@@ -57,6 +57,9 @@ type Options struct {
 	Audit               *audit.Recorder
 	Metrics             *observability.Metrics
 	Now                 func() time.Time
+	// SubscriptionBillingEnabled turns on evaluation of policy subscription
+	// requirements. See config.Config.SubscriptionBillingEnabled.
+	SubscriptionBillingEnabled bool
 }
 
 // Service evaluates, records and enforces eligibility.
@@ -232,7 +235,7 @@ func (s *Service) Evaluate(ctx context.Context, input EvaluateInput) (*models.De
 		Status:           result.status(),
 		Reasons:          result.reasons,
 		Sources:          result.sources,
-		InputFingerprint: decisionFingerprint(input, policy),
+		InputFingerprint: decisionFingerprint(input, policy, s.opts.SubscriptionBillingEnabled),
 		CheckedAt:        now,
 		ExpiresAt:        now.Add(policy.DecisionTTL()),
 		ActorType:        input.Actor.ActorType,
@@ -387,7 +390,7 @@ func (s *Service) reusable(ctx context.Context, input EvaluateInput) (*models.De
 	if existing.PolicyVersion != policy.Version || existing.PolicyID != policy.ID {
 		return nil, nil
 	}
-	if existing.InputFingerprint != decisionFingerprint(input, policy) {
+	if existing.InputFingerprint != decisionFingerprint(input, policy, s.opts.SubscriptionBillingEnabled) {
 		return nil, nil
 	}
 	if !existing.Authorizes(s.opts.Now().UTC()) {
@@ -567,13 +570,30 @@ func (s *Service) validateShape(input *EvaluateInput) error {
 // The policy version is part of the hash: the same question under different
 // rules is a different question, and a decision taken under version 1 must not
 // silently satisfy a caller operating under version 2.
-func decisionFingerprint(input EvaluateInput, policy *models.Policy) string {
+// subscriptionBillingMarker makes switching subscription billing on or off
+// change the fingerprint of any decision whose policy requires a subscription,
+// so a decision taken while billing was off is never reused once it is on.
+func subscriptionBillingMarker(policy *models.Policy, billing bool) string {
+	if !requiresSubscription(policy) {
+		return ""
+	}
+	if billing {
+		return "subscription-billing:on"
+	}
+	return "subscription-billing:off"
+}
+
+func requiresSubscription(policy *models.Policy) bool {
+	return policy.RequiresCompanyCheck(models.CheckSubscription) || policy.SubscriptionRequired
+}
+
+func decisionFingerprint(input EvaluateInput, policy *models.Policy, billing bool) string {
 	hasher := sha256.New()
 	for _, part := range []string{
 		input.Actor.OrganizationID, input.SubjectType, input.SubjectID,
 		input.OperationType, input.BranchID, input.MembershipID,
 		input.ServiceCategory, input.ExpectedVehicleType, input.AssetReference,
-		policy.ID, policy.PolicyKey,
+		policy.ID, policy.PolicyKey, subscriptionBillingMarker(policy, billing),
 	} {
 		_, _ = hasher.Write([]byte(part))
 		_, _ = hasher.Write([]byte{0})

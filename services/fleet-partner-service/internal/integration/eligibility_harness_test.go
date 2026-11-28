@@ -123,7 +123,13 @@ func healthyAuthority(providerID string, vehicleID string) *stubAuthority {
 
 // newEligibilityService builds the real eligibility service over a stub
 // authority.
+// newEligibilityService builds eligibility with subscription billing switched
+// on, so the existing tests exercise the subscription requirement in full.
 func newEligibilityService(pool *pgxpool.Pool, authority *stubAuthority) *eligibilityusecases.Service {
+	return newEligibilityServiceWithBilling(pool, authority, true)
+}
+
+func newEligibilityServiceWithBilling(pool *pgxpool.Pool, authority *stubAuthority, billing bool) *eligibilityusecases.Service {
 	var vehicles platformclients.VehicleAuthority
 	var providers platformclients.ProviderAuthority
 	if authority != nil {
@@ -135,6 +141,8 @@ func newEligibilityService(pool *pgxpool.Pool, authority *stubAuthority) *eligib
 		Vehicles:  vehicles,
 		Providers: providers,
 		Events:    fleetevents.NewDomainPublisher(fleetevents.NewOutboxRepository(pool)),
+
+		SubscriptionBillingEnabled: billing,
 	})
 }
 

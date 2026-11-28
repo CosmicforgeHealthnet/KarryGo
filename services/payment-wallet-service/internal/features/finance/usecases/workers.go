@@ -412,7 +412,12 @@ func (s *Service) processDueSubscription(ctx context.Context, sub models.Subscri
 			return err
 		}
 		if !plan.Billable(now) {
-			return s.billing.TransitionSubscription(ctx, tx, sub.ID, sub.Version, models.SubscriptionSuspended, nil, nil, nil, "")
+			if err := s.billing.TransitionSubscription(ctx, tx, sub.ID, sub.Version, models.SubscriptionSuspended, nil, nil, nil, ""); err != nil {
+				return err
+			}
+			sub.Version++
+			sub.Status = models.SubscriptionSuspended
+			return s.publishSubscriptionChanged(ctx, tx, &sub, "billing-worker", sub.ID)
 		}
 		number, err := s.billing.NextInvoiceNumber(ctx, tx, "INV-"+now.Format("200601"))
 		if err != nil {
@@ -438,6 +443,11 @@ func (s *Service) processDueSubscription(ctx context.Context, sub models.Subscri
 			return err
 		}
 		if err := repositories.AppendHistory(ctx, tx, sub.OrganizationID, "SUBSCRIPTION", sub.ID, sub.Status, status, "SYSTEM", "payment-wallet-service", "renewal due", map[string]any{"invoiceId": invoice.ID}, "billing-worker", sub.ID); err != nil {
+			return err
+		}
+		sub.Version++
+		sub.Status = status
+		if err := s.publishSubscriptionChanged(ctx, tx, &sub, "billing-worker", sub.ID); err != nil {
 			return err
 		}
 		return s.events.Publish(ctx, tx, EventInvoiceCreated, "INVOICE", invoice.ID, invoice.Version, sub.OrganizationID, "billing-worker", sub.ID, map[string]any{"invoiceId": invoice.ID, "subscriptionId": sub.ID, "amountMinor": invoice.TotalMinor, "currency": invoice.Currency, "status": invoice.Status, "dueAt": invoice.DueAt})

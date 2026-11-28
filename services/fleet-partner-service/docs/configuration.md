@@ -147,6 +147,12 @@ All organization API-client and webhook capabilities default to false. Enabling 
 
 See [section55-organization-api-clients-and-webhooks.md](section55-organization-api-clients-and-webhooks.md) for the authentication, signature, SSRF, retry, and recovery contract.
 
+## Subscription billing
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FLEET_SUBSCRIPTION_BILLING_ENABLED` | `false` | Whether the platform runs subscription billing. Off: an eligibility policy's subscription requirement is not evaluated, because no organization can hold a plan; every other check (lifecycle, verification, suspension, restrictions, documents, providers, vehicles, permissions) still applies. On: the requirement is enforced in full, and a failed or stale billing read refuses (it is never read as "billing not configured"). Switching it changes the decision fingerprint, so no decision taken with billing off is reused once it is on. |
+
 ## Validation rules
 
 - URLs of configured clients must be http(s) with a host.

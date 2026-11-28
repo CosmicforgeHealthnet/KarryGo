@@ -476,6 +476,13 @@ type Config struct {
 	// active organization wallet (ADR-006). Staging only: refused in
 	// production.
 	ActivationWalletGateWaived bool
+	// SubscriptionBillingEnabled says the platform runs subscription billing.
+	// While it is off, an eligibility policy's subscription requirement is not
+	// evaluated: there is no plan an organization could hold, so its absence
+	// cannot be a reason to refuse. Once on, the requirement is enforced in
+	// full, and a billing read failure fails closed as before. It is a
+	// platform setting, never inferred from the billing service answering.
+	SubscriptionBillingEnabled bool
 	// VerificationReconcileInterval is how often submitted companies have
 	// their verification decision read back and activation retried.
 	VerificationReconcileInterval    time.Duration
@@ -916,6 +923,7 @@ func Load() (Config, error) {
 		NotificationIntentMaxAge:             time.Duration(getEnvInt("FLEET_NOTIFICATION_INTENT_MAX_AGE_SECONDS", 86400)) * time.Second,
 		FleetOperatingModeEnforcementEnabled: getEnvBool("FLEET_OPERATING_MODE_ENFORCEMENT_ENABLED", true),
 		ActivationWalletGateWaived:           getEnvBool("FLEET_ACTIVATION_WALLET_GATE_WAIVED", false),
+		SubscriptionBillingEnabled:           getEnvBool("FLEET_SUBSCRIPTION_BILLING_ENABLED", false),
 		VerificationReconcileInterval:        getEnvDuration("FLEET_VERIFICATION_RECONCILE_INTERVAL", time.Minute),
 		FleetCompensationResolverEnabled:     getEnvBool("FLEET_COMPENSATION_RESOLVER_ENABLED", false),
 		FleetCompensationResolverMode:        getEnv("FLEET_COMPENSATION_RESOLVER_MODE", ""),

@@ -371,6 +371,17 @@ func (s *Service) CreateSubscriptionInvoice(ctx context.Context, input Subscribe
 	return sub, resultInvoice, err
 }
 
+// publishSubscriptionChanged announces a subscription's new status. Fleet's
+// eligibility reads subscription state only from this event and its read-back,
+// so every status transition must publish it.
+func (s *Service) publishSubscriptionChanged(ctx context.Context, tx pgx.Tx, sub *models.Subscription, correlationID, causationID string) error {
+	payload := map[string]any{"subscriptionId": sub.ID, "planId": sub.PlanID, "organizationId": sub.OrganizationID, "status": sub.Status}
+	if sub.CurrentPeriodEnd != nil {
+		payload["currentPeriodEnd"] = sub.CurrentPeriodEnd.UTC()
+	}
+	return s.events.Publish(ctx, tx, EventSubscriptionChanged, "SUBSCRIPTION", sub.ID, sub.Version, sub.OrganizationID, correlationID, causationID, payload)
+}
+
 type AllocationInput struct {
 	Meta                                                                                                   Meta
 	OrganizationID, SourceService, JobReference, ServiceType, ProviderReference, ProviderService, Currency string
@@ -456,6 +467,12 @@ func (s *Service) ConfirmInvoicePayment(ctx context.Context, input InvoicePaymen
 				return err
 			}
 			if err := repositories.AppendHistory(ctx, tx, input.OrganizationID, "SUBSCRIPTION", sub.ID, sub.Status, models.SubscriptionActive, input.Meta.Actor.Type, input.Meta.Actor.ID, "invoice paid", map[string]any{"invoiceId": invoice.ID}, input.Meta.CorrelationID, input.Meta.CausationID); err != nil {
+				return err
+			}
+			sub.Version++
+			sub.Status = models.SubscriptionActive
+			sub.CurrentPeriodStart, sub.CurrentPeriodEnd = &start, &end
+			if err := s.publishSubscriptionChanged(ctx, tx, sub, input.Meta.CorrelationID, input.Meta.CausationID); err != nil {
 				return err
 			}
 		}

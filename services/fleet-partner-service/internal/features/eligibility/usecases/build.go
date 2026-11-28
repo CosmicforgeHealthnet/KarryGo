@@ -67,5 +67,7 @@ func Build(cfg config.Config, pool *pgxpool.Pool, metrics *observability.Metrics
 		ProviderAuthorities: providerAuthorities,
 		Events:              events.NewDomainPublisher(events.NewOutboxRepository(pool)),
 		Metrics:             metrics,
+
+		SubscriptionBillingEnabled: cfg.SubscriptionBillingEnabled,
 	})
 }
