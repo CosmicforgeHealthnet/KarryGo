@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -218,8 +219,15 @@ type ReconcileVerificationsResult struct {
 	Redispatched int
 	ReadBack     int
 	Activated    int
+	Refreshed    int
 	Failed       int
 }
+
+// VerificationRefreshAge is how long an approved company's verification may
+// go unconfirmed before the reconciler asks Verification again. It sits well
+// inside the default eligibility source age (15 minutes) so an active company
+// is never refused as stale while Verification is reachable.
+const VerificationRefreshAge = 5 * time.Minute
 
 // ReconcileVerifications repairs organization verification without relying on
 // an event being delivered:
@@ -296,7 +304,57 @@ func (s *Service) ReconcileVerifications(ctx context.Context, limit int) (Reconc
 			}
 		}
 	}
+	s.refreshApprovedVerifications(ctx, limit, &out)
 	return out, nil
+}
+
+// refreshApprovedVerifications re-confirms approved companies with
+// Verification. An unchanged decision only moves the sync time; a changed one
+// (for example a suspension whose event was lost) is applied like any other
+// outcome. When Verification cannot be reached nothing moves, so eligibility
+// stays fail-closed.
+func (s *Service) refreshApprovedVerifications(ctx context.Context, limit int, out *ReconcileVerificationsResult) {
+	if !s.opts.Contracts.Verification.Configured() {
+		return
+	}
+	approved, err := s.opts.Onboarding.ListApprovedVerificationsToRefresh(ctx,
+		s.opts.Now().UTC().Add(-VerificationRefreshAge), limit)
+	if err != nil {
+		out.Failed++
+		return
+	}
+	for _, request := range approved {
+		correlationID := "verification-refresh:" + request.ID
+		outcome, err := s.opts.Contracts.Verification.ReadOrganizationStatus(ctx, platformclients.CallMeta{
+			OrganizationID: request.OrganizationID, CorrelationID: correlationID,
+		}, request.OrganizationID, request.ID)
+		if err != nil {
+			out.Failed++
+			continue
+		}
+		if MapVerificationStatus(outcome.Status) == request.Status && outcome.SourceVersion == request.SourceVersion {
+			if err := s.opts.Onboarding.ConfirmVerificationSynced(ctx, request.OrganizationID,
+				request.ID, request.Status, request.SourceVersion); err != nil {
+				out.Failed++
+				continue
+			}
+			out.Refreshed++
+			continue
+		}
+		if _, err := s.ApplyVerificationOutcome(ctx, VerificationOutcomeInput{
+			OrganizationID:    request.OrganizationID,
+			SubmissionID:      request.ID,
+			Status:            outcome.Status,
+			ExternalReference: outcome.ExternalReference,
+			SourceVersion:     outcome.SourceVersion,
+			Issues:            outcome.Issues,
+			CorrelationID:     correlationID,
+		}); err != nil {
+			out.Failed++
+			continue
+		}
+		out.Refreshed++
+	}
 }
 
 // snapshotFileIDs recovers the document file ids recorded in the submission

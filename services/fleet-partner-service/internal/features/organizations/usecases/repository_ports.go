@@ -51,6 +51,8 @@ type OnboardingStore interface {
 	ListStages(ctx context.Context, organizationID string) ([]models.OnboardingStage, error)
 	ListVerificationIssues(ctx context.Context, organizationID string, requestID string) ([]models.VerificationIssue, error)
 	ListVerificationRequestsToReconcile(ctx context.Context, limit int) ([]models.VerificationRequest, error)
+	ListApprovedVerificationsToRefresh(ctx context.Context, staleBefore time.Time, limit int) ([]models.VerificationRequest, error)
+	ConfirmVerificationSynced(ctx context.Context, organizationID, requestID, status string, sourceVersion int64) error
 	NextSubmissionVersion(ctx context.Context, q database.Querier, organizationID string) (int, error)
 	RemoveDocument(ctx context.Context, q database.Querier, organizationID string, documentID string) error
 	ReplaceCapabilities(ctx context.Context, q database.Querier, organizationID string, capabilities []string) error

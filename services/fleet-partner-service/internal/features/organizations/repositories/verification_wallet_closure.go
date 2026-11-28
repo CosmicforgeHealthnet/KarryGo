@@ -125,6 +125,56 @@ func (r *OnboardingRepository) ListVerificationRequestsToReconcile(ctx context.C
 	return out, rows.Err()
 }
 
+// ListApprovedVerificationsToRefresh returns approved companies whose latest
+// verification projection was last confirmed with Verification before
+// staleBefore. Nothing else refreshes an approved projection: Verification
+// only sends an event when its decision changes, so without this an active
+// company's eligibility would turn stale once the policy's source age passed.
+func (r *OnboardingRepository) ListApprovedVerificationsToRefresh(ctx context.Context, staleBefore time.Time, limit int) ([]models.VerificationRequest, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT v.id, v.organization_id, v.submission_version, v.status, v.source_version, v.synced_at
+		FROM (
+			SELECT DISTINCT ON (organization_id) *
+			FROM fleet_partner_organization_verification_requests
+			ORDER BY organization_id, submission_version DESC
+		) v
+		JOIN fleet_partner_organizations o ON o.id = v.organization_id
+		WHERE v.status = 'APPROVED'
+		  AND o.status NOT IN ('BUSINESS_SUBMITTED', 'UNDER_REVIEW')
+		  AND (v.synced_at IS NULL OR v.synced_at < $1)
+		ORDER BY v.synced_at NULLS FIRST, v.updated_at
+		LIMIT $2`, staleBefore, limit)
+	if err != nil {
+		return nil, fmt.Errorf("organizations: list approved verifications to refresh: %w", err)
+	}
+	defer rows.Close()
+	var out []models.VerificationRequest
+	for rows.Next() {
+		var request models.VerificationRequest
+		if err := rows.Scan(&request.ID, &request.OrganizationID, &request.SubmissionVersion,
+			&request.Status, &request.SourceVersion, &request.SyncedAt); err != nil {
+			return nil, fmt.Errorf("organizations: scan approved verification: %w", err)
+		}
+		out = append(out, request)
+	}
+	return out, rows.Err()
+}
+
+// ConfirmVerificationSynced records that Verification still holds the
+// projected decision. It moves only the sync time, and only while the row is
+// still the exact decision that was confirmed.
+func (r *OnboardingRepository) ConfirmVerificationSynced(ctx context.Context, organizationID, requestID, status string, sourceVersion int64) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE fleet_partner_organization_verification_requests
+		SET synced_at = now()
+		WHERE organization_id = $1 AND id = $2 AND status = $3 AND source_version = $4`,
+		organizationID, requestID, status, sourceVersion)
+	if err != nil {
+		return fmt.Errorf("organizations: confirm verification synced: %w", err)
+	}
+	return nil
+}
+
 // UpdateVerificationStatus projects an externally-owned verification outcome.
 // Older source versions are ignored so out-of-order events cannot regress it.
 func (r *OnboardingRepository) UpdateVerificationStatus(ctx context.Context, q database.Querier, organizationID string, requestID string, status string, externalReference string, sourceVersion int64, eventID string) error {
