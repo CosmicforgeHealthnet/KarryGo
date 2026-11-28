@@ -48,8 +48,7 @@ SET fleet-partner-service WALLET_RECONCILIATION_ENABLED=true requires=payment-wa
 SET fleet-partner-service FLEET_ACTIVATION_WALLET_GATE_WAIVED=true
 
 # Managed providers (spec 10) and marketplace work (spec 11-12) with Hauling
-# and Taxi. Dispatch is not paired here: its deploys are held behind the
-# reviewed migration-070 transition (deploy/platform/bin/deploy-service.sh).
+# and Taxi.
 PAIR fleet-partner-service driver-hauling-service
 PAIR fleet-partner-service driver-taxi-service
 PAIR driver-hauling-service fleet-partner-service
@@ -80,3 +79,11 @@ SET driver-taxi-service TAXI_FLEET_MANAGED_EXECUTION_ENABLED=true
 PAIR fleet-partner-service support-dispute-service
 URL fleet-partner-service FLEET_PARTNER_SUPPORT_DISPUTE_SERVICE_BASE_URL=http://karrygo-support-dispute-service:8107 requires=support-dispute-service
 SET fleet-partner-service SUPPORT_PROJECTIONS_ENABLED=true requires=support-dispute-service
+# Managed dispatch riders. Dispatch deploys past the migration-070 fence
+# ("Dispatch post-fence image verified"), so it is paired like Hauling and
+# Taxi. Dispatch keeps one Fleet secret for both directions; the pair writes
+# it to Fleet's caller list and to Fleet's outbound dispatch secret.
+PAIR driver-dispatch-delivery-service fleet-partner-service
+URL driver-dispatch-delivery-service FLEET_PARTNER_SERVICE_URL=http://karrygo-fleet-partner-api:8113
+SET driver-dispatch-delivery-service DISPATCH_ORGANIZATION_PROVIDERS_ENABLED=true
+SET fleet-partner-service FLEET_DISPATCH_MANAGED_PROVIDERS_ENABLED=true requires=driver-dispatch-delivery-service

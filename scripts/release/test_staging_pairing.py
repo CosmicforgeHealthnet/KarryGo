@@ -160,6 +160,55 @@ class StagingPairingKeygenTest(unittest.TestCase):
         self.assertIn("Refusing", result.stdout + result.stderr)
 
 
+class StagingPairingDispatchTest(unittest.TestCase):
+    """Dispatch uses one Fleet secret both ways; Fleet must hold it twice."""
+
+    run_pairing = StagingPairingKeygenTest.run_pairing
+
+    def setUp(self):
+        StagingPairingKeygenTest.setUp(self)
+        opt = self.tmp / "opt"
+        self.fleet_env = opt / "fleet-partner-service" / "fleet.service.env"
+        self.dispatch_env = opt / "dispatch-delivery-service" / "dispatch.env"
+        for path, body in ((self.fleet_env, "APP_ENV=staging\nFLEET_PARTNER_SERVICE_SECRETS=driver-taxi-service=t1\n"),
+                           (self.dispatch_env, "APP_ENV=staging\n")):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+            path.chmod(0o600)
+
+    def values(self, path):
+        return dict(l.split("=", 1) for l in path.read_text().splitlines() if "=" in l)
+
+    def test_new_pair_writes_one_secret_to_all_three_settings(self):
+        result = self.run_pairing("PAIR driver-dispatch-delivery-service fleet-partner-service\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fleet, dispatch = self.values(self.fleet_env), self.values(self.dispatch_env)
+        secret = dispatch["FLEET_PARTNER_SERVICE_SECRET"]
+        entries = dict(e.split("=", 1) for e in fleet["FLEET_PARTNER_SERVICE_SECRETS"].split(","))
+        self.assertEqual(entries["driver-dispatch-delivery-service"], secret)
+        self.assertEqual(entries["driver-taxi-service"], "t1")
+        self.assertEqual(fleet["FLEET_PARTNER_DISPATCH_SERVICE_SECRET"], secret)
+        self.assertNotIn(secret, result.stdout + result.stderr)
+
+    def test_existing_pair_only_aligns_the_mirrored_setting(self):
+        self.fleet_env.write_text("APP_ENV=staging\nFLEET_PARTNER_SERVICE_SECRETS=driver-dispatch-delivery-service=d1\nFLEET_PARTNER_DISPATCH_SERVICE_SECRET=\n")
+        self.dispatch_env.write_text("APP_ENV=staging\nFLEET_PARTNER_SERVICE_SECRET=d1\n")
+        result = self.run_pairing("PAIR driver-dispatch-delivery-service fleet-partner-service\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.values(self.dispatch_env)["FLEET_PARTNER_SERVICE_SECRET"], "d1")
+        self.assertEqual(self.values(self.fleet_env)["FLEET_PARTNER_DISPATCH_SERVICE_SECRET"], "d1")
+        self.assertIn("aligned", result.stdout)
+
+    def test_fully_paired_changes_nothing(self):
+        body = "APP_ENV=staging\nFLEET_PARTNER_SERVICE_SECRETS=driver-dispatch-delivery-service=d1\nFLEET_PARTNER_DISPATCH_SERVICE_SECRET=d1\n"
+        self.fleet_env.write_text(body)
+        self.dispatch_env.write_text("APP_ENV=staging\nFLEET_PARTNER_SERVICE_SECRET=d1\n")
+        result = self.run_pairing("PAIR driver-dispatch-delivery-service fleet-partner-service\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("already paired", result.stdout)
+        self.assertEqual(self.fleet_env.read_text(), body)
+
+
 if __name__ == "__main__":
     unittest.main()
 

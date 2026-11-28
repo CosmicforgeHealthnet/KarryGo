@@ -44,6 +44,7 @@ FILES = {
     "driver-taxi-service": "/opt/karrygo/taxi-service/taxi.env",
     "media-file-service": "/opt/karrygo/media-file-service/media.env",
     "support-dispute-service": "/opt/karrygo/support-dispute-service/support.env",
+    "driver-dispatch-delivery-service": "/opt/karrygo/dispatch-delivery-service/dispatch.env",
 }
 # (service, NAME) -> key size in bytes, for KEYGEN. Closed list: a key is
 # generated only for a setting that is known to take keyId:base64 keys.
@@ -59,6 +60,8 @@ KNOWN_CALLERS = {"fleet-partner-service", "verification-compliance-service", "pa
 # (caller, callee) -> where each side keeps the shared secret.
 #   caller_var: the caller's single secret setting
 #   callee_list: the callee's "name=secret,..." list the caller is added to
+#   callee_var:  optional; the callee's own single setting that must hold the
+#                same secret, for a service that uses one secret both ways
 PAIRS = {
     ("fleet-partner-service", "verification-compliance-service"): {
         "caller_var": "FLEET_PARTNER_VERIFICATION_COMPLIANCE_SERVICE_SECRET",
@@ -96,6 +99,15 @@ PAIRS = {
         "caller_var": "FLEET_PARTNER_SUPPORT_DISPUTE_SERVICE_SECRET",
         "callee_list": "SUPPORT_DISPUTE_SERVICE_SECRETS",
         "require_explicit_list": True},
+    # Dispatch <-> Fleet. Dispatch keeps ONE Fleet secret
+    # (FLEET_PARTNER_SERVICE_SECRET) and uses it both to sign its events to
+    # Fleet and to verify Fleet's calls to its internal organization-provider,
+    # authority and execution APIs. Fleet therefore lists it for inbound calls
+    # and signs outbound calls with the same value.
+    ("driver-dispatch-delivery-service", "fleet-partner-service"): {
+        "caller_var": "FLEET_PARTNER_SERVICE_SECRET",
+        "callee_list": "FLEET_PARTNER_SERVICE_SECRETS",
+        "callee_var": "FLEET_PARTNER_DISPATCH_SERVICE_SECRET"},
 }
 plan = {"pairs": [], "sets": [], "urls": [], "keygens": []}
 for raw in sys.argv[1].splitlines():
@@ -310,13 +322,21 @@ for pair in plan["pairs"]:
         sys.exit(f"Refusing {caller} -> {callee}: {pair['callee_list']} is not set explicitly in its settings file, "
                  f"so the service uses a built-in caller list that pairing would replace. Owner action: set it explicitly first.")
     trusted = [secret for name, secret in entries if name == caller]
+    callee_var = pair.get("callee_var")
     if caller_secret and trusted and trusted[0] == caller_secret:
-        print(f"== {caller} -> {callee}: already paired")
+        mirrored = updates.get(callee, {}).get(callee_var, callee_values.get(callee_var, "")) if callee_var else caller_secret
+        if mirrored == caller_secret:
+            print(f"== {caller} -> {callee}: already paired")
+            continue
+        stage(callee, callee_var, caller_secret)
+        print(f"== {caller} -> {callee}: already paired; {callee_var} aligned (value not shown)")
         continue
     secret = secrets.token_hex(32)
     entries = [e for e in entries if e[0] != caller] + [[caller, secret]]
     stage(caller, pair["caller_var"], secret)
     stage(callee, pair["callee_list"], ",".join(f"{n}={s}" for n, s in entries))
+    if callee_var:
+        stage(callee, callee_var, secret)
     print(f"== {caller} -> {callee}: new shared secret generated (value not shown)")
 
 for item in plan["sets"] + plan["urls"]:
