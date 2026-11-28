@@ -10,7 +10,9 @@ import (
 	"cosmicforge/logistics/shared/go/apperrors"
 )
 
-type memChallenges struct{ saved []providerauthmodels.OTPChallenge }
+type memChallenges struct {
+	saved []providerauthmodels.OTPChallenge
+}
 
 func (m *memChallenges) Save(_ context.Context, c providerauthmodels.OTPChallenge, _, _ time.Duration, _ int) error {
 	m.saved = append(m.saved, c)
@@ -64,5 +66,34 @@ func TestStartAuth_DeliveryFailureIsReported(t *testing.T) {
 	_, err := startService(sender).StartAuth(context.Background(), StartAuthInput{Email: "ada@example.com"})
 	if appErr := apperrors.From(err); appErr == nil || appErr.Status != 503 {
 		t.Fatalf("want a 503 so the app says try again, got %v", err)
+	}
+}
+
+// A code is only started where it can reach the driver. Without a sender an
+// email code is undeliverable, and with no SMS channel so is any phone code;
+// both are refused with a 503 rather than reported as sent, and no challenge
+// is stored for a code nobody can receive.
+func TestStartAuth_UndeliverableCodeIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		sender OTPSender
+		input  StartAuthInput
+	}{
+		{"email without a sender", nil, StartAuthInput{Email: "ada@example.com"}},
+		{"phone without a sender", nil, StartAuthInput{Phone: "08011112222"}},
+		{"phone with an email sender", &recordingSender{}, StartAuthInput{Phone: "08011112222"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			challenges := &memChallenges{}
+			svc := startService(tc.sender)
+			svc.challenges = challenges
+			_, err := svc.StartAuth(context.Background(), tc.input)
+			if appErr := apperrors.From(err); appErr == nil || appErr.Status != 503 {
+				t.Fatalf("want a 503, got %v", err)
+			}
+			if len(challenges.saved) != 0 {
+				t.Fatal("no challenge may be stored for an undeliverable code")
+			}
+		})
 	}
 }

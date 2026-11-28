@@ -102,6 +102,7 @@ func newTestRouter(t *testing.T, otpDebug bool) *gin.Engine {
 		OTPMaxRequests:     5,
 		OTPMaxAttempts:     3,
 		OTPDebug:           otpDebug,
+		OTPSender:          acceptingSender{},
 	})
 
 	router := gin.New()
@@ -243,8 +244,15 @@ func TestStartAuthResponseOmitsDebugOTPWhenDisabled(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			router := newTestRouter(t, tc.otpDebug)
+			// With debug off a phone code is undeliverable and refused; the
+			// question here is only whether the code is echoed, so ask for
+			// one that may be started in both modes.
+			payload := `{"phone":"08011112222"}`
+			if !tc.otpDebug {
+				payload = `{"email":"driver@example.com"}`
+			}
 			req := httptest.NewRequest(nethttp.MethodPost, "/api/v1/taxi/provider/auth/start",
-				strings.NewReader(`{"phone":"08011112222"}`))
+				strings.NewReader(payload))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -266,3 +274,8 @@ func TestStartAuthResponseOmitsDebugOTPWhenDisabled(t *testing.T) {
 		})
 	}
 }
+
+// acceptingSender accepts every email code; delivery is not under test here.
+type acceptingSender struct{}
+
+func (acceptingSender) SendLoginCode(context.Context, string, string, string) error { return nil }

@@ -159,6 +159,27 @@ func (s *AuthService) loginCode(identifierType, value string) (string, error) {
 	return sharedauth.GenerateNumericOTP(sharedauth.DefaultOTPLength)
 }
 
+// deliveryRefusal says why a sign-in code could not reach the driver, or
+// returns nil when it can: debug codes, a reserved staging test number, or an
+// email with a configured sender. There is no SMS channel, so a phone code is
+// otherwise never delivered; reporting success would leave the driver waiting
+// for a code that cannot arrive.
+func (s *AuthService) deliveryRefusal(identifierType, value string) error {
+	if s.otpDebug {
+		return nil
+	}
+	if _, ok := s.testLogin.CodeFor(identifierType, value); ok {
+		return nil
+	}
+	if identifierType == "email" && s.otpSender != nil {
+		return nil
+	}
+	if identifierType == "email" {
+		return apperrors.Unavailable("Sign-in codes cannot be sent right now. Please try again later.", nil)
+	}
+	return apperrors.Unavailable("Sign-in codes cannot be sent to a phone number yet. Sign in with your email address.", nil)
+}
+
 func (s *AuthService) StartAuth(ctx context.Context, input StartAuthInput) (StartAuthResult, error) {
 	identifier, err := normalizeLoginIdentifier(input.Phone, input.Email)
 	if err != nil {
@@ -166,6 +187,9 @@ func (s *AuthService) StartAuth(ctx context.Context, input StartAuthInput) (Star
 	}
 	identifierKey := identifier.key()
 
+	if err := s.deliveryRefusal(identifier.Type, identifier.Value); err != nil {
+		return StartAuthResult{}, err
+	}
 	otp, err := s.loginCode(identifier.Type, identifier.Value)
 	if err != nil {
 		return StartAuthResult{}, apperrors.Internal("OTP could not be generated.", err)

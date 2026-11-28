@@ -87,3 +87,12 @@ PAIR driver-dispatch-delivery-service fleet-partner-service
 URL driver-dispatch-delivery-service FLEET_PARTNER_SERVICE_URL=http://karrygo-fleet-partner-api:8113
 SET driver-dispatch-delivery-service DISPATCH_ORGANIZATION_PROVIDERS_ENABLED=true
 SET fleet-partner-service FLEET_DISPATCH_MANAGED_PROVIDERS_ENABLED=true requires=driver-dispatch-delivery-service
+# Driver services -> notification-service. A driver service without both its
+# notification address and secret skips sending sign-in codes yet reports
+# success, so a driver signing in by email never receives a code.
+PAIR driver-hauling-service notification-service
+PAIR driver-taxi-service notification-service
+PAIR driver-dispatch-delivery-service notification-service
+URL driver-hauling-service HAULING_NOTIFICATION_URL=http://karrygo-notification-service:8106
+URL driver-taxi-service TAXI_NOTIFICATION_URL=http://karrygo-notification-service:8106
+URL driver-dispatch-delivery-service DISPATCH_NOTIFICATION_URL=http://karrygo-notification-service:8106

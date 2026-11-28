@@ -45,6 +45,7 @@ FILES = {
     "media-file-service": "/opt/karrygo/media-file-service/media.env",
     "support-dispute-service": "/opt/karrygo/support-dispute-service/support.env",
     "driver-dispatch-delivery-service": "/opt/karrygo/dispatch-delivery-service/dispatch.env",
+    "notification-service": "/opt/karrygo/notification-service/notification.service.env",
 }
 # (service, NAME) -> key size in bytes, for KEYGEN. Closed list: a key is
 # generated only for a setting that is known to take keyId:base64 keys.
@@ -108,6 +109,22 @@ PAIRS = {
         "caller_var": "FLEET_PARTNER_SERVICE_SECRET",
         "callee_list": "FLEET_PARTNER_SERVICE_SECRETS",
         "callee_var": "FLEET_PARTNER_DISPATCH_SERVICE_SECRET"},
+    # Driver services -> notification-service (driver sign-in codes and trip
+    # notices). Without both halves a driver service skips the send and still
+    # reports success, so the code silently never arrives. Notification-service
+    # has many callers: refuse rather than replace a built-in caller list.
+    ("driver-hauling-service", "notification-service"): {
+        "caller_var": "HAULING_NOTIFICATION_SECRET",
+        "callee_list": "NOTIFICATION_SERVICE_SECRETS",
+        "require_explicit_list": True},
+    ("driver-taxi-service", "notification-service"): {
+        "caller_var": "TAXI_NOTIFICATION_SECRET",
+        "callee_list": "NOTIFICATION_SERVICE_SECRETS",
+        "require_explicit_list": True},
+    ("driver-dispatch-delivery-service", "notification-service"): {
+        "caller_var": "DISPATCH_NOTIFICATION_SECRET",
+        "callee_list": "NOTIFICATION_SERVICE_SECRETS",
+        "require_explicit_list": True},
 }
 plan = {"pairs": [], "sets": [], "urls": [], "keygens": []}
 for raw in sys.argv[1].splitlines():
