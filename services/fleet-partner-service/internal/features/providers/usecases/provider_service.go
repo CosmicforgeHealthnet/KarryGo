@@ -220,6 +220,7 @@ func (s *Service) CreateProvider(ctx context.Context, input CreateProviderInput)
 		// Email and phone identify different providers: never auto-merge.
 		s.markSagaStep(ctx, membership.ID, "provider_resolution_status", "CONFLICT",
 			models.SagaBlocked, string(errorcodes.ProviderIdentityConflict))
+		s.closeRefusedShell(ctx, input, membership.ID, string(errorcodes.ProviderIdentityConflict))
 		s.opts.Metrics.IncCounter("fleet_partner_provider_identity_conflict_total", nil, 1)
 		return nil, errorcodes.Conflict(errorcodes.ProviderIdentityConflict,
 			"The email address and phone number belong to different provider accounts.")
@@ -228,10 +229,14 @@ func (s *Service) CreateProvider(ctx context.Context, input CreateProviderInput)
 		if resolution.ManagedByOrgID != "" && resolution.ManagedByOrgID != input.Tenant.OrganizationID {
 			s.markSagaStep(ctx, membership.ID, "provider_resolution_status", "CONFLICT",
 				models.SagaBlocked, string(errorcodes.ProviderAlreadyManaged))
+			s.closeRefusedShell(ctx, input, membership.ID, string(errorcodes.ProviderAlreadyManaged))
 			return nil, errorcodes.Conflict(errorcodes.ProviderAlreadyManaged,
 				"This provider is already managed by another organization for this service.")
 		}
 		if err := s.assertNoLiveMembershipElsewhere(ctx, owningService, resolution.ProviderID, membership.ID); err != nil {
+			s.markSagaStep(ctx, membership.ID, "provider_resolution_status", "CONFLICT",
+				models.SagaBlocked, string(errorcodes.ProviderAlreadyManaged))
+			s.closeRefusedShell(ctx, input, membership.ID, string(errorcodes.ProviderAlreadyManaged))
 			return nil, err
 		}
 		if err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
@@ -430,6 +435,28 @@ func (s *Service) createAssociationInvitation(ctx context.Context, input CreateP
 	s.markSagaStep(ctx, membership.ID, "notification_status", "ACCEPTED", models.SagaInProgress, "")
 	s.opts.Metrics.IncCounter("fleet_partner_provider_invitation_total", map[string]string{"outcome": "sent"}, 1)
 	return true
+}
+
+// closeRefusedShell cancels the membership shell of a request that was
+// definitively refused (an identity conflict or a provider already managed).
+// The shell exists so a retryable failure has a durable anchor; a refusal will
+// never resume, and leaving the shell INVITED would show the organization a
+// provider it never added. Best effort: the refusal is returned either way.
+func (s *Service) closeRefusedShell(ctx context.Context, input CreateProviderInput, membershipID, reasonCode string) {
+	_ = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		current, err := s.opts.Providers.GetMembershipForUpdate(ctx, tx, input.Tenant.OrganizationID, membershipID)
+		if err != nil || current.Status != models.StatusInvited {
+			return err
+		}
+		return s.opts.Providers.TransitionMembership(ctx, tx, input.Tenant.OrganizationID, membershipID,
+			models.StatusCancelled, current.Version, models.HistoryEntry{
+				ActorType:     "system",
+				ActorID:       "provider-provisioning",
+				ReasonCode:    reasonCode,
+				RequestID:     input.Tenant.RequestID,
+				CorrelationID: input.Tenant.CorrelationID,
+			})
+	})
 }
 
 func (s *Service) markSagaStep(ctx context.Context, membershipID string, column string, value string, overall string, errorCode string) {

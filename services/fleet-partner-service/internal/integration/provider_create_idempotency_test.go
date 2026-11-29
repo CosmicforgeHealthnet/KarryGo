@@ -108,6 +108,21 @@ func TestProviderProvisioningRequiresIdempotencyKey(t *testing.T) {
 	if sagaKey != key["Idempotency-Key"] {
 		t.Fatalf("saga key = %q, want the caller's key", sagaKey)
 	}
+	// The same provider again under a new key is refused, and the refusal
+	// leaves no INVITED shell behind for the organization to see.
+	status, _ = gateCall(t, engine, http.MethodPost, "/fleet-partner/v1/providers", body,
+		map[string]string{"Idempotency-Key": "pik-dup-" + uuid.NewString()})
+	if status != http.StatusConflict {
+		t.Fatalf("duplicate provider: status %d, want 409", status)
+	}
+	var invited, cancelled int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status='INVITED'), count(*) FILTER (WHERE status='CANCELLED')
+		FROM fleet_partner_organization_provider_memberships WHERE organization_id=$1`, organization.ID).Scan(&invited, &cancelled); err != nil {
+		t.Fatal(err)
+	}
+	if invited != 0 || cancelled != 1 {
+		t.Fatalf("refused duplicate left invited=%d cancelled=%d, want 0 and 1", invited, cancelled)
+	}
 	body["email"] = "pik-other@example.test"
 	if status, _ := gateCall(t, engine, http.MethodPost, "/fleet-partner/v1/providers", body, key); status != http.StatusConflict {
 		t.Fatalf("same key, different body: status %d, want 409", status)
