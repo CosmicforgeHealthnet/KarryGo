@@ -341,10 +341,9 @@
         },
         "security": [
           {
-            "ServiceHMAC": []
+            "CustomerBearer": []
           }
-        ],
-        "x-internal": true
+        ]
       }
     },
     "/api/v1/taxi/customer/bookings/{id}/cancel": {

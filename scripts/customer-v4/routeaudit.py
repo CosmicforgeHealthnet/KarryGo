@@ -318,7 +318,7 @@ def load_nginx():
 
 
 UPDATE_BASELINE = False
-HMAC = re.compile(r"(?<![Bb]earer)(?<!Command)(?<!CustomerCommand)(?<!providerBearer)\.Middleware$|ServiceBoundary|BoundaryWithDB|requireNonce|allowCaller|AllowCallers|claimNonce|rejectReplay|custodyops\.RegisterInternal|requireService\b|vendorOnlyAndNonce|RedisBoundary|RegisterPrivateRoutes$|requireAllowedCaller|signed|HMAC|Hmac")
+HMAC = re.compile(r"(?<![Bb]earer)(?<!Command)(?<!CustomerCommand)(?<!providerBearer)\.Middleware$|ServiceBoundary|BoundaryWithDB|requireNonce|allowCaller|AllowCallers|claimNonce|rejectReplay|custodyops\.RegisterInternal|requireService\b|vendorOnlyAndNonce|RedisBoundary|RegisterPrivateRoutes$|requireAllowedCaller|(?<![A-Za-z])signed|HMAC|Hmac")
 BEARER = re.compile(r"Bearer|AuthRequired|RequireAuth|CustomerCommandMiddleware|CommandMiddleware|RequirePartnerSession|requireCustomer|Session")
 
 
