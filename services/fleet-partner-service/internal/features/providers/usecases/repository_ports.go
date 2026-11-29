@@ -45,5 +45,6 @@ type Store interface {
 	SetSubWalletStatus(ctx context.Context, q database.Querier, membershipID string, status string, accountID string, sourceVersion int64) error
 	TransitionMembership(ctx context.Context, q database.Querier, organizationID string, membershipID string, toStatus string, expectedVersion int64, entry models.HistoryEntry) error
 	UpdateSagaStep(ctx context.Context, q database.Querier, membershipID string, column string, value string, overall string, errorCode string, nextAttemptAt *time.Time) error
+	ScheduleSagaRetry(ctx context.Context, q database.Querier, membershipID string, overall string, reason string, nextAttemptAt time.Time) error
 	UpsertPolicy(ctx context.Context, q database.Querier, organizationID string, policy *models.Policy) error
 }

@@ -164,15 +164,26 @@ func (s *Service) reconcileOne(ctx context.Context, saga models.ProvisioningSaga
 		return true
 	}
 	if !progressed {
-		s.scheduleRetry(ctx, saga.MembershipID, "awaiting_provider_or_dependencies")
+		s.scheduleRetry(ctx, saga.MembershipID, awaitingReason)
 	}
 	return progressed
 }
 
+// awaitingReason is the retry reason for a saga that is simply waiting: on
+// the provider's own decision or on a dependency that has not finished.
+const awaitingReason = "awaiting_provider_or_dependencies"
+
+// scheduleRetry re-attempts a saga later. It records only when and why: it
+// used to overwrite the notification step with PENDING, erasing a delivered
+// invitation, and to mark plain waiting as RECONCILIATION_REQUIRED, which is
+// reserved for outcomes nobody can vouch for. Waiting stays IN_PROGRESS.
 func (s *Service) scheduleRetry(ctx context.Context, membershipID string, reason string) {
 	next := s.opts.Now().Add(5 * time.Minute)
+	overall := models.SagaReconciliationRequired
+	if reason == awaitingReason {
+		overall = models.SagaInProgress
+	}
 	_ = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
-		return s.opts.Providers.UpdateSagaStep(ctx, tx, membershipID, "notification_status",
-			"PENDING", models.SagaReconciliationRequired, reason, &next)
+		return s.opts.Providers.ScheduleSagaRetry(ctx, tx, membershipID, overall, reason, next)
 	})
 }

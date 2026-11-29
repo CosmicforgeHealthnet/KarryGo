@@ -287,6 +287,25 @@ func (r *Repository) UpdateSagaStep(ctx context.Context, q database.Querier, mem
 	return nil
 }
 
+// ScheduleSagaRetry sets when a saga is next attempted and why, without
+// touching any step's recorded status: a retry is not evidence that a step
+// regressed.
+func (r *Repository) ScheduleSagaRetry(ctx context.Context, q database.Querier, membershipID string, overall string, reason string, nextAttemptAt time.Time) error {
+	_, err := q.Exec(ctx, `
+		UPDATE fleet_partner_provider_provisioning_sagas SET
+			overall_status = $2,
+			last_error_code = $3,
+			next_attempt_at = $4,
+			attempts = attempts + 1,
+			version = version + 1,
+			updated_at = now()
+		WHERE membership_id = $1`, membershipID, overall, reason, nextAttemptAt)
+	if err != nil {
+		return fmt.Errorf("providers: schedule saga retry: %w", err)
+	}
+	return nil
+}
+
 // SetSagaAssociation records the owning service's association id and the
 // version last observed, so the reconciler can read the provider's own
 // decision back. A lower version never overwrites a higher one.
