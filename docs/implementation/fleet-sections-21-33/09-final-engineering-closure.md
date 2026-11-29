@@ -86,8 +86,34 @@ Operational journeys (2026-11-28, Fleet `87aebf1d`):
 | E23 | Staff (Operations) approves the order | 200 CONFIRMED |
 | E24 | Requests sent too quickly | 429, then accepted after the window |
 
-Not run: provider onboarding and dispatch execution (need a real provider device), money movements
-(no real-money transfers on staging), and observing Section 22/23 worker output.
+Managed providers, all three services (2026-11-28/29):
+
+| # | Journey | Result |
+|---|---|---|
+| E25 | Add a truck, taxi and dispatch provider (owner) | 201 each, `PENDING_PROVIDER_ACCEPTANCE`; each created in its owning service (hauling, taxi, dispatch provider ids returned) and emailed an invitation |
+| E26 | Same provider again under a new key; unknown category; replayed key | 409 "already has an active organization"; 422; the original membership returned |
+| E27 | Provider signs in by email in their own service and accepts | 200, association `ACTIVE` in hauling, taxi and dispatch; Fleet reads each decision back to `PENDING_SETUP` and the payment-wallet sub-wallet becomes `ACTIVE` |
+| E28 | Providers register their own vehicles (MAN TGS flatbed, Toyota Corolla, Bajaj Boxer) | 201 in each service; Fleet assets created referencing each platform vehicle |
+| E29 | Assign an asset to a provider who is not yet active | Refused: assignment requires an `ACTIVE` provider (message says "membership not found", a wording defect) |
+| E30 | Provider sign-in by phone | 503 "cannot be sent to a phone number yet" (no SMS channel exists) |
+
+Activation stops at the provider's platform verification (licence, documents and review in the owning
+service). It is deliberately not bypassed, so asset assignment, provider suspension and reactivation,
+and dispatch execution were not run.
+
+Defects found and fixed during these journeys:
+
+| Commit | Defect |
+|---|---|
+| `88adc271` | An approved company's verification projection was never re-confirmed, so 15 minutes after approval every provider and vehicle link was refused as stale |
+| `b5c0f2f5` | Missing subscriptions refused all provider links although no plan exists; now governed by `FLEET_SUBSCRIPTION_BILLING_ENABLED` (default off). Payment-wallet never published subscription status changes |
+| `86739c71` | Fleet and Dispatch were never paired on staging (empty secret); the pairing tool now supports a service that uses one secret both ways |
+| `3f35498c` | Truck and taxi sign-in reported codes as sent when nothing could deliver them (no notification address; phones have no SMS channel); drivers paired with notification-service |
+| `3abac4d7` | A refused provider request left an `INVITED` membership in the provider list |
+| `6a43c373` | A saga retry overwrote the delivered invitation step with `PENDING` and labelled waiting as `RECONCILIATION_REQUIRED`. Tests pass; NOT yet deployed (see 07) |
+
+Not run: provider activation and everything after it (platform verification), money movements (no
+real-money transfers on staging), and observing Section 22/23 worker output.
 
 ## F. Verdicts
 
@@ -96,7 +122,7 @@ Not run: provider onboarding and dispatch execution (need a real provider device
 | **SECTIONS_21_33_ENGINEERING_COMPLETE** | **YES** | Every mandatory route, contract, event, permission, worker and recovery path implemented and tested; the two former contract gaps are built (B, 02) |
 | **SECTIONS_21_33_RELEASE_GATES_GREEN** | **YES** | Every workflow green on the final code commit `0cbe08e4` (G) |
 | **SECTIONS_21_33_STAGING_INTEGRATION_COMPLETE** | **PARTIAL** | Done: deployed `0cbe08e4`/`73ab7ff9`, migrations applied, privacy settings and support messages live and protected, Support/Dispute paired, Section 22/23 workers on. Not done: notification migration 012 not applied; no active organization, so workers have nothing to process; Dispatch and vendor security images not deployed (authorization) |
-| **SECTIONS_21_33_LIVE_E2E_CERTIFIED** | **PARTIAL** | Authentication, invitation, approval and order separation of duties, CRM, assets, service catalogue and private orders certified live (E1-E24); provider/dispatch execution and money movements not run |
+| **SECTIONS_21_33_LIVE_E2E_CERTIFIED** | **PARTIAL** | Certified live (E1-E30): authentication, invitation, approval and order separation of duties, CRM, assets, service catalogue, private orders, and adding, provisioning and accepting providers in all three services. Not run: provider activation onward (platform verification), money movements |
 
 ## G. CI on the final code commit `0cbe08e4`
 
