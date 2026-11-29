@@ -109,7 +109,8 @@ Durations use Go syntax (`2s`, `15m`, `1h`).
 | STAFF_INVITATION_TTL | `FLEET_PARTNER_STAFF_INVITATION_TTL` | no | `168h` |
 | PROVIDER_INVITATION_TTL | `FLEET_PARTNER_PROVIDER_INVITATION_TTL` | no | `336h` |
 | — | `FLEET_PARTNER_DEFAULT_COUNTRY_CODE` | no | `234` |
-| — | `FLEET_PARTNER_STAFF_ACCEPT_URL` / `_PROVIDER_ACCEPT_URL` | no | unset |
+| — | `FLEET_PARTNER_STAFF_ACCEPT_URL` | no | unset (staff invitation link) |
+| — | `FLEET_PARTNER_PROVIDER_ACCEPT_URL` | no | unused: providers accept in their driver app, so provider invitations carry no link |
 | — | `FLEET_PARTNER_AUTHORIZATION_CACHE_TTL` | no | `30s` |
 
 **There is no password setting** — corporate authentication is passwordless

@@ -68,3 +68,26 @@ func TestOTPLayoutShowsCodeAndPurpose(t *testing.T) {
 		t.Fatal("a step-up code must warn the user who did not start the action")
 	}
 }
+
+// A provider accepts only in their own driver app; no Fleet page accepts a
+// provider invitation. The email must therefore carry no button, even if a
+// link is supplied, and must say how to accept in the app.
+func TestProviderInvitationPointsToTheDriverApp(t *testing.T) {
+	layout := invitationLayout(InvitationMessage{OrganizationName: "Cosmicforge", Email: "driver@example.com",
+		RecipientName: "Ada Obi", AcceptURL: "https://fleet.example.test/accept?token=x",
+		EventType: EventCorporateProviderInvitation})
+	if layout.Action != nil || layout.FallbackLink {
+		t.Fatalf("provider invitation must not link anywhere: %+v", layout.Action)
+	}
+	steps := strings.Join(layout.Steps, " ")
+	if !strings.Contains(steps, "driver app") || !strings.Contains(steps, "Cosmicforge") {
+		t.Fatalf("steps must explain accepting in the driver app: %q", steps)
+	}
+	found := false
+	for _, row := range layout.Details.Rows {
+		found = found || (row.Label == "Sign-in email" && row.Value == "driver@example.com")
+	}
+	if !found {
+		t.Fatal("the sign-in email must be shown")
+	}
+}
