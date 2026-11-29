@@ -19,7 +19,6 @@ import (
 	bookingusecases "cosmicforge/logistics/services/hauling-service/internal/features/booking/usecases"
 	availabilityrepositories "cosmicforge/logistics/services/hauling-service/internal/features/provider_availability/repositories"
 	"cosmicforge/logistics/shared/go/apperrors"
-	sharedauth "cosmicforge/logistics/shared/go/auth"
 	"cosmicforge/logistics/shared/go/httpx"
 	"cosmicforge/logistics/shared/go/livetrack"
 )
@@ -63,8 +62,8 @@ func TestTrackSocket_AuthUpgradeRelayCloseAndReconnect(t *testing.T) {
 		"bkg_active": {ID: "bkg_active", CustomerID: "cus_1", ProviderID: &providerID, Status: bookingmodels.StatusEnRoutePickup},
 	}}
 	svc := bookingusecases.NewBookingService(bookingusecases.Options{Bookings: repo})
-	signer := sharedauth.NewTokenSigner([]byte("track-socket-test-secret"))
-	handler := NewTrackHandler(svc, signer, rdb)
+	tokens := NewTrackTokens([]byte("track-socket-test-secret"), TrackTokenTTL)
+	handler := NewTrackHandler(svc, tokens, rdb)
 
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
@@ -76,8 +75,8 @@ func TestTrackSocket_AuthUpgradeRelayCloseAndReconnect(t *testing.T) {
 	t.Cleanup(server.Close)
 	wsBase := "ws" + strings.TrimPrefix(server.URL, "http")
 
-	token := func(role, subject string) string {
-		tok, err := signer.Sign(sharedauth.Claims{Subject: subject, Role: role, Service: "customer", SessionID: "ses_1", ExpiresAt: time.Now().Add(time.Hour).Unix()})
+	token := func(bookingID, customerID string) string {
+		tok, _, err := tokens.Issue(bookingID, customerID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,9 +93,9 @@ func TestTrackSocket_AuthUpgradeRelayCloseAndReconnect(t *testing.T) {
 		want int
 	}{
 		"no token":        {"/customer/bookings/bkg_active/track", nethttp.StatusUnauthorized},
-		"provider token":  {"/customer/bookings/bkg_active/track?token=" + token("truck_provider", "cus_1"), nethttp.StatusForbidden},
-		"not the owner":   {"/customer/bookings/bkg_active/track?token=" + token("customer", "cus_other"), nethttp.StatusNotFound},
-		"unknown booking": {"/customer/bookings/bkg_missing/track?token=" + token("customer", "cus_1"), nethttp.StatusNotFound},
+		"other booking":   {"/customer/bookings/bkg_active/track?token=" + token("bkg_other", "cus_1"), nethttp.StatusUnauthorized},
+		"not the owner":   {"/customer/bookings/bkg_active/track?token=" + token("bkg_active", "cus_other"), nethttp.StatusNotFound},
+		"unknown booking": {"/customer/bookings/bkg_missing/track?token=" + token("bkg_missing", "cus_1"), nethttp.StatusNotFound},
 	} {
 		conn, resp, err := dial(tc.path)
 		if err == nil {
@@ -108,7 +107,7 @@ func TestTrackSocket_AuthUpgradeRelayCloseAndReconnect(t *testing.T) {
 		}
 	}
 
-	path := "/customer/bookings/bkg_active/track?token=" + token("customer", "cus_1")
+	path := "/customer/bookings/bkg_active/track?token=" + token("bkg_active", "cus_1")
 	readUpdate := func(conn *websocket.Conn) livetrack.Update {
 		t.Helper()
 		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))

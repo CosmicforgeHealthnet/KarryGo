@@ -97,7 +97,7 @@ func TestCommerceSearchDeadlineMigrationRollbackReapply(t *testing.T) {
 	pool, cleanup := operationalTestPool(t)
 	defer cleanup()
 	ctx := context.Background()
-	for _, file := range []string{"000079_commerce_search_deadline.down.sql", "000079_commerce_search_deadline.up.sql"} {
+	for _, file := range []string{"000080_commerce_search_deadline.down.sql", "000080_commerce_search_deadline.up.sql"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
