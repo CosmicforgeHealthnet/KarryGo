@@ -97,6 +97,7 @@ flutter:
     - assets/branding/
     - assets/onboarding/everyday.png
     - assets/onboarding/ride.png
+    - assets/onboarding/ride-hero.jpg
     - assets/onboarding/send.png
     - assets/onboarding/ribbon-everyday.png
     - assets/onboarding/ribbon-ride.png

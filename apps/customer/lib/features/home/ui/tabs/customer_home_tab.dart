@@ -39,6 +39,7 @@ class CustomerHomeTab extends StatefulWidget {
     this.walletApi,
     this.onWallet,
     this.notificationController,
+    this.onRegisterServiceLauncher,
   });
 
   final CustomerAuthState state;
@@ -55,6 +56,10 @@ class CustomerHomeTab extends StatefulWidget {
 
   /// Drives the unread badge on the header bell.
   final NotificationController? notificationController;
+
+  /// Hands the shell a way to open a service (0 Ride, 1 Send, 2 Truck,
+  /// 3 Food, 4 Shop), for the services button in the bottom bar.
+  final void Function(void Function(int index) open)? onRegisterServiceLauncher;
 
   @override
   State<CustomerHomeTab> createState() => _CustomerHomeTabState();
@@ -76,6 +81,9 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
   void initState() {
     super.initState();
     _loadPlaces();
+    widget.onRegisterServiceLauncher?.call((index) {
+      if (mounted) _onServiceTap(context, index);
+    });
   }
 
   @override
