@@ -57,6 +57,13 @@ func TestOrderChangeCart_RebuildsTheOrderWithItsModifiers(t *testing.T) {
 	// exactly when rebuilding from the live cart would lose the order.
 	env.exec(ctx, `DELETE FROM commerce_cart_items WHERE cart_id=$1`, order.CartID)
 
+	// A paid order's cart is CONVERTED, so whether the customer has a live
+	// shopping cart depends on the fixture; what must hold is that starting a
+	// change does not create or consume one.
+	var liveBefore int
+	if err := env.pool.QueryRow(ctx, `SELECT count(*) FROM commerce_carts WHERE customer_id=$1 AND purpose='SHOPPING' AND status IN ('ACTIVE','CHECKOUT_IN_PROGRESS')`, fixture.customerID).Scan(&liveBefore); err != nil {
+		t.Fatal(err)
+	}
 	created, err := fixture.service.StartOrderChangeCart(ctx, fixture.customerID, order.ID)
 	if err != nil {
 		t.Fatalf("StartOrderChangeCart: %v", err)
@@ -93,8 +100,8 @@ func TestOrderChangeCart_RebuildsTheOrderWithItsModifiers(t *testing.T) {
 	// The customer's shopping cart rule is untouched: a change cart is not
 	// their live cart in the domain.
 	var live int
-	if err = env.pool.QueryRow(ctx, `SELECT count(*) FROM commerce_carts WHERE customer_id=$1 AND purpose='SHOPPING' AND status IN ('ACTIVE','CHECKOUT_IN_PROGRESS')`, fixture.customerID).Scan(&live); err != nil || live != 1 {
-		t.Fatalf("live shopping carts=%d err=%v", live, err)
+	if err = env.pool.QueryRow(ctx, `SELECT count(*) FROM commerce_carts WHERE customer_id=$1 AND purpose='SHOPPING' AND status IN ('ACTIVE','CHECKOUT_IN_PROGRESS')`, fixture.customerID).Scan(&live); err != nil || live != liveBefore {
+		t.Fatalf("live shopping carts=%d (was %d) err=%v", live, liveBefore, err)
 	}
 }
 

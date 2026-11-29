@@ -232,9 +232,31 @@ func TestSection17FCheaper_WalletTimeoutStaysUnknownThenRecovers(t *testing.T) {
 		t.Fatalf("wallet status=%s after recovery, want REFUNDED", status)
 	}
 
-	// Exactly one movement across the whole episode.
-	if refunds := authority.refundedFor(); len(refunds) != 1 {
-		t.Fatalf("wallet refunds=%d across timeout and recovery, want 1", len(refunds))
+	// Exactly one movement for this order across the whole episode. Recovery
+	// scans every order in the shared test database, so refunds it makes for
+	// other tests' leftovers through this fake are not counted.
+	ownLegs := map[string]bool{}
+	legRows, err := fixture.env.pool.Query(ctx,
+		`SELECT intent_reference FROM commerce_payment_legs WHERE parent_order_id=$1`, order.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for legRows.Next() {
+		var reference string
+		if err := legRows.Scan(&reference); err != nil {
+			t.Fatal(err)
+		}
+		ownLegs[reference] = true
+	}
+	legRows.Close()
+	own := 0
+	for _, refund := range authority.refundedFor() {
+		if ownLegs[refund.PaymentReference] {
+			own++
+		}
+	}
+	if own != 1 {
+		t.Fatalf("wallet refunds for this order=%d across timeout and recovery, want 1", own)
 	}
 
 	var adjustments int

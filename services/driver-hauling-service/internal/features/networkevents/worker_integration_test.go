@@ -93,8 +93,17 @@ func TestAnalyticsRowsAreDeliveredAndNothingElse(t *testing.T) {
 
 	sink := &recorder{}
 	worker := &Worker{DB: pool, Deliverer: sink}
-	if err := worker.RunOnce(context.Background()); err != nil {
-		t.Fatal(err)
+	// The test database is shared with other packages that also queue
+	// analytics rows, and the worker claims the oldest first. Drain until this
+	// test's row has been delivered rather than assuming it is in the first
+	// batch.
+	for pass := 0; pass < 200; pass++ {
+		if done, _ := delivered(t, pool, analytics); done {
+			break
+		}
+		if err := worker.RunOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var mine *sharedevents.Envelope
 	for i := range sink.envelopes {

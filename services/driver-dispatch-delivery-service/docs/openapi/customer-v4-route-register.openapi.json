@@ -377,6 +377,92 @@
         ]
       }
     },
+    "/api/v1/customer/dispatch/bookings/{id}/rider-contact": {
+      "get": {
+        "operationId": "get_api_v1_customer_dispatch_bookings_id_rider_contact",
+        "x-handler": "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/booking.(*Handler).GetRiderContact-fm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/customer/dispatch/bookings/{id}/track-token": {
+      "post": {
+        "operationId": "post_api_v1_customer_dispatch_bookings_id_track_token",
+        "x-handler": "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/booking.(*Handler).IssueTrackToken-fm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/customer/dispatch/bookings/{id}/verify-driver": {
       "post": {
         "operationId": "post_api_v1_customer_dispatch_bookings_id_verify_driver",
@@ -596,6 +682,14 @@
           },
           {
             "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "track_token",
             "in": "query",
             "required": false,
             "schema": {

@@ -328,7 +328,10 @@ func TestSubstitution_PendingLiabilityRemainsDurableUntilWalletApplies(t *testin
 	wallet.refunded[s.vendorA.ID] = cheaper
 	wallet.pendingLiability = false
 	wallet.mu.Unlock()
-	if recovered, recoverErr := s.fixture.service.RecoverCommerceRefundPolicies(ctx, 10); recoverErr != nil || recovered != 1 {
+	// Recovery scans the whole shared test database, so it may also settle
+	// other tests' leftovers; the checks below prove this order converged
+	// once and was not duplicated.
+	if recovered, recoverErr := s.fixture.service.RecoverCommerceRefundPolicies(ctx, 10); recoverErr != nil || recovered < 1 {
 		t.Fatalf("recover pending liability: recovered=%d err=%v", recovered, recoverErr)
 	}
 	if err = s.fixture.env.pool.QueryRow(ctx, `SELECT wallet_status FROM commerce_refund_policy_decisions WHERE vendor_order_id=$1`, s.vendorA.ID).Scan(&walletStatus); err != nil || walletStatus != "APPLIED" {
