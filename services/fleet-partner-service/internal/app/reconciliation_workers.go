@@ -11,7 +11,6 @@ import (
 	"cosmicforge/logistics/shared/go/logging"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/automation"
 	mktusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/retention"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
@@ -19,20 +18,20 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
 
-// RegisterAutomationRunner attaches the Section 27 automation-runner
-// registration boundary (see internal/features/automation) to the shared
-// durable queue when AUTOMATION_RUNNER_WORKER_ENABLED is set. Off by
-// default, matching every other Section 27 worker flag; there is no
-// automation domain to execute yet (Section 24 is not implemented), so
-// enabling this only changes whether AUTOMATION_RULE_EXECUTE fails as
-// "no handler registered" (disabled) or as a classified, dead-lettered
-// "automation domain not implemented" (enabled) -- neither path performs
-// any AI decision-making or arbitrary code execution.
-func RegisterAutomationRunner(cfg config.Config, worker *jobs.Worker) {
-	if !cfg.AutomationRunnerWorkerEnabled || worker == nil {
+// RegisterAutomationRunner attaches the Section 24/54 analytics handlers --
+// report generation, automation evaluation, the reserved
+// AUTOMATION_RULE_EXECUTE executor and housekeeping -- to the shared durable
+// queue when AUTOMATION_RUNNER_WORKER_ENABLED or SECTION24_WORKERS_ENABLED is
+// set (both default off). Automation executes only actions from the approved,
+// non-protected catalogue in features/analytics/models.
+func RegisterAutomationRunner(cfg config.Config, c *Components, worker *jobs.Worker) {
+	if worker == nil || c == nil || c.Analytics == nil || cfg.IntegrationsKillSwitch {
 		return
 	}
-	automation.RegisterWorkers(worker)
+	if !cfg.AutomationRunnerWorkerEnabled && !cfg.Section24WorkersEnabled {
+		return
+	}
+	c.Analytics.RegisterWorkers(worker)
 }
 
 // StartDataRetentionWorker runs the Section 27 "data retention" required
@@ -84,6 +83,38 @@ func RunProviderReconciler(ctx context.Context, components *Components, interval
 			return
 		case <-ticker.C:
 			_, _ = components.Providers.Reconcile(ctx, 25)
+		}
+	}
+}
+
+// RunVerificationReconciler re-dispatches company verification submissions
+// that never reached verification-compliance-service, reads decisions back,
+// and retries activation of approved companies (ADR-006). It is the safety
+// net under the pushed decision event: a lost event only delays activation
+// by one interval.
+//
+// Shared by the API binary's in-process worker and the dedicated worker
+// binary, like RunProviderReconciler.
+func RunVerificationReconciler(ctx context.Context, components *Components, interval time.Duration) {
+	if interval <= 0 {
+		interval = time.Minute
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			result, err := components.Organizations.ReconcileVerifications(ctx, 25)
+			if err != nil {
+				logging.Notice(config.ServiceName, "verification reconcile pass error: %v", err)
+				continue
+			}
+			if result.Activated > 0 || result.Failed > 0 {
+				logging.Notice(config.ServiceName, "verification reconcile: redispatched=%d readBack=%d activated=%d failed=%d",
+					result.Redispatched, result.ReadBack, result.Activated, result.Failed)
+			}
 		}
 	}
 }
@@ -143,6 +174,7 @@ func StartAssignmentExpiryWorker(ctx context.Context, cfg config.Config, pool *p
 		return
 	}
 	service := BuildMarketplaceService(cfg, pool, metrics)
+	service.SetExpiryAlertSink(BuildMarketplaceExpiryAlertSink(cfg, pool))
 	interval := cfg.AssignmentExpiryInterval
 	if interval <= 0 {
 		interval = 15 * time.Second

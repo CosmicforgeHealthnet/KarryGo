@@ -14,12 +14,14 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"cosmicforge/logistics/shared/go/apperrors"
+	"cosmicforge/logistics/shared/go/httpx"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/accesscontrol"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/approvals/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/approvals/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/approvals/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/money"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
@@ -35,12 +37,12 @@ const (
 
 // Handler serves the corporate approval routes.
 type Handler struct {
-	service    *usecases.Service
+	service    UseCases
 	authorizer *accesscontrol.Authorizer
 }
 
 // NewHandler builds the handler.
-func NewHandler(service *usecases.Service, authorizer *accesscontrol.Authorizer) *Handler {
+func NewHandler(service UseCases, authorizer *accesscontrol.Authorizer) *Handler {
 	return &Handler{service: service, authorizer: authorizer}
 }
 
@@ -55,6 +57,9 @@ func (h *Handler) RegisterTenantRoutes(group *gin.RouterGroup) {
 	group.POST("/approvals/requests/:approvalId/reject", h.reject)
 	group.POST("/approvals/requests/:approvalId/cancel", h.cancel)
 	group.POST("/approvals/requests/:approvalId/execute", h.execute)
+
+	h.registerPolicyRoutes(group)
+	h.registerDelegationRoutes(group)
 }
 
 func requireTenant(c *gin.Context) (tenant.Context, bool) {
@@ -119,14 +124,21 @@ type RequestView struct {
 	MinimumApprovals       int    `json:"minimumApprovals"`
 	SelfApprovalAllowed    bool   `json:"selfApprovalAllowed"`
 	SeparationOfDuties     bool   `json:"separationOfDuties"`
+	PolicyID               string `json:"policyId"`
 	PolicyVersion          int64  `json:"policyVersion"`
-	EligibilityDecisionID  string `json:"eligibilityDecisionId,omitempty"`
-	ExpiresAt              string `json:"expiresAt"`
-	ExecutedAt             string `json:"executedAt,omitempty"`
-	ExecutionReference     string `json:"executionReference,omitempty"`
-	InvalidationReason     string `json:"invalidationReason,omitempty"`
-	Version                int64  `json:"version"`
-	CreatedAt              string `json:"createdAt"`
+	CurrentStep            int    `json:"currentStep"`
+	AmountMinor            *int64 `json:"amountMinor,omitempty"`
+	AmountCurrency         string `json:"amountCurrency,omitempty"`
+	// Amount is the standard Money object (FLEET-6.1) beside the flat
+	// fields; absent whenever the request carries no amount.
+	Amount                *money.Money `json:"amount,omitempty"`
+	EligibilityDecisionID string       `json:"eligibilityDecisionId,omitempty"`
+	ExpiresAt             string       `json:"expiresAt"`
+	ExecutedAt            string       `json:"executedAt,omitempty"`
+	ExecutionReference    string       `json:"executionReference,omitempty"`
+	InvalidationReason    string       `json:"invalidationReason,omitempty"`
+	Version               int64        `json:"version"`
+	CreatedAt             string       `json:"createdAt"`
 }
 
 const timeFormat = "2006-01-02T15:04:05Z07:00"
@@ -145,15 +157,23 @@ func newRequestView(request *models.Request) RequestView {
 		MinimumApprovals:       request.MinimumApprovals,
 		SelfApprovalAllowed:    request.SelfApprovalAllowed,
 		SeparationOfDuties:     request.SeparationOfDuties,
+		PolicyID:               request.PolicyID,
 		PolicyVersion:          request.PolicyVersion,
+		CurrentStep:            request.CurrentStep,
+		AmountMinor:            request.AmountMinor,
+		AmountCurrency:         request.AmountCurrency,
 		InvalidationReason:     request.InvalidationReason,
 		ExpiresAt:              request.ExpiresAt.UTC().Format(timeFormat),
 		Version:                request.Version,
 		CreatedAt:              request.CreatedAt.UTC().Format(timeFormat),
 	}
+	if request.AmountMinor != nil {
+		view.Amount = &money.Money{AmountMinor: *request.AmountMinor, Currency: request.AmountCurrency}
+	}
 	if request.BranchID != nil {
 		view.BranchID = *request.BranchID
 	}
+
 	if request.EligibilityDecisionID != nil {
 		view.EligibilityDecisionID = *request.EligibilityDecisionID
 	}
@@ -227,7 +247,7 @@ func (h *Handler) request(c *gin.Context) {
 	}
 	c.JSON(status, gin.H{"data": newRequestView(result.Request),
 		"meta": gin.H{"replayed": result.Replayed,
-			"requestId": c.GetHeader("X-Request-ID")}})
+			"requestId": httpx.GetRequestID(c)}})
 }
 
 // list returns approval requests inside the tenant and branch scope.
@@ -282,7 +302,27 @@ func (h *Handler) get(c *gin.Context) {
 		respond.Error(c, apperrors.NotFound("Approval request not found.", nil))
 		return
 	}
-	respond.OK(c, newRequestView(request))
+	steps, err := h.service.Steps(c.Request.Context(), tenantCtx.OrganizationID, request.ID)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	stepViews := make([]gin.H, 0, len(steps))
+	for _, step := range steps {
+		roles := step.EligibleRoleIDs
+		if roles == nil {
+			roles = []string{}
+		}
+		stepViews = append(stepViews, gin.H{
+			"stepNumber": step.StepNumber, "requiredQuorum": step.RequiredQuorum,
+			"eligibleRoleIds": roles, "status": step.Status, "completedAt": step.CompletedAt,
+		})
+	}
+	// The detail view is the list view plus the frozen approval sequence.
+	respond.OK(c, struct {
+		RequestView
+		Steps []gin.H `json:"steps"`
+	}{RequestView: newRequestView(request), Steps: stepViews})
 }
 
 // decisions returns the immutable decisions on one request.
@@ -309,6 +349,9 @@ func (h *Handler) decisions(c *gin.Context) {
 			"reason":              decision.Reason,
 			"requestVersion":      decision.RequestVersion,
 			"approvedFingerprint": decision.ApprovedFingerprint,
+			"approvalStepId":      decision.ApprovalStepID,
+			"delegationId":        decision.DelegationID,
+			"onBehalfOf":          decision.OnBehalfOf,
 			"decidedAt":           decision.DecidedAt,
 		})
 	}

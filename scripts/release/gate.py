@@ -88,7 +88,7 @@ class GitHub:
         self.opener = urllib.request.build_opener(Redirect)
 
     def raw(self, path):
-        request = urllib.request.Request("https://api.github.com/repos/" + REPOSITORY + "/" + path,
+        request = urllib.request.Request("https://api.github.com/repos/" + REPOSITORY + ("/" + path if path else ""),
                     headers={"Authorization": "Bearer " + self.token, "Accept": "application/vnd.github+json",
                              "X-GitHub-Api-Version": "2022-11-28"})
         with self.opener.open(request, timeout=30) as response:
@@ -111,13 +111,14 @@ class GitHub:
         raise ValueError("pagination exceeded; cannot establish complete evidence")
 
 
-def environment(api):
+def environment(api, credential_source="github", independent_review=True):
     info = api.get("environments/staging")
     reviewers = [r for r in info.get("protection_rules", []) if r.get("type") == "required_reviewers"]
-    require(len(reviewers) == 1 and reviewers[0].get("reviewers")
-            and reviewers[0].get("prevent_self_review") is True, "required separate reviewers missing")
-    require(all(r.get("type") == "User" and isinstance(r.get("reviewer", {}).get("id"), int)
-                for r in reviewers[0]["reviewers"]), "explicit individual reviewer identities required")
+    if independent_review:
+        require(len(reviewers) == 1 and reviewers[0].get("reviewers")
+                and reviewers[0].get("prevent_self_review") is True, "required separate reviewers missing")
+        require(all(r.get("type") == "User" and isinstance(r.get("reviewer", {}).get("id"), int)
+                    for r in reviewers[0]["reviewers"]), "explicit individual reviewer identities required")
     require(info.get("can_admins_bypass") is False, "administrator bypass enabled/unknown")
     require(info.get("deployment_branch_policy") == {"protected_branches": False, "custom_branch_policies": True},
             "environment requires exact staging branch policy")
@@ -125,7 +126,12 @@ def environment(api):
     require(policies and all(p.get("name") == "staging" and p.get("type") == "branch" for p in policies),
             "non-staging branch/tag allowed by environment")
     names = {s["name"] for s in api.pages("environments/staging/secrets", "secrets")}
-    require(CREDENTIALS <= names, "missing environment-scoped release credentials")
+    require(credential_source in {"github", "vps"}, "invalid credential source")
+    if credential_source == "github":
+        require(CREDENTIALS <= names, "missing environment-scoped release credentials")
+    else:
+        require(not {"RELEASE_AUDIT_TOKEN", "KARRYGO_NOTIFICATIONS_RESEND_SMTP_PASSWORD"} & names,
+                "VPS-only credentials must not be stored in GitHub")
     owner_type = api.get("")["owner"]["type"]
     require(owner_type in {"User", "Organization"}, "unknown repository ownership")
     paths = ["actions/secrets"]
@@ -133,7 +139,10 @@ def environment(api):
         paths.append("actions/organization-secrets")
     for path in paths:
         inherited = {s["name"] for s in api.pages(path, "secrets")}
-        require(not (CREDENTIALS | {"VPS_HOST", "VPS_USER", "VPS_SSH_KEY"}) & inherited,
+        forbidden = CREDENTIALS | {"VPS_HOST", "VPS_USER", "VPS_SSH_KEY"}
+        if credential_source == "vps":
+            forbidden |= {"KARRYGO_NOTIFICATIONS_RESEND_SMTP_PASSWORD"}
+        require(not forbidden & inherited,
                 "repository/organization deployment credential bypass")
     config = api.get("environments/staging/variables/STAGING_RELEASE_INITIATORS")
     actors = json.loads(config["value"])
@@ -142,7 +151,10 @@ def environment(api):
     return info, actors
 
 
-def approval(api, run_id, env_id, actor, configured_reviewers):
+def approval(api, run_id, env_id, actor, configured_reviewers, independent_review=True):
+    if not independent_review:
+        # Explicit source-controlled delegation, never an invented approval.
+        return []
     history = api.get(f"actions/runs/{run_id}/approvals")
     reviews = [r for r in history if any(e.get("id") == env_id for e in r.get("environments", []))]
     require(reviews and not any(r.get("state") == "rejected" for r in reviews), "missing/rejected approval")
@@ -162,7 +174,8 @@ def current(api, sha, context, kind):
     require(str(context.get("run_attempt")) == "1", "reruns require a fresh release decision")
     require(api.get("git/ref/heads/staging")["object"]["sha"] == sha, "stale/non-staging release SHA")
     run = api.get("actions/runs/" + str(context["run_id"]))
-    path = "certify-staging-restore.yml" if kind == "certify" else "deploy-" + ("vendor-service" if kind == "vendor" else "platform") + ".yml"
+    path = ("certify-staging-restore.yml" if kind == "certify" else
+            "deploy-" + ("vendor-service" if kind == "vendor" else "platform") + ".yml")
     require(run.get("path", "").split("@")[0] == ".github/workflows/" + path
             and run.get("event") == "workflow_dispatch" and run.get("head_sha") == sha,
             "workflow reuse/foreign run forbidden")
@@ -183,7 +196,7 @@ def acceptance(api, sha):
     return result
 
 
-def restore(api, run_id, sha, services, env_id, now, configured_reviewers):
+def restore(api, run_id, sha, services, env_id, now, configured_reviewers, independent_review=True):
     require(re.fullmatch(r"[1-9][0-9]*", run_id), "restore certification run required")
     run = api.get(f"actions/runs/{run_id}")
     require(run.get("path", "").split("@")[0] == ".github/workflows/certify-staging-restore.yml"
@@ -191,7 +204,7 @@ def restore(api, run_id, sha, services, env_id, now, configured_reviewers):
             and run.get("event") == "workflow_dispatch" and run.get("status") == "completed"
             and run.get("conclusion") == "success" and run.get("run_attempt") == 1,
             "invalid restore certification provenance")
-    approval(api, run_id, env_id, run["actor"]["login"], configured_reviewers)
+    approval(api, run_id, env_id, run["actor"]["login"], configured_reviewers, independent_review)
     artifacts = api.pages(f"actions/runs/{run_id}/artifacts", "artifacts")
     items = [a for a in artifacts if a.get("name") == "staging-restore-evidence" and not a.get("expired")]
     require(len(items) == 1, "missing/ambiguous restore artifact")
@@ -207,7 +220,84 @@ def restore(api, run_id, sha, services, env_id, now, configured_reviewers):
     return {"run_id": run_id, "artifact_id": item["id"], "digest": digest, "proof": proof}
 
 
-def authorize(api, context, sha, raw_services, kind, restore_id, proof=None):
+def scoped_feed_release_authorization(services, actor):
+    """Owner-delegated, expiring release of exactly the two scoped feed services."""
+    allowed = ["notification-service", "verification-compliance-service"]
+    if sorted(services) != allowed:
+        return None
+    file = Path("scripts/release/delegated-scoped-feeds.json")
+    if not file.is_file():
+        return None
+
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "duplicate scoped-feed delegation field")
+            result[key] = value
+        return result
+
+    policy = json.loads(file.read_text(), object_pairs_hook=unique)
+    require(isinstance(policy, dict) and set(policy) == {
+        "schema", "mode", "services", "initiators", "authority_reference", "expires_at"
+    }, "invalid scoped-feed delegation fields")
+    require(type(policy["schema"]) is int and policy["schema"] == 1
+            and policy["mode"] == "delegated_operator" and policy["services"] == allowed,
+            "scoped-feed delegation is limited to the exact two-service release")
+    require(policy["initiators"] == ["CosmicforgeHealthnet"] and actor == "CosmicforgeHealthnet",
+            "actor lacks explicit scoped-feed deployment delegation")
+    require(isinstance(policy["authority_reference"], str)
+            and 0 < len(policy["authority_reference"].strip()) <= 500,
+            "missing scoped-feed delegation authority")
+    expires = dt.datetime.fromisoformat(policy["expires_at"].replace("Z", "+00:00"))
+    now = dt.datetime.now(dt.timezone.utc)
+    require(expires.tzinfo is not None and now < expires <= now + dt.timedelta(days=7),
+            "scoped-feed deployment delegation expired or exceeds seven days")
+    return policy
+
+
+def release_authorization(services, actor):
+    """A pinned, narrow deployment delegation; not a source data-access grant."""
+    scoped = scoped_feed_release_authorization(services, actor)
+    if scoped is not None:
+        return scoped
+    file = Path("scripts/release/delegated-support.json")
+    if not file.is_file():
+        return {"mode": "independent_review"}
+
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "duplicate release delegation field")
+            result[key] = value
+        return result
+
+    policy = json.loads(file.read_text(), object_pairs_hook=unique)
+    require(isinstance(policy, dict) and set(policy) == {
+        "schema", "mode", "services", "initiators", "authority_reference"
+    }, "invalid release delegation fields")
+    require(type(policy["schema"]) is int and policy["schema"] == 1 and policy["mode"] == "delegated_operator",
+            "invalid release delegation schema/mode")
+    require(policy["services"] == ["support-dispute-service"],
+            "delegation is limited to Support/Dispute")
+    actors = policy["initiators"]
+    require(isinstance(actors, list) and actors
+            and all(isinstance(a, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", a)
+                    for a in actors) and len(actors) == len(set(actors)), "invalid delegated initiators")
+    require(isinstance(policy["authority_reference"], str)
+            and 0 < len(policy["authority_reference"].strip()) <= 500,
+            "missing delegation authority reference")
+    if services and set(services) <= set(policy["services"]):
+        require(actor in actors, "actor lacks explicit Support deployment delegation")
+        return policy
+    return {"mode": "independent_review"}
+
+
+def authorize(api, context, sha, raw_services, kind, restore_id, proof=None, credential_source="github"):
+    if credential_source == "vps":
+        require(kind in {"smtp", "certify"} and raw_services == "notification-service",
+                "VPS authorization is Notification-only")
+    if kind == "smtp":
+        require(raw_services == "notification-service", "SMTP activation is Notification-only; Partner cutover remains blocked")
     services = selected(raw_services, "vendor" if kind == "vendor" else "platform") if kind != "certify" else raw_services.split(",")
     if kind == "certify":
         # Certification cannot authorize separately blocked transitions either.
@@ -215,24 +305,27 @@ def authorize(api, context, sha, raw_services, kind, restore_id, proof=None):
             selected(service, "vendor" if service == "vendor-service" else "platform")
         require(len(set(services)) == len(services), "duplicate certification service")
     current(api, sha, context, kind)
-    info, actors = environment(api)
+    authorization = release_authorization(services, context["actor"])
+    independent_review = authorization["mode"] == "independent_review"
+    info, actors = environment(api, credential_source, independent_review=independent_review)
     require(context["actor"] in actors, "unauthorized release initiator")
     permission = api.get(f"collaborators/{urllib.parse.quote(context['actor'], safe='')}/permission")["permission"]
     require(permission in {"admin", "maintain"}, "release initiator lacks maintain/admin permission")
-    configured_reviewers = next(r["reviewers"] for r in info["protection_rules"] if r["type"] == "required_reviewers")
-    reviewers = approval(api, context["run_id"], info["id"], context["actor"], configured_reviewers)
+    configured_reviewers = next((r["reviewers"] for r in info["protection_rules"] if r["type"] == "required_reviewers"), [])
+    reviewers = approval(api, context["run_id"], info["id"], context["actor"], configured_reviewers, independent_review)
     checks = acceptance(api, sha)
     now = dt.datetime.now(dt.timezone.utc)
-    evidence = validate_restore(proof, sha, services, now) if kind == "certify" else restore(api, restore_id, sha, services, info["id"], now, configured_reviewers)
+    evidence = validate_restore(proof, sha, services, now) if kind == "certify" else restore(api, restore_id, sha, services, info["id"], now, configured_reviewers, independent_review)
     return {"schema": 1, "release_sha": sha, "services": services, "kind": kind,
-            "initiator": context["actor"], "approvers": reviewers, "environment_id": info["id"],
+            "initiator": context["actor"], "authorization": authorization,
+            "approvers": reviewers, "environment_id": info["id"],
             "environment_protection": info,
             "run_id": context["run_id"], "authorized_at": now.isoformat(), "acceptance": checks, "restore": evidence}
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--kind", choices=["platform", "vendor", "certify"], required=True)
+    parser.add_argument("--kind", choices=["platform", "vendor", "certify", "smtp"], required=True)
     parser.add_argument("--output", default="release-evidence.json")
     args = parser.parse_args()
     context = {k: os.environ.get("GITHUB_" + k.upper(), "") for k in

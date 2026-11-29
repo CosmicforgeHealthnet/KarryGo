@@ -7,6 +7,44 @@ in production (no path, trailing slash, wildcard or credentials). Development/te
 defaults to `http://localhost:3000`. Set the real corporate web origins explicitly;
 do not copy an assumed production hostname. Startup rejects invalid policy.
 
+Every web origin that serves the Fleet app must be listed, including temporary
+hosts. The staging app is currently served at `https://fleet-karryam.vercel.app`
+(no custom domain yet), so staging needs, for example:
+
+```text
+FLEET_PARTNER_AUTH_WEB_ORIGINS=https://fleet.karrygo.com,https://fleet-karryam.vercel.app
+```
+
+A browser on an unlisted origin gets `403 untrusted_origin` from every auth POST
+(start, verify, resend, refresh, logout). The Next.js app proxies `/api/*` and
+`/fleet-partner/v1/*` to this service and forwards the browser's `Origin`
+unchanged, so the origin to list is the one in the browser's address bar. When
+the custom domain goes live, add it and remove the Vercel host afterwards.
+
+### Activating a new origin on staging
+
+Verified 2026-11-06: the live staging backend trusts `https://fleet.karrygo.com`
+only, so the Vercel host still gets `403 untrusted_origin`. The setting lives in
+the host-owned file `/opt/karrygo/fleet-partner-service/fleet.service.env` (not
+in the repository; mode 600). As the `deploy` user on the staging server:
+
+```bash
+grep '^FLEET_PARTNER_AUTH_WEB_ORIGINS=' /opt/karrygo/fleet-partner-service/fleet.service.env
+nano /opt/karrygo/fleet-partner-service/fleet.service.env   # append ,https://fleet-karryam.vercel.app
+/opt/karrygo/platform/bin/apply-env.sh fleet-partner-service
+```
+
+Keep every existing origin; only append. `apply-env.sh` recreates the API and
+worker on the image already deployed (no new release) and waits for healthy; a
+`docker restart` would not pick up the change. Then, from anywhere:
+
+```bash
+scripts/fleet/check-auth-origin.sh https://fleet-karryam.vercel.app
+```
+
+It posts an invalid body, so it never sends an OTP: `TRUSTED` (422) means the
+origin is live, `REJECTED` (403) means it is still missing.
+
 `FLEET_PARTNER_AUTH_COOKIE_NAME` defaults to `karrygo_fleet_refresh`;
 `FLEET_PARTNER_AUTH_COOKIE_SAMESITE` defaults to `lax` (`strict`/`none` supported).
 `FLEET_PARTNER_AUTH_COOKIE_SECURE` defaults true outside development/test and
@@ -108,6 +146,12 @@ All organization API-client and webhook capabilities default to false. Enabling 
 | `FLEET_PARTNER_WEBHOOK_FANOUT_INTERVAL` / `_BATCH_SIZE` | `2s` / `50` | Positive interval; batch 1–500. |
 
 See [section55-organization-api-clients-and-webhooks.md](section55-organization-api-clients-and-webhooks.md) for the authentication, signature, SSRF, retry, and recovery contract.
+
+## Subscription billing
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FLEET_SUBSCRIPTION_BILLING_ENABLED` | `false` | Whether the platform runs subscription billing. Off: an eligibility policy's subscription requirement is not evaluated, because no organization can hold a plan; every other check (lifecycle, verification, suspension, restrictions, documents, providers, vehicles, permissions) still applies. On: the requirement is enforced in full, and a failed or stale billing read refuses (it is never read as "billing not configured"). Switching it changes the decision fingerprint, so no decision taken with billing off is reused once it is on. |
 
 ## Validation rules
 

@@ -88,3 +88,32 @@ export interface WorkActionInput {
   status?: string;
   evidenceMediaIds?: string[];
 }
+
+// GET /maintenance/schedules as the server actually serializes it (Go field
+// names; the domain struct carries no JSON tags). Statuses: ACTIVE, PAUSED,
+// COMPLETED, CANCELLED. Trigger types: DATE, MILEAGE, OPERATING_HOURS, COMBINED.
+export interface MaintenanceScheduleRecord {
+  id: string;
+  organizationId: string;
+  assetId: string;
+  triggerType: string;
+  intervalValue: number | null;
+  nextDueDate: string | null;
+  nextDueOdometer: number | null;
+  nextDueHours: number | null;
+  critical: boolean;
+  status: string;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// The asset fields a schedule list needs to label its rows (GET /assets,
+// Go field names).
+export interface AssetReference {
+  id: string;
+  branchId: string;
+  assetCode: string;
+  manufacturer: string;
+  model: string;
+}

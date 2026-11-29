@@ -2,6 +2,19 @@
 
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '@/lib/stores/authStore';
+import { isLifecycleRefusal } from '@/lib/auth/organizationDestination';
+import {
+  STEP_UP_HEADER,
+  dropStepUpGrant,
+  readStepUpGrant,
+  stepUpRefusal,
+  stepUpVerifyQuery,
+  type StartedStepUp,
+} from '@/lib/auth/stepUp';
+
+// Announced when the backend refuses an action because the company is not
+// yet approved (or needs corrections). The dashboard explains it to the user.
+export const LIFECYCLE_REFUSAL_EVENT = 'fleet:organization-lifecycle-refusal';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '';
 const AUTH_COOKIE_SCOPED_BASE = '/fleet-partner/v1/auth';
@@ -32,10 +45,7 @@ apiClient.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
-    const isAuthEndpoint =
-      originalRequest.url === '/auth/start' ||
-      originalRequest.url === '/auth/verify' ||
-      originalRequest.url === '/auth/logout';
+    const isAuthEndpoint = /^\/auth\/(?:start|sign-up\/start|sign-in\/start|verify|resend|refresh|logout)$/.test(originalRequest.url ?? '');
 
     const hasAuthHeader = !!originalRequest.headers?.Authorization;
 
@@ -58,6 +68,40 @@ apiClient.interceptors.response.use(
         window.location.href = '/sign-in';
         return Promise.reject(error);
       }
+    }
+
+    // A high-risk action needs a fresh step-up grant (see lib/auth/stepUp).
+    // Retry once with a stored grant for the refused action class; otherwise
+    // start a challenge and send the person to the verification page, which
+    // stores the grant and returns here so the action can be tried again.
+    const refusal = stepUpRefusal(error);
+    if (refusal && typeof window !== 'undefined') {
+      const storage = window.sessionStorage;
+      const sent = originalRequest.headers?.[STEP_UP_HEADER];
+      const stored = readStepUpGrant(storage, refusal.actionClass);
+      if (stored && stored !== sent) {
+        originalRequest.headers[STEP_UP_HEADER] = stored;
+        return apiClient(originalRequest);
+      }
+      if (sent) {
+        dropStepUpGrant(storage, refusal.actionClass);
+      }
+      try {
+        const started = await apiClient.post<{ data: StartedStepUp }>('/auth/step-up/start', {
+          actionClass: refusal.actionClass,
+        });
+        window.location.assign(`/verify?${stepUpVerifyQuery(refusal.actionClass, started.data.data)}`);
+      } catch {
+        // The challenge could not start; the original refusal is shown.
+      }
+      return Promise.reject(error);
+    }
+
+    if (isLifecycleRefusal(error) && typeof window !== 'undefined') {
+      const body = (error.response?.data as { error?: { code?: string; message?: string } })?.error;
+      window.dispatchEvent(
+        new CustomEvent(LIFECYCLE_REFUSAL_EVENT, { detail: { code: body?.code, message: body?.message } }),
+      );
     }
 
     return Promise.reject(error);

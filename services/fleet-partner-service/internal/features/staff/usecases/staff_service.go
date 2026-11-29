@@ -4,6 +4,8 @@ package usecases
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -46,9 +48,9 @@ type SessionRevoker interface {
 // Options configure the staff service.
 type Options struct {
 	Pool          *pgxpool.Pool
-	Members       *staffrepos.MemberRepository
-	Invitations   *staffrepos.InvitationRepository
-	Roles         *staffrepos.RoleRepository
+	Members       MemberStore
+	Invitations   InvitationStore
+	Roles         RoleStore
 	Organizations OrganizationReader
 	Sender        authclients.Sender
 	Sessions      SessionRevoker
@@ -137,37 +139,53 @@ func toSummary(member models.OrganizationUser, organizationName string, organiza
 
 // ---- InvitationAcceptor (consumed by the auth feature) ----
 
+// ValidateForAuthentication checks a staff invitation before generating any OTP.
+func (s *Service) ValidateForAuthentication(ctx context.Context, tx pgx.Tx, token string, pair contact.Pair) error {
+	_, err := s.validInvitation(ctx, tx, token, pair)
+	return err
+}
+
+func (s *Service) validInvitation(ctx context.Context, tx pgx.Tx, token string, pair contact.Pair) (*models.StaffInvitation, error) {
+	tokenHash := auth.HashRefreshToken(s.opts.InvitationSecret, token)
+
+	invitation, err := s.opts.Invitations.LockByTokenHash(ctx, tx, tokenHash)
+	if err != nil {
+		if errors.Is(err, staffrepos.ErrNotFound) {
+			return nil, errorcodes.Unauthorized(errorcodes.StaffInvitationConsumed,
+				"This invitation is no longer valid.")
+		}
+		return nil, err
+	}
+
+	now := s.opts.Now()
+	if invitation.Status != models.InvitationStatusPending {
+		return nil, errorcodes.Unauthorized(errorcodes.StaffInvitationConsumed,
+			"This invitation has already been used.")
+	}
+	if !now.Before(invitation.ExpiresAt) {
+		return nil, errorcodes.Unauthorized(errorcodes.StaffInvitationExpired,
+			"This invitation has expired. Ask for a new one.")
+	}
+	// The invitation is bound to the exact contact pair it was issued for.
+	if invitation.EmailNormalized != pair.EmailNormalized || invitation.PhoneE164 != pair.PhoneE164 {
+		return nil, errorcodes.Unauthorized(errorcodes.StaffInvitationConsumed,
+			"This invitation is no longer valid.")
+	}
+
+	return invitation, nil
+}
+
 // AcceptByToken consumes a staff invitation during OTP verification.
 //
 // It runs inside the verification transaction, so an invitation can never be
 // half-accepted. The invitation is bound to the exact normalized email and
 // phone it was issued for.
 func (s *Service) AcceptByToken(ctx context.Context, tx pgx.Tx, token string, identityID string, pair contact.Pair) (authusecases.MembershipSummary, error) {
-	tokenHash := auth.HashRefreshToken(s.opts.InvitationSecret, token)
-
-	invitation, err := s.opts.Invitations.LockByTokenHash(ctx, tx, tokenHash)
+	invitation, err := s.validInvitation(ctx, tx, token, pair)
 	if err != nil {
-		if errors.Is(err, staffrepos.ErrNotFound) {
-			return authusecases.MembershipSummary{}, errorcodes.Unauthorized(errorcodes.StaffInvitationConsumed,
-				"This invitation is no longer valid.")
-		}
 		return authusecases.MembershipSummary{}, err
 	}
-
 	now := s.opts.Now()
-	if invitation.Status != models.InvitationStatusPending {
-		return authusecases.MembershipSummary{}, errorcodes.Unauthorized(errorcodes.StaffInvitationConsumed,
-			"This invitation has already been used.")
-	}
-	if !now.Before(invitation.ExpiresAt) {
-		return authusecases.MembershipSummary{}, errorcodes.Unauthorized(errorcodes.StaffInvitationExpired,
-			"This invitation has expired. Ask for a new one.")
-	}
-	// The invitation is bound to the exact contact pair it was issued for.
-	if invitation.EmailNormalized != pair.EmailNormalized || invitation.PhoneE164 != pair.PhoneE164 {
-		return authusecases.MembershipSummary{}, errorcodes.Unauthorized(errorcodes.StaffInvitationConsumed,
-			"This invitation is no longer valid.")
-	}
 
 	// An identity already holding a live membership cannot accept a second
 	// invitation into the same organization.
@@ -326,16 +344,24 @@ func (s *Service) deliverInvitation(ctx context.Context, tenantCtx tenant.Contex
 	if acceptURL != "" {
 		acceptURL = fmt.Sprintf("%s?token=%s", acceptURL, token)
 	}
+	// Each send carries a fresh token, so the delivery key names the token: a
+	// resend is a new email, while a retry of the same send is deduplicated.
+	// Keyed only on the invitation ID, every resend after the first delivered
+	// send was silently dropped while still invalidating the previous link.
+	tokenDigest := sha256.Sum256([]byte(token))
 
 	reference, err := s.opts.Sender.SendInvitation(ctx, authclients.InvitationMessage{
 		Email:            invitation.EmailNormalized,
 		Phone:            invitation.PhoneE164,
 		OrganizationName: organizationName,
+		InviterName:      s.inviterName(ctx, tenantCtx),
+		RecipientName:    invitation.FullName,
+		RoleNames:        s.roleNames(ctx, invitation.OrganizationID, invitation.RoleIDs),
 		InvitationToken:  token,
 		AcceptURL:        acceptURL,
 		ExpiresAt:        invitation.ExpiresAt,
 		EventType:        authclients.EventCorporateStaffInvitation,
-		IdempotencyKey:   "staff-invite:" + invitation.ID,
+		IdempotencyKey:   "staff-invite:" + invitation.ID + ":" + hex.EncodeToString(tokenDigest[:8]),
 		RequestID:        tenantCtx.RequestID,
 		CorrelationID:    tenantCtx.CorrelationID,
 	})
@@ -394,4 +420,34 @@ func (s *Service) CancelInvitation(ctx context.Context, tenantCtx tenant.Context
 // ListInvitations returns the organization's invitations.
 func (s *Service) ListInvitations(ctx context.Context, tenantCtx tenant.Context, limit int) ([]models.StaffInvitation, error) {
 	return s.opts.Invitations.List(ctx, tenantCtx.OrganizationID, limit)
+}
+
+// inviterName is the display name of the staff member sending the invitation,
+// or empty when it cannot be resolved. It only personalises the email, so a
+// failed lookup never blocks delivery.
+func (s *Service) inviterName(ctx context.Context, tenantCtx tenant.Context) string {
+	if s.opts.Members == nil || tenantCtx.OrganizationUserID == "" {
+		return ""
+	}
+	member, err := s.opts.Members.GetByID(ctx, tenantCtx.OrganizationID, tenantCtx.OrganizationUserID)
+	if err != nil || member == nil {
+		return ""
+	}
+	return member.FullName
+}
+
+// roleNames resolves the invitation's role IDs to display names, skipping any
+// that cannot be read rather than failing the email.
+func (s *Service) roleNames(ctx context.Context, organizationID string, roleIDs []string) []string {
+	if s.opts.Roles == nil {
+		return nil
+	}
+	var names []string
+	for _, id := range roleIDs {
+		role, err := s.opts.Roles.GetRole(ctx, organizationID, id)
+		if err == nil && role != nil && role.Name != "" {
+			names = append(names, role.Name)
+		}
+	}
+	return names
 }

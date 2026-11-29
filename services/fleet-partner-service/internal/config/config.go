@@ -60,6 +60,17 @@ func (c Config) ExecutionCapabilities() ExecutionCapabilities {
 
 func (c ExecutionCapabilities) Any() bool { return c.Dispatch || c.Hauling || c.Taxi }
 
+// DispatchProviderClient is the Dispatch client configuration. The
+// marketplace surface names the same service through DISPATCH_SERVICE_URL and
+// DISPATCH_SERVICE_SECRET, so either pair is accepted, the generic one first.
+func (c Config) DispatchProviderClient() (ClientConfig, bool) {
+	if dispatch := c.Clients["driver-dispatch-delivery-service"]; dispatch.Configured() {
+		return dispatch, true
+	}
+	fallback := ClientConfig{BaseURL: c.DispatchServiceURL, Secret: c.DispatchServiceSecret}
+	return fallback, fallback.Configured()
+}
+
 // Configured reports whether the client can make live calls.
 func (c ClientConfig) Configured() bool {
 	return c.BaseURL != "" && len(c.Secret) > 0
@@ -125,6 +136,13 @@ type Config struct {
 	// every category flag and is intended for incident response.
 	IntegrationsKillSwitch    bool
 	HaulingIntegrationEnabled bool
+	// DispatchManagedProvidersEnabled and TaxiManagedProvidersEnabled wire
+	// the FLEET-10.2 managed-provider contract (resolve, sponsored identity,
+	// association) to Dispatch and Taxi. Hauling's is wired by
+	// HaulingIntegrationEnabled. Default false; each requires its service's
+	// URL and secret, and IntegrationsKillSwitch wins over both.
+	DispatchManagedProvidersEnabled bool
+	TaxiManagedProvidersEnabled     bool
 	// TaxiIntegrationEnabled switches the TAXI execution source on. Default
 	// false: Section 8 TAX-028 gates activation behind full certification of
 	// corporate context, assignments, offers, reservation, private execution,
@@ -144,6 +162,26 @@ type Config struct {
 	MarketplaceReconcileBackoffBase  time.Duration
 	MarketplaceReconcileBackoffMax   time.Duration
 	MarketplaceReconcileSweepLimit   int
+
+	// Sections 11-12 opportunity creation from platform.request.offered.v1.
+	// Only reachable when event ingestion itself is enabled and the caller is
+	// allowlisted; this is an additional kill switch, not the rollout gate.
+	MarketplaceOpportunityCreationEnabled  bool
+	MarketplaceOpportunityMaxOrganizations int
+	MarketplaceOpportunityMaxRecipients    int
+	MarketplaceOfferMinTTL                 time.Duration
+	MarketplaceOfferMaxTTL                 time.Duration
+	// Marketplace lifecycle worker: offer expiry (spec 62 "offer-expiry") and
+	// the trip -> assignment IN_PROGRESS/COMPLETED synchronization sweep. Both
+	// only touch Fleet-owned rows and make no external call.
+	MarketplaceLifecycleWorkerEnabled bool
+	MarketplaceLifecycleInterval      time.Duration
+	MarketplaceLifecycleBatchSize     int
+	// SchedulerEnabled starts the Section 27 scheduled-task runner wherever
+	// the worker loop runs. It only enqueues jobs for tasks an operator
+	// created; with no scheduled tasks it does nothing.
+	SchedulerEnabled      bool
+	SchedulerPollInterval time.Duration
 
 	// Section 27 assignment expiry and reassignment staleness workers.
 	AssignmentExpiryWorkerEnabled bool
@@ -217,6 +255,9 @@ type Config struct {
 	// owns"). Same three-caller default as DocumentsProviderAllowedCallers,
 	// since these are the same three owning provider services.
 	ProviderMembershipAllowedCallers string
+	// VerificationEventsAllowedCallers may deliver organization verification
+	// decisions to POST /internal/fleet-partner/v1/organization-verification/events.
+	VerificationEventsAllowedCallers string
 
 	DocumentReconcileEnabled     bool
 	DocumentReconcileInterval    time.Duration
@@ -404,13 +445,48 @@ type Config struct {
 	SubcontractorSettlementsEnabled, ClaimsEnabled, FinancePostingEnabled      bool
 	CommunicationsEnabled, NotificationRulesEnabled, SupportProjectionsEnabled bool
 	QualityCasesEnabled, SLAMeasurementsEnabled, EscalationsEnabled            bool
-	Section22WorkersEnabled, Section23WorkersEnabled                           bool
+	// OperationalExceptionsEnabled and NotificationPreferencesEnabled gate the
+	// Section 53 operational exceptions and notification preferences.
+	OperationalExceptionsEnabled, NotificationPreferencesEnabled bool
+	// Section 24/54 analytics: reports and dashboards, rule-based
+	// recommendations (FEATURE_AI_RECOMMENDATIONS, spec 67.9), automation
+	// (FEATURE_AUTOMATION) and their workers. All default off.
+	AnalyticsReportsEnabled, RecommendationsEnabled, AutomationEnabled, Section24WorkersEnabled bool
+	// Section 28/56 privacy requests and the organization security-event
+	// read model. Both default off.
+	PrivacyRequestsEnabled, SecurityEventsEnabled bool
+	// SecuritySessionsEnabled gates organization staff-session management
+	// (GET /security/sessions, POST .../revoke; spec 59.10).
+	SecuritySessionsEnabled bool
+	// PrivacySettingsEnabled gates GET/PATCH /privacy-settings (spec 59.10),
+	// a view over the enforced retention policy.
+	PrivacySettingsEnabled                           bool
+	Section22WorkersEnabled, Section23WorkersEnabled bool
+	// NotificationIntentMaxAttempts and NotificationIntentMaxAge bound
+	// Section 23 notification delivery: an intent is dead-lettered after the
+	// attempt cap, and one older than the age is closed instead of sent late.
+	NotificationIntentMaxAttempts int
+	NotificationIntentMaxAge      time.Duration
 
 	// Sections 6-7 Fleet partner foundations. Security and membership
 	// verification do not have rollout bypasses; these flags only gate new
 	// behavior-changing projections/resolution/instruction flows.
 	FleetOperatingModeEnforcementEnabled bool
-	FleetCompensationResolverEnabled     bool
+	// ActivationWalletGateWaived lets company activation pass without an
+	// active organization wallet (ADR-006). Staging only: refused in
+	// production.
+	ActivationWalletGateWaived bool
+	// SubscriptionBillingEnabled says the platform runs subscription billing.
+	// While it is off, an eligibility policy's subscription requirement is not
+	// evaluated: there is no plan an organization could hold, so its absence
+	// cannot be a reason to refuse. Once on, the requirement is enforced in
+	// full, and a billing read failure fails closed as before. It is a
+	// platform setting, never inferred from the billing service answering.
+	SubscriptionBillingEnabled bool
+	// VerificationReconcileInterval is how often submitted companies have
+	// their verification decision read back and activation retried.
+	VerificationReconcileInterval    time.Duration
+	FleetCompensationResolverEnabled bool
 
 	// FleetCompensationResolverMode is OFF, SHADOW or ON (CMP-001/019).
 	// Unset falls back to the boolean above, so an existing deployment keeps
@@ -560,12 +636,14 @@ func Load() (Config, error) {
 		ServiceCredentialScopingEnabled: getEnvBool("FLEET_PARTNER_SERVICE_CREDENTIAL_SCOPING_ENABLED", false),
 		RetentionExecutionEnabled:       getEnvBool("FLEET_PARTNER_RETENTION_EXECUTION_ENABLED", false),
 
-		DispatchServiceURL:        getEnv("DISPATCH_SERVICE_URL", ""),
-		DispatchServiceSecret:     []byte(getEnv("DISPATCH_SERVICE_SECRET", "")),
-		DispatchServiceTimeout:    time.Duration(getEnvInt("DISPATCH_SERVICE_TIMEOUT_SECONDS", 10)) * time.Second,
-		IntegrationsKillSwitch:    getEnvBool("FLEET_INTEGRATIONS_KILL_SWITCH", false),
-		HaulingIntegrationEnabled: getEnvBool("FLEET_HAULING_INTEGRATION_ENABLED", false),
-		TaxiIntegrationEnabled:    getEnvBool("FLEET_TAXI_INTEGRATION_ENABLED", false),
+		DispatchServiceURL:              getEnv("DISPATCH_SERVICE_URL", ""),
+		DispatchServiceSecret:           []byte(getEnv("DISPATCH_SERVICE_SECRET", "")),
+		DispatchServiceTimeout:          time.Duration(getEnvInt("DISPATCH_SERVICE_TIMEOUT_SECONDS", 10)) * time.Second,
+		IntegrationsKillSwitch:          getEnvBool("FLEET_INTEGRATIONS_KILL_SWITCH", false),
+		HaulingIntegrationEnabled:       getEnvBool("FLEET_HAULING_INTEGRATION_ENABLED", false),
+		DispatchManagedProvidersEnabled: getEnvBool("FLEET_DISPATCH_MANAGED_PROVIDERS_ENABLED", false),
+		TaxiManagedProvidersEnabled:     getEnvBool("FLEET_TAXI_MANAGED_PROVIDERS_ENABLED", false),
+		TaxiIntegrationEnabled:          getEnvBool("FLEET_TAXI_INTEGRATION_ENABLED", false),
 
 		MarketplaceEventIngestionEnabled: getEnvBool("FLEET_MARKETPLACE_EVENT_INGESTION_ENABLED", false),
 		MarketplaceAllowedCallers:        getEnv("FLEET_MARKETPLACE_ALLOWED_CALLERS", ""),
@@ -578,6 +656,17 @@ func Load() (Config, error) {
 		MarketplaceReconcileBackoffBase:  time.Duration(getEnvInt("FLEET_MARKETPLACE_RECONCILE_BACKOFF_BASE_SECONDS", 10)) * time.Second,
 		MarketplaceReconcileBackoffMax:   time.Duration(getEnvInt("FLEET_MARKETPLACE_RECONCILE_BACKOFF_MAX_SECONDS", 900)) * time.Second,
 		MarketplaceReconcileSweepLimit:   getEnvInt("FLEET_MARKETPLACE_RECONCILE_SWEEP_LIMIT", 500),
+
+		MarketplaceOpportunityCreationEnabled:  getEnvBool("FLEET_MARKETPLACE_OPPORTUNITY_CREATION_ENABLED", true),
+		MarketplaceOpportunityMaxOrganizations: getEnvInt("FLEET_MARKETPLACE_OPPORTUNITY_MAX_ORGANIZATIONS", 50),
+		MarketplaceOpportunityMaxRecipients:    getEnvInt("FLEET_MARKETPLACE_OPPORTUNITY_MAX_RECIPIENTS", 50),
+		MarketplaceOfferMinTTL:                 time.Duration(getEnvInt("FLEET_MARKETPLACE_OFFER_MIN_TTL_SECONDS", 120)) * time.Second,
+		MarketplaceOfferMaxTTL:                 time.Duration(getEnvInt("FLEET_MARKETPLACE_OFFER_MAX_TTL_SECONDS", 900)) * time.Second,
+		MarketplaceLifecycleWorkerEnabled:      getEnvBool("FLEET_MARKETPLACE_LIFECYCLE_WORKER_ENABLED", true),
+		MarketplaceLifecycleInterval:           time.Duration(getEnvInt("FLEET_MARKETPLACE_LIFECYCLE_INTERVAL_SECONDS", 30)) * time.Second,
+		MarketplaceLifecycleBatchSize:          getEnvInt("FLEET_MARKETPLACE_LIFECYCLE_BATCH_SIZE", 100),
+		SchedulerEnabled:                       getEnvBool("FLEET_SCHEDULER_ENABLED", true),
+		SchedulerPollInterval:                  time.Duration(getEnvInt("FLEET_SCHEDULER_POLL_INTERVAL_SECONDS", 5)) * time.Second,
 
 		AssignmentExpiryWorkerEnabled:           getEnvBool("ASSIGNMENT_EXPIRY_WORKER_ENABLED", false),
 		AssignmentExpiryInterval:                time.Duration(getEnvInt("FLEET_ASSIGNMENT_EXPIRY_INTERVAL_SECONDS", 15)) * time.Second,
@@ -629,6 +718,7 @@ func Load() (Config, error) {
 		// under. It is a read of the same contract the execution services
 		// already use -- no new shape, no write access, and Support holds no
 		// Fleet credentials beyond this one allowlist entry.
+		VerificationEventsAllowedCallers: getEnv("FLEET_VERIFICATION_EVENTS_ALLOWED_CALLERS", "verification-compliance-service"),
 		ProviderMembershipAllowedCallers: getEnv("PROVIDER_MEMBERSHIP_ALLOWED_CALLERS",
 			"driver-dispatch-delivery-service,driver-taxi-service,driver-hauling-service,support-dispute-service"),
 
@@ -817,9 +907,24 @@ func Load() (Config, error) {
 		QualityCasesEnabled:                  getEnvBool("QUALITY_CASES_ENABLED", false),
 		SLAMeasurementsEnabled:               getEnvBool("SLA_MEASUREMENTS_ENABLED", false),
 		EscalationsEnabled:                   getEnvBool("ESCALATIONS_ENABLED", false),
+		OperationalExceptionsEnabled:         getEnvBool("OPERATIONAL_EXCEPTIONS_ENABLED", false),
+		NotificationPreferencesEnabled:       getEnvBool("NOTIFICATION_PREFERENCES_ENABLED", false),
+		AnalyticsReportsEnabled:              getEnvBool("ANALYTICS_REPORTS_ENABLED", false),
+		RecommendationsEnabled:               getEnvBool("FEATURE_AI_RECOMMENDATIONS", false),
+		AutomationEnabled:                    getEnvBool("FEATURE_AUTOMATION", false),
+		Section24WorkersEnabled:              getEnvBool("SECTION24_WORKERS_ENABLED", false),
+		PrivacyRequestsEnabled:               getEnvBool("PRIVACY_REQUESTS_ENABLED", false),
+		SecurityEventsEnabled:                getEnvBool("SECURITY_EVENTS_ENABLED", false),
+		SecuritySessionsEnabled:              getEnvBool("SECURITY_SESSIONS_ENABLED", false),
+		PrivacySettingsEnabled:               getEnvBool("PRIVACY_SETTINGS_ENABLED", false),
 		Section22WorkersEnabled:              getEnvBool("SECTION22_WORKERS_ENABLED", false),
 		Section23WorkersEnabled:              getEnvBool("SECTION23_WORKERS_ENABLED", false),
+		NotificationIntentMaxAttempts:        getEnvInt("FLEET_NOTIFICATION_INTENT_MAX_ATTEMPTS", 8),
+		NotificationIntentMaxAge:             time.Duration(getEnvInt("FLEET_NOTIFICATION_INTENT_MAX_AGE_SECONDS", 86400)) * time.Second,
 		FleetOperatingModeEnforcementEnabled: getEnvBool("FLEET_OPERATING_MODE_ENFORCEMENT_ENABLED", true),
+		ActivationWalletGateWaived:           getEnvBool("FLEET_ACTIVATION_WALLET_GATE_WAIVED", false),
+		SubscriptionBillingEnabled:           getEnvBool("FLEET_SUBSCRIPTION_BILLING_ENABLED", false),
+		VerificationReconcileInterval:        getEnvDuration("FLEET_VERIFICATION_RECONCILE_INTERVAL", time.Minute),
 		FleetCompensationResolverEnabled:     getEnvBool("FLEET_COMPENSATION_RESOLVER_ENABLED", false),
 		FleetCompensationResolverMode:        getEnv("FLEET_COMPENSATION_RESOLVER_MODE", ""),
 		FleetCompletedWorkProjectionEnabled:  getEnvBool("FLEET_COMPLETED_WORK_PROJECTION_ENABLED", false),
@@ -1110,6 +1215,14 @@ func (c Config) Validate() error {
 	if section16Configured && (c.Section16TrackingFreshAfter <= 0 || c.Section16TrackingStaleAfter <= c.Section16TrackingFreshAfter || c.Section16TrackingRetention <= c.Section16TrackingStaleAfter) {
 		problems = append(problems, "Section 16 tracking thresholds must be positive and ordered fresh < stale < retention")
 	}
+	if c.DispatchManagedProvidersEnabled && !c.IntegrationsKillSwitch {
+		if _, ok := c.DispatchProviderClient(); !ok {
+			problems = append(problems, "FLEET_PARTNER_DISPATCH_SERVICE_BASE_URL and FLEET_PARTNER_DISPATCH_SERVICE_SECRET (or DISPATCH_SERVICE_URL and DISPATCH_SERVICE_SECRET) are required when FLEET_DISPATCH_MANAGED_PROVIDERS_ENABLED is true")
+		}
+	}
+	if c.TaxiManagedProvidersEnabled && !c.IntegrationsKillSwitch && !c.Clients["driver-taxi-service"].Configured() {
+		problems = append(problems, "FLEET_PARTNER_TAXI_SERVICE_BASE_URL and FLEET_PARTNER_TAXI_SERVICE_SECRET are required when FLEET_TAXI_MANAGED_PROVIDERS_ENABLED is true")
+	}
 	if c.HaulingIntegrationEnabled && !c.IntegrationsKillSwitch {
 		hauling := c.Clients["driver-hauling-service"]
 		if strings.TrimSpace(hauling.BaseURL) == "" {
@@ -1240,6 +1353,9 @@ func (c Config) Validate() error {
 	// feature) -- this check only needs to confirm the same env var chain.go
 	// itself will read is actually set before a production process accepts
 	// traffic, not become the source of truth for the runtime value.
+	if c.AppEnv == "production" && c.ActivationWalletGateWaived {
+		problems = append(problems, "FLEET_ACTIVATION_WALLET_GATE_WAIVED must not be set in production: companies activate only with an active wallet")
+	}
 	if c.AppEnv == "production" && os.Getenv("FLEET_PARTNER_AUDIT_CHAIN_SECRET") == "" {
 		problems = append(problems, "FLEET_PARTNER_AUDIT_CHAIN_SECRET is required in production (audit hash-chain HMAC key)")
 	}

@@ -60,6 +60,7 @@ const (
 
 // mediaObjectRecord is the stub authority's view of one object.
 type mediaObjectRecord struct {
+	UploadToken   string
 	ID            string
 	Organization  string
 	OwnerType     string
@@ -93,6 +94,7 @@ type mediaTestServer struct {
 	timeoutDeletion   bool
 	blockDeletion     string
 	refuseDownload    bool
+	safetyOnUpload    string // overrides the SAFE verdict a completed upload gets
 	unavailable       bool
 	deletionCalls     int
 	uploadAuthCalls   int
@@ -175,7 +177,7 @@ func (m *mediaTestServer) route(w http.ResponseWriter, r *http.Request) {
 		m.handleDeletionState(w, objectIDFrom(path, "/deletion"))
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/retention"):
 		m.handleRetention(w, r, objectIDFrom(path, "/retention"))
-	case r.Method == http.MethodGet && strings.HasSuffix(path, "/content"):
+	case (r.Method == http.MethodGet || r.Method == http.MethodPost) && strings.HasSuffix(path, "/content"):
 		m.handleContent(w, r, objectIDFrom(path, "/content"))
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/objects/"):
 		m.handleReadObject(w, strings.TrimPrefix(path, "/objects/"))
@@ -214,20 +216,22 @@ func (m *mediaTestServer) handleAuthorizeUpload(w http.ResponseWriter, r *http.R
 	m.objects[objectID] = &mediaObjectRecord{
 		ID: objectID, Organization: r.Header.Get("X-Organization-ID"),
 		OwnerType: body.OwnerType, OwnerRef: body.OwnerReference,
+		UploadToken:  "upl_" + randomHex(),
 		UploadStatus: "AUTHORIZED", SafetyStatus: "PENDING", DeletionState: "ACTIVE",
 		SourceVersion: 1,
 	}
 	m.grants[authID] = objectID
+	uploadToken := m.objects[objectID].UploadToken
 	m.mu.Unlock()
 
 	m.writeData(w, map[string]any{
 		"uploadAuthorizationId": authID,
 		"mediaObjectId":         objectID,
-		"uploadToken":           "upl_" + randomHex(),
+		"uploadToken":           uploadToken,
 		"uploadPath":            "/objects/" + objectID + "/content",
 		"expiresAt":             time.Now().UTC().Add(15 * time.Minute).Format(time.RFC3339),
 		"maxSizeBytes":          int64(1 << 20),
-		"allowedMimeTypes":      []string{"application/pdf"},
+		"allowedMimeTypes":      []string{"application/pdf", "image/jpeg", "image/png", "image/webp"},
 	})
 }
 
@@ -293,6 +297,11 @@ func (m *mediaTestServer) handleAuthorizeDownload(w http.ResponseWriter, objectI
 }
 
 func (m *mediaTestServer) handleContent(w http.ResponseWriter, r *http.Request, objectID string) {
+	if r.Method == http.MethodPost {
+		m.handleUploadContent(w, r, objectID)
+		return
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	token := r.Header.Get("X-Download-Token")
@@ -306,7 +315,11 @@ func (m *mediaTestServer) handleContent(w http.ResponseWriter, r *http.Request, 
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	w.Header().Set("Content-Type", "application/pdf")
+	contentType := object.DetectedMIME
+	if contentType == "" {
+		contentType = "application/pdf"
+	}
+	w.Header().Set("Content-Type", contentType)
 	_, _ = w.Write(object.Content)
 }
 
@@ -688,4 +701,55 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	log.SetOutput(io.MultiWriter(buffer, os.Stderr))
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	return buffer
+}
+
+// Upload handler is a test authority for the real signed Fleet media client.
+// It validates the authorization, bytes, declared MIME/size and checksum.
+func (m *mediaTestServer) handleUploadContent(w http.ResponseWriter, r *http.Request, objectID string) {
+	content, err := io.ReadAll(r.Body)
+	if err != nil {
+		w.WriteHeader(400)
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	object, ok := m.objects[objectID]
+	if !ok || m.grants[r.Header.Get("X-Upload-Authorization-ID")] != objectID || r.Header.Get("X-Upload-Token") != object.UploadToken {
+		w.WriteHeader(403)
+		return
+	}
+	sum := sha256.Sum256(content)
+	declared := r.Header.Get("X-Declared-Content-Type")
+	detected := sniffDocumentType(content)
+	if len(content) == 0 || len(content) > 1<<20 || detected == "" || declared != detected || r.Header.Get("X-Declared-Size") != strconv.Itoa(len(content)) || r.Header.Get("X-Declared-Checksum-SHA256") != hex.EncodeToString(sum[:]) {
+		w.WriteHeader(422)
+		return
+	}
+	object.UploadStatus = "COMPLETED"
+	object.SafetyStatus = "SAFE"
+	if m.safetyOnUpload != "" {
+		object.SafetyStatus = m.safetyOnUpload
+	}
+	object.DetectedMIME = detected
+	object.SizeBytes = int64(len(content))
+	object.Checksum = hex.EncodeToString(sum[:])
+	object.Content = content
+	object.SourceVersion++
+	m.writeData(w, m.viewLocked(object))
+}
+
+// sniffDocumentType identifies the four company-document formats the way the
+// real Media authority does: from the bytes, not the declared type.
+func sniffDocumentType(content []byte) string {
+	switch {
+	case bytes.HasPrefix(content, []byte("%PDF-")):
+		return "application/pdf"
+	case bytes.HasPrefix(content, []byte{0xFF, 0xD8, 0xFF}):
+		return "image/jpeg"
+	case bytes.HasPrefix(content, []byte("\x89PNG\r\n\x1a\n")):
+		return "image/png"
+	case len(content) >= 12 && bytes.Equal(content[0:4], []byte("RIFF")) && bytes.Equal(content[8:12], []byte("WEBP")):
+		return "image/webp"
+	}
+	return ""
 }

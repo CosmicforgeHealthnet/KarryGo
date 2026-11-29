@@ -30,12 +30,12 @@ const (
 
 // Handler serves the corporate safety-reference routes.
 type Handler struct {
-	service    *usecases.Service
+	service    UseCases
 	authorizer *accesscontrol.Authorizer
 }
 
 // NewHandler builds the handler.
-func NewHandler(service *usecases.Service, authorizer *accesscontrol.Authorizer) *Handler {
+func NewHandler(service UseCases, authorizer *accesscontrol.Authorizer) *Handler {
 	return &Handler{service: service, authorizer: authorizer}
 }
 
@@ -197,9 +197,7 @@ func (h *Handler) recordReference(c *gin.Context) {
 	if result.Replayed {
 		status = http.StatusOK
 	}
-	c.JSON(status, gin.H{"data": view, "meta": gin.H{
-		"requestId": c.GetHeader("X-Request-ID"),
-	}})
+	respond.JSON(c, status, view)
 }
 
 // listReferences returns the organization's references.

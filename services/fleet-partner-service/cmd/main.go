@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	orghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/http"
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
@@ -127,7 +128,8 @@ func main() {
 		}
 		app.RegisterSections19To21Workers(cfg, components, jobWorker)
 		app.RegisterSections22And23Workers(cfg, components, jobWorker)
-		app.RegisterAutomationRunner(cfg, jobWorker)
+		app.RegisterManagedSettlementDelivery(cfg, components, jobWorker)
+		app.RegisterAutomationRunner(cfg, components, jobWorker)
 		if cfg.RetentionExecutionEnabled && components.RetentionRunner != nil {
 			jobWorker.Register(retentionexec.RetentionJobType, components.RetentionRunner.HandleJob)
 			logging.Notice(config.ServiceName, "retention execution worker registered")
@@ -175,14 +177,26 @@ func main() {
 		}()
 		go func() { defer workers.Done(); app.StartAssignmentExpiryWorker(ctx, cfg, pool, metrics) }()
 		go func() { defer workers.Done(); app.StartReassignmentStalenessWorker(ctx, cfg, pool, metrics) }()
+		// Sections 11-12: offer expiry + trip->assignment sync, the execution
+		// start worker (previously only in cmd/worker) and the Section 27
+		// scheduled-task runner (previously never started anywhere).
+		app.StartMarketplaceLifecycleWorker(ctx, cfg, pool, metrics, &workers)
+		app.StartExecutionStartWorker(ctx, cfg, pool, metrics, &workers)
+		app.StartScheduler(ctx, cfg, pool, metrics, &workers)
 		app.StartSection16Workers(ctx, cfg, components, &workers)
 		app.StartSection17And18Workers(ctx, cfg, components, &workers)
 		app.StartSections19To21Workers(ctx, cfg, components, &workers)
 		app.StartSections22And23Workers(ctx, cfg, components, &workers)
+		app.StartSection24Workers(ctx, cfg, components, &workers)
+		app.StartManagedSettlementSweep(ctx, cfg, components, &workers)
 		if !cfg.IntegrationsKillSwitch {
-			workers.Add(2)
+			workers.Add(3)
 			go func() { defer workers.Done(); outboxWorker.Run(ctx) }()
 			go func() { defer workers.Done(); runProviderReconciler(ctx, components, cfg.JobPollInterval) }()
+			go func() {
+				defer workers.Done()
+				app.RunVerificationReconciler(ctx, components, cfg.VerificationReconcileInterval)
+			}()
 		} else {
 			logging.Notice("worker", "integration outbox and provider reconciliation stopped by global kill switch")
 		}
@@ -428,6 +442,8 @@ func main() {
 		// placeholder now that staff memberships exist.
 		Resolver:              components.Resolver,
 		SessionStatus:         components.Sessions,
+		OrganizationStatus:    app.OrganizationStatusFromPool(pool),
+		StepUp:                components.StepUpVerifier(),
 		ReadyChecks:           readyChecks,
 		WorkerReady:           workerReady,
 		PublicAuthRoutes:      publicRoutes,
@@ -456,6 +472,17 @@ func main() {
 			}
 			if routes := buildProviderMembershipInternalRoutes(cfg, components.Providers); routes != nil {
 				routes(group)
+			}
+			// Provider self-service (FLEET-13.7 own sub-wallet, FLEET-17.15
+			// own schedule/qualifications/training/performance), called by
+			// the owning provider service on the provider's behalf.
+			if routes := components.InternalProviderSelfServiceRoutes(cfg); routes != nil {
+				routes(group)
+			}
+			// ADR-006: verification-compliance-service delivers company
+			// verification decisions here.
+			if callers := parseAllowedCallers(cfg.VerificationEventsAllowedCallers); len(callers) > 0 {
+				orghttp.RegisterVerificationEventRoutes(group, orghttp.NewVerificationEventHandler(components.Organizations, callers))
 			}
 		},
 	})

@@ -22,6 +22,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/companywallet/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/cursor"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/money"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
@@ -41,12 +42,12 @@ const (
 
 // Handler serves the Section 13 routes.
 type Handler struct {
-	service    *usecases.Service
+	service    UseCases
 	authorizer *accesscontrol.Authorizer
 }
 
 // NewHandler builds the handler.
-func NewHandler(service *usecases.Service, authorizer *accesscontrol.Authorizer) *Handler {
+func NewHandler(service UseCases, authorizer *accesscontrol.Authorizer) *Handler {
 	return &Handler{service: service, authorizer: authorizer}
 }
 
@@ -84,7 +85,17 @@ type ProviderMembershipResolver interface {
 	ResolveMembership(c *gin.Context) (organizationID string, membershipID string, ok bool)
 }
 
-// RegisterProviderRoutes mounts the provider-authenticated routes.
+// RegisterProviderRoutes mounts the provider self-service routes (FLEET-13.7).
+//
+// Providers never call Fleet directly: these routes are mounted on the
+// INTERNAL, HMAC-authenticated surface (/internal/fleet-partner/v1) and are
+// called by the provider's owning provider service, which has already
+// authenticated the provider session and vouches for :providerId. The
+// resolver derives the membership from the verified caller service plus that
+// provider id -- the path never names a membership -- so a provider can only
+// ever reach their own sub-wallet. Responses are the minimal provider DTOs
+// (see usecases.ProviderStatement): no organization balance, margin,
+// commission, customer fare or other provider's data.
 func (h *Handler) RegisterProviderRoutes(group *gin.RouterGroup, resolver ProviderMembershipResolver) {
 	if resolver == nil {
 		// Without a resolver there is no trustworthy way to know whose
@@ -92,9 +103,45 @@ func (h *Handler) RegisterProviderRoutes(group *gin.RouterGroup, resolver Provid
 		// rather than mounted with a weaker check.
 		return
 	}
-	group.GET("/provider/sub-wallet", h.providerSubWallet(resolver))
-	group.GET("/provider/sub-wallet/statement", h.providerStatement(resolver))
-	group.POST("/provider/sub-wallet/withdrawals", h.providerWithdrawal(resolver))
+	for _, route := range ProviderRoutes() {
+		switch route.OperationID {
+		case "getProviderOwnSubWallet":
+			group.Handle(route.Method, route.Path, h.providerSubWallet(resolver))
+		case "getProviderOwnStatement":
+			group.Handle(route.Method, route.Path, h.providerStatement(resolver))
+		case "requestProviderOwnWithdrawal":
+			group.Handle(route.Method, route.Path, h.providerWithdrawal(resolver))
+		}
+	}
+}
+
+// ProviderRoute is one provider self-service route.
+type ProviderRoute struct {
+	Method, Path, OperationID string
+}
+
+// ProviderRoutes lists the provider self-service routes, mounted under
+// /internal/fleet-partner/v1.
+func ProviderRoutes() []ProviderRoute {
+	return []ProviderRoute{
+		{"GET", "/providers/:providerId/sub-wallet", "getProviderOwnSubWallet"},
+		{"GET", "/providers/:providerId/sub-wallet/statement", "getProviderOwnStatement"},
+		{"POST", "/providers/:providerId/sub-wallet/withdrawals", "requestProviderOwnWithdrawal"},
+	}
+}
+
+// resolveProvider runs the resolver. A resolver that already wrote its own
+// error (not found, caller not allowed) is respected; otherwise the request
+// is refused as unauthenticated.
+func resolveProvider(c *gin.Context, resolver ProviderMembershipResolver) (string, string, bool) {
+	organizationID, membershipID, ok := resolver.ResolveMembership(c)
+	if !ok {
+		if !c.Writer.Written() {
+			respond.Error(c, apperrors.Forbidden("Provider authentication is required.", nil))
+		}
+		return "", "", false
+	}
+	return organizationID, membershipID, true
 }
 
 func requireTenant(c *gin.Context) (tenant.Context, bool) {
@@ -106,13 +153,19 @@ func requireTenant(c *gin.Context) (tenant.Context, bool) {
 	return tenantCtx, true
 }
 
-func (h *Handler) authorize(c *gin.Context, t tenant.Context, permission string) bool {
+func (h *Handler) authorize(c *gin.Context, t *tenant.Context, permission string) bool {
 	if h.authorizer == nil {
 		respond.Error(c, apperrors.Forbidden("You do not have permission to perform this action.", nil))
 		return false
 	}
-	if err := h.authorizer.Require(c.Request.Context(), t.OrganizationID, t.OrganizationUserID,
-		roleVersionFrom(c), permission, accesscontrol.Target{BranchID: c.Query("branchId")}); err != nil {
+	scoped, err := h.authorizer.RequireScoped(c.Request.Context(), *t, roleVersionFrom(c), permission)
+	if err == nil {
+		// Narrowed to the branches where the permission is granted;
+		// a caller-chosen ?branchId never widens it.
+		*t = scoped
+		middleware.SetTenant(c, scoped)
+	}
+	if err != nil {
 		respond.Error(c, err)
 		return false
 	}
@@ -170,7 +223,7 @@ func pageParams(c *gin.Context) (cursor.Cursor, bool, int, error) {
 
 func (h *Handler) getWallet(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionWalletRead) {
+	if !ok || !h.authorize(c, &t, PermissionWalletRead) {
 		return
 	}
 	// authoritative=true asks payment-wallet-service directly. The default is
@@ -193,16 +246,20 @@ type TransactionView struct {
 	Category             string `json:"category"`
 	AmountMinor          int64  `json:"amountMinor"`
 	Currency             string `json:"currency"`
-	SafeStatus           string `json:"status"`
-	OccurredAt           string `json:"occurredAt"`
-	SourceVersion        int64  `json:"sourceVersion"`
-	FreshnessState       string `json:"freshnessState"`
+	// Amount is the standard Money object (FLEET-6.1); the flat fields stay
+	// for compatibility.
+	Amount         money.Money `json:"amount"`
+	SafeStatus     string      `json:"status"`
+	OccurredAt     string      `json:"occurredAt"`
+	SourceVersion  int64       `json:"sourceVersion"`
+	FreshnessState string      `json:"freshnessState"`
 }
 
 func transactionView(value models.TransactionProjection) TransactionView {
 	return TransactionView{ID: value.ID, TransactionReference: value.TransactionReference,
 		SubjectType: value.SubjectType, SubjectID: value.SubjectID, Direction: value.Direction,
 		Category: value.Category, AmountMinor: value.AmountMinor, Currency: value.Currency,
+		Amount:     money.Money{AmountMinor: value.AmountMinor, Currency: value.Currency},
 		SafeStatus: value.SafeStatus, OccurredAt: value.OccurredAt.UTC().Format(timeLayout),
 		SourceVersion: value.SourceVersion, FreshnessState: value.FreshnessState}
 }
@@ -211,7 +268,7 @@ const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 
 func (h *Handler) listTransactions(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionTransactionsRead) {
+	if !ok || !h.authorize(c, &t, PermissionTransactionsRead) {
 		return
 	}
 	position, hasCursor, limit, err := pageParams(c)
@@ -219,8 +276,8 @@ func (h *Handler) listTransactions(c *gin.Context) {
 		respond.Error(c, err)
 		return
 	}
-	rows, err := h.service.Repository().ListTransactions(c.Request.Context(), t.OrganizationID,
-		t.PermittedBranchIDs, repositories.TransactionFilter{
+	rows, err := h.service.ListTransactions(c.Request.Context(), t,
+		repositories.TransactionFilter{
 			WalletReference: strings.TrimSpace(c.Query("walletReference")),
 			Category:        strings.TrimSpace(c.Query("category")),
 			Direction:       strings.TrimSpace(c.Query("direction")),
@@ -243,13 +300,12 @@ func (h *Handler) listTransactions(c *gin.Context) {
 
 func (h *Handler) getTransaction(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionTransactionsRead) {
+	if !ok || !h.authorize(c, &t, PermissionTransactionsRead) {
 		return
 	}
-	row, err := h.service.Repository().GetTransaction(c.Request.Context(), t.OrganizationID,
-		c.Param("transactionId"), t.PermittedBranchIDs)
+	row, err := h.service.GetTransaction(c.Request.Context(), t, c.Param("transactionId"))
 	if err != nil {
-		respond.Error(c, apperrors.NotFound("Transaction was not found.", nil))
+		respond.Error(c, err)
 		return
 	}
 	respond.OK(c, transactionView(row))
@@ -261,7 +317,7 @@ func (h *Handler) getTransaction(c *gin.Context) {
 
 func (h *Handler) getPolicy(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionWalletRead) {
+	if !ok || !h.authorize(c, &t, PermissionWalletRead) {
 		return
 	}
 	policy, err := h.service.GetPolicy(c.Request.Context(), t)
@@ -286,12 +342,16 @@ func policyView(policy models.WithdrawalPolicy) gin.H {
 		"minimumAmountMinor":               policy.MinimumAmountMinor,
 		"approvalThresholdMinor":           policy.ApprovalThresholdMinor,
 		"allocationApprovalThresholdMinor": policy.AllocationApprovalThresholdMinor,
-		"currency":                         policy.Currency, "version": policy.Version}
+		"currency":                         policy.Currency, "version": policy.Version,
+		// Standard Money objects (FLEET-6.1) beside the flat fields.
+		"minimumAmount":               money.Money{AmountMinor: policy.MinimumAmountMinor, Currency: policy.Currency},
+		"approvalThreshold":           money.Money{AmountMinor: policy.ApprovalThresholdMinor, Currency: policy.Currency},
+		"allocationApprovalThreshold": money.Money{AmountMinor: policy.AllocationApprovalThresholdMinor, Currency: policy.Currency}}
 }
 
 func (h *Handler) setPolicy(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionPoliciesManage) {
+	if !ok || !h.authorize(c, &t, PermissionPoliciesManage) {
 		return
 	}
 	var body policyBody
@@ -317,7 +377,7 @@ func (h *Handler) setPolicy(c *gin.Context) {
 
 func (h *Handler) getSubWallet(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionSubWalletRead) {
+	if !ok || !h.authorize(c, &t, PermissionSubWalletRead) {
 		return
 	}
 	view, err := h.service.GetSubWallet(c.Request.Context(), t, c.Param("membershipId"))
@@ -330,7 +390,7 @@ func (h *Handler) getSubWallet(c *gin.Context) {
 
 func (h *Handler) getStatement(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionSubWalletRead) {
+	if !ok || !h.authorize(c, &t, PermissionSubWalletRead) {
 		return
 	}
 	statement, err := h.service.ProviderStatement(c.Request.Context(), usecases.StatementInput{
@@ -348,28 +408,32 @@ func (h *Handler) getStatement(c *gin.Context) {
 // commentary, visible to staff who hold the allocation permission and never
 // serialized onto a provider-facing route.
 type AllocationView struct {
-	ID                    string `json:"id"`
-	MembershipID          string `json:"membershipId"`
-	AllocationType        string `json:"allocationType"`
-	AmountMinor           int64  `json:"amountMinor"`
-	Currency              string `json:"currency"`
-	BusinessReferenceType string `json:"businessReferenceType"`
-	BusinessReferenceID   string `json:"businessReferenceId"`
-	ReasonCode            string `json:"reasonCode"`
-	ProviderExplanation   string `json:"providerVisibleExplanation,omitempty"`
-	PrivateNote           string `json:"privateNote,omitempty"`
-	Status                string `json:"status"`
-	ApprovalRequestID     string `json:"approvalRequestId,omitempty"`
-	SafeErrorCode         string `json:"safeErrorCode,omitempty"`
-	Version               int64  `json:"version"`
-	CreatedAt             string `json:"createdAt"`
+	ID             string `json:"id"`
+	MembershipID   string `json:"membershipId"`
+	AllocationType string `json:"allocationType"`
+	AmountMinor    int64  `json:"amountMinor"`
+	Currency       string `json:"currency"`
+	// Amount is the standard Money object (FLEET-6.1).
+	Amount                money.Money `json:"amount"`
+	BusinessReferenceType string      `json:"businessReferenceType"`
+	BusinessReferenceID   string      `json:"businessReferenceId"`
+	ReasonCode            string      `json:"reasonCode"`
+	ProviderExplanation   string      `json:"providerVisibleExplanation,omitempty"`
+	PrivateNote           string      `json:"privateNote,omitempty"`
+	Status                string      `json:"status"`
+	ApprovalRequestID     string      `json:"approvalRequestId,omitempty"`
+	SafeErrorCode         string      `json:"safeErrorCode,omitempty"`
+	Version               int64       `json:"version"`
+	CreatedAt             string      `json:"createdAt"`
 }
 
 func allocationView(value models.AllocationInstruction) AllocationView {
 	return AllocationView{ID: value.ID, MembershipID: value.ProviderMembershipID,
 		AllocationType: value.AllocationType, AmountMinor: value.AmountMinor,
-		Currency: value.Currency, BusinessReferenceType: value.BusinessReferenceType,
-		BusinessReferenceID: value.BusinessReferenceID, ReasonCode: value.ReasonCode,
+		Currency:              value.Currency,
+		Amount:                money.Money{AmountMinor: value.AmountMinor, Currency: value.Currency},
+		BusinessReferenceType: value.BusinessReferenceType,
+		BusinessReferenceID:   value.BusinessReferenceID, ReasonCode: value.ReasonCode,
 		ProviderExplanation: value.ProviderExplanation, PrivateNote: value.PrivateNote,
 		Status: value.Status, ApprovalRequestID: value.ApprovalRequestID,
 		SafeErrorCode: value.SafeErrorCode, Version: value.Version,
@@ -393,7 +457,7 @@ type allocationBody struct {
 
 func (h *Handler) createAllocation(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionAllocationCreate) {
+	if !ok || !h.authorize(c, &t, PermissionAllocationCreate) {
 		return
 	}
 	var body allocationBody
@@ -403,7 +467,7 @@ func (h *Handler) createAllocation(c *gin.Context) {
 	}
 	// An approved deduction needs the approve permission on top of the create
 	// permission. Holding one is not holding the other.
-	if models.DebitsProvider(body.AllocationType) && !h.authorize(c, t, PermissionAllocationApprove) {
+	if models.DebitsProvider(body.AllocationType) && !h.authorize(c, &t, PermissionAllocationApprove) {
 		return
 	}
 	instruction, err := h.service.RequestAllocation(c.Request.Context(), usecases.AllocationInput{
@@ -432,7 +496,7 @@ func (h *Handler) rejectAllocation(c *gin.Context)  { h.decideAllocation(c, fals
 
 func (h *Handler) decideAllocation(c *gin.Context, approve bool) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionAllocationApprove) {
+	if !ok || !h.authorize(c, &t, PermissionAllocationApprove) {
 		return
 	}
 	var body decisionBody
@@ -448,10 +512,11 @@ func (h *Handler) decideAllocation(c *gin.Context, approve bool) {
 
 func (h *Handler) replayAllocation(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionAllocationApprove) {
+	if !ok || !h.authorize(c, &t, PermissionAllocationApprove) {
 		return
 	}
-	if err := h.service.ReplayAllocation(c.Request.Context(), t, c.Param("allocationId")); err != nil {
+	if err := h.service.ReplayAllocation(c.Request.Context(), t, c.Param("membershipId"),
+		c.Param("allocationId")); err != nil {
 		respond.Error(c, err)
 		return
 	}
@@ -460,7 +525,7 @@ func (h *Handler) replayAllocation(c *gin.Context) {
 
 func (h *Handler) listAllocations(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionSubWalletRead) {
+	if !ok || !h.authorize(c, &t, PermissionSubWalletRead) {
 		return
 	}
 	position, hasCursor, limit, err := pageParams(c)
@@ -498,22 +563,27 @@ func (h *Handler) listAllocations(c *gin.Context) {
 // a handle that resolves to somebody's bank account does not belong in a
 // listing that a broad read permission can reach.
 type WithdrawalView struct {
-	ID                string `json:"id"`
-	MembershipID      string `json:"membershipId"`
-	AmountMinor       int64  `json:"amountMinor"`
-	Currency          string `json:"currency"`
-	PolicyMode        string `json:"policyMode"`
-	Status            string `json:"status"`
-	RequestedByType   string `json:"requestedByActorType"`
-	ApprovalRequestID string `json:"approvalRequestId,omitempty"`
-	SafeErrorCode     string `json:"safeErrorCode,omitempty"`
-	Version           int64  `json:"version"`
-	CreatedAt         string `json:"createdAt"`
+	ID           string `json:"id"`
+	MembershipID string `json:"membershipId"`
+	AmountMinor  int64  `json:"amountMinor"`
+	Currency     string `json:"currency"`
+	// Amount is the standard Money object (FLEET-6.1).
+	Amount            money.Money `json:"amount"`
+	PolicyMode        string      `json:"policyMode"`
+	Status            string      `json:"status"`
+	RequestedByType   string      `json:"requestedByActorType"`
+	ApprovalRequestID string      `json:"approvalRequestId,omitempty"`
+	SafeErrorCode     string      `json:"safeErrorCode,omitempty"`
+	Version           int64       `json:"version"`
+	CreatedAt         string      `json:"createdAt"`
 }
 
 func withdrawalView(value models.WithdrawalRequest) WithdrawalView {
 	return WithdrawalView{ID: value.ID, MembershipID: value.ProviderMembershipID,
-		AmountMinor: value.AmountMinor, Currency: value.Currency, PolicyMode: value.PolicyMode,
+		AmountMinor: value.AmountMinor, Currency: value.Currency,
+		Amount:     money.Money{AmountMinor: value.AmountMinor, Currency: value.Currency},
+		PolicyMode: value.PolicyMode,
+
 		Status: value.Status, RequestedByType: value.RequestedByActorType,
 		ApprovalRequestID: value.ApprovalRequestID, SafeErrorCode: value.SafeErrorCode,
 		Version: value.Version, CreatedAt: value.CreatedAt.UTC().Format(timeLayout)}
@@ -529,7 +599,7 @@ type withdrawalBody struct {
 
 func (h *Handler) createWithdrawal(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionWithdrawalsApprove) {
+	if !ok || !h.authorize(c, &t, PermissionWithdrawalsApprove) {
 		return
 	}
 	var body withdrawalBody
@@ -561,7 +631,7 @@ func (h *Handler) decideWithdrawal(c *gin.Context, approve bool) {
 	if !approve {
 		permission = PermissionWithdrawalsReject
 	}
-	if !h.authorize(c, t, permission) {
+	if !h.authorize(c, &t, permission) {
 		return
 	}
 	var body decisionBody
@@ -577,10 +647,11 @@ func (h *Handler) decideWithdrawal(c *gin.Context, approve bool) {
 
 func (h *Handler) replayWithdrawal(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionWithdrawalsApprove) {
+	if !ok || !h.authorize(c, &t, PermissionWithdrawalsApprove) {
 		return
 	}
-	if err := h.service.ReplayWithdrawal(c.Request.Context(), t, c.Param("withdrawalId")); err != nil {
+	if err := h.service.ReplayWithdrawal(c.Request.Context(), t, c.Param("membershipId"),
+		c.Param("withdrawalId")); err != nil {
 		respond.Error(c, err)
 		return
 	}
@@ -589,7 +660,7 @@ func (h *Handler) replayWithdrawal(c *gin.Context) {
 
 func (h *Handler) listWithdrawals(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionWithdrawalsRead) {
+	if !ok || !h.authorize(c, &t, PermissionWithdrawalsRead) {
 		return
 	}
 	position, hasCursor, limit, err := pageParams(c)
@@ -632,9 +703,8 @@ func providerTenant(organizationID, membershipID string, c *gin.Context) tenant.
 
 func (h *Handler) providerSubWallet(resolver ProviderMembershipResolver) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		organizationID, membershipID, ok := resolver.ResolveMembership(c)
+		organizationID, membershipID, ok := resolveProvider(c, resolver)
 		if !ok {
-			respond.Error(c, apperrors.Forbidden("Provider authentication is required.", nil))
 			return
 		}
 		view, err := h.service.GetSubWallet(c.Request.Context(),
@@ -649,9 +719,8 @@ func (h *Handler) providerSubWallet(resolver ProviderMembershipResolver) gin.Han
 
 func (h *Handler) providerStatement(resolver ProviderMembershipResolver) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		organizationID, membershipID, ok := resolver.ResolveMembership(c)
+		organizationID, membershipID, ok := resolveProvider(c, resolver)
 		if !ok {
-			respond.Error(c, apperrors.Forbidden("Provider authentication is required.", nil))
 			return
 		}
 		statement, err := h.service.ProviderStatement(c.Request.Context(), usecases.StatementInput{
@@ -667,9 +736,8 @@ func (h *Handler) providerStatement(resolver ProviderMembershipResolver) gin.Han
 
 func (h *Handler) providerWithdrawal(resolver ProviderMembershipResolver) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		organizationID, membershipID, ok := resolver.ResolveMembership(c)
+		organizationID, membershipID, ok := resolveProvider(c, resolver)
 		if !ok {
-			respond.Error(c, apperrors.Forbidden("Provider authentication is required.", nil))
 			return
 		}
 		var body withdrawalBody

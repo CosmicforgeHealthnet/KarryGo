@@ -12,6 +12,7 @@ import (
 	messagemodels "cosmicforge/logistics/services/notification-service/internal/features/messages/models"
 	messagerepositories "cosmicforge/logistics/services/notification-service/internal/features/messages/repositories"
 	"cosmicforge/logistics/shared/go/apperrors"
+	"cosmicforge/logistics/shared/go/emailbrand"
 	"cosmicforge/logistics/shared/go/notifications"
 )
 
@@ -166,12 +167,18 @@ func (s *NotificationService) ProcessDelivery(ctx context.Context, deliveryID st
 		return err
 	}
 
-	enabled, err := s.repository.IsChannelEnabled(ctx, message.RecipientType, message.RecipientID, delivery.Channel)
-	if err != nil {
-		return err
-	}
-	if !enabled {
-		return s.finishDelivery(ctx, delivery, "preferences", nil, messagemodels.StatusSuppressed, nil)
+	// An authentication OTP is an essential security message, not a
+	// subscription or marketing notification. An opt-out must not silently
+	// suppress login codes. Limit this exception to the explicit Fleet OTP
+	// event and its email channel; all other email preferences still apply.
+	if !isFleetAuthenticationOTP(message, delivery.Channel) {
+		enabled, err := s.repository.IsChannelEnabled(ctx, message.RecipientType, message.RecipientID, delivery.Channel)
+		if err != nil {
+			return err
+		}
+		if !enabled {
+			return s.finishDelivery(ctx, delivery, "preferences", nil, messagemodels.StatusSuppressed, nil)
+		}
 	}
 
 	switch delivery.Channel {
@@ -187,6 +194,13 @@ func (s *NotificationService) ProcessDelivery(ctx context.Context, deliveryID st
 		errMessage := "unsupported notification channel"
 		return s.finishDelivery(ctx, delivery, "notification-service", nil, messagemodels.StatusSkipped, &errMessage)
 	}
+}
+
+func isFleetAuthenticationOTP(message messagemodels.Message, channel string) bool {
+	return channel == notifications.ChannelEmail &&
+		message.SourceService == "fleet-partner-service" &&
+		message.EventType == "corporate.auth.otp" &&
+		message.RecipientType == "corporate_user"
 }
 
 type RegisterDeviceInput struct {
@@ -340,6 +354,16 @@ func (s *NotificationService) resolveRequest(ctx context.Context, request notifi
 			{Field: "title", Message: "Title or body is required."},
 		})
 	}
+	// A subject alone is not a deliverable email. In particular an OTP
+	// request with a missing template used to queue a completely blank body.
+	// Reject it before persisting or acknowledging the notification.
+	for _, channel := range resolved.channels {
+		if channel == notifications.ChannelEmail && strings.TrimSpace(resolved.body) == "" {
+			return resolvedRequest{}, apperrors.Validation("Email content is required.", []apperrors.FieldViolation{
+				{Field: "body", Message: "Email body must not be empty."},
+			})
+		}
+	}
 	return resolved, nil
 }
 
@@ -374,12 +398,21 @@ func (s *NotificationService) deliverEmail(ctx context.Context, delivery message
 		errMessage := "recipient email is missing"
 		return s.finishDelivery(ctx, delivery, "smtp", nil, messagemodels.StatusSkipped, &errMessage)
 	}
+	// A structured layout travels in the message data. A malformed one is not
+	// a reason to drop the email: it falls back to the subject and body.
+	layout, layoutErr := emailbrand.LayoutFromData(message.Data)
+	if layoutErr != nil {
+		layout = nil
+	}
 	result, err := s.email.SendEmail(ctx, messageclients.EmailMessage{
+		DeliveryID:    delivery.ID,
+		CreatedAt:     message.CreatedAt,
 		To:            *message.RecipientEmail,
 		Subject:       message.Title,
 		Body:          message.Body,
 		SourceService: message.SourceService,
 		EventType:     message.EventType,
+		Layout:        layout,
 	})
 	return s.handleProviderResult(ctx, delivery, result, err)
 }

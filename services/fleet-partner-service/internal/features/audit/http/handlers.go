@@ -36,19 +36,20 @@ const (
 
 // Handler serves the corporate audit-log read routes.
 type Handler struct {
-	repo       *repositories.Repository
+	repo       AuditReader
 	authorizer *accesscontrol.Authorizer
 }
 
 // NewHandler builds the handler. repo may be nil in deployments where the
 // pool is unavailable; routes then answer unavailable rather than panicking.
-func NewHandler(repo *repositories.Repository, authorizer *accesscontrol.Authorizer) *Handler {
+func NewHandler(repo AuditReader, authorizer *accesscontrol.Authorizer) *Handler {
 	return &Handler{repo: repo, authorizer: authorizer}
 }
 
 // RegisterTenantRoutes mounts the audit-log read surface.
 func (h *Handler) RegisterTenantRoutes(group *gin.RouterGroup) {
 	group.GET("/audit-logs", h.list)
+	group.GET("/audit-events", h.list)
 	group.GET("/audit-logs/:auditId", h.get)
 	group.POST("/audit/verify-chain", h.verifyChain)
 }

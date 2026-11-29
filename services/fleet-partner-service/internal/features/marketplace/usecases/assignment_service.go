@@ -74,15 +74,15 @@ func (f Flags) SourceEnabled(category string) bool {
 // Options configure the assignment service.
 type Options struct {
 	Pool           *pgxpool.Pool
-	Projections    *repositories.ProjectionRepository
-	Offers         *repositories.OfferRepository
-	Assignments    *repositories.AssignmentRepository
+	Projections    ProjectionStore
+	Offers         OfferStore
+	Assignments    AssignmentStore
 	OperatingModes OperatingModeReader
 	// ExecutionStarts holds durable execution-start work created atomically
 	// with a provider's acceptance.
-	ExecutionStarts *repositories.ExecutionStartRepository
-	Trips           *repositories.TripRepository
-	Commands        *repositories.CommandRepository
+	ExecutionStarts ExecutionStartStore
+	Trips           TripStore
+	Commands        CommandStore
 	Executions      platformclients.ExecutionSet
 	Eligibility     *EligibilityChecker
 	// DurableEligibility records and enforces the durable decision layer. The
@@ -109,6 +109,9 @@ type Options struct {
 	// (Section 28/34). Optional: when nil, ListProviderMemberships reports
 	// the capability as unavailable rather than panicking.
 	MembershipHistory MembershipHistoryReader
+	// Opportunities controls the creation of organization opportunities from
+	// platform.request.offered.v1 (Sections 11-12). Zero value: off.
+	Opportunities OpportunityConfig
 
 	ResponseTimeoutDefault time.Duration
 	ResponseTimeoutMin     time.Duration
@@ -116,9 +119,26 @@ type Options struct {
 	Now                    func() time.Time
 }
 
+// ExpiryAlertSink raises the dispatcher-facing operational alert for an
+// expired marketplace assignment. It runs inside the expiry transaction, so
+// the alert commits (or rolls back) with the expiry itself, and it must be
+// idempotent per assignment. The Section 16 operational alert service is the
+// production implementation; nil means no alert is raised.
+type ExpiryAlertSink interface {
+	MarketplaceAssignmentExpired(ctx context.Context, tx pgx.Tx, organizationID, branchID, assignmentID string) error
+}
+
 // Service implements marketplace acceptance, assignment and provider response.
 type Service struct {
-	opts Options
+	opts        Options
+	expiryAlert ExpiryAlertSink
+}
+
+// SetExpiryAlertSink attaches the dispatcher alert raised when an assignment
+// expires. It is set after construction because the alert service is built
+// from a different part of the composition root.
+func (s *Service) SetExpiryAlertSink(sink ExpiryAlertSink) {
+	s.expiryAlert = sink
 }
 
 // NewService builds the service.
@@ -702,7 +722,7 @@ func apperrorsCode(reason string) apperrors.Code {
 }
 
 // Repositories exposes read paths to handlers.
-func (s *Service) Repositories() (*repositories.ProjectionRepository, *repositories.OfferRepository, *repositories.AssignmentRepository, *repositories.TripRepository) {
+func (s *Service) Repositories() (ProjectionStore, OfferStore, AssignmentStore, TripStore) {
 	return s.opts.Projections, s.opts.Offers, s.opts.Assignments, s.opts.Trips
 }
 

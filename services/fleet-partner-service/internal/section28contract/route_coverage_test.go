@@ -24,36 +24,45 @@ import (
 	"sort"
 	"testing"
 
-	assetsfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets"
+	analyticshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/analytics/http"
+	assetshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/http"
 	audithttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/audit/http"
 	auditrepositories "cosmicforge/logistics/services/fleet-partner-service/internal/features/audit/repositories"
 	backgroundopshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/backgroundops/http"
 	bulkimportshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/bulkimports/http"
-	compliancefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/compliance"
+	communicationshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/communications/http"
+	compliancehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/compliance/http"
 	crmhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/crm/http"
-	dispatchfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/dispatch"
+	dispatchhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/dispatch/http"
 	documenthttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/documents/http"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement"
+	engagementhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement/http"
 	exportshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/http"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops"
+	financeopshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/http"
+	fuelhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/fuel/http"
+	governancehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/governance/http"
+	inspectionshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/inspections/http"
 	legalholdhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/legalhold/http"
+	maintenancehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/maintenance/http"
 	manifestshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/manifests/http"
+	mkthttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/http"
 	ordershttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/orders/http"
 	packageshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/packages/http"
 	privatehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/http"
-	prooffeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/proof"
+	proofhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/proof/http"
 	recurringhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/recurringorders/http"
 	retentionexecutionhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/retentionexecution/http"
 	retentionpolicyhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/retentionpolicy/http"
+	routeshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/routes/http"
 	safetyfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/safety"
 	searchhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/search/http"
 	securitysettingshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/securitysettings/http"
 	cataloghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/servicecatalog/http"
 	shipmentshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/shipments/http"
-	specializedfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized"
+	specializedhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized/http"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/synchronization"
-	warehousefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse"
-	workforcefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce"
+	trackinghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/tracking/http"
+	warehousehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/http"
+	workforcehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce/http"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/riskregistry"
 )
@@ -214,21 +223,38 @@ func enumerateManifestBackedRoutes(t *testing.T) []liveRoute {
 	// classification and, before this fix, could have had no
 	// object-authorization declaration either, invisible to both coverage
 	// tests. Fixed here as the direct root cause, not a separate cleanup.
-	assetsH := assetsfeature.NewHandler(nil, nil, nil)
+	assetsH := assetshttp.NewHandler(nil, nil, nil)
 	for _, r := range assetsH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
+	for _, r := range inspectionshttp.NewHandler(nil, nil, nil).TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
+	for _, r := range maintenancehttp.NewHandler(nil, nil, nil).TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
+	for _, r := range fuelhttp.NewHandler(nil, nil, nil).TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
 
-	complianceH := compliancefeature.NewHandler(nil, nil, nil)
+	complianceH := compliancehttp.NewHandler(nil, nil, nil)
 	for _, r := range complianceH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
 
-	dispatchH := dispatchfeature.NewHandler(nil, nil, nil)
+	dispatchH := dispatchhttp.NewHandler(nil, nil, nil)
 	for _, r := range dispatchH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
-	for _, r := range dispatchH.InternalRoutes() {
+	routesH := routeshttp.NewHandler(nil, nil, nil)
+	for _, r := range routesH.TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
+	trackingH := trackinghttp.NewHandler(nil, nil)
+	for _, r := range trackingH.TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
+	for _, r := range trackingH.InternalRoutes() {
 		add(internalPrefix, r.Path, r.Method, r.Permission)
 	}
 
@@ -238,33 +264,48 @@ func enumerateManifestBackedRoutes(t *testing.T) []liveRoute {
 	// manifestlessRoutes() below instead, permissions read directly from
 	// each handler function's own h.gate(c, "...") call.
 
-	proofH := prooffeature.NewHandler(nil, nil, nil)
+	proofH := proofhttp.NewHandler(nil, nil, nil)
 	for _, r := range proofH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
 
-	specializedH := specializedfeature.NewHandler(nil, nil, nil)
+	specializedH := specializedhttp.NewHandler(nil, nil, nil)
 	for _, r := range specializedH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
 
-	warehouseH := warehousefeature.NewHandler(nil, nil, nil)
+	warehouseH := warehousehttp.NewHandler(nil, nil, nil)
 	for _, r := range warehouseH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
 
-	workforceH := workforcefeature.NewHandler(nil, nil, nil)
+	workforceH := workforcehttp.NewHandler(nil, nil, nil)
 	for _, r := range workforceH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
 
-	financeOpsH := financeops.NewHandler(nil, nil, nil)
+	financeOpsH := financeopshttp.NewHandler(nil, nil, nil)
 	for _, r := range financeOpsH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
 
-	engagementH := engagement.NewHandler(nil, nil, nil)
+	communicationsH := communicationshttp.NewHandler(nil, nil, nil)
+	for _, r := range communicationsH.TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
+
+	engagementH := engagementhttp.NewHandler(nil, nil, nil)
 	for _, r := range engagementH.TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
+
+	analyticsH := analyticshttp.NewHandler(nil, nil, nil)
+	for _, r := range analyticsH.TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
+
+	governanceH := governancehttp.NewHandler(nil, nil, nil)
+	for _, r := range governanceH.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
 
@@ -280,6 +321,15 @@ func enumerateManifestBackedRoutes(t *testing.T) []liveRoute {
 	// one was the other half of the same blind spot.
 	safetyOpsH := safetyfeature.NewOperationsHandler(nil, nil, nil)
 	for _, r := range safetyOpsH.TenantRoutes() {
+		add(tenantPrefix, r.Path, r.Method, r.Permission)
+	}
+
+	// The corporate marketplace manifest (mkthttp.TenantRoutes, mounted by
+	// marketplaceHandler.RegisterTenantRoutes in wiring.go) was never
+	// enumerated here, so its routes -- offers, assignments, and since
+	// Sections 11-12 the trip lifecycle projection -- escaped both registry
+	// coverage tests. Enumerated from the live manifest so it cannot drift.
+	for _, r := range mkthttp.TenantRoutes() {
 		add(tenantPrefix, r.Path, r.Method, r.Permission)
 	}
 
@@ -312,18 +362,32 @@ func manifestlessRoutes() []liveRoute {
 		tenant("POST", "/approvals/requests"), tenant("POST", "/approvals/requests/:approvalId/approve"),
 		tenant("POST", "/approvals/requests/:approvalId/cancel"), tenant("POST", "/approvals/requests/:approvalId/execute"),
 		tenant("POST", "/approvals/requests/:approvalId/reject"),
+		tenant("GET", "/approval-policies"), tenant("POST", "/approval-policies"),
+		tenant("GET", "/approval-policies/:policyId"), tenant("PATCH", "/approval-policies/:policyId"),
+		tenant("POST", "/approval-policies/:policyId/archive"), tenant("GET", "/approval-policies/:policyId/versions"),
+		tenant("GET", "/approval-delegations"), tenant("POST", "/approval-delegations"),
+		tenant("GET", "/approval-delegations/:delegationId"), tenant("POST", "/approval-delegations/:delegationId/revoke"),
+		tenant("GET", "/cost-centres"), tenant("POST", "/cost-centres"), tenant("GET", "/cost-centres/:costCentreId"),
+		tenant("PATCH", "/cost-centres/:costCentreId"), tenant("POST", "/cost-centres/:costCentreId/archive"),
+		tenant("GET", "/teams"), tenant("POST", "/teams"), tenant("GET", "/teams/:teamId"),
+		tenant("PATCH", "/teams/:teamId"), tenant("POST", "/teams/:teamId/archive"),
+		tenant("GET", "/locations"), tenant("POST", "/locations"), tenant("GET", "/locations/:locationId"),
+		tenant("PATCH", "/locations/:locationId"), tenant("POST", "/locations/:locationId/archive"),
 
-		tenant("DELETE", "/sessions/:sessionId"), tenant("GET", "/sessions"),
+		tenant("DELETE", "/sessions/:sessionId"), tenant("GET", "/sessions"), tenant("POST", "/sessions/:sessionId/revoke"),
 		tenant("POST", "/auth/logout"), tenant("POST", "/auth/refresh"), tenant("POST", "/auth/resend"),
-		tenant("POST", "/auth/select-organization"), tenant("POST", "/auth/start"),
+		tenant("POST", "/auth/select-organization"), tenant("POST", "/auth/phone/change"), tenant("POST", "/auth/start"), tenant("POST", "/auth/sign-up/start"), tenant("POST", "/auth/sign-in/start"),
 		tenant("POST", "/auth/step-up/start"), tenant("POST", "/auth/step-up/verify"), tenant("POST", "/auth/verify"),
 
-		tenant("GET", "/provider/sub-wallet"), tenant("GET", "/provider/sub-wallet/statement"),
+		internalRoute("GET", "/providers/:providerId/sub-wallet"), internalRoute("GET", "/providers/:providerId/sub-wallet/statement"),
+		internalRoute("POST", "/providers/:providerId/sub-wallet/withdrawals"),
+		internalRoute("GET", "/providers/:providerId/schedule"), internalRoute("GET", "/providers/:providerId/qualifications"),
+		internalRoute("GET", "/providers/:providerId/training"), internalRoute("GET", "/providers/:providerId/performance"),
 		tenant("GET", "/providers/:membershipId/sub-wallet"), tenant("GET", "/providers/:membershipId/sub-wallet/allocations"),
 		tenant("GET", "/providers/:membershipId/sub-wallet/statement"), tenant("GET", "/providers/:membershipId/sub-wallet/withdrawals"),
 		tenant("GET", "/wallet"), tenant("GET", "/wallet/policy"), tenant("GET", "/wallet/transactions"),
 		tenant("GET", "/wallet/transactions/:transactionId"),
-		tenant("POST", "/provider/sub-wallet/withdrawals"), tenant("POST", "/providers/:membershipId/sub-wallet/allocations"),
+		tenant("POST", "/providers/:membershipId/sub-wallet/allocations"),
 		tenant("POST", "/providers/:membershipId/sub-wallet/allocations/:allocationId/approve"),
 		tenant("POST", "/providers/:membershipId/sub-wallet/allocations/:allocationId/reject"),
 		tenant("POST", "/providers/:membershipId/sub-wallet/allocations/:allocationId/replay"),
@@ -355,11 +419,13 @@ func manifestlessRoutes() []liveRoute {
 		internalRoute("POST", "/marketplace-offers/:offerId/provider-accept"), internalRoute("POST", "/marketplace-offers/:offerId/provider-decline"),
 
 		tenant("GET", "/organizations/:organizationId/closure-status"), tenant("GET", "/organizations/:organizationId/documents"),
-		tenant("GET", "/organizations/:organizationId/onboarding-status"), tenant("GET", "/organizations/:organizationId/verification"),
+		tenant("GET", "/organizations/:organizationId/documents/:documentId/preview"),
+		tenant("PUT", "/organizations/:organizationId"), tenant("PUT", "/organizations/:organizationId/stages/:stage"), tenant("POST", "/organizations/:organizationId/representatives"), tenant("GET", "/organizations/:organizationId/representatives"), tenant("PUT", "/organizations/:organizationId/representatives/:representativeId"), tenant("GET", "/organizations/:organizationId/capabilities"), tenant("PUT", "/organizations/:organizationId/capabilities"), tenant("GET", "/organizations/:organizationId/profile"), tenant("PUT", "/organizations/:organizationId/profile"), tenant("POST", "/organizations/:organizationId/documents/upload-authorization"), tenant("POST", "/organizations/:organizationId/documents/upload-content"),
+		tenant("GET", "/organizations/:organizationId/onboarding-status"), tenant("GET", "/organizations/:organizationId/verification"), tenant("GET", "/organizations/:organizationId/activation-readiness"),
 		tenant("GET", "/organizations/:organizationId/wallet-provisioning"), tenant("GET", "/organizations/current"),
 		tenant("GET", "/permissions"), tenant("GET", "/providers"), tenant("GET", "/providers/:membershipId"),
 		tenant("GET", "/providers/:membershipId/history"), tenant("GET", "/providers/:membershipId/provisioning-status"),
-		tenant("GET", "/roles"), tenant("GET", "/staff"),
+		tenant("GET", "/branches"), tenant("POST", "/branches"), tenant("GET", "/branches/:branchId"), tenant("PATCH", "/branches/:branchId"), tenant("POST", "/branches/:branchId/archive"), tenant("GET", "/departments"), tenant("POST", "/departments"), tenant("GET", "/departments/:departmentId"), tenant("PATCH", "/departments/:departmentId"), tenant("POST", "/departments/:departmentId/archive"), tenant("GET", "/organization-settings"), tenant("PATCH", "/organization-settings"), tenant("PATCH", "/staff/:staffId"), tenant("GET", "/staff/:staffId/role-bindings"), tenant("PUT", "/staff/:staffId/roles"), tenant("POST", "/roles"), tenant("GET", "/roles/:roleId"), tenant("PATCH", "/roles/:roleId"), tenant("POST", "/roles/:roleId/archive"), tenant("PATCH", "/providers/:membershipId"), tenant("POST", "/providers/:membershipId/reactivate"), tenant("POST", "/providers/:membershipId/remove"), tenant("GET", "/providers/:membershipId/capabilities"), tenant("PUT", "/providers/:membershipId/capabilities"), tenant("GET", "/providers/:membershipId/policies"), tenant("PUT", "/providers/:membershipId/policies"), tenant("GET", "/providers/:membershipId/declines"), tenant("POST", "/providers/:membershipId/resend-login"), tenant("GET", "/providers/:membershipId/availability"), tenant("GET", "/providers/:membershipId/branches"), tenant("GET", "/providers/:membershipId/vehicles"), tenant("GET", "/providers/:membershipId/service-roles"), tenant("GET", "/roles"), tenant("GET", "/staff"), tenant("GET", "/staff/:staffId"), tenant("GET", "/staff/invitations"), tenant("POST", "/staff/invitations/:invitationId/resend"), tenant("DELETE", "/staff/invitations/:invitationId"),
 		tenant("POST", "/organizations"), tenant("POST", "/organizations/:organizationId/close-request"),
 		tenant("POST", "/organizations/:organizationId/closure/assess"), tenant("POST", "/organizations/:organizationId/closure/approve"),
 		tenant("POST", "/organizations/:organizationId/closure/reject"), tenant("POST", "/organizations/:organizationId/closure/execute"),

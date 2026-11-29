@@ -20,12 +20,12 @@ import (
 // inferred, so it reports ErrMembershipNotFound and the caller must select an
 // organization explicitly through /auth/select-organization.
 type MembershipResolver struct {
-	members       *staffrepos.MemberRepository
+	members       MemberStore
 	organizations OrganizationReader
 }
 
 // NewMembershipResolver builds the resolver.
-func NewMembershipResolver(members *staffrepos.MemberRepository, organizations OrganizationReader) *MembershipResolver {
+func NewMembershipResolver(members MemberStore, organizations OrganizationReader) *MembershipResolver {
 	return &MembershipResolver{members: members, organizations: organizations}
 }
 
@@ -57,6 +57,7 @@ func (r *MembershipResolver) ResolveMembership(ctx context.Context, subjectID st
 			OrganizationUserID: member.ID,
 			Status:             status,
 			PermittedBranchIDs: member.PermittedBranchIDs,
+			RoleVersion:        member.RoleVersion,
 		}, nil
 	default:
 		// Ambiguous scope: the caller must choose an organization.
@@ -84,6 +85,7 @@ func (r *MembershipResolver) ResolveForOrganization(ctx context.Context, subject
 		OrganizationUserID: member.ID,
 		Status:             status,
 		PermittedBranchIDs: member.PermittedBranchIDs,
+		RoleVersion:        member.RoleVersion,
 	}, nil
 }
 

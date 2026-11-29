@@ -63,6 +63,17 @@ func main() {
 		})
 	}
 
+	// Organization verification decisions are delivered to Fleet, which
+	// activates approved companies (Fleet ADR-006). Fleet also reads decisions
+	// back, so this only makes activation immediate.
+	if cfg.FleetEventsURL != "" && cfg.FleetEventsSecret != "" {
+		fleetWorker := organizations.NewFleetDeliveryWorker(db, cfg.FleetEventsURL, cfg.FleetEventsSecret, 5*time.Second)
+		workers = append(workers, func(runCtx context.Context) error {
+			fleetWorker.Run(runCtx, "verification-fleet-delivery", 5*time.Second)
+			return runCtx.Err()
+		})
+	}
+
 	// Section 12: asset capability and service-tier certification.
 	//
 	// The service is built whether or not the flag is on, because reads must
@@ -146,13 +157,17 @@ func main() {
 	if err != nil {
 		log.Fatalf("verification secure admin command configuration invalid: %v", err)
 	}
-	snapshot, err := adminsnapshot.FromEnvironment(db)
+	scopeGuard := adminsnapshot.ScopeGuard{Owner: verificationAdmin}
+	snapshot, err := adminsnapshot.FromEnvironment(db, scopeGuard)
 	if err != nil {
 		log.Fatalf("verification admin event snapshot configuration invalid: %v", err)
 	}
-	relay, err := adminevents.RelayFromEnvironment(db, adminresources.Prefix, "verification-compliance-service")
+	relay, err := adminevents.RelayWithGuardFromEnvironment(db, adminresources.Prefix, "verification-compliance-service", scopeGuard.Export)
 	if err != nil {
 		log.Fatalf("verification admin event relay configuration invalid: %v", err)
+	}
+	if (snapshot.Enabled || relay != nil) && !scopeGuard.Configured() {
+		log.Fatal("verification event feed requires signed owner allocation authority and policy")
 	}
 	if relay != nil {
 		workers = append(workers, relay.Run)
@@ -171,7 +186,7 @@ func main() {
 		ReadyChecks: []func(context.Context) error{db.Ping},
 		Register: func(group *gin.RouterGroup) {
 			verifier := serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute)
-			organizations.Register(group, organizations.New(db, cfg.PrivateAPIEnabled), verifier, allowed)
+			organizations.Register(group, organizations.New(db, cfg.PrivateAPIEnabled), verifier, allowed, split(cfg.OrganizationDecisionCallers))
 			vendors.Register(group, vendors.New(db, cfg.PrivateAPIEnabled, allowed), verifier)
 			assetcapability.Register(group, assetHandler, verifier)
 		},

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"cosmicforge/logistics/shared/go/apperrors"
 	"github.com/jackc/pgx/v5"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
@@ -145,6 +146,39 @@ func (r *SessionRepository) LogoutFamily(ctx context.Context, q database.Querier
 // transitions. Caller holds LockFamily; historical compromised rows stay intact.
 func (r *SessionRepository) RevokeActiveFamily(ctx context.Context, q database.Querier, familyID, reason string) (int64, error) {
 	tag, err := q.Exec(ctx, `UPDATE fleet_partner_corporate_sessions SET status='REVOKED',revoked_at=now(),revocation_reason=$2,updated_at=now() WHERE session_family_id=$1 AND status='ACTIVE'`, familyID, reason)
+	return tag.RowsAffected(), err
+}
+
+// ListForOrganization returns the sessions scoped to one organization,
+// newest first, for that organization's security managers (spec 59.10).
+func (r *SessionRepository) ListForOrganization(ctx context.Context, organizationID string) ([]models.Session, error) {
+	rows, err := r.db.Query(ctx, `SELECT `+sessionColumns+`
+		FROM fleet_partner_corporate_sessions
+		WHERE organization_id = $1
+		ORDER BY created_at DESC, id
+		LIMIT 200`, organizationID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: list organization sessions: %w", err)
+	}
+	defer rows.Close()
+	var sessions []models.Session
+	for rows.Next() {
+		session, err := scanSessionRows(rows)
+		if err != nil {
+			return nil, err
+		}
+		sessions = append(sessions, *session)
+	}
+	return sessions, rows.Err()
+}
+
+// RevokeActiveFamilyInOrganization revokes the active credentials of a
+// browser session family that are scoped to one organization. An
+// organization may end its own access through a session, never the same
+// person's access to another organization they later switched to. Caller
+// holds LockFamily.
+func (r *SessionRepository) RevokeActiveFamilyInOrganization(ctx context.Context, q database.Querier, familyID, organizationID, reason string) (int64, error) {
+	tag, err := q.Exec(ctx, `UPDATE fleet_partner_corporate_sessions SET status='REVOKED',revoked_at=now(),revocation_reason=$3,updated_at=now() WHERE session_family_id=$1 AND organization_id=$2 AND status='ACTIVE'`, familyID, organizationID, reason)
 	return tag.RowsAffected(), err
 }
 
@@ -342,4 +376,18 @@ func scanSessionRows(rows pgx.Rows) (*models.Session, error) {
 		return nil, fmt.Errorf("auth: scan session: %w", err)
 	}
 	return &session, nil
+}
+
+// OrganizationForSession projects trusted scope for tenant middleware. The
+// caller identity, active session and expiry are rechecked in the same lookup.
+func (r *SessionRepository) OrganizationForSession(ctx context.Context, sessionID, identityID string) (string, error) {
+	var organizationID string
+	err := r.db.QueryRow(ctx, `SELECT COALESCE(organization_id,'') FROM fleet_partner_corporate_sessions WHERE id=$1 AND identity_id=$2 AND status='ACTIVE' AND revoked_at IS NULL AND refresh_expires_at>now()`, sessionID, identityID).Scan(&organizationID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", apperrors.Unauthorized("This session is no longer available. Sign in again.", nil)
+	}
+	if err != nil {
+		return "", fmt.Errorf("auth: resolve session organization: %w", err)
+	}
+	return organizationID, nil
 }

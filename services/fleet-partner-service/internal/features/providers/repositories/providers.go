@@ -79,6 +79,17 @@ func (r *Repository) GetMembership(ctx context.Context, organizationID string, m
 	return r.getMembership(ctx, r.db, organizationID, membershipID)
 }
 
+// GetMembershipForUpdate loads and row-locks one membership for the rest of
+// tx, so a command that depends on the membership state (e.g. a login-notice
+// resend) cannot interleave with a concurrent transition.
+func (r *Repository) GetMembershipForUpdate(ctx context.Context, tx pgx.Tx, organizationID string, membershipID string) (*models.Membership, error) {
+	row := tx.QueryRow(ctx, `SELECT `+membershipColumns+`
+		FROM fleet_partner_organization_provider_memberships
+		WHERE organization_id = $1 AND id = $2
+		FOR UPDATE`, organizationID, membershipID)
+	return scanMembership(row)
+}
+
 // getMembership reads through the supplied querier so a caller inside a
 // transaction sees its own uncommitted writes. Reading through the pool from
 // within a transaction would show stale state and make a multi-step
@@ -150,12 +161,18 @@ func (r *Repository) ListMemberships(ctx context.Context, query tenant.Query) ([
 	if branches == nil {
 		branches = []string{}
 	}
+	// Keyset pagination on (created_at DESC, id DESC): stable under inserts.
+	var afterTime any
+	if query.CursorSortValue != "" {
+		afterTime = query.CursorSortValue
+	}
 	rows, err := r.db.Query(ctx, `SELECT `+membershipColumns+`
 		FROM fleet_partner_organization_provider_memberships
 		WHERE organization_id = $1
-		  AND (cardinality($2::text[]) = 0 OR home_branch_id IS NULL OR home_branch_id = ANY($2::text[]))
-		ORDER BY created_at DESC, id
-		LIMIT $3`, query.OrganizationID, branches, limit)
+		  AND (COALESCE(cardinality($2::text[]),0)=0 OR home_branch_id IS NULL OR home_branch_id = ANY($2::text[]))
+		  AND ($4::timestamptz IS NULL OR (created_at, id) < ($4::timestamptz, $5))
+		ORDER BY created_at DESC, id DESC
+		LIMIT $3`, query.OrganizationID, branches, limit, afterTime, query.CursorLastID)
 	if err != nil {
 		return nil, fmt.Errorf("providers: list memberships: %w", err)
 	}
@@ -186,14 +203,17 @@ func (r *Repository) CountLiveMemberships(ctx context.Context, organizationID st
 	return count, nil
 }
 
-// SetProviderID records the resolved or provisioned provider identity.
-func (r *Repository) SetProviderID(ctx context.Context, q database.Querier, organizationID string, membershipID string, providerID string, sourceVersion int64) error {
+// SetProviderID records the resolved or provisioned provider identity and
+// how it was obtained (ORGANIZATION_SPONSORED or EXISTING_PROVIDER_LINKED;
+// empty keeps the stored value).
+func (r *Repository) SetProviderID(ctx context.Context, q database.Querier, organizationID string, membershipID string, providerID string, sourceVersion int64, onboardingSource string) error {
 	_, err := q.Exec(ctx, `
 		UPDATE fleet_partner_organization_provider_memberships SET
 			provider_id = $3, source_version = GREATEST(source_version, $4),
+			onboarding_source = COALESCE(NULLIF($5, ''), onboarding_source),
 			synced_at = now(), version = version + 1, updated_at = now()
 		WHERE organization_id = $1 AND id = $2`,
-		organizationID, membershipID, providerID, sourceVersion)
+		organizationID, membershipID, providerID, sourceVersion, onboardingSource)
 	if err != nil {
 		return fmt.Errorf("providers: set provider id: %w", err)
 	}
@@ -245,12 +265,29 @@ func (r *Repository) TransitionMembership(ctx context.Context, q database.Querie
 
 // ListHistory returns the append-only membership history.
 func (r *Repository) ListHistory(ctx context.Context, organizationID string, membershipID string) ([]models.HistoryEntry, error) {
+	return r.ListHistoryPage(ctx, organizationID, membershipID, HistoryPageMaxLimit, nil, "")
+}
+
+// HistoryPageMaxLimit is the largest history page served (spec 36).
+const HistoryPageMaxLimit = 200
+
+// ListHistoryPage returns one keyset page of a membership's history, newest
+// first, ordered by (occurred_at DESC, id DESC). afterOccurredAt/afterID are
+// the last entry of the previous page; nil starts from the newest. limit is
+// capped at HistoryPageMaxLimit+1 so a caller can ask for one extra row to
+// learn whether another page exists.
+func (r *Repository) ListHistoryPage(ctx context.Context, organizationID string, membershipID string, limit int, afterOccurredAt *time.Time, afterID string) ([]models.HistoryEntry, error) {
+	if limit <= 0 || limit > HistoryPageMaxLimit+1 {
+		limit = HistoryPageMaxLimit
+	}
 	rows, err := r.db.Query(ctx, `
 		SELECT id, organization_id, membership_id, from_status, to_status, actor_type, actor_id,
 			reason_code, reason_text, request_id, correlation_id, occurred_at
 		FROM fleet_partner_provider_membership_history
 		WHERE organization_id = $1 AND membership_id = $2
-		ORDER BY occurred_at DESC, id`, organizationID, membershipID)
+		  AND ($4::timestamptz IS NULL OR (occurred_at, id) < ($4::timestamptz, $5))
+		ORDER BY occurred_at DESC, id DESC
+		LIMIT $3`, organizationID, membershipID, limit, afterOccurredAt, afterID)
 	if err != nil {
 		return nil, fmt.Errorf("providers: list history: %w", err)
 	}

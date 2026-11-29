@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -75,6 +76,23 @@ type ChangeStatusInput struct {
 	ExpectedVersion int64
 }
 
+// staffStatusTransitionAllowed is the staff membership state machine for the
+// suspend / reactivate / end commands: suspend an invited or active member,
+// reactivate only a suspended one, end any live one. ENDED is terminal.
+func staffStatusTransitionAllowed(from, to string) bool {
+	switch to {
+	case models.UserStatusSuspended:
+		return from == models.UserStatusActive || from == models.UserStatusInvited
+	case models.UserStatusActive:
+		return from == models.UserStatusSuspended
+	case models.UserStatusEnded:
+		return from == models.UserStatusActive || from == models.UserStatusInvited ||
+			from == models.UserStatusSuspended
+	default:
+		return false
+	}
+}
+
 // ChangeStaffStatus suspends, reactivates or ends a membership.
 //
 // Suspension and ending revoke the membership's organization-scoped sessions
@@ -88,6 +106,12 @@ func (s *Service) ChangeStaffStatus(ctx context.Context, input ChangeStatusInput
 				return apperrors.NotFound("Staff member not found.", nil)
 			}
 			return err
+		}
+		if !staffStatusTransitionAllowed(before.Status, input.Status) {
+			// Suspending a suspended member or reactivating an active one is
+			// not a change: refusing it keeps the audit trail and the
+			// suspended/reactivated events truthful.
+			return apperrors.Conflict("The staff member's current status does not allow this change.", nil)
 		}
 
 		if err := s.opts.Members.UpdateStatus(ctx, tx, input.Tenant.OrganizationID, input.MemberID,
@@ -143,6 +167,9 @@ type ReplaceRoleBindingsInput struct {
 	Tenant   tenant.Context
 	MemberID string
 	RoleIDs  []string
+	// Bindings, when set, replaces RoleIDs and may narrow a grant to one
+	// branch or department and give it an expiry (spec Section 9).
+	Bindings []BindingSpec
 	// ActorMemberID and ActorRoleVersion drive the escalation check.
 	ActorMemberID    string
 	ActorRoleVersion int64
@@ -159,12 +186,33 @@ type PermissionGuard interface {
 // member cannot escalate beyond their own authority. The membership's role
 // version is bumped so cached decisions and live sessions become stale.
 func (s *Service) ReplaceRoleBindings(ctx context.Context, guard PermissionGuard, input ReplaceRoleBindingsInput) error {
+	if len(input.Bindings) == 0 {
+		for _, roleID := range input.RoleIDs {
+			input.Bindings = append(input.Bindings, BindingSpec{RoleID: roleID, ScopeType: models.ScopeOrganization})
+		}
+	}
+	if err := s.validateBindingSpecs(ctx, input.Tenant.OrganizationID, input.Bindings); err != nil {
+		return err
+	}
+	if input.MemberID == input.ActorMemberID {
+		// Changing your own roles is never self-service: it is the shortest
+		// path to escalating or to locking the last owner out.
+		return errorcodes.Forbidden(errorcodes.PermissionEscalationForbidden,
+			"You cannot change your own roles. Ask another administrator.")
+	}
 	requested := map[string]struct{}{}
-	for _, roleID := range input.RoleIDs {
-		role, err := s.opts.Roles.GetRole(ctx, input.Tenant.OrganizationID, roleID)
+	grantsOrgOwner := false
+	for _, spec := range input.Bindings {
+		role, err := s.opts.Roles.GetRole(ctx, input.Tenant.OrganizationID, spec.RoleID)
+		if err == nil && role.Status != "ACTIVE" {
+			err = staffrepos.ErrNotFound
+		}
 		if err != nil {
 			return apperrors.Validation("One or more roles are not available to this organization.",
 				[]apperrors.FieldViolation{{Field: "roleIds", Message: "Unknown role."}})
+		}
+		if role.Code == models.RoleOrganizationOwner && spec.ScopeType == models.ScopeOrganization && spec.ExpiresAt == nil {
+			grantsOrgOwner = true
 		}
 		for _, permission := range role.Permissions {
 			requested[permission] = struct{}{}
@@ -186,6 +234,12 @@ func (s *Service) ReplaceRoleBindings(ctx context.Context, guard PermissionGuard
 			}
 			return err
 		}
+		if member.IsOwner && !grantsOrgOwner {
+			// An owner keeps the owner role for as long as they are an owner;
+			// ownership itself changes only through an ownership transfer.
+			return errorcodes.Conflict(errorcodes.LastOwnerRequired,
+				"An owner must keep the organization owner role.")
+		}
 
 		existing, err := s.opts.Roles.ListBindings(ctx, input.Tenant.OrganizationID, input.MemberID)
 		if err != nil {
@@ -197,16 +251,25 @@ func (s *Service) ReplaceRoleBindings(ctx context.Context, guard PermissionGuard
 				return err
 			}
 		}
-		for _, roleID := range input.RoleIDs {
-			if err := s.opts.Roles.CreateBinding(ctx, tx, input.Tenant.OrganizationID, &models.RoleBinding{
+		roleIDs := make([]string, 0, len(input.Bindings))
+		for _, spec := range input.Bindings {
+			binding := &models.RoleBinding{
 				OrganizationUserID: input.MemberID,
-				RoleID:             roleID,
-				ScopeType:          models.ScopeOrganization,
+				RoleID:             spec.RoleID,
+				ScopeType:          spec.ScopeType,
+				ExpiresAt:          spec.ExpiresAt,
 				GrantedBy:          input.Tenant.ActorID,
-			}); err != nil {
+			}
+			if spec.ScopeID != "" {
+				scopeID := spec.ScopeID
+				binding.ScopeID = &scopeID
+			}
+			if err := s.opts.Roles.CreateBinding(ctx, tx, input.Tenant.OrganizationID, binding); err != nil {
 				return err
 			}
+			roleIDs = append(roleIDs, spec.RoleID)
 		}
+		input.RoleIDs = roleIDs
 		if err := s.opts.Members.BumpRoleVersion(ctx, tx, input.Tenant.OrganizationID, input.MemberID); err != nil {
 			return err
 		}
@@ -223,8 +286,64 @@ func (s *Service) ReplaceRoleBindings(ctx context.Context, guard PermissionGuard
 	})
 }
 
-// Roles exposes the role repository for read paths.
-func (s *Service) Roles() *staffrepos.RoleRepository { return s.opts.Roles }
+// ListPermissions returns the permission catalogue for read paths.
+func (s *Service) ListPermissions(ctx context.Context) ([]models.Permission, error) {
+	return s.opts.Roles.ListPermissions(ctx)
+}
 
-// Members exposes the member repository for read paths.
-func (s *Service) Members() *staffrepos.MemberRepository { return s.opts.Members }
+// ListRoles returns the organization's roles for read paths.
+func (s *Service) ListRoles(ctx context.Context, organizationID string) ([]models.Role, error) {
+	return s.opts.Roles.ListRoles(ctx, organizationID)
+}
+
+// GetRole returns one organization role for read paths.
+func (s *Service) GetRole(ctx context.Context, organizationID string, roleID string) (*models.Role, error) {
+	return s.opts.Roles.GetRole(ctx, organizationID, roleID)
+}
+
+// StaffDirectory lists staff with verified contacts and current roles.
+func (s *Service) StaffDirectory(ctx context.Context, organizationID string, page StaffDirectoryPage) (*StaffDirectoryResult, error) {
+	limit := page.Limit
+	if limit <= 0 || limit > staffrepos.StaffDirectoryMaxLimit {
+		limit = staffrepos.StaffDirectoryMaxLimit
+	}
+	// One extra row tells whether another page exists without a count query.
+	entries, err := s.opts.Members.DirectoryPage(ctx, organizationID, limit+1, page.AfterCreatedAt, page.AfterID)
+	if err != nil {
+		return nil, err
+	}
+	result := &StaffDirectoryResult{Entries: entries}
+	if len(entries) > limit {
+		result.Entries = entries[:limit]
+		result.HasMore = true
+	}
+	return result, nil
+}
+
+// StaffDirectoryPage selects one keyset page of the staff directory. A zero
+// Limit means the maximum page (200), which keeps an unpaginated caller's
+// response identical for directories of up to 200 members.
+type StaffDirectoryPage struct {
+	Limit          int
+	AfterCreatedAt *time.Time
+	AfterID        string
+}
+
+// StaffDirectoryResult is one page of the staff directory. HasMore reports
+// that rows beyond this page exist, so the list is never silently truncated.
+type StaffDirectoryResult struct {
+	Entries []models.StaffDirectoryEntry
+	HasMore bool
+}
+
+// StaffMember returns one staff member with contacts and current roles.
+func (s *Service) StaffMember(ctx context.Context, organizationID string, memberID string) (*models.StaffDirectoryEntry, error) {
+	entries, err := s.opts.Members.Directory(ctx, organizationID, memberID, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) == 0 {
+		return nil, apperrors.NotFound("Staff member not found.", nil)
+	}
+	return &entries[0], nil
+}

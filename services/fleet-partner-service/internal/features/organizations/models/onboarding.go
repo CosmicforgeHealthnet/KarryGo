@@ -65,6 +65,11 @@ const (
 	CapabilityPrivateLogistics   = "PRIVATE_LOGISTICS"
 )
 
+// SupportedAuthorityTypes matches the persisted legal authority contract.
+var SupportedAuthorityTypes = []string{"DIRECTOR", "OFFICER", "POWER_OF_ATTORNEY", "OWNER", "OTHER"}
+
+var SupportedOrganizationTypes = []string{"PRIVATE_LIMITED", "PUBLIC_LIMITED", "SOLE_PROPRIETORSHIP", "PARTNERSHIP", "LLC", "OTHER"}
+
 // SupportedCapabilities is the full catalogue.
 var SupportedCapabilities = []string{
 	CapabilityPackageDelivery, CapabilityTaxi, CapabilityHauling, CapabilityCourierLastMile,
@@ -241,14 +246,14 @@ type VerificationRequest struct {
 
 // VerificationIssue is one append-only review finding.
 type VerificationIssue struct {
-	ID                    string
-	OrganizationID        string
-	VerificationRequestID string
-	IssueCode             string
-	FieldReference        *string
-	DocumentReference     *string
-	Remediation           string
-	RaisedAt              time.Time
+	ID                    string    `json:"id"`
+	OrganizationID        string    `json:"-"`
+	VerificationRequestID string    `json:"-"`
+	IssueCode             string    `json:"issueCode"`
+	FieldReference        *string   `json:"fieldReference"`
+	DocumentReference     *string   `json:"documentReference"`
+	Remediation           string    `json:"remediation"`
+	RaisedAt              time.Time `json:"raisedAt"`
 }
 
 // WalletProvisioning projects organization wallet state. No balance is ever

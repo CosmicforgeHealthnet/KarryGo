@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	specializedrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized/repositories"
 	"errors"
 	"strings"
 	"time"
@@ -15,10 +16,14 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/accesscontrol"
+	analyticshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/analytics/http"
+	analyticsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/analytics/usecases"
 	approvalhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/approvals/http"
 	approvalrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/approvals/repositories"
 	approvalusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/approvals/usecases"
-	assetsfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets"
+	assetshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/http"
+	assetsmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
+	assetsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/usecases"
 	audithttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/audit/http"
 	auditrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/audit/repositories"
 	authclients "cosmicforge/logistics/services/fleet-partner-service/internal/features/auth/clients"
@@ -28,35 +33,62 @@ import (
 	backgroundopshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/backgroundops/http"
 	bulkhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/bulkimports/http"
 	bulkusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/bulkimports/usecases"
+	communicationshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/communications/http"
+	communicationsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/communications/usecases"
 	wallethttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/companywallet/http"
 	walletusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/companywallet/usecases"
-	compliancefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/compliance"
+	compliancehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/compliance/http"
+	compliancemodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/compliance/models"
+	compliancerepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/compliance/repositories"
+	complianceusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/compliance/usecases"
 	crmhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/crm/http"
 	crmusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/crm/usecases"
 	dashboardhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/dashboard/http"
 	dashboardusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/dashboard/usecases"
-	dispatchfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/dispatch"
 	documenthttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/documents/http"
 	documentrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/documents/repositories"
 	documentusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/documents/usecases"
 	eligibilityhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/eligibility/http"
 	eligibilityrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/eligibility/repositories"
 	eligibilityusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/eligibility/usecases"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement"
+	engagementhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement/http"
+	engagementusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement/usecases"
 	exportshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/http"
 	exportsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/usecases"
-	financefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/finance"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops"
-	fleetpartnerfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/fleetpartner"
-	integrationsfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/integrations"
+	financehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/finance/http"
+	financerepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/finance/repositories"
+	financeusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/finance/usecases"
+	financeopshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/http"
+	financeopsmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/models"
+	financeopsrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/repositories"
+	financeopsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/usecases"
+	fleetpartnerhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/fleetpartner/http"
+	fleetpartnermodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/fleetpartner/models"
+	fleetpartnerrepositories "cosmicforge/logistics/services/fleet-partner-service/internal/features/fleetpartner/repositories"
+	fleetpartnerusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/fleetpartner/usecases"
+	fuelhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/fuel/http"
+	fuelusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/fuel/usecases"
+	governancehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/governance/http"
+	governanceusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/governance/usecases"
+	inspectionshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/inspections/http"
+	inspectionsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/inspections/usecases"
+	integrationshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/integrations/http"
+	integrationsmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/integrations/models"
+	integrationsrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/integrations/repositories"
+	integrationsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/integrations/usecases"
 	legalholdhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/legalhold/http"
 	legalholdusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/legalhold/usecases"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/managedmembers"
+	maintenancehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/maintenance/http"
+	maintenanceusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/maintenance/usecases"
+	managedmembershttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/managedmembers/http"
+	managedmembersrepositories "cosmicforge/logistics/services/fleet-partner-service/internal/features/managedmembers/repositories"
+	managedmembersusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/managedmembers/usecases"
 	manifestshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/manifests/http"
 	manifestsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/manifests/usecases"
 	marketplacehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/http"
 	mktusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/usecases"
 	ordershttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/orders/http"
+	ordersrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/orders/repositories"
 	ordersusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/orders/usecases"
 	orghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/http"
 	orgrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/repositories"
@@ -64,8 +96,13 @@ import (
 	packageshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/packages/http"
 	packagesusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/packages/usecases"
 	privatehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/http"
+	privaterepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/repositories"
 	privateusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/usecases"
-	prooffeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/proof"
+	proofhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/proof/http"
+	proofmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/proof/models"
+	proofrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/proof/repositories"
+	proofusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/proof/usecases"
+	providershttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/http"
 	providerrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/repositories"
 	providerusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/usecases"
 	recurringhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/recurringorders/http"
@@ -84,13 +121,22 @@ import (
 	cataloghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/servicecatalog/http"
 	catalogusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/servicecatalog/usecases"
 	shipmentshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/shipments/http"
+	shipmentsrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/shipments/repositories"
 	shipmentsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/shipments/usecases"
-	specializedfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized"
+	specializedhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized/http"
+	specializedmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized/models"
+	specializedusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized/usecases"
 	staffrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/staff/repositories"
 	staffusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/staff/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/synchronization"
-	warehousefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse"
-	workforcefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce"
+	trackinghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/tracking/http"
+	warehousehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/http"
+	warehousemodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/models"
+	warehouserepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/repositories"
+	warehouseusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/usecases"
+	workforcehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce/http"
+	workforcerepositories "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce/repositories"
+	workforceusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
@@ -129,7 +175,7 @@ type Components struct {
 	// support-dispute client being configured, and an unconfigured client
 	// makes the write fail closed rather than the feature disappear.
 	Safety  *safetyusecases.Service
-	Finance *financefeature.Service
+	Finance *financeusecases.Service
 	// Documents is always constructed. Whether a document can be UPLOADED or
 	// DOWNLOADED depends on the media client being configured and the flags
 	// being on; an unconfigured client makes those paths fail closed, and it
@@ -162,18 +208,24 @@ type Components struct {
 	RecurringOrders   *recurringusecases.Service
 	BulkImports       *bulkusecases.Service
 	PrivateOperations *privateusecases.Service
-	DispatchControl   *dispatchfeature.Service
-	Workforce         *workforcefeature.Service
-	Assets            *assetsfeature.Service
-	Compliance        *compliancefeature.Service
+	DispatchControl   *Section16
+	Workforce         *workforceusecases.Service
+	Assets            *assetsusecases.Service
+	Inspections       *inspectionsusecases.Service
+	Maintenance       *maintenanceusecases.Service
+	Fuel              *fuelusecases.Service
+	Compliance        *complianceusecases.Service
 	SafetyOperations  *safetyfeature.OperationsService
-	Proof             *prooffeature.Service
-	Specialized       *specializedfeature.Service
-	Warehouse         *warehousefeature.Service
-	FinanceOperations *financeops.Service
-	Engagement        *engagement.Service
+	Proof             *proofusecases.Service
+	Specialized       *specializedusecases.Service
+	Warehouse         *warehouseusecases.Service
+	FinanceOperations *financeopsusecases.Service
+	Engagement        *engagementusecases.Service
+	Analytics         *analyticsusecases.Service
+	Governance        *governanceusecases.Service
+	Communications    *communicationsusecases.Service
 	Marketplace       *mktusecases.Service
-	FleetPartner      *fleetpartnerfeature.Service
+	FleetPartner      *fleetpartnerusecases.Service
 	// Search is the Section 25 (partial slice) full-text search projection.
 	// Always constructed; with the enablement flag off its route answers
 	// not-found. It is a read-side projection only — nothing else in this
@@ -219,7 +271,7 @@ type Components struct {
 	// service. Always constructed; its writes fail closed when the Wallet
 	// client is unconfigured or its flags are off.
 	CompanyWallet *walletusecases.Service
-	Integrations  *integrationsfeature.Service
+	Integrations  *integrationsusecases.Service
 }
 
 // BuildComponents assembles the domain services.
@@ -271,6 +323,24 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		contracts.Providers[platformclients.CategoryHauling] = haulingClient
 		contracts.HaulingLinks = haulingClient
 	}
+	// FLEET-10.2: managed providers for Dispatch and Taxi, behind their own
+	// flags. Without them both categories keep the fail-closed adapter.
+	providerClientOptions := func(service string, client config.ClientConfig) platformclients.Options {
+		return platformclients.Options{
+			ServiceName: service, BaseURL: client.BaseURL, Secret: client.Secret,
+			Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv,
+			MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax,
+			Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold},
+		}
+	}
+	if dispatchCfg, ok := cfg.DispatchProviderClient(); ok && cfg.DispatchManagedProvidersEnabled && !cfg.IntegrationsKillSwitch {
+		contracts.Providers[platformclients.CategoryDispatch] = platformclients.NewDispatchProviderClient(
+			providerClientOptions("driver-dispatch-delivery-service", dispatchCfg))
+	}
+	if taxiCfg := cfg.Clients["driver-taxi-service"]; taxiCfg.Configured() && cfg.TaxiManagedProvidersEnabled && !cfg.IntegrationsKillSwitch {
+		contracts.Providers[platformclients.CategoryTaxi] = platformclients.NewTaxiProviderClient(
+			providerClientOptions("driver-taxi-service", taxiCfg))
+	}
 
 	members := staffrepos.NewMemberRepository(pool)
 	roles := staffrepos.NewRoleRepository(pool)
@@ -287,11 +357,15 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		Organizations: orgrepos.NewOrganizationRepository(pool),
 		Onboarding:    orgrepos.NewOnboardingRepository(pool),
 		Branches:      orgrepos.NewBranchRepository(pool),
+		Departments:   orgrepos.NewDepartmentRepository(pool),
 		Settings:      orgrepos.NewSettingsRepository(pool),
 		Contracts:     contracts,
 		Eligibility:   eligibilityService,
 		Events:        publisher,
 		Metrics:       metrics,
+		// ADR-006: staging may waive the wallet gate; validation refuses it
+		// in production.
+		WalletGateWaived: cfg.ActivationWalletGateWaived,
 	})
 
 	staffService := staffusecases.NewService(staffusecases.Options{
@@ -391,7 +465,7 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		Metrics:    metrics,
 	})
 
-	var dispatchRestrictions, haulingRestrictions platformclients.RestrictionAuthority
+	var dispatchRestrictions, haulingRestrictions, taxiRestrictions platformclients.RestrictionAuthority
 	if !cfg.IntegrationsKillSwitch {
 		if dc := cfg.Clients["driver-dispatch-delivery-service"]; dc.Configured() {
 			dispatchRestrictions = platformclients.NewRestrictionClient(platformclients.New(platformclients.Options{ServiceName: "driver-dispatch-delivery-service", BaseURL: dc.BaseURL, Secret: dc.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}}), "/api/v1/internal/restrictions")
@@ -399,31 +473,45 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		if hc := cfg.Clients["driver-hauling-service"]; hc.Configured() {
 			haulingRestrictions = platformclients.NewRestrictionClient(platformclients.New(platformclients.Options{ServiceName: "driver-hauling-service", BaseURL: hc.BaseURL, Secret: hc.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}}), "/api/v1/hauling/internal/restrictions")
 		}
+		// Taxi's restriction authority, on the same client config Fleet uses
+		// for Taxi execution. Unset, Taxi is simply not a propagation target
+		// (compliance.Options.Taxi).
+		if tc := cfg.Clients["driver-taxi-service"]; tc.Configured() {
+			taxiRestrictions = platformclients.NewRestrictionClient(platformclients.New(platformclients.Options{ServiceName: "driver-taxi-service", BaseURL: tc.BaseURL, Secret: tc.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}}), TaxiRestrictionsPath)
+		}
 	}
-	complianceService := compliancefeature.NewService(compliancefeature.Options{Pool: pool, Events: publisher, Dispatch: dispatchRestrictions, Hauling: haulingRestrictions, Flags: compliancefeature.Flags{Compliance: cfg.ComplianceEnabled, Restrictions: cfg.RestrictionPropagationEnabled, Workers: cfg.Section19WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	complianceService := complianceusecases.NewService(complianceusecases.Options{Pool: pool, Repository: compliancerepos.NewRepository(pool), Events: publisher, Dispatch: dispatchRestrictions, Hauling: haulingRestrictions, Taxi: taxiRestrictions, Flags: compliancemodels.Flags{Compliance: cfg.ComplianceEnabled, Restrictions: cfg.RestrictionPropagationEnabled, Workers: cfg.Section19WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
 	financeService := BuildFinanceService(cfg, pool, metrics).WithEligibility(eligibilityService)
 	restrictionGate := complianceRestrictionGate{service: complianceService}
-	workforceService := workforcefeature.NewService(workforcefeature.Options{Pool: pool, Events: publisher, Media: contracts.Media, Restrictions: restrictionGate, Flags: workforcefeature.Flags{Workforce: cfg.WorkforceEnabled, Shifts: cfg.ShiftsEnabled, Leave: cfg.LeaveEnabled, Qualifications: cfg.QualificationsEnabled, Training: cfg.TrainingEnabled, Performance: cfg.PerformanceSnapshotsEnabled, Workers: cfg.Section17WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
-	assetsService := assetsfeature.NewService(assetsfeature.Options{Pool: pool, Events: publisher, Media: contracts.Media, Restrictions: restrictionGate, Flags: assetsfeature.Flags{Assets: cfg.AssetsEnabled, Assignments: cfg.AssetAssignmentsEnabled, Inspections: cfg.InspectionsEnabled, Maintenance: cfg.MaintenanceEnabled, Breakdowns: cfg.BreakdownsEnabled, Inventory: cfg.PartsInventoryEnabled, Fuel: cfg.FuelRecordsEnabled, Workers: cfg.Section18WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	workforceService := workforceusecases.NewService(workforceusecases.Options{Repository: workforcerepositories.NewRepository(), Pool: pool, Events: publisher, Media: contracts.Media, Restrictions: restrictionGate, Flags: workforceusecases.Flags{Workforce: cfg.WorkforceEnabled, Shifts: cfg.ShiftsEnabled, Leave: cfg.LeaveEnabled, Qualifications: cfg.QualificationsEnabled, Training: cfg.TrainingEnabled, Performance: cfg.PerformanceSnapshotsEnabled, Workers: cfg.Section17WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	section18 := BuildSection18Services(Section18Options{Pool: pool, Events: publisher, Media: contracts.Media, Restrictions: restrictionGate, Flags: assetsmodels.Flags{Assets: cfg.AssetsEnabled, Assignments: cfg.AssetAssignmentsEnabled, Inspections: cfg.InspectionsEnabled, Maintenance: cfg.MaintenanceEnabled, Breakdowns: cfg.BreakdownsEnabled, Inventory: cfg.PartsInventoryEnabled, Fuel: cfg.FuelRecordsEnabled, Workers: cfg.Section18WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	assetsService := section18.Assets
 	privateOperations := BuildPrivateOperationsService(cfg, pool, publisher, metrics, workforceService, assetsService, restrictionGate)
 	dispatchControl := BuildSection16Service(cfg, pool, publisher, privateOperations, eligibilityService, workforceService, assetsService, restrictionGate)
-	assetsService.SetAlertSink(dispatchControl)
+	section18.SetAlertSink(dispatchControl.Dispatch)
 
 	safetyOperations := safetyfeature.NewOperationsService(safetyfeature.OperationsOptions{Pool: pool, Events: publisher, Media: contracts.Media, Flags: safetyfeature.OperationsFlags{Reports: cfg.SafetyReportsEnabled, Incidents: cfg.IncidentsEnabled, Workers: cfg.Section19WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
-	proofService := prooffeature.NewService(prooffeature.Options{Pool: pool, Events: publisher, Media: contracts.Media, HashSecret: cfg.ProofHMACSecret, Flags: prooffeature.Flags{Policies: cfg.ProofPoliciesEnabled, Records: cfg.ProofRecordsEnabled, Workers: cfg.Section19WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
-	specializedService := specializedfeature.NewService(specializedfeature.Options{Pool: pool, Events: publisher, Media: contracts.Media, Flags: specializedfeature.Flags{Enabled: cfg.SpecializedLogisticsEnabled, Workers: cfg.Section20WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch, Modules: map[string]bool{specializedfeature.Courier: cfg.CourierLastMileEnabled, specializedfeature.Taxi: cfg.TaxiPassengerEnabled, specializedfeature.Hauling: cfg.TruckingHaulageEnabled, specializedfeature.Heavy: cfg.HeavySpecializedEnabled, specializedfeature.Freight: cfg.FreightForwardingEnabled, specializedfeature.ColdChain: cfg.ColdChainEnabled, specializedfeature.Medical: cfg.MedicalSensitiveEnabled, specializedfeature.Agricultural: cfg.AgriculturalFoodEnabled, specializedfeature.Moving: cfg.MovingRelocationEnabled, specializedfeature.Towing: cfg.TowingRecoveryEnabled}}})
-	warehouseService := warehousefeature.NewService(warehousefeature.Options{Pool: pool, Events: publisher, Proof: proofService, Restrictions: restrictionGate, Flags: warehousefeature.Flags{Warehouses: cfg.WarehousesEnabled, Inventory: cfg.WarehouseInventoryEnabled, Fulfilment: cfg.FulfilmentEnabled, Dock: cfg.DockOperationsEnabled, Yard: cfg.YardOperationsEnabled, Terminal: cfg.TerminalTransfersEnabled, Returns: cfg.ReturnsEnabled, Workers: cfg.Section21WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	proofService := proofusecases.NewService(proofusecases.Options{Pool: pool, Repository: proofrepos.NewRepository(pool), Events: publisher, Media: contracts.Media, HashSecret: cfg.ProofHMACSecret, Flags: proofmodels.Flags{Policies: cfg.ProofPoliciesEnabled, Records: cfg.ProofRecordsEnabled, Workers: cfg.Section19WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	specializedService := specializedusecases.NewService(specializedusecases.Options{Pool: pool, Repository: specializedrepos.NewRepository(pool), Events: publisher, Media: contracts.Media, Flags: specializedmodels.Flags{Enabled: cfg.SpecializedLogisticsEnabled, Workers: cfg.Section20WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch, Modules: map[string]bool{specializedmodels.Courier: cfg.CourierLastMileEnabled, specializedmodels.Taxi: cfg.TaxiPassengerEnabled, specializedmodels.Hauling: cfg.TruckingHaulageEnabled, specializedmodels.Heavy: cfg.HeavySpecializedEnabled, specializedmodels.Freight: cfg.FreightForwardingEnabled, specializedmodels.ColdChain: cfg.ColdChainEnabled, specializedmodels.Medical: cfg.MedicalSensitiveEnabled, specializedmodels.Agricultural: cfg.AgriculturalFoodEnabled, specializedmodels.Moving: cfg.MovingRelocationEnabled, specializedmodels.Towing: cfg.TowingRecoveryEnabled}}})
+	warehouseService := warehouseusecases.NewService(warehouseusecases.Options{Pool: pool, Repository: warehouserepos.NewRepository(pool), Events: publisher, Proof: proofService, Restrictions: restrictionGate, Flags: warehousemodels.Flags{Warehouses: cfg.WarehousesEnabled, Inventory: cfg.WarehouseInventoryEnabled, Fulfilment: cfg.FulfilmentEnabled, Dock: cfg.DockOperationsEnabled, Yard: cfg.YardOperationsEnabled, Terminal: cfg.TerminalTransfersEnabled, Returns: cfg.ReturnsEnabled, Workers: cfg.Section21WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
 	walletHTTP := platformclients.New(platformclients.Options{ServiceName: "payment-wallet-service", BaseURL: walletCfg.BaseURL, Secret: walletCfg.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}})
 	accountingCfg := cfg.Clients["accounting-service"]
 	accountingHTTP := platformclients.New(platformclients.Options{ServiceName: "accounting-service", BaseURL: accountingCfg.BaseURL, Secret: accountingCfg.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}})
 	notificationHTTP := platformclients.New(platformclients.Options{ServiceName: "notification-service", BaseURL: notificationCfg.BaseURL, Secret: notificationCfg.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}})
 	supportHTTP := platformclients.New(platformclients.Options{ServiceName: "support-dispute-service", BaseURL: supportCfg.BaseURL, Secret: supportCfg.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}})
 	financePosting := financialPostingAdapter{wallet: walletPostingAdapter{client: walletHTTP}, accounting: accountingPostingAdapter{client: accountingHTTP}}
-	financeOperations := financeops.NewService(financeops.Options{Pool: pool, Events: publisher, Media: contracts.Media, Wallet: financePosting, Flags: financeops.Flags{Invoices: cfg.InvoicesEnabled, Receivables: cfg.ReceivablesEnabled, Expenses: cfg.ExpensesEnabled, Budgets: cfg.BudgetsEnabled, Compensation: cfg.CompensationEnabled, Payroll: cfg.PayrollEnabled, Settlements: cfg.SubcontractorSettlementsEnabled, Claims: cfg.ClaimsEnabled, Posting: cfg.FinancePostingEnabled, Workers: cfg.Section22WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
-	engagementService := engagement.NewService(engagement.Options{Pool: pool, Events: publisher, Media: contracts.Media, Support: supportCaseAdapter{client: supportHTTP}, Notification: notificationDeliveryAdapter{client: notificationHTTP}, Flags: engagement.Flags{Communications: cfg.CommunicationsEnabled, NotificationRules: cfg.NotificationRulesEnabled, Support: cfg.SupportProjectionsEnabled, Quality: cfg.QualityCasesEnabled, SLA: cfg.SLAMeasurementsEnabled, Escalations: cfg.EscalationsEnabled, Workers: cfg.Section23WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	financeOperations := financeopsusecases.NewService(financeopsusecases.Options{Store: financeopsrepos.NewRepository(pool), Events: publisher, Media: contracts.Media, Wallet: financePosting, Flags: financeopsmodels.Flags{Invoices: cfg.InvoicesEnabled, Receivables: cfg.ReceivablesEnabled, Expenses: cfg.ExpensesEnabled, Budgets: cfg.BudgetsEnabled, Compensation: cfg.CompensationEnabled, Payroll: cfg.PayrollEnabled, Settlements: cfg.SubcontractorSettlementsEnabled, Claims: cfg.ClaimsEnabled, Posting: cfg.FinancePostingEnabled, Workers: cfg.Section22WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	communicationsService, engagementService := newSection23Services(cfg, pool, publisher, contracts.Media, supportCaseAdapter{client: supportHTTP}, notificationDeliveryAdapter{client: notificationHTTP})
 	authorizer := accesscontrol.NewAuthorizer(roles, entryCache, cfg.AuthorizationCacheTTL)
 	searchService := BuildSearchService(cfg, pool, authorizer, metrics)
 	shipmentsService := BuildShipmentsService(cfg, pool, metrics, publisher)
+	// Section 15 order approval is bound to the WP9 approval framework, and
+	// cancelling an order withdraws its not-yet-executing shipments and
+	// pending provider offers in the same transaction.
+	ordersService := BuildOrdersService(cfg, pool, metrics, publisher, searchService).
+		WithApprovals(NewOrdersApprovalAdapter(approvalService, eligibilityService)).
+		WithDependentWork(NewOrdersDependentWorkAdapter(ordersrepos.NewRepository(pool),
+			shipmentsrepos.NewRepository(pool), privaterepos.NewRepository(pool), publisher))
 	exportsService := BuildExportsService(cfg, pool, publisher, metrics, searchService,
 		shipmentsService, workforceService, assetsService, warehouseService,
 		safetyOperations, financeOperations, engagementService)
@@ -432,6 +520,22 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		KillSwitch: cfg.SynchronizationKillSwitch || cfg.IntegrationsKillSwitch,
 	})
 	registerSection26Authorities(cfg, metrics, synchronizationService, supportCaseAdapter{client: supportHTTP})
+	fleetPartnerService := fleetpartnerusecases.NewService(pool,
+		fleetpartnerrepositories.NewRepository(pool),
+		fleetPartnerMembershipReader{repo: providerrepos.NewRepository(pool)},
+		audit.NewRecorder(),
+		events.NewDomainPublisher(events.NewOutboxRepository(pool)),
+		fleetpartnerusecases.Flags{
+			OperatingModeEnforcement: cfg.FleetOperatingModeEnforcementEnabled,
+			CompensationResolver:     cfg.FleetCompensationResolverEnabled,
+			ResolverMode:             cfg.FleetCompensationResolverMode,
+			CompletedWorkProjection:  cfg.FleetCompletedWorkProjectionEnabled,
+			SettlementInstruction:    cfg.FleetSettlementInstructionEnabled,
+			TypedFinancialVisibility: cfg.FleetTypedFinancialVisibilityEnabled,
+		})
+	// FLEET-13.11: instructions are delivered to payment-wallet through the
+	// financeops posting machinery (flags and kill switch enforced there).
+	fleetPartnerService.SetSettlementSubmitter(ManagedSettlementSubmitter{Finance: financeOperations})
 
 	return &Components{
 		Pool:    pool,
@@ -440,7 +544,7 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 			eligibilityService, financeService),
 		CRM:               BuildCRMService(cfg, pool, metrics, publisher, approvalService),
 		ServiceCatalog:    BuildServiceCatalogService(cfg, pool, metrics, publisher),
-		Orders:            BuildOrdersService(cfg, pool, metrics, publisher, searchService),
+		Orders:            ordersService,
 		Shipments:         shipmentsService,
 		Packages:          BuildPackagesService(cfg, pool, publisher, contracts.Media),
 		Manifests:         BuildManifestsService(cfg, pool, publisher),
@@ -450,6 +554,9 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		DispatchControl:   dispatchControl,
 		Workforce:         workforceService,
 		Assets:            assetsService,
+		Inspections:       section18.Inspections,
+		Maintenance:       section18.Maintenance,
+		Fuel:              section18.Fuel,
 		Compliance:        complianceService,
 		SafetyOperations:  safetyOperations,
 		Proof:             proofService,
@@ -457,41 +564,32 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		Warehouse:         warehouseService,
 		FinanceOperations: financeOperations,
 		Engagement:        engagementService,
+		Analytics:         NewAnalyticsService(cfg, pool, publisher, engagementService, communicationsService),
+		Governance:        NewGovernanceService(cfg, pool, publisher, sessions),
+		Communications:    communicationsService,
 		Marketplace:       BuildMarketplaceService(cfg, pool, metrics),
-		FleetPartner: fleetpartnerfeature.NewService(pool,
-			fleetpartnerfeature.NewRepository(pool),
-			fleetPartnerMembershipReader{repo: providerrepos.NewRepository(pool)},
-			audit.NewRecorder(),
-			events.NewDomainPublisher(events.NewOutboxRepository(pool)),
-			fleetpartnerfeature.Flags{
-				OperatingModeEnforcement: cfg.FleetOperatingModeEnforcementEnabled,
-				CompensationResolver:     cfg.FleetCompensationResolverEnabled,
-				ResolverMode:             cfg.FleetCompensationResolverMode,
-				CompletedWorkProjection:  cfg.FleetCompletedWorkProjectionEnabled,
-				SettlementInstruction:    cfg.FleetSettlementInstructionEnabled,
-				TypedFinancialVisibility: cfg.FleetTypedFinancialVisibilityEnabled,
-			}),
-		Search:          searchService,
-		Exports:         exportsService,
-		Synchronization: synchronizationService,
-		Idempotency:     idempotency.NewStore(pool, 0),
-		Limiter:         limiter,
-		Documents:       BuildDocumentService(cfg, pool, metrics, publisher),
-		Auth:            authService,
-		Staff:           staffService,
-		Organizations:   organizations,
-		Providers:       providers,
-		Resolver:        staffusecases.NewMembershipResolver(members, organizations),
-		Authorizer:      authorizer,
-		Sessions:        sessions,
-		Challenges:      challenges,
-		Invitations:     invitations,
-		ProviderRepo:    providerRepo,
-		Contracts:       contracts,
-		Safety:          safetyService,
-		Finance:         financeService,
-		Eligibility:     eligibilityService,
-		Approvals:       approvalService,
+		FleetPartner:      fleetPartnerService,
+		Search:            searchService,
+		Exports:           exportsService,
+		Synchronization:   synchronizationService,
+		Idempotency:       idempotency.NewStore(pool, 0),
+		Limiter:           limiter,
+		Documents:         BuildDocumentService(cfg, pool, metrics, publisher),
+		Auth:              authService,
+		Staff:             staffService,
+		Organizations:     organizations,
+		Providers:         providers,
+		Resolver:          staffusecases.NewMembershipResolver(members, organizations),
+		Authorizer:        authorizer,
+		Sessions:          sessions,
+		Challenges:        challenges,
+		Invitations:       invitations,
+		ProviderRepo:      providerRepo,
+		Contracts:         contracts,
+		Safety:            safetyService,
+		Finance:           financeService,
+		Eligibility:       eligibilityService,
+		Approvals:         approvalService,
 	}
 }
 
@@ -499,15 +597,15 @@ type fleetPartnerMembershipReader struct {
 	repo *providerrepos.Repository
 }
 
-func (r fleetPartnerMembershipReader) FindLiveByProvider(ctx context.Context, providerService, providerID string) (fleetpartnerfeature.ProviderMembership, error) {
+func (r fleetPartnerMembershipReader) FindLiveByProvider(ctx context.Context, providerService, providerID string) (fleetpartnermodels.ProviderMembership, error) {
 	membership, err := r.repo.FindLiveByProvider(ctx, nil, providerService, providerID)
 	if err != nil {
 		if errors.Is(err, providerrepos.ErrNotFound) {
-			return fleetpartnerfeature.ProviderMembership{}, fleetpartnerfeature.ErrNotFound
+			return fleetpartnermodels.ProviderMembership{}, fleetpartnermodels.ErrNotFound
 		}
-		return fleetpartnerfeature.ProviderMembership{}, err
+		return fleetpartnermodels.ProviderMembership{}, err
 	}
-	return fleetpartnerfeature.ProviderMembership{
+	return fleetpartnermodels.ProviderMembership{
 		ID:               membership.ID,
 		OrganizationID:   membership.OrganizationID,
 		ProviderService:  membership.ProviderService,
@@ -518,7 +616,7 @@ func (r fleetPartnerMembershipReader) FindLiveByProvider(ctx context.Context, pr
 	}, nil
 }
 
-type complianceRestrictionGate struct{ service *compliancefeature.Service }
+type complianceRestrictionGate struct{ service *complianceusecases.Service }
 
 func (g complianceRestrictionGate) Restricted(ctx context.Context, org, typ, ref string) (bool, error) {
 	if g.service == nil {
@@ -571,7 +669,7 @@ func BuildDocumentService(cfg config.Config, pool *pgxpool.Pool,
 	})
 }
 
-func BuildFinanceService(cfg config.Config, pool *pgxpool.Pool, metrics *observability.Metrics) *financefeature.Service {
+func BuildFinanceService(cfg config.Config, pool *pgxpool.Pool, metrics *observability.Metrics) *financeusecases.Service {
 	if cfg.IntegrationsKillSwitch || cfg.FinanceExecutionKillSwitch {
 		return nil
 	}
@@ -580,13 +678,14 @@ func BuildFinanceService(cfg config.Config, pool *pgxpool.Pool, metrics *observa
 		return nil
 	}
 	client := platformclients.NewWalletClient(platformclients.Options{ServiceName: "payment-wallet-service", BaseURL: walletCfg.BaseURL, Secret: walletCfg.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}})
-	return financefeature.NewService(pool, financefeature.NewRepository(pool), client, events.NewDomainPublisher(events.NewOutboxRepository(pool)))
+	return financeusecases.NewService(financerepos.NewRepository(pool), client, events.NewDomainPublisher(events.NewOutboxRepository(pool)))
 }
 
 // Registrars builds the route registrars for the router.
 func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, identity RouteRegistrar, tenantScoped RouteRegistrar) {
-	authHandler := authhttp.NewHandler(c.Auth, cfg.ContactSecret, cfg.BrowserPolicy)
-	corporateHandler := orghttp.NewHandler(c.Organizations, c.Staff, c.Providers, c.Authorizer, c.Sessions)
+	authHandler := authhttp.NewHandler(c.Auth, cfg.ContactSecret, cfg.BrowserPolicy).
+		WithOrganizationScope(StepUpOrganizationScope(c.Sessions, c.Resolver))
+	corporateHandler := orghttp.NewHandler(c.Organizations, c.Staff, c.Providers, c.Authorizer, c.Sessions).WithIdempotency(c.Idempotency)
 
 	public = func(group *gin.RouterGroup) {
 		authHandler.RegisterPublicRoutes(group)
@@ -600,7 +699,7 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	// Where the Wallet client is unconfigured the routes still answer, and they
 	// answer "unavailable" — an absent integration must be visible rather than
 	// silently missing from the API surface.
-	financeHandler := financefeature.NewOperatorHandler(c.Finance, c.Authorizer)
+	financeHandler := financehttp.NewOperatorHandler(c.Finance, c.Authorizer)
 	eligibilityHandler := eligibilityhttp.NewHandler(c.Eligibility, c.Authorizer)
 	approvalHandler := approvalhttp.NewHandler(c.Approvals, c.Authorizer)
 	// The document routes are mounted whenever the service exists. Where the
@@ -621,23 +720,29 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	// Section 15 routes follow the same rule as Section 14: mounted whenever
 	// the service exists, answering not-found with the flag off.
 	catalogHandler := cataloghttp.NewHandler(c.ServiceCatalog, c.Authorizer)
-	ordersHandler := ordershttp.NewHandler(c.Orders, c.Authorizer)
+	ordersHandler := ordershttp.NewHandler(c.Orders, c.Authorizer).WithIdempotency(c.Idempotency)
 	shipmentsHandler := shipmentshttp.NewHandler(c.Shipments, c.Authorizer, c.Idempotency)
 	packagesHandler := packageshttp.NewHandler(c.Packages, c.Authorizer, c.Idempotency)
 	manifestsHandler := manifestshttp.NewHandler(c.Manifests, c.Authorizer, c.Idempotency)
 	recurringHandler := recurringhttp.NewHandler(c.RecurringOrders, c.Authorizer, c.Idempotency)
 	bulkHandler := bulkhttp.NewHandler(c.BulkImports, c.Authorizer, c.Idempotency)
 	privateHandler := privatehttp.NewHandler(c.PrivateOperations, c.Authorizer, c.Idempotency)
-	dispatchHandler := dispatchfeature.NewHandler(c.DispatchControl, c.Authorizer, c.Idempotency)
-	workforceHandler := workforcefeature.NewHandler(c.Workforce, c.Authorizer, c.Idempotency)
-	assetsHandler := assetsfeature.NewHandler(c.Assets, c.Authorizer, c.Idempotency)
-	complianceHandler := compliancefeature.NewHandler(c.Compliance, c.Authorizer, c.Idempotency)
+	section16 := c.section16()
+	workforceHandler := workforcehttp.NewHandler(c.Workforce, c.Authorizer, c.Idempotency)
+	assetsHandler := assetshttp.NewHandler(c.Assets, c.Authorizer, c.Idempotency)
+	inspectionsHandler := inspectionshttp.NewHandler(c.Inspections, c.Authorizer, c.Idempotency)
+	maintenanceHandler := maintenancehttp.NewHandler(c.Maintenance, c.Authorizer, c.Idempotency)
+	fuelHandler := fuelhttp.NewHandler(c.Fuel, c.Authorizer, c.Idempotency)
+	complianceHandler := compliancehttp.NewHandler(c.Compliance, c.Authorizer, c.Idempotency)
 	safetyOperationsHandler := safetyfeature.NewOperationsHandler(c.SafetyOperations, c.Authorizer, c.Idempotency)
-	proofHandler := prooffeature.NewHandler(c.Proof, c.Authorizer, c.Idempotency)
-	specializedHandler := specializedfeature.NewHandler(c.Specialized, c.Authorizer, c.Idempotency)
-	warehouseHandler := warehousefeature.NewHandler(c.Warehouse, c.Authorizer, c.Idempotency)
-	financeOperationsHandler := financeops.NewHandler(c.FinanceOperations, c.Authorizer, c.Idempotency)
-	engagementHandler := engagement.NewHandler(c.Engagement, c.Authorizer, c.Idempotency)
+	proofHandler := proofhttp.NewHandler(c.Proof, c.Authorizer, c.Idempotency)
+	specializedHandler := specializedhttp.NewHandler(c.Specialized, c.Authorizer, c.Idempotency)
+	warehouseHandler := warehousehttp.NewHandler(c.Warehouse, c.Authorizer, c.Idempotency)
+	financeOperationsHandler := financeopshttp.NewHandler(c.FinanceOperations, c.Authorizer, c.Idempotency)
+	engagementHandler := engagementhttp.NewHandler(c.Engagement, c.Authorizer, c.Idempotency)
+	communicationsHandler := communicationshttp.NewHandler(c.Communications, c.Authorizer, c.Idempotency)
+	analyticsHandler := analyticshttp.NewHandler(c.Analytics, c.Authorizer, c.Idempotency)
+	governanceHandler := governancehttp.NewHandler(c.Governance, c.Authorizer, c.Idempotency)
 	searchHandler := searchhttp.NewHandler(c.Search, c.Authorizer)
 	exportsHandler := exportshttp.NewHandler(c.Exports, c.Authorizer, c.Idempotency)
 	synchronizationHandler := synchronization.NewHandler(c.Synchronization, c.Authorizer)
@@ -661,23 +766,27 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	// docs/section28-security-privacy-audit.md.
 	stepUpVerifier := stepUpAdapter{auth: c.Auth}
 	securitySettingsService := securitysettingsusecases.NewService(c.Pool, stepUpVerifier)
-	integrationService := integrationsfeature.NewService(integrationsfeature.Options{
-		Pool: c.Pool, Config: cfg, Metrics: c.Metrics, StepUp: stepUpVerifier,
+	integrationService := integrationsusecases.NewService(integrationsusecases.Options{
+		Store: integrationsrepos.NewRepository(c.Pool), Publisher: events.NewDomainPublisher(events.NewOutboxRepository(c.Pool)), Config: cfg, Metrics: c.Metrics, StepUp: stepUpVerifier,
 		SecurityPolicy: securitySettingsService,
 	})
 	c.Integrations = integrationService
-	integrationHandler := integrationsfeature.NewHandler(integrationService, c.Authorizer)
+	integrationHandler := integrationshttp.NewHandler(integrationService, c.Authorizer)
 
 	// Section 10: the organization-member layer. One person, several provider
 	// identities, each still owned by the service that issued it. The authority
 	// adapter is what keeps that true -- Fleet resolves a provider with its
 	// owning service before recording a link and never mints one itself.
-	managedMemberHandler := managedmembers.NewHandler(managedmembers.NewService(managedmembers.Options{
-		Repository: managedmembers.NewRepository(c.Pool),
+	managedMemberHandler := managedmembershttp.NewHandler(managedmembersusecases.NewService(managedmembersusecases.Options{
+		Repository: managedmembersrepositories.NewRepository(c.Pool),
+		Bind:       ManagedMembersRepositoryBinder,
 		Authority:  BuildProviderAuthorityAdapter(c.Contracts),
 		Enabled:    cfg.MultiServiceProviderLinksEnabled,
-	}), c.Authorizer)
-	legalHoldService := legalholdusecases.NewService(c.Pool, stepUpVerifier, securitySettingsService)
+		Pool:       c.Pool,
+		Events:     events.NewDomainPublisher(events.NewOutboxRepository(c.Pool)),
+	}), c.Authorizer, c.Idempotency)
+	legalHoldService := legalholdusecases.NewService(c.Pool, stepUpVerifier, securitySettingsService).
+		WithEvents(events.NewDomainPublisher(events.NewOutboxRepository(c.Pool)))
 	legalHoldHandler := legalholdhttp.NewHandler(legalHoldService, c.Authorizer)
 	securitySettingsHandler := securitysettingshttp.NewHandler(securitySettingsService, c.Authorizer)
 	retentionPolicyService := retentionpolicyusecases.NewService(c.Pool)
@@ -768,6 +877,11 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	// calls Registrars before it wires up the job worker, can read
 	// components.RetentionRunner to register the durable-job handler.
 	c.RetentionRunner = retentionRunner
+	// Privacy settings (spec 59.10) view the same retention store the runner
+	// enforces, so they attach once the executors are registered.
+	if c.Governance != nil {
+		c.Governance.WithPrivacyRetention(NewGovernancePrivacyRetention(c.Pool, retentionRunner))
+	}
 	retentionExecutionHandler := retentionexecutionhttp.NewHandler(
 		retentionexec.NewAdministrator(c.Pool, retentionRunner, jobs.NewQueue(c.Pool),
 			stepUpVerifier, securitySettingsService, nil),
@@ -776,7 +890,7 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	// ============================================================
 	// DASHBOARD ROUTES - ADDED FOR PRODUCTION DASHBOARD
 	// ============================================================
-	dashboardService := dashboardusecases.NewService(c.Pool, c.DispatchControl)
+	dashboardService := dashboardusecases.NewService(c.Pool, section16.Dispatch)
 	dashboardHandler := dashboardhttp.NewHandler(dashboardService, c.Authorizer)
 
 	// ============================================================
@@ -798,7 +912,7 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	// is seeded.
 	// ============================================================
 	marketplaceHandler := marketplacehttp.NewHandler(c.Marketplace, c.Authorizer, c.Idempotency)
-	fleetPartnerHandler := fleetpartnerfeature.NewHandler(c.FleetPartner, c.Authorizer, allowedFleetPartnerCallers(cfg))
+	fleetPartnerHandler := fleetpartnerhttp.NewHandler(c.FleetPartner, c.Authorizer, allowedFleetPartnerCallers(cfg))
 
 	tenantScoped = func(group *gin.RouterGroup) {
 		corporateHandler.RegisterTenantRoutes(group)
@@ -817,9 +931,12 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 		recurringHandler.RegisterTenantRoutes(group)
 		bulkHandler.RegisterTenantRoutes(group)
 		privateHandler.RegisterTenantRoutes(group)
-		dispatchHandler.RegisterTenantRoutes(group)
+		section16.RegisterTenantRoutes(group, c.Authorizer, c.Idempotency)
 		workforceHandler.RegisterTenantRoutes(group)
 		assetsHandler.RegisterTenantRoutes(group)
+		inspectionsHandler.RegisterTenantRoutes(group)
+		maintenanceHandler.RegisterTenantRoutes(group)
+		fuelHandler.RegisterTenantRoutes(group)
 		complianceHandler.RegisterTenantRoutes(group)
 		safetyOperationsHandler.RegisterTenantRoutes(group)
 		proofHandler.RegisterTenantRoutes(group)
@@ -827,6 +944,9 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 		warehouseHandler.RegisterTenantRoutes(group)
 		financeOperationsHandler.RegisterTenantRoutes(group)
 		engagementHandler.RegisterTenantRoutes(group)
+		communicationsHandler.RegisterTenantRoutes(group)
+		analyticsHandler.RegisterTenantRoutes(group)
+		governanceHandler.RegisterTenantRoutes(group)
 		searchHandler.RegisterTenantRoutes(group)
 		exportsHandler.RegisterTenantRoutes(group)
 		synchronizationHandler.RegisterTenantRoutes(group)
@@ -889,7 +1009,7 @@ func allowedFleetPartnerCallers(cfg config.Config) []string {
 func (c *Components) OrganizationAPIRoutes() RouteRegistrar {
 	return func(group *gin.RouterGroup) {
 		if c.Integrations != nil {
-			integrationsfeature.NewHandler(c.Integrations, nil).RegisterOrganizationAPIRoutes(group)
+			integrationshttp.NewHandler(c.Integrations, nil).RegisterOrganizationAPIRoutes(group)
 		}
 	}
 }
@@ -898,7 +1018,7 @@ func (c *Components) OrganizationAPIAuth() gin.HandlerFunc {
 	if c.Integrations == nil {
 		return func(ctx *gin.Context) { ctx.AbortWithStatus(503) }
 	}
-	return c.Integrations.ClientAuthMiddleware(integrationsfeature.ScopeIntegrationContextRead)
+	return integrationshttp.ClientAuthMiddleware(c.Integrations, integrationsmodels.ScopeIntegrationContextRead)
 }
 
 // CustomerRoutes mounts the unauthenticated customer quotation routes.
@@ -933,23 +1053,59 @@ func (c *Components) InternalPrivateOperationsRoutes() RouteRegistrar {
 // InternalSection16Routes mounts authoritative Dispatch/Hauling tracking
 // ingestion only on the HMAC-authenticated internal surface.
 func (c *Components) InternalSection16Routes() RouteRegistrar {
-	handler := dispatchfeature.NewHandler(c.DispatchControl, c.Authorizer, c.Idempotency)
+	handler := trackinghttp.NewHandler(c.section16().Tracking, c.Authorizer)
 	return func(group *gin.RouterGroup) { handler.RegisterInternalRoutes(group) }
 }
 
 // InternalSection22To23Routes mounts payment, support-event and SLA ingestion
 // only on the HMAC-authenticated service surface.
 func (c *Components) InternalSection22To23Routes() RouteRegistrar {
-	financeHandler := financeops.NewInternalHandler(c.FinanceOperations)
-	engagementHandler := engagement.NewInternalHandler(c.Engagement)
+	financeHandler := financeopshttp.NewInternalHandler(c.FinanceOperations)
+	engagementHandler := engagementhttp.NewInternalHandler(c.Engagement)
 	return func(group *gin.RouterGroup) {
 		financeHandler.RegisterInternalRoutes(group)
 		engagementHandler.RegisterInternalRoutes(group)
 	}
 }
 
+// InternalProviderSelfServiceRoutes mounts the provider self-service surface
+// on the HMAC-authenticated internal route class: the provider's own
+// sub-wallet, statement and withdrawal request (FLEET-13.7, Section 13) and
+// own schedule, qualifications, training and performance (FLEET-17.15, spec
+// 46.2). Providers never call Fleet directly; their owning provider service
+// calls these routes for them. The caller allowlist is the existing
+// PROVIDER_MEMBERSHIP_ALLOWED_CALLERS -- the same owning services that read
+// a provider's membership summary -- and the resolver additionally requires
+// the caller to be an owning provider service. Returns nil (nothing mounted)
+// when no caller is allowlisted.
+func (c *Components) InternalProviderSelfServiceRoutes(cfg config.Config) RouteRegistrar {
+	callers := splitCallers(cfg.ProviderMembershipAllowedCallers)
+	if len(callers) == 0 || c.Providers == nil {
+		return nil
+	}
+	resolver := providershttp.NewSelfResolver(c.Providers, callers)
+	return func(group *gin.RouterGroup) {
+		if c.CompanyWallet != nil {
+			wallethttp.NewHandler(c.CompanyWallet, c.Authorizer).RegisterProviderRoutes(group, resolver)
+		}
+		if c.Workforce != nil {
+			workforcehttp.RegisterInternalProviderRoutes(group, workforcehttp.NewInternalProviderHandler(c.Workforce, resolver))
+		}
+	}
+}
+
+func splitCallers(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if name := strings.TrimSpace(part); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 func (c *Components) InternalFleetPartnerRoutes(cfg config.Config) RouteRegistrar {
-	handler := fleetpartnerfeature.NewHandler(c.FleetPartner, c.Authorizer, allowedFleetPartnerCallers(cfg))
+	handler := fleetpartnerhttp.NewHandler(c.FleetPartner, c.Authorizer, allowedFleetPartnerCallers(cfg))
 	return func(group *gin.RouterGroup) {
 		handler.RegisterInternalRoutes(group)
 	}

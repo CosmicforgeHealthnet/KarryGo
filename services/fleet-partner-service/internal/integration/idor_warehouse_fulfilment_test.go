@@ -13,7 +13,10 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/accesscontrol"
 	staffrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/staff/repositories"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse"
+	warehousehttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/http"
+	warehousemodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/models"
+	warehouserepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/repositories"
+	warehouseusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/idempotency"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
@@ -33,8 +36,8 @@ import (
 func warehouseIDORRouter(t *testing.T, pool *pgxpool.Pool) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	service := warehouse.NewService(warehouse.Options{
-		Pool: pool, Flags: warehouse.Flags{Warehouses: true, Fulfilment: true, Inventory: true},
+	service := warehouseusecases.NewService(warehouseusecases.Options{
+		Pool: pool, Repository: warehouserepos.NewRepository(pool), Flags: warehousemodels.Flags{Warehouses: true, Fulfilment: true, Inventory: true},
 	})
 	authorizer := accesscontrol.NewAuthorizer(staffrepos.NewRoleRepository(pool), nil, 0)
 	store := idempotency.NewStore(pool, 0)
@@ -55,7 +58,7 @@ func warehouseIDORRouter(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		c.Next()
 	})
 	group := engine.Group("/fleet-partner/v1")
-	warehouse.NewHandler(service, authorizer, store).RegisterTenantRoutes(group)
+	warehousehttp.NewHandler(service, authorizer, store).RegisterTenantRoutes(group)
 	return engine
 }
 
@@ -120,7 +123,7 @@ func TestWarehouse_ObjectAuthorization(t *testing.T) {
 	if status != http.StatusCreated {
 		t.Fatalf("create status = %d body=%v, want 201", status, created)
 	}
-	warehouseID, _ := created["ID"].(string)
+	warehouseID, _ := created["id"].(string)
 	if warehouseID == "" {
 		t.Fatalf("create response carries no ID: %v", created)
 	}
@@ -165,14 +168,14 @@ func TestFulfilment_ObjectAuthorization(t *testing.T) {
 	_, whA := warehouseIDORCall(t, router, http.MethodPost, "/fleet-partner/v1/warehouses", orgA.ID, owner,
 		map[string]any{"BranchID": branchA, "Code": "WH-200", "Name": "Org A DC", "AddressReference": "addr-200", "Timezone": "Africa/Lagos"},
 		map[string]string{"Idempotency-Key": "wh-a"})
-	warehouseAID, _ := whA["ID"].(string)
+	warehouseAID, _ := whA["id"].(string)
 	if warehouseAID == "" {
 		t.Fatalf("orgA warehouse create carries no ID: %v", whA)
 	}
 	_, whB := warehouseIDORCall(t, router, http.MethodPost, "/fleet-partner/v1/warehouses", orgB.ID, crossOrgOwner,
 		map[string]any{"BranchID": branchB, "Code": "WH-201", "Name": "Org B DC", "AddressReference": "addr-201", "Timezone": "Africa/Lagos"},
 		map[string]string{"Idempotency-Key": "wh-b"})
-	warehouseBID, _ := whB["ID"].(string)
+	warehouseBID, _ := whB["id"].(string)
 	if warehouseBID == "" {
 		t.Fatalf("orgB warehouse create carries no ID: %v", whB)
 	}

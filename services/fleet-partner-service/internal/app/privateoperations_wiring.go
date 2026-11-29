@@ -12,7 +12,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
-	assetsfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets"
+	assetsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/usecases"
 	eligibilitymodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/eligibility/models"
 	eligibilityusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/eligibility/usecases"
 	ordersmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/orders/models"
@@ -22,13 +22,19 @@ import (
 	privateusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/usecases"
 	shipmentsmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/shipments/models"
 	shipmentsrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/shipments/repositories"
-	workforcefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce"
+	workforceusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 )
 
 type privateWorkAdapter struct {
 	orders    *ordersrepos.Repository
 	shipments *shipmentsrepos.Repository
+}
+
+// NewPrivateWorkAdapter builds the privateoperations -> orders/shipments
+// work resolver used by BuildPrivateOperationsService.
+func NewPrivateWorkAdapter(orders *ordersrepos.Repository, shipments *shipmentsrepos.Repository) privateusecases.WorkPort {
+	return privateWorkAdapter{orders: orders, shipments: shipments}
 }
 
 func (a privateWorkAdapter) Resolve(ctx context.Context, q database.Querier, organizationID, origin, id string) (privateusecases.WorkInfo, error) {
@@ -148,8 +154,8 @@ func privateExecutionPayload(pickup, dropoff ordersmodels.OrderStop, shipment sh
 
 type privateEligibilityAdapter struct {
 	service      *eligibilityusecases.Service
-	workforce    *workforcefeature.Service
-	assets       *assetsfeature.Service
+	workforce    *workforceusecases.Service
+	assets       *assetsusecases.Service
 	restrictions interface {
 		Restricted(context.Context, string, string, string) (bool, error)
 	}
@@ -200,7 +206,7 @@ func (a privateEligibilityAdapter) Validate(ctx context.Context, organizationID,
 	return true, nil
 }
 
-func BuildPrivateOperationsService(cfg config.Config, pool *pgxpool.Pool, publisher *events.DomainPublisher, metrics *observability.Metrics, workforce *workforcefeature.Service, assets *assetsfeature.Service, restrictions interface {
+func BuildPrivateOperationsService(cfg config.Config, pool *pgxpool.Pool, publisher *events.DomainPublisher, metrics *observability.Metrics, workforce *workforceusecases.Service, assets *assetsusecases.Service, restrictions interface {
 	Restricted(context.Context, string, string, string) (bool, error)
 }) *privateusecases.Service {
 	dispatchConfigured := cfg.DispatchServiceURL != "" && len(cfg.DispatchServiceSecret) > 0
@@ -210,7 +216,11 @@ func BuildPrivateOperationsService(cfg config.Config, pool *pgxpool.Pool, publis
 		Repository:  privaterepos.NewRepository(pool),
 		Work:        privateWorkAdapter{orders: ordersrepos.NewRepository(pool), shipments: shipmentsrepos.NewRepository(pool)},
 		Eligibility: privateEligibilityAdapter{service: eligibilityusecases.Build(cfg, pool, metrics), workforce: workforce, assets: assets, restrictions: restrictions},
-		Events:      publisher,
+		// Assignment creation plans the order's work; provider acceptance
+		// assigns it. Trip events (private_execution_events.go) take it from
+		// there.
+		Progress: NewPrivateWorkProgressAdapter(ordersrepos.NewRepository(pool), shipmentsrepos.NewRepository(pool), publisher),
+		Events:   publisher,
 		Flags: privateusecases.Flags{
 			Enabled:         cfg.PrivateOrdersEnabled,
 			WritesEnabled:   cfg.PrivateAssignmentsWritesEnabled,

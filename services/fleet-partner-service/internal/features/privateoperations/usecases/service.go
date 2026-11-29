@@ -31,15 +31,34 @@ type WorkPort interface {
 type EligibilityPort interface {
 	Validate(context.Context, string, string, string, string, string) (bool, error)
 }
+
+// WorkProgressPort advances the private order and shipment that an
+// assignment serves, inside the assignment's own transaction. It is how
+// PLANNED and ASSIGNED are reached from real producers: creating an
+// assignment (directly or by route publication) plans the work, and the
+// provider accepting it assigns the work. The implementation is a no-op for
+// work already past the target state, so a reassignment never moves anything
+// backwards.
+type WorkProgressPort interface {
+	MarkPlanned(ctx context.Context, tx pgx.Tx, actor ProgressActor, work WorkInfo, assignmentID string) error
+	MarkAssigned(ctx context.Context, tx pgx.Tx, actor ProgressActor, work WorkInfo, assignmentID string) error
+}
+
+// ProgressActor identifies who caused a work progression.
+type ProgressActor struct {
+	ActorType, ActorID, CorrelationID string
+}
+
 type EventPublisher interface {
 	Publish(context.Context, pgx.Tx, string, string, string, int64, string, string, any) error
 }
 type Flags struct{ Enabled, WritesEnabled, WorkerEnabled, DispatchEnabled, TaxiEnabled, HaulingEnabled, KillSwitch bool }
 type Options struct {
 	Pool        *pgxpool.Pool
-	Repository  *repositories.Repository
+	Repository  Store
 	Work        WorkPort
 	Eligibility EligibilityPort
+	Progress    WorkProgressPort
 	Events      EventPublisher
 	Audit       *audit.Recorder
 	Flags       Flags
@@ -191,6 +210,11 @@ func (s *Service) createAssignment(ctx context.Context, tx pgx.Tx, t tenant.Cont
 	if x = s.opts.Repository.History(ctx, tx, t.OrganizationID, out.ID, "", out.Status, "CREATED", string(t.ActorType), t.ActorID, t.CorrelationID); x != nil {
 		return models.Assignment{}, x
 	}
+	if s.opts.Progress != nil {
+		if x = s.opts.Progress.MarkPlanned(ctx, tx, ProgressActor{ActorType: string(t.ActorType), ActorID: t.ActorID, CorrelationID: t.CorrelationID}, work, out.ID); x != nil {
+			return models.Assignment{}, x
+		}
+	}
 	if x = s.opts.Audit.Record(ctx, tx, audit.EntryFromTenant(t, "private_assignments.created", "private_assignment", out.ID)); x != nil {
 		return models.Assignment{}, x
 	}
@@ -242,6 +266,35 @@ func (s *Service) Reassign(ctx context.Context, t tenant.Context, id string, in 
 	}
 	var replacement models.Assignment
 	err := s.tx(ctx, func(tx pgx.Tx) error {
+		var err error
+		replacement, err = s.reassignTx(ctx, tx, t, id, in, service)
+		return err
+	})
+	return replacement, err
+}
+
+// ReassignInTransaction lets an owning Fleet orchestration (Section 16 rescue
+// cases) offer replacement work atomically with its own case record. Gates,
+// eligibility, history, audit and outbox writes are identical to Reassign; the
+// replacement is an ordinary pending assignment the provider must accept or
+// decline.
+func (s *Service) ReassignInTransaction(ctx context.Context, tx pgx.Tx, t tenant.Context, id string, in ReassignInput) (models.Assignment, error) {
+	if e := s.gate(true); e != nil {
+		return models.Assignment{}, e
+	}
+	service := strings.ToUpper(strings.TrimSpace(in.ExecutionService))
+	if !models.ValidExecutionService(service) || service == "TAXI" || !enabledService(s.opts.Flags, service) {
+		return models.Assignment{}, errorcodes.Forbidden("private_execution_disabled", "The selected execution service is disabled.")
+	}
+	if in.ProviderMembershipID == "" || in.ProviderID == "" {
+		return models.Assignment{}, apperrors.BadRequest("providerMembershipId and providerId are required.", nil)
+	}
+	return s.reassignTx(ctx, tx, t, id, in, service)
+}
+
+func (s *Service) reassignTx(ctx context.Context, tx pgx.Tx, t tenant.Context, id string, in ReassignInput, service string) (models.Assignment, error) {
+	var replacement models.Assignment
+	err := func() error {
 		original, err := s.opts.Repository.LockAssignment(ctx, tx, t.OrganizationID, id)
 		if err != nil || !t.BranchPermitted(original.BranchID) {
 			return nf()
@@ -297,7 +350,7 @@ func (s *Service) Reassign(ctx context.Context, t tenant.Context, id string, in 
 			return s.opts.Events.Publish(ctx, tx, "private_assignment.reassigned.v1", "private_assignment", original.ID, updated.Version, original.OrganizationID, t.CorrelationID, map[string]any{"assignmentId": original.ID, "replacementAssignmentId": replacement.ID, "executionService": service})
 		}
 		return nil
-	})
+	}()
 	return replacement, err
 }
 
@@ -390,6 +443,11 @@ func (s *Service) Respond(ctx context.Context, org, id string, in RespondInput) 
 			work, x := s.opts.Work.Resolve(ctx, tx, org, a.WorkOrigin, workID(a))
 			if x != nil {
 				return x
+			}
+			if s.opts.Progress != nil {
+				if x = s.opts.Progress.MarkAssigned(ctx, tx, ProgressActor{ActorType: "provider", ActorID: a.ProviderID, CorrelationID: id}, work, id); x != nil {
+					return x
+				}
 			}
 			fp := hash(org, id, a.ProviderID, a.ExecutionService)
 			execution, createErr := s.opts.Repository.CreateExecution(ctx, tx, models.ExecutionOperation{ID: ids.New(repositories.PrefixExecution), OrganizationID: org, SettlementOrganizationID: org, ExecutingProviderID: a.ProviderID, OrganizationMembershipID: a.ProviderMembershipID, PrivateOrderID: work.PrivateOrderID, ShipmentID: work.ShipmentID, AssignmentID: id, ProviderResponseID: createdDecision.ID, VehicleOrTruckReference: a.VehicleOrTruckReference, ContractReference: work.ContractReference, QuotationReference: work.QuotationReference, ExecutionService: a.ExecutionService, Status: models.ExecutionPending, IdempotencyKey: "private-execution-" + id, RequestFingerprint: fp, CorrelationID: id, CausationID: createdDecision.ID, Payload: work.ExecutionPayload})

@@ -9,6 +9,33 @@
     "justification": "an operational monetary amount (order/invoice/budget/threshold value, stored as a minor-unit integer) the business must read, sum and display directly in its own domain logic -- not a payment credential, bank detail or card number. Those are owned exclusively by payment-wallet-service and are never stored in this table."
   },
   {
+    "table": "fleet_partner_approval_requests",
+    "column": "amount_currency",
+    "category": "FINANCIAL",
+    "sourceFile": "000090_approval_policies_delegations_structure.up.sql",
+    "auditRedacted": false,
+    "disposition": "APPROVED_PLAINTEXT",
+    "justification": "an operational monetary amount (order/invoice/budget/threshold value, stored as a minor-unit integer) the business must read, sum and display directly in its own domain logic -- not a payment credential, bank detail or card number. Those are owned exclusively by payment-wallet-service and are never stored in this table."
+  },
+  {
+    "table": "fleet_partner_approval_requests",
+    "column": "amount_minor",
+    "category": "FINANCIAL",
+    "sourceFile": "000090_approval_policies_delegations_structure.up.sql",
+    "auditRedacted": false,
+    "disposition": "APPROVED_PLAINTEXT",
+    "justification": "an operational monetary amount (order/invoice/budget/threshold value, stored as a minor-unit integer) the business must read, sum and display directly in its own domain logic -- not a payment credential, bank detail or card number. Those are owned exclusively by payment-wallet-service and are never stored in this table."
+  },
+  {
+    "table": "fleet_partner_asset_cost_entries",
+    "column": "amount_minor",
+    "category": "FINANCIAL",
+    "sourceFile": "000092_rescue_cases_asset_lifecycle.up.sql",
+    "auditRedacted": false,
+    "disposition": "APPROVED_PLAINTEXT",
+    "justification": "an operational monetary amount (order/invoice/budget/threshold value, stored as a minor-unit integer) the business must read, sum and display directly in its own domain logic -- not a payment credential, bank detail or card number. Those are owned exclusively by payment-wallet-service and are never stored in this table."
+  },
+  {
     "table": "fleet_partner_auth_otp_challenges",
     "column": "email_hash",
     "category": "CONTACT_PII",
@@ -225,6 +252,15 @@
     "justification": "already stored as a one-way hash (HMAC or equivalent); the plaintext value is never persisted, so there is nothing to encrypt or tokenize -- only equality comparison is ever needed."
   },
   {
+    "table": "fleet_partner_cost_allocations",
+    "column": "amount_minor",
+    "category": "FINANCIAL",
+    "sourceFile": "000101_finance_analysis_cost_allocation.up.sql",
+    "auditRedacted": false,
+    "disposition": "APPROVED_PLAINTEXT",
+    "justification": "an operational monetary amount (order/invoice/budget/threshold value, stored as a minor-unit integer) the business must read, sum and display directly in its own domain logic -- not a payment credential, bank detail or card number. Those are owned exclusively by payment-wallet-service and are never stored in this table."
+  },
+  {
     "table": "fleet_partner_credit_notes",
     "column": "amount_minor",
     "category": "FINANCIAL",
@@ -349,6 +385,33 @@
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
     "justification": "an operational monetary amount (order/invoice/budget/threshold value, stored as a minor-unit integer) the business must read, sum and display directly in its own domain logic -- not a payment credential, bank detail or card number. Those are owned exclusively by payment-wallet-service and are never stored in this table."
+  },
+  {
+    "table": "fleet_partner_managed_work_settlement_instructions",
+    "column": "wallet_settlement_reference",
+    "category": "FINANCIAL",
+    "sourceFile": "000096_settlement_delivery_and_temperature_replay.up.sql",
+    "auditRedacted": false,
+    "disposition": "SAFE_REFERENCE",
+    "justification": "an opaque reference string into payment-wallet-service (or another owning service's) records -- confirmed by reading the actual column usage; the sensitive payment/settlement data itself is never stored in fleet-partner-service's own tables, only pointed at, per this platform's service-ownership rules (payments/wallets/ledger belong exclusively to payment-wallet-service)."
+  },
+  {
+    "table": "fleet_partner_operating_locations",
+    "column": "latitude",
+    "category": "LOCATION",
+    "sourceFile": "000090_approval_policies_delegations_structure.up.sql",
+    "auditRedacted": false,
+    "disposition": "APPROVED_PLAINTEXT",
+    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+  },
+  {
+    "table": "fleet_partner_operating_locations",
+    "column": "longitude",
+    "category": "LOCATION",
+    "sourceFile": "000090_approval_policies_delegations_structure.up.sql",
+    "auditRedacted": false,
+    "disposition": "APPROVED_PLAINTEXT",
+    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
   },
   {
     "table": "fleet_partner_order_stops",

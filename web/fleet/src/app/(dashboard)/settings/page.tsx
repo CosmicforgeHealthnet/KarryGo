@@ -15,6 +15,8 @@ import {
   Monitor,
   AlertTriangle,
   ArrowRight,
+  Layers,
+  SlidersHorizontal,
 } from "lucide-react";
 
 type SettingSection = {
@@ -66,6 +68,54 @@ const SETTING_SECTIONS: SettingSection[] = [
     path: "/settings/branches",
     icon: <Building2 className="h-5 w-5" />,
     color: "amber",
+  },
+  {
+    id: "departments",
+    label: "Departments",
+    description: "Teams, their branches and cost centres.",
+    path: "/settings/departments",
+    icon: <Layers className="h-5 w-5" />,
+    color: "amber",
+  },
+  {
+    id: "locations",
+    label: "Operating Locations",
+    description: "Depots, yards, loading bays and service points.",
+    path: "/settings/locations",
+    icon: <Building2 className="h-5 w-5" />,
+    color: "amber",
+  },
+  {
+    id: "cost-centres",
+    label: "Cost Centres",
+    description: "Accounting units for costs and budgets.",
+    path: "/settings/cost-centres",
+    icon: <Layers className="h-5 w-5" />,
+    color: "amber",
+  },
+  {
+    id: "teams",
+    label: "Teams",
+    description: "Working teams and their supervisors.",
+    path: "/settings/teams",
+    icon: <Users className="h-5 w-5" />,
+    color: "blue",
+  },
+  {
+    id: "approval-policies",
+    label: "Approval Policies",
+    description: "Which actions need approval, by whom and above what amount.",
+    path: "/settings/approval-policies",
+    icon: <CheckCircle2 className="h-5 w-5" />,
+    color: "green",
+  },
+  {
+    id: "policies",
+    label: "Organization Policies",
+    description: "Assignment timeout, provider visibility and approval thresholds.",
+    path: "/settings/policies",
+    icon: <SlidersHorizontal className="h-5 w-5" />,
+    color: "purple",
   },
   {
     id: "retention",

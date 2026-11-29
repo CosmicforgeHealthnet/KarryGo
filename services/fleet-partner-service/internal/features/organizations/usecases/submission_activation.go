@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
+	"cosmicforge/logistics/shared/go/apperrors"
 )
 
 // SubmitInput submits the organization for verification.
@@ -31,7 +33,7 @@ type SubmitInput struct {
 // the submission is durably recorded, and to UNDER_REVIEW only after the
 // external service confirms acceptance (or a consumed verification event does).
 // A timeout leaves UNKNOWN_OUTCOME for the reconciliation worker to resolve by
-// read-back — never an assumed success.
+// read-back â€” never an assumed success.
 func (s *Service) Submit(ctx context.Context, input SubmitInput) (*models.VerificationRequest, error) {
 	organization, err := s.opts.Organizations.GetByID(ctx, input.Tenant.OrganizationID)
 	if err != nil {
@@ -50,10 +52,11 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (*models.Verifi
 			"This organization cannot be submitted in its current state.")
 	}
 
-	stages, err := s.opts.Onboarding.ListStages(ctx, input.Tenant.OrganizationID)
+	status, err := s.GetOnboardingStatus(ctx, input.Tenant.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
+	stages := status.Stages
 	if missing := MissingStages(stages); len(missing) > 0 {
 		return nil, errorcodes.UnprocessableEntity(errorcodes.OrganizationOnboardingIncomplete,
 			"Complete every required onboarding step before submitting.")
@@ -65,7 +68,7 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (*models.Verifi
 	}
 	readyFiles := make([]string, 0, len(documents))
 	for _, document := range documents {
-		if document.Status == models.DocumentStatusReady {
+		if document.Status == models.DocumentStatusReady && (document.ExpiresAt == nil || document.ExpiresAt.After(s.opts.Now())) {
 			readyFiles = append(readyFiles, document.FileID)
 		}
 	}
@@ -81,6 +84,56 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (*models.Verifi
 
 	var request *models.VerificationRequest
 	err = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		if err := s.lockEditable(ctx, tx, input.Tenant.OrganizationID); err != nil {
+			return err
+		}
+		scoped := s.transactionService(tx)
+		organization, err = scoped.opts.Organizations.GetByID(ctx, input.Tenant.OrganizationID)
+		if err != nil {
+			return err
+		}
+		if input.ExpectedVersion > 0 && organization.Version != input.ExpectedVersion {
+			return apperrors.Conflict("Company details changed elsewhere. Reload the review before submitting.", nil)
+		}
+		actual, err := scoped.GetOnboardingStatus(ctx, input.Tenant.OrganizationID)
+		if err != nil {
+			return err
+		}
+		if len(MissingStages(actual.Stages)) > 0 {
+			return errorcodes.UnprocessableEntity(errorcodes.OrganizationOnboardingIncomplete, "Saved company information is incomplete. Reload the review to see what is missing.")
+		}
+		// Preserve the durable customer-stage projection consumed by the
+		// existing activation worker, using only the facts just validated.
+		for _, stage := range actual.Stages {
+			if contains(requiredForSubmission, stage.Stage) {
+				if err := s.opts.Onboarding.UpsertStage(ctx, tx, input.Tenant.OrganizationID, stage.Stage, stage.Status, stage.MissingFields, stage.BlockingIssues); err != nil {
+					return err
+				}
+			}
+		}
+		// Read the immutable snapshot under the same lock held by every customer save.
+		profile, err := scoped.opts.Onboarding.GetProfile(ctx, input.Tenant.OrganizationID)
+		if err != nil {
+			return err
+		}
+		representatives, err := scoped.opts.Onboarding.ListRepresentatives(ctx, input.Tenant.OrganizationID)
+		if err != nil {
+			return err
+		}
+		documents, err = scoped.opts.Onboarding.ListDocuments(ctx, input.Tenant.OrganizationID)
+		if err != nil {
+			return err
+		}
+		capabilities, err = scoped.opts.Onboarding.ListCapabilities(ctx, input.Tenant.OrganizationID)
+		if err != nil {
+			return err
+		}
+		readyFiles = []string{}
+		for _, doc := range documents {
+			if doc.Status == models.DocumentStatusReady && (doc.ExpiresAt == nil || doc.ExpiresAt.After(s.opts.Now())) {
+				readyFiles = append(readyFiles, doc.FileID)
+			}
+		}
 		version, err := s.opts.Onboarding.NextSubmissionVersion(ctx, tx, input.Tenant.OrganizationID)
 		if err != nil {
 			return err
@@ -88,7 +141,9 @@ func (s *Service) Submit(ctx context.Context, input SubmitInput) (*models.Verifi
 		request = &models.VerificationRequest{
 			SubmissionVersion: version,
 			SubmissionSnapshot: map[string]any{
-				"legalName":          organization.LegalName,
+				"legalName":   organization.LegalName,
+				"tradingName": organization.TradingName, "organizationType": organization.OrganizationType,
+				"profile": profile, "representatives": representatives, "documents": documents,
 				"registrationNumber": organization.RegistrationNumber,
 				"countryCode":        organization.CountryCode,
 				"timezone":           organization.Timezone,
@@ -236,24 +291,55 @@ func (s *Service) RequestWalletProvisioning(ctx context.Context, tenantCtx tenan
 	}
 
 	// The account ID is stored only from a confirmed response.
-	status := models.WalletStatusProvisioning
-	if account.Status == "ACTIVE" {
-		status = models.WalletStatusActive
+	status := walletStatusForAccount(account.Status)
+	if err := s.recordWalletAccount(ctx, tenantCtx.OrganizationID, status, account.AccountID); err != nil {
+		return nil, err
 	}
-	if err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
-		if err := s.opts.Onboarding.SetWalletStatus(ctx, tx, tenantCtx.OrganizationID, status, account.AccountID, "", nil); err != nil {
+	s.opts.Metrics.IncCounter("fleet_partner_wallet_provisioning_total", map[string]string{"outcome": status}, 1)
+	return s.opts.Onboarding.GetWalletProvisioning(ctx, tenantCtx.OrganizationID)
+}
+
+// walletStatusForAccount maps the wallet service's account status onto the
+// provisioning projection. A restricted, suspended or closed wallet is
+// recorded as such rather than as "still provisioning", so the activation
+// gate and operators see the real reason activation is blocked.
+func walletStatusForAccount(status string) string {
+	switch normalized := strings.ToUpper(strings.TrimSpace(status)); normalized {
+	case models.WalletStatusActive:
+		return models.WalletStatusActive
+	case "RESTRICTED", "SUSPENDED", "CLOSED":
+		return normalized
+	}
+	return models.WalletStatusProvisioning
+}
+
+// recordWalletAccount stores a confirmed wallet answer together with the
+// matching WALLET_PROVISIONING stage status.
+func (s *Service) recordWalletAccount(ctx context.Context, organizationID, status, accountID string) error {
+	return database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		if err := s.opts.Onboarding.SetWalletStatus(ctx, tx, organizationID, status, accountID, "", nil); err != nil {
 			return err
 		}
 		stageStatus := models.StageStatusInProgress
 		if status == models.WalletStatusActive {
 			stageStatus = models.StageStatusComplete
 		}
-		return s.opts.Onboarding.UpsertStage(ctx, tx, tenantCtx.OrganizationID, models.StageWalletProvisioning, stageStatus, nil, nil)
-	}); err != nil {
-		return nil, err
+		return s.opts.Onboarding.UpsertStage(ctx, tx, organizationID, models.StageWalletProvisioning, stageStatus, nil, nil)
+	})
+}
+
+// readBackWallet asks the wallet service for the current state of an account
+// Fleet already holds a confirmed id for, and records the answer. This is how
+// a PROVISIONING (or restricted) wallet is observed becoming ACTIVE without a
+// second provisioning request being sent.
+func (s *Service) readBackWallet(ctx context.Context, organizationID, accountID, correlationID string) {
+	account, err := s.opts.Contracts.Wallet.ReadAccount(ctx, platformclients.CallMeta{
+		OrganizationID: organizationID, CorrelationID: correlationID,
+	}, accountID)
+	if err != nil || account.AccountID == "" {
+		return
 	}
-	s.opts.Metrics.IncCounter("fleet_partner_wallet_provisioning_total", map[string]string{"outcome": status}, 1)
-	return s.opts.Onboarding.GetWalletProvisioning(ctx, tenantCtx.OrganizationID)
+	_ = s.recordWalletAccount(ctx, organizationID, walletStatusForAccount(account.Status), account.AccountID)
 }
 
 // ActivationGate is one activation precondition.
@@ -314,7 +400,11 @@ func (s *Service) EvaluateActivation(ctx context.Context, organizationID string)
 	} else if !errors.Is(err, orgrepos.ErrNotFound) {
 		return nil, err
 	}
-	assessment.Gates = append(assessment.Gates, ActivationGate{Name: "organization_wallet_active", Passed: walletPassed})
+	walletGate := ActivationGate{Name: "organization_wallet_active", Passed: walletPassed}
+	if !walletPassed && s.opts.WalletGateWaived {
+		walletGate.Passed, walletGate.Detail = true, "waived"
+	}
+	assessment.Gates = append(assessment.Gates, walletGate)
 
 	branches, err := s.opts.Branches.List(ctx, tenant.Query{OrganizationID: organizationID, Limit: 100})
 	if err != nil {
@@ -358,7 +448,7 @@ func (s *Service) TryActivate(ctx context.Context, organizationID string, correl
 	}
 
 	// The local assessment says the onboarding stages are done. The durable
-	// gate says whether the platform currently vouches for this organization —
+	// gate says whether the platform currently vouches for this organization â€”
 	// verification approved and fresh, no restriction, required documents in
 	// order. Both must hold, and the gate's answer is the one that is recorded.
 	gateSubject := enforcement.Company(organizationID, eligibilitymodels.OperationCompanyActivation)

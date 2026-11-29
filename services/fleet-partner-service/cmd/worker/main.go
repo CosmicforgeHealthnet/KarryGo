@@ -24,7 +24,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
-	financefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/finance"
+	financemodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/finance/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
@@ -134,8 +134,12 @@ func main() {
 	workers.Add(1)
 	go func() { defer workers.Done(); jobWorker.Run(ctx) }()
 	if !cfg.IntegrationsKillSwitch {
-		workers.Add(2)
+		workers.Add(3)
 		go func() { defer workers.Done(); outboxWorker.Run(ctx) }()
+		go func() {
+			defer workers.Done()
+			app.RunVerificationReconciler(ctx, components, cfg.VerificationReconcileInterval)
+		}()
 		// Re-drives incomplete provider provisioning sagas. Shared with the
 		// API binary through internal/app so a deployment that splits into a
 		// dedicated worker process does not silently lose this worker.
@@ -151,12 +155,17 @@ func main() {
 	go func() { defer workers.Done(); app.StartMarketplaceReconciliation(ctx, cfg, pool, metrics) }()
 	go func() { defer workers.Done(); app.StartAssignmentExpiryWorker(ctx, cfg, pool, metrics) }()
 	go func() { defer workers.Done(); app.StartReassignmentStalenessWorker(ctx, cfg, pool, metrics) }()
+	// Sections 11-12: offer expiry + trip->assignment sync, and the Section 27
+	// scheduled-task runner. Same composition as the API binary's in-process
+	// option; both are lease/SKIP-LOCKED safe when run in several processes.
+	app.StartMarketplaceLifecycleWorker(ctx, cfg, pool, metrics, &workers)
+	app.StartScheduler(ctx, cfg, pool, metrics, &workers)
 	if cfg.FinanceIntegrationEnabled && !cfg.FinanceExecutionKillSwitch && !cfg.IntegrationsKillSwitch {
 		if financeService := app.BuildFinanceService(cfg, pool, metrics); financeService != nil {
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
-				_ = financeService.Run(ctx, financefeature.WorkerConfig{Owner: config.ServiceName + "-finance", BatchSize: cfg.FinanceWorkerBatchSize, Interval: cfg.FinanceWorkerInterval, Lease: cfg.FinanceWorkerLease, MaxAttempts: cfg.FinanceWorkerMaxAttempts, BaseBackoff: cfg.FinanceWorkerBackoff, ProjectionStaleAfter: cfg.FinanceProjectionStaleAfter})
+				_ = financeService.Run(ctx, financemodels.WorkerConfig{Owner: config.ServiceName + "-finance", BatchSize: cfg.FinanceWorkerBatchSize, Interval: cfg.FinanceWorkerInterval, Lease: cfg.FinanceWorkerLease, MaxAttempts: cfg.FinanceWorkerMaxAttempts, BaseBackoff: cfg.FinanceWorkerBackoff, ProjectionStaleAfter: cfg.FinanceProjectionStaleAfter})
 			}()
 		}
 	}
@@ -176,7 +185,8 @@ func main() {
 	}
 	app.RegisterSections19To21Workers(cfg, components, jobWorker)
 	app.RegisterSections22And23Workers(cfg, components, jobWorker)
-	app.RegisterAutomationRunner(cfg, jobWorker)
+	app.RegisterManagedSettlementDelivery(cfg, components, jobWorker)
+	app.RegisterAutomationRunner(cfg, components, jobWorker)
 	app.StartDataRetentionWorker(ctx, cfg, pool, jobQueue, jobWorker, metrics, &workers)
 	app.StartCompanyWalletWorkers(ctx, cfg, pool, metrics, &workers, components.CompanyWallet)
 	// Section 14 quotation expiry, contract expiry and renewal sweeps, SLA
@@ -189,6 +199,8 @@ func main() {
 	app.StartSection17And18Workers(ctx, cfg, components, &workers)
 	app.StartSections19To21Workers(ctx, cfg, components, &workers)
 	app.StartSections22And23Workers(ctx, cfg, components, &workers)
+	app.StartSection24Workers(ctx, cfg, components, &workers)
+	app.StartManagedSettlementSweep(ctx, cfg, components, &workers)
 	app.StartSection25Workers(ctx, cfg, components, &workers)
 	app.StartSection26Workers(ctx, cfg, components, redisClient, metrics, &workers)
 	if components.Integrations != nil {

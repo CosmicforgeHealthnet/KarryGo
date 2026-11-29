@@ -3,6 +3,7 @@ package integration_test
 import (
 	"bytes"
 	"context"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/app"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/accesscontrol"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/assets"
+	assetsmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
 	staffrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/staff/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/idempotency"
@@ -35,8 +36,8 @@ import (
 func assetsIDORRouter(t *testing.T, pool *pgxpool.Pool) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	service := assets.NewService(assets.Options{
-		Pool: pool, Flags: assets.Flags{Assets: true, Maintenance: true},
+	service := newSection18(app.Section18Options{
+		Pool: pool, Flags: assetsmodels.Flags{Assets: true, Maintenance: true},
 	})
 	authorizer := accesscontrol.NewAuthorizer(staffrepos.NewRoleRepository(pool), nil, 0)
 	store := idempotency.NewStore(pool, 0)
@@ -64,7 +65,7 @@ func assetsIDORRouter(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		c.Next()
 	})
 	group := engine.Group("/fleet-partner/v1")
-	assets.NewHandler(service, authorizer, store).RegisterTenantRoutes(group)
+	registerSection18(service, authorizer, store, group)
 	return engine
 }
 
@@ -136,7 +137,7 @@ func TestAssets_ObjectAuthorization(t *testing.T) {
 	if status != http.StatusCreated {
 		t.Fatalf("create status = %d body=%v, want 201", status, created)
 	}
-	assetID, _ := created["ID"].(string)
+	assetID, _ := created["id"].(string)
 	if assetID == "" {
 		t.Fatalf("create response carries no ID: %v", created)
 	}
@@ -187,14 +188,14 @@ func TestMaintenance_ObjectAuthorization(t *testing.T) {
 	_, created := assetsIDORCall(t, router, http.MethodPost, "/fleet-partner/v1/assets", orgA.ID, owner,
 		map[string]any{"BranchID": branchA, "AssetCode": "AST-200", "AssetType": "TRUCK"},
 		map[string]string{"Idempotency-Key": "create-asset-a"})
-	assetAID, _ := created["ID"].(string)
+	assetAID, _ := created["id"].(string)
 	if assetAID == "" {
 		t.Fatalf("orgA asset create carries no ID: %v", created)
 	}
 	_, createdB := assetsIDORCall(t, router, http.MethodPost, "/fleet-partner/v1/assets", orgB.ID, crossOrgOwner,
 		map[string]any{"BranchID": branchB, "AssetCode": "AST-201", "AssetType": "TRUCK"},
 		map[string]string{"Idempotency-Key": "create-asset-b"})
-	assetBID, _ := createdB["ID"].(string)
+	assetBID, _ := createdB["id"].(string)
 	if assetBID == "" {
 		t.Fatalf("orgB asset create carries no ID: %v", createdB)
 	}
@@ -214,7 +215,7 @@ func TestMaintenance_ObjectAuthorization(t *testing.T) {
 	if status != http.StatusCreated {
 		t.Fatalf("create work order status = %d body=%v, want 201", status, wo)
 	}
-	workOrderID, _ := wo["ID"].(string)
+	workOrderID, _ := wo["id"].(string)
 	if workOrderID == "" {
 		t.Fatalf("work order create carries no ID: %v", wo)
 	}

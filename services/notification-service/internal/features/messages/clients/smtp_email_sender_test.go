@@ -5,6 +5,7 @@ import (
 	"context"
 	"cosmicforge/logistics/services/notification-service/internal/config"
 	"net"
+	"net/mail"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,12 +17,22 @@ func testSMTPConfig(port int) config.SMTPConfig {
 }
 func TestSMTPSendsEmailAndSanitizesHeaders(t *testing.T) {
 	server := newFakeSMTPServer(t)
-	sender := NewSMTPEmailSender(testSMTPConfig(server.port))
+	cfg := testSMTPConfig(server.port)
+	cfg.From = "Cosmicforge Logistics <no-reply@karryam.com>"
+	sender := NewSMTPEmailSender(cfg)
 	result, err := sender.SendEmail(context.Background(), EmailMessage{To: "rider@example.com", Subject: "Code\r\nBcc: injected@example.com", Body: "Your verification code is 123456"})
 	if err != nil || result.Provider != "smtp" {
 		t.Fatalf("send: %+v %v", result, err)
 	}
 	message := server.message(t)
+	parsed, err := mail.ReadMessage(strings.NewReader(message))
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := mail.ParseAddress(parsed.Header.Get("From"))
+	if err != nil || from.Name != "Karryam" || from.Address != "no-reply@karryam.com" {
+		t.Fatal("SMTP sent incorrect brand identity")
+	}
 	if !strings.Contains(message, "Your verification code is 123456") || strings.Contains(message, "\nBcc:") || strings.Contains(message, "smtp-password") {
 		t.Fatal("unsafe or incomplete email")
 	}
@@ -73,12 +84,17 @@ func TestSMTPRejectsMissingConfigWithoutSuccess(t *testing.T) {
 }
 
 type fakeSMTPServer struct {
-	listener net.Listener
-	port     int
-	messageC chan string
+	listener  net.Listener
+	port      int
+	messageC  chan string
+	rcptReply string
 }
 
 func newFakeSMTPServer(t *testing.T) *fakeSMTPServer {
+	return newFakeSMTPServerWithReply(t, "250 2.1.5 ok")
+}
+
+func newFakeSMTPServerWithReply(t *testing.T, reply string) *fakeSMTPServer {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -92,7 +108,7 @@ func newFakeSMTPServer(t *testing.T) *fakeSMTPServer {
 	if err != nil {
 		t.Fatalf("parse fake SMTP port: %v", err)
 	}
-	server := &fakeSMTPServer{listener: listener, port: port, messageC: make(chan string, 1)}
+	server := &fakeSMTPServer{listener: listener, port: port, messageC: make(chan string, 1), rcptReply: reply}
 	t.Cleanup(func() { _ = listener.Close() })
 	go server.serve()
 	return server
@@ -145,7 +161,7 @@ func (s *fakeSMTPServer) serve() {
 		case strings.HasPrefix(strings.ToUpper(line), "MAIL FROM"):
 			writeSMTPLine(writer, "250 2.1.0 ok")
 		case strings.HasPrefix(strings.ToUpper(line), "RCPT TO"):
-			writeSMTPLine(writer, "250 2.1.5 ok")
+			writeSMTPLine(writer, s.rcptReply)
 		case strings.EqualFold(line, "DATA"):
 			inData = true
 			writeSMTPLine(writer, "354 go ahead")
@@ -154,6 +170,30 @@ func (s *fakeSMTPServer) serve() {
 			return
 		default:
 			writeSMTPLine(writer, "250 ok")
+		}
+	}
+}
+
+func TestSMTPProviderErrorsKeepStatusWithoutSensitiveReply(t *testing.T) {
+	for _, test := range []struct {
+		reply string
+		retry bool
+	}{
+		{"450 rider@example.com otp=123456 smtp-password temporary failure", true},
+		{"550 rider@example.com otp=123456 smtp-password permanent failure", false},
+	} {
+		server := newFakeSMTPServerWithReply(t, test.reply)
+		result, err := NewSMTPEmailSender(testSMTPConfig(server.port)).SendEmail(context.Background(), EmailMessage{To: "rider@example.com"})
+		if err == nil || result.Retryable != test.retry || result.ProviderMessageID != nil {
+			t.Fatalf("incorrect failure classification: %+v %v", result, err)
+		}
+		if !strings.Contains(err.Error(), test.reply[:3]) {
+			t.Fatal("SMTP status was lost")
+		}
+		for _, sensitive := range []string{"rider@example.com", "123456", "smtp-password"} {
+			if strings.Contains(err.Error(), sensitive) {
+				t.Fatal("provider reply leaked sensitive information")
+			}
 		}
 	}
 }

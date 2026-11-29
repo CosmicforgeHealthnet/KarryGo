@@ -93,6 +93,7 @@ type FileMetadata struct {
 	OwnerID       string
 	Purpose       string
 	UploadState   string
+	DeletionState string
 	ScanState     string
 	ContentType   string
 	SizeBytes     int64
@@ -101,8 +102,8 @@ type FileMetadata struct {
 
 // Ready reports whether the file may be attached to a business record.
 func (f FileMetadata) Ready() bool {
-	return f.UploadState == "COMPLETED" &&
-		(f.ScanState == "PENDING" || f.ScanState == "CLEAN" || f.ScanState == "NOT_REQUIRED")
+	return (f.DeletionState == "" || f.DeletionState == "ACTIVE") && f.UploadState == "COMPLETED" &&
+		(f.ScanState == "SAFE" || f.ScanState == "CLEAN" || f.ScanState == "NOT_REQUIRED")
 }
 
 // MediaContract is the file metadata and ownership capability.
@@ -114,6 +115,18 @@ type MediaContract interface {
 		declaredMIME string, checksum string, content []byte) (MediaObjectState, error)
 	Configured() bool
 }
+
+// MediaContentReader is the read-only content capability: the object's
+// authoritative state, a short-lived download grant, and the bytes behind it.
+// MediaFileClient implements it. It is separate from MediaContract so the many
+// callers that only need metadata do not have to implement content access.
+type MediaContentReader interface {
+	ReadObject(ctx context.Context, meta CallMeta, mediaObjectID string) (MediaObjectState, error)
+	AuthorizeDownload(ctx context.Context, meta CallMeta, mediaObjectID string) (MediaDownloadGrant, error)
+	ReadContent(ctx context.Context, meta CallMeta, grant MediaDownloadGrant, maxBytes int64) ([]byte, error)
+}
+
+var _ MediaContentReader = (*MediaFileClient)(nil)
 
 // ---- Provider services (dispatch / taxi / hauling) ----
 

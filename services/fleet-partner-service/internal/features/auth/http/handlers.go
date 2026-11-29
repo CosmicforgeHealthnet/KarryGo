@@ -4,6 +4,7 @@
 package http
 
 import (
+	"context"
 	"net/http"
 	"os"
 
@@ -22,10 +23,40 @@ import (
 
 // Handler serves the authentication routes.
 type Handler struct {
-	service       *authusecases.Service
+	service       UseCases
 	contactSecret []byte
 	cookie        browserauth.Policy
 	sessionMarker browserauth.Policy
+	// organizationScope derives the organization a step-up grant binds to
+	// on these identity-scoped routes, where no tenant context exists. See
+	// WithOrganizationScope.
+	organizationScope func(ctx context.Context, identityID, sessionID string) (string, error)
+}
+
+// WithOrganizationScope sets how step-up start and phone change find the
+// caller's organization. It must resolve the same organization the tenant
+// middleware resolves for the session's protected requests (the composition
+// root passes app.StepUpOrganizationScope); otherwise a grant can never match
+// an organization-scoped check. Without it the organization comes only from
+// a tenant context, which these identity routes never have.
+func (h *Handler) WithOrganizationScope(scope func(ctx context.Context, identityID, sessionID string) (string, error)) *Handler {
+	h.organizationScope = scope
+	return h
+}
+
+// stepUpOrganization returns the trusted organization for step-up binding:
+// the resolved tenant when present, else the configured session scope. It
+// never reads an organization from the request.
+func (h *Handler) stepUpOrganization(c *gin.Context, claims auth.Claims) (string, error) {
+	if value, ok := c.Get(middleware.TenantOrganizationIDKey); ok {
+		if organizationID, _ := value.(string); organizationID != "" {
+			return organizationID, nil
+		}
+	}
+	if h.organizationScope == nil {
+		return "", nil
+	}
+	return h.organizationScope(c.Request.Context(), claims.Subject, claims.SessionID)
 }
 
 // NewHandler builds the handler.
@@ -37,12 +68,18 @@ type Handler struct {
 // see the narrowly-scoped refresh cookie on other paths) can tell whether a
 // browser plausibly has a session, for routing purposes only. Real
 // authorization always happens server-side via the access/refresh tokens.
-func NewHandler(service *authusecases.Service, contactSecret []byte, policies ...browserauth.Policy) *Handler {
+func NewHandler(service UseCases, contactSecret []byte, policies ...browserauth.Policy) *Handler {
 	refreshPolicy, _ := browserauth.Load("FLEET_PARTNER_BROWSER", os.Getenv("APP_ENV"), "karrygo_fleet_refresh", "/fleet-partner/v1/auth")
 	markerPolicy, _ := browserauth.Load("FLEET_PARTNER_BROWSER", os.Getenv("APP_ENV"), "karrygo_has_session", "/")
 
 	if len(policies) > 0 {
 		refreshPolicy = policies[0]
+		// The marker shares the configured policy (Secure, SameSite, trusted
+		// origins) and differs only in name and path. Loading it from a
+		// separate env prefix let the two cookies drift apart.
+		markerPolicy = refreshPolicy
+		markerPolicy.Name = "karrygo_has_session"
+		markerPolicy.Path = "/"
 	}
 	if len(policies) > 1 {
 		markerPolicy = policies[1]
@@ -87,7 +124,10 @@ type stepUpStartRequest struct {
 func (h *Handler) RegisterPublicRoutes(group *gin.RouterGroup) {
 	boundary := h.cookie.Boundary()
 	group.OPTIONS("/auth/*path", boundary)
+	// Deprecated alias is signup-only; it cannot authenticate an existing identity.
 	group.POST("/auth/start", boundary, h.start)
+	group.POST("/auth/sign-up/start", boundary, h.start)
+	group.POST("/auth/sign-in/start", boundary, h.signIn)
 	group.POST("/auth/verify", boundary, h.verify)
 	group.POST("/auth/resend", boundary, h.resend)
 	group.POST("/auth/refresh", boundary, h.refresh)
@@ -96,11 +136,16 @@ func (h *Handler) RegisterPublicRoutes(group *gin.RouterGroup) {
 
 // RegisterAuthenticatedRoutes mounts endpoints requiring a corporate session.
 func (h *Handler) RegisterAuthenticatedRoutes(group *gin.RouterGroup) {
+	group.POST("/auth/phone/change", h.cookie.Boundary(), h.changePhone)
 	group.POST("/auth/select-organization", h.cookie.Boundary(), h.selectOrganization)
 	group.POST("/auth/step-up/start", h.cookie.Boundary(), h.stepUpStart)
 	group.POST("/auth/step-up/verify", h.cookie.Boundary(), h.stepUpVerify)
+	group.GET("/identity/profile", h.currentProfile)
 	group.GET("/sessions", h.listSessions)
 	group.DELETE("/sessions/:sessionId", h.revokeSession)
+	// Spec 56.3 names the command form; it revokes exactly as DELETE does
+	// (the caller's own session family only).
+	group.POST("/sessions/:sessionId/revoke", h.revokeSession)
 }
 
 // setSessionCookies sets both the real (narrowly-scoped) refresh cookie and
@@ -137,14 +182,33 @@ func (h *Handler) start(c *gin.Context) {
 		respond.Error(c, err)
 		return
 	}
-	// The response is identical whether or not the account exists.
+	// Eligible registration only; conflicts return before OTP generation.
 	respond.JSON(c, http.StatusAccepted, gin.H{
 		"challengeId":        result.ChallengeID,
 		"deliveryChannel":    result.DeliveryChannel,
+		"deliveryStatus":     "ACCEPTED",
 		"maskedDestination":  result.MaskedDestination,
 		"expiresInSeconds":   result.ExpiresInSeconds,
 		"resendAfterSeconds": result.ResendAfterSeconds,
+		"expiresAt":          result.ExpiresAt,
+		"resendAvailableAt":  result.ResendAvailableAt,
 	})
+}
+
+func (h *Handler) signIn(c *gin.Context) {
+	var request struct {
+		Identifier string `json:"identifier"`
+	}
+	if err := c.ShouldBindJSON(&request); err != nil {
+		respond.Error(c, apperrors.BadRequest("Request body must be valid JSON.", nil))
+		return
+	}
+	result, err := h.service.SignIn(c.Request.Context(), authusecases.StartInput{Identifier: request.Identifier, IPHash: h.ipHash(c), UserAgentHash: h.userAgentHash(c), RequestID: httpx.GetRequestID(c), CorrelationID: middleware.GetCorrelationID(c)})
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.JSON(c, http.StatusAccepted, gin.H{"challengeId": result.ChallengeID, "deliveryChannel": result.DeliveryChannel, "maskedDestination": result.MaskedDestination, "expiresInSeconds": result.ExpiresInSeconds, "resendAfterSeconds": result.ResendAfterSeconds, "expiresAt": result.ExpiresAt, "resendAvailableAt": result.ResendAvailableAt, "deliveryStatus": "ACCEPTED"})
 }
 
 func (h *Handler) verify(c *gin.Context) {
@@ -187,11 +251,12 @@ func verifyResponse(result authusecases.VerifyResult) gin.H {
 		organizations := make([]gin.H, 0, len(result.Organizations))
 		for _, membership := range result.Organizations {
 			organizations = append(organizations, gin.H{
-				"membershipId":     membership.ID,
-				"organizationId":   membership.OrganizationID,
-				"organizationName": membership.OrganizationName,
-				"status":           membership.Status,
-				"isOwner":          membership.IsOwner,
+				"membershipId":       membership.ID,
+				"organizationId":     membership.OrganizationID,
+				"organizationName":   membership.OrganizationName,
+				"status":             membership.Status,
+				"organizationStatus": membership.OrganizationStatus,
+				"isOwner":            membership.IsOwner,
 			})
 		}
 		body["organizations"] = organizations
@@ -224,9 +289,12 @@ func (h *Handler) resend(c *gin.Context) {
 	respond.JSON(c, http.StatusAccepted, gin.H{
 		"challengeId":        result.ChallengeID,
 		"deliveryChannel":    result.DeliveryChannel,
+		"deliveryStatus":     "ACCEPTED",
 		"maskedDestination":  result.MaskedDestination,
 		"expiresInSeconds":   result.ExpiresInSeconds,
 		"resendAfterSeconds": result.ResendAfterSeconds,
+		"expiresAt":          result.ExpiresAt,
+		"resendAvailableAt":  result.ResendAvailableAt,
 	})
 }
 
@@ -300,8 +368,11 @@ func (h *Handler) stepUpStart(c *gin.Context) {
 		return
 	}
 	claims, _ := auth.ClaimsFromContext(c)
-	organizationID, _ := c.Get(middleware.TenantOrganizationIDKey)
-	organization, _ := organizationID.(string)
+	organization, err := h.stepUpOrganization(c, claims)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
 
 	identity, err := h.service.IdentityByID(c.Request.Context(), claims.Subject)
 	if err != nil {
@@ -357,6 +428,28 @@ func (h *Handler) stepUpVerify(c *gin.Context) {
 	})
 }
 
+func (h *Handler) changePhone(c *gin.Context) {
+	var request struct {
+		Phone           string `json:"phone"`
+		StepUpReference string `json:"stepUpReference"`
+	}
+	if err := c.ShouldBindJSON(&request); err != nil {
+		respond.Error(c, apperrors.BadRequest("Request body must be valid JSON.", nil))
+		return
+	}
+	claims, _ := auth.ClaimsFromContext(c)
+	organizationID, err := h.stepUpOrganization(c, claims)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	if err := h.service.ChangePhone(c.Request.Context(), claims.Subject, claims.SessionID, organizationID, request.Phone, request.StepUpReference); err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, gin.H{"phoneAssociated": true, "phoneVerified": false})
+}
+
 func (h *Handler) listSessions(c *gin.Context) {
 	claims, _ := auth.ClaimsFromContext(c)
 	sessions, err := h.service.ListSessions(c.Request.Context(), claims.Subject)
@@ -397,4 +490,19 @@ func (h *Handler) ipHash(c *gin.Context) string {
 
 func (h *Handler) userAgentHash(c *gin.Context) string {
 	return contact.Hash(h.contactSecret, c.Request.UserAgent())
+}
+
+func (h *Handler) currentProfile(c *gin.Context) {
+	claims, ok := auth.ClaimsFromContext(c)
+	if !ok {
+		respond.Error(c, apperrors.Unauthorized("Sign in to view your account details.", nil))
+		return
+	}
+	result, err := h.service.CurrentProfile(c.Request.Context(), claims.Subject, claims.SessionID, httpx.GetRequestID(c))
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	respond.OK(c, result)
 }

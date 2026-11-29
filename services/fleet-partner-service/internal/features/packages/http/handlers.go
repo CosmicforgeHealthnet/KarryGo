@@ -7,6 +7,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/packages/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/idempotency"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/money"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/shared/go/apperrors"
@@ -28,19 +29,24 @@ const (
 )
 
 type Handler struct {
-	service     *usecases.Service
+	service     UseCases
 	authorizer  *accesscontrol.Authorizer
 	idempotency *idempotency.Store
 }
 
-func NewHandler(s *usecases.Service, a *accesscontrol.Authorizer, i *idempotency.Store) *Handler {
+func NewHandler(s UseCases, a *accesscontrol.Authorizer, i *idempotency.Store) *Handler {
+	// A typed-nil service must still read as "not configured" to the
+	// handler's nil guards, exactly as the concrete pointer did.
+	if typed, ok := s.(*usecases.Service); ok && typed == nil {
+		s = nil
+	}
 	return &Handler{s, a, i}
 }
 func (h *Handler) RegisterTenantRoutes(g *gin.RouterGroup) {
 	if h.service == nil {
 		return
 	}
-	m := map[string]gin.HandlerFunc{"createPackage": h.create, "listPackages": h.list, "getPackage": h.get, "getPackageHistory": h.history, "transitionPackage": h.transition, "scanPackage": h.scan, "listCustody": h.custody, "recordCustody": h.recordCustody}
+	m := map[string]gin.HandlerFunc{"createPackage": h.create, "listPackages": h.list, "getPackage": h.get, "getPackageHistory": h.history, "transitionPackage": h.transition, "scanPackage": h.scan, "listCustody": h.custody, "recordCustody": h.recordCustody, "recordCustodyEvent": h.recordCustodyEvent, "listCustodyEvents": h.listCustodyEvents, "getCustodyEvent": h.getCustodyEvent}
 	for _, r := range h.TenantRoutes() {
 		g.Handle(r.Method, r.Path, m[r.OperationID])
 	}
@@ -60,12 +66,19 @@ func roleVersion(c *gin.Context) int64 {
 	}
 	return 1
 }
-func (h *Handler) auth(c *gin.Context, t tenant.Context, p string) bool {
+func (h *Handler) auth(c *gin.Context, t *tenant.Context, p string) bool {
 	if h.authorizer == nil {
 		respond.Error(c, apperrors.Forbidden("Permission denied.", nil))
 		return false
 	}
-	if e := h.authorizer.Require(c.Request.Context(), t.OrganizationID, t.OrganizationUserID, roleVersion(c), p, accesscontrol.Target{BranchID: c.Query("branchId")}); e != nil {
+	scoped, e := h.authorizer.RequireScoped(c.Request.Context(), *t, roleVersion(c), p)
+	if e == nil {
+		// Narrowed to the branches where the permission is granted;
+		// a caller-chosen ?branchId never widens it.
+		*t = scoped
+		middleware.SetTenant(c, scoped)
+	}
+	if e != nil {
 		respond.Error(c, e)
 		return false
 	}
@@ -141,31 +154,35 @@ func (h *Handler) runIdempotent(c *gin.Context, endpoint string, t tenant.Contex
 }
 
 type PackageView struct {
-	ID                       string    `json:"id"`
-	ShipmentID               string    `json:"shipmentId"`
-	BranchID                 string    `json:"branchId,omitempty"`
-	PackageCode              string    `json:"packageCode"`
-	BarcodeValue             string    `json:"barcodeValue"`
-	QRValue                  string    `json:"qrValue"`
-	PackageType              string    `json:"packageType"`
-	Length                   string    `json:"length"`
-	Width                    string    `json:"width"`
-	Height                   string    `json:"height"`
-	DimensionUnit            string    `json:"dimensionUnit"`
-	Weight                   string    `json:"weight"`
-	WeightUnit               string    `json:"weightUnit"`
-	DeclaredValueAmountMinor int64     `json:"declaredValueAmountMinor"`
-	DeclaredValueCurrency    string    `json:"declaredValueCurrency"`
-	HandlingInstructions     string    `json:"handlingInstructions,omitempty"`
-	Condition                string    `json:"condition"`
-	Status                   string    `json:"status"`
-	Version                  int64     `json:"version"`
-	CreatedAt                time.Time `json:"createdAt"`
-	UpdatedAt                time.Time `json:"updatedAt"`
+	ID                       string `json:"id"`
+	ShipmentID               string `json:"shipmentId"`
+	BranchID                 string `json:"branchId,omitempty"`
+	PackageCode              string `json:"packageCode"`
+	BarcodeValue             string `json:"barcodeValue"`
+	QRValue                  string `json:"qrValue"`
+	PackageType              string `json:"packageType"`
+	Length                   string `json:"length"`
+	Width                    string `json:"width"`
+	Height                   string `json:"height"`
+	DimensionUnit            string `json:"dimensionUnit"`
+	Weight                   string `json:"weight"`
+	WeightUnit               string `json:"weightUnit"`
+	DeclaredValueAmountMinor int64  `json:"declaredValueAmountMinor"`
+	DeclaredValueCurrency    string `json:"declaredValueCurrency"`
+	// DeclaredValueAmount is the standard Money object (FLEET-6.1) beside
+	// the flat fields.
+	DeclaredValueAmount  money.Money `json:"declaredValueAmount"`
+	HandlingInstructions string      `json:"handlingInstructions,omitempty"`
+	Condition            string      `json:"condition"`
+	Status               string      `json:"status"`
+	Version              int64       `json:"version"`
+	CreatedAt            time.Time   `json:"createdAt"`
+	UpdatedAt            time.Time   `json:"updatedAt"`
 }
 
 func view(p models.Package) PackageView {
-	return PackageView{p.ID, p.ShipmentID, p.BranchID, p.PackageCode, p.BarcodeValue, p.QRValue, p.PackageType, p.Length, p.Width, p.Height, p.DimensionUnit, p.Weight, p.WeightUnit, p.DeclaredValueAmountMinor, p.DeclaredValueCurrency, p.HandlingInstructions, p.Condition, p.Status, p.Version, p.CreatedAt, p.UpdatedAt}
+	return PackageView{p.ID, p.ShipmentID, p.BranchID, p.PackageCode, p.BarcodeValue, p.QRValue, p.PackageType, p.Length, p.Width, p.Height, p.DimensionUnit, p.Weight, p.WeightUnit, p.DeclaredValueAmountMinor, p.DeclaredValueCurrency, money.Money{AmountMinor: p.DeclaredValueAmountMinor, Currency: p.DeclaredValueCurrency}, p.HandlingInstructions,
+		p.Condition, p.Status, p.Version, p.CreatedAt, p.UpdatedAt}
 }
 
 type createRequest struct {
@@ -183,7 +200,7 @@ type createRequest struct {
 
 func (h *Handler) create(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.auth(c, t, PermissionPackagesManage) {
+	if !ok || !h.auth(c, &t, PermissionPackagesManage) {
 		return
 	}
 	var b createRequest
@@ -197,7 +214,7 @@ func (h *Handler) create(c *gin.Context) {
 }
 func (h *Handler) list(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.auth(c, t, PermissionPackagesRead) {
+	if !ok || !h.auth(c, &t, PermissionPackagesRead) {
 		return
 	}
 	items, e := h.service.List(c.Request.Context(), t, c.Param("shipmentId"))
@@ -213,7 +230,7 @@ func (h *Handler) list(c *gin.Context) {
 }
 func (h *Handler) get(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.auth(c, t, PermissionPackagesRead) {
+	if !ok || !h.auth(c, &t, PermissionPackagesRead) {
 		return
 	}
 	p, e := h.service.Get(c.Request.Context(), t, c.Param("packageId"))
@@ -225,7 +242,7 @@ func (h *Handler) get(c *gin.Context) {
 }
 func (h *Handler) history(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.auth(c, t, PermissionPackagesRead) {
+	if !ok || !h.auth(c, &t, PermissionPackagesRead) {
 		return
 	}
 	v, e := h.service.History(c.Request.Context(), t, c.Param("packageId"))
@@ -245,7 +262,7 @@ type transitionRequest struct {
 
 func (h *Handler) transition(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.auth(c, t, PermissionPackagesManage) {
+	if !ok || !h.auth(c, &t, PermissionPackagesManage) {
 		return
 	}
 	var b transitionRequest
@@ -273,7 +290,7 @@ type scanRequest struct {
 
 func (h *Handler) scan(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.auth(c, t, PermissionPackagesScan) {
+	if !ok || !h.auth(c, &t, PermissionPackagesScan) {
 		return
 	}
 	var b scanRequest
@@ -288,7 +305,7 @@ func (h *Handler) scan(c *gin.Context) {
 }
 func (h *Handler) custody(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.auth(c, t, PermissionCustodyRead) {
+	if !ok || !h.auth(c, &t, PermissionCustodyRead) {
 		return
 	}
 	v, e := h.service.Custody(c.Request.Context(), t, c.Param("packageId"))
@@ -308,13 +325,67 @@ type custodyRequest struct {
 	ToLocationReference   string    `json:"toLocationReference"`
 	Condition             string    `json:"condition"`
 	EvidenceMediaID       string    `json:"evidenceMediaId"`
+	EvidenceMediaIDs      []string  `json:"evidenceMediaIds"`
 	CorrectionOfEventID   string    `json:"correctionOfEventId"`
 	OccurredAt            time.Time `json:"occurredAt"`
 }
 
+func (b custodyRequest) input() usecases.CustodyInput {
+	return usecases.CustodyInput{FromActorType: b.FromActorType, FromActorReference: b.FromActorReference, ToActorType: b.ToActorType, ToActorReference: b.ToActorReference, FromLocationReference: b.FromLocationReference, ToLocationReference: b.ToLocationReference, Condition: b.Condition, EvidenceMediaID: b.EvidenceMediaID, EvidenceMediaIDs: b.EvidenceMediaIDs, CorrectionOfEventID: b.CorrectionOfEventID, OccurredAt: b.OccurredAt, Source: "CORPORATE_API"}
+}
+
+type custodyEventRequest struct {
+	SubjectType      string `json:"subjectType"`
+	SubjectReference string `json:"subjectReference"`
+	custodyRequest
+}
+
+// recordCustodyEvent is the generic chain-of-custody command (spec 19.12):
+// a handover of a package, shipment, order, asset or specialized record.
+func (h *Handler) recordCustodyEvent(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !h.auth(c, &t, PermissionCustodyRecord) {
+		return
+	}
+	var b custodyEventRequest
+	if !bind(c, &b) {
+		return
+	}
+	h.runIdempotent(c, "POST /custody-events", t, b, func() (int, any, error) {
+		e, x := h.service.RecordSubjectCustody(c.Request.Context(), t, usecases.SubjectCustodyInput{SubjectType: b.SubjectType, SubjectReference: b.SubjectReference, CustodyInput: b.input()})
+		return http.StatusCreated, e, x
+	})
+}
+
+func (h *Handler) listCustodyEvents(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !h.auth(c, &t, PermissionCustodyRead) {
+		return
+	}
+	v, e := h.service.SubjectCustody(c.Request.Context(), t, c.Query("subjectType"), c.Query("subjectReference"))
+	if e != nil {
+		respond.Error(c, e)
+		return
+	}
+	respond.OK(c, v)
+}
+
+func (h *Handler) getCustodyEvent(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !h.auth(c, &t, PermissionCustodyRead) {
+		return
+	}
+	v, e := h.service.GetCustodyEvent(c.Request.Context(), t, c.Param("eventId"))
+	if e != nil {
+		respond.Error(c, e)
+		return
+	}
+	respond.OK(c, v)
+}
+
 func (h *Handler) recordCustody(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.auth(c, t, PermissionCustodyRecord) {
+	if !ok || !h.auth(c, &t, PermissionCustodyRecord) {
 		return
 	}
 	var b custodyRequest
@@ -322,7 +393,7 @@ func (h *Handler) recordCustody(c *gin.Context) {
 		return
 	}
 	h.runIdempotent(c, "POST /packages/:packageId/custody", t, b, func() (int, any, error) {
-		e, x := h.service.RecordCustody(c.Request.Context(), t, c.Param("packageId"), usecases.CustodyInput{FromActorType: b.FromActorType, FromActorReference: b.FromActorReference, ToActorType: b.ToActorType, ToActorReference: b.ToActorReference, FromLocationReference: b.FromLocationReference, ToLocationReference: b.ToLocationReference, Condition: b.Condition, EvidenceMediaID: b.EvidenceMediaID, CorrectionOfEventID: b.CorrectionOfEventID, OccurredAt: b.OccurredAt, Source: "CORPORATE_API"})
+		e, x := h.service.RecordCustody(c.Request.Context(), t, c.Param("packageId"), b.input())
 		return http.StatusCreated, e, x
 	})
 }

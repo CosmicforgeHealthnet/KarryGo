@@ -199,6 +199,31 @@ func TestStartAuthRequiresPhone(t *testing.T) {
 	}
 }
 
+// acceptAllSender accepts every code; delivery itself is not under test.
+type acceptAllSender struct{}
+
+func (acceptAllSender) SendLoginCode(context.Context, string, string, string) error { return nil }
+
+// A sign-in code is only started when it can reach the driver. With debug off
+// and no sender, an email code and (with no SMS channel) any phone code that
+// is not a reserved test number are refused instead of reported as sent.
+func TestStartAuthRefusesUndeliverableCodes(t *testing.T) {
+	svc, _, _, _ := newTestService(t, false)
+	if _, err := svc.StartAuth(context.Background(), StartAuthInput{Phone: "08011112222"}); err == nil {
+		t.Fatal("a phone code with no delivery channel must be refused")
+	}
+	if _, err := svc.StartAuth(context.Background(), StartAuthInput{Email: "driver@example.com"}); err == nil {
+		t.Fatal("an email code with no sender must be refused")
+	}
+	svc.otpSender = acceptAllSender{}
+	if _, err := svc.StartAuth(context.Background(), StartAuthInput{Email: "driver@example.com"}); err != nil {
+		t.Fatalf("an email code with a sender must start: %v", err)
+	}
+	if _, err := svc.StartAuth(context.Background(), StartAuthInput{Phone: "08011112222"}); err == nil {
+		t.Fatal("a sender delivers email only; a phone code must still be refused")
+	}
+}
+
 func TestDebugOTPOnlyPopulatedUnderFlag(t *testing.T) {
 	// The result field is json:"-" so it can never serialize itself, but it must
 	// also stay empty when the flag is off, so the handler has nothing to copy.
@@ -211,8 +236,11 @@ func TestDebugOTPOnlyPopulatedUnderFlag(t *testing.T) {
 		t.Fatalf("debug build should expose a 6-digit OTP, got %q", res.DebugOTP)
 	}
 
+	// Debug off: a code can only be started where it can be delivered, so
+	// sign in by email through a sender.
 	off, _, _, _ := newTestService(t, false)
-	res, err = off.StartAuth(context.Background(), StartAuthInput{Phone: "08011112222"})
+	off.otpSender = acceptAllSender{}
+	res, err = off.StartAuth(context.Background(), StartAuthInput{Email: "driver@example.com"})
 	if err != nil {
 		t.Fatalf("StartAuth: %v", err)
 	}

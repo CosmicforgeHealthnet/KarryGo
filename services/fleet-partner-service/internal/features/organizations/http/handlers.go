@@ -2,34 +2,52 @@
 package http
 
 import (
+	orgrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/repositories"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"cosmicforge/logistics/shared/go/apperrors"
 	"cosmicforge/logistics/shared/go/auth"
+	"cosmicforge/logistics/shared/go/httpx"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/accesscontrol"
 	orgmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/models"
 	orgusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/usecases"
 	providerusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/usecases"
+	staffmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/staff/models"
 	staffusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/staff/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/cursor"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/idempotency"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/pagination"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
 
 // Handler serves the corporate organization/staff/provider routes.
 type Handler struct {
-	organizations *orgusecases.Service
-	staff         *staffusecases.Service
-	providers     *providerusecases.Service
+	organizations OrganizationUseCases
+	staff         StaffUseCases
+	providers     ProviderUseCases
 	authorizer    *accesscontrol.Authorizer
 	sessions      orgusecases.SessionRevoker
+	idempotency   *idempotency.Store
+}
+
+// WithIdempotency attaches the shared durable idempotency store. With it,
+// POST /providers replays the recorded response for a repeated key instead of
+// starting a second provisioning saga; without it (some test routers) the key
+// is still required and still carried to the saga.
+func (h *Handler) WithIdempotency(store *idempotency.Store) *Handler {
+	h.idempotency = store
+	return h
 }
 
 // NewHandler builds the handler. sessions may be nil (matches every other
@@ -38,7 +56,7 @@ type Handler struct {
 // disclosed rather than silently claimed as a security control -- a
 // deployment that wires this handler without a session revoker is choosing
 // that tradeoff, not hitting a hidden gap.
-func NewHandler(organizations *orgusecases.Service, staffService *staffusecases.Service, providers *providerusecases.Service, authorizer *accesscontrol.Authorizer, sessions orgusecases.SessionRevoker) *Handler {
+func NewHandler(organizations OrganizationUseCases, staffService StaffUseCases, providers ProviderUseCases, authorizer *accesscontrol.Authorizer, sessions orgusecases.SessionRevoker) *Handler {
 	return &Handler{organizations: organizations, staff: staffService, providers: providers, authorizer: authorizer, sessions: sessions}
 }
 
@@ -65,8 +83,11 @@ func (h *Handler) RegisterTenantRoutes(group *gin.RouterGroup) {
 	group.GET("/organizations/:organizationId/onboarding-status", h.onboardingStatus)
 	group.POST("/organizations/:organizationId/documents", h.attachDocument)
 	group.GET("/organizations/:organizationId/documents", h.listDocuments)
+	group.DELETE("/organizations/:organizationId/documents/:documentId", h.removeDocument)
+	group.GET("/organizations/:organizationId/documents/:documentId/preview", h.previewDocument)
 	group.POST("/organizations/:organizationId/submit", h.submit)
 	group.GET("/organizations/:organizationId/verification", h.verificationStatus)
+	group.GET("/organizations/:organizationId/activation-readiness", h.activationReadiness)
 	group.GET("/organizations/:organizationId/wallet-provisioning", h.walletStatus)
 	group.POST("/organizations/:organizationId/wallet-provisioning/retry", h.retryWallet)
 	group.POST("/organizations/:organizationId/close-request", h.requestClosure)
@@ -76,11 +97,18 @@ func (h *Handler) RegisterTenantRoutes(group *gin.RouterGroup) {
 	group.POST("/organizations/:organizationId/closure/reject", h.rejectClosure)
 	group.POST("/organizations/:organizationId/closure/execute", h.executeClosure)
 
+	h.registerStructureRoutes(group)
+	h.registerProviderAdminRoutes(group)
+
 	group.GET("/permissions", h.listPermissions)
 	group.GET("/roles", h.listRoles)
 
 	group.GET("/staff", h.listStaff)
+	group.GET("/staff/invitations", h.listStaffInvitations)
 	group.POST("/staff/invitations", h.inviteStaff)
+	group.POST("/staff/invitations/:invitationId/resend", h.resendStaffInvitation)
+	group.DELETE("/staff/invitations/:invitationId", h.cancelStaffInvitation)
+	group.GET("/staff/:staffId", h.getStaffMember)
 	group.POST("/staff/:staffId/suspend", h.suspendStaff)
 	group.POST("/staff/:staffId/reactivate", h.reactivateStaff)
 
@@ -158,6 +186,7 @@ func (h *Handler) createOrganization(c *gin.Context) {
 	claims, _ := auth.ClaimsFromContext(c)
 
 	organization, err := h.organizations.CreateDraft(c.Request.Context(), orgusecases.CreateDraftInput{
+		IdempotencyKey:     c.GetHeader("Idempotency-Key"),
 		IdentityID:         claims.Subject,
 		OwnerName:          request.OwnerName,
 		LegalName:          request.LegalName,
@@ -167,6 +196,7 @@ func (h *Handler) createOrganization(c *gin.Context) {
 		OrganizationType:   request.OrganizationType,
 		Timezone:           request.Timezone,
 		DefaultCurrency:    request.DefaultCurrency,
+		RequestID:          httpx.GetRequestID(c), CorrelationID: middleware.GetCorrelationID(c),
 	})
 	if err != nil {
 		respond.Error(c, err)
@@ -208,6 +238,7 @@ type updateRepresentativeRequest struct {
 	AuthorityType           string     `json:"authorityType"`
 	AuthorityDocumentFileID *string    `json:"authorityDocumentFileId"`
 	Status                  string     `json:"status"`
+	IsOnboardingOwner       *bool      `json:"isOnboardingOwner"`
 	EffectiveTo             *time.Time `json:"effectiveTo"`
 }
 
@@ -355,6 +386,7 @@ func (h *Handler) updateOrganization(c *gin.Context) {
 	}
 
 	organization, err := h.organizations.UpdateOrganization(c.Request.Context(), orgusecases.UpdateOrganizationInput{
+		OrganizationType:   request.OrganizationType,
 		OrganizationID:     tenantCtx.OrganizationID,
 		LegalName:          request.LegalName,
 		TradingName:        request.TradingName,
@@ -372,14 +404,16 @@ func (h *Handler) updateOrganization(c *gin.Context) {
 	}
 
 	respond.OK(c, gin.H{
-		"organizationId":  organization.ID,
-		"legalName":       organization.LegalName,
-		"tradingName":     organization.TradingName,
-		"status":          organization.Status,
-		"countryCode":     organization.CountryCode,
-		"timezone":        organization.Timezone,
-		"defaultCurrency": organization.DefaultCurrency,
-		"version":         organization.Version,
+		"organizationId":     organization.ID,
+		"legalName":          organization.LegalName,
+		"tradingName":        organization.TradingName,
+		"registrationNumber": organization.RegistrationNumber,
+		"organizationType":   organization.OrganizationType,
+		"status":             organization.Status,
+		"countryCode":        organization.CountryCode,
+		"timezone":           organization.Timezone,
+		"defaultCurrency":    organization.DefaultCurrency,
+		"version":            organization.Version,
 	})
 }
 
@@ -398,6 +432,19 @@ func (h *Handler) createRepresentative(c *gin.Context) {
 		return
 	}
 
+	var identityReference *string
+	if request.IdentityReference != nil && !request.IsOnboardingOwner {
+		respond.Error(c, apperrors.BadRequest("Another person's representative record cannot be linked to your account.", nil))
+		return
+	}
+	if request.IsOnboardingOwner {
+		claims, ok := auth.ClaimsFromContext(c)
+		if !ok {
+			respond.Error(c, apperrors.Unauthorized("Sign in again to select yourself as representative.", nil))
+			return
+		}
+		identityReference = &claims.Subject
+	}
 	rep, err := h.organizations.CreateRepresentative(c.Request.Context(), orgusecases.CreateRepresentativeInput{
 		OrganizationID:          tenantCtx.OrganizationID,
 		FullName:                request.FullName,
@@ -406,7 +453,7 @@ func (h *Handler) createRepresentative(c *gin.Context) {
 		Phone:                   request.Phone,
 		AuthorityType:           request.AuthorityType,
 		AuthorityDocumentFileID: request.AuthorityDocumentFileID,
-		IdentityReference:       request.IdentityReference,
+		IdentityReference:       identityReference,
 		IsOnboardingOwner:       request.IsOnboardingOwner,
 		RequestID:               tenantCtx.RequestID,
 		CorrelationID:           tenantCtx.CorrelationID,
@@ -416,12 +463,7 @@ func (h *Handler) createRepresentative(c *gin.Context) {
 		return
 	}
 
-	respond.Created(c, gin.H{
-		"representativeId": rep.ID,
-		"fullName":         rep.FullName,
-		"roleTitle":        rep.RoleTitle,
-		"status":           rep.Status,
-	})
+	respond.Created(c, representativeResponse(rep))
 }
 
 func (h *Handler) listRepresentatives(c *gin.Context) {
@@ -469,9 +511,19 @@ func (h *Handler) updateRepresentative(c *gin.Context) {
 		return
 	}
 
+	var identityReference *string
+	if request.IsOnboardingOwner != nil && *request.IsOnboardingOwner {
+		claims, ok := auth.ClaimsFromContext(c)
+		if !ok {
+			respond.Error(c, apperrors.Unauthorized("Sign in again to select yourself as representative.", nil))
+			return
+		}
+		identityReference = &claims.Subject
+	}
 	rep, err := h.organizations.UpdateRepresentative(c.Request.Context(), orgusecases.UpdateRepresentativeInput{
-		OrganizationID:          tenantCtx.OrganizationID,
-		RepresentativeID:        repID,
+		OrganizationID:    tenantCtx.OrganizationID,
+		RepresentativeID:  repID,
+		IdentityReference: identityReference, IsOnboardingOwner: request.IsOnboardingOwner,
 		FullName:                request.FullName,
 		RoleTitle:               request.RoleTitle,
 		Email:                   request.Email,
@@ -489,12 +541,7 @@ func (h *Handler) updateRepresentative(c *gin.Context) {
 		return
 	}
 
-	respond.OK(c, gin.H{
-		"representativeId": repID,
-		"fullName":         rep.FullName,
-		"roleTitle":        rep.RoleTitle,
-		"status":           rep.Status,
-	})
+	respond.OK(c, representativeResponse(rep))
 }
 
 type markStageRequest struct {
@@ -583,7 +630,7 @@ func (h *Handler) getProfile(c *gin.Context) {
 
 	// Handle nil profile (no profile exists yet)
 	if profile == nil {
-		respond.OK(c, gin.H{})
+		respond.OK(c, nil)
 		return
 	}
 
@@ -711,10 +758,18 @@ func (h *Handler) markStage(c *gin.Context) {
 		return
 	}
 
-	respond.OK(c, gin.H{
-		"stage":  stage,
-		"status": status,
-	})
+	actual, err := h.organizations.GetOnboardingStatus(c.Request.Context(), tenantCtx.OrganizationID)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	for _, current := range actual.Stages {
+		if current.Stage == stage {
+			respond.OK(c, gin.H{"stage": stage, "status": current.Status, "missingFields": current.MissingFields})
+			return
+		}
+	}
+	respond.Error(c, apperrors.NotFound("Onboarding stage not found.", nil))
 }
 
 func (h *Handler) currentOrganization(c *gin.Context) {
@@ -725,21 +780,22 @@ func (h *Handler) currentOrganization(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "organization.read") {
 		return
 	}
-	organizations, _ := h.organizations.Repositories()
-	organization, err := organizations.GetByID(c.Request.Context(), tenantCtx.OrganizationID)
+	organization, err := h.organizations.GetOrganization(c.Request.Context(), tenantCtx.OrganizationID)
 	if err != nil {
 		respond.Error(c, err)
 		return
 	}
 	respond.OK(c, gin.H{
-		"organizationId":  organization.ID,
-		"legalName":       organization.LegalName,
-		"tradingName":     organization.TradingName,
-		"status":          organization.Status,
-		"countryCode":     organization.CountryCode,
-		"timezone":        organization.Timezone,
-		"defaultCurrency": organization.DefaultCurrency,
-		"version":         organization.Version,
+		"organizationId":     organization.ID,
+		"legalName":          organization.LegalName,
+		"tradingName":        organization.TradingName,
+		"registrationNumber": organization.RegistrationNumber,
+		"organizationType":   organization.OrganizationType,
+		"status":             organization.Status,
+		"countryCode":        organization.CountryCode,
+		"timezone":           organization.Timezone,
+		"defaultCurrency":    organization.DefaultCurrency,
+		"version":            organization.Version,
 	})
 }
 
@@ -765,12 +821,16 @@ func (h *Handler) onboardingStatus(c *gin.Context) {
 		})
 	}
 	body := gin.H{
-		"organizationId":      status.OrganizationID,
-		"organizationStatus":  status.OrganizationStatus,
-		"organizationVersion": status.OrganizationVersion,
-		"stages":              stages,
-		"allowedNextActions":  status.AllowedNextActions,
-		"updatedAt":           status.UpdatedAt,
+		"organizationId":        status.OrganizationID,
+		"organizationStatus":    status.OrganizationStatus,
+		"organizationVersion":   status.OrganizationVersion,
+		"stages":                stages,
+		"supportedCapabilities": orgmodels.SupportedCapabilities,
+		"authorityTypes":        orgmodels.SupportedAuthorityTypes,
+		"organizationTypes":     orgmodels.SupportedOrganizationTypes,
+		"requiredDocumentTypes": orgmodels.RequiredDocumentTypes,
+		"allowedNextActions":    status.AllowedNextActions,
+		"updatedAt":             status.UpdatedAt,
 	}
 	if status.Verification != nil {
 		body["verification"] = gin.H{
@@ -780,15 +840,16 @@ func (h *Handler) onboardingStatus(c *gin.Context) {
 		}
 	}
 	if status.Wallet != nil {
-		// Only the provisioning state — never a balance.
+		// Only the provisioning state â€” never a balance.
 		body["walletProvisioning"] = gin.H{"status": status.Wallet.Status}
 	}
 	respond.OK(c, body)
 }
 
 type attachDocumentRequest struct {
-	DocumentType string `json:"documentType"`
-	FileID       string `json:"fileId"`
+	ReplaceDocumentID string `json:"replaceDocumentId"`
+	DocumentType      string `json:"documentType"`
+	FileID            string `json:"fileId"`
 }
 
 func (h *Handler) attachDocument(c *gin.Context) {
@@ -805,7 +866,7 @@ func (h *Handler) attachDocument(c *gin.Context) {
 		return
 	}
 	document, err := h.organizations.AttachDocument(c.Request.Context(), orgusecases.AttachDocumentInput{
-		Tenant: tenantCtx, DocumentType: request.DocumentType, FileID: request.FileID,
+		Tenant: tenantCtx, DocumentType: request.DocumentType, FileID: request.FileID, ReplaceDocumentID: request.ReplaceDocumentID,
 	})
 	if err != nil {
 		respond.Error(c, err)
@@ -822,8 +883,7 @@ func (h *Handler) listDocuments(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "organization.read") {
 		return
 	}
-	_, onboarding := h.organizations.Repositories()
-	documents, err := onboarding.ListDocuments(c.Request.Context(), tenantCtx.OrganizationID)
+	documents, err := h.organizations.ListDocuments(c.Request.Context(), tenantCtx.OrganizationID)
 	if err != nil {
 		respond.Error(c, err)
 		return
@@ -870,13 +930,17 @@ func (h *Handler) verificationStatus(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "organization.read") {
 		return
 	}
-	_, onboarding := h.organizations.Repositories()
-	request, err := onboarding.LatestVerificationRequest(c.Request.Context(), tenantCtx.OrganizationID)
+	request, err := h.organizations.LatestVerificationRequest(c.Request.Context(), tenantCtx.OrganizationID)
+	if errors.Is(err, orgrepos.ErrNotFound) {
+		// Nothing has been submitted for verification yet.
+		respond.OK(c, gin.H{"status": "NOT_SUBMITTED", "submissionVersion": 0, "issues": []any{}})
+		return
+	}
 	if err != nil {
 		respond.Error(c, err)
 		return
 	}
-	issues, err := onboarding.ListVerificationIssues(c.Request.Context(), tenantCtx.OrganizationID, request.ID)
+	issues, err := h.organizations.ListVerificationIssues(c.Request.Context(), tenantCtx.OrganizationID, request.ID)
 	if err != nil {
 		respond.Error(c, err)
 		return
@@ -894,9 +958,12 @@ func (h *Handler) walletStatus(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "organization.read") {
 		return
 	}
-	_, onboarding := h.organizations.Repositories()
-	wallet, err := onboarding.GetWalletProvisioning(c.Request.Context(), tenantCtx.OrganizationID)
+	wallet, err := h.organizations.GetWalletProvisioning(c.Request.Context(), tenantCtx.OrganizationID)
 	if err != nil {
+		if errors.Is(err, orgrepos.ErrNotFound) {
+			respond.OK(c, gin.H{"status": orgmodels.WalletStatusNotRequested, "attempts": 0})
+			return
+		}
 		respond.Error(c, err)
 		return
 	}
@@ -948,6 +1015,28 @@ func (h *Handler) requestClosure(c *gin.Context) {
 	respond.Created(c, gin.H{"closureRequestId": closure.ID, "status": closure.Status})
 }
 
+// activationReadiness reports every activation gate and whether it passes,
+// so the company can see what still stands between it and activation.
+func (h *Handler) activationReadiness(c *gin.Context) {
+	tenantCtx, ok := requireTenant(c)
+	if !ok || !requireScopedPath(c, tenantCtx) {
+		return
+	}
+	if !h.authorize(c, tenantCtx, "organization.read") {
+		return
+	}
+	assessment, err := h.organizations.EvaluateActivation(c.Request.Context(), tenantCtx.OrganizationID)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	gates := make([]gin.H, 0, len(assessment.Gates))
+	for _, gate := range assessment.Gates {
+		gates = append(gates, gin.H{"name": gate.Name, "passed": gate.Passed, "detail": gate.Detail})
+	}
+	respond.OK(c, gin.H{"ready": assessment.Ready, "gates": gates})
+}
+
 func (h *Handler) closureStatus(c *gin.Context) {
 	tenantCtx, ok := requireTenant(c)
 	if !ok || !requireScopedPath(c, tenantCtx) {
@@ -957,6 +1046,11 @@ func (h *Handler) closureStatus(c *gin.Context) {
 		return
 	}
 	closure, blockers, err := h.organizations.GetClosureStatus(c.Request.Context(), tenantCtx.OrganizationID)
+	if errors.Is(err, orgrepos.ErrNotFound) {
+		// No open closure request: a clean 404, not an internal error.
+		respond.Error(c, apperrors.NotFound("No closure request is open.", nil))
+		return
+	}
 	if err != nil {
 		respond.Error(c, err)
 		return
@@ -1070,7 +1164,7 @@ func (h *Handler) listPermissions(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "roles.read") {
 		return
 	}
-	permissions, err := h.staff.Roles().ListPermissions(c.Request.Context())
+	permissions, err := h.staff.ListPermissions(c.Request.Context())
 	if err != nil {
 		respond.Error(c, err)
 		return
@@ -1086,7 +1180,7 @@ func (h *Handler) listRoles(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "roles.read") {
 		return
 	}
-	roles, err := h.staff.Roles().ListRoles(c.Request.Context(), tenantCtx.OrganizationID)
+	roles, err := h.staff.ListRoles(c.Request.Context(), tenantCtx.OrganizationID)
 	if err != nil {
 		respond.Error(c, err)
 		return
@@ -1102,15 +1196,93 @@ func (h *Handler) listStaff(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "staff.read") {
 		return
 	}
-	members, err := h.staff.ListStaff(c.Request.Context(), tenant.Query{
-		OrganizationID:     tenantCtx.OrganizationID,
-		PermittedBranchIDs: tenantCtx.PermittedBranchIDs,
-	})
+	// Spec 6/36: cursor pagination, at most 200 per page. Without a limit the
+	// page is the full 200, so existing callers see the same rows as before;
+	// the difference is that a larger directory now returns nextCursor instead
+	// of being cut off silently.
+	limit, after, afterID, ok := timeCursorPage(c)
+	if !ok {
+		return
+	}
+	result, err := h.staff.StaffDirectory(c.Request.Context(), tenantCtx.OrganizationID,
+		staffusecases.StaffDirectoryPage{Limit: limit, AfterCreatedAt: after, AfterID: afterID})
 	if err != nil {
 		respond.Error(c, err)
 		return
 	}
-	respond.List(c, members, "")
+	next := ""
+	if result.HasMore && len(result.Entries) > 0 {
+		last := result.Entries[len(result.Entries)-1]
+		next = cursor.EncodeTime(last.CreatedAt, last.ID)
+	}
+	respond.List(c, result.Entries, next)
+}
+
+func (h *Handler) getStaffMember(c *gin.Context) {
+	tenantCtx, ok := requireTenant(c)
+	if !ok {
+		return
+	}
+	if !h.authorize(c, tenantCtx, "staff.read") {
+		return
+	}
+	member, err := h.staff.StaffMember(c.Request.Context(), tenantCtx.OrganizationID, c.Param("staffId"))
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, member)
+}
+
+func (h *Handler) listStaffInvitations(c *gin.Context) {
+	tenantCtx, ok := requireTenant(c)
+	if !ok {
+		return
+	}
+	if !h.authorize(c, tenantCtx, "staff.read") {
+		return
+	}
+	invitations, err := h.staff.ListInvitations(c.Request.Context(), tenantCtx, 100)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	views := make([]staffmodels.InvitationView, 0, len(invitations))
+	for _, invitation := range invitations {
+		views = append(views, invitation.View())
+	}
+	respond.List(c, views, "")
+}
+
+func (h *Handler) resendStaffInvitation(c *gin.Context) {
+	tenantCtx, ok := requireTenant(c)
+	if !ok {
+		return
+	}
+	if !h.authorize(c, tenantCtx, "staff.invite") {
+		return
+	}
+	invitation, err := h.staff.ResendInvitation(c.Request.Context(), tenantCtx, c.Param("invitationId"))
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, invitation.View())
+}
+
+func (h *Handler) cancelStaffInvitation(c *gin.Context) {
+	tenantCtx, ok := requireTenant(c)
+	if !ok {
+		return
+	}
+	if !h.authorize(c, tenantCtx, "staff.invite") {
+		return
+	}
+	if err := h.staff.CancelInvitation(c.Request.Context(), tenantCtx, c.Param("invitationId")); err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, gin.H{"invitationId": c.Param("invitationId"), "status": "CANCELLED"})
 }
 
 type inviteStaffRequest struct {
@@ -1162,7 +1334,7 @@ func (h *Handler) changeStaffStatus(c *gin.Context, status string, permission st
 	if !h.authorize(c, tenantCtx, permission) {
 		return
 	}
-	expectedVersion, err := expectedVersionFrom(c)
+	expectedVersion, err := requiredExpectedVersion(c)
 	if err != nil {
 		respond.Error(c, err)
 		return
@@ -1196,6 +1368,25 @@ func (h *Handler) createProvider(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "providers.create") {
 		return
 	}
+	// Spec 6j: provisioning requires a caller-supplied Idempotency-Key. A key
+	// derived from the email and category (the old fallback) made two
+	// deliberate provisioning attempts indistinguishable from one retried
+	// request, and gave no replay protection at all.
+	key := strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+	if key == "" {
+		respond.Error(c, apperrors.BadRequest("Idempotency-Key header is required.", nil))
+		return
+	}
+	if h.idempotency != nil {
+		idempotency.ExecuteHTTP(c, h.idempotency, tenantCtx.OrganizationID, "POST /providers", func() {
+			h.provisionProvider(c, tenantCtx, key)
+		})
+		return
+	}
+	h.provisionProvider(c, tenantCtx, key)
+}
+
+func (h *Handler) provisionProvider(c *gin.Context, tenantCtx tenant.Context, key string) {
 	var request createProviderRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
 		respond.Error(c, apperrors.BadRequest("Request body must be valid JSON.", nil))
@@ -1205,7 +1396,7 @@ func (h *Handler) createProvider(c *gin.Context) {
 		Tenant: tenantCtx, LegalName: request.LegalName, Email: request.Email, Phone: request.Phone,
 		ServiceCategory: request.ServiceCategory, HomeBranchID: request.HomeBranchID,
 		RelationshipType: request.RelationshipType, EmploymentType: request.EmploymentType,
-		EmployeeNumber: request.EmployeeNumber, IdempotencyKey: c.GetHeader("Idempotency-Key"),
+		EmployeeNumber: request.EmployeeNumber, IdempotencyKey: key,
 	})
 	if err != nil {
 		respond.Error(c, err)
@@ -1226,15 +1417,52 @@ func (h *Handler) listProviders(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "providers.read") {
 		return
 	}
-	memberships, err := h.providers.Repository().ListMemberships(c.Request.Context(), tenant.Query{
+	limit := cursor.DefaultLimit
+	if raw := c.Query("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > cursor.MaxLimit {
+			respond.Error(c, apperrors.Validation("limit must be between 1 and 100.",
+				[]apperrors.FieldViolation{{Field: "limit", Message: "Out of range."}}))
+			return
+		}
+		limit = parsed
+	}
+	position, hasCursor, err := cursor.Decode(c.Query("cursor"))
+	if err != nil {
+		respond.Error(c, apperrors.Validation("The cursor is not valid.",
+			[]apperrors.FieldViolation{{Field: "cursor", Message: "Malformed."}}))
+		return
+	}
+	query := tenant.Query{
 		OrganizationID:     tenantCtx.OrganizationID,
 		PermittedBranchIDs: tenantCtx.PermittedBranchIDs,
-	})
+		Limit:              limit,
+	}
+	if hasCursor {
+		query.CursorSortValue, query.CursorLastID = position.SortValue, position.LastID
+	}
+	memberships, err := h.providers.ListMemberships(c.Request.Context(), query)
 	if err != nil {
 		respond.Error(c, err)
 		return
 	}
-	respond.List(c, providerViews(memberships), "")
+	next := ""
+	if len(memberships) == limit {
+		last := memberships[len(memberships)-1]
+		next = cursor.EncodeTime(last.CreatedAt, last.ID)
+	}
+	respond.List(c, providerViews(memberships), next)
+}
+
+// visibleProvider loads a membership inside the caller's tenant and branch
+// scope. Unknown or out-of-scope ids are 404; real failures stay errors.
+func (h *Handler) visibleProvider(c *gin.Context, tenantCtx tenant.Context) (*providerMembership, bool) {
+	membership, err := h.providers.VisibleMembership(c.Request.Context(), tenantCtx, c.Param("membershipId"))
+	if err != nil {
+		respond.Error(c, err)
+		return nil, false
+	}
+	return membership, true
 }
 
 func (h *Handler) getProvider(c *gin.Context) {
@@ -1245,10 +1473,8 @@ func (h *Handler) getProvider(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "providers.read") {
 		return
 	}
-	membership, err := h.providers.Repository().GetMembership(c.Request.Context(),
-		tenantCtx.OrganizationID, c.Param("membershipId"))
-	if err != nil {
-		respond.Error(c, apperrors.NotFound("Provider not found.", nil))
+	membership, ok := h.visibleProvider(c, tenantCtx)
+	if !ok {
 		return
 	}
 	respond.OK(c, providerViews([]providerMembership{*membership})[0])
@@ -1262,7 +1488,10 @@ func (h *Handler) suspendProvider(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "providers.suspend") {
 		return
 	}
-	expectedVersion, err := expectedVersionFrom(c)
+	if _, ok := h.visibleProvider(c, tenantCtx); !ok {
+		return
+	}
+	expectedVersion, err := requiredExpectedVersion(c)
 	if err != nil {
 		respond.Error(c, err)
 		return
@@ -1285,10 +1514,9 @@ func (h *Handler) providerProvisioningStatus(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "providers.read") {
 		return
 	}
-	saga, err := h.providers.Repository().GetSaga(c.Request.Context(),
-		tenantCtx.OrganizationID, c.Param("membershipId"))
+	saga, err := h.providers.ProvisioningStatus(c.Request.Context(), tenantCtx, c.Param("membershipId"))
 	if err != nil {
-		respond.Error(c, apperrors.NotFound("Provisioning status not found.", nil))
+		respond.Error(c, err)
 		return
 	}
 	respond.OK(c, gin.H{
@@ -1309,13 +1537,55 @@ func (h *Handler) providerHistory(c *gin.Context) {
 	if !h.authorize(c, tenantCtx, "providers.read") {
 		return
 	}
-	history, err := h.providers.Repository().ListHistory(c.Request.Context(),
-		tenantCtx.OrganizationID, c.Param("membershipId"))
+	limit, after, afterID, ok := timeCursorPage(c)
+	if !ok {
+		return
+	}
+	page, err := h.providers.HistoryPageOf(c.Request.Context(), tenantCtx, c.Param("membershipId"), limit, after, afterID)
 	if err != nil {
 		respond.Error(c, err)
 		return
 	}
-	respond.List(c, history, "")
+	next := ""
+	if page.HasMore && len(page.Entries) > 0 {
+		last := page.Entries[len(page.Entries)-1]
+		next = cursor.EncodeTime(last.OccurredAt, last.ID)
+	}
+	respond.List(c, page.Entries, next)
+}
+
+// timeCursorPage reads limit and cursor for a list keyed on (timestamp DESC,
+// id DESC). limit is 1-200 (absent means the full page of 200, so callers
+// that never paginated see the same rows as before); a malformed value or
+// cursor is answered with a validation error and ok=false.
+func timeCursorPage(c *gin.Context) (limit int, after *time.Time, afterID string, ok bool) {
+	if raw := c.Query("limit"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > pagination.MaxLimit {
+			respond.Error(c, apperrors.Validation("limit must be between 1 and 200.",
+				[]apperrors.FieldViolation{{Field: "limit", Message: "Out of range."}}))
+			return 0, nil, "", false
+		}
+		limit = parsed
+	}
+	position, hasCursor, err := cursor.Decode(c.Query("cursor"))
+	if err != nil {
+		respond.Error(c, apperrors.Validation("The cursor is not valid.",
+			[]apperrors.FieldViolation{{Field: "cursor", Message: "Malformed."}}))
+		return 0, nil, "", false
+	}
+	if hasCursor {
+		sortTime := position.SortTime()
+		after, afterID = &sortTime, position.LastID
+	}
+	return limit, after, afterID, true
+}
+
+// requiredExpectedVersion reads a mandatory If-Match header. Provider
+// lifecycle writes use it so a missing header is refused instead of being
+// applied to whatever version happens to be current (a blind write).
+func requiredExpectedVersion(c *gin.Context) (int64, error) {
+	return concurrency.ParseIfMatch(c.GetHeader("If-Match"))
 }
 
 func expectedVersionFrom(c *gin.Context) (int64, error) {
@@ -1328,3 +1598,52 @@ func expectedVersionFrom(c *gin.Context) (int64, error) {
 
 var _ = orgmodels.StageActivation
 var _ = http.StatusOK
+
+func representativeResponse(rep *orgmodels.Representative) gin.H {
+	return gin.H{"id": rep.ID, "representativeId": rep.ID, "organizationId": rep.OrganizationID, "fullName": rep.FullName, "roleTitle": rep.RoleTitle, "email": rep.Email, "phone": rep.Phone, "authorityType": rep.AuthorityType, "authorityDocumentFileId": rep.AuthorityDocumentFileID, "identityReference": rep.IdentityReference, "isOnboardingOwner": rep.IsOnboardingOwner, "status": rep.Status, "version": rep.Version, "effectiveFrom": rep.EffectiveFrom, "effectiveTo": rep.EffectiveTo, "createdAt": rep.CreatedAt, "updatedAt": rep.UpdatedAt}
+}
+func (h *Handler) removeDocument(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !requireScopedPath(c, t) {
+		return
+	}
+	if !h.authorize(c, t, "organization.update") {
+		return
+	}
+	if err := h.organizations.RemoveDocument(c.Request.Context(), t, c.Param("documentId")); err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, gin.H{"documentId": c.Param("documentId"), "status": "REMOVED"})
+}
+
+// previewDocument streams an attached company document to the organization's
+// own users for viewing. It needs only read permission, so a member who
+// cannot change documents can still look at them.
+//
+// The response is the document bytes, never a Media URL or grant. It is
+// marked private, uncacheable, non-sniffable and unframeable, and is served
+// as an attachment so a direct navigation can never render it in Fleet's
+// origin; the web app reads it through an authenticated request instead.
+func (h *Handler) previewDocument(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !requireScopedPath(c, t) {
+		return
+	}
+	if !h.authorize(c, t, "organization.read") {
+		return
+	}
+	preview, err := h.organizations.PreviewDocument(c.Request.Context(), t, c.Param("documentId"))
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	filename := strings.ToLower(strings.ReplaceAll(preview.DocumentType, "_", "-")) + preview.Extension
+	c.Header("Cache-Control", "no-store, private, max-age=0")
+	c.Header("Pragma", "no-cache")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; sandbox")
+	c.Header("Cross-Origin-Resource-Policy", "same-origin")
+	c.Header("Content-Disposition", `attachment; filename="`+filename+`"`)
+	c.Data(http.StatusOK, preview.ContentType, preview.Content)
+}

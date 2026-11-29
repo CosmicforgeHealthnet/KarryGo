@@ -154,9 +154,12 @@ type Invitation struct {
 	AcceptedAt            *time.Time
 	DeclinedAt            *time.Time
 	ConsumedAt            *time.Time
-	Version               int64
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
+	// LastSentAt and ResendCount are the resend rate-limit state (FLEET-10.8).
+	LastSentAt  *time.Time
+	ResendCount int
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // Capability is an organization-controlled provider capability set.
@@ -215,6 +218,10 @@ type ProvisioningSaga struct {
 	Version                  int64
 	CreatedAt                time.Time
 	UpdatedAt                time.Time
+	// AssociationID is the owning service's association (provider link) id;
+	// empty until the association was created there.
+	AssociationID            string
+	AssociationSourceVersion int64
 }
 
 // SubWalletLink projects the provider sub-wallet identity. It never stores a
@@ -235,18 +242,18 @@ type SubWalletLink struct {
 
 // HistoryEntry is one append-only membership transition.
 type HistoryEntry struct {
-	ID             string
-	OrganizationID string
-	MembershipID   string
-	FromStatus     string
-	ToStatus       string
-	ActorType      string
-	ActorID        string
-	ReasonCode     string
-	ReasonText     *string
-	RequestID      string
-	CorrelationID  string
-	OccurredAt     time.Time
+	ID             string    `json:"id"`
+	OrganizationID string    `json:"organizationId"`
+	MembershipID   string    `json:"membershipId"`
+	FromStatus     string    `json:"fromStatus"`
+	ToStatus       string    `json:"toStatus"`
+	ActorType      string    `json:"actorType"`
+	ActorID        string    `json:"actorId"`
+	ReasonCode     string    `json:"reasonCode"`
+	ReasonText     *string   `json:"reasonText"`
+	RequestID      string    `json:"requestId"`
+	CorrelationID  string    `json:"correlationId"`
+	OccurredAt     time.Time `json:"occurredAt"`
 }
 
 // AllowedTransitions defines the managed-provider membership state machine.

@@ -2,13 +2,15 @@
 
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
+  UserCog,
+  Navigation,
   Truck,
   Briefcase,
   Warehouse,
@@ -38,7 +40,14 @@ import { useAuthStore } from "@/lib/stores/authStore";
 import { useOrganizationStore } from "@/lib/stores/organizationStore";
 import { organizationService } from "@/lib/services/organizationService";
 import { PendingVerificationBanner } from "@/components/features/PendingVerificationBanner";
-import { setOrgStatusCookie } from "@/lib/utils/orgStatusCookie";
+import { clearStaleSessionMarker } from "@/lib/auth/sessionMarker";
+import { RestrictedActionNotice } from "@/components/features/RestrictedActionNotice";
+import {
+  belongsInSetup,
+  organizationAccess,
+  organizationDestination,
+  type OrganizationAccess,
+} from "@/lib/auth/organizationDestination";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 const NAV_SECTIONS = [
@@ -53,6 +62,7 @@ const NAV_SECTIONS = [
     items: [
       { label: "Operations", href: "/operations/marketplace", icon: <Route className="h-4 w-4" /> },
       { label: "Control Tower", href: "/operations/control-tower", icon: <Radar className="h-4 w-4" /> },
+      { label: "Trips", href: "/operations/trips", icon: <Navigation className="h-4 w-4" /> },
       { label: "Dispatch", href: "/operations/dispatch", icon: <ClipboardList className="h-4 w-4" /> },
       { label: "Routes", href: "/operations/routes", icon: <GitBranch className="h-4 w-4" /> },
       { label: "Geofences", href: "/operations/geofences", icon: <MapPin className="h-4 w-4" /> },
@@ -63,7 +73,7 @@ const NAV_SECTIONS = [
     items: [
       { label: "Providers", href: "/providers", icon: <Users className="h-4 w-4" /> },
       { label: "Fleet", href: "/fleet/assets", icon: <Car className="h-4 w-4" /> },
-      { label: "Workforce", href: "/workforce/shifts", icon: <Briefcase className="h-4 w-4" /> },
+      { label: "Workforce", href: "/workforce", icon: <Briefcase className="h-4 w-4" /> },
       { label: "Warehouse", href: "/warehouse", icon: <Warehouse className="h-4 w-4" /> },
     ]
   },
@@ -72,6 +82,13 @@ const NAV_SECTIONS = [
     items: [
       { label: "CRM", href: "/crm/customers", icon: <Gem className="h-4 w-4" /> },
       { label: "Finance", href: "/finance", icon: <Wallet className="h-4 w-4" /> },
+    ]
+  },
+  {
+    label: "TEAM",
+    items: [
+      { label: "Staff", href: "/settings/staff", icon: <UserCog className="h-4 w-4" /> },
+      { label: "Roles", href: "/settings/roles", icon: <Lock className="h-4 w-4" /> },
     ]
   },
   // {
@@ -144,7 +161,12 @@ export default function DashboardLayout({
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   const { _hasHydrated, accessToken, identityId, logout } = useAuthStore();
-  const { organization, setOrganization, isPending, setLoading } = useOrganizationStore();
+  const { organization, setOrganization, setLoading } = useOrganizationStore();
+  // Access is decided only from the status this layout has just read from the
+  // server; the persisted organization store is never trusted for it.
+  const [access, setAccess] = useState<OrganizationAccess | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const lastStatusRead = useRef(0);
 
   const pageName = getPageName(pathname);
   const activeItem = findActiveNavItem(pathname);
@@ -154,42 +176,81 @@ export default function DashboardLayout({
   const avatarInitials = initialsFrom(displayName);
   const displayRole = "Fleet Manager";
 
-  useEffect(() => {
-    if (!_hasHydrated) return;
-
-    if (!accessToken) {
-      router.replace("/sign-in");
-      return;
-    }
-
-    const fetchOrganization = async () => {
+  // Reads the company's authoritative status and applies the shared lifecycle
+  // policy. A background read (focus, interval, after a refused action) only
+  // updates access; it never replaces the dashboard with an error.
+  const readOrganization = useCallback(
+    async (background: boolean) => {
+      lastStatusRead.current = Date.now();
       try {
-        setLoading(true);
         const org = await organizationService.getCurrentOrganization();
         setOrganization(org);
-
-        if (org?.status) {
-          setOrgStatusCookie(org.status);
-        }
-
-        if (org?.status === "DRAFT") {
-          router.replace("/setup");
+        if (belongsInSetup(org.status)) {
+          // Still onboarding, or corrections were requested.
+          router.replace(organizationDestination(org.status));
           return;
         }
-      } catch (error: any) {
-        if (error?.response?.status === 401) {
+        setAccess(organizationAccess(org.status));
+        setLoadError(null);
+      } catch (error: unknown) {
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        if (status === 401) {
           router.replace("/sign-in");
           return;
         }
-        console.error("Failed to fetch organization:", error);
+        if ((status === 403 || status === 404) && useAuthStore.getState().organizations.length === 0) {
+          // A new account without a company yet.
+          router.replace(organizationDestination(null));
+          return;
+        }
+        if (!background) setLoadError("We couldn't confirm your company's status.");
       } finally {
-        setLoading(false);
-        setIsLoading(false);
+        if (!background) {
+          setLoading(false);
+          setIsLoading(false);
+        }
       }
-    };
+    },
+    [router, setOrganization, setLoading],
+  );
 
-    fetchOrganization();
-  }, [accessToken, _hasHydrated, router, setOrganization, setLoading]);
+  useEffect(() => {
+    if (!_hasHydrated) return;
+    if (!accessToken) {
+      clearStaleSessionMarker();
+      router.replace("/sign-in");
+      return;
+    }
+    // The read is asynchronous; state changes only when it settles.
+    queueMicrotask(() => void readOrganization(false));
+    // Read once per session token; refreshes are handled below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, _hasHydrated]);
+
+  // Pick up approval (or a change request) without a new sign-in: re-read the
+  // status when the tab regains focus (at most once a minute) and every five
+  // minutes while the company is not yet operational.
+  useEffect(() => {
+    if (!access) return;
+    const refreshIfStale = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastStatusRead.current > 60_000)
+        void readOrganization(true);
+    };
+    document.addEventListener("visibilitychange", refreshIfStale);
+    window.addEventListener("focus", refreshIfStale);
+    const interval =
+      access === "operational" ? undefined : window.setInterval(() => void readOrganization(true), 5 * 60_000);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshIfStale);
+      window.removeEventListener("focus", refreshIfStale);
+      if (interval) window.clearInterval(interval);
+    };
+  }, [access, readOrganization]);
+
+  // A refused action may mean the status changed; confirm it.
+  const onRefusal = useCallback(() => {
+    if (Date.now() - lastStatusRead.current > 10_000) void readOrganization(true);
+  }, [readOrganization]);
 
   useEffect(() => {
     const checkScreen = () => {
@@ -244,7 +305,10 @@ export default function DashboardLayout({
     }
   };
 
-  if (!_hasHydrated || isLoading) {
+  // Nothing renders until the company's status has been read and access
+  // decided: no flash of the dashboard for a company that belongs in setup,
+  // and no access granted from a stale stored status.
+  if (!_hasHydrated || isLoading || (!access && !loadError)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-surface-2">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
@@ -256,9 +320,26 @@ export default function DashboardLayout({
     return null;
   }
 
-  if (organization?.status === "DRAFT") {
-    router.replace("/setup");
-    return null;
+  if (!access) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-surface-2 px-4">
+        <div role="alert" className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6 text-center shadow-sm">
+          <h2 className="text-[15px] font-semibold text-ink-950">{loadError}</h2>
+          <p className="mt-1 text-[13px] text-ink-500">Check your connection and try again.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError(null);
+              setIsLoading(true);
+              void readOrganization(false);
+            }}
+            className="btn btn-primary btn-md mt-4 w-full"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -283,7 +364,7 @@ export default function DashboardLayout({
         <div className={`flex items-center gap-1 px-2 pb-6 pt-14 lg:pt-5 flex-shrink-0 ${isCollapsed ? "justify-center" : ""}`}>
           <Image 
             src="/images/fleet-logo.png" 
-            alt="KarryGo Fleet OS" 
+            alt="Karryam Fleet" 
             width={42} 
             height={42}
             className="rounded-xl object-contain flex-shrink-0"
@@ -460,12 +541,13 @@ export default function DashboardLayout({
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 w-full">
-          {/* {isPending() && (
+          {access !== "operational" && (
             <div className="mb-6">
-              <PendingVerificationBanner organizationName={organization?.legalName} />
+              <PendingVerificationBanner organizationName={displayName ?? undefined} access={access} />
             </div>
-          )} */}
+          )}
           {children}
+          <RestrictedActionNotice onRefusal={onRefusal} />
         </main>
       </div>
     </div>

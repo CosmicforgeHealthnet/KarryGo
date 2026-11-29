@@ -30,6 +30,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/money"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
 )
@@ -91,7 +92,7 @@ type Flags struct {
 // Options wires the service.
 type Options struct {
 	Pool        *pgxpool.Pool
-	Repository  *repositories.Repository
+	Repository  Store
 	Wallet      platformclients.FinanceWalletContract
 	Approvals   ApprovalPort
 	Eligibility EligibilityPort
@@ -124,7 +125,7 @@ func NewService(opts Options) *Service {
 }
 
 // Repository exposes persistence for composition and tests.
-func (s *Service) Repository() *repositories.Repository { return s.opts.Repository }
+func (s *Service) Repository() Store { return s.opts.Repository }
 
 // Flags reports the configured feature switches.
 func (s *Service) Flags() Flags { return s.opts.Flags }
@@ -196,15 +197,20 @@ func fingerprint(parts ...string) string {
 // when the authoritative read fails: a zero balance is a claim, and Fleet is
 // not entitled to make it.
 type WalletView struct {
-	WalletID         string     `json:"walletId"`
-	Currency         string     `json:"currency,omitempty"`
-	AvailableBalance *int64     `json:"availableBalanceMinor,omitempty"`
-	PendingBalance   *int64     `json:"pendingBalanceMinor,omitempty"`
-	ReservedBalance  *int64     `json:"reservedBalanceMinor,omitempty"`
-	Status           string     `json:"status"`
-	SourceVersion    int64      `json:"sourceVersion"`
-	SyncedAt         *time.Time `json:"syncedAt,omitempty"`
-	FreshnessState   string     `json:"freshnessState"`
+	WalletID         string `json:"walletId"`
+	Currency         string `json:"currency,omitempty"`
+	AvailableBalance *int64 `json:"availableBalanceMinor,omitempty"`
+	PendingBalance   *int64 `json:"pendingBalanceMinor,omitempty"`
+	ReservedBalance  *int64 `json:"reservedBalanceMinor,omitempty"`
+	// Standard Money objects (FLEET-6.1) beside the flat balances. Like the
+	// flat fields they are absent, not zero, when the balance is unknown.
+	AvailableBalanceMoney *money.Money `json:"availableBalance,omitempty"`
+	PendingBalanceMoney   *money.Money `json:"pendingBalance,omitempty"`
+	ReservedBalanceMoney  *money.Money `json:"reservedBalance,omitempty"`
+	Status                string       `json:"status"`
+	SourceVersion         int64        `json:"sourceVersion"`
+	SyncedAt              *time.Time   `json:"syncedAt,omitempty"`
+	FreshnessState        string       `json:"freshnessState"`
 }
 
 // GetWallet returns the organization wallet projection.
@@ -213,6 +219,26 @@ type WalletView struct {
 // link. A caller that only wants to render a dashboard passes false; a caller
 // about to move money does not use this method at all — it uses the gates.
 func (s *Service) GetWallet(ctx context.Context, t tenant.Context, authoritative bool) (WalletView, error) {
+	view, err := s.getWallet(ctx, t, authoritative)
+	if err != nil {
+		return view, err
+	}
+	view.AvailableBalanceMoney = optionalMoney(view.AvailableBalance, view.Currency)
+	view.PendingBalanceMoney = optionalMoney(view.PendingBalance, view.Currency)
+	view.ReservedBalanceMoney = optionalMoney(view.ReservedBalance, view.Currency)
+	return view, nil
+}
+
+// optionalMoney builds the Money object for a balance that may be unknown.
+func optionalMoney(amountMinor *int64, currency string) *money.Money {
+	if amountMinor == nil {
+		return nil
+	}
+	return &money.Money{AmountMinor: *amountMinor, Currency: currency}
+}
+
+func (s *Service) getWallet(ctx context.Context, t tenant.Context, authoritative bool) (WalletView, error) {
+
 	if !s.opts.Flags.WalletReadEnabled {
 		return WalletView{}, notFound("Wallet")
 	}
@@ -247,6 +273,32 @@ func (s *Service) GetWallet(ctx context.Context, t tenant.Context, authoritative
 		linkStatusForAccount(account.Status), link.Currency, models.FreshnessCurrent, "",
 		account.SourceVersion)
 	return view, nil
+}
+
+// ListTransactions returns the organization's projected wallet transactions.
+//
+// It is part of the organization wallet read surface, so it is dark exactly
+// when GET /wallet is: a deployment that has not switched on wallet reads does
+// not expose the transaction history either.
+func (s *Service) ListTransactions(ctx context.Context, t tenant.Context,
+	filter repositories.TransactionFilter) ([]models.TransactionProjection, error) {
+	if !s.opts.Flags.WalletReadEnabled {
+		return nil, notFound("Wallet")
+	}
+	return s.opts.Repository.ListTransactions(ctx, t.OrganizationID, t.PermittedBranchIDs, filter)
+}
+
+// GetTransaction returns one projected transaction inside the caller's scope.
+func (s *Service) GetTransaction(ctx context.Context, t tenant.Context,
+	id string) (models.TransactionProjection, error) {
+	if !s.opts.Flags.WalletReadEnabled {
+		return models.TransactionProjection{}, notFound("Transaction")
+	}
+	row, err := s.opts.Repository.GetTransaction(ctx, t.OrganizationID, id, t.PermittedBranchIDs)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return row, notFound("Transaction")
+	}
+	return row, err
 }
 
 // linkStatusForAccount maps an authoritative account status onto a Fleet link
@@ -352,6 +404,13 @@ func (s *Service) requireOperationalSubWallet(ctx context.Context, t tenant.Cont
 	return link, nil
 }
 
+// branchVisible applies the same branch rule the repositories apply to reads:
+// a row without a branch is organization-level and visible to every branch
+// scope; a branch row is visible only inside the caller's permitted branches.
+func branchVisible(t tenant.Context, branchID string) bool {
+	return branchID == "" || t.BranchPermitted(branchID)
+}
+
 func derefTime(value *time.Time) time.Time {
 	if value == nil {
 		return time.Time{}
@@ -422,9 +481,23 @@ func (s *Service) SetPolicy(ctx context.Context, in SetPolicyInput) (models.With
 		in.AllocationApprovalThresholdMinor < 0 {
 		return models.WithdrawalPolicy{}, apperrors.BadRequest("Thresholds must not be negative.", nil)
 	}
+	if strings.TrimSpace(in.Currency) != "" {
+		currency, err := validCurrency(in.Currency)
+		if err != nil {
+			return models.WithdrawalPolicy{}, err
+		}
+		in.Currency = currency
+	}
 	previous, err := s.opts.Repository.GetPolicy(ctx, nil, in.Tenant.OrganizationID)
 	if err != nil {
 		return models.WithdrawalPolicy{}, err
+	}
+	// A stored policy is a mutable aggregate: changing it requires the version
+	// the caller read, or two administrators silently overwrite each other.
+	// Only the very first write (nothing stored yet) may omit it.
+	if !previous.CreatedAt.IsZero() && in.ExpectedVersion == 0 {
+		return models.WithdrawalPolicy{}, apperrors.BadRequest(
+			"Provide the expected version via If-Match or expectedVersion.", nil)
 	}
 	var stored models.WithdrawalPolicy
 	err = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {

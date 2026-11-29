@@ -6,12 +6,19 @@ export interface StartOTPRequest {
   invitationToken?: string;
 }
 
+export interface SignInRequest {
+  identifier: string;
+}
+
 export interface StartOTPResponse {
   challengeId: string;
-  deliveryChannel: string;
+  deliveryChannel: "EMAIL";
+  deliveryStatus?: "ACCEPTED";
   maskedDestination: string;
   expiresInSeconds: number;
   resendAfterSeconds: number;
+  expiresAt?: string;
+  resendAvailableAt?: string;
 }
 
 export interface VerifyOTPRequest {
@@ -22,7 +29,7 @@ export interface VerifyOTPRequest {
 
 export interface Tokens {
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
   accessExpiresAt: string;
   refreshExpiresAt: string;
   sessionId: string;
@@ -32,13 +39,14 @@ export interface Organization {
   membershipId: string;
   organizationId: string;
   organizationName: string;
+  organizationStatus?: string;
   status: string;
   isOwner: boolean;
 }
 
 export interface VerifyOTPResponse {
   data: {
-    nextStep: 'ONBOARDING_REQUIRED' | 'ORGANIZATION_SELECTION_REQUIRED' | 'READY' | 'STEP_UP_GRANTED';
+    nextStep: 'ONBOARDING_REQUIRED' | 'ORGANIZATION_SELECTION_REQUIRED' | 'READY' | 'STEP_UP_GRANTED' | 'CONTACT_MISMATCH' | 'ACCOUNT_UNAVAILABLE';
     identityId: string;
     tokens?: Tokens;
     organizations?: Organization[];
@@ -59,6 +67,8 @@ export interface ResendOTPResponse {
   maskedDestination: string;
   expiresInSeconds: number;
   resendAfterSeconds: number;
+  expiresAt?: string;
+  resendAvailableAt?: string;
 }
 
 export interface SelectOrganizationRequest {
@@ -67,7 +77,8 @@ export interface SelectOrganizationRequest {
 
 export interface SelectOrganizationResponse {
   accessToken: string;
-  refreshToken: string;
+  // The refresh token travels only in the HttpOnly cookie.
+  refreshToken?: string;
   accessExpiresAt: string;
   refreshExpiresAt: string;
   sessionId: string;

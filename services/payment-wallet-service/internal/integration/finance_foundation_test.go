@@ -275,6 +275,14 @@ func TestFinanceWalletSubscriptionAllocationHoldAndStatement(t *testing.T) {
 	if err != nil || sub.Status != models.SubscriptionActive {
 		t.Fatalf("subscription not active: %#v %v", sub, err)
 	}
+	// Fleet learns subscription state only from this event and its read-back;
+	// the activation must announce itself at the subscription's new version.
+	var announced int
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM finance_outbox WHERE event_type = $1
+		AND aggregate_type = 'SUBSCRIPTION' AND aggregate_id = $2 AND aggregate_version = $3`,
+		usecases.EventSubscriptionChanged, sub.ID, sub.Version).Scan(&announced); err != nil || announced != 1 {
+		t.Fatalf("subscription activation not announced: %d %v", announced, err)
+	}
 	noPrice := &models.SubscriptionPlan{Code: "NO-PRICE", Name: "No Price", Currency: "NGN", BillingInterval: models.IntervalMonth, Status: models.PlanActive}
 	if err := f.billing.CreatePlan(ctx, nil, noPrice); err != nil {
 		t.Fatal(err)

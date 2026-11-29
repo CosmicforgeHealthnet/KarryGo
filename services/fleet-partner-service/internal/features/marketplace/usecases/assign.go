@@ -79,6 +79,13 @@ func (s *Service) Assign(ctx context.Context, input AssignInput) (*models.Assign
 	if err != nil {
 		return nil, err
 	}
+	// Branch scope (spec 7b): a dispatcher whose role is granted at some
+	// branches may only commit providers homed in those branches. Outside
+	// scope is indistinguishable from not found.
+	if membership != nil && membership.HomeBranchID != nil && *membership.HomeBranchID != "" &&
+		!input.Tenant.BranchPermitted(*membership.HomeBranchID) {
+		return nil, apperrors.NotFound("Provider not found.", nil)
+	}
 	if !decision.Eligible {
 		return nil, errorcodes.Conflict(apperrorsCode(decision.ReasonCode),
 			"That provider cannot take this work right now.")
@@ -268,6 +275,9 @@ func (s *Service) ExpireAssignments(ctx context.Context, limit int) (int, error)
 				}); err != nil {
 				return err
 			}
+			if err := s.raiseExpiryAlert(ctx, tx, &assignment); err != nil {
+				return err
+			}
 			expired++
 		}
 		return nil
@@ -279,6 +289,24 @@ func (s *Service) ExpireAssignments(ctx context.Context, limit int) (int, error)
 		s.opts.Metrics.IncCounter("fleet_partner_assignment_expiries_total", nil, float64(expired))
 	}
 	return expired, nil
+}
+
+// raiseExpiryAlert tells dispatchers the work is back with them (FLEET-11.11c).
+// The alert is scoped to the provider's home branch so a branch dispatcher sees
+// it; an unbranched provider raises an organization-wide alert.
+func (s *Service) raiseExpiryAlert(ctx context.Context, tx pgx.Tx, assignment *models.Assignment) error {
+	if s.expiryAlert == nil {
+		return nil
+	}
+	branchID := ""
+	branch, err := s.opts.Assignments.MembershipHomeBranch(ctx, assignment.OrganizationID, assignment.MembershipID)
+	if err != nil && !errors.Is(err, repositories.ErrNotFound) {
+		return err
+	}
+	if branch != nil {
+		branchID = *branch
+	}
+	return s.expiryAlert.MarketplaceAssignmentExpired(ctx, tx, assignment.OrganizationID, branchID, assignment.ID)
 }
 
 // CandidateMembershipLister lists active provider memberships eligible to be

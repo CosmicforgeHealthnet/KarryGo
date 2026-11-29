@@ -159,7 +159,35 @@ func ResolveTenant(resolver tenant.MembershipResolver, sessions SessionStatusChe
 			}
 		}
 
-		membership, err := resolver.ResolveMembership(c.Request.Context(), claims.Subject)
+		var membership tenant.Membership
+		var err error
+		if scopedSession, ok := sessions.(interface {
+			OrganizationForSession(context.Context, string, string) (string, error)
+		}); ok {
+			organizationID, scopeErr := scopedSession.OrganizationForSession(c.Request.Context(), claims.SessionID, claims.Subject)
+			if scopeErr != nil {
+				if appErr := apperrors.From(scopeErr); appErr.Status < 500 {
+					httpx.Abort(c, appErr)
+				} else {
+					httpx.Abort(c, apperrors.Unavailable("Organization scope could not be verified.", scopeErr))
+				}
+				return
+			}
+			if organizationID != "" {
+				scopedResolver, ok := resolver.(interface {
+					ResolveForOrganization(context.Context, string, string) (tenant.Membership, error)
+				})
+				if !ok {
+					httpx.Abort(c, apperrors.Unavailable("Organization selection could not be resolved.", nil))
+					return
+				}
+				membership, err = scopedResolver.ResolveForOrganization(c.Request.Context(), claims.Subject, organizationID)
+			} else {
+				membership, err = resolver.ResolveMembership(c.Request.Context(), claims.Subject)
+			}
+		} else {
+			membership, err = resolver.ResolveMembership(c.Request.Context(), claims.Subject)
+		}
 		if err != nil {
 			switch err {
 			case tenant.ErrResolverUnconfigured:
@@ -192,6 +220,14 @@ func ResolveTenant(resolver tenant.MembershipResolver, sessions SessionStatusChe
 
 		c.Set(TenantContextKey, tenantCtx)
 		c.Set(TenantOrganizationIDKey, tenantCtx.OrganizationID)
+		// Authorization caches key on the role version; publishing the
+		// membership's current one makes a role change effective on the
+		// next request instead of after the cache TTL.
+		roleVersion := membership.RoleVersion
+		if roleVersion < 1 {
+			roleVersion = 1
+		}
+		c.Set(TenantRoleVersionKey, roleVersion)
 		c.Request = c.Request.WithContext(tenant.Into(c.Request.Context(), tenantCtx))
 		c.Next()
 	}
@@ -222,4 +258,12 @@ func MetricsAuth(token string) gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+// SetTenant replaces the request's tenant context, for example with the
+// branch-narrowed context returned by accesscontrol.RequireScoped, so later
+// readers of TenantFromGin and tenant.From see the same scope.
+func SetTenant(c *gin.Context, t tenant.Context) {
+	c.Set(TenantContextKey, t)
+	c.Request = c.Request.WithContext(tenant.Into(c.Request.Context(), t))
 }

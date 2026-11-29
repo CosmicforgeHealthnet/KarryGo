@@ -13,9 +13,13 @@ import (
 
 // Authentication codes.
 const (
+	EmailAlreadyRegistered        apperrors.Code = "email_already_registered"
+	PhoneAlreadyAssociated        apperrors.Code = "phone_already_associated"
+	SignInUnavailable             apperrors.Code = "sign_in_unavailable"
 	OTPDeliveryUnavailable        apperrors.Code = "otp_delivery_unavailable"
 	OTPChallengeNotFound          apperrors.Code = "otp_challenge_not_found"
 	OTPChallengeExpired           apperrors.Code = "otp_challenge_expired"
+	OTPChallengeSuperseded        apperrors.Code = "otp_challenge_superseded"
 	OTPChallengeConsumed          apperrors.Code = "otp_challenge_consumed"
 	OTPInvalid                    apperrors.Code = "otp_invalid"
 	OTPAttemptLimitExceeded       apperrors.Code = "otp_attempt_limit_exceeded"
@@ -35,6 +39,7 @@ const (
 const (
 	OrganizationOnboardingIncomplete apperrors.Code = "organization_onboarding_incomplete"
 	OrganizationAlreadySubmitted     apperrors.Code = "organization_already_submitted"
+	OrganizationRegistrationExists   apperrors.Code = "organization_registration_exists"
 	OrganizationVerificationPending  apperrors.Code = "organization_verification_pending"
 	OrganizationChangesRequired      apperrors.Code = "organization_changes_required"
 	OrganizationActivationBlocked    apperrors.Code = "organization_activation_blocked"
@@ -74,6 +79,14 @@ const (
 	ApprovalNotExecutable       apperrors.Code = "approval_not_executable"
 	ApprovalPolicyMissing       apperrors.Code = "approval_policy_missing"
 	ApprovalSeparationOfDuties  apperrors.Code = "approval_separation_of_duties"
+	ApprovalPolicyNotFound      apperrors.Code = "approval_policy_not_found"
+	// ApprovalPolicyNotEditable refuses an edit to a policy the organization
+	// does not own (a platform template) or one that is already archived.
+	ApprovalPolicyNotEditable  apperrors.Code = "approval_policy_not_editable"
+	ApprovalDelegationNotFound apperrors.Code = "approval_delegation_not_found"
+	ApprovalDelegationInvalid  apperrors.Code = "approval_delegation_invalid"
+	ApprovalDelegationEnded    apperrors.Code = "approval_delegation_ended"
+	ApprovalDelegationOverlap  apperrors.Code = "approval_delegation_overlap"
 )
 
 // Eligibility codes.
@@ -101,6 +114,14 @@ const (
 	ProviderProvisioningIncomplete apperrors.Code = "provider_provisioning_incomplete"
 	ProviderSubwalletNotReady      apperrors.Code = "provider_subwallet_not_ready"
 	ProviderServiceUnavailable     apperrors.Code = "provider_service_unavailable"
+
+	// Provider login-notice resend (FLEET-10.8). Fleet never issues a
+	// provider credential; these describe re-sending the association
+	// invitation or the first-login notice only.
+	ProviderLoginNotPending          apperrors.Code = "provider_login_not_pending"
+	ProviderLoginResendTooSoon       apperrors.Code = "provider_login_resend_too_soon"
+	ProviderLoginResendLimitReached  apperrors.Code = "provider_login_resend_limit_reached"
+	ProviderLoginDeliveryUnavailable apperrors.Code = "provider_login_delivery_unavailable"
 )
 
 // New builds an *apperrors.Error carrying one of the codes above.
@@ -304,6 +325,10 @@ const (
 	CreditProfileNotFound        apperrors.Code = "credit_profile_not_found"
 	CustomerCreditHold           apperrors.Code = "customer_credit_hold"
 	CreditChangeApprovalRequired apperrors.Code = "credit_change_approval_required"
+	// Sales leads (Sections 14, 43.3, 59.6).
+	LeadNotFound          apperrors.Code = "lead_not_found"
+	LeadInvalidTransition apperrors.Code = "lead_invalid_transition"
+	LeadAlreadyConverted  apperrors.Code = "lead_already_converted"
 )
 
 // Section 15: service catalogue and private orders.

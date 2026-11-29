@@ -1,0 +1,190 @@
+name: Dispatch 070 transition (owner-authorized staging)
+# One-time owner-authorized autonomous Dispatch 070 cutover on staging.
+# This changes the staging approval policy explicitly at the owner's request,
+# not the safety requirements of the migration.
+# The only deployment job uses the already-authorized staging environment and
+# must identify the named owner operator in STAGING_RELEASE_INITIATORS.
+# Preflight, digest pinning, restore verification, incompatible-consumer
+# shutdown, migration fences and post-migration HOLD behavior remain intact.
+# Triggered by a versioned request commit, or manually by its owner operator.
+# Does not alter routine deploy/rollback paths; those still refuse Dispatch.
+on:
+  push:
+    branches: [staging]
+    paths:
+      - deploy/platform/dispatch-070-request.txt
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dispatch-070-transition
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'CosmicforgeHealthnet/KarryGo' && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      digest: ${{ steps.request.outputs.digest }}
+      revision: ${{ steps.request.outputs.revision }}
+      operator: ${{ steps.request.outputs.operator }}
+      authorization: ${{ steps.request.outputs.authorization }}
+      window_start: ${{ steps.request.outputs.window_start }}
+      window_end: ${{ steps.request.outputs.window_end }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read and check the request
+        id: request
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import datetime, os, re, sys
+          lines = open("deploy/platform/dispatch-070-request.txt").read().splitlines()
+          r = dict(l.split("=", 1) for l in lines if l and not l.startswith("#"))
+          checks = {
+              "DIGEST": r"^sha256:[0-9a-f]{64}$",
+              "REVISION": r"^[0-9a-f]{40}$",
+              "OPERATOR": r"^[A-Za-z0-9-]+$",
+              "AUTHORIZATION": r"^OWNER_APPROVED_STAGING_DISPATCH_070$",
+              "WINDOW_START": r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$",
+              "WINDOW_END": r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$",
+          }
+          for key, pattern in checks.items():
+              if not re.fullmatch(pattern, r.get(key, "")):
+                  sys.exit(f"request field {key} is missing or malformed")
+          if r["OPERATOR"] != "CosmicforgeHealthnet":
+              sys.exit("this one-time autonomous transition must be requested by the repository owner")
+          parse = lambda v: datetime.datetime.strptime(v, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+          start, end = parse(r["WINDOW_START"]), parse(r["WINDOW_END"])
+          if not start < end:
+              sys.exit("the window must end after it starts")
+          if datetime.datetime.now(datetime.timezone.utc) >= end:
+              sys.exit("the window has already closed")
+          if r["DIGEST"] not in open("docs/deployment/dispatch-070-transition-package.md").read():
+              sys.exit("the digest is not the one recorded in the transition package")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              for key in checks:
+                  out.write(f"{key.lower()}={r[key]}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as s:
+              s.write("### Dispatch 070 transition request\n")
+              s.write(f"- image: `ghcr.io/cosmicforgehealthnet/driver-dispatch-delivery-service@{r['DIGEST']}`\n")
+              s.write(f"- revision: `{r['REVISION']}`\n- operator: {r['OPERATOR']}\n")
+              s.write(f"- authorization: {r['AUTHORIZATION']} (one-time staging-only owner approval)\n")
+              s.write(f"- window (UTC): {r['WINDOW_START']} to {r['WINDOW_END']}\n")
+              s.write("- applies 000070-000079 after stopping every Dispatch consumer and checking a fresh backup restore; "
+                      "on failure after migration it holds (no old image, no down migration).\n")
+          PY
+      - name: The image exists in the registry
+        shell: bash
+        env:
+          DIGEST: ${{ steps.request.outputs.digest }}
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin >/dev/null
+          docker buildx imagetools inspect "ghcr.io/cosmicforgehealthnet/driver-dispatch-delivery-service@$DIGEST" >/dev/null
+          docker logout ghcr.io >/dev/null
+          echo "image found"
+
+  transition:
+    if: github.repository == 'CosmicforgeHealthnet/KarryGo' && github.ref == 'refs/heads/staging'
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: staging
+    concurrency:
+      group: staging-release-runtime
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    steps:
+      - name: Require the authorized operator
+        shell: bash
+        env:
+          AUTHORIZED_INITIATORS: ${{ vars.STAGING_RELEASE_INITIATORS }}
+          ACTOR: ${{ github.actor }}
+          OPERATOR: ${{ needs.plan.outputs.operator }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          try:
+              allowed = json.loads(os.environ.get('AUTHORIZED_INITIATORS', ''))
+          except (ValueError, TypeError):
+              allowed = None
+          if not isinstance(allowed, list) or os.environ['ACTOR'] not in allowed:
+              sys.exit('Not an authorized staging release initiator')
+          if os.environ['ACTOR'] != os.environ['OPERATOR']:
+              sys.exit('Only the operator named in the request may run it')
+          print('Operator authorized')
+          PY
+      - name: Verify owner authorization and execution window
+        shell: bash
+        env:
+          AUTHORIZATION: ${{ needs.plan.outputs.authorization }}
+          ACTOR: ${{ github.actor }}
+          OPERATOR: ${{ needs.plan.outputs.operator }}
+          WINDOW_START: ${{ needs.plan.outputs.window_start }}
+          WINDOW_END: ${{ needs.plan.outputs.window_end }}
+        run: |
+          python3 - <<'PY'
+          import datetime, os, sys
+          if os.environ["AUTHORIZATION"] != "OWNER_APPROVED_STAGING_DISPATCH_070":
+              sys.exit("explicit owner authorization is missing; nothing changed")
+          if os.environ["ACTOR"] != "CosmicforgeHealthnet" or os.environ["OPERATOR"] != "CosmicforgeHealthnet":
+              sys.exit("staging Dispatch transition is reserved for the named owner operator")
+          parse = lambda v: datetime.datetime.strptime(v, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+          now = datetime.datetime.now(datetime.timezone.utc)
+          if not parse(os.environ["WINDOW_START"]) <= now < parse(os.environ["WINDOW_END"]):
+              sys.exit(f"outside the owner-authorized execution window; nothing changed ({now:%Y-%m-%dT%H:%M:%SZ})")
+          print(f"DISPATCH_070 owner_authorized=true operator={os.environ['ACTOR']} at={now:%Y-%m-%dT%H:%M:%SZ}")
+          PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stop, back up, migrate, verify and start on the server
+        shell: bash
+        env:
+          HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
+          USER_: ${{ secrets.STAGING_DEPLOY_USER }}
+          KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
+          GHCR_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.plan.outputs.digest }}
+          REVISION: ${{ needs.plan.outputs.revision }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          printf '%s\n' "$KEY" > "$scratch/key"; chmod 600 "$scratch/key"
+          printf '%s\n' "$KNOWN" > "$scratch/known_hosts"
+          opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts")
+          target="$USER_@$HOST"
+          remote="/opt/karrygo/releases/$SHA/${GITHUB_RUN_ID}-dispatch-070"
+          mkdir -p "$scratch/bundle/platform/compose"
+          cp -r deploy/platform/bin "$scratch/bundle/platform/bin"
+          cp deploy/platform/services.tsv "$scratch/bundle/platform/"
+          cp deploy/platform/compose/common.yml deploy/platform/compose/driver-dispatch-delivery-service.yml "$scratch/bundle/platform/compose/"
+          cp scripts/platform/dispatch-070-transition.sh "$scratch/bundle/"
+          ssh "${opts[@]}" "$target" "mkdir -p '$remote'"
+          scp "${opts[@]}" -r "$scratch/bundle/." "$target:$remote/"
+          ssh "${opts[@]}" "$target" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin" <<< "$GHCR_TOKEN"
+          trap 'ssh "${opts[@]}" "$target" "docker logout ghcr.io; rm -rf $remote" || true; rm -rf "$scratch"' EXIT
+          image="ghcr.io/cosmicforgehealthnet/driver-dispatch-delivery-service@$DIGEST"
+          set +e
+          ssh "${opts[@]}" "$target" "bash '$remote/dispatch-070-transition.sh' '$remote/platform' '$image' '$REVISION'" \
+            | tee "$scratch/out.txt"
+          rc=${PIPESTATUS[0]}
+          set -e
+          {
+            echo "### Dispatch 070 transition (exit $rc)"
+            grep '^DISPATCH_070 ' "$scratch/out.txt" | sed 's/^/- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"

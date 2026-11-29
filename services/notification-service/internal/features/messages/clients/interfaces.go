@@ -1,6 +1,11 @@
 package messageclients
 
-import "context"
+import (
+	"context"
+	"time"
+
+	"cosmicforge/logistics/shared/go/emailbrand"
+)
 
 type ProviderResult struct {
 	Provider          string
@@ -18,11 +23,15 @@ type PushMessage struct {
 }
 
 type EmailMessage struct {
+	DeliveryID    string
+	CreatedAt     time.Time
 	To            string
 	Subject       string
 	Body          string
 	SourceService string
 	EventType     string
+	// Layout is the producer's structured email layout, if it sent one.
+	Layout *emailbrand.Layout
 }
 
 type RealtimeMessage struct {

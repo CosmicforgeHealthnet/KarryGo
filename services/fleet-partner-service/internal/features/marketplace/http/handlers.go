@@ -22,13 +22,13 @@ import (
 
 // Handler serves the corporate (Fleet manager) marketplace endpoints.
 type Handler struct {
-	service     *usecases.Service
+	service     UseCases
 	authorizer  *accesscontrol.Authorizer
 	idempotency *idempotency.Store
 }
 
 // NewHandler constructs the corporate marketplace handler.
-func NewHandler(service *usecases.Service, authorizer *accesscontrol.Authorizer, idem *idempotency.Store) *Handler {
+func NewHandler(service UseCases, authorizer *accesscontrol.Authorizer, idem *idempotency.Store) *Handler {
 	return &Handler{
 		service:     service,
 		authorizer:  authorizer,
@@ -54,12 +54,15 @@ func (h *Handler) gate(c *gin.Context, permission string) (tenant.Context, bool)
 	if raw, ok := c.Get(middleware.TenantRoleVersionKey); ok {
 		roleVersion, _ = raw.(int64)
 	}
-	target := accesscontrol.Target{BranchID: c.Query("branchId")}
-	if err := h.authorizer.Require(c, t.OrganizationID, t.OrganizationUserID, roleVersion, permission, target); err != nil {
+	// Narrowed to the branches where the permission is actually granted; a
+	// caller-chosen ?branchId never widens a branch-scoped role.
+	scoped, err := h.authorizer.RequireScoped(c.Request.Context(), t, roleVersion, permission)
+	if err != nil {
 		respond.Error(c, err)
 		return t, false
 	}
-	return t, true
+	middleware.SetTenant(c, scoped)
+	return scoped, true
 }
 
 func bindJSON(c *gin.Context, v any) bool {
@@ -199,6 +202,54 @@ func (h *Handler) ListAssignmentHistory(c *gin.Context) {
 	respond.OK(c, history)
 }
 
+// ListTrips returns the organization's trip lifecycle projections.
+// GET /marketplace/trips
+func (h *Handler) ListTrips(c *gin.Context) {
+	t, ok := h.gate(c, PermissionMarketplaceRead)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	offset, _ := strconv.Atoi(c.Query("offset"))
+	// Cursor paging (FLEET-6f); offset stays only for compatibility, and a
+	// request naming both is ambiguous, so it is refused.
+	_, hasOffset := c.GetQuery("offset")
+	pageCursor, hasCursor := c.GetQuery("cursor")
+	if hasOffset && hasCursor {
+		respond.Error(c, apperrors.Validation("Use either cursor or offset, not both.",
+			[]apperrors.FieldViolation{{Field: "cursor", Message: "Cannot be combined with offset."}}))
+		return
+	}
+	page, err := h.service.ListCorporateTrips(c.Request.Context(), t, usecases.CorporateTripFilter{
+		Status:        strings.TrimSpace(c.Query("status")),
+		SourceService: strings.TrimSpace(c.Query("sourceService")),
+		MembershipID:  strings.TrimSpace(c.Query("membershipId")),
+		Limit:         limit,
+		Offset:        offset,
+		Cursor:        pageCursor,
+	})
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.List(c, page, page.NextCursor)
+}
+
+// GetTrip returns one trip with its history, delivery outcome and assignment.
+// GET /marketplace/trips/:tripId
+func (h *Handler) GetTrip(c *gin.Context) {
+	t, ok := h.gate(c, PermissionMarketplaceRead)
+	if !ok {
+		return
+	}
+	trip, err := h.service.GetCorporateTrip(c.Request.Context(), t, c.Param("tripId"))
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, trip)
+}
+
 // ---------------------------------------------------------------------------
 // Writes (idempotency required)
 // ---------------------------------------------------------------------------
@@ -311,6 +362,34 @@ func (h *Handler) CancelAssignment(c *gin.Context) {
 			ExpectedVersion: body.ExpectedVersion,
 		})
 		return http.StatusOK, gin.H{"status": "CANCELLED"}, err
+	})
+}
+
+type cancelTripBody struct {
+	Reason string `json:"reason"`
+}
+
+// CancelTrip asks the source service to cancel a live canonical trip.
+// POST /marketplace/trips/:tripId/cancel
+func (h *Handler) CancelTrip(c *gin.Context) {
+	t, ok := h.gate(c, PermissionMarketplaceCancel)
+	if !ok {
+		return
+	}
+	var body cancelTripBody
+	if !bindJSON(c, &body) {
+		return
+	}
+	h.command(c, t, "POST /marketplace/trips/:tripId/cancel", body, func() (int, any, error) {
+		result, err := h.service.CancelCorporateTrip(c.Request.Context(), t, usecases.CorporateCancelTripInput{
+			TripID: c.Param("tripId"), Reason: body.Reason,
+			IdempotencyKey: strings.TrimSpace(c.GetHeader("Idempotency-Key")),
+		})
+		status := http.StatusOK
+		if result != nil && result.Status == "CANCELLATION_PENDING" {
+			status = http.StatusAccepted
+		}
+		return status, result, err
 	})
 }
 

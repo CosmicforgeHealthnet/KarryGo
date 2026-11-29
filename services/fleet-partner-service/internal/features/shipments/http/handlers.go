@@ -19,6 +19,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/cursor"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/idempotency"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/money"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
@@ -32,15 +33,20 @@ const (
 
 // Handler serves the Section 15 shipment and cargo item routes.
 type Handler struct {
-	service     *usecases.Service
+	service     UseCases
 	authorizer  *accesscontrol.Authorizer
 	idempotency *idempotency.Store
 }
 
 // NewHandler builds the handler. idempotencyStore may be nil only in tests
 // that never exercise a write route.
-func NewHandler(service *usecases.Service, authorizer *accesscontrol.Authorizer,
+func NewHandler(service UseCases, authorizer *accesscontrol.Authorizer,
 	idempotencyStore *idempotency.Store) *Handler {
+	// A typed-nil service must still read as "not configured" to the
+	// handler's nil guards, exactly as the concrete pointer did.
+	if typed, ok := service.(*usecases.Service); ok && typed == nil {
+		service = nil
+	}
 	return &Handler{service: service, authorizer: authorizer, idempotency: idempotencyStore}
 }
 
@@ -50,12 +56,14 @@ func (h *Handler) RegisterTenantRoutes(group *gin.RouterGroup) {
 		return
 	}
 	mount(group, h.TenantRoutes(), map[string]gin.HandlerFunc{
-		"listShipments":  h.list,
-		"createShipment": h.create,
-		"getShipment":    h.get,
-		"updateShipment": h.update,
-		"listCargoItems": h.listCargoItems,
-		"addCargoItem":   h.addCargoItem,
+		"listShipments":     h.list,
+		"createShipment":    h.create,
+		"getShipment":       h.get,
+		"updateShipment":    h.update,
+		"markShipmentReady": h.markReady,
+		"cancelShipment":    h.cancel,
+		"listCargoItems":    h.listCargoItems,
+		"addCargoItem":      h.addCargoItem,
 	})
 }
 
@@ -82,13 +90,19 @@ func requireTenant(c *gin.Context) (tenant.Context, bool) {
 	return tenantCtx, true
 }
 
-func (h *Handler) authorize(c *gin.Context, t tenant.Context, permission string) bool {
+func (h *Handler) authorize(c *gin.Context, t *tenant.Context, permission string) bool {
 	if h.authorizer == nil {
 		respond.Error(c, apperrors.Forbidden("You do not have permission to perform this action.", nil))
 		return false
 	}
-	if err := h.authorizer.Require(c.Request.Context(), t.OrganizationID, t.OrganizationUserID,
-		roleVersionFrom(c), permission, accesscontrol.Target{BranchID: c.Query("branchId")}); err != nil {
+	scoped, err := h.authorizer.RequireScoped(c.Request.Context(), *t, roleVersionFrom(c), permission)
+	if err == nil {
+		// Narrowed to the branches where the permission is granted;
+		// a caller-chosen ?branchId never widens it.
+		*t = scoped
+		middleware.SetTenant(c, scoped)
+	}
+	if err != nil {
 		respond.Error(c, err)
 		return false
 	}
@@ -218,11 +232,13 @@ type ShipmentView struct {
 	TemperatureRequirements   map[string]any `json:"temperatureRequirements"`
 	DeclaredValueAmountMinor  int64          `json:"declaredValueAmountMinor"`
 	DeclaredValueCurrency     string         `json:"declaredValueCurrency"`
-	PackageCount              int            `json:"packageCount"`
-	Status                    string         `json:"status"`
-	Version                   int64          `json:"version"`
-	CreatedAt                 string         `json:"createdAt"`
-	UpdatedAt                 string         `json:"updatedAt"`
+	// DeclaredValueAmount is the standard Money object (FLEET-6.1).
+	DeclaredValueAmount money.Money `json:"declaredValueAmount"`
+	PackageCount        int         `json:"packageCount"`
+	Status              string      `json:"status"`
+	Version             int64       `json:"version"`
+	CreatedAt           string      `json:"createdAt"`
+	UpdatedAt           string      `json:"updatedAt"`
 }
 
 // NewShipmentView projects the domain model to the wire shape.
@@ -234,7 +250,8 @@ func NewShipmentView(s models.Shipment) ShipmentView {
 		RequiredVehicleClass: s.RequiredVehicleClass, RequiredServiceCapability: s.RequiredServiceCapability,
 		TemperatureRequirements:  map[string]any(s.TemperatureRequirements),
 		DeclaredValueAmountMinor: s.DeclaredValueAmountMinor, DeclaredValueCurrency: s.DeclaredValueCurrency,
-		PackageCount: s.PackageCount, Status: s.Status, Version: s.Version,
+		DeclaredValueAmount: money.Money{AmountMinor: s.DeclaredValueAmountMinor, Currency: s.DeclaredValueCurrency},
+		PackageCount:        s.PackageCount, Status: s.Status, Version: s.Version,
 		CreatedAt: s.CreatedAt.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"),
 		UpdatedAt: s.UpdatedAt.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"),
 	}
@@ -264,8 +281,10 @@ type CargoItemView struct {
 	TemperatureUnit          string  `json:"temperatureUnit,omitempty"`
 	DeclaredValueAmountMinor int64   `json:"declaredValueAmountMinor"`
 	DeclaredValueCurrency    string  `json:"declaredValueCurrency"`
-	RestrictedItemStatus     string  `json:"restrictedItemStatus"`
-	Version                  int64   `json:"version"`
+	// DeclaredValueAmount is the standard Money object (FLEET-6.1).
+	DeclaredValueAmount  money.Money `json:"declaredValueAmount"`
+	RestrictedItemStatus string      `json:"restrictedItemStatus"`
+	Version              int64       `json:"version"`
 }
 
 // NewCargoItemView projects the domain model to the wire shape.
@@ -275,6 +294,7 @@ func NewCargoItemView(c models.CargoItem) CargoItemView {
 		HandlingCategory: c.HandlingCategory, HazardousClassification: c.HazardousClassification,
 		TemperatureMin: c.TemperatureMin, TemperatureMax: c.TemperatureMax, TemperatureUnit: c.TemperatureUnit,
 		DeclaredValueAmountMinor: c.DeclaredValueAmountMinor, DeclaredValueCurrency: c.DeclaredValueCurrency,
+		DeclaredValueAmount:  money.Money{AmountMinor: c.DeclaredValueAmountMinor, Currency: c.DeclaredValueCurrency},
 		RestrictedItemStatus: c.RestrictedItemStatus, Version: c.Version,
 	}
 }
@@ -285,7 +305,7 @@ func NewCargoItemView(c models.CargoItem) CargoItemView {
 
 func (h *Handler) list(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionShipmentsRead) {
+	if !ok || !h.authorize(c, &t, PermissionShipmentsRead) {
 		return
 	}
 	limit := 0
@@ -314,7 +334,7 @@ func (h *Handler) list(c *gin.Context) {
 
 func (h *Handler) get(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionShipmentsRead) {
+	if !ok || !h.authorize(c, &t, PermissionShipmentsRead) {
 		return
 	}
 	shipment, err := h.service.Get(c.Request.Context(), t, c.Param("shipmentId"))
@@ -341,7 +361,7 @@ type createShipmentRequest struct {
 
 func (h *Handler) create(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionShipmentsManage) {
+	if !ok || !h.authorize(c, &t, PermissionShipmentsManage) {
 		return
 	}
 	var body createShipmentRequest
@@ -377,7 +397,7 @@ type updateShipmentRequest struct {
 
 func (h *Handler) update(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionShipmentsManage) {
+	if !ok || !h.authorize(c, &t, PermissionShipmentsManage) {
 		return
 	}
 	var body updateShipmentRequest
@@ -400,7 +420,7 @@ func (h *Handler) update(c *gin.Context) {
 
 func (h *Handler) listCargoItems(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionShipmentsRead) {
+	if !ok || !h.authorize(c, &t, PermissionShipmentsRead) {
 		return
 	}
 	items, err := h.service.ListCargoItems(c.Request.Context(), t, c.Param("shipmentId"))
@@ -430,7 +450,7 @@ type addCargoItemRequest struct {
 
 func (h *Handler) addCargoItem(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionShipmentsManage) {
+	if !ok || !h.authorize(c, &t, PermissionShipmentsManage) {
 		return
 	}
 	var body addCargoItemRequest
@@ -450,5 +470,52 @@ func (h *Handler) addCargoItem(c *gin.Context) {
 			return 0, nil, err
 		}
 		return http.StatusCreated, NewCargoItemView(item), nil
+	})
+}
+
+type shipmentCommandRequest struct {
+	ReasonCode      string `json:"reasonCode"`
+	ExpectedVersion int64  `json:"expectedVersion"`
+}
+
+// markReady moves a DRAFT shipment to READY (Section 58.6).
+func (h *Handler) markReady(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !h.authorize(c, &t, PermissionShipmentsManage) {
+		return
+	}
+	var body shipmentCommandRequest
+	if !bindJSON(c, &body) {
+		return
+	}
+	shipmentID := c.Param("shipmentId")
+	version := expectedVersion(c, body.ExpectedVersion)
+	h.runIdempotent(c, "POST /shipments/"+shipmentID+"/ready", t, body, func() (int, any, error) {
+		shipment, err := h.service.MarkReady(c.Request.Context(), t, shipmentID, version)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusOK, NewShipmentView(shipment), nil
+	})
+}
+
+// cancel cancels a DRAFT or READY shipment.
+func (h *Handler) cancel(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !h.authorize(c, &t, PermissionShipmentsManage) {
+		return
+	}
+	var body shipmentCommandRequest
+	if !bindJSON(c, &body) {
+		return
+	}
+	shipmentID := c.Param("shipmentId")
+	version := expectedVersion(c, body.ExpectedVersion)
+	h.runIdempotent(c, "POST /shipments/"+shipmentID+"/cancel", t, body, func() (int, any, error) {
+		shipment, err := h.service.Cancel(c.Request.Context(), t, shipmentID, version, body.ReasonCode)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusOK, NewShipmentView(shipment), nil
 	})
 }

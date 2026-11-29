@@ -10,8 +10,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"cosmicforge/logistics/shared/go/emailbrand"
 	"cosmicforge/logistics/shared/go/notifications"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
@@ -22,7 +24,13 @@ const (
 	EventCorporateAuthOTP            = "corporate.auth.otp"
 	EventCorporateStaffInvitation    = "corporate.staff.invitation"
 	EventCorporateProviderInvitation = "corporate.provider.invitation"
-	EventCorporateOnboardingUpdate   = "corporate.organization.onboarding_update"
+	// EventCorporateProviderLoginNotice is the first-login notice re-sent to
+	// a provider who accepted an organization association but has not yet
+	// finished setup. It carries no token, code or credential: it tells the
+	// provider to sign in to their own provider app with email + phone +
+	// emailed OTP.
+	EventCorporateProviderLoginNotice = "corporate.provider.login_notice"
+	EventCorporateOnboardingUpdate    = "corporate.organization.onboarding_update"
 )
 
 // RecipientCorporate is the recipient type for corporate users. The shared
@@ -63,6 +71,15 @@ type InvitationMessage struct {
 	IdempotencyKey   string
 	RequestID        string
 	CorrelationID    string
+	// TemplateKey, Title and Body optionally override the default invitation
+	// template for notices that are not a fresh invitation (the provider
+	// first-login notice). Empty values keep the invitation defaults.
+	TemplateKey string
+	Title       string
+	Body        string
+	// RecipientName and RoleNames personalise the email when known.
+	RecipientName string
+	RoleNames     []string
 }
 
 // Sender delivers corporate authentication emails.
@@ -110,19 +127,24 @@ func (s *NotificationSender) SendOTP(ctx context.Context, message OTPMessage) (s
 		},
 		// Email only — corporate OTP is never sent by SMS in this release.
 		Channels:    []string{notifications.ChannelEmail},
-		TemplateKey: "corporate_auth_otp",
+		TemplateKey: "corporate.auth.otp",
 		Locale:      message.Locale,
-		Title:       "Your KarryGo verification code",
-		Priority:    notifications.PriorityHigh,
+		Title:       "Your Karryam verification code",
+		// A non-empty fallback is mandatory: template rows may not yet be
+		// installed in an existing notification-service database. Never queue
+		// an OTP email without the code in its plain-text and HTML content.
+		Body:     fmt.Sprintf("Your verification code is %s. It expires in %d minutes. Never share this code.", message.Code, int(message.ExpiresIn.Minutes())),
+		Priority: notifications.PriorityHigh,
 		TemplateData: map[string]interface{}{
 			"code":               message.Code,
 			"expires_in_minutes": int(message.ExpiresIn.Minutes()),
 			"purpose_text":       message.PurposeText,
 		},
 		Data: map[string]interface{}{
-			"purpose":        message.Purpose,
-			"request_id":     message.RequestID,
-			"correlation_id": message.CorrelationID,
+			"purpose":                message.Purpose,
+			"request_id":             message.RequestID,
+			emailbrand.LayoutDataKey: otpLayout(message),
+			"correlation_id":         message.CorrelationID,
 		},
 	})
 	if err != nil {
@@ -142,6 +164,22 @@ func (s *NotificationSender) SendInvitation(ctx context.Context, message Invitat
 		eventType = EventCorporateStaffInvitation
 	}
 
+	templateKey := message.TemplateKey
+	if templateKey == "" {
+		templateKey = "corporate_invitation"
+	}
+	title := message.Title
+	if title == "" {
+		title = "You have been invited to " + message.OrganizationName
+	}
+	// A non-empty body is mandatory, exactly as for the OTP: notification-service
+	// refuses an email without one, and the corporate_invitation template was
+	// never provisioned, so a subject-only invitation was never delivered.
+	body := message.Body
+	if body == "" {
+		body = invitationBody(message)
+	}
+
 	response, err := s.client.Send(ctx, notifications.Request{
 		IDempotencyKey: message.IdempotencyKey,
 		SourceService:  config.ServiceName,
@@ -152,8 +190,9 @@ func (s *NotificationSender) SendInvitation(ctx context.Context, message Invitat
 			Email: message.Email,
 		},
 		Channels:    []string{notifications.ChannelEmail},
-		TemplateKey: "corporate_invitation",
-		Title:       "You have been invited to " + message.OrganizationName,
+		TemplateKey: templateKey,
+		Title:       title,
+		Body:        body,
 		Priority:    notifications.PriorityNormal,
 		TemplateData: map[string]interface{}{
 			"organization_name": message.OrganizationName,
@@ -165,12 +204,34 @@ func (s *NotificationSender) SendInvitation(ctx context.Context, message Invitat
 			"sign_in_method": "email_and_phone_otp",
 		},
 		Data: map[string]interface{}{
-			"request_id":     message.RequestID,
-			"correlation_id": message.CorrelationID,
+			"request_id":             message.RequestID,
+			emailbrand.LayoutDataKey: invitationLayout(message),
+			"correlation_id":         message.CorrelationID,
 		},
 	})
 	if err != nil {
 		return "", fmt.Errorf("%w", ErrDeliveryUnavailable)
 	}
 	return response.MessageID, nil
+}
+
+// invitationBody is the plain-text invitation used when the caller supplies
+// none. It names the organization, the acceptance link (when one is
+// configured) and the expiry, and states that sign-in uses an emailed one-time
+// code: there is never a password or temporary credential to send.
+func invitationBody(message InvitationMessage) string {
+	organization := message.OrganizationName
+	if organization == "" {
+		organization = "an organization"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "You have been invited to join %s on Karryam Fleet.", organization)
+	if message.AcceptURL != "" {
+		fmt.Fprintf(&b, " Accept the invitation here: %s", message.AcceptURL)
+	}
+	if !message.ExpiresAt.IsZero() {
+		fmt.Fprintf(&b, " The invitation expires on %s.", message.ExpiresAt.UTC().Format("2 January 2006 at 15:04 UTC"))
+	}
+	b.WriteString(" You will sign in with this email address, your phone number and a one-time code we email you. No password is needed. If you were not expecting this invitation, you can ignore this email.")
+	return b.String()
 }

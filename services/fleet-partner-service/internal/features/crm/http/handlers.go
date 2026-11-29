@@ -16,6 +16,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/crm/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/cursor"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/filters"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
@@ -50,12 +51,17 @@ const (
 
 // Handler serves the Section 14 routes.
 type Handler struct {
-	service    *usecases.Service
+	service    UseCases
 	authorizer *accesscontrol.Authorizer
 }
 
 // NewHandler builds the handler.
-func NewHandler(service *usecases.Service, authorizer *accesscontrol.Authorizer) *Handler {
+func NewHandler(service UseCases, authorizer *accesscontrol.Authorizer) *Handler {
+	// A typed-nil service must still read as "not configured" to the
+	// handler's nil guards, exactly as the concrete pointer did.
+	if typed, ok := service.(*usecases.Service); ok && typed == nil {
+		service = nil
+	}
 	return &Handler{service: service, authorizer: authorizer}
 }
 
@@ -112,6 +118,15 @@ func (h *Handler) RegisterTenantRoutes(group *gin.RouterGroup) {
 		"holdOpportunity":        h.holdOpportunity,
 		"resumeOpportunity":      h.resumeOpportunity,
 		"listOpportunityHistory": h.opportunityHistory,
+
+		"listLeads":        h.listLeads,
+		"createLead":       h.createLead,
+		"getLead":          h.getLead,
+		"updateLead":       h.updateLead,
+		"assignLead":       h.assignLead,
+		"changeLeadStatus": h.changeLeadStatus,
+		"convertLead":      h.convertLead,
+		"listLeadHistory":  h.leadHistory,
 
 		"listQuotations":          h.listQuotations,
 		"createQuotation":         h.createQuotation,
@@ -192,15 +207,20 @@ func requireTenant(c *gin.Context) (tenant.Context, bool) {
 }
 
 // authorize is default-deny: a nil authorizer refuses rather than allows.
-func (h *Handler) authorize(c *gin.Context, t tenant.Context, permission string) bool {
+func (h *Handler) authorize(c *gin.Context, t *tenant.Context, permission string) bool {
 	if h.authorizer == nil {
 		respond.Error(c, apperrors.Forbidden(
 			"You do not have permission to perform this action.", nil))
 		return false
 	}
-	if err := h.authorizer.Require(c.Request.Context(), t.OrganizationID, t.OrganizationUserID,
-		roleVersionFrom(c), permission,
-		accesscontrol.Target{BranchID: c.Query("branchId")}); err != nil {
+	scoped, err := h.authorizer.RequireScoped(c.Request.Context(), *t, roleVersionFrom(c), permission)
+	if err == nil {
+		// Narrowed to the branches where the permission is granted;
+		// a caller-chosen ?branchId never widens it.
+		*t = scoped
+		middleware.SetTenant(c, scoped)
+	}
+	if err != nil {
 		respond.Error(c, err)
 		return false
 	}
@@ -217,9 +237,11 @@ func (h *Handler) mayReadSensitive(c *gin.Context, t tenant.Context) bool {
 	if h.authorizer == nil {
 		return false
 	}
+	// No caller-chosen branch target: only an organization-wide grant
+	// unmasks, so ?branchId can never widen who sees contact data.
 	decision, err := h.authorizer.Authorize(c.Request.Context(), t.OrganizationID,
 		t.OrganizationUserID, roleVersionFrom(c), PermissionSensitiveRead,
-		accesscontrol.Target{BranchID: c.Query("branchId")})
+		accesscontrol.Target{})
 	return err == nil && decision.Allowed
 }
 
@@ -275,17 +297,21 @@ func pageParams(c *gin.Context) (cursor.Cursor, bool, int, error) {
 // Silently ignoring an unknown filter is the failure mode where a caller
 // believes they narrowed a list and got everything instead. An explicit refusal
 // is the only honest answer.
+//
+// It uses the same strict validator as every other list route
+// (platform/filters.Validate, applied router-wide by middleware.QueryAllowlist
+// from internal/platform/queryallow), so a CRM list answers an unknown or
+// malformed parameter exactly like any other list: HTTP 422 naming the field.
 func allowedQuery(c *gin.Context, allowed ...string) error {
-	permitted := map[string]bool{"cursor": true, "limit": true, "sort": true}
+	schema := filters.Schema{Fields: map[string]filters.Field{
+		"cursor": {Kind: filters.KindCursor},
+		"limit":  {Kind: filters.KindLimit},
+		"sort":   {Kind: filters.KindString},
+	}}
 	for _, name := range allowed {
-		permitted[name] = true
+		schema.Fields[name] = filters.Field{Kind: filters.KindString}
 	}
-	for name := range c.Request.URL.Query() {
-		if !permitted[name] {
-			return apperrors.BadRequest("Unknown query parameter: "+name+".", nil)
-		}
-	}
-	return nil
+	return filters.Validate(c.Request.URL.Query(), schema)
 }
 
 func parseTimeQuery(c *gin.Context, name string) (*time.Time, error) {
@@ -335,7 +361,7 @@ type createCustomerRequest struct {
 
 func (h *Handler) createCustomer(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCustomersManage) {
+	if !ok || !h.authorize(c, &t, PermissionCustomersManage) {
 		return
 	}
 	var body createCustomerRequest
@@ -362,7 +388,7 @@ func (h *Handler) createCustomer(c *gin.Context) {
 
 func (h *Handler) listCustomers(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCustomersRead) {
+	if !ok || !h.authorize(c, &t, PermissionCustomersRead) {
 		return
 	}
 	if err := allowedQuery(c, "status", "riskStatus", "customerType", "branchId",
@@ -411,7 +437,7 @@ func (h *Handler) listCustomers(c *gin.Context) {
 
 func (h *Handler) getCustomer(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCustomersRead) {
+	if !ok || !h.authorize(c, &t, PermissionCustomersRead) {
 		return
 	}
 	customer, err := h.service.GetCustomer(c.Request.Context(), t, c.Param("customerId"))
@@ -441,7 +467,7 @@ type updateCustomerRequest struct {
 
 func (h *Handler) updateCustomer(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCustomersManage) {
+	if !ok || !h.authorize(c, &t, PermissionCustomersManage) {
 		return
 	}
 	var body updateCustomerRequest
@@ -475,7 +501,7 @@ type statusChangeRequest struct {
 
 func (h *Handler) changeCustomerStatus(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCustomersManage) {
+	if !ok || !h.authorize(c, &t, PermissionCustomersManage) {
 		return
 	}
 	var body statusChangeRequest
@@ -502,7 +528,7 @@ type reasonedRequest struct {
 
 func (h *Handler) archiveCustomer(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCustomersManage) {
+	if !ok || !h.authorize(c, &t, PermissionCustomersManage) {
 		return
 	}
 	var body reasonedRequest
@@ -527,7 +553,7 @@ type riskChangeRequest struct {
 
 func (h *Handler) changeCustomerRisk(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCustomersManage) {
+	if !ok || !h.authorize(c, &t, PermissionCustomersManage) {
 		return
 	}
 	var body riskChangeRequest
@@ -549,7 +575,7 @@ func (h *Handler) changeCustomerRisk(c *gin.Context) {
 
 func (h *Handler) customerHistory(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCustomersRead) {
+	if !ok || !h.authorize(c, &t, PermissionCustomersRead) {
 		return
 	}
 	page, hasCursor, limit, err := pageParams(c)
@@ -594,7 +620,7 @@ type createContactRequest struct {
 
 func (h *Handler) createContact(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionContactsManage) {
+	if !ok || !h.authorize(c, &t, PermissionContactsManage) {
 		return
 	}
 	var body createContactRequest
@@ -619,7 +645,7 @@ func (h *Handler) createContact(c *gin.Context) {
 
 func (h *Handler) listContacts(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionContactsRead) {
+	if !ok || !h.authorize(c, &t, PermissionContactsRead) {
 		return
 	}
 	if err := allowedQuery(c, "status", "contactPurpose"); err != nil {
@@ -665,7 +691,7 @@ func contactCursor(contacts []models.Contact, limit int) string {
 
 func (h *Handler) getContact(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionContactsRead) {
+	if !ok || !h.authorize(c, &t, PermissionContactsRead) {
 		return
 	}
 	contact, err := h.service.GetContact(c.Request.Context(), t, c.Param("customerId"),
@@ -697,7 +723,7 @@ type updateContactRequest struct {
 
 func (h *Handler) updateContact(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionContactsManage) {
+	if !ok || !h.authorize(c, &t, PermissionContactsManage) {
 		return
 	}
 	var body updateContactRequest
@@ -724,7 +750,7 @@ func (h *Handler) updateContact(c *gin.Context) {
 
 func (h *Handler) archiveContact(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionContactsManage) {
+	if !ok || !h.authorize(c, &t, PermissionContactsManage) {
 		return
 	}
 	var body reasonedRequest
@@ -743,7 +769,7 @@ func (h *Handler) archiveContact(c *gin.Context) {
 
 func (h *Handler) makeContactPrimary(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionContactsManage) {
+	if !ok || !h.authorize(c, &t, PermissionContactsManage) {
 		return
 	}
 	var body reasonedRequest
@@ -795,7 +821,7 @@ type createLocationRequest struct {
 
 func (h *Handler) createLocation(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionLocationsManage) {
+	if !ok || !h.authorize(c, &t, PermissionLocationsManage) {
 		return
 	}
 	var body createLocationRequest
@@ -822,7 +848,7 @@ func (h *Handler) createLocation(c *gin.Context) {
 
 func (h *Handler) listLocations(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionLocationsRead) {
+	if !ok || !h.authorize(c, &t, PermissionLocationsRead) {
 		return
 	}
 	if err := allowedQuery(c, "locationType", "status"); err != nil {
@@ -863,7 +889,7 @@ func (h *Handler) listLocations(c *gin.Context) {
 
 func (h *Handler) getLocation(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionLocationsRead) {
+	if !ok || !h.authorize(c, &t, PermissionLocationsRead) {
 		return
 	}
 	location, err := h.service.GetLocation(c.Request.Context(), t, c.Param("customerId"),
@@ -898,7 +924,7 @@ type updateLocationRequest struct {
 
 func (h *Handler) updateLocation(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionLocationsManage) {
+	if !ok || !h.authorize(c, &t, PermissionLocationsManage) {
 		return
 	}
 	var body updateLocationRequest
@@ -931,7 +957,7 @@ func (h *Handler) updateLocation(c *gin.Context) {
 
 func (h *Handler) archiveLocation(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionLocationsManage) {
+	if !ok || !h.authorize(c, &t, PermissionLocationsManage) {
 		return
 	}
 	var body reasonedRequest
@@ -968,7 +994,7 @@ type createOpportunityRequest struct {
 
 func (h *Handler) createOpportunity(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionOpportunitiesWrite) {
+	if !ok || !h.authorize(c, &t, PermissionOpportunitiesWrite) {
 		return
 	}
 	var body createOpportunityRequest
@@ -1016,7 +1042,7 @@ func (h *Handler) createOpportunity(c *gin.Context) {
 
 func (h *Handler) listOpportunities(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionOpportunitiesRead) {
+	if !ok || !h.authorize(c, &t, PermissionOpportunitiesRead) {
 		return
 	}
 	if err := allowedQuery(c, "stage", "customerId", "branchId", "accountOwnerUserId",
@@ -1063,7 +1089,7 @@ func (h *Handler) listOpportunities(c *gin.Context) {
 
 func (h *Handler) getOpportunity(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionOpportunitiesRead) {
+	if !ok || !h.authorize(c, &t, PermissionOpportunitiesRead) {
 		return
 	}
 	opportunity, err := h.service.GetOpportunity(c.Request.Context(), t,
@@ -1089,7 +1115,7 @@ type updateOpportunityRequest struct {
 
 func (h *Handler) updateOpportunity(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionOpportunitiesWrite) {
+	if !ok || !h.authorize(c, &t, PermissionOpportunitiesWrite) {
 		return
 	}
 	var body updateOpportunityRequest
@@ -1143,7 +1169,7 @@ type resumeOpportunityRequest struct {
 // verifies it against the immutable history.
 func (h *Handler) resumeOpportunity(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionOpportunitiesWrite) {
+	if !ok || !h.authorize(c, &t, PermissionOpportunitiesWrite) {
 		return
 	}
 	var body resumeOpportunityRequest
@@ -1165,7 +1191,7 @@ func (h *Handler) resumeOpportunity(c *gin.Context) {
 
 func (h *Handler) transitionOpportunity(c *gin.Context, stage string) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionOpportunitiesWrite) {
+	if !ok || !h.authorize(c, &t, PermissionOpportunitiesWrite) {
 		return
 	}
 	var body reasonedRequest
@@ -1187,7 +1213,7 @@ func (h *Handler) transitionOpportunity(c *gin.Context, stage string) {
 
 func (h *Handler) opportunityHistory(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionOpportunitiesRead) {
+	if !ok || !h.authorize(c, &t, PermissionOpportunitiesRead) {
 		return
 	}
 	page, hasCursor, limit, err := pageParams(c)
@@ -1227,7 +1253,7 @@ type setCreditProfileRequest struct {
 
 func (h *Handler) setCreditProfile(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCreditManage) {
+	if !ok || !h.authorize(c, &t, PermissionCreditManage) {
 		return
 	}
 	var body setCreditProfileRequest
@@ -1258,7 +1284,7 @@ func (h *Handler) setCreditProfile(c *gin.Context) {
 
 func (h *Handler) getCreditProfile(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCreditRead) {
+	if !ok || !h.authorize(c, &t, PermissionCreditRead) {
 		return
 	}
 	profile, err := h.service.GetCreditProfile(c.Request.Context(), t, c.Param("customerId"))
@@ -1279,7 +1305,7 @@ type creditHoldRequest struct {
 
 func (h *Handler) applyCreditHold(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCreditManage) {
+	if !ok || !h.authorize(c, &t, PermissionCreditManage) {
 		return
 	}
 	var body creditHoldRequest
@@ -1299,7 +1325,7 @@ func (h *Handler) applyCreditHold(c *gin.Context) {
 
 func (h *Handler) releaseCreditHold(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCreditManage) {
+	if !ok || !h.authorize(c, &t, PermissionCreditManage) {
 		return
 	}
 	var body creditHoldRequest
@@ -1319,7 +1345,7 @@ func (h *Handler) releaseCreditHold(c *gin.Context) {
 
 func (h *Handler) creditHistory(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionCreditRead) {
+	if !ok || !h.authorize(c, &t, PermissionCreditRead) {
 		return
 	}
 	page, hasCursor, limit, err := pageParams(c)
@@ -1356,7 +1382,7 @@ func (h *Handler) creditHistory(c *gin.Context) {
 
 func (h *Handler) listNotificationOperations(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionQuotationsRead) {
+	if !ok || !h.authorize(c, &t, PermissionQuotationsRead) {
 		return
 	}
 	if err := allowedQuery(c, "status", "subjectId"); err != nil {
@@ -1383,7 +1409,7 @@ func (h *Handler) listNotificationOperations(c *gin.Context) {
 
 func (h *Handler) replayNotification(c *gin.Context) {
 	t, ok := requireTenant(c)
-	if !ok || !h.authorize(c, t, PermissionQuotationsManage) {
+	if !ok || !h.authorize(c, &t, PermissionQuotationsManage) {
 		return
 	}
 	operation, err := h.service.ReplayNotification(c.Request.Context(), t,

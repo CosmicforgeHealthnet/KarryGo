@@ -12,17 +12,18 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
-	assetsfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement"
+	assetsmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
+	assetsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/usecases"
+	engagementusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement/usecases"
 	exportsrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/repositories"
 	exportsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/usecases"
-	"cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops"
+	financeopsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/usecases"
 	ordersusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/orders/usecases"
 	safetyfeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/safety"
 	searchusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/search/usecases"
 	shipmentsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/shipments/usecases"
-	warehousefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse"
-	workforcefeature "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce"
+	warehouseusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/usecases"
+	workforceusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/workforce/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
@@ -134,7 +135,7 @@ func (a shipmentsExporter) Rows(ctx context.Context, t tenant.Context, filters m
 
 // workforceExporter adapts workforce.Service's provider-profile listing to
 // the exports Exporter contract.
-type workforceExporter struct{ workforce *workforcefeature.Service }
+type workforceExporter struct{ workforce *workforceusecases.Service }
 
 func (workforceExporter) Type() string { return "PROVIDERS_WORKFORCE" }
 
@@ -155,7 +156,7 @@ func (a workforceExporter) Rows(ctx context.Context, t tenant.Context, filters m
 			limit = 200
 		}
 		profiles, err := a.workforce.ListProfiles(ctx, t,
-			workforcefeature.Page{Status: status, Limit: limit, Offset: offset})
+			workforceusecases.Page{Status: status, Limit: limit, Offset: offset})
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +183,7 @@ func (a workforceExporter) Rows(ctx context.Context, t tenant.Context, filters m
 
 // assetsExporter adapts assets.Service's fleet-asset listing to the exports
 // Exporter contract.
-type assetsExporter struct{ assets *assetsfeature.Service }
+type assetsExporter struct{ assets *assetsusecases.Service }
 
 func (assetsExporter) Type() string { return "ASSETS_MAINTENANCE" }
 
@@ -202,7 +203,7 @@ func (a assetsExporter) Rows(ctx context.Context, t tenant.Context, filters map[
 		if limit > 200 {
 			limit = 200
 		}
-		assets, err := a.assets.ListAssets(ctx, t, assetsfeature.Page{Status: status, Limit: limit, Offset: offset})
+		assets, err := a.assets.ListAssets(ctx, t, assetsmodels.Page{Status: status, Limit: limit, Offset: offset})
 		if err != nil {
 			return nil, err
 		}
@@ -234,7 +235,7 @@ func (a assetsExporter) Rows(ctx context.Context, t tenant.Context, filters map[
 // this adapter's only job is truncating it to maxRows — matching the
 // established "BoundedGenerationTruncatesToMaxRows" convention every other
 // exporter in this service obeys.
-type warehouseInventoryExporter struct{ warehouse *warehousefeature.Service }
+type warehouseInventoryExporter struct{ warehouse *warehouseusecases.Service }
 
 func (warehouseInventoryExporter) Type() string { return "WAREHOUSE_INVENTORY" }
 
@@ -273,7 +274,7 @@ func (a complianceIncidentsExporter) Rows(ctx context.Context, t tenant.Context,
 	return rows, nil
 }
 
-type invoicesReceivablesExporter struct{ finance *financeops.Service }
+type invoicesReceivablesExporter struct{ finance *financeopsusecases.Service }
 
 func (invoicesReceivablesExporter) Type() string { return "INVOICES_RECEIVABLES" }
 func (invoicesReceivablesExporter) Columns() []string {
@@ -319,7 +320,7 @@ func (a invoicesReceivablesExporter) Rows(ctx context.Context, t tenant.Context,
 	return rows, nil
 }
 
-type fulfilmentOrdersExporter struct{ warehouse *warehousefeature.Service }
+type fulfilmentOrdersExporter struct{ warehouse *warehouseusecases.Service }
 
 func (fulfilmentOrdersExporter) Type() string { return "FULFILMENT_ORDERS" }
 func (fulfilmentOrdersExporter) Columns() []string {
@@ -348,7 +349,7 @@ func (a fulfilmentOrdersExporter) Rows(ctx context.Context, t tenant.Context, fi
 	return rows, nil
 }
 
-type supportCasesExporter struct{ engagement *engagement.Service }
+type supportCasesExporter struct{ engagement *engagementusecases.Service }
 
 func (supportCasesExporter) Type() string { return "SUPPORT_CASE_PROJECTIONS" }
 func (supportCasesExporter) Columns() []string {
@@ -461,10 +462,10 @@ func (a exportsMediaAdapter) AuthorizeDownload(ctx context.Context, t tenant.Con
 // service is present. Each adapter maps an explicit safe column allowlist.
 func BuildExportsService(cfg config.Config, pool *pgxpool.Pool, publisher *events.DomainPublisher,
 	metrics *observability.Metrics, search *searchusecases.Service,
-	shipments *shipmentsusecases.Service, workforce *workforcefeature.Service,
-	assets *assetsfeature.Service, warehouse *warehousefeature.Service,
-	safety *safetyfeature.OperationsService, finance *financeops.Service,
-	engagementService *engagement.Service) *exportsusecases.Service {
+	shipments *shipmentsusecases.Service, workforce *workforceusecases.Service,
+	assets *assetsusecases.Service, warehouse *warehouseusecases.Service,
+	safety *safetyfeature.OperationsService, finance *financeopsusecases.Service,
+	engagementService *engagementusecases.Service) *exportsusecases.Service {
 	orders := BuildOrdersService(cfg, pool, nil, publisher, search)
 
 	var media exportsusecases.MediaPort
@@ -527,18 +528,18 @@ func NewShipmentsExporter(shipments *shipmentsusecases.Service) exportsusecases.
 }
 
 // NewWorkforceExporter builds the PROVIDERS_WORKFORCE export adapter.
-func NewWorkforceExporter(workforce *workforcefeature.Service) exportsusecases.Exporter {
+func NewWorkforceExporter(workforce *workforceusecases.Service) exportsusecases.Exporter {
 	return workforceExporter{workforce: workforce}
 }
 
 // NewAssetsExporter builds the ASSETS_MAINTENANCE export adapter.
-func NewAssetsExporter(assets *assetsfeature.Service) exportsusecases.Exporter {
+func NewAssetsExporter(assets *assetsusecases.Service) exportsusecases.Exporter {
 	return assetsExporter{assets: assets}
 }
 
 // NewWarehouseInventoryExporter builds the WAREHOUSE_INVENTORY export
 // adapter.
-func NewWarehouseInventoryExporter(warehouse *warehousefeature.Service) exportsusecases.Exporter {
+func NewWarehouseInventoryExporter(warehouse *warehouseusecases.Service) exportsusecases.Exporter {
 	return warehouseInventoryExporter{warehouse: warehouse}
 }
 
@@ -548,16 +549,16 @@ func NewComplianceIncidentsExporter(safety *safetyfeature.OperationsService) exp
 }
 
 // NewInvoicesReceivablesExporter builds the safe invoice/receivable adapter.
-func NewInvoicesReceivablesExporter(finance *financeops.Service) exportsusecases.Exporter {
+func NewInvoicesReceivablesExporter(finance *financeopsusecases.Service) exportsusecases.Exporter {
 	return invoicesReceivablesExporter{finance: finance}
 }
 
 // NewFulfilmentOrdersExporter builds the fulfilment-order adapter.
-func NewFulfilmentOrdersExporter(warehouse *warehousefeature.Service) exportsusecases.Exporter {
+func NewFulfilmentOrdersExporter(warehouse *warehouseusecases.Service) exportsusecases.Exporter {
 	return fulfilmentOrdersExporter{warehouse: warehouse}
 }
 
 // NewSupportCasesExporter builds the data-minimized support projection adapter.
-func NewSupportCasesExporter(engagementService *engagement.Service) exportsusecases.Exporter {
+func NewSupportCasesExporter(engagementService *engagementusecases.Service) exportsusecases.Exporter {
 	return supportCasesExporter{engagement: engagementService}
 }

@@ -3,9 +3,11 @@ package usecases
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"cosmicforge/logistics/shared/go/auth"
 
@@ -25,6 +27,10 @@ const (
 	NextStepOrganizationSelection = "ORGANIZATION_SELECTION_REQUIRED"
 	NextStepReady                 = "READY"
 	NextStepStepUpGranted         = "STEP_UP_GRANTED"
+	// Safe outcomes visible only after the user proves control of the email.
+	// Neither outcome creates an identity or issues authentication tokens.
+	NextStepContactMismatch    = "CONTACT_MISMATCH"
+	NextStepAccountUnavailable = "ACCOUNT_UNAVAILABLE"
 )
 
 // VerifyInput is a code submission.
@@ -78,8 +84,18 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput) (VerifyResult, 
 	// failedChallenge is set when the code was wrong; the attempt is recorded
 	// after the transaction rolls back.
 	var failedChallenge *models.Challenge
+	snapshot, err := s.opts.Challenges.GetByID(ctx, input.ChallengeID)
+	if err != nil {
+		if errors.Is(err, authrepos.ErrNotFound) {
+			return VerifyResult{}, errorcodes.Unauthorized(errorcodes.OTPChallengeNotFound, "This verification request is no longer valid.")
+		}
+		return VerifyResult{}, err
+	}
 
-	err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+	err = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0)), pg_advisory_xact_lock(hashtextextended($2,0))`, "fleet-email:"+snapshot.EmailHash, "fleet-phone:"+snapshot.PhoneHash); err != nil {
+			return err
+		}
 		challenge, err := s.opts.Challenges.LockForVerification(ctx, tx, input.ChallengeID)
 		if err != nil {
 			if errors.Is(err, authrepos.ErrNotFound) {
@@ -89,19 +105,15 @@ func (s *Service) Verify(ctx context.Context, input VerifyInput) (VerifyResult, 
 		}
 
 		now := s.opts.Now()
-		switch {
-		case challenge.Status == models.ChallengeStatusConsumed:
-			return errorcodes.Unauthorized(errorcodes.OTPChallengeConsumed, "This verification code has already been used.")
-		case challenge.Status == models.ChallengeStatusLocked || challenge.FailedAttempts >= challenge.MaximumAttempts:
-			return errorcodes.Unauthorized(errorcodes.OTPAttemptLimitExceeded, "Too many incorrect attempts. Request a new code.")
-		case challenge.Status != models.ChallengeStatusPending:
-			return errorcodes.Unauthorized(errorcodes.OTPChallengeExpired, "This verification request is no longer valid.")
-		case !now.Before(challenge.ExpiresAt):
-			return errorcodes.Unauthorized(errorcodes.OTPChallengeExpired, "This verification code has expired. Request a new one.")
+		if err := challengeVerificationError(challenge, now); err != nil {
+			return err
 		}
 
+		if challenge.DeliveryStatus != models.DeliveryStatusAccepted {
+			return errorcodes.Unavailable(errorcodes.OTPDeliveryUnavailable, "Request a new verification code.")
+		}
 		// Constant-time comparison of the keyed digest.
-		if !auth.VerifyOTP(s.opts.OTPSecret, challenge.ID, challenge.PhoneE164, input.Code, challenge.CodeDigest) {
+		if !auth.VerifyOTP(s.opts.OTPSecret, challenge.ID, challenge.Purpose+":"+challenge.PhoneE164, input.Code, challenge.CodeDigest) {
 			// Returning an error from this function rolls the transaction
 			// back, so the attempt counter must be persisted OUTSIDE it —
 			// otherwise a wrong code would never consume an attempt and the
@@ -162,6 +174,13 @@ func (s *Service) completeVerification(ctx context.Context, tx pgx.Tx, challenge
 	// Step-up: no new session; grant a short-lived reference bound to the
 	// originating session, organization and action class.
 	if challenge.Purpose == models.PurposeStepUp {
+		if _, err := s.startEligibility(ctx, tx, pair, StartInput{Purpose: models.PurposeStepUp, IdentityID: derefString(challenge.IdentityID), SessionID: derefString(challenge.SessionID)}); err != nil {
+			return VerifyResult{}, err
+		}
+		session, err := s.opts.Sessions.LockByID(ctx, tx, derefString(challenge.SessionID))
+		if err != nil || validateOrganizationSource(session, derefString(challenge.IdentityID), s.opts.Now()) != nil {
+			return VerifyResult{}, signInUnavailable()
+		}
 		return VerifyResult{
 			NextStep:        NextStepStepUpGranted,
 			IdentityID:      derefString(challenge.IdentityID),
@@ -226,6 +245,32 @@ func (s *Service) completeVerification(ctx context.Context, tx pgx.Tx, challenge
 }
 
 func (s *Service) resolveOrCreateIdentity(ctx context.Context, tx pgx.Tx, challenge *models.Challenge, pair contact.Pair) (*models.Identity, error) {
+	if challenge.Purpose == models.PurposeSignUp {
+		if err := s.signupEligibility(ctx, tx, pair); err != nil {
+			return nil, err
+		}
+	} else if challenge.Purpose == models.PurposeSignIn {
+		if challenge.IdentityID == nil {
+			return nil, signInUnavailable()
+		}
+		identity, err := s.opts.Identities.GetByIDUsing(ctx, tx, *challenge.IdentityID)
+		if err != nil {
+			if errors.Is(err, authrepos.ErrNotFound) {
+				return nil, signInUnavailable()
+			}
+			return nil, err
+		}
+		if !identity.Usable(s.opts.Now()) || identity.Status != models.IdentityStatusActive || identity.EmailVerifiedAt == nil ||
+			!strings.EqualFold(identity.EmailNormalized, pair.EmailNormalized) || identity.PhoneE164 != pair.PhoneE164 {
+			return nil, signInUnavailable()
+		}
+		if err := s.opts.Identities.MarkContactVerified(ctx, tx, identity.ID, identity.Version); err != nil {
+			return nil, err
+		}
+		return identity, nil
+	} else if challenge.Purpose != models.PurposeStaffInvitation {
+		return nil, errorcodes.Unauthorized(errorcodes.OTPInvalid, "Start a new verification request.")
+	}
 	existing, err := s.opts.Identities.ResolvePair(ctx, tx, pair.EmailNormalized, pair.PhoneE164)
 	switch {
 	case err == nil:
@@ -251,6 +296,13 @@ func (s *Service) resolveOrCreateIdentity(ctx context.Context, tx pgx.Tx, challe
 			Status:          models.IdentityStatusPending,
 		}
 		if err := s.opts.Identities.Create(ctx, tx, identity); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+				if strings.Contains(pgErr.ConstraintName, "email") {
+					return nil, errorcodes.Conflict(errorcodes.EmailAlreadyRegistered, "This email is already registered with Karryam Fleet. Please sign in or use another email address.")
+				}
+				return nil, errorcodes.Conflict(errorcodes.PhoneAlreadyAssociated, "This phone number is already associated with a Karryam Fleet account. Use another number or contact support.")
+			}
 			return nil, err
 		}
 		if err := s.opts.Identities.MarkContactVerified(ctx, tx, identity.ID, 1); err != nil {
@@ -261,6 +313,27 @@ func (s *Service) resolveOrCreateIdentity(ctx context.Context, tx pgx.Tx, challe
 
 	default:
 		return nil, err
+	}
+}
+
+// verifiedPairOutcome decides whether an email-verified user can proceed
+// without revealing which of the two contact fields caused a mismatch.
+// It intentionally returns a terminal, token-free result rather than an
+// error, so the consumed OTP challenge commits and cannot be reused.
+func verifiedPairOutcome(existing *models.Identity, resolveErr error, now time.Time) (string, error) {
+	switch {
+	case errors.Is(resolveErr, authrepos.ErrIdentityPairConflict):
+		return NextStepContactMismatch, nil
+	case errors.Is(resolveErr, authrepos.ErrNotFound):
+		return "", nil
+	case resolveErr != nil:
+		return "", resolveErr
+	case existing == nil:
+		return "", errors.New("auth: identity resolution returned no identity")
+	case !existing.Usable(now):
+		return NextStepAccountUnavailable, nil
+	default:
+		return "", nil
 	}
 }
 

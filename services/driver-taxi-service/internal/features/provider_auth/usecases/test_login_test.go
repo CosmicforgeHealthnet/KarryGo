@@ -28,11 +28,9 @@ func TestTestLoginNumberSignsInWithFixedCode(t *testing.T) {
 		t.Fatalf("listed test number should sign in with the fixed code: %v", err)
 	}
 
-	other, err := svc.StartAuth(ctx, StartAuthInput{Phone: "08011112222"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.VerifyAuth(ctx, VerifyAuthInput{Phone: "08011112222", OTP: "246810", ChallengeID: other.ChallengeID}); err == nil {
-		t.Fatal("an unlisted number must not accept the fixed code")
+	// An unlisted number has no way to receive a code (no SMS channel), so
+	// no challenge is started for it at all, fixed code or otherwise.
+	if _, err := svc.StartAuth(ctx, StartAuthInput{Phone: "08011112222"}); err == nil {
+		t.Fatal("an unlisted number must not be issued a code it cannot receive")
 	}
 }

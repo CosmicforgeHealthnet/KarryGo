@@ -1,52 +1,73 @@
-﻿// src/app/(auth)/verify/page.tsx
+// src/app/(auth)/verify/page.tsx
 
 "use client";
 
 import { Suspense, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ClipboardEvent } from "react";
+import { organizationDestination } from "@/lib/auth/organizationDestination";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Mail, ShieldCheck, ShieldAlert, Lock, RotateCw, CheckCircle2, WifiOff } from "lucide-react";
 import { authService } from "@/lib/services/authService";
 import { useAuthStore } from "@/lib/stores/authStore";
 import { useOrganizationStore } from "@/lib/stores/organizationStore";
 import { organizationService } from "@/lib/services/organizationService";
-import { setOrgStatusCookie } from "@/lib/utils/orgStatusCookie";
+import { classifyAuthError } from "@/lib/auth/authErrors";
+import { challengeFailure } from "@/lib/auth/challengeErrors";
+import { otpDeadline, remainingSeconds } from "@/lib/auth/challengeTiming";
+import { saveStepUpGrant } from "@/lib/auth/stepUp";
 
 const CODE_LENGTH = 6;
-const RESEND_SECONDS = 30;
-const EXPIRY_SECONDS = 300;
+// Fallbacks only: the server's own timings arrive in the URL from /auth/start.
+const DEFAULT_RESEND_SECONDS = 60;
+const DEFAULT_EXPIRY_SECONDS = 600;
+
+function positiveSeconds(raw: string | null, fallback: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 && n <= 3600 ? Math.floor(n) : fallback;
+}
 const MAX_ATTEMPTS = 5;
 
 type SubmitState =
   | { status: "idle" }
   | { status: "submitting" }
   | { status: "success" }
-  | { status: "error"; kind: "invalid" | "expired" | "access_denied" | "locked" | "network" };
+  | { status: "error"; kind: "invalid" | "expired" | "replaced" | "consumed" | "missing" | "access_denied" | "locked" | "network" | "contact_mismatch" | "account_unavailable" };
 
 function VerifyContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const challengeId = searchParams.get("challengeId") || "";
+  const [challengeId, setChallengeId] = useState(() => searchParams.get("challengeId") || "");
   const destination = searchParams.get("destination") ?? "your contact";
+  const [resendSeconds, setResendSeconds] = useState(() => positiveSeconds(searchParams.get("resendIn"), DEFAULT_RESEND_SECONDS));
+  const [expirySeconds, setExpirySeconds] = useState(() => positiveSeconds(searchParams.get("expiresIn"), DEFAULT_EXPIRY_SECONDS));
 
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(""));
   const [state, setState] = useState<SubmitState>({ status: "idle" });
-  const [resendIn, setResendIn] = useState(RESEND_SECONDS);
-  const [expiresIn, setExpiresIn] = useState(EXPIRY_SECONDS);
+  const [resendIn, setResendIn] = useState(resendSeconds);
+  const [expiresIn, setExpiresIn] = useState(expirySeconds);
   const [attempts, setAttempts] = useState(0);
   const [justResent, setJustResent] = useState(false);
-  const [resendError, setResendError] = useState(false);
+  const resendBusy = useRef(false);
+  const [resending, setResending] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [errorReference, setErrorReference] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
 
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const expiryDeadlineRef = useRef(otpDeadline(searchParams.get("expiresAt"), expirySeconds));
+  const resendDeadlineRef = useRef(otpDeadline(searchParams.get("resendAt"), resendSeconds));
 
   const { setAuth, setLoading, setError } = useAuthStore();
   const { setOrganization } = useOrganizationStore();
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setResendIn((s) => Math.max(0, s - 1));
-      setExpiresIn((s) => Math.max(0, s - 1));
-    }, 1000);
+    // Compute against absolute deadlines, since mobile browsers throttle
+    // or suspend interval callbacks when the page is in the background.
+    const update = () => {
+      setResendIn(remainingSeconds(resendDeadlineRef.current));
+      setExpiresIn(remainingSeconds(expiryDeadlineRef.current));
+    };
+    update();
+    const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -54,7 +75,13 @@ function VerifyContent() {
   const submitting = state.status === "submitting";
   const success = state.status === "success";
   const expired = expiresIn === 0;
-  const locked = state.status === "error" && state.kind === "locked";
+  // Terminal account outcomes must not invite another OTP attempt.
+  const locked = state.status === "error" && (
+    state.kind === "locked" || state.kind === "contact_mismatch" || state.kind === "account_unavailable"
+  );
+  const restartRequired = state.status === "error" &&
+    (state.kind === "replaced" || state.kind === "consumed" || state.kind === "missing");
+  const blockVerify = locked || restartRequired || (state.status === "error" && state.kind === "expired");
   const hasError = state.status === "error";
 
   function triggerShake() {
@@ -72,6 +99,7 @@ function VerifyContent() {
       setState({ status: "error", kind: "expired" });
       return;
     }
+    if (blockVerify) return;
 
     if (!challengeId) {
       setState({ status: "error", kind: "access_denied" });
@@ -81,6 +109,7 @@ function VerifyContent() {
     if (submitting || success) return;
 
     setState({ status: "submitting" });
+    setErrorReference(null);
     setLoading(true);
     setError(null);
 
@@ -96,11 +125,12 @@ function VerifyContent() {
         if (data?.tokens) {
           setAuth(data.tokens, data.identityId, data.organizations || []);
         }
-        setOrgStatusCookie("DRAFT");
         setState({ status: "success" });
         setLoading(false);
+        const hasCompany = (data.organizations || []).length > 0;
         setTimeout(() => {
-          router.push("/setup");
+          // With a company, the dashboard reads its status and routes it.
+          router.push(hasCompany ? "/" : organizationDestination(null));
         }, 800);
         return;
       }
@@ -121,26 +151,32 @@ function VerifyContent() {
         try {
           const org = await organizationService.getCurrentOrganization();
           setOrganization(org);
-          setOrgStatusCookie(org.status);
 
           setState({ status: "success" });
           setLoading(false);
           setTimeout(() => {
-            router.push(org.status === "DRAFT" ? "/setup" : "/");
+            router.push(organizationDestination(org.status));
           }, 800);
           return;
         } catch {
-          setOrgStatusCookie("DRAFT");
+          // The status could not be read here. Do not guess "draft": the
+          // dashboard re-reads it and routes from the authoritative answer.
           setState({ status: "success" });
           setLoading(false);
           setTimeout(() => {
-            router.push("/setup");
+            router.push("/");
           }, 800);
           return;
         }
       }
 
       if (data?.nextStep === "STEP_UP_GRANTED") {
+        // Keep the grant for the action that asked for it; the API client
+        // attaches it when that action is tried again (lib/auth/stepUp).
+        const actionClass = searchParams.get("actionClass");
+        if (actionClass && data.stepUp?.reference) {
+          saveStepUpGrant(window.sessionStorage, actionClass, data.stepUp.reference, data.stepUp.expiresAt);
+        }
         setState({ status: "success" });
         setLoading(false);
         setTimeout(() => {
@@ -149,33 +185,34 @@ function VerifyContent() {
         return;
       }
 
+      if (data?.nextStep === "CONTACT_MISMATCH" || data?.nextStep === "ACCOUNT_UNAVAILABLE") {
+        setState({
+          status: "error",
+          kind: data.nextStep === "CONTACT_MISMATCH" ? "contact_mismatch" : "account_unavailable",
+        });
+        setLoading(false);
+        return;
+      }
+
       setState({ status: "error", kind: "access_denied" });
       setLoading(false);
       triggerShake();
-    } catch (err: any) {
-      const isNetworkError = !err?.response;
-      const message: string = err?.response?.data?.error?.message || err?.message || "";
-      const lowerMessage = message.toLowerCase();
-
-      if (isNetworkError) {
-        setState({ status: "error", kind: "network" });
-      } else if (lowerMessage.includes("expired")) {
-        setState({ status: "error", kind: "expired" });
-      } else if (lowerMessage.includes("too many") || lowerMessage.includes("locked")) {
-        setState({ status: "error", kind: "locked" });
-      } else {
+    } catch (err) {
+      const failure = classifyAuthError(err);
+      const reason = challengeFailure(failure.code, failure.kind);
+      setErrorReference([failure.code, failure.requestId].filter(Boolean).join(" · ") || null);
+      if (reason === "invalid") {
         const nextAttempts = attempts + 1;
         setAttempts(nextAttempts);
-        setState({
-          status: "error",
-          kind: nextAttempts >= MAX_ATTEMPTS ? "locked" : "invalid",
-        });
+        setState({ status: "error", kind: nextAttempts >= MAX_ATTEMPTS ? "locked" : "invalid" });
+      } else {
+        setState({ status: "error", kind: reason });
       }
 
-      setError(message || null);
+      setError(failure.message);
       setLoading(false);
       triggerShake();
-      if (!isNetworkError) {
+      if (reason === "invalid") {
         clearAndRefocus();
       }
     }
@@ -241,32 +278,69 @@ function VerifyContent() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (locked || submitting || success || code.length !== CODE_LENGTH) return;
+    if (blockVerify || expired || submitting || success || code.length !== CODE_LENGTH) return;
     submitCode(code);
   }
 
   async function handleResend() {
-    if (resendIn > 0 || submitting || success) return;
+    if (resendBusy.current || resendIn > 0 || submitting || success || restartRequired) return;
+    resendBusy.current = true;
+    setResending(true);
 
-    setResendError(false);
+    setResendError(null);
+    setErrorReference(null);
     try {
-      await authService.resendOTP({ challengeId });
-      setResendIn(RESEND_SECONDS);
-      setExpiresIn(EXPIRY_SECONDS);
+      const resent = await authService.resendOTP({ challengeId });
+      if (!resent?.challengeId) {
+        setResendError("The server did not return a new verification request. Please start again.");
+        return;
+      }
+      const nextResend = positiveSeconds(String(resent.resendAfterSeconds ?? ""), resendSeconds);
+      const nextExpiry = positiveSeconds(String(resent.expiresInSeconds ?? ""), expirySeconds);
+      resendDeadlineRef.current = otpDeadline(resent.resendAvailableAt, nextResend);
+      expiryDeadlineRef.current = otpDeadline(resent.expiresAt, nextExpiry);
+      setResendSeconds(nextResend);
+      setExpirySeconds(nextExpiry);
+      setResendIn(remainingSeconds(resendDeadlineRef.current));
+      setExpiresIn(remainingSeconds(expiryDeadlineRef.current));
+
+      // An expired challenge is replaced with a new ID by the backend.
+      // Always send that new ID during verification and on page refresh.
+      setChallengeId(resent.challengeId);
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("challengeId", resent.challengeId);
+      params.set("expiresIn", String(nextExpiry));
+      params.set("resendIn", String(nextResend));
+      if (resent.expiresAt) params.set("expiresAt", resent.expiresAt);
+      else params.delete("expiresAt");
+      if (resent.resendAvailableAt) params.set("resendAt", resent.resendAvailableAt);
+      else params.delete("resendAt");
+      router.replace(`/verify?${params.toString()}`);
+
       setAttempts(0);
       setState({ status: "idle" });
       setDigits(Array(CODE_LENGTH).fill(""));
       inputRefs.current[0]?.focus();
       setJustResent(true);
       setTimeout(() => setJustResent(false), 3000);
-    } catch {
-      setResendError(true);
-      setTimeout(() => setResendError(false), 4000);
-    }
+    } catch (err) {
+      const failure = classifyAuthError(err);
+      const reason = challengeFailure(failure.code, failure.kind);
+      if (reason === "replaced" || reason === "consumed" || reason === "missing") {
+        setState({ status: "error", kind: reason });
+      } else if (reason === "expired") {
+        // Older servers cannot resend expired codes; restart is necessary.
+        setState({ status: "error", kind: "missing" });
+      }
+      const detail = [failure.code, failure.requestId].filter(Boolean).join(" · ");
+      setResendError(`${reason === "replaced" || reason === "consumed" || reason === "missing" || reason === "expired"
+        ? "This verification request is no longer active. Start again."
+        : failure.message}${detail ? ` (Reference: ${detail})` : ""}`);
+    } finally { resendBusy.current = false; setResending(false); }
   }
 
   const attemptsRemaining = MAX_ATTEMPTS - attempts;
-  const boxIsLocked = submitting || expired || locked || success;
+  const boxIsLocked = submitting || expired || blockVerify || success;
 
   return (
     <div>
@@ -282,7 +356,7 @@ function VerifyContent() {
       <div className="mb-6 flex items-center gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3">
         <Mail className="h-[18px] w-[18px] shrink-0 text-primary" />
         <p className="text-[14px] leading-relaxed text-ink-600">
-          Code sent to{" "}
+          Verification email requested for{" "}
           <span className="font-semibold text-ink-950">{destination}</span>
         </p>
       </div>
@@ -336,13 +410,26 @@ function VerifyContent() {
                 `That code isn't right. ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} left.`}
               {state.kind === "expired" &&
                 "This code has expired. Request a new one."}
+              {state.kind === "replaced" &&
+                "A newer verification request replaced this code. Start again to use the latest code."}
+              {state.kind === "consumed" &&
+                "This verification code was already used. Start again if you still need to sign in."}
+              {state.kind === "missing" &&
+                "This verification request was not found. Start again to request a new code."}
               {state.kind === "access_denied" &&
                 "Access denied. Contact your organization administrator."}
+              {state.kind === "contact_mismatch" &&
+                "These details do not match one account. Use your registered email and phone number, or contact Karryam support."}
+              {state.kind === "account_unavailable" &&
+                "This account is not available. Contact Karryam support to continue."}
               {state.kind === "locked" &&
                 "Too many attempts. Request a new code to try again."}
               {state.kind === "network" &&
                 "Couldn't reach the server. Check your connection and try again."}
             </p>
+          )}
+          {state.status === "error" && errorReference && (
+            <p className="mt-1 text-[11px] text-ink-500">Reference: {errorReference}</p>
           )}
 
           {state.status === "success" && (
@@ -375,8 +462,8 @@ function VerifyContent() {
 
         <button
           type="submit"
-          disabled={submitting || code.length !== CODE_LENGTH || expired || locked || success}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-[15px] font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 bg-primary hover:bg-primary-hover"
+          disabled={submitting || code.length !== CODE_LENGTH || expired || blockVerify || success}
+          className="mt-4 flex h-[clamp(56px,7.4vh,70px)] w-full items-center justify-center gap-2.5 rounded-[12px] bg-label-accent px-5 text-[21px] font-bold text-surface transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? (
             <>
@@ -393,19 +480,29 @@ function VerifyContent() {
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={handleResend}
-          disabled={resendIn > 0 || submitting || success}
-          className="mt-3 w-full text-center text-[13px] font-semibold text-primary transition hover:text-primary-hover disabled:cursor-not-allowed disabled:text-ink-500"
-        >
-          {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
-        </button>
+        {restartRequired ? (
+          <button
+            type="button"
+            onClick={() => router.replace("/sign-in")}
+            className="mt-3 w-full text-center text-[13px] font-semibold text-primary hover:underline"
+          >
+            Start new verification
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={resending || resendIn > 0 || submitting || success}
+            className="mt-3 w-full text-center text-[13px] font-semibold text-primary transition hover:text-primary-hover disabled:cursor-not-allowed disabled:text-ink-500"
+          >
+            {resendIn > 0 ? `Resend code in ${resendIn}s` : expired ? "Request new code" : "Resend code"}
+          </button>
+        )}
 
         {resendError && (
           <p role="alert" className="mt-2 flex items-center justify-center gap-1.5 text-[12px] font-medium text-red">
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-            Couldn't resend the code. Please try again.
+            {resendError}
           </p>
         )}
       </form>

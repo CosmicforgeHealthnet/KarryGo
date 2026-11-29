@@ -1,8 +1,5 @@
-// Package reports is the reserved feature boundary for corporate read models and tenant-scoped exports.
-//
-// Not implemented in the foundation work package (Sections 3-7). Future
-// implementations must follow the feature layout (models, repositories,
-// usecases, http, clients), depend only on interfaces of other features,
-// enforce tenant scoping in repositories, and respect the platform
-// source-of-truth boundaries in docs/platform-boundaries.md.
+// Package reports names the Section 24 reporting boundary. Report
+// definitions, asynchronous runs, scheduled reports and dashboards live in
+// features/analytics; tenant-scoped exports live in features/exports and the
+// home dashboard aggregate in features/dashboard.
 package reports

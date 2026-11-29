@@ -44,43 +44,9 @@ func (s *Service) Resend(ctx context.Context, input ResendInput) (StartResult, e
 		}
 		return StartResult{}, err
 	}
-
-	now := s.opts.Now()
-	if challenge.Status != models.ChallengeStatusPending {
-		return StartResult{}, errorcodes.Unauthorized(errorcodes.OTPChallengeExpired, "This verification request is no longer valid.")
-	}
-	if now.Before(challenge.ResendAvailableAt) {
-		return StartResult{}, errorcodes.TooManyRequests(errorcodes.OTPResendTooSoon,
-			"Please wait before requesting another code.")
-	}
-
-	code, err := auth.GenerateNumericOTP(s.opts.OTPLength)
-	if err != nil {
-		return StartResult{}, err
-	}
-	// Rotating the digest invalidates the previous code immediately.
-	digest := auth.HashOTP(s.opts.OTPSecret, challenge.ID, challenge.PhoneE164, code)
-	expiresAt := now.Add(s.opts.OTPExpiry)
-	resendAt := now.Add(s.opts.OTPResendCooldown)
-
-	if err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
-		return s.opts.Challenges.Rotate(ctx, tx, challenge.ID, digest, expiresAt, resendAt)
-	}); err != nil {
-		return StartResult{}, errorcodes.Unauthorized(errorcodes.OTPChallengeExpired, "This verification request is no longer valid.")
-	}
-
-	challenge.ExpiresAt = expiresAt
-	if err := s.deliver(ctx, challenge, code, challenge.Purpose); err != nil {
-		return StartResult{}, err
-	}
-
-	return StartResult{
-		ChallengeID:        challenge.ID,
-		DeliveryChannel:    "EMAIL",
-		MaskedDestination:  maskStored(challenge.EmailNormalized),
-		ExpiresInSeconds:   int(s.opts.OTPExpiry.Seconds()),
-		ResendAfterSeconds: int(s.opts.OTPResendCooldown.Seconds()),
-	}, nil
+	return s.Start(ctx, StartInput{Email: challenge.EmailNormalized, Phone: challenge.PhoneE164, Purpose: challenge.Purpose,
+		IdentityID: derefString(challenge.IdentityID), SessionID: derefString(challenge.SessionID), OrganizationID: derefString(challenge.OrganizationID), ActionClass: derefString(challenge.ActionClass), InvitationToken: derefString(challenge.InvitationID),
+		ResendChallengeID: challenge.ID, IPHash: input.IPHash, RequestID: input.RequestID, CorrelationID: input.CorrelationID})
 }
 
 // RefreshInput presents an opaque refresh token.
@@ -158,7 +124,7 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*TokenPair, 
 				_ = s.opts.Sessions.Revoke(ctx, tx, session.ID, "membership_unavailable")
 				return errorcodes.Forbidden(errorcodes.SessionRevoked, "Your organization access has changed. Please sign in again.")
 			}
-			if membership.Status != "ACTIVE" || membership.OrganizationStatus == "SUSPENDED" || membership.OrganizationStatus == "CLOSED" {
+			if membership.Status != "ACTIVE" || membership.OrganizationStatus == "SUSPENDED" || membership.OrganizationStatus == "CLOSED" || membership.OrganizationStatus == "ARCHIVED" {
 				_ = s.opts.Sessions.Revoke(ctx, tx, session.ID, "membership_or_organization_not_active")
 				return errorcodes.Forbidden(errorcodes.SessionRevoked, "Your organization access has changed. Please sign in again.")
 			}
@@ -381,7 +347,7 @@ func (s *Service) SelectOrganization(ctx context.Context, input SelectOrganizati
 			}
 			return err
 		}
-		if membership.Status != "ACTIVE" || membership.OrganizationStatus == "SUSPENDED" || membership.OrganizationStatus == "CLOSED" {
+		if membership.Status != "ACTIVE" || membership.OrganizationStatus == "SUSPENDED" || membership.OrganizationStatus == "CLOSED" || membership.OrganizationStatus == "ARCHIVED" {
 			return errorcodes.Forbidden(errorcodes.SessionRevoked, "Your organization access is not active.")
 		}
 		// Recheck expiry after authority read-back; keep both locks until commit.

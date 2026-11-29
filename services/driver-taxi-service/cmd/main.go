@@ -61,7 +61,9 @@ import (
 	fleetprovider "cosmicforge/logistics/services/taxi-service/internal/features/fleetprovider"
 	goods "cosmicforge/logistics/services/taxi-service/internal/features/goods"
 	"cosmicforge/logistics/services/taxi-service/internal/features/managedexec"
+	"cosmicforge/logistics/services/taxi-service/internal/features/organizationproviders"
 	"cosmicforge/logistics/services/taxi-service/internal/features/privateexecution"
+	"cosmicforge/logistics/services/taxi-service/internal/features/restrictions"
 	"cosmicforge/logistics/services/taxi-service/internal/movement"
 
 	identityhttp "cosmicforge/logistics/services/taxi-service/internal/features/identity/http"
@@ -128,7 +130,14 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	db, err := database.NewPool(ctx, cfg.DatabaseURL)
+	var poolOptions []database.PoolOption
+	if cfg.FleetMarketplaceFeedActive() {
+		// Switches the taxi_bookings -> Fleet feed triggers (migration 029) on
+		// for this service's own connections only.
+		poolOptions = append(poolOptions, database.WithSessionSetting(database.FleetMarketplaceFeedSetting, "on"))
+		logging.Notice("taxi-fleet", "Fleet marketplace request and trip feed enabled")
+	}
+	db, err := database.NewPool(ctx, cfg.DatabaseURL, poolOptions...)
 	if err != nil {
 		logging.Fatal("database", "create taxi database pool: %v", err)
 	}
@@ -505,6 +514,12 @@ func main() {
 		goodsMedia = goods.NewMediaAdapter(taxiMediaClient)
 		uploadService = provideruploadsusecases.NewUploadService(taxiMediaClient)
 	}
+	// Fleet compliance restrictions propagated to Taxi. Fleet writes them
+	// through /internal/restrictions (mounted below behind the Fleet
+	// boundary); managed and private execution consult them so a restricted
+	// driver, vehicle or organization is never given that organization's work.
+	restrictionService := restrictions.New(db)
+
 	// Fleet's private-execution authority (Section 8 TAX-012/013/014). The
 	// engine and binder are the SAME booking service and repository every
 	// independent ride uses, which is what keeps corporate work on the normal
@@ -517,6 +532,7 @@ func main() {
 		Vehicles:         vehicleRepo,
 		Corporate:        fleetProviderContext,
 		AdminGate:        adminInterventionGate,
+		Restrictions:     restrictionService,
 		ReservationTTL:   cfg.TaxiFleetReservationTTL,
 	})
 
@@ -536,7 +552,7 @@ func main() {
 		taxiZoneResolver{repo: marketRepo},
 		cfg.TaxiFleetPrivateExecutionEnabled,
 		cfg.TaxiFleetKillSwitch,
-	)
+	).WithRestrictions(restrictionService)
 
 	goodsNotifier := goods.NewRedisNotificationAdapter(notifications.RedisPublisher{Client: notificationRedis})
 	goodsService := goods.NewService(goods.Options{
@@ -575,6 +591,15 @@ func main() {
 		taxioutbox.TargetFleet: taxioutbox.FleetCompletedWorkDestination{
 			Client:  fleetCompletedWorkClient,
 			Enabled: cfg.TaxiFleetCompletedWorkEnabled && fleetCompletedWorkClient != nil,
+		},
+		// Sections 11-12: open ride requests and organization-trip lifecycle
+		// to Fleet's marketplace event ingestion. Rows exist only when the
+		// feed is on; a disabled destination leaves any row queued rather
+		// than dead-lettered.
+		taxioutbox.TargetFleetMarketplace: taxioutbox.FleetMarketplaceEventDestination{
+			BaseURL: cfg.FleetServiceURL, ServiceName: cfg.FleetServiceCaller, Secret: cfg.FleetServiceSecret,
+			HTTPClient: &http.Client{Timeout: cfg.FleetServiceTimeout},
+			Enabled:    cfg.FleetMarketplaceFeedActive(),
 		},
 		// Customer movement rows share the same durable outbox, worker,
 		// leasing and backoff as the Vendor lifecycle and Fleet completed
@@ -727,6 +752,27 @@ func main() {
 			privateexecution.Register(group,
 				privateexecution.NewHandler(privateExecutionService, cfg.TaxiFleetExecutionCallers),
 				opsVerifier)
+			// FLEET-10.2: Fleet resolves drivers, requests
+			// organization-sponsored accounts and asks for associations
+			// here; the driver accepts or declines from their own app and
+			// Fleet reads the decision back. The private half mounts only
+			// when an internal caller is trusted.
+			orgProviderRepo := organizationproviders.NewRepository(db)
+			orgProviders := organizationproviders.NewHandler(organizationproviders.NewService(orgProviderRepo,
+				organizationproviders.Flags{
+					Enabled:    cfg.TaxiOrganizationProvidersEnabled,
+					KillSwitch: cfg.TaxiOrganizationProvidersKillSwitch || cfg.TaxiFleetKillSwitch,
+				}))
+			organizationproviders.RegisterInternal(group.Group("/internal/organization-providers"), orgProviders,
+				organizationproviders.Boundary(opsVerifier, cfg.TaxiFleetExecutionCallers, orgProviderRepo)...)
+			// Fleet compliance-restriction authority: the same Fleet
+			// boundary (HMAC v2, caller allowlist, durable nonce). Unmounted
+			// when no internal caller is trusted.
+			restrictions.Register(group.Group("/internal/restrictions"), restrictionService,
+				organizationproviders.Boundary(opsVerifier, cfg.TaxiFleetExecutionCallers, orgProviderRepo)...)
+			organizationproviders.RegisterProvider(group.Group("/provider/organization-associations"), orgProviders,
+				organizationproviders.ClaimsProviderID,
+				sharedauth.BearerMiddleware(authService.AccessSigner(), providerauthusecases.ProviderRole, providerauthusecases.ProviderService))
 			// Closes baseline spec finding 3.3 (phase B11): the last piece
 			// needed before support-dispute-service can resolve a taxi
 			// driver's identity for a complaint/dispute, the same way it
@@ -800,8 +846,10 @@ func main() {
 				//
 				// Section 13/14: analytics and recovery-notification rows ride
 				// the same worker, so either of those flags needs it too.
+				// Sections 11-12: the Fleet marketplace feed rides it too.
 				if cfg.TaxiGoodsDeliveryEnabled || cfg.TaxiFleetCompletedWorkEnabled ||
-					cfg.AnalyticsEventsEnabled || cfg.RecoveryNotificationsEnabled {
+					cfg.AnalyticsEventsEnabled || cfg.RecoveryNotificationsEnabled ||
+					cfg.FleetMarketplaceFeedActive() {
 					goodsOutboxPublisher.Run(ctx, time.Second)
 				}
 				return nil
