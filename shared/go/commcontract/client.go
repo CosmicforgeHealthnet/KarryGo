@@ -170,10 +170,24 @@ type CallRequest struct {
 	RequestKey  string `json:"requestKey"`
 }
 
-// CallResult names the CF Meet call to join.
+// CallResult names the CF Meet call to join. SessionID is the caller's call
+// session, which its device exchanges for a media credential.
 type CallResult struct {
-	CallID string `json:"callId"`
-	State  string `json:"state"`
+	CallID    string `json:"callId"`
+	State     string `json:"state"`
+	SessionID string `json:"sessionId"`
+}
+
+// EndCallRequest names who is hanging up.
+type EndCallRequest struct {
+	ActorType   string `json:"actorType"`
+	ActorID     string `json:"actorId"`
+	OperatorRef string `json:"operatorRef,omitempty"`
+}
+
+// EndCall hangs up (or cancels) a call the account is on.
+func (c Client) EndCall(ctx context.Context, threadID, callID string, r EndCallRequest) error {
+	return c.do(ctx, http.MethodPost, "/internal/communication/v1/threads/"+url.PathEscape(threadID)+"/calls/"+url.PathEscape(callID)+"/end", nil, r, nil)
 }
 
 // PlaceCall rings the other side of an open thread the account is in.

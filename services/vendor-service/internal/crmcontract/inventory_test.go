@@ -141,8 +141,8 @@ import (
 // staff-access routes plus the three asset routes mounted by cmd/main.go.
 // Secure Admin adds seven source resource/context/case routes and three command routes.
 // The customer storefront directory adds one food and one shop listing route.
-// Vendor app chat adds session, thread list and call routes.
-const ExpectedRouteCount = 909
+// Vendor app chat adds session, thread list, call and hang-up routes.
+const ExpectedRouteCount = 910
 
 // allFlagsOn enables every CRM module, because the inventory must describe the
 // full surface a fully-enabled deployment exposes.

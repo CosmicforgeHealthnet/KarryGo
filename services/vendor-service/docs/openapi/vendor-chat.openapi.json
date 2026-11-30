@@ -124,7 +124,7 @@
         },
         "responses": {
           "201": {
-            "description": "call_id, state"
+            "description": "call_id, state, session_id (the caller's call session for its media credential)"
           },
           "400": {
             "description": "Error envelope"
@@ -140,6 +140,69 @@
           },
           "409": {
             "description": "The chat has ended"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
+    },
+    "/api/v1/vendor/chat/threads/{threadId}/calls/{callId}/end": {
+      "post": {
+        "operationId": "vendorChatEndCall",
+        "description": "Hang up, or cancel while ringing, a call of one of the branch's chats. CF Meet devices cannot end a call themselves; this is the hang-up button.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "branch_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ended"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "404": {
+            "description": "Not a live call of this branch's chat"
           },
           "503": {
             "description": "Error envelope"

@@ -24,6 +24,7 @@ type ChatClient interface {
 	IssueSession(ctx context.Context, r commcontract.SessionRequest) (commcontract.Session, error)
 	Threads(ctx context.Context, actorType, actorID string) ([]commcontract.Thread, error)
 	PlaceCall(ctx context.Context, threadID string, r commcontract.CallRequest) (commcontract.CallResult, error)
+	EndCall(ctx context.Context, threadID, callID string, r commcontract.EndCallRequest) error
 }
 
 // SetChatClient turns on vendor app chat. Without it the chat routes answer
@@ -84,6 +85,16 @@ func (s *Service) ChatCall(ctx context.Context, actor Actor, branchID, threadID,
 	return s.chat.PlaceCall(ctx, strings.TrimSpace(threadID), commcontract.CallRequest{
 		ActorType: commcontract.ActorVendorBranch, ActorID: strings.TrimSpace(branchID), OperatorRef: actor.StaffID,
 		EndpointID: strings.TrimSpace(endpointID), RequestKey: strings.TrimSpace(requestKey),
+	})
+}
+
+// ChatEndCall hangs up a call of one of the branch's chats.
+func (s *Service) ChatEndCall(ctx context.Context, actor Actor, branchID, threadID, callID string) error {
+	if _, err := s.chatBranch(ctx, actor, branchID); err != nil {
+		return err
+	}
+	return s.chat.EndCall(ctx, strings.TrimSpace(threadID), strings.TrimSpace(callID), commcontract.EndCallRequest{
+		ActorType: commcontract.ActorVendorBranch, ActorID: strings.TrimSpace(branchID), OperatorRef: actor.StaffID,
 	})
 }
 
@@ -202,7 +213,28 @@ func (h *Handler) chatCall(c *gin.Context) {
 		httpx.RespondError(c, chatHTTPError(err))
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"success": true, "data": gin.H{"call_id": call.CallID, "state": call.State}})
+	c.JSON(http.StatusCreated, gin.H{"success": true, "data": gin.H{"call_id": call.CallID, "state": call.State, "session_id": call.SessionID}})
+}
+
+type chatEndCallRequest struct {
+	BranchID string `json:"branch_id"`
+}
+
+func (h *Handler) chatEndCall(c *gin.Context) {
+	actor, ok := vendorActor(c)
+	if !ok {
+		return
+	}
+	var in chatEndCallRequest
+	if err := strictJSON(c, &in); err != nil {
+		httpx.RespondError(c, err)
+		return
+	}
+	if err := h.service.ChatEndCall(c.Request.Context(), actor, in.BranchID, c.Param("threadId"), c.Param("callId")); err != nil {
+		httpx.RespondError(c, chatHTTPError(err))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"ended": true}})
 }
 
 // RegisterVendorChatRoutes mounts the vendor app chat surface on the
@@ -217,4 +249,5 @@ func RegisterVendorChatRoutes(root *gin.RouterGroup, service *Service, enabled b
 	group.POST("/session", handler.chatSession)
 	group.GET("/threads", handler.chatThreads)
 	group.POST("/threads/:threadId/calls", handler.chatCall)
+	group.POST("/threads/:threadId/calls/:callId/end", handler.chatEndCall)
 }

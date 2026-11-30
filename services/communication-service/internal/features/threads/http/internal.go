@@ -47,6 +47,7 @@ func Register(router *gin.Engine, o Options) {
 	people.POST("/sessions", h.session)
 	people.GET("/threads", h.threads)
 	people.POST("/threads/:threadId/calls", h.call)
+	people.POST("/threads/:threadId/calls/:callId/end", h.endCall)
 }
 
 // producers is every service the contract lets drive some thread kind.
@@ -151,4 +152,25 @@ func (h *handler) call(c *gin.Context) {
 		return
 	}
 	ok(c, http.StatusCreated, r)
+}
+
+type endCallBody struct {
+	ActorType   string `json:"actorType"`
+	ActorID     string `json:"actorId"`
+	OperatorRef string `json:"operatorRef"`
+}
+
+func (h *handler) endCall(c *gin.Context) {
+	var b endCallBody
+	if err := c.ShouldBindJSON(&b); err != nil {
+		httpx.Abort(c, apperrors.BadRequest("Request body must be JSON with actorType and actorId.", err))
+		return
+	}
+	if err := h.service.EndCall(c.Request.Context(), c.GetString("service_name"), threadusecases.EndCallRequest{
+		ThreadID: c.Param("threadId"), CallID: c.Param("callId"), ActorType: b.ActorType, ActorID: b.ActorID, OperatorRef: b.OperatorRef,
+	}); err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	ok(c, http.StatusOK, gin.H{"ended": true})
 }

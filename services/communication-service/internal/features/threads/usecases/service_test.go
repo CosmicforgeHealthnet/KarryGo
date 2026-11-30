@@ -437,3 +437,44 @@ func TestOnlyTheAccountsOwnServiceNamesIt(t *testing.T) {
 		t.Fatalf("customer sees the vendor as %q", got)
 	}
 }
+
+func TestOnlySomeoneOnTheCallCanEndIt(t *testing.T) {
+	r := newRig(t)
+	r.event(t, "vendor-service", commcontract.EventThreadOpened, 1, vendorOpened())
+	r.sync(t)
+	ft := r.only(t)
+	r.svc.IssueSession(context.Background(), "customer-service", SessionRequest{ActorType: commcontract.ActorCustomer, ActorID: "cus_1", DisplayName: "Ada"})
+	call, err := r.svc.PlaceCall(context.Background(), "vendor-service", CallRequest{ThreadID: ft.t.ID, ActorType: commcontract.ActorVendorBranch, ActorID: "br_1",
+		EndpointID: "22222222-2222-4222-8222-222222222222", RequestKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := func(caller, actorType, actorID, callID string) error {
+		return r.svc.EndCall(context.Background(), caller, EndCallRequest{ThreadID: ft.t.ID, CallID: callID, ActorType: actorType, ActorID: actorID})
+	}
+	if err := end("customer-service", commcontract.ActorCustomer, "cus_9", call.CallID); status(err) != 404 {
+		t.Fatalf("a stranger ended the call: %v", err)
+	}
+	if err := end("customer-service", commcontract.ActorCustomer, "cus_1", "99999999-9999-4999-8999-999999999999"); status(err) != 404 {
+		t.Fatalf("unknown call: %v", err)
+	}
+	if err := end("vendor-service", commcontract.ActorCustomer, "cus_1", call.CallID); status(err) != 403 {
+		t.Fatalf("vendor-service ended a call as the customer: %v", err)
+	}
+	if err := end("customer-service", commcontract.ActorCustomer, "cus_1", call.CallID); err != nil {
+		t.Fatalf("customer hang-up: %v", err)
+	}
+	if len(r.cf.stopped) != 1 || r.cf.stopped[0] != call.CallID {
+		t.Fatalf("CF Meet call not stopped: %v", r.cf.stopped)
+	}
+	if err := end("vendor-service", commcontract.ActorVendorBranch, "br_1", call.CallID); status(err) != 404 {
+		t.Fatalf("ending an ended call: %v", err)
+	}
+	logged := false
+	for _, a := range r.store.log {
+		logged = logged || a.Action == "CALL_ENDED"
+	}
+	if !logged {
+		t.Fatal("hang-up not audited")
+	}
+}

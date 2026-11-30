@@ -435,10 +435,13 @@ type CallRequest struct {
 	RequestKey string
 }
 
-// CallResult names the CF Meet call the app then joins.
+// CallResult names the CF Meet call the app then joins. SessionID is the
+// caller's own call session: the device uses it to fetch its media
+// credential from CF Meet.
 type CallResult struct {
-	CallID string `json:"callId"`
-	State  string `json:"state"`
+	CallID    string `json:"callId"`
+	State     string `json:"state"`
+	SessionID string `json:"sessionId"`
 }
 
 // PlaceCall rings the other participant of an open thread. Both sides must be
@@ -498,10 +501,66 @@ func (s *Service) PlaceCall(ctx context.Context, caller string, r CallRequest) (
 			OperatorRef: r.OperatorRef, ThreadID: t.ID, Detail: map[string]any{"callId": call.ID}}); err != nil {
 			return err
 		}
-		result = CallResult{CallID: call.ID, State: call.State}
+		result = CallResult{CallID: call.ID, State: call.State, SessionID: call.InitiatorSessionID}
 		return nil
 	})
 	return result, err
+}
+
+// EndCallRequest asks to hang up or cancel a call placed through a thread.
+type EndCallRequest struct {
+	ThreadID    string
+	CallID      string
+	ActorType   string
+	ActorID     string
+	OperatorRef string
+}
+
+// EndCall hangs up (or cancels, while ringing) a call of the thread that the
+// account is on. CF Meet devices cannot end a call themselves; this is their
+// hang-up button. Anything but the account's own live call answers not found.
+func (s *Service) EndCall(ctx context.Context, caller string, r EndCallRequest) error {
+	if !s.mayActFor(caller, r.ActorType) {
+		return apperrors.Forbidden("This service may not end calls for this kind of account.", nil)
+	}
+	if !commcontract.ValidRef(r.ActorID) || !validUUID(r.ThreadID) || !validUUID(r.CallID) || (r.OperatorRef != "" && !commcontract.ValidRef(r.OperatorRef)) {
+		return apperrors.BadRequest("The request is not valid.", nil)
+	}
+	calls, err := s.store.ActiveCalls(ctx, s.db, r.ThreadID)
+	if err != nil {
+		return err
+	}
+	var record *threadrepositories.CallRecord
+	for i := range calls {
+		if calls[i].ID == r.CallID {
+			record = &calls[i]
+		}
+	}
+	if record == nil || !record.Involves(r.ActorType, r.ActorID) {
+		return apperrors.NotFound("This call is not available.", nil)
+	}
+	call, err := s.cf.GetCall(ctx, r.CallID)
+	if cfmeet.IsNotFound(err) {
+		return s.store.MarkCallEnded(ctx, s.db, r.CallID)
+	}
+	if err != nil {
+		return apperrors.Unavailable("The call could not be ended. Please try again.", err)
+	}
+	if err := s.cf.StopCall(ctx, call); err != nil {
+		if !cfmeet.Retryable(err) {
+			return apperrors.Unavailable("The call could not be ended. Please try again.", err)
+		}
+		// A stale version usually means the call just moved on; re-read once.
+		fresh, getErr := s.cf.GetCall(ctx, r.CallID)
+		if getErr != nil || s.cf.StopCall(ctx, fresh) != nil {
+			return apperrors.Unavailable("The call could not be ended. Please try again.", err)
+		}
+	}
+	if err := s.store.MarkCallEnded(ctx, s.db, r.CallID); err != nil {
+		return err
+	}
+	return s.store.Log(ctx, s.db, threadrepositories.Access{Caller: caller, Action: "CALL_ENDED", ActorType: r.ActorType, ActorID: r.ActorID,
+		OperatorRef: r.OperatorRef, ThreadID: r.ThreadID, Detail: map[string]any{"callId": r.CallID}})
 }
 
 func validUUID(s string) bool {

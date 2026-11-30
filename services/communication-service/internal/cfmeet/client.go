@@ -303,6 +303,9 @@ type Call struct {
 	State   string `json:"state"`
 	Kind    string `json:"kind"`
 	Version int64  `json:"version"`
+	// InitiatorSessionID is the caller's session, set only when the call is
+	// placed. The caller's device needs it to fetch its media credential.
+	InitiatorSessionID string `json:"-"`
 }
 
 // Terminal reports whether the call has finished.
@@ -330,12 +333,14 @@ func (c *Client) PlaceVoiceCall(ctx context.Context, requestKey, callerUserID, c
 	body := map[string]any{"kind": "VOICE", "initiatorPrincipalId": callerUserID, "initiatorEndpointId": callerEndpointID,
 		"targetPrincipalIds": []string{calleeUserID}, "initiatorDisplayName": callerName}
 	var out struct {
-		Call Call `json:"call"`
+		Call               Call   `json:"call"`
+		InitiatorSessionID string `json:"initiatorSessionId"`
 	}
 	err := c.do(ctx, request{method: http.MethodPost, path: "/v1/calls", body: body, idempotency: Key("call", requestKey)}, &out)
 	if err == nil && out.Call.ID == "" {
 		err = errors.New("cfmeet: call response has no id")
 	}
+	out.Call.InitiatorSessionID = out.InitiatorSessionID
 	return out.Call, err
 }
 
