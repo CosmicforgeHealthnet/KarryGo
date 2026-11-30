@@ -1,0 +1,151 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Vendor app chat and calls",
+    "version": "1.0.0",
+    "description": "A branch's staff chat with and call their customers as the branch, on CF Meet through communication-service. Requires vendor.orders.manage for the branch. Messages and calls are carried by CF Meet with the returned user token; no phone number is ever exchanged."
+  },
+  "paths": {
+    "/api/v1/vendor/chat/session": {
+      "post": {
+        "operationId": "vendorChatSession",
+        "description": "Issue a CF Meet chat session for the branch, recorded against the staff member using it. Cache-Control: no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "branch_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "user_token (CF Meet user token, shown once), user_id, expires_at"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "No vendor.orders.manage for this branch, or not this business's branch"
+          },
+          "503": {
+            "description": "Chat is not available"
+          }
+        }
+      }
+    },
+    "/api/v1/vendor/chat/threads": {
+      "get": {
+        "operationId": "vendorChatThreads",
+        "description": "The branch's customer chats: open ones and closed ones still within the 30-day viewing window. Each row names the vendor order, the CF Meet conversation and the customer's display name.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "threads[]: thread_id, vendor_order_id, title, state, close_reason, closed_at, conversation_id, can_message, can_call, customer_name"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
+    },
+    "/api/v1/vendor/chat/threads/{threadId}/calls": {
+      "post": {
+        "operationId": "vendorChatCall",
+        "description": "Ring the customer of one of the branch's open chats with a voice call. endpoint_id is the device's CF Meet calling endpoint; request_key makes a retried tap one call.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "branch_id": {
+                    "type": "string"
+                  },
+                  "endpoint_id": {
+                    "type": "string"
+                  },
+                  "request_key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "branch_id",
+                  "endpoint_id",
+                  "request_key"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "call_id, state"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "404": {
+            "description": "Not a chat of this branch"
+          },
+          "409": {
+            "description": "The chat has ended"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
+    }
+  }
+}

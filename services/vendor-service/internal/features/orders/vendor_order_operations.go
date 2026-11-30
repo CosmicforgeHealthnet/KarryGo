@@ -1261,6 +1261,9 @@ func (s *Store) ApplyLogisticsEvent(ctx context.Context, event LogisticsOrderEve
 		if e = appendEvent(ctx, tx, s.outbox, current.ParentOrderID, current.ID, current.CustomerID, action, "PLATFORM", string(event.Source), string(current.Status), string(target), now); e != nil {
 			return VendorOrder{}, ParentOrder{}, e
 		}
+		if e = appendChatEvents(ctx, tx, s.outbox, current.ID, current.Status, target); e != nil {
+			return VendorOrder{}, ParentOrder{}, e
+		}
 		if _, _, e = s.applyDispatchConfidenceETATx(ctx, tx, event, current); e != nil {
 			return VendorOrder{}, ParentOrder{}, e
 		}

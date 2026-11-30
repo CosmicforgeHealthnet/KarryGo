@@ -2058,4 +2058,14 @@ These source-owned routes are mounted at the root, never under public Swagger or
 - `GET /api/v1/commerce/orders` now includes `vendor_orders` with `lines` (no money allocations) per purchase.
 - `POST /api/v1/commerce/orders/{orderId}/change-cart` rebuilds a placed order into an ORDER_CHANGE cart (migration 000137) from cart lines frozen when the order was cut. Change carts sit outside the one-live-cart rule, check out without reserving stock, can never become an order, and must carry exactly the order's goods. Applying a commercial change now cancels the checkout it was quoted from (releasing only that checkout's own hold, never the order's) and retires an order-change cart.
 
-Current inventory: 906 mounted routes; 916 OpenAPI operations.
+### Vendor app chat and calls - 30 November 2026
+
+A branch's staff chat with and call their customers as the branch. Each route needs `vendor.orders.manage` for the branch and a branch of the staff member's own business; communication-service then only reaches chats the branch is a member of. A chat opens when the vendor order is accepted and closes (read-only, calls ended) when it is delivered, completed, cancelled, rejected or refunded, through events appended in the same transaction as the status move. See `openapi/vendor-chat.openapi.json`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | /api/v1/vendor/chat/session | CF Meet chat session for the branch |
+| GET | /api/v1/vendor/chat/threads | The branch's customer chats |
+| POST | /api/v1/vendor/chat/threads/{threadId}/calls | Voice call to the chat's customer |
+
+Current inventory: 909 mounted routes; 919 OpenAPI operations.

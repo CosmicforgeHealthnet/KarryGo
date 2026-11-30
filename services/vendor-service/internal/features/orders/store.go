@@ -1286,6 +1286,9 @@ func (s *Store) Transition(
 		string(current.Status), string(outcome.Status), now); err != nil {
 		return VendorOrder{}, ParentOrder{}, err
 	}
+	if err = appendChatEvents(ctx, tx, s.outbox, current.ID, current.Status, outcome.Status); err != nil {
+		return VendorOrder{}, ParentOrder{}, err
+	}
 
 	parent, err := refreshParentState(
 		ctx, tx, parentID, customerID, previousState, platformFeeTax, now, s.movements(),

@@ -6,6 +6,7 @@ import (
 	"cosmicforge/logistics/services/vendor-service/internal/features/assets"
 	"cosmicforge/logistics/services/vendor-service/internal/features/customershare"
 	"cosmicforge/logistics/shared/go/journeyshare"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"cosmicforge/logistics/services/vendor-service/internal/features/admincommands"
 	"cosmicforge/logistics/services/vendor-service/internal/features/adminresources"
 	"cosmicforge/logistics/shared/go/admincommand"
+	"cosmicforge/logistics/shared/go/commcontract"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
@@ -540,6 +542,23 @@ func main() {
 			workers = append(workers, func(runCtx context.Context) error { return worker.Run(runCtx) })
 		}
 	}
+	// Customer-vendor chat: open, close and participant events go to
+	// communication-service, one worker per event type so a slow chat
+	// backend never holds up other Vendor events.
+	if cfg.CommunicationURL != "" && cfg.CommunicationSecret != "" {
+		publisher, err := events.NewHTTPPublisher(cfg.CommunicationURL, "/internal/communication/v1/events",
+			"vendor-service", []byte(cfg.CommunicationSecret), 10*time.Second)
+		if err != nil {
+			logging.Fatal("configuration", "communication publisher: %v", err)
+		}
+		for _, eventType := range commcontract.EventTypes() {
+			eventType := eventType
+			worker := events.NewWorker(outboxRepo, publisher, events.WorkerConfig{
+				Owner: "vendor-communication-" + strings.ReplaceAll(eventType, ".", "-"), EventType: eventType,
+			})
+			workers = append(workers, func(runCtx context.Context) error { return worker.Run(runCtx) })
+		}
+	}
 	// Commerce grouping delivery to the customer context owner. Its own
 	// worker, so an unreachable customer-service never holds up unrelated
 	// Vendor events.
@@ -894,6 +913,12 @@ func main() {
 	// isolated VendorOrders from an approved quote. Composed with no Wallet
 	// or mission-execution dependency: it creates orders, not payments.
 	orderService := buildSection17EOrderService(cfg, db, evaluator, inventoryStockService, quoteService, productionService, abuseLimiter, events.NewDomainPublisher(outboxRepo))
+	if cfg.CommunicationURL != "" && cfg.CommunicationSecret != "" {
+		orderService.SetChatClient(commcontract.Client{
+			BaseURL: cfg.CommunicationURL, ServiceName: "vendor-service", Secret: []byte(cfg.CommunicationSecret),
+			HTTPClient: &http.Client{Timeout: 15 * time.Second},
+		})
+	}
 	if orderService != nil && checkoutService != nil {
 		orderService.SetReplacementCheckoutSettler(replacementCheckoutSettler{db: db, checkout: checkoutService})
 	}
@@ -1466,6 +1491,8 @@ func main() {
 			)
 
 			orders.RegisterSection21VendorRoutes(protected, section21Service, cfg.Flags.CommerceBulkRFQEnabled)
+			// Vendor app chat with customers, on CF Meet through communication-service.
+			orders.RegisterVendorChatRoutes(protected, orderService, cfg.Flags.CommerceOrdersEnabled)
 
 		},
 		RegisterRoot: func(router *gin.Engine) {
