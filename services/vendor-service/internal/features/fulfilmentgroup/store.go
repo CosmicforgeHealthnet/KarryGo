@@ -1848,6 +1848,7 @@ func (s *Store) AssignVendorMission(
 		next = VendorMissionAssigned
 	}
 
+	chatBefore := riderChatState{Status: mission.Status, StaffID: mission.AssignedStaffID}
 	mission, err = scanVendorMission(tx.QueryRow(ctx, `
 		UPDATE commerce_vendor_missions
 		   SET assigned_staff_id = $1, assigned_at = $2, status = $3,
@@ -1860,6 +1861,9 @@ func (s *Store) AssignVendorMission(
 	}
 	if err != nil {
 		return VendorMission{}, translateConstraint(err)
+	}
+	if err = appendRiderChatEvents(ctx, tx, s.outbox, mission.ID, chatBefore); err != nil {
+		return VendorMission{}, err
 	}
 
 	if err = s.publish(ctx, tx, EventVendorMission, mission.ID, mission.Version,
@@ -1916,6 +1920,7 @@ func (s *Store) TransitionVendorMissionStatus(
 	handover := firstNonEmpty(transition.HandoverRef, mission.HandoverRef)
 	proof := firstNonEmpty(transition.ProofRef, mission.ProofRef)
 
+	chatBefore := riderChatState{Status: mission.Status, StaffID: mission.AssignedStaffID}
 	mission, err = scanVendorMission(tx.QueryRow(ctx, `
 		UPDATE commerce_vendor_missions
 		   SET status = $1, handover_ref = $2, proof_ref = $3,
@@ -1929,6 +1934,9 @@ func (s *Store) TransitionVendorMissionStatus(
 	}
 	if err != nil {
 		return VendorMission{}, translateConstraint(err)
+	}
+	if err = appendRiderChatEvents(ctx, tx, s.outbox, mission.ID, chatBefore); err != nil {
+		return VendorMission{}, err
 	}
 
 	if custodyEvent, moves := vendorCustodyEventFor(transition.To); moves {

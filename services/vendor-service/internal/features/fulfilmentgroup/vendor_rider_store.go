@@ -188,7 +188,11 @@ func (s *Store) AssignEligibleVendorRider(ctx context.Context, businessID, missi
 	if next == VendorMissionPlanned {
 		next = VendorMissionAssigned
 	}
+	chatBefore := riderChatState{Status: mission.Status, StaffID: mission.AssignedStaffID}
 	mission, err = scanVendorMission(tx.QueryRow(ctx, `UPDATE commerce_vendor_missions SET assigned_staff_id=$1,assigned_at=$2,status=$3,version=version+1,updated_at=$2 WHERE id=$4 AND version=$5 RETURNING `+vendorMissionColumns, staffID, now, next, missionID, expectedVersion))
+	if err == nil {
+		err = appendRiderChatEvents(ctx, tx, s.outbox, missionID, chatBefore)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return VendorMission{}, ErrVersionConflict
 	}
@@ -434,9 +438,13 @@ func (s *Store) ApplyRiderAction(ctx context.Context, businessID, staffID, missi
 			next = stage
 		}
 	}
+	chatBefore := riderChatState{Status: mission.Status, StaffID: mission.AssignedStaffID}
 	mission, err = scanVendorMission(tx.QueryRow(ctx, `UPDATE commerce_vendor_missions SET status=$2,handover_ref=CASE WHEN $3='' THEN handover_ref ELSE $3 END,proof_ref=CASE WHEN $4='' THEN proof_ref ELSE $4 END,failure_reason=$5,version=version+1,updated_at=$6 WHERE id=$1 AND version=$7 RETURNING `+vendorMissionColumns, missionID, canonical, evidenceRef, proofRef, request.ReasonCode, now, request.ExpectedVersion))
 	if err != nil {
 		return VendorMissionRuntime{}, translateConstraint(err)
+	}
+	if err = appendRiderChatEvents(ctx, tx, s.outbox, missionID, chatBefore); err != nil {
+		return VendorMissionRuntime{}, err
 	}
 	_, err = tx.Exec(ctx, `UPDATE commerce_vendor_mission_runtime SET stage=$2,pickup_arrived_at=CASE WHEN $2='ARRIVED_PICKUP' THEN $3 ELSE pickup_arrived_at END,custody_verified_at=CASE WHEN $2='IN_CUSTODY' THEN $3 ELSE custody_verified_at END,receiver_arrived_at=CASE WHEN $2='ARRIVED_RECEIVER' THEN $3 ELSE receiver_arrived_at END,receiver_unavailable_reason=CASE WHEN $2='RECEIVER_UNAVAILABLE' THEN $4 ELSE receiver_unavailable_reason END,version=version+1,updated_at=$3 WHERE vendor_mission_id=$1`, missionID, next, now, request.ReasonCode)
 	if err != nil {
