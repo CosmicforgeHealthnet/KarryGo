@@ -85,7 +85,12 @@ func (s *Store) Members(ctx context.Context, q database.Querier, threadID string
 
 // Save writes a change and marks the thread for sync. It returns the thread
 // id (new for a created thread).
-func (s *Store) Save(ctx context.Context, q database.Querier, c threadmodels.Change) (string, error) {
+//
+// ownsName reports whether the producer is the service that signs in an
+// account type. Only that service may change the account's name: a vendor
+// event names its customer "Customer", and must not overwrite the real name
+// customer-service gave.
+func (s *Store) Save(ctx context.Context, q database.Querier, c threadmodels.Change, ownsName func(actorType string) bool) (string, error) {
 	t := c.Thread
 	if c.Create {
 		if err := q.QueryRow(ctx, `
@@ -104,7 +109,11 @@ func (s *Store) Save(ctx context.Context, q database.Querier, c threadmodels.Cha
 		}
 	}
 	for _, m := range c.Members {
-		if err := s.upsertIdentity(ctx, q, m.ActorType, m.ActorID, m.DisplayName); err != nil {
+		write := s.insertIdentity
+		if ownsName(m.ActorType) {
+			write = s.upsertIdentity
+		}
+		if err := write(ctx, q, m.ActorType, m.ActorID, m.DisplayName); err != nil {
 			return "", err
 		}
 		if _, err := q.Exec(ctx, `
@@ -128,6 +137,15 @@ func (s *Store) upsertIdentity(ctx context.Context, q database.Querier, actorTyp
 		INSERT INTO comm_identities (actor_type, actor_id, display_name) VALUES ($1, $2, $3)
 		ON CONFLICT (actor_type, actor_id) DO UPDATE SET display_name = EXCLUDED.display_name, updated_at = now()
 		WHERE comm_identities.display_name <> EXCLUDED.display_name`, actorType, actorID, displayName)
+	if err != nil {
+		return fmt.Errorf("write identity: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) insertIdentity(ctx context.Context, q database.Querier, actorType, actorID, displayName string) error {
+	_, err := q.Exec(ctx, `INSERT INTO comm_identities (actor_type, actor_id, display_name) VALUES ($1, $2, $3) ON CONFLICT (actor_type, actor_id) DO NOTHING`,
+		actorType, actorID, displayName)
 	if err != nil {
 		return fmt.Errorf("write identity: %w", err)
 	}

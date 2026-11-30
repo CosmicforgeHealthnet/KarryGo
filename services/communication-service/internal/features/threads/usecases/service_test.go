@@ -405,3 +405,35 @@ func TestCallsCannotStartBeforeTheChatExistsOnCFMeet(t *testing.T) {
 		t.Fatalf("call before sync: %v", err)
 	}
 }
+
+func TestOnlyTheAccountsOwnServiceNamesIt(t *testing.T) {
+	r := newRig(t)
+	opened := vendorOpened()
+	opened.Participants[0].DisplayName = "Customer"
+	r.event(t, "vendor-service", commcontract.EventThreadOpened, 1, opened)
+	r.sync(t)
+	// The customer opens chat from the customer app: customer-service names them.
+	if _, err := r.svc.IssueSession(context.Background(), "customer-service", SessionRequest{ActorType: commcontract.ActorCustomer, ActorID: "cus_1", DisplayName: "Ada"}); err != nil {
+		t.Fatal(err)
+	}
+	// A later vendor event still says "Customer"; it must not undo the real name.
+	again := vendorOpened()
+	again.Participants[0].DisplayName = "Customer"
+	again.Title = "Order #1 (updated)"
+	r.event(t, "vendor-service", commcontract.EventThreadOpened, 2, again)
+	threads, err := r.svc.ListThreads(context.Background(), "vendor-service", commcontract.ActorVendorBranch, "br_1")
+	if err != nil || len(threads) != 1 {
+		t.Fatalf("vendor threads: %+v %v", threads, err)
+	}
+	if got := threads[0].Other.DisplayName; got != "Ada" {
+		t.Fatalf("vendor sees the customer as %q, want Ada", got)
+	}
+	// vendor-service owns the branch's name, so its rename does apply.
+	renamed := vendorOpened()
+	renamed.Participants[1].DisplayName = "Mama Put - Ikeja"
+	r.event(t, "vendor-service", commcontract.EventThreadOpened, 3, renamed)
+	threads, _ = r.svc.ListThreads(context.Background(), "customer-service", commcontract.ActorCustomer, "cus_1")
+	if got := threads[0].Other.DisplayName; got != "Mama Put - Ikeja" {
+		t.Fatalf("customer sees the vendor as %q", got)
+	}
+}

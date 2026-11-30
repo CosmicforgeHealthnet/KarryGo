@@ -82,10 +82,14 @@ func (f *fakeStore) Members(_ context.Context, _ database.Querier, id string) ([
 	return nil, nil
 }
 
-func (f *fakeStore) Save(_ context.Context, _ database.Querier, c threadmodels.Change) (string, error) {
+func (f *fakeStore) Save(_ context.Context, _ database.Querier, c threadmodels.Change, ownsName func(string) bool) (string, error) {
 	for _, m := range c.Members {
-		if _, ok := f.identities[idKey(m.ActorType, m.ActorID)]; !ok {
+		existing, ok := f.identities[idKey(m.ActorType, m.ActorID)]
+		switch {
+		case !ok:
 			f.identities[idKey(m.ActorType, m.ActorID)] = &threadrepositories.Identity{ActorType: m.ActorType, ActorID: m.ActorID, DisplayName: m.DisplayName}
+		case ownsName(m.ActorType):
+			existing.DisplayName = m.DisplayName
 		}
 	}
 	if c.Create {

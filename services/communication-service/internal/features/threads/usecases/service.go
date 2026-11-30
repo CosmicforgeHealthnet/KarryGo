@@ -42,7 +42,7 @@ type Store interface {
 	LockOpenThread(ctx context.Context, q database.Querier, id string) (threadmodels.Thread, []threadmodels.Member, error)
 	Thread(ctx context.Context, q database.Querier, id string) (threadmodels.Thread, error)
 	Members(ctx context.Context, q database.Querier, threadID string) ([]threadmodels.Member, error)
-	Save(ctx context.Context, q database.Querier, c threadmodels.Change) (string, error)
+	Save(ctx context.Context, q database.Querier, c threadmodels.Change, ownsName func(actorType string) bool) (string, error)
 	EnsureIdentity(ctx context.Context, q database.Querier, actorType, actorID, displayName string) error
 	Identity(ctx context.Context, q database.Querier, actorType, actorID string) (threadrepositories.Identity, error)
 	SetCFMeetUser(ctx context.Context, q database.Querier, actorType, actorID, userID string) error
@@ -270,7 +270,7 @@ func (s *Service) apply(ctx context.Context, q database.Querier, producer string
 	case change.Ignore:
 		return OutcomeIgnored, nil
 	}
-	if _, err := s.store.Save(ctx, q, change); err != nil {
+	if _, err := s.store.Save(ctx, q, change, func(actorType string) bool { return s.mayActFor(producer, actorType) }); err != nil {
 		return "", err
 	}
 	return OutcomeApplied, nil
@@ -321,10 +321,16 @@ func (s *Service) IssueSession(ctx context.Context, caller string, r SessionRequ
 	if err := s.store.EnsureIdentity(ctx, s.db, r.ActorType, r.ActorID, name); err != nil {
 		return Session{}, err
 	}
-	userID, err := s.ensureUser(ctx, r.ActorType, r.ActorID)
+	// The calling service owns this account's name, so CF Meet is brought up
+	// to date on every session (CF Meet only writes when it changed).
+	u, err := s.cf.EnsureUser(ctx, commcontract.ExternalID(r.ActorType, r.ActorID), name)
 	if err != nil {
 		return Session{}, apperrors.Unavailable("Chat is unavailable right now. Please try again.", err)
 	}
+	if err := s.store.SetCFMeetUser(ctx, s.db, r.ActorType, r.ActorID, u.ID); err != nil {
+		return Session{}, err
+	}
+	userID := u.ID
 	token, err := s.cf.IssueChatToken(ctx, userID, s.ttl)
 	if err != nil {
 		return Session{}, apperrors.Unavailable("Chat is unavailable right now. Please try again.", err)
@@ -401,7 +407,13 @@ func (s *Service) ListThreads(ctx context.Context, caller, actorType, actorID st
 		view := ThreadView{ID: t.ID, Kind: t.Kind, SourceRef: t.SourceRef, Title: t.Title, State: t.State, CloseReason: t.CloseReason,
 			ClosedAt: t.ClosedAt, ConversationID: t.ConversationID, CanMessage: t.State == threadmodels.StateOpen, CanCall: t.State == threadmodels.StateOpen}
 		if other, ok := threadmodels.Counterpart(members, actorType, actorID); ok {
-			view.Other = &Participant{Slot: other.Slot, DisplayName: other.DisplayName}
+			// The account's own service names it; the thread only has the
+			// name the producer knew.
+			name := other.DisplayName
+			if id, err := s.store.Identity(ctx, s.db, other.ActorType, other.ActorID); err == nil {
+				name = id.DisplayName
+			}
+			view.Other = &Participant{Slot: other.Slot, DisplayName: name}
 		}
 		out = append(out, view)
 	}
