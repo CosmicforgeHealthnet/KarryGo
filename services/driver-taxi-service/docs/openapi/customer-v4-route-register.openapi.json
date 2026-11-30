@@ -303,6 +303,49 @@
         ]
       }
     },
+    "/api/v1/taxi/customer/bookings/{id}/driver": {
+      "get": {
+        "operationId": "get_api_v1_taxi_customer_bookings_id_driver",
+        "x-handler": "cosmicforge/logistics/services/taxi-service/internal/features/booking/http.(*BookingHandler).GetAssignedDriver-fm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/taxi/customer/bookings/{id}/cancel": {
       "put": {
         "operationId": "put_api_v1_taxi_customer_bookings_id_cancel",

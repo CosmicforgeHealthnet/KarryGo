@@ -144,5 +144,10 @@ refused with "template not found" and dead-lettered after 8 attempts (no loop, n
 | Deploy (automatic) `0f1c4894` | `46145807265` | notification-service and Fleet API/worker healthy on `0f1c4894` (`NOTIFICATION_RUNTIME_EVIDENCE`, `FLEET_RUNTIME_EVIDENCE`); every mandatory workflow green |
 | Earlier attempts `7c0016bd`, `8f837af0` | | Not deployed: a gofmt failure, then a skipped preview test (the Customer V4 gate counts a skip as a failure) |
 | Deploy (automatic) `87aebf1d` | `46154680166` | Fleet API/worker healthy on `87aebf1d` (approval create response fix); all 11 workflows green |
+| Deploy (automatic) `88adc271` | `46171853168` | Fleet healthy (verification refresh) |
+| Deploy (automatic) `86739c71` | `46174286493` | Fleet and payment-wallet healthy (subscription billing switch, subscription events) |
+| Pairing | `46176730780` | Dispatch -> Fleet secret generated on the server; managed dispatch providers enabled on both sides |
+| Deploy (automatic) `3f35498c` + pairing | `46199002870`, `46199002934` | Hauling and taxi healthy; hauling, taxi and dispatch paired with notification-service |
+| Deploy (automatic) `6a43c373` | `46242316888` | NOT deployed: Section 31, Vendor and Customer V4 gates fail on another workstream's commit `858186c7` pushed just before (hauling `networkevents` worker test, vendor `cmd` order tests, Customer V4 `routes`); the same gates fail on `858186c7` itself |
 
 Authenticated journeys run against this revision are recorded in 09, section E.

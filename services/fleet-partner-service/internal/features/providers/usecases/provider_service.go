@@ -10,7 +10,6 @@ package usecases
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -410,16 +409,14 @@ func (s *Service) createAssociationInvitation(ctx context.Context, input CreateP
 		return false
 	}
 
-	acceptURL := s.opts.AcceptURLTemplate
-	if acceptURL != "" {
-		acceptURL = fmt.Sprintf("%s?token=%s", acceptURL, token)
-	}
+	// No acceptance link: a provider accepts only in their own driver app,
+	// signed in to the owning service, and no Fleet route consumes a provider
+	// invitation token. A link here sent drivers to a page that cannot exist.
 	reference, err := s.opts.Sender.SendInvitation(ctx, authclients.InvitationMessage{
 		Email:            pair.EmailNormalized,
 		Phone:            pair.PhoneE164,
 		OrganizationName: organizationName,
 		RecipientName:    input.LegalName,
-		AcceptURL:        acceptURL,
 		ExpiresAt:        invitation.ExpiresAt,
 		EventType:        authclients.EventCorporateProviderInvitation,
 		IdempotencyKey:   "provider-invite:" + invitation.ID,

@@ -277,8 +277,113 @@
           {
             "CustomerBearer": []
           }
+        ]
+      }
+    },
+    "/api/v1/customer/profile/email/start": {
+      "post": {
+        "operationId": "post_api_v1_customer_profile_email_start",
+        "x-handler": "cosmicforge/logistics/services/customer-service/internal/features/auth/http.(*AuthHandler).StartEmailLink-fm",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomerBearer": []
+          }
         ],
-        "description": "Deletes the authenticated customer account: revokes all sessions, anonymises identifiers and removes personal data. Idempotent. Success data: {\"deleted\": true}."
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "x-go-dto": "startEmailLinkRequest",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customer/profile/email/verify": {
+      "post": {
+        "operationId": "post_api_v1_customer_profile_email_verify",
+        "x-handler": "cosmicforge/logistics/services/customer-service/internal/features/auth/http.(*AuthHandler).VerifyEmailLink-fm",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "x-go-dto": "verifyEmailLinkRequest",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "challenge_id": {
+                    "type": "string"
+                  },
+                  "otp": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/customer/profile": {
@@ -470,114 +575,6 @@
             }
           }
         }
-      }
-    },
-    "/api/v1/customer/profile/email/start": {
-      "post": {
-        "operationId": "post_api_v1_customer_profile_email_start",
-        "x-handler": "cosmicforge/logistics/services/customer-service/internal/features/auth/http.(*AuthHandler).StartEmailLink-fm",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomerBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "x-go-dto": "startEmailLinkRequest",
-                "properties": {
-                  "email": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "description": "Sends a 6-digit code to an email the signed-in customer wants on their account (trimmed, lowercased). Same OTP machinery and rate limits as email login, namespaced per customer. 201 data: {challenge_id, expires_at, expires_in, debug_otp (debug only)}. 409 conflict when another customer owns the email; 422 for an invalid or unchanged email."
-      }
-    },
-    "/api/v1/customer/profile/email/verify": {
-      "post": {
-        "operationId": "post_api_v1_customer_profile_email_verify",
-        "x-handler": "cosmicforge/logistics/services/customer-service/internal/features/auth/http.(*AuthHandler).VerifyEmailLink-fm",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "CustomerBearer": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "x-go-dto": "verifyEmailLinkRequest",
-                "properties": {
-                  "email": {
-                    "type": "string"
-                  },
-                  "challenge_id": {
-                    "type": "string"
-                  },
-                  "otp": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "description": "Verifies the code and sets the email on the signed-in customer, recording an email_linked or email_changed auth event. Success data: the customer, in the same shape as GET /me. Wrong or expired code: 422 validation_failed on field otp (never 401). 409 if the email was claimed meanwhile."
       }
     },
     "/api/v1/customer/profile/emergency-contacts": {

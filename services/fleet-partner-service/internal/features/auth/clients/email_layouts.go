@@ -106,19 +106,21 @@ func invitationLayout(message InvitationMessage) emailbrand.Layout {
 	case EventCorporateProviderInvitation:
 		layout := emailbrand.Layout{
 			Product: fleetProduct, Eyebrow: "Provider invitation",
-			Heading:    "You're invited to join " + organization,
-			Greeting:   greeting(message.RecipientName),
-			Intro:      []string{fmt.Sprintf("%s has invited you to work with them as a provider on Karryam Fleet.", organization)},
-			Details:    &emailbrand.Card{Title: "Invitation details", Rows: []emailbrand.Row{{Label: "Organization", Value: organization}}},
+			Heading:  "You're invited to join " + organization,
+			Greeting: greeting(message.RecipientName),
+			Intro:    []string{fmt.Sprintf("%s has invited you to work with them as a provider on Karryam Fleet.", organization)},
+			Details: &emailbrand.Card{Title: "Invitation details", Rows: []emailbrand.Row{
+				{Label: "Organization", Value: organization}}},
 			StepsTitle: "How to accept",
-			Steps: []string{"Select Accept invitation.", "Confirm your email address and phone number.",
-				"Enter the one-time code we email you to activate your account."},
+			Steps: []string{"Open your Karryam driver app.",
+				"Sign in with this email address. We will email you a one-time code; no password is needed.",
+				"Open your organization invitations and accept the one from " + organization + "."},
 			Notice: security, Support: true,
 		}
+		layout.Details.Rows = appendOptional(layout.Details.Rows, "Sign-in email", message.Email)
 		layout.Details.Rows = appendOptional(layout.Details.Rows, "Invited by", message.InviterName)
 		layout.Details.Rows = appendOptional(layout.Details.Rows, "Expires", expiry)
-		layout.Action = acceptAction(message.AcceptURL)
-		layout.FallbackLink = layout.Action != nil
+		// Deliberately no button: acceptance happens only in the driver app.
 		return layout
 	default:
 		layout := emailbrand.Layout{

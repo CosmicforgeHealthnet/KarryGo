@@ -312,6 +312,16 @@ func TestManagedProviderCreationForDispatchAndTaxiReachesActiveOnlyAfterProvider
 				t.Fatalf("sub-wallet after acceptance: %q %v", subWallet, err)
 			}
 
+			// Waiting on platform verification is not a reconciliation problem,
+			// and a retry must not erase the delivered invitation.
+			reconcile()
+			var notification, waiting string
+			_ = pool.QueryRow(ctx, `SELECT notification_status, overall_status FROM fleet_partner_provider_provisioning_sagas
+				WHERE membership_id=$1`, membershipID).Scan(&notification, &waiting)
+			if notification != "ACCEPTED" || waiting != "IN_PROGRESS" {
+				t.Fatalf("waiting saga: notification=%s overall=%s, want ACCEPTED and IN_PROGRESS", notification, waiting)
+			}
+
 			// Platform verification still gates activation; once the owning
 			// service reports ACTIVE the reconciler activates and completes.
 			owning.verify(providerID)

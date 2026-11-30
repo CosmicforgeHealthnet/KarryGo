@@ -298,9 +298,9 @@ func (s *Service) sendLoginNotice(ctx context.Context, tenantCtx tenant.Context,
 	if claim.notice == NoticeAssociationInvitation {
 		message.EventType = authclients.EventCorporateProviderInvitation
 		message.ExpiresAt = claim.invitation.ExpiresAt
-		if s.opts.AcceptURLTemplate != "" {
-			message.AcceptURL = fmt.Sprintf("%s?token=%s", s.opts.AcceptURLTemplate, claim.token)
-		}
+		// No link: the provider accepts in their driver app (see
+		// createAssociationInvitation). The token is still rotated so any
+		// earlier invitation stops being valid.
 	} else {
 		message.EventType = authclients.EventCorporateProviderLoginNotice
 		message.TemplateKey = "corporate_provider_login_notice"

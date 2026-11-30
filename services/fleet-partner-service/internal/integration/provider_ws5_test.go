@@ -212,17 +212,11 @@ func TestProviderResendLogin_InvitationRotationRateLimitIdempotencyAndAudit(t *t
 		t.Fatalf("token not rotated or count wrong: %v %d", newHash == oldHash, resendCount)
 	}
 	sent, _ := f.sender.LastInvitation()
-	if sent.EventType != authclients.EventCorporateProviderInvitation || !strings.Contains(sent.AcceptURL, "token=") ||
-		sent.Email == "" || len(f.sender.SentOTPs) != 0 {
+	// A provider accepts in their driver app, so the email carries no link
+	// and no token; the token is still rotated above.
+	if sent.EventType != authclients.EventCorporateProviderInvitation || sent.AcceptURL != "" ||
+		sent.InvitationToken != "" || sent.Email == "" || len(f.sender.SentOTPs) != 0 {
 		t.Fatalf("notice = %+v", sent)
-	}
-	token := strings.SplitN(sent.AcceptURL, "token=", 2)[1]
-	if auth.HashRefreshToken([]byte("ws5-invitation-secret"), token) != newHash {
-		t.Fatal("emailed link does not carry the rotated token")
-	}
-	// The raw token is never persisted or published.
-	if f.count(t, `SELECT count(*) FROM fleet_partner_outbox WHERE organization_id=$1 AND payload::text LIKE '%'||$2||'%'`, f.org, token) != 0 {
-		t.Fatal("token leaked into the outbox")
 	}
 
 	// Replaying the same key returns the stored result without a second email.

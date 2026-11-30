@@ -478,3 +478,9 @@ vendor-service PUT /api/v1/vendor/taxonomy/namespaces/:namespaceCode/mappings
 # Existing rate-limited OTP self-registration, native Register handler.
 # Covered by TestSelfRegistrationRequiresOTPAndCreatesOnlyDraftOwner.
 vendor-service POST /api/v1/vendor/auth/register/verify
+# Customer commerce discovery behind the customer bearer, domain gate and
+# rate limit (cmd/customer_discovery.go customerDiscoveryGuards); the capture
+# does not resolve that guard chain, as for the catalogue routes above.
+vendor-service GET /api/v1/commerce/food/branches
+vendor-service GET /api/v1/commerce/media/:ref
+vendor-service GET /api/v1/commerce/shop/branches

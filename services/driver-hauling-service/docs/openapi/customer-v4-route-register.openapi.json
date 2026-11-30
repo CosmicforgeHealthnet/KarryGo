@@ -101,58 +101,20 @@
         }
       }
     },
-    "/api/v1/hauling/customer/bookings/{id}/track": {
-      "get": {
-        "operationId": "get_api_v1_hauling_customer_bookings_id_track",
-        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*TrackHandler).StreamBookingTrack-fm",
+    "/api/v1/hauling/customer/bookings": {
+      "post": {
+        "operationId": "post_api_v1_hauling_customer_bookings",
+        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*BookingHandler).CreateBooking-fm",
         "parameters": [
           {
-            "name": "id",
-            "in": "path",
+            "name": "Idempotency-Key",
+            "in": "header",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "token",
-            "in": "query",
-            "required": false,
             "schema": {
               "type": "string"
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessEnvelope"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          }
-        },
-        "security": []
-      }
-    },
-    "/api/v1/hauling/customer/bookings": {
-      "post": {
-        "operationId": "post_api_v1_hauling_customer_bookings",
-        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*BookingHandler).CreateBooking-fm",
-        "parameters": [],
         "responses": {
           "200": {
             "description": "Success",
@@ -858,10 +820,10 @@
         ]
       }
     },
-    "/api/v1/hauling/customer/providers/{id}": {
+    "/api/v1/hauling/customer/bookings/{id}/provider": {
       "get": {
-        "operationId": "get_api_v1_hauling_customer_providers_id",
-        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*BookingHandler).GetPublicProvider-fm",
+        "operationId": "get_api_v1_hauling_customer_bookings_id_provider",
+        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*BookingHandler).GetBookingProvider-fm",
         "parameters": [
           {
             "name": "id",
@@ -901,10 +863,10 @@
         ]
       }
     },
-    "/api/v1/hauling/customer/trucks/{id}": {
+    "/api/v1/hauling/customer/bookings/{id}/truck": {
       "get": {
-        "operationId": "get_api_v1_hauling_customer_trucks_id",
-        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*BookingHandler).GetPublicTruck-fm",
+        "operationId": "get_api_v1_hauling_customer_bookings_id_truck",
+        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*BookingHandler).GetBookingTruck-fm",
         "parameters": [
           {
             "name": "id",
@@ -942,6 +904,96 @@
             "CustomerBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/hauling/customer/bookings/{id}/track-token": {
+      "post": {
+        "operationId": "post_api_v1_hauling_customer_bookings_id_track_token",
+        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*TrackHandler).IssueTrackToken-fm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/hauling/customer/bookings/{id}/track": {
+      "get": {
+        "operationId": "get_api_v1_hauling_customer_bookings_id_track",
+        "x-handler": "cosmicforge/logistics/services/hauling-service/internal/features/booking/http.(*TrackHandler).StreamBookingTrack-fm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": []
       }
     },
     "/api/v1/hauling/customer/notifications": {
