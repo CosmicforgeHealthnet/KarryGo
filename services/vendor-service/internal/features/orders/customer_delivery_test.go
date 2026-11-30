@@ -192,3 +192,13 @@ func TestDispatchCommerceTargetsMatchesTheStoredDispatchMissionRef(t *testing.T)
 		t.Fatalf("an empty canonical ref must not match missions without one: %+v %v", empty, err)
 	}
 }
+
+func TestCustomerDeliveryNamesRiderChat(t *testing.T) {
+	order := VendorOrder{DeliveryResponsibility: DeliveryPlatform, Status: VendorStatusAccepted}
+	fact := deliveryFactAt("PROVIDER_ASSIGNED", time.Now(), map[string]any{"providerFirstName": "Bisi"})
+	fact.MissionRef = "msn_1"
+	view := deriveCustomerDelivery(order, []deliveryFact{fact})
+	if view == nil || view.ChatReference != "dsp-msn_1" {
+		t.Fatalf("chat reference = %+v", view)
+	}
+}

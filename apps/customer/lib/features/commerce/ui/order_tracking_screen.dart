@@ -9,6 +9,7 @@ import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../models/orders.dart';
 import '../models/storefront.dart';
 import '../state/commerce_order_controller.dart';
+import '../../chat/ui/order_chat_actions.dart';
 import 'cart_screen.dart';
 import 'commerce_scope.dart';
 import 'delivery_change_sheet.dart';
@@ -222,7 +223,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 )
               : null,
         ),
-        if (order.activeRider case final rider?) _riderCard(rider),
+        if (order.activeRider case final rider?)
+          _riderCard(rider, order.activeDelivery?.chatReference),
         if (eta != null && eta.available && !order.isTerminal)
           _Banner(
             icon: Icons.schedule,
@@ -412,6 +414,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   ],
                 ),
               ),
+            OrderChatActions(
+              reference: vendorOrder.id,
+              kind: 'CUSTOMER_VENDOR',
+              label: 'Message ${_storeName(vendorOrder)}',
+            ),
             if (vendorOrder.customerCancellable)
               Align(
                 alignment: Alignment.centerRight,
@@ -429,7 +436,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     );
   }
 
-  Widget _riderCard(OrderRider rider) {
+  Widget _riderCard(OrderRider rider, String? chatReference) {
     final muted = TextStyle(
       color: customerColor(
         context,
@@ -468,11 +475,15 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   ),
                   if (rider.vehicle case final vehicle?)
                     Text(vehicle, style: muted),
-                  if (rider.contactMasked case final contact?)
-                    Text(contact, style: muted),
+                  if (rider.vehicle == null) Text('Your rider', style: muted),
                 ],
               ),
             ),
+            if (chatReference != null)
+              OrderChatActions(
+                reference: chatReference,
+                kind: 'CUSTOMER_RIDER',
+              ),
           ],
         ),
       ),

@@ -336,6 +336,9 @@ type CustomerDelivery struct {
 	DeliveredAt       *time.Time     `json:"delivered_at,omitempty"`
 	FailedAt          *time.Time     `json:"failed_at,omitempty"`
 	UpdatedAt         *time.Time     `json:"updated_at,omitempty"`
+	// ChatReference names the customer's chat with the current rider, set
+	// only while the rider is shown.
+	ChatReference string `json:"chat_reference,omitempty"`
 }
 
 // CustomerRider is the limited rider view shared while a delivery is active.
@@ -347,6 +350,7 @@ type CustomerRider struct {
 
 type deliveryFact struct {
 	EventType  string
+	MissionRef string
 	OccurredAt time.Time
 	Payload    json.RawMessage
 }
@@ -384,6 +388,7 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 	}
 	view := &CustomerDelivery{}
 	var rider *CustomerRider
+	var mission string
 	at := func(t time.Time) *time.Time { value := t.UTC(); return &value }
 	advance := func(status string) bool {
 		if deliveryRank(status) > deliveryRank(view.Status) {
@@ -396,6 +401,9 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 		var payload deliveryRiderPayload
 		_ = json.Unmarshal(fact.Payload, &payload)
 		known := true
+		if m := strings.TrimSpace(fact.MissionRef); m != "" {
+			mission = m
+		}
 		switch strings.ToUpper(strings.TrimSpace(fact.EventType)) {
 		case "MISSION_CREATED":
 			advance(DeliverySearching)
@@ -452,6 +460,10 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 	active := view.Status == DeliveryAssigned || view.Status == DeliveryAtPickup || view.Status == DeliveryPickedUp
 	if active && !order.Status.Terminal() && rider != nil {
 		view.Rider = rider
+		if mission != "" {
+			// Same reference platform_rider_chat.go opens the chat under.
+			view.ChatReference = "dsp-" + mission
+		}
 	}
 	return view
 }
@@ -463,7 +475,7 @@ func (s *Store) customerDeliveryFacts(ctx context.Context, vendorOrderIDs []stri
 	if s == nil || s.db == nil || len(vendorOrderIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT vendor_order_id,event_type,occurred_at,COALESCE(payload,'{}'::jsonb)
+	rows, err := s.db.Query(ctx, `SELECT vendor_order_id,event_type,COALESCE(mission_ref,''),occurred_at,COALESCE(payload,'{}'::jsonb)
 		  FROM commerce_logistics_order_events
 		 WHERE vendor_order_id=ANY($1)
 		 ORDER BY occurred_at,source_version,received_at,id`, vendorOrderIDs)
@@ -474,7 +486,7 @@ func (s *Store) customerDeliveryFacts(ctx context.Context, vendorOrderIDs []stri
 	for rows.Next() {
 		var vendorOrderID string
 		var fact deliveryFact
-		if err = rows.Scan(&vendorOrderID, &fact.EventType, &fact.OccurredAt, &fact.Payload); err != nil {
+		if err = rows.Scan(&vendorOrderID, &fact.EventType, &fact.MissionRef, &fact.OccurredAt, &fact.Payload); err != nil {
 			return nil, err
 		}
 		out[vendorOrderID] = append(out[vendorOrderID], fact)

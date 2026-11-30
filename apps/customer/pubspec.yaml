@@ -46,6 +46,8 @@ dependencies:
 
   cosmicforge_logistics_api_core:
     path: ../../packages/api_core
+  karryam_chat:
+    path: ../../packages/karryam_chat
 
   # Live vehicle tracking: smooth marker movement and trip progress. The core
   # is map-engine agnostic; the _google_maps package binds it to the Maps SDK

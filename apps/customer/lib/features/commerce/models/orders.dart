@@ -72,6 +72,7 @@ class OrderDelivery {
     this.deliveredAt,
     this.failedAt,
     this.updatedAt,
+    this.chatReference,
   });
 
   factory OrderDelivery.fromJson(Map<String, dynamic> json) {
@@ -85,6 +86,7 @@ class OrderDelivery {
       deliveredAt: readTime(json, 'delivered_at'),
       failedAt: readTime(json, 'failed_at'),
       updatedAt: readTime(json, 'updated_at'),
+      chatReference: readOptionalString(json, 'chat_reference'),
     );
   }
 
@@ -110,6 +112,9 @@ class OrderDelivery {
   final DateTime? deliveredAt;
   final DateTime? failedAt;
   final DateTime? updatedAt;
+
+  /// The customer's chat with the current rider, while one is shown.
+  final String? chatReference;
 
   /// A rider search or ride is still under way.
   bool get isActive => rank >= 0;

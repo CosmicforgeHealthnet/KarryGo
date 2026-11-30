@@ -16,5 +16,6 @@ export 'src/state/chat_room_controller.dart' show Tick, OutgoingState;
 export 'src/ui/call_screen.dart';
 export 'src/ui/chat_design.dart';
 export 'src/ui/chat_header_button.dart';
+export 'src/ui/chat_hub_scope.dart';
 export 'src/ui/chat_list_screen.dart';
 export 'src/ui/chat_room_screen.dart';

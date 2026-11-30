@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 import '../../../../shared/design/customer_icons.dart';
@@ -120,6 +121,14 @@ class CustomerHomeContent extends StatelessWidget {
                       child: const CustomerIcon(CustomerSymbol.cart),
                     ),
                   ),
+                  if (ChatHubScope.maybeOf(context) case final chat?)
+                    ListenableBuilder(
+                      listenable: chat,
+                      // Only while signed in to chat; the header is tight on small phones.
+                      builder: (_, _) => chat.inbox == null
+                          ? const SizedBox.shrink()
+                          : ChatHeaderButton(hub: chat),
+                    ),
                   IconButton(
                     key: const ValueKey('home-alerts-button'),
                     tooltip: 'Notifications',
@@ -335,7 +344,11 @@ class _WhereToCard extends StatelessWidget {
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       stops: [0, .45, .62],
-                      colors: [Color(0xE6DCF8F4), Color(0x99DCF8F4), Color(0x00DCF8F4)],
+                      colors: [
+                        Color(0xE6DCF8F4),
+                        Color(0x99DCF8F4),
+                        Color(0x00DCF8F4),
+                      ],
                     ),
                   ),
                 ),
@@ -353,7 +366,10 @@ class _WhereToCard extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFFC2F1E9),
                             borderRadius: BorderRadius.circular(999),
@@ -400,7 +416,10 @@ class _WhereToCard extends StatelessWidget {
                             onTap: onTap,
                             borderRadius: BorderRadius.circular(999),
                             child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 12,
+                              ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -413,7 +432,11 @@ class _WhereToCard extends StatelessWidget {
                                     ),
                                   ),
                                   SizedBox(width: 8),
-                                  Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 18,
+                                    color: Colors.white,
+                                  ),
                                 ],
                               ),
                             ),
