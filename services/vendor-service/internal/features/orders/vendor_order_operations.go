@@ -1191,6 +1191,11 @@ func (s *Store) ApplyLogisticsEvent(ctx context.Context, event LogisticsOrderEve
 		}
 		return updated, parent, nil
 	}
+	// A newly recorded Dispatch event may assign, replace or release the
+	// Karryam rider; the rider chats follow in this same transaction.
+	if err = appendPlatformRiderChatEvents(ctx, tx, s.outbox, event, current); err != nil {
+		return VendorOrder{}, ParentOrder{}, err
+	}
 	if timingEvent {
 		if err = s.applyLogisticsTimingTx(ctx, tx, event, now); err != nil {
 			return VendorOrder{}, ParentOrder{}, err
