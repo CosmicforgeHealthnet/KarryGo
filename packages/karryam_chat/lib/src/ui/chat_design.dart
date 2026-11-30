@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/vendor_theme.dart';
 import '../state/chat_room_controller.dart';
 
 /// Chat's visual language, derived from the Karryam theme so light and dark
@@ -14,17 +13,16 @@ class ChatPalette {
   final ColorScheme scheme;
   final bool dark;
 
-  Color get canvas => dark ? KarryamColors.darkCanvas : const Color(0xFFF3F6F4);
+  Color get canvas => dark ? ChatBrand.darkCanvas : const Color(0xFFF3F6F4);
   Color get mineBubble =>
       dark ? const Color(0xFF0F4A44) : const Color(0xFFD8F5F0);
-  Color get theirBubble => dark ? KarryamColors.darkRaised : Colors.white;
-  Color get ink => dark ? KarryamColors.darkText : KarryamColors.navy;
-  Color get muted => dark ? KarryamColors.darkMuted : const Color(0xFF6B7684);
-  Color get accent => dark ? const Color(0xFF64DBC9) : KarryamColors.tealInk;
+  Color get theirBubble => dark ? ChatBrand.darkRaised : Colors.white;
+  Color get ink => dark ? ChatBrand.darkText : ChatBrand.navy;
+  Color get muted => dark ? ChatBrand.darkMuted : const Color(0xFF6B7684);
+  Color get accent => dark ? const Color(0xFF64DBC9) : ChatBrand.tealInk;
   Color get readTick =>
       dark ? const Color(0xFF64DBC9) : const Color(0xFF00A891);
-  Color get hairline =>
-      dark ? KarryamColors.darkBorder : const Color(0xFFE3E8E5);
+  Color get hairline => dark ? ChatBrand.darkBorder : const Color(0xFFE3E8E5);
 }
 
 /// The customer's initials on a soft brand tone.
@@ -153,3 +151,109 @@ String previewText(String text, String? kind) => switch (kind) {
   'VOICE_NOTE' => 'Voice message',
   _ => text,
 };
+
+/// Karryam's brand colours, shared by every app's chat.
+abstract final class ChatBrand {
+  static const navy = Color(0xFF0B1F44);
+  static const teal = Color(0xFF00C2A8);
+  static const tealInk = Color(0xFF007D6D);
+  static const darkCanvas = Color(0xFF0E151C);
+  static const darkRaised = Color(0xFF202D39);
+  static const darkBorder = Color(0xFF344452);
+  static const darkText = Color(0xFFE9F1F4);
+  static const darkMuted = Color(0xFFB1C1CB);
+}
+
+/// The page transition chat screens use: a short fade and rise.
+PageRoute<T> chatRoute<T>(Widget screen) => PageRouteBuilder<T>(
+  pageBuilder: (context, animation, secondary) => screen,
+  transitionDuration: const Duration(milliseconds: 300),
+  reverseTransitionDuration: const Duration(milliseconds: 240),
+  transitionsBuilder: (context, animation, secondary, child) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final eased = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: eased,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 0.03),
+          end: Offset.zero,
+        ).animate(eased),
+        child: child,
+      ),
+    );
+  },
+);
+
+/// Placeholder rows while the chat list loads.
+class ChatListSkeleton extends StatefulWidget {
+  const ChatListSkeleton({super.key, this.rows = 6});
+  final int rows;
+  @override
+  State<ChatListSkeleton> createState() => _ChatListSkeletonState();
+}
+
+class _ChatListSkeletonState extends State<ChatListSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ChatPalette.of(context);
+    Widget bar(double w, double h) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: p.ink.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+    return FadeTransition(
+      opacity: Tween(begin: 0.55, end: 1.0).animate(_a),
+      child: Column(
+        children: [
+          for (var i = 0; i < widget.rows; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: p.ink.withValues(alpha: 0.07),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        bar(140, 14),
+                        const SizedBox(height: 8),
+                        bar(double.infinity, 12),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

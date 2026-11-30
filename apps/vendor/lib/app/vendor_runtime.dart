@@ -1,4 +1,5 @@
-import '../features/chat/state/chat_hub.dart';
+import 'package:karryam_chat/karryam_chat.dart';
+import '../features/chat/vendor_chat_backend.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -131,10 +132,10 @@ class VendorRuntime extends ChangeNotifier {
       );
       revision++;
       chat = ChatHub(
-        scope: backend.scope,
-        api: backend.chatApi,
-        preferences: preferences,
+        storage: VendorChatStorage(preferences),
+        copy: ChatCopy.vendor,
       );
+      backend.scope.addListener(_syncChat);
       auth.addListener(_emit);
       await backend.initialize();
       if (_disposed) return;
@@ -403,12 +404,25 @@ class VendorRuntime extends ChangeNotifier {
 
   void _emit() {
     if (_disposed) return;
-    chat?.setEnabled(
-      page == VendorPage.signedIn &&
-          mode == VendorDataMode.live &&
-          _app?.auth.session != null,
-    );
+    _syncChat();
     notifyListeners();
+  }
+
+  /// Chat follows the selected branch while signed in to the live service,
+  /// and stops on sign-out.
+  void _syncChat() {
+    final hub = chat, app = _app;
+    if (hub == null || app == null) return;
+    final branch = app.scope.branchId;
+    final live =
+        page == VendorPage.signedIn &&
+        mode == VendorDataMode.live &&
+        app.auth.session != null;
+    unawaited(
+      hub.connect(
+        live && branch != null ? VendorChatBackend(app.chatApi, branch) : null,
+      ),
+    );
   }
 
   @override

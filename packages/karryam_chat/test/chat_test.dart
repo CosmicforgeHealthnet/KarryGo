@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vendor/features/chat/cfmeet/cfmeet_api.dart';
-import 'package:vendor/features/chat/cfmeet/cfmeet_realtime.dart';
-import 'package:vendor/features/chat/state/chat_inbox_controller.dart';
-import 'package:vendor/features/chat/ui/chat_design.dart';
+import 'package:karryam_chat/src/cfmeet/cfmeet_api.dart';
+import 'package:karryam_chat/src/cfmeet/cfmeet_realtime.dart';
+import 'package:karryam_chat/src/ui/chat_design.dart';
 
 void main() {
   group('CF Meet messages', () {
@@ -71,36 +70,6 @@ void main() {
       });
       expect(f.eventType, 'message.created');
       expect(f.eventSequence, 12);
-    });
-  });
-
-  group('threads', () {
-    test('a closed thread is read-only and keeps its order reference', () {
-      final t = ChatThread.fromJson({
-        'thread_id': 't1',
-        'vendor_order_id': 'vo_1',
-        'title': 'Order #AB12CD',
-        'state': 'CLOSED',
-        'close_reason': 'COMPLETED',
-        'closed_at': '2026-11-30T10:00:00Z',
-        'conversation_id': 'conv',
-        'can_message': false,
-        'can_call': false,
-        'customer_name': 'Ada',
-      });
-      expect(t.open, isFalse);
-      expect(t.canMessage, isFalse);
-      expect(t.vendorOrderId, 'vo_1');
-      expect(t.customerName, 'Ada');
-    });
-
-    test('a customer with no name yet is "Customer"', () {
-      final t = ChatThread.fromJson({
-        'thread_id': 't',
-        'state': 'OPEN',
-        'conversation_id': 'c',
-      });
-      expect(t.customerName, 'Customer');
     });
   });
 

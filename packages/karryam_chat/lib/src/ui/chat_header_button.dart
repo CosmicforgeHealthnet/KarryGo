@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../onboarding/ui/setup_design.dart';
 import '../state/chat_hub.dart';
 import 'chat_design.dart';
 import 'chat_list_screen.dart';
@@ -22,7 +21,7 @@ class ChatHeaderButton extends StatelessWidget {
             ? null
             : () => Navigator.push(
                 context,
-                setupRoute<void>(ChatListScreen(hub: hub)),
+                chatRoute<void>(ChatListScreen(hub: hub)),
               ),
         icon: Badge(
           isLabelVisible: unread > 0,

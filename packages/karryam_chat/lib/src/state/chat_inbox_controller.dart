@@ -4,54 +4,15 @@ import 'package:flutter/foundation.dart';
 
 import '../cfmeet/cfmeet_api.dart';
 import '../cfmeet/cfmeet_realtime.dart';
-import '../data/chat_api.dart';
+import '../chat_backend.dart';
 import 'chat_session.dart';
 
-/// One of the branch's customer chats, as Vendor Service lists it.
-class ChatThread {
-  ChatThread({
-    required this.threadId,
-    required this.vendorOrderId,
-    required this.title,
-    required this.state,
-    required this.conversationId,
-    required this.canMessage,
-    required this.canCall,
-    required this.customerName,
-    this.closedAt,
-    this.closeReason,
-  });
-
-  factory ChatThread.fromJson(Map<String, dynamic> j) => ChatThread(
-    threadId: j['thread_id'] as String,
-    vendorOrderId: '${j['vendor_order_id'] ?? ''}',
-    title: '${j['title'] ?? 'Order'}',
-    state: '${j['state']}',
-    conversationId: '${j['conversation_id'] ?? ''}',
-    canMessage: j['can_message'] == true,
-    canCall: j['can_call'] == true,
-    customerName: '${j['customer_name'] ?? 'Customer'}',
-    closedAt: DateTime.tryParse('${j['closed_at']}')?.toLocal(),
-    closeReason: j['close_reason'] as String?,
-  );
-
-  final String threadId, vendorOrderId, title, state, conversationId;
-  final String customerName;
-  final bool canMessage, canCall;
-  final DateTime? closedAt;
-  final String? closeReason;
-
-  bool get open => state == 'OPEN';
-}
-
-/// The chat list: every chat of the branch with its last message and unread
+/// The chat list: every chat of the account with its last message and unread
 /// count, kept live over the realtime channel.
 class ChatInboxController extends ChangeNotifier {
-  ChatInboxController({required this.session, required VendorChatApi api})
-    : _api = api;
+  ChatInboxController({required this.session});
 
   final ChatSession session;
-  final VendorChatApi _api;
 
   List<ChatThread> threads = const [];
   final Map<String, ChatMessage> lastMessage = {};
@@ -64,9 +25,13 @@ class ChatInboxController extends ChangeNotifier {
 
   int get totalUnread => unread.values.fold(0, (a, b) => a + b);
 
-  ChatThread? byOrder(String vendorOrderId) {
+  /// The chat about [reference] (an order, delivery or booking), preferring
+  /// one of [kind] when given.
+  ChatThread? byReference(String reference, {String? kind}) {
     for (final t in threads) {
-      if (t.vendorOrderId == vendorOrderId) return t;
+      if (t.reference == reference && (kind == null || t.kind == kind)) {
+        return t;
+      }
     }
     return null;
   }
@@ -96,11 +61,7 @@ class ChatInboxController extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
-      final response = await _api.getChatThreads(
-        query: {'branch_id': session.branchId},
-      );
-      final rows = (response.object['threads'] as List? ?? const [])
-          .map((r) => ChatThread.fromJson(Map<String, dynamic>.from(r as Map)))
+      final rows = (await session.backend.threads())
           .where((t) => t.conversationId.isNotEmpty)
           .toList();
       threads = rows;

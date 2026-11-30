@@ -64,7 +64,7 @@
         ],
         "responses": {
           "200": {
-            "description": "threads[]: thread_id, vendor_order_id, title, state, close_reason, closed_at, conversation_id, can_message, can_call, customer_name"
+            "description": "threads[]: thread_id, kind, reference, title, state, close_reason, closed_at, conversation_id, can_message, can_call, counterpart_name, counterpart_role (vendor_order_id and customer_name are kept for older builds)"
           },
           "400": {
             "description": "Error envelope"

@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 /// CF Meet's device API, used with the branch's own short-lived tokens only.
-/// Vendor Service issues the user token; nothing here ever holds a Karryam
+/// The app's Karryam service issues the user token; nothing here ever holds a Karryam
 /// platform key, and no phone number or email is ever sent.
 class CfMeetApi {
   CfMeetApi({http.Client? client, String? origin})

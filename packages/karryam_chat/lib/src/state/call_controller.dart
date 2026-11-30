@@ -7,25 +7,19 @@ import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 import '../cfmeet/cfmeet_api.dart';
-import '../data/chat_api.dart';
-import '../models/chat_models.dart';
+import '../chat_backend.dart';
 import 'chat_inbox_controller.dart';
 import 'chat_session.dart';
 
 enum CallPhase { idle, outgoing, incoming, connecting, connected, ended }
 
-/// The branch's voice calls. Voice only, never recorded: Vendor Service and
-/// communication-service place the call, CF Meet rings it, and the audio
+/// The account's voice calls. Voice only, never recorded: the app's Karryam
+/// service and communication-service place the call, CF Meet rings it, and the audio
 /// flows through the call's own media room.
 class CallController extends ChangeNotifier {
-  CallController({
-    required this.session,
-    required VendorChatApi api,
-    required this.inbox,
-  }) : _api = api;
+  CallController({required this.session, required this.inbox});
 
   final ChatSession session;
-  final VendorChatApi _api;
   final ChatInboxController inbox;
 
   CallPhase phase = CallPhase.idle;
@@ -121,7 +115,7 @@ class CallController extends ChangeNotifier {
               DateTime.tryParse('${inv['expiresAt']}') ??
               DateTime.now().add(const Duration(seconds: 45)),
         ),
-        '${inv['callerDisplayName'] ?? 'Customer'}',
+        '${inv['callerDisplayName'] ?? ''}',
       );
       return;
     }
@@ -156,7 +150,7 @@ class CallController extends ChangeNotifier {
       final offers = await session.api.invitations(endpoint.signaling);
       for (final offer in offers) {
         if (offer.actionable && offer.expiresAt.isAfter(DateTime.now())) {
-          _ring(offer, 'Customer');
+          _ring(offer, '');
           break;
         }
       }
@@ -186,23 +180,19 @@ class CallController extends ChangeNotifier {
   Future<void> call(ChatThread thread) async {
     if (busy) return;
     phase = CallPhase.outgoing;
-    peerName = thread.customerName;
+    peerName = thread.counterpartName;
     endedReason = null;
     muted = false;
     notifyListeners();
     try {
       final endpoint = await session.callingEndpoint();
-      final placed = await _api.postChatThreadsThreadIdCalls(
-        threadId: thread.threadId,
-        body: PostChatThreadsThreadIdCallsRequest(
-          branchId: session.branchId,
-          endpointId: endpoint.endpointId,
-          requestKey: _requestKey(),
-        ),
+      final placed = await session.backend.placeCall(
+        thread.threadId,
+        endpointId: endpoint.endpointId,
+        requestKey: _requestKey(),
       );
-      final data = placed.object;
-      callId = data['call_id'] as String;
-      final sessionId = data['session_id'] as String?;
+      callId = placed.callId;
+      final sessionId = placed.sessionId;
       if (sessionId != null && sessionId.isNotEmpty) {
         // Join the audio now, so it is live the moment the customer answers.
         await _join(endpoint.signaling, sessionId);
@@ -249,10 +239,7 @@ class CallController extends ChangeNotifier {
     _finish(reason);
     if (id == null) return;
     try {
-      await _api.postChatCallsCallIdEnd(
-        callId: id,
-        body: PostChatCallsCallIdEndRequest(branchId: session.branchId),
-      );
+      await session.backend.endCall(id);
     } catch (_) {
       // The server also ends calls when the order closes; nothing else to do.
     }

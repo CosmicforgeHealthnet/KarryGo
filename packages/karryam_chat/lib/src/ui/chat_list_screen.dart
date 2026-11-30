@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/ui/premium_loading.dart';
-import '../../onboarding/ui/setup_design.dart';
 import '../state/chat_hub.dart';
+import '../chat_backend.dart';
 import '../state/chat_inbox_controller.dart';
 import 'chat_design.dart';
 import 'chat_room_screen.dart';
 
-/// Every customer chat of the branch, open ones first, newest activity on
+/// Every chat of the account, open ones first, newest activity on
 /// top.
 class ChatListScreen extends StatelessWidget {
   const ChatListScreen({super.key, required this.hub});
@@ -32,14 +31,19 @@ class ChatListScreen extends StatelessWidget {
                 if (inbox.loading && inbox.threads.isEmpty) {
                   return const Padding(
                     padding: EdgeInsets.all(16),
-                    child: PremiumSkeleton(rows: 6),
+                    child: ChatListSkeleton(),
                   );
                 }
                 if (inbox.threads.isEmpty) {
                   return RefreshIndicator(
                     onRefresh: inbox.refresh,
                     child: ListView(
-                      children: [_EmptyChats(failed: inbox.error != null)],
+                      children: [
+                        _EmptyChats(
+                          failed: inbox.error != null,
+                          copy: hub.copy,
+                        ),
+                      ],
                     ),
                   );
                 }
@@ -53,11 +57,12 @@ class ChatListScreen extends StatelessWidget {
                       child: Divider(height: 1, color: p.hairline),
                     ),
                     itemBuilder: (context, i) => _ChatTile(
+                      hub: hub,
                       thread: inbox.threads[i],
                       inbox: inbox,
                       onTap: () => Navigator.push(
                         context,
-                        setupRoute<void>(
+                        chatRoute<void>(
                           ChatRoomScreen(hub: hub, thread: inbox.threads[i]),
                         ),
                       ),
@@ -72,10 +77,12 @@ class ChatListScreen extends StatelessWidget {
 
 class _ChatTile extends StatelessWidget {
   const _ChatTile({
+    required this.hub,
     required this.thread,
     required this.inbox,
     required this.onTap,
   });
+  final ChatHub hub;
   final ChatThread thread;
   final ChatInboxController inbox;
   final VoidCallback onTap;
@@ -96,7 +103,7 @@ class _ChatTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Row(
           children: [
-            ChatAvatar(name: thread.customerName, size: 48),
+            ChatAvatar(name: thread.counterpartName, size: 48),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -106,7 +113,7 @@ class _ChatTile extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          thread.customerName,
+                          thread.counterpartName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -162,7 +169,7 @@ class _ChatTile extends StatelessWidget {
                         child: Text(
                           last == null
                               ? (thread.open
-                                    ? 'Say hello to your customer'
+                                    ? hub.copy.startHint
                                     : 'No messages')
                               : previewText(last.text, kind),
                           maxLines: 1,
@@ -246,8 +253,9 @@ class _UnreadBadge extends StatelessWidget {
 }
 
 class _EmptyChats extends StatelessWidget {
-  const _EmptyChats({required this.failed});
+  const _EmptyChats({required this.failed, required this.copy});
   final bool failed;
+  final ChatCopy copy;
 
   @override
   Widget build(BuildContext context) {
@@ -280,9 +288,7 @@ class _EmptyChats extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            failed
-                ? 'Pull down to try again.'
-                : 'When you accept an order, you can chat with that customer here.',
+            failed ? 'Pull down to try again.' : copy.emptyList,
             textAlign: TextAlign.center,
             style: TextStyle(color: p.muted, fontSize: 14, height: 1.4),
           ),

@@ -6,8 +6,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../cfmeet/cfmeet_api.dart';
 import '../state/call_controller.dart';
+import '../chat_backend.dart';
 import '../state/chat_hub.dart';
-import '../state/chat_inbox_controller.dart';
 import '../state/chat_room_controller.dart';
 import 'call_screen.dart';
 import 'chat_design.dart';
@@ -105,14 +105,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         titleSpacing: 0,
         title: Row(
           children: [
-            ChatAvatar(name: widget.thread.customerName, size: 38),
+            ChatAvatar(name: widget.thread.counterpartName, size: 38),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.thread.customerName,
+                    widget.thread.counterpartName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -157,7 +157,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
           if (c.canSend)
             _Composer(controller: c)
           else
-            _ReadOnlyBar(cancelled: widget.thread.closeReason == 'CANCELLED'),
+            _ReadOnlyBar(
+              cancelled: widget.thread.closeReason == 'CANCELLED',
+              copy: widget.hub.copy,
+            ),
         ],
       ),
     );
@@ -177,7 +180,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     }
     final items = _items();
     if (items.isEmpty) {
-      return _EmptyRoom(name: widget.thread.customerName, open: c.canSend);
+      return _EmptyRoom(
+        name: widget.thread.counterpartName,
+        open: c.canSend,
+        copy: widget.hub.copy,
+      );
     }
     return ListView.builder(
       controller: _scroll,
@@ -553,7 +560,7 @@ class _ReplyQuote extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  mine ? 'You' : controller.thread.customerName,
+                  mine ? 'You' : controller.thread.counterpartName,
                   style: TextStyle(
                     color: p.accent,
                     fontSize: 12.5,
@@ -837,9 +844,14 @@ class _SwipeToReplyState extends State<_SwipeToReply> {
 }
 
 class _EmptyRoom extends StatelessWidget {
-  const _EmptyRoom({required this.name, required this.open});
+  const _EmptyRoom({
+    required this.name,
+    required this.open,
+    required this.copy,
+  });
   final String name;
   final bool open;
+  final ChatCopy copy;
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
@@ -861,9 +873,7 @@ class _EmptyRoom extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              open
-                  ? 'Messages and calls stay inside Karryam. Phone numbers are never shared.'
-                  : 'This chat has no messages.',
+              open ? copy.privacyNote : 'This chat has no messages.',
               textAlign: TextAlign.center,
               style: TextStyle(color: p.muted, fontSize: 13.5, height: 1.4),
             ),
@@ -875,8 +885,9 @@ class _EmptyRoom extends StatelessWidget {
 }
 
 class _ReadOnlyBar extends StatelessWidget {
-  const _ReadOnlyBar({required this.cancelled});
+  const _ReadOnlyBar({required this.cancelled, required this.copy});
   final bool cancelled;
+  final ChatCopy copy;
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
@@ -895,9 +906,7 @@ class _ReadOnlyBar extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                cancelled
-                    ? 'This order was cancelled. The chat is read-only — contact support for help.'
-                    : 'This order is complete. The chat is read-only — contact support for help.',
+                cancelled ? copy.cancelledNote : copy.completedNote,
                 style: TextStyle(color: p.muted, fontSize: 13, height: 1.35),
               ),
             ),

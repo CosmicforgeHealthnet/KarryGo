@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../cfmeet/cfmeet_api.dart';
 import '../cfmeet/cfmeet_realtime.dart';
+import '../chat_backend.dart';
 import 'chat_inbox_controller.dart';
 import 'chat_session.dart';
 

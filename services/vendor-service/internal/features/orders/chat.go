@@ -184,12 +184,16 @@ func (h *Handler) chatThreads(c *gin.Context) {
 	}
 	out := make([]gin.H, 0, len(threads))
 	for _, t := range threads {
+		// reference is what the chat is about: the vendor order for a
+		// customer or Karryam-rider chat, the delivery for an own-rider chat.
 		row := gin.H{
-			"thread_id": t.ThreadID, "vendor_order_id": t.SourceRef, "title": t.Title, "state": t.State,
+			"thread_id": t.ThreadID, "kind": t.Kind, "reference": t.SourceRef, "vendor_order_id": t.SourceRef,
+			"title": t.Title, "state": t.State,
 			"close_reason": t.CloseReason, "closed_at": t.ClosedAt, "conversation_id": t.ConversationID,
 			"can_message": t.CanMessage, "can_call": t.CanCall,
 		}
 		if t.Counterpart != nil {
+			row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
 			row["customer_name"] = t.Counterpart.DisplayName
 		}
 		out = append(out, row)

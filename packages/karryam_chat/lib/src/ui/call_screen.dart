@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/theme/vendor_theme.dart';
 import '../state/call_controller.dart';
+import '../chat_backend.dart';
 import '../state/chat_hub.dart';
-import '../state/chat_inbox_controller.dart';
 import 'chat_design.dart';
 
 /// Full-screen voice call: ringing, connecting, live and ended.
@@ -124,7 +123,7 @@ class _CallScreenState extends State<CallScreen> {
                   _PulseAvatar(name: c.peerName, pulsing: ringing),
                   const SizedBox(height: 28),
                   Text(
-                    c.peerName.isEmpty ? 'Customer' : c.peerName,
+                    c.peerName.isEmpty ? 'Karryam call' : c.peerName,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -202,9 +201,7 @@ class _PulseAvatarState extends State<_PulseAvatar>
                     height: 120 + 80 * t,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: KarryamColors.teal.withValues(
-                        alpha: 0.18 * (1 - t),
-                      ),
+                      color: ChatBrand.teal.withValues(alpha: 0.18 * (1 - t)),
                     ),
                   );
                 },
@@ -223,7 +220,7 @@ class _PulseAvatarState extends State<_PulseAvatar>
           ),
         ),
         child: ChatAvatar(
-          name: widget.name.isEmpty ? 'Customer' : widget.name,
+          name: widget.name.isEmpty ? '?' : widget.name,
           size: 116,
         ),
       ),
@@ -323,7 +320,7 @@ class _RoundButton extends StatelessWidget {
         ? Colors.white
         : Colors.white.withValues(alpha: 0.14);
     final Color fg = selected && !danger && !accept
-        ? KarryamColors.navy
+        ? ChatBrand.navy
         : Colors.white;
     return Column(
       mainAxisSize: MainAxisSize.min,

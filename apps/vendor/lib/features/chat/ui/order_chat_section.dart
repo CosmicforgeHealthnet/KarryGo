@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../onboarding/ui/setup_design.dart';
 import '../../orders/ui/order_design.dart';
-import '../state/chat_hub.dart';
-import 'call_screen.dart';
-import 'chat_design.dart';
-import 'chat_room_screen.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 
 /// "Customer" on an order: message or call them, once the order's chat
 /// exists (from acceptance). Closed orders keep a read-only way in.
@@ -22,7 +18,10 @@ class OrderChatSection extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: hub,
     builder: (context, _) {
-      final thread = hub.inbox?.byOrder(vendorOrderId);
+      final thread = hub.inbox?.byReference(
+        vendorOrderId,
+        kind: 'CUSTOMER_VENDOR',
+      );
       if (thread == null) return const SizedBox.shrink();
       final p = ChatPalette.of(context);
       final unread = hub.inbox?.unread[thread.conversationId] ?? 0;
@@ -34,14 +33,14 @@ class OrderChatSection extends StatelessWidget {
           children: [
             Row(
               children: [
-                ChatAvatar(name: thread.customerName, size: 40),
+                ChatAvatar(name: thread.counterpartName, size: 40),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        thread.customerName,
+                        thread.counterpartName,
                         style: TextStyle(
                           color: p.ink,
                           fontSize: 15.5,
@@ -66,9 +65,7 @@ class OrderChatSection extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: () => Navigator.push(
                       context,
-                      setupRoute<void>(
-                        ChatRoomScreen(hub: hub, thread: thread),
-                      ),
+                      chatRoute<void>(ChatRoomScreen(hub: hub, thread: thread)),
                     ),
                     icon: Badge(
                       isLabelVisible: unread > 0,
