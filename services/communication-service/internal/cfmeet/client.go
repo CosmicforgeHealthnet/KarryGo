@@ -220,11 +220,12 @@ func (c *Client) IssueChatToken(ctx context.Context, userID string, ttl time.Dur
 
 // ---- conversations ----
 
-// Member is one CF Meet conversation member.
+// Member is one CF Meet conversation member. The conversation summary lists
+// current members only, with principalId and role; State is empty there.
 type Member struct {
 	PrincipalID string `json:"principalId"`
 	Role        string `json:"role"`
-	State       string `json:"state"`
+	State       string `json:"state,omitempty"`
 }
 
 // Conversation is the part of a CF Meet conversation this service uses.

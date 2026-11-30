@@ -334,7 +334,8 @@ func (c *fakeCF) GetConversation(_ context.Context, id string) (cfmeet.Conversat
 	}
 	out := cfmeet.Conversation{ID: id, LifecycleState: conv.state, Version: conv.version, OwnerPrincipalID: conv.owner}
 	for m := range conv.members {
-		out.Members = append(out.Members, cfmeet.Member{PrincipalID: m, State: "ACTIVE"})
+		// Like CF Meet's summary: current members, principalId and role only.
+		out.Members = append(out.Members, cfmeet.Member{PrincipalID: m, Role: "MEMBER"})
 	}
 	return out, nil
 }

@@ -105,7 +105,9 @@ func (s *Service) syncThread(ctx context.Context, threadID string) error {
 	}
 	current := map[string]bool{}
 	for _, m := range conv.Members {
-		if m.State == "ACTIVE" || m.State == "INVITED" {
+		// The conversation summary lists only current members and carries no
+		// state; a state, when present, must still be a live one.
+		if m.State == "" || m.State == "ACTIVE" || m.State == "INVITED" {
 			current[m.PrincipalID] = true
 		}
 	}
