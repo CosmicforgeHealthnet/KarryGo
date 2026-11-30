@@ -1,3 +1,5 @@
+import '../../chat/ui/chat_header_button.dart';
+import '../../chat/ui/call_screen.dart';
 import '../../scheduled_commerce/ui/scheduling_workspace_screen.dart';
 import '../../catalogue/state/catalogue_controller.dart';
 import '../../delivery/ui/vendor_missions_screen.dart';
@@ -180,155 +182,164 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     if (confirmed == true) await widget.runtime.signOut();
   }
 
+  Widget _withCalls(Widget child) {
+    final hub = widget.runtime.chat;
+    return hub == null ? child : IncomingCallListener(hub: hub, child: child);
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: Listenable.merge([c, widget.runtime]),
-    builder: (context, _) => Scaffold(
-      backgroundColor: KarryamColors.canvas.forSurface(context),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
-                  child: Row(
-                    children: [
-                      const KarryamMark(size: 32),
-                      const SizedBox(width: 9),
-                      const Text(
-                        'Karryam',
-                        style: TextStyle(
-                          fontSize: 23,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.8,
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: _activity,
-                        tooltip: 'Order activity',
-                        icon: Icon(
-                          Icons.notifications_none_rounded,
-                          color: KarryamColors.tealInk.forInk(context),
-                          size: 24,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: FadeTransition(
-                    opacity: CurvedAnimation(
-                      parent: _tabMotion,
-                      curve: Curves.easeOut,
-                    ),
-                    child: IndexedStack(
-                      index: _tab,
+    builder: (context, _) => _withCalls(
+      Scaffold(
+        backgroundColor: KarryamColors.canvas.forSurface(context),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
+                    child: Row(
                       children: [
-                        _page('home', _home()),
-                        _page('orders', _orders()),
-                        _page('catalogue', _catalogue()),
-                        FinancePanel(
-                          runtime: widget.runtime,
-                          controller: finance,
-                          onSetup: _setup,
-                          onChanged: c.load,
+                        const KarryamMark(size: 32),
+                        const SizedBox(width: 9),
+                        const Text(
+                          'Karryam',
+                          style: TextStyle(
+                            fontSize: 23,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.8,
+                          ),
                         ),
-                        _page('more', _more()),
+                        const Spacer(),
+                        if (widget.runtime.chat case final hub?)
+                          ChatHeaderButton(hub: hub),
+                        IconButton(
+                          onPressed: _activity,
+                          tooltip: 'Order activity',
+                          icon: Icon(
+                            Icons.notifications_none_rounded,
+                            color: KarryamColors.tealInk.forInk(context),
+                            size: 24,
+                          ),
+                        ),
                       ],
                     ),
                   ),
+                  Expanded(
+                    child: FadeTransition(
+                      opacity: CurvedAnimation(
+                        parent: _tabMotion,
+                        curve: Curves.easeOut,
+                      ),
+                      child: IndexedStack(
+                        index: _tab,
+                        children: [
+                          _page('home', _home()),
+                          _page('orders', _orders()),
+                          _page('catalogue', _catalogue()),
+                          FinancePanel(
+                            runtime: widget.runtime,
+                            controller: finance,
+                            onSetup: _setup,
+                            onChanged: c.load,
+                          ),
+                          _page('more', _more()),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: Color(0xFFE0E6E1).forOutline(context)),
+            ),
+          ),
+          child: NavigationBar(
+            height: 76,
+            elevation: 0,
+            backgroundColor: Colors.white.forSurface(context),
+            indicatorColor: Color(0xFFE0F8F1).forSurface(context),
+            selectedIndex: _tab,
+            onDestinationSelected: _select,
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (states) => TextStyle(
+                fontSize: 11,
+                fontWeight: states.contains(WidgetState.selected)
+                    ? FontWeight.w700
+                    : FontWeight.w400,
+                color:
+                    (states.contains(WidgetState.selected)
+                            ? KarryamColors.tealInk
+                            : const Color(0xFF76858A))
+                        .forInk(context),
+              ),
+            ),
+            destinations: [
+              NavigationDestination(
+                icon: Icon(
+                  Icons.home_outlined,
+                  color: Color(0xFF76858A).forInk(context),
                 ),
-              ],
-            ),
+                selectedIcon: Icon(
+                  Icons.home_rounded,
+                  color: KarryamColors.tealInk.forInk(context),
+                ),
+                label: 'Home',
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  Icons.receipt_long_outlined,
+                  color: Color(0xFF76858A).forInk(context),
+                ),
+                selectedIcon: Icon(
+                  Icons.receipt_long_rounded,
+                  color: KarryamColors.tealInk.forInk(context),
+                ),
+                label: 'Orders',
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  Icons.grid_view_outlined,
+                  color: Color(0xFF76858A).forInk(context),
+                ),
+                selectedIcon: Icon(
+                  Icons.grid_view_rounded,
+                  color: KarryamColors.tealInk.forInk(context),
+                ),
+                label: 'Catalogue',
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  Icons.account_balance_wallet_outlined,
+                  color: Color(0xFF76858A).forInk(context),
+                ),
+                selectedIcon: Icon(
+                  Icons.account_balance_wallet_rounded,
+                  color: KarryamColors.tealInk.forInk(context),
+                ),
+                label: 'Finance',
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  color: Color(0xFF76858A).forInk(context),
+                ),
+                selectedIcon: Icon(
+                  Icons.more_horiz_rounded,
+                  color: KarryamColors.tealInk.forInk(context),
+                ),
+                label: 'More',
+              ),
+            ],
           ),
-        ),
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: Color(0xFFE0E6E1).forOutline(context)),
-          ),
-        ),
-        child: NavigationBar(
-          height: 76,
-          elevation: 0,
-          backgroundColor: Colors.white.forSurface(context),
-          indicatorColor: Color(0xFFE0F8F1).forSurface(context),
-          selectedIndex: _tab,
-          onDestinationSelected: _select,
-          labelTextStyle: WidgetStateProperty.resolveWith(
-            (states) => TextStyle(
-              fontSize: 11,
-              fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w700
-                  : FontWeight.w400,
-              color:
-                  (states.contains(WidgetState.selected)
-                          ? KarryamColors.tealInk
-                          : const Color(0xFF76858A))
-                      .forInk(context),
-            ),
-          ),
-          destinations: [
-            NavigationDestination(
-              icon: Icon(
-                Icons.home_outlined,
-                color: Color(0xFF76858A).forInk(context),
-              ),
-              selectedIcon: Icon(
-                Icons.home_rounded,
-                color: KarryamColors.tealInk.forInk(context),
-              ),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(
-                Icons.receipt_long_outlined,
-                color: Color(0xFF76858A).forInk(context),
-              ),
-              selectedIcon: Icon(
-                Icons.receipt_long_rounded,
-                color: KarryamColors.tealInk.forInk(context),
-              ),
-              label: 'Orders',
-            ),
-            NavigationDestination(
-              icon: Icon(
-                Icons.grid_view_outlined,
-                color: Color(0xFF76858A).forInk(context),
-              ),
-              selectedIcon: Icon(
-                Icons.grid_view_rounded,
-                color: KarryamColors.tealInk.forInk(context),
-              ),
-              label: 'Catalogue',
-            ),
-            NavigationDestination(
-              icon: Icon(
-                Icons.account_balance_wallet_outlined,
-                color: Color(0xFF76858A).forInk(context),
-              ),
-              selectedIcon: Icon(
-                Icons.account_balance_wallet_rounded,
-                color: KarryamColors.tealInk.forInk(context),
-              ),
-              label: 'Finance',
-            ),
-            NavigationDestination(
-              icon: Icon(
-                Icons.more_horiz_rounded,
-                color: Color(0xFF76858A).forInk(context),
-              ),
-              selectedIcon: Icon(
-                Icons.more_horiz_rounded,
-                color: KarryamColors.tealInk.forInk(context),
-              ),
-              label: 'More',
-            ),
-          ],
         ),
       ),
     ),

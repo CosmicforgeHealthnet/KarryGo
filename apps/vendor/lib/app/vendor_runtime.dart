@@ -1,3 +1,4 @@
+import '../features/chat/state/chat_hub.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -65,6 +66,10 @@ class VendorRuntime extends ChangeNotifier {
   http.Client? get mockUploadTransport =>
       mode == VendorDataMode.mock ? _transport : null;
   VendorApp get backend => _app!;
+
+  /// Customer chat and calls for the selected branch; live only while signed
+  /// in to the live service.
+  ChatHub? chat;
   VendorAuthController get auth => backend.auth;
   bool get busy => _working || (_app?.auth.busy ?? false);
   int get remainingSeconds => _secondsUntil(_expiresAt);
@@ -103,6 +108,8 @@ class VendorRuntime extends ChangeNotifier {
     _ticker?.cancel();
     _emit();
     _app?.auth.removeListener(_emit);
+    chat?.dispose();
+    chat = null;
     _app?.dispose();
     _app = null;
     _transport?.close();
@@ -123,6 +130,11 @@ class VendorRuntime extends ChangeNotifier {
         httpClient: _transport,
       );
       revision++;
+      chat = ChatHub(
+        scope: backend.scope,
+        api: backend.chatApi,
+        preferences: preferences,
+      );
       auth.addListener(_emit);
       await backend.initialize();
       if (_disposed) return;
@@ -390,7 +402,13 @@ class VendorRuntime extends ChangeNotifier {
   }
 
   void _emit() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    chat?.setEnabled(
+      page == VendorPage.signedIn &&
+          mode == VendorDataMode.live &&
+          _app?.auth.session != null,
+    );
+    notifyListeners();
   }
 
   @override
@@ -398,6 +416,7 @@ class VendorRuntime extends ChangeNotifier {
     _disposed = true;
     _ticker?.cancel();
     _app?.auth.removeListener(_emit);
+    chat?.dispose();
     _app?.dispose();
     _transport?.close();
     super.dispose();

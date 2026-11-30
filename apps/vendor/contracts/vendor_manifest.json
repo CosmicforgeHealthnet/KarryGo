@@ -68431,6 +68431,243 @@
         }
       },
       "dart_method": "getStaffMeAccess"
+    },
+    {
+      "id": "post_9bf2f6719898",
+      "method": "POST",
+      "path": "/api/v1/vendor/chat/session",
+      "source": "services/vendor-service/internal/features/orders/chat.go#chatSession",
+      "sources": [
+        "vendor-chat.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [],
+      "request_schema": {
+        "type": "object",
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": true,
+      "permission": null,
+      "module": "chat",
+      "handler": {
+        "package": "services/vendor-service/internal/features/orders",
+        "file": "services/vendor-service/internal/features/orders/chat.go",
+        "function": "RegisterVendorChatRoutes",
+        "method": "POST",
+        "path": "/chat/session",
+        "handler": "handler.chatSession)"
+      },
+      "response_contract": {
+        "201": {
+          "description": "user_token (CF Meet user token, shown once), user_id, expires_at"
+        },
+        "400": {
+          "description": "Error envelope"
+        },
+        "401": {
+          "description": "Error envelope"
+        },
+        "403": {
+          "description": "No vendor.orders.manage for this branch, or not this business's branch"
+        },
+        "503": {
+          "description": "Chat is not available"
+        }
+      },
+      "dart_method": "postChatSession"
+    },
+    {
+      "id": "get_330d56ee1e61",
+      "method": "GET",
+      "path": "/api/v1/vendor/chat/threads",
+      "source": "vendor-chat.openapi.json",
+      "sources": [
+        "vendor-chat.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [
+        {
+          "name": "branch_id",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request_schema": null,
+      "request_known": true,
+      "request_required": false,
+      "permission": null,
+      "module": "chat",
+      "handler": {
+        "package": "services/vendor-service/internal/features/orders",
+        "file": "services/vendor-service/internal/features/orders/chat.go",
+        "function": "RegisterVendorChatRoutes",
+        "method": "GET",
+        "path": "/chat/threads",
+        "handler": "handler.chatThreads)"
+      },
+      "response_contract": {
+        "200": {
+          "description": "threads[]: thread_id, vendor_order_id, title, state, close_reason, closed_at, conversation_id, can_message, can_call, customer_name"
+        },
+        "400": {
+          "description": "Error envelope"
+        },
+        "401": {
+          "description": "Error envelope"
+        },
+        "403": {
+          "description": "Error envelope"
+        },
+        "503": {
+          "description": "Error envelope"
+        }
+      },
+      "dart_method": "getChatThreads"
+    },
+    {
+      "id": "post_fadfad0222e0",
+      "method": "POST",
+      "path": "/api/v1/vendor/chat/threads/{threadId}/calls",
+      "source": "services/vendor-service/internal/features/orders/chat.go#chatCall",
+      "sources": [
+        "vendor-chat.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [
+        {
+          "name": "threadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request_schema": {
+        "type": "object",
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          },
+          "endpoint_id": {
+            "type": "string"
+          },
+          "request_key": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": true,
+      "permission": null,
+      "module": "chat",
+      "handler": {
+        "package": "services/vendor-service/internal/features/orders",
+        "file": "services/vendor-service/internal/features/orders/chat.go",
+        "function": "RegisterVendorChatRoutes",
+        "method": "POST",
+        "path": "/chat/threads/:threadId/calls",
+        "handler": "handler.chatCall)"
+      },
+      "response_contract": {
+        "201": {
+          "description": "call_id, state, session_id (the caller's call session for its media credential)"
+        },
+        "400": {
+          "description": "Error envelope"
+        },
+        "401": {
+          "description": "Error envelope"
+        },
+        "403": {
+          "description": "Error envelope"
+        },
+        "404": {
+          "description": "Not a chat of this branch"
+        },
+        "409": {
+          "description": "The chat has ended"
+        },
+        "503": {
+          "description": "Error envelope"
+        }
+      },
+      "dart_method": "postChatThreadsThreadIdCalls"
+    },
+    {
+      "id": "post_2cefd38ee4f6",
+      "method": "POST",
+      "path": "/api/v1/vendor/chat/calls/{callId}/end",
+      "source": "services/vendor-service/internal/features/orders/chat.go#chatEndCall",
+      "sources": [
+        "vendor-chat.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [
+        {
+          "name": "callId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request_schema": {
+        "type": "object",
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": true,
+      "permission": null,
+      "module": "chat",
+      "handler": {
+        "package": "services/vendor-service/internal/features/orders",
+        "file": "services/vendor-service/internal/features/orders/chat.go",
+        "function": "RegisterVendorChatRoutes",
+        "method": "POST",
+        "path": "/chat/calls/:callId/end",
+        "handler": "handler.chatEndCall)"
+      },
+      "response_contract": {
+        "200": {
+          "description": "ended"
+        },
+        "400": {
+          "description": "Error envelope"
+        },
+        "401": {
+          "description": "Error envelope"
+        },
+        "403": {
+          "description": "Error envelope"
+        },
+        "404": {
+          "description": "Not a live call of this branch's chat"
+        },
+        "503": {
+          "description": "Error envelope"
+        }
+      },
+      "dart_method": "postChatCallsCallIdEnd"
     }
   ],
   "excluded": [
@@ -69437,7 +69674,8 @@
     "finance": 6,
     "readiness": 8,
     "orchestration": 3,
-    "scheduled_commerce": 17
+    "scheduled_commerce": 17,
+    "chat": 4
   },
   "unresolved_requests": []
 }

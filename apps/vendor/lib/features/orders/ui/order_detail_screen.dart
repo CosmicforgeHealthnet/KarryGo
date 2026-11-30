@@ -1,3 +1,4 @@
+import '../../chat/ui/order_chat_section.dart';
 import '../../readiness/ui/order_readiness_screen.dart';
 import '../../../core/ui/vendor_toast.dart';
 import '../../../core/ui/premium_loading.dart';
@@ -747,6 +748,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             label: const Text('Preparation and ready time'),
                           ),
                         ),
+                        if (widget.runtime.chat case final hub?)
+                          OrderChatSection(hub: hub, vendorOrderId: widget.id),
                         OrderSection(
                           title: 'Order support',
                           icon: Icons.support_agent_rounded,

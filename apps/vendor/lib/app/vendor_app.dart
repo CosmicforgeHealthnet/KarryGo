@@ -1,3 +1,4 @@
+import '../features/chat/data/chat_api.dart';
 import 'package:http/http.dart' as http;
 import '../core/config/vendor_app_config.dart';
 import '../core/network/vendor_api_client.dart';
@@ -169,6 +170,7 @@ class VendorApp {
       shopCatalogueApi,
     );
     supportApi = VendorSupportApi(client);
+    chatApi = VendorChatApi(client);
     support = VendorSupportFeatureController(scope, supportApi);
     taxonomyApi = VendorTaxonomyApi(client);
     taxonomy = VendorTaxonomyFeatureController(scope, taxonomyApi);
@@ -234,6 +236,7 @@ class VendorApp {
   late final VendorShopCatalogueApi shopCatalogueApi;
   late final VendorShopCatalogueFeatureController shopCatalogue;
   late final VendorSupportApi supportApi;
+  late final VendorChatApi chatApi;
   late final VendorSupportFeatureController support;
   late final VendorTaxonomyApi taxonomyApi;
   late final VendorTaxonomyFeatureController taxonomy;
