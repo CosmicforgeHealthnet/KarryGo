@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"cosmicforge/logistics/services/customer-service/internal/features/chat"
 	sharehttp "cosmicforge/logistics/services/customer-service/internal/features/journey_sharing/http"
 	sharerepositories "cosmicforge/logistics/services/customer-service/internal/features/journey_sharing/repositories"
 	shareusecases "cosmicforge/logistics/services/customer-service/internal/features/journey_sharing/usecases"
 	shareworkers "cosmicforge/logistics/services/customer-service/internal/features/journey_sharing/workers"
+	"cosmicforge/logistics/shared/go/commcontract"
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"cosmicforge/logistics/shared/go/observability"
 	"net/http"
@@ -159,6 +161,9 @@ func main() {
 	// Source-owned administrative account standing: login blocks are enforced
 	// by auth, booking holds are published on the internal customer context.
 	accountStanding := admincommands.StandingReader{DB: db}
+	if (cfg.CommunicationURL == "") != (len(cfg.CommunicationSecret) == 0) || (len(cfg.CommunicationSecret) > 0 && len(cfg.CommunicationSecret) < 32) {
+		logging.Fatal("configuration", "CUSTOMER_COMMUNICATION_URL and CUSTOMER_COMMUNICATION_SECRET must be set together, with a secret of at least 32 bytes")
+	}
 	customerContextService := contextusecases.NewService(callerScopes, mobilityRepo, savedLocationService).WithGuests(mobilityRepo).WithStanding(accountStanding)
 	mobilityService := mobilityusecases.NewService(mobilityRepo, mobilityusecases.Flags{
 		MobilityPreferences: cfg.MobilityPreferencesEnabled,
@@ -264,6 +269,14 @@ func main() {
 			marketingconsent.RegisterCustomerRoutes(group, marketingConsents, authService.AccessSigner(), marketingFlags)
 			profilehttp.RegisterTrustedContactRoutes(group, trustedContactService, authService.AccessSigner())
 			mobilityhttp.RegisterRoutes(group, mobilityService, authService.AccessSigner())
+			// Chat and calls with vendors and riders, on CF Meet through
+			// communication-service.
+			chat.Register(group, &chat.Service{
+				Client:    commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "customer-service", Secret: cfg.CommunicationSecret, HTTPClient: &http.Client{Timeout: 15 * time.Second}},
+				Sessions:  sessionRepo,
+				Customers: customerRepo,
+				Standing:  accountStanding,
+			}, authService.AccessSigner())
 			contexthttp.RegisterInternalRoutes(group, customerContextService, serviceVerifier, cfg.VendorStandingSecret)
 			movementhttp.RegisterCustomerRoutes(group, movementService, authService.AccessSigner())
 			savedlocationhttp.RegisterSavedLocationRoutes(group, savedLocationService, authService.AccessSigner())
