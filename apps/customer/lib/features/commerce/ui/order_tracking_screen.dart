@@ -475,7 +475,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   ),
                   if (rider.vehicle case final vehicle?)
                     Text(vehicle, style: muted),
-                  if (rider.vehicle == null) Text('Your rider', style: muted),
+                  if (rider.vehicle == null &&
+                      !rider.displayName.toLowerCase().contains('rider'))
+                    Text('Your rider', style: muted),
                 ],
               ),
             ),

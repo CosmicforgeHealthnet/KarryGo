@@ -127,3 +127,12 @@ func TestIntegration_PlatformRiderChatsFollowDispatch(t *testing.T) {
 		t.Fatalf("riders %v: the reassignment must put Sola in both chats", riders)
 	}
 }
+
+// The own-rider read runs against the real schema (columns and joins).
+func TestIntegration_OwnRiderDeliveriesQuery(t *testing.T) {
+	pool := confidenceETATestPool(t)
+	got, err := (&Store{db: pool}).ownRiderDeliveries(context.Background(), []string{"vo_missing_" + uuid.NewString()[:8]})
+	if err != nil || len(got) != 0 {
+		t.Fatalf("own rider read = %v, %v", got, err)
+	}
+}

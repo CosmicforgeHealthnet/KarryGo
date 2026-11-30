@@ -202,3 +202,13 @@ func TestCustomerDeliveryNamesRiderChat(t *testing.T) {
 		t.Fatalf("chat reference = %+v", view)
 	}
 }
+
+func TestOwnRiderDeliveryView(t *testing.T) {
+	view := ownRiderDelivery("vm_1", "OUT_FOR_DELIVERY", "Mama Put", nil, time.Now())
+	if view.Status != DeliveryPickedUp || view.ChatReference != "vm_1" || view.Rider.FirstName != "Mama Put rider" {
+		t.Fatalf("view = %+v rider=%+v", view, view.Rider)
+	}
+	if v := ownRiderDelivery("vm_2", "ASSIGNED", "", nil, time.Now()); v.Status != DeliveryAssigned || v.Rider.FirstName != "Your rider" {
+		t.Fatalf("view = %+v", v)
+	}
+}
