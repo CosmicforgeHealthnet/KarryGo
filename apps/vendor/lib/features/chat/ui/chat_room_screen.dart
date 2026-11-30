@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../cfmeet/cfmeet_api.dart';
+import '../state/call_controller.dart';
 import '../state/chat_hub.dart';
 import '../state/chat_inbox_controller.dart';
 import '../state/chat_room_controller.dart';
@@ -38,6 +39,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     WidgetsBinding.instance.addObserver(this);
     c.addListener(_changed);
     c.open();
+    widget.hub.calls?.addListener(_callChanged);
     _scroll.addListener(() {
       // The list is reversed: the top of history is at maxScrollExtent.
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) {
@@ -52,9 +54,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
   void _changed() => setState(() {});
 
+  CallPhase? _lastPhase;
+
+  /// When a call ends, its outcome appears in the chat.
+  void _callChanged() {
+    final phase = widget.hub.calls?.phase;
+    if (phase == CallPhase.ended && _lastPhase != CallPhase.ended) {
+      Future.delayed(const Duration(milliseconds: 1200), () {
+        if (mounted) c.loadCalls();
+      });
+    }
+    _lastPhase = phase;
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.hub.calls?.removeListener(_callChanged);
     c.removeListener(_changed);
     c.dispose();
     _scroll.dispose();
@@ -192,8 +208,29 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     final out = <Widget>[];
     DateTime? lastDay;
     String? lastSender;
+    var nextCall = 0;
+    void dayFor(DateTime t) {
+      final day = DateTime(t.year, t.month, t.day);
+      if (lastDay != day) {
+        out.add(_DaySeparator(label: chatDayLabel(t)));
+        lastDay = day;
+        lastSender = null;
+      }
+    }
+
+    void callsBefore(DateTime? t) {
+      while (nextCall < c.calls.length &&
+          (t == null || !c.calls[nextCall].at.isAfter(t))) {
+        final call = c.calls[nextCall++];
+        dayFor(call.at);
+        out.add(_CallLogRow(entry: call));
+        lastSender = null;
+      }
+    }
+
     for (var i = 0; i < c.messages.length; i++) {
       final m = c.messages[i];
+      callsBefore(m.createdAt);
       final day = DateTime(
         m.createdAt.year,
         m.createdAt.month,
@@ -227,6 +264,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       );
       lastSender = m.senderId;
     }
+    callsBefore(null);
     for (final o in c.outgoing) {
       out.add(
         _PendingBubble(
@@ -1249,4 +1287,71 @@ class _RecDotState extends State<_RecDot> with SingleTickerProviderStateMixin {
 abstract final class KarryamChatColors {
   static const pillDark = Color(0xFF1C2732);
   static const fieldDark = Color(0xFF1E2A35);
+}
+
+/// A call in the timeline: "Voice call · 2:31", "Missed voice call", "No
+/// answer" or "Declined call", from this branch's point of view.
+class _CallLogRow extends StatelessWidget {
+  const _CallLogRow({required this.entry});
+  final CallLogEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ChatPalette.of(context);
+    final error = Theme.of(context).colorScheme.error;
+    final (IconData icon, String label, bool alarming) = entry.answered
+        ? (
+            entry.outbound
+                ? Icons.call_made_rounded
+                : Icons.call_received_rounded,
+            'Voice call${entry.durationMs == null ? '' : ' · ${durationLabel(entry.durationMs!)}'}',
+            false,
+          )
+        : entry.outbound
+        ? (Icons.call_made_rounded, 'No answer', false)
+        : entry.outcome == 'DECLINED'
+        ? (Icons.call_end_rounded, 'Declined call', false)
+        : (Icons.call_missed_rounded, 'Missed voice call', true);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: p.dark ? KarryamChatColors.pillDark : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: p.dark
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x0F0B1F44),
+                      blurRadius: 6,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: alarming ? error : p.accent),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: alarming ? error : p.ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                chatClock(entry.at),
+                style: TextStyle(color: p.muted, fontSize: 11.5),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

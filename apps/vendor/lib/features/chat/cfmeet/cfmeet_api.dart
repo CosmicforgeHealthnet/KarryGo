@@ -252,6 +252,49 @@ class CfMeetApi {
     return response.bodyBytes;
   }
 
+  /// The other members of a conversation and when it started.
+  Future<ConversationFacts> conversation(
+    String clientToken,
+    String conversationId,
+  ) async {
+    final json = await _json(
+      'GET',
+      '/v1/conversations/$conversationId',
+      auth: 'CF-Client-Token $clientToken',
+    );
+    return ConversationFacts(
+      createdAt:
+          DateTime.tryParse('${json['createdAt']}')?.toLocal() ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      memberIds: {
+        for (final m in (json['members'] as List? ?? const []))
+          if (m is Map) '${m['principalId']}',
+      },
+    );
+  }
+
+  /// This principal's call log since [since], newest first: the
+  /// authoritative answered / missed outcome of every call.
+  Future<List<CallLogEntry>> callHistory(
+    String signaling, {
+    DateTime? since,
+    int limit = 50,
+  }) async {
+    final json = await _json(
+      'GET',
+      '/v1/calling/history',
+      auth: 'Bearer $signaling',
+      query: {
+        'limit': '$limit',
+        'createdAfter': ?since?.toUtc().toIso8601String(),
+      },
+    );
+    return [
+      for (final e in (json['data'] as List? ?? const []))
+        if (e is Map) CallLogEntry.fromJson(Map<String, dynamic>.from(e)),
+    ];
+  }
+
   // ---- realtime ----
 
   Future<RealtimeTicket> realtimeTicket(String clientToken) async {
@@ -468,6 +511,56 @@ class CallInvitation {
   final int callVersion;
   final bool actionable;
   final DateTime expiresAt;
+}
+
+class ConversationFacts {
+  ConversationFacts({required this.createdAt, required this.memberIds});
+  final DateTime createdAt;
+  final Set<String> memberIds;
+}
+
+/// One call as it appears in this principal's history.
+class CallLogEntry {
+  CallLogEntry({
+    required this.callId,
+    required this.at,
+    required this.outbound,
+    required this.outcome,
+    required this.missed,
+    required this.counterpartIds,
+    this.durationMs,
+  });
+
+  factory CallLogEntry.fromJson(Map<String, dynamic> j) {
+    final p = j['participation'] is Map
+        ? Map<String, dynamic>.from(j['participation'] as Map)
+        : const <String, dynamic>{};
+    return CallLogEntry(
+      callId: '${j['callId']}',
+      at:
+          DateTime.tryParse('${j['createdAt']}')?.toLocal() ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      outbound: p['direction'] == 'OUTBOUND',
+      outcome: '${p['outcome'] ?? ''}',
+      missed: p['missed'] == true,
+      durationMs: (j['durationMs'] as num?)?.toInt(),
+      counterpartIds: {
+        for (final c in (j['counterparts'] as List? ?? const []))
+          if (c is Map) '${c['principalId']}',
+      },
+    );
+  }
+
+  final String callId, outcome;
+  final DateTime at;
+  final bool outbound, missed;
+  final int? durationMs;
+  final Set<String> counterpartIds;
+
+  /// Still ringing or live: not shown in the chat yet.
+  bool get settled => outcome != 'RINGING' && outcome != 'IN_PROGRESS';
+
+  bool get answered => outcome == 'ANSWERED';
 }
 
 class MediaCredential {

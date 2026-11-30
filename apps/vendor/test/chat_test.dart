@@ -135,6 +135,43 @@ void main() {
     });
   });
 
+  group('call log', () {
+    CallLogEntry entry(String direction, String outcome, {int? ms}) =>
+        CallLogEntry.fromJson({
+          'callId': 'c1',
+          'createdAt': '2026-11-30T09:00:00Z',
+          'durationMs': ms,
+          'participation': {
+            'direction': direction,
+            'outcome': outcome,
+            'missed': outcome == 'MISSED',
+          },
+          'counterparts': [
+            {
+              'principalId': 'cust',
+              'direction': direction == 'OUTBOUND' ? 'INBOUND' : 'OUTBOUND',
+            },
+          ],
+        });
+
+    test('outcomes and counterparts are read', () {
+      final answered = entry('OUTBOUND', 'ANSWERED', ms: 151000);
+      expect(answered.answered, isTrue);
+      expect(answered.outbound, isTrue);
+      expect(answered.durationMs, 151000);
+      expect(answered.counterpartIds, {'cust'});
+      final missed = entry('INBOUND', 'MISSED');
+      expect(missed.missed, isTrue);
+      expect(missed.answered, isFalse);
+    });
+
+    test('ringing and live calls are not shown yet', () {
+      expect(entry('INBOUND', 'RINGING').settled, isFalse);
+      expect(entry('OUTBOUND', 'IN_PROGRESS').settled, isFalse);
+      expect(entry('INBOUND', 'DECLINED').settled, isTrue);
+    });
+  });
+
   testWidgets('avatar initials', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

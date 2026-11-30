@@ -49,6 +49,10 @@ class ChatRoomController extends ChangeNotifier {
   final ChatInboxController inbox;
 
   final List<ChatMessage> messages = [];
+
+  /// Calls with this customer while this chat was open, oldest first.
+  List<CallLogEntry> calls = const [];
+  ConversationFacts? _facts;
   final List<OutgoingMessage> outgoing = [];
   final Map<String, ChatAttachment> attachments = {};
   final Map<String, Uint8List> _bytes = {};
@@ -114,6 +118,40 @@ class ChatRoomController extends ChangeNotifier {
     notifyListeners();
     session.realtime.queryReceipts(conversationId);
     await _markRead();
+    await loadCalls();
+  }
+
+  /// Reads this chat's calls from CF Meet's call history: calls with the
+  /// customer between the chat opening and closing, so the same customer's
+  /// other orders never show here.
+  Future<void> loadCalls() async {
+    try {
+      final facts = _facts ??= await session.api.conversation(
+        await session.clientToken(),
+        conversationId,
+      );
+      final others = facts.memberIds.difference({session.principalId});
+      final endpoint = await session.callingEndpoint();
+      final history = await session.api.callHistory(
+        endpoint.signaling,
+        since: facts.createdAt,
+      );
+      final until =
+          thread.closedAt ?? DateTime.now().add(const Duration(days: 1));
+      calls =
+          history
+              .where(
+                (e) =>
+                    e.settled &&
+                    e.at.isBefore(until) &&
+                    e.counterpartIds.any(others.contains),
+              )
+              .toList()
+            ..sort((a, b) => a.at.compareTo(b.at));
+      notifyListeners();
+    } catch (_) {
+      // The chat works without its call log.
+    }
   }
 
   Future<void> loadOlder() async {
