@@ -46,8 +46,8 @@ type Config struct {
 // Load reads the environment.
 func Load() Config {
 	return Config{
-		AppEnv:            getEnv("COMMUNICATION_APP_ENV", "development"),
-		HTTPAddr:          getEnv("COMMUNICATION_HTTP_ADDR", ":8095"),
+		AppEnv:            getEnv("APP_ENV", "development"),
+		HTTPAddr:          getEnv("HTTP_ADDR", ":8116"),
 		Migration:         getEnvBool("COMMUNICATION_MIGRATION", false),
 		DatabaseURL:       os.Getenv("COMMUNICATION_DATABASE_URL"),
 		ServiceSecrets:    serviceauth.ParseSecrets(os.Getenv("COMMUNICATION_SERVICE_SECRETS")),

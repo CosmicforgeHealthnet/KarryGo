@@ -36,7 +36,7 @@ func (n *nonceDB) Exec(_ context.Context, _ string, args ...any) (pgconn.Command
 	return pgconn.NewCommandTag("INSERT 0 1"), nil
 }
 func (n *nonceDB) Query(context.Context, string, ...any) (pgx.Rows, error) { return nil, nil }
-func (n *nonceDB) QueryRow(context.Context, string, ...any) pgx.Row         { return nil }
+func (n *nonceDB) QueryRow(context.Context, string, ...any) pgx.Row        { return nil }
 
 var secrets = serviceauth.Secrets{
 	"vendor-service":   []byte("vendor-secret-0123456789abcdef"),

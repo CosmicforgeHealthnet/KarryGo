@@ -33,3 +33,4 @@ pricing-service                   | shared                                   | p
 admin-backoffice-service          | shared                                   | admin-backoffice-service  | karrygo-admin-backoffice-service  | 8110 | admin.env        | bridge  | ADMIN_BACKOFFICE_DATABASE_URL
 
 analytics-service                  | shared                                   | analytics-service         | karrygo-analytics-service         | 8111 | analytics.env    | builtin | -
+communication-service             | shared                                   | communication-service     | karrygo-communication-service     | 8116 | communication.env | builtin | -
