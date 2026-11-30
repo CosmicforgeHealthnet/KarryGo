@@ -68668,6 +68668,78 @@
         }
       },
       "dart_method": "postChatCallsCallIdEnd"
+    },
+    {
+      "id": "post_a89d488b65a5",
+      "method": "POST",
+      "path": "/api/v1/vendor/auth/register/verify",
+      "source": "services/vendor-service/internal/features/auth/http/handler.go#Register",
+      "sources": [
+        "vendor-registration.openapi.json"
+      ],
+      "authenticated": false,
+      "parameters": [],
+      "request_schema": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "otp": {
+            "type": "string"
+          },
+          "challenge_id": {
+            "type": "string"
+          },
+          "vendor_id": {
+            "type": "string"
+          },
+          "device_id": {
+            "type": "string"
+          },
+          "legal_name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": true,
+      "permission": null,
+      "module": "auth",
+      "handler": {
+        "package": "services/vendor-service/internal/features/auth/http",
+        "file": "services/vendor-service/internal/features/auth/http/routes.go",
+        "function": "RegisterRoutes",
+        "method": "POST",
+        "path": "/auth/register/verify",
+        "handler": "handler.Register)"
+      },
+      "response_contract": {
+        "200": {
+          "description": "Authenticated session or existing vendor selection"
+        },
+        "401": {
+          "description": "Invalid or consumed verification code"
+        },
+        "403": {
+          "description": "Registration disabled or existing access suspended"
+        },
+        "422": {
+          "description": "Invalid business details"
+        }
+      },
+      "dart_method": "postAuthRegisterVerify"
     }
   ],
   "excluded": [
@@ -69662,7 +69734,7 @@
     "recipe_cost": 5,
     "orders": 25,
     "handover": 2,
-    "auth": 7,
+    "auth": 8,
     "access": 14,
     "business": 35,
     "onboarding": 21,
