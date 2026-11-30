@@ -47,7 +47,7 @@ func Register(router *gin.Engine, o Options) {
 	people.POST("/sessions", h.session)
 	people.GET("/threads", h.threads)
 	people.POST("/threads/:threadId/calls", h.call)
-	people.POST("/threads/:threadId/calls/:callId/end", h.endCall)
+	people.POST("/calls/:callId/end", h.endCall)
 }
 
 // producers is every service the contract lets drive some thread kind.
@@ -167,7 +167,7 @@ func (h *handler) endCall(c *gin.Context) {
 		return
 	}
 	if err := h.service.EndCall(c.Request.Context(), c.GetString("service_name"), threadusecases.EndCallRequest{
-		ThreadID: c.Param("threadId"), CallID: c.Param("callId"), ActorType: b.ActorType, ActorID: b.ActorID, OperatorRef: b.OperatorRef,
+		CallID: c.Param("callId"), ActorType: b.ActorType, ActorID: b.ActorID, OperatorRef: b.OperatorRef,
 	}); err != nil {
 		httpx.Abort(c, err)
 		return

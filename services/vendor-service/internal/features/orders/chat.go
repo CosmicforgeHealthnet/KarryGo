@@ -24,7 +24,7 @@ type ChatClient interface {
 	IssueSession(ctx context.Context, r commcontract.SessionRequest) (commcontract.Session, error)
 	Threads(ctx context.Context, actorType, actorID string) ([]commcontract.Thread, error)
 	PlaceCall(ctx context.Context, threadID string, r commcontract.CallRequest) (commcontract.CallResult, error)
-	EndCall(ctx context.Context, threadID, callID string, r commcontract.EndCallRequest) error
+	EndCall(ctx context.Context, callID string, r commcontract.EndCallRequest) error
 }
 
 // SetChatClient turns on vendor app chat. Without it the chat routes answer
@@ -88,12 +88,12 @@ func (s *Service) ChatCall(ctx context.Context, actor Actor, branchID, threadID,
 	})
 }
 
-// ChatEndCall hangs up a call of one of the branch's chats.
-func (s *Service) ChatEndCall(ctx context.Context, actor Actor, branchID, threadID, callID string) error {
+// ChatEndCall hangs up a call the branch is on.
+func (s *Service) ChatEndCall(ctx context.Context, actor Actor, branchID, callID string) error {
 	if _, err := s.chatBranch(ctx, actor, branchID); err != nil {
 		return err
 	}
-	return s.chat.EndCall(ctx, strings.TrimSpace(threadID), strings.TrimSpace(callID), commcontract.EndCallRequest{
+	return s.chat.EndCall(ctx, strings.TrimSpace(callID), commcontract.EndCallRequest{
 		ActorType: commcontract.ActorVendorBranch, ActorID: strings.TrimSpace(branchID), OperatorRef: actor.StaffID,
 	})
 }
@@ -230,7 +230,7 @@ func (h *Handler) chatEndCall(c *gin.Context) {
 		httpx.RespondError(c, err)
 		return
 	}
-	if err := h.service.ChatEndCall(c.Request.Context(), actor, in.BranchID, c.Param("threadId"), c.Param("callId")); err != nil {
+	if err := h.service.ChatEndCall(c.Request.Context(), actor, in.BranchID, c.Param("callId")); err != nil {
 		httpx.RespondError(c, chatHTTPError(err))
 		return
 	}
@@ -249,5 +249,5 @@ func RegisterVendorChatRoutes(root *gin.RouterGroup, service *Service, enabled b
 	group.POST("/session", handler.chatSession)
 	group.GET("/threads", handler.chatThreads)
 	group.POST("/threads/:threadId/calls", handler.chatCall)
-	group.POST("/threads/:threadId/calls/:callId/end", handler.chatEndCall)
+	group.POST("/calls/:callId/end", handler.chatEndCall)
 }

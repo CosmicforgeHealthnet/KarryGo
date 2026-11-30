@@ -186,8 +186,8 @@ type EndCallRequest struct {
 }
 
 // EndCall hangs up (or cancels) a call the account is on.
-func (c Client) EndCall(ctx context.Context, threadID, callID string, r EndCallRequest) error {
-	return c.do(ctx, http.MethodPost, "/internal/communication/v1/threads/"+url.PathEscape(threadID)+"/calls/"+url.PathEscape(callID)+"/end", nil, r, nil)
+func (c Client) EndCall(ctx context.Context, callID string, r EndCallRequest) error {
+	return c.do(ctx, http.MethodPost, "/internal/communication/v1/calls/"+url.PathEscape(callID)+"/end", nil, r, nil)
 }
 
 // PlaceCall rings the other side of an open thread the account is in.

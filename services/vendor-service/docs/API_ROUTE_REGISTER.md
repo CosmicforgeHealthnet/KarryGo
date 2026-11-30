@@ -2067,6 +2067,6 @@ A branch's staff chat with and call their customers as the branch. Each route ne
 | POST | /api/v1/vendor/chat/session | CF Meet chat session for the branch |
 | GET | /api/v1/vendor/chat/threads | The branch's customer chats |
 | POST | /api/v1/vendor/chat/threads/{threadId}/calls | Voice call to the chat's customer |
-| POST | /api/v1/vendor/chat/threads/{threadId}/calls/{callId}/end | Hang up or cancel that call |
+| POST | /api/v1/vendor/chat/calls/{callId}/end | Hang up or cancel a call the branch is on |
 
 Current inventory: 910 mounted routes; 920 OpenAPI operations.

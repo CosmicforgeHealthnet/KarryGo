@@ -385,6 +385,18 @@ func (s *Store) ActiveCalls(ctx context.Context, q database.Querier, threadID st
 	return out, rows.Err()
 }
 
+// ActiveCall loads a call not yet known to have ended, with its thread.
+func (s *Store) ActiveCall(ctx context.Context, q database.Querier, callID string) (CallRecord, string, error) {
+	var c CallRecord
+	var threadID string
+	err := q.QueryRow(ctx, `SELECT cfmeet_call_id::text, thread_id::text, caller_actor_type, caller_actor_id, callee_actor_type, callee_actor_id
+		FROM comm_calls WHERE cfmeet_call_id = $1 AND state = 'ACTIVE'`, callID).Scan(&c.ID, &threadID, &c.CallerType, &c.CallerID, &c.CalleeType, &c.CalleeID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, "", ErrNotFound
+	}
+	return c, threadID, err
+}
+
 // LockOpenThread locks a thread for a call. Closing it waits for the call to
 // be recorded, so the close always sees and ends it.
 func (s *Store) LockOpenThread(ctx context.Context, q database.Querier, id string) (threadmodels.Thread, []threadmodels.Member, error) {

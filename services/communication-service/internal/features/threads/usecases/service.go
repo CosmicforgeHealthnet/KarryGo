@@ -57,6 +57,7 @@ type Store interface {
 	ThreadsFor(ctx context.Context, q database.Querier, actorType, actorID string, now time.Time, limit int) ([]threadmodels.Thread, error)
 	InsertCall(ctx context.Context, q database.Querier, callID, threadID string, caller, callee threadmodels.Member) error
 	ActiveCalls(ctx context.Context, q database.Querier, threadID string) ([]threadrepositories.CallRecord, error)
+	ActiveCall(ctx context.Context, q database.Querier, callID string) (threadrepositories.CallRecord, string, error)
 	MarkCallEnded(ctx context.Context, q database.Querier, callID string) error
 	Log(ctx context.Context, q database.Querier, a threadrepositories.Access) error
 }
@@ -508,8 +509,9 @@ func (s *Service) PlaceCall(ctx context.Context, caller string, r CallRequest) (
 }
 
 // EndCallRequest asks to hang up or cancel a call placed through a thread.
+// The call id is enough: a callee's device learns of a call from CF Meet
+// without its thread.
 type EndCallRequest struct {
-	ThreadID    string
 	CallID      string
 	ActorType   string
 	ActorID     string
@@ -523,21 +525,15 @@ func (s *Service) EndCall(ctx context.Context, caller string, r EndCallRequest) 
 	if !s.mayActFor(caller, r.ActorType) {
 		return apperrors.Forbidden("This service may not end calls for this kind of account.", nil)
 	}
-	if !commcontract.ValidRef(r.ActorID) || !validUUID(r.ThreadID) || !validUUID(r.CallID) || (r.OperatorRef != "" && !commcontract.ValidRef(r.OperatorRef)) {
+	if !commcontract.ValidRef(r.ActorID) || !validUUID(r.CallID) || (r.OperatorRef != "" && !commcontract.ValidRef(r.OperatorRef)) {
 		return apperrors.BadRequest("The request is not valid.", nil)
 	}
-	calls, err := s.store.ActiveCalls(ctx, s.db, r.ThreadID)
+	record, threadID, err := s.store.ActiveCall(ctx, s.db, r.CallID)
+	if errors.Is(err, threadrepositories.ErrNotFound) || (err == nil && !record.Involves(r.ActorType, r.ActorID)) {
+		return apperrors.NotFound("This call is not available.", nil)
+	}
 	if err != nil {
 		return err
-	}
-	var record *threadrepositories.CallRecord
-	for i := range calls {
-		if calls[i].ID == r.CallID {
-			record = &calls[i]
-		}
-	}
-	if record == nil || !record.Involves(r.ActorType, r.ActorID) {
-		return apperrors.NotFound("This call is not available.", nil)
 	}
 	call, err := s.cf.GetCall(ctx, r.CallID)
 	if cfmeet.IsNotFound(err) {
@@ -560,7 +556,7 @@ func (s *Service) EndCall(ctx context.Context, caller string, r EndCallRequest) 
 		return err
 	}
 	return s.store.Log(ctx, s.db, threadrepositories.Access{Caller: caller, Action: "CALL_ENDED", ActorType: r.ActorType, ActorID: r.ActorID,
-		OperatorRef: r.OperatorRef, ThreadID: r.ThreadID, Detail: map[string]any{"callId": r.CallID}})
+		OperatorRef: r.OperatorRef, ThreadID: threadID, Detail: map[string]any{"callId": r.CallID}})
 }
 
 func validUUID(s string) bool {

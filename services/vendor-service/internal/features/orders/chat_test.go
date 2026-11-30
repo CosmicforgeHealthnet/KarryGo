@@ -31,7 +31,7 @@ func (f *fakeChat) IssueSession(_ context.Context, r commcontract.SessionRequest
 func (f *fakeChat) Threads(context.Context, string, string) ([]commcontract.Thread, error) {
 	return []commcontract.Thread{{ThreadID: "t1", SourceRef: "vo_1"}}, f.err
 }
-func (f *fakeChat) EndCall(context.Context, string, string, commcontract.EndCallRequest) error {
+func (f *fakeChat) EndCall(context.Context, string, commcontract.EndCallRequest) error {
 	return f.err
 }
 func (f *fakeChat) PlaceCall(_ context.Context, _ string, r commcontract.CallRequest) (commcontract.CallResult, error) {

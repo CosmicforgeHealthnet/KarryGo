@@ -450,7 +450,7 @@ func TestOnlySomeoneOnTheCallCanEndIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	end := func(caller, actorType, actorID, callID string) error {
-		return r.svc.EndCall(context.Background(), caller, EndCallRequest{ThreadID: ft.t.ID, CallID: callID, ActorType: actorType, ActorID: actorID})
+		return r.svc.EndCall(context.Background(), caller, EndCallRequest{CallID: callID, ActorType: actorType, ActorID: actorID})
 	}
 	if err := end("customer-service", commcontract.ActorCustomer, "cus_9", call.CallID); status(err) != 404 {
 		t.Fatalf("a stranger ended the call: %v", err)

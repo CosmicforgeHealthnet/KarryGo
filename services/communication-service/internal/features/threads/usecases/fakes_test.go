@@ -226,6 +226,14 @@ func (f *fakeStore) ActiveCalls(_ context.Context, _ database.Querier, _ string)
 	return out, nil
 }
 
+func (f *fakeStore) ActiveCall(_ context.Context, _ database.Querier, id string) (threadrepositories.CallRecord, string, error) {
+	c, ok := f.calls[id]
+	if !ok || f.ended[id] {
+		return c, "", threadrepositories.ErrNotFound
+	}
+	return c, "thread", nil
+}
+
 func (f *fakeStore) MarkCallEnded(_ context.Context, _ database.Querier, id string) error {
 	f.ended[id] = true
 	return nil
