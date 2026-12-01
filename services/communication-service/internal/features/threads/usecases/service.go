@@ -496,55 +496,79 @@ func (s *Service) PlaceCall(ctx context.Context, caller string, r CallRequest) (
 		return CallResult{}, apperrors.BadRequest("The call request is not valid.", nil)
 	}
 	notFound := apperrors.NotFound("This chat is not available.", nil)
-	var result CallResult
-	err := s.tx(ctx, func(q database.Querier) error {
+	// Who is calling whom, checked on the thread as it is now.
+	parties := func(q database.Querier) (threadmodels.Thread, threadmodels.Member, threadmodels.Member, error) {
 		t, members, err := s.store.LockOpenThread(ctx, q, r.ThreadID)
 		if errors.Is(err, threadrepositories.ErrNotFound) {
-			return notFound
+			return t, threadmodels.Member{}, threadmodels.Member{}, notFound
 		}
 		if err != nil {
-			return err
+			return t, threadmodels.Member{}, threadmodels.Member{}, err
 		}
 		me, ok := threadmodels.IsActiveMember(members, r.ActorType, r.ActorID)
 		if !ok {
-			return notFound
+			return t, me, me, notFound
 		}
 		if t.State != threadmodels.StateOpen {
-			return apperrors.Conflict("This chat has ended. Contact support if you need help.", nil)
+			return t, me, me, apperrors.Conflict("This chat has ended. Contact support if you need help.", nil)
 		}
 		if t.ConversationID == "" {
-			return apperrors.Unavailable("This chat is still being set up. Please try again in a moment.", nil)
+			return t, me, me, apperrors.Unavailable("This chat is still being set up. Please try again in a moment.", nil)
 		}
 		other, ok := threadmodels.Counterpart(members, r.ActorType, r.ActorID)
 		if !ok {
-			return apperrors.Conflict("There is no one to call on this chat yet.", nil)
+			return t, me, me, apperrors.Conflict("There is no one to call on this chat yet.", nil)
 		}
-		myID, err := s.store.Identity(ctx, q, me.ActorType, me.ActorID)
+		return t, me, other, nil
+	}
+
+	t, me, other, err := parties(s.db)
+	if err != nil {
+		return CallResult{}, err
+	}
+	myID, err := s.store.Identity(ctx, s.db, me.ActorType, me.ActorID)
+	if err != nil {
+		return CallResult{}, err
+	}
+	theirID, err := s.store.Identity(ctx, s.db, other.ActorType, other.ActorID)
+	if err != nil {
+		return CallResult{}, err
+	}
+	if myID.CFMeetUserID == "" || theirID.CFMeetUserID == "" {
+		return CallResult{}, apperrors.Unavailable("This chat is still being set up. Please try again in a moment.", nil)
+	}
+	// CF Meet is called outside any transaction: a slow call never holds the
+	// thread, and the request key makes a retried tap the same call.
+	call, err := s.cf.PlaceVoiceCall(ctx, r.ThreadID+":"+r.ActorType+":"+r.ActorID+":"+r.RequestKey, myID.CFMeetUserID, r.EndpointID, theirID.CFMeetUserID, me.DisplayName)
+	if err != nil {
+		return CallResult{}, apperrors.Unavailable("The call could not be placed. Please try again.", err)
+	}
+	// Record it against the thread as it is now. If the thread closed or a
+	// side was replaced meanwhile, or the record cannot be written, the call
+	// is stopped: a call this service does not know about could never be
+	// ended when the thread closes.
+	err = s.tx(ctx, func(q database.Querier) error {
+		now, meNow, otherNow, err := parties(q)
 		if err != nil {
 			return err
 		}
-		theirID, err := s.store.Identity(ctx, q, other.ActorType, other.ActorID)
-		if err != nil {
-			return err
-		}
-		if myID.CFMeetUserID == "" || theirID.CFMeetUserID == "" {
-			return apperrors.Unavailable("This chat is still being set up. Please try again in a moment.", nil)
-		}
-		call, err := s.cf.PlaceVoiceCall(ctx, r.ThreadID+":"+r.ActorType+":"+r.ActorID+":"+r.RequestKey, myID.CFMeetUserID, r.EndpointID, theirID.CFMeetUserID, me.DisplayName)
-		if err != nil {
-			return apperrors.Unavailable("The call could not be placed. Please try again.", err)
+		if now.ID != t.ID || meNow.Key() != me.Key() || otherNow.Key() != other.Key() {
+			return apperrors.Conflict("This chat changed while calling. Please try again.", nil)
 		}
 		if err := s.store.InsertCall(ctx, q, call.ID, t.ID, me, other); err != nil {
 			return err
 		}
-		if err := s.store.Log(ctx, q, threadrepositories.Access{Caller: caller, Action: "CALL_PLACED", ActorType: r.ActorType, ActorID: r.ActorID,
-			OperatorRef: r.OperatorRef, ThreadID: t.ID, Detail: map[string]any{"callId": call.ID}}); err != nil {
-			return err
-		}
-		result = CallResult{CallID: call.ID, State: call.State, SessionID: call.InitiatorSessionID}
-		return nil
+		return s.store.Log(ctx, q, threadrepositories.Access{Caller: caller, Action: "CALL_PLACED", ActorType: r.ActorType, ActorID: r.ActorID,
+			OperatorRef: r.OperatorRef, ThreadID: t.ID, Detail: map[string]any{"callId": call.ID}})
 	})
-	return result, err
+	if err != nil {
+		if stopErr := s.cf.StopCall(ctx, call); stopErr != nil && !cfmeet.IsNotFound(stopErr) {
+			// Both failed: report the call so an operator can end it.
+			return CallResult{}, apperrors.Unavailable("The call could not be placed. Please try again.", fmt.Errorf("record call %s: %v; stop: %v", call.ID, err, stopErr))
+		}
+		return CallResult{}, err
+	}
+	return CallResult{CallID: call.ID, State: call.State, SessionID: call.InitiatorSessionID}, nil
 }
 
 // EndCallRequest asks to hang up or cancel a call placed through a thread.

@@ -478,3 +478,22 @@ func TestOnlySomeoneOnTheCallCanEndIt(t *testing.T) {
 		t.Fatal("hang-up not audited")
 	}
 }
+
+// A call CF Meet placed but this service could not record is stopped at
+// once: otherwise closing the thread could never end it.
+func TestAnUnrecordedCallIsStopped(t *testing.T) {
+	r := newRig(t)
+	r.event(t, "driver-dispatch-delivery-service", commcontract.EventThreadOpened, 1, riderOpened())
+	r.sync(t)
+	ft := r.only(t)
+	r.svc.IssueSession(context.Background(), "customer-service", SessionRequest{ActorType: commcontract.ActorCustomer, ActorID: "cus_1", DisplayName: "Ada"})
+	r.store.insertFail = errors.New("database down")
+	_, err := r.svc.PlaceCall(context.Background(), "driver-dispatch-delivery-service", CallRequest{ThreadID: ft.t.ID, ActorType: commcontract.ActorDispatch, ActorID: "rid_1",
+		EndpointID: "11111111-1111-4111-8111-111111111111", RequestKey: "k1"})
+	if err == nil {
+		t.Fatal("the call was reported placed though it was not recorded")
+	}
+	if len(r.cf.stopped) != 1 {
+		t.Fatalf("the unrecorded call was not stopped: %v", r.cf.stopped)
+	}
+}

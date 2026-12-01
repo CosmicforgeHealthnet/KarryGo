@@ -50,13 +50,15 @@ type Message struct {
 	} `json:"managed"`
 }
 
-// Messages lists a conversation's messages, newest first, older than
-// beforeSequence when it is positive.
+// Messages lists a conversation's messages newest first, older than
+// beforeSequence (the newest when it is 0).
 func (c *Client) Messages(ctx context.Context, clientToken, conversationID string, beforeSequence int64, limit int) ([]Message, error) {
-	q := url.Values{"limit": {strconv.Itoa(limit)}}
-	if beforeSequence > 0 {
-		q.Set("beforeSequence", strconv.FormatInt(beforeSequence, 10))
+	// CF Meet pages newest-first only below a sequence; without one it starts
+	// from the oldest. The apps ask for "below everything" the same way.
+	if beforeSequence <= 0 {
+		beforeSequence = 1 << 31
 	}
+	q := url.Values{"limit": {strconv.Itoa(limit)}, "beforeSequence": {strconv.FormatInt(beforeSequence, 10)}}
 	var out struct {
 		Messages []Message `json:"messages"`
 	}

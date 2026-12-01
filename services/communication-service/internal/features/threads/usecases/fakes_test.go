@@ -32,6 +32,8 @@ type fakeStore struct {
 	ended      map[string]bool
 	log        []threadrepositories.Access
 	seq        int
+	// insertFail makes recording a call fail.
+	insertFail error
 }
 
 func newFakeStore() *fakeStore {
@@ -211,6 +213,9 @@ func (f *fakeStore) ThreadsFor(_ context.Context, _ database.Querier, t, id stri
 }
 
 func (f *fakeStore) InsertCall(_ context.Context, _ database.Querier, callID, threadID string, caller, callee threadmodels.Member) error {
+	if f.insertFail != nil {
+		return f.insertFail
+	}
 	f.calls[callID] = threadrepositories.CallRecord{ID: callID, CallerType: caller.ActorType, CallerID: caller.ActorID, CalleeType: callee.ActorType, CalleeID: callee.ActorID}
 	_ = threadID
 	return nil
