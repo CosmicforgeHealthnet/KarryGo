@@ -44,11 +44,18 @@ var hqRoutes = map[string]hqRoute{
 	"hq.privacy.fulfilment": {"admin-backoffice-service", "karryam.privacy-register.v1", true},
 	"hq.exports.create":     {"admin-backoffice-service", "karryam.controlled-export.v1", true},
 	"hq.exports.download":   {"admin-backoffice-service", "karryam.controlled-export.v1", false},
+	"hq.chats.find":         {"communication-service", "karryam.support-chats.v1", false},
+	"hq.chats.read":         {"communication-service", "karryam.support-chats.v1", false},
+	"hq.chats.file":         {"communication-service", "karryam.support-chats.v1", false},
+	"hq.chats.join":         {"communication-service", "karryam.support-chats.v1", true},
+	"hq.chats.leave":        {"communication-service", "karryam.support-chats.v1", true},
 }
 
 // HQFlags are KarryGo-owned rollout switches; HQ cannot supply them.
 type HQFlags struct {
 	Events, SupportQueue, Approvals, Campaigns, Finance, Privacy, Exports, MediaMapping bool
+	// SupportChats turns on hq.chats.* (see hq_chats.go).
+	SupportChats bool
 }
 
 func (b *Bridge) ConfigureHQ(events *hqevents.Store, ops *hqops.Service, policy *adminpolicy.Engine, flags HQFlags) error {
@@ -84,6 +91,8 @@ func (b *Bridge) hqEnabled(id string) bool {
 		return f.Exports
 	case id == "hq.media.legacy-mapping":
 		return f.MediaMapping && b.mediaCases != nil
+	case strings.HasPrefix(id, "hq.chats."):
+		return f.SupportChats && b.supportChats != nil
 	}
 	return false
 }
@@ -129,6 +138,12 @@ type hqBody struct {
 	RowLimit        int                   `json:"row_limit"`
 	Token           string                `json:"token"`
 	LegacyAssetID   string                `json:"legacy_asset_id"`
+	CaseReference   string                `json:"case_reference"`
+	Reference       string                `json:"reference"`
+	Before          int64                 `json:"before"`
+	Limit           int                   `json:"limit"`
+	AttachmentID    string                `json:"attachment_id"`
+	Minutes         int                   `json:"minutes"`
 }
 
 func pathID(path, prefix, suffix string) (string, bool) {
@@ -291,6 +306,14 @@ func (b *Bridge) serveHQ(w http.ResponseWriter, r *http.Request, body []byte, ac
 			return
 		}
 		err = e
+	case "hq.chats.find", "hq.chats.read", "hq.chats.file", "hq.chats.join", "hq.chats.leave":
+		a.ReasonCode = in.CaseReference
+		chat, status, code := b.hqChat(ctx, id, path, actor, in)
+		if code != "" {
+			fail(status, code)
+			return
+		}
+		result = chat
 	case "hq.media.legacy-mapping":
 		a.TargetRef = in.LegacyAssetID
 		mapping, e := b.mediaCases.LegacyMapping(ctx, in.LegacyAssetID)
