@@ -2,7 +2,9 @@ package router
 
 import (
 	"context"
+	ridechat "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/chat"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/customershare"
+	"cosmicforge/logistics/shared/go/commcontract"
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"fmt"
 	"log"
@@ -129,6 +131,15 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 	})
 
 	authhttp.RegisterRoutes(engine.Group("/api/v1/auth"), authService)
+	if cfg.CommunicationURL != "" {
+		ridechat.Register(engine, authService.TokenUsecase(), &ridechat.Service{
+			Client: commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "driver-dispatch-delivery-service", Secret: cfg.CommunicationSecret,
+				HTTPClient: &http.Client{Timeout: 15 * time.Second}},
+			Sessions:   authrepositories.NewPostgresSessionRepository(db),
+			Identities: authrepositories.NewPostgresIdentityRepository(db),
+			Names:      ridechat.ProviderNames(db),
+		})
+	}
 	profileRepository := profile.NewPostgresRepository(db)
 	profileEventPublisher := profile.NewRedisProfileEventPublisher(redisClient)
 	profileService := profile.NewServiceWithSessionRevoker(

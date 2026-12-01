@@ -1,0 +1,160 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Dispatch rider chat and calls",
+    "version": "1.0.0",
+    "description": "A dispatch rider's chats and voice calls with the customer and the vendor of each delivery they carry, on CF Meet through communication-service. The rider acts as themselves (dispatch_rider, their rider id). A chat opens when the rider is assigned and closes (read-only, calls ended) when the delivery ends; a replaced rider loses access at once. Every route checks the session is still active and the account active. Phone numbers are never shared."
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "paths": {
+    "/api/v1/provider/chat/session": {
+      "post": {
+        "operationId": "dispatchRiderChatSession",
+        "description": "Short-lived CF Meet user token for this device (Cache-Control: no-store).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Signed out or session ended"
+          },
+          "403": {
+            "description": "Account restricted"
+          },
+          "503": {
+            "description": "Chat unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/provider/chat/threads": {
+      "get": {
+        "operationId": "dispatchRiderChatThreads",
+        "description": "The rider's delivery chats: kind, reference (the vendor order for VENDOR_RIDER, dsp-<mission> for CUSTOMER_RIDER), state, counterpart name and role.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Signed out or session ended"
+          },
+          "403": {
+            "description": "Account restricted"
+          },
+          "503": {
+            "description": "Chat unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/provider/chat/threads/{threadId}/calls": {
+      "post": {
+        "operationId": "dispatchRiderChatCall",
+        "description": "Voice call to the other side of an open chat.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Signed out or session ended"
+          },
+          "403": {
+            "description": "Account restricted"
+          },
+          "503": {
+            "description": "Chat unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endpoint_id": {
+                    "type": "string"
+                  },
+                  "request_key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "endpoint_id",
+                  "request_key"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/provider/chat/calls/{callId}/end": {
+      "post": {
+        "operationId": "dispatchRiderChatEndCall",
+        "description": "Hang up, or cancel while ringing, a call the rider is on.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Signed out or session ended"
+          },
+          "403": {
+            "description": "Account restricted"
+          },
+          "503": {
+            "description": "Chat unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
