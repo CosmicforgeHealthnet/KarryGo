@@ -35,6 +35,7 @@ import {
   ChevronUp,
   ChevronDown,
   Loader2,
+  MessageSquare,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/authStore";
 import { useOrganizationStore } from "@/lib/stores/organizationStore";
@@ -49,6 +50,7 @@ import {
   type OrganizationAccess,
 } from "@/lib/auth/organizationDestination";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { DriverChatProvider } from "@/components/driver-chat/DriverChatProvider";
 
 const NAV_SECTIONS = [
   {
@@ -64,6 +66,7 @@ const NAV_SECTIONS = [
       { label: "Control Tower", href: "/operations/control-tower", icon: <Radar className="h-4 w-4" /> },
       { label: "Trips", href: "/operations/trips", icon: <Navigation className="h-4 w-4" /> },
       { label: "Dispatch", href: "/operations/dispatch", icon: <ClipboardList className="h-4 w-4" /> },
+      { label: "Driver chats", href: "/operations/driver-chats", icon: <MessageSquare className="h-4 w-4" /> },
       { label: "Routes", href: "/operations/routes", icon: <GitBranch className="h-4 w-4" /> },
       { label: "Geofences", href: "/operations/geofences", icon: <MapPin className="h-4 w-4" /> },
     ]
@@ -546,7 +549,7 @@ export default function DashboardLayout({
               <PendingVerificationBanner organizationName={displayName ?? undefined} access={access} />
             </div>
           )}
-          {children}
+          <DriverChatProvider>{children}</DriverChatProvider>
           <RestrictedActionNotice onRefusal={onRefusal} />
         </main>
       </div>
