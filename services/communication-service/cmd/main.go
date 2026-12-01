@@ -79,6 +79,8 @@ func main() {
 		},
 		SessionTTL:  cfg.SessionTTL,
 		ActorOwners: owners,
+		Support:     threadrepositories.NewStore(),
+		Reader:      cf,
 	})
 
 	onWorkerError := func(name string, err error) { logging.Error("worker", "%s: %v", name, err) }
@@ -94,6 +96,15 @@ func main() {
 			// closes and ended calls.
 			jobs.Job{Name: "cfmeet-sync", Interval: cfg.SyncInterval, Pass: func(passCtx context.Context) error {
 				_, err := service.SyncPass(passCtx, cfg.BatchSize)
+				return err
+			}}.Run(runCtx, onWorkerError)
+			return nil
+		},
+		func(runCtx context.Context) error {
+			// Ends support joins whose time ran out; the sync then takes the
+			// agents out of CF Meet within seconds.
+			jobs.Job{Name: "support-expiry", Interval: time.Minute, Pass: func(passCtx context.Context) error {
+				_, err := service.SupportExpiryPass(passCtx, cfg.BatchSize)
 				return err
 			}}.Run(runCtx, onWorkerError)
 			return nil

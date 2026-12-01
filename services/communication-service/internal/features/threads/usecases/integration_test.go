@@ -319,8 +319,11 @@ func TestDBSchemaGuards(t *testing.T) {
 func TestDBMigrationsRollBackCleanly(t *testing.T) {
 	r := newDBRig(t)
 	ctx := context.Background()
-	if err := database.RollbackLastMigration(ctx, r.pool, "../../../../migrations"); err != nil {
-		t.Fatal(err)
+	// Newest first, every migration.
+	for range 2 {
+		if err := database.RollbackLastMigration(ctx, r.pool, "../../../../migrations"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if n := r.scalar(t, `SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'comm%'`); n != 1 {
 		// Only the migrations tracking table may remain.
@@ -328,5 +331,62 @@ func TestDBMigrationsRollBackCleanly(t *testing.T) {
 	}
 	if err := database.ApplyMigrations(ctx, r.pool, "../../../../migrations"); err != nil {
 		t.Fatalf("re-apply: %v", err)
+	}
+}
+
+// Support on the real schema: find by reference, join (members synced),
+// expiry and the audit trail, which nobody can rewrite.
+func TestDBSupportJoinExpiryAndAudit(t *testing.T) {
+	r := newDBRig(t)
+	r.svc.support, r.svc.reader = r.store, &fakeReader{}
+	r.deliver(t, "vendor-service", commcontract.EventThreadOpened, 1, vendorOpened())
+	r.syncAll(t)
+	ctx := context.Background()
+
+	threads, err := r.svc.SupportThreads(ctx, backOffice, agent, "vord_1")
+	if err != nil || len(threads) != 1 || !threads[0].Joinable || len(threads[0].Participants) != 2 {
+		t.Fatalf("find: %+v %v", threads, err)
+	}
+	id := threads[0].ID
+	if _, err := r.svc.SupportTranscript(ctx, backOffice, agent, id, 0, 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.SupportJoin(ctx, backOffice, agent, id, 10*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	// Joining again renews rather than duplicating.
+	if _, err := r.svc.SupportJoin(ctx, backOffice, agent, id, 20*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if n := r.scalar(t, `SELECT count(*) FROM comm_support_members WHERE left_at IS NULL`); n != 1 {
+		t.Fatalf("%d live joins", n)
+	}
+	r.syncAll(t)
+	var conv string
+	r.pool.QueryRow(ctx, `SELECT cfmeet_conversation_id::text FROM comm_threads WHERE id = $1`, id).Scan(&conv)
+	agentUser := r.cf.users[commcontract.ExternalID(commcontract.ActorSupport, agent.ID)]
+	if !r.cf.convs[conv].members[agentUser] {
+		t.Fatal("support not added in CF Meet")
+	}
+	threads, _ = r.svc.SupportThreads(ctx, backOffice, agent, "vord_1")
+	if len(threads[0].Support) != 1 || threads[0].Support[0].DisplayName != "Karryam Support · Ngozi" {
+		t.Fatalf("presence: %+v", threads[0].Support)
+	}
+
+	r.now = r.now.Add(21 * time.Minute)
+	if n, err := r.svc.SupportExpiryPass(ctx, 50); err != nil || n != 1 {
+		t.Fatalf("expiry: %d %v", n, err)
+	}
+	r.syncAll(t)
+	if r.cf.convs[conv].members[agentUser] {
+		t.Fatal("support still in CF Meet after the join ran out")
+	}
+	for _, action := range []string{"SUPPORT_LOOKUP", "SUPPORT_READ", "SUPPORT_JOINED"} {
+		if n := r.scalar(t, `SELECT count(*) FROM comm_access_log WHERE action = $1 AND actor_type = 'support_agent' AND detail->>'case' = 'case_42'`, action); n == 0 {
+			t.Fatalf("%s not in the audit log", action)
+		}
+	}
+	if _, err := r.pool.Exec(ctx, `DELETE FROM comm_access_log WHERE actor_type = 'support_agent'`); err == nil {
+		t.Fatal("the audit log must be append-only")
 	}
 }

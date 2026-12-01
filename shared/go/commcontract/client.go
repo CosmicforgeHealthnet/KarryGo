@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -195,4 +196,62 @@ func (c Client) PlaceCall(ctx context.Context, threadID string, r CallRequest) (
 	var out CallResult
 	err := c.do(ctx, http.MethodPost, "/internal/communication/v1/threads/"+url.PathEscape(threadID)+"/calls", nil, r, &out)
 	return out, err
+}
+
+// ---- support ----
+
+// SupportAgent is the HQ support agent the caller authenticated, and the
+// support case they act for. Every support call needs both.
+type SupportAgent struct {
+	ID        string `json:"agentId"`
+	FirstName string `json:"agentName"`
+	CaseRef   string `json:"caseRef"`
+}
+
+func (a SupportAgent) query() url.Values {
+	return url.Values{"agentId": {a.ID}, "agentName": {a.FirstName}, "caseRef": {a.CaseRef}}
+}
+
+// SupportThreads lists the chats about one order, delivery, booking or trip,
+// as raw JSON for the caller to pass on.
+func (c Client) SupportThreads(ctx context.Context, a SupportAgent, reference string) (json.RawMessage, error) {
+	q := a.query()
+	q.Set("reference", reference)
+	var out json.RawMessage
+	err := c.do(ctx, http.MethodGet, "/internal/communication/v1/support/threads", q, nil, &out)
+	return out, err
+}
+
+// SupportMessages reads a page of a chat's history, newest first.
+func (c Client) SupportMessages(ctx context.Context, a SupportAgent, threadID string, before int64, limit int) (json.RawMessage, error) {
+	q := a.query()
+	q.Set("before", strconv.FormatInt(before, 10))
+	q.Set("limit", strconv.Itoa(limit))
+	var out json.RawMessage
+	err := c.do(ctx, http.MethodGet, "/internal/communication/v1/support/threads/"+url.PathEscape(threadID)+"/messages", q, nil, &out)
+	return out, err
+}
+
+// SupportAttachment grants a short-lived link to a photo or voice note.
+func (c Client) SupportAttachment(ctx context.Context, a SupportAgent, threadID, attachmentID string) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := c.do(ctx, http.MethodGet, "/internal/communication/v1/support/threads/"+url.PathEscape(threadID)+"/attachments/"+url.PathEscape(attachmentID), a.query(), nil, &out)
+	return out, err
+}
+
+// SupportJoin puts the agent into an open chat for minutes (5 to 240; 0
+// means 60) and returns their chat session.
+func (c Client) SupportJoin(ctx context.Context, a SupportAgent, threadID string, minutes int) (json.RawMessage, error) {
+	body := struct {
+		SupportAgent
+		Minutes int `json:"minutes,omitempty"`
+	}{a, minutes}
+	var out json.RawMessage
+	err := c.do(ctx, http.MethodPost, "/internal/communication/v1/support/threads/"+url.PathEscape(threadID)+"/join", nil, body, &out)
+	return out, err
+}
+
+// SupportLeave takes the agent out of a chat.
+func (c Client) SupportLeave(ctx context.Context, a SupportAgent, threadID string) error {
+	return c.do(ctx, http.MethodPost, "/internal/communication/v1/support/threads/"+url.PathEscape(threadID)+"/leave", nil, a, nil)
 }

@@ -52,6 +52,10 @@ const (
 	ActorTaxi         = "taxi_driver"
 	ActorTruck        = "truck_driver"
 	ActorFleetManager = "fleet_manager"
+	// ActorSupport is a Karryam support agent. Never a thread participant:
+	// support reads chats and joins them for a while through the support
+	// routes only, and shows as "Karryam Support".
+	ActorSupport = "support_agent"
 )
 
 // Thread kinds. Each kind is its own conversation: a customer's chat with a

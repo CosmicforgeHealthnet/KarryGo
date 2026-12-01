@@ -48,6 +48,14 @@ func Register(router *gin.Engine, o Options) {
 	people.GET("/threads", h.threads)
 	people.POST("/threads/:threadId/calls", h.call)
 	people.POST("/calls/:callId/end", h.endCall)
+	if callers := supportCallers(o.ActorOwners); len(callers) > 0 {
+		support := group.Group("/support", events.RequireCallers(callers...))
+		support.GET("/threads", h.supportThreads)
+		support.GET("/threads/:threadId/messages", h.supportMessages)
+		support.GET("/threads/:threadId/attachments/:attachmentId", h.supportAttachment)
+		support.POST("/threads/:threadId/join", h.supportJoin)
+		support.POST("/threads/:threadId/leave", h.supportLeave)
+	}
 }
 
 // producers is every service the contract lets drive some thread kind.

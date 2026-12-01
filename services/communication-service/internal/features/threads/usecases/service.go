@@ -88,7 +88,11 @@ type Options struct {
 	// A service may only ask for sessions, lists and calls of accounts it
 	// authenticates itself.
 	ActorOwners map[string][]string
-	Now         func() time.Time
+	// Support and Reader turn on support access to chats; without them the
+	// support routes answer that it is not available.
+	Support SupportStore
+	Reader  Reader
+	Now     func() time.Time
 }
 
 // Service is the use-case layer.
@@ -102,6 +106,10 @@ type Service struct {
 	ttl       time.Duration
 	owners    map[string]map[string]bool
 	now       func() time.Time
+	support   SupportStore
+	reader    Reader
+	// readerCache holds the system user's reading device for support.
+	readerCache readerCache
 }
 
 // NewService builds the service.
@@ -121,7 +129,7 @@ func NewService(o Options) *Service {
 	if ttl < time.Minute || ttl > 24*time.Hour {
 		ttl = time.Hour
 	}
-	return &Service{db: o.DB, tx: o.Tx, store: o.Store, inbox: o.Inbox, cf: o.CFMeet, retention: o.Retention, ttl: ttl, owners: owners, now: now}
+	return &Service{db: o.DB, tx: o.Tx, store: o.Store, inbox: o.Inbox, cf: o.CFMeet, retention: o.Retention, ttl: ttl, owners: owners, now: now, support: o.Support, reader: o.Reader}
 }
 
 // DefaultActorOwners maps each Karryam service to the account types it signs
@@ -134,10 +142,19 @@ func DefaultActorOwners() map[string][]string {
 		"driver-taxi-service":              {commcontract.ActorTaxi},
 		"driver-hauling-service":           {commcontract.ActorTruck},
 		"fleet-partner-service":            {commcontract.ActorFleetManager},
+		// The admin back office authenticates HQ support staff.
+		"admin-backoffice-service": {commcontract.ActorSupport},
 	}
 }
 
-func (s *Service) mayActFor(caller, actorType string) bool { return s.owners[caller][actorType] }
+// mayActFor reports whether caller may act for a participant of this type.
+// Support is never a participant: it has its own routes (support.go).
+func (s *Service) mayActFor(caller, actorType string) bool {
+	return actorType != commcontract.ActorSupport && s.owners[caller][actorType]
+}
+
+// maySupport reports whether caller may act for support agents.
+func (s *Service) maySupport(caller string) bool { return s.owners[caller][commcontract.ActorSupport] }
 
 // Event outcomes.
 const (

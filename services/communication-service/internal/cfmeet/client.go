@@ -86,6 +86,9 @@ type request struct {
 	body        any
 	idempotency string
 	actingUser  string
+	// auth replaces the platform credential, for the few calls CF Meet only
+	// takes from a user or device (a user token, a client token).
+	auth string
 }
 
 func (c *Client) do(ctx context.Context, r request, out any) error {
@@ -101,7 +104,11 @@ func (c *Client) do(ctx context.Context, r request, out any) error {
 	if err != nil {
 		return fmt.Errorf("cfmeet: build request: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.key)
+	if r.auth != "" {
+		req.Header.Set("Authorization", r.auth)
+	} else {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
 	req.Header.Set("Accept", "application/json")
 	if r.body != nil {
 		req.Header.Set("Content-Type", "application/json")

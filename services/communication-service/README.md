@@ -48,6 +48,21 @@ domain service ◄── app
 | Voice only, never recorded | `cfmeet.PlaceVoiceCall`; nothing calls the CF Meet upgrade route |
 | No phone numbers or emails as display names | `commcontract.CleanDisplayName` |
 | Who used chat and calls, including the staff member behind a branch | `comm_access_log` (append-only trigger) |
+| Support reads any chat (open or closed, until deleted) and joins open ones, clearly labelled, for a limited time, always for a support case; every lookup, read, file, join and leave is logged | `usecases/support.go`, `comm_support_members`, `SupportExpiryPass` |
+
+## Support
+
+Only the admin back office may call `/internal/communication/v1/support/*`, after authenticating an HQ support agent. Every call names the agent (`agentId`, `agentName`) and the case (`caseRef`).
+
+| Route | What |
+|---|---|
+| `GET /support/threads?reference=` | The chats of an order, delivery, booking or trip |
+| `GET /support/threads/:id/messages?before=&limit=` | A page of history, newest first, with each sender's role and name |
+| `GET /support/threads/:id/attachments/:attachmentId` | A short-lived link to a photo or voice note |
+| `POST /support/threads/:id/join` | Join an open chat for `minutes` (5 to 240, default 60); returns the agent's chat session |
+| `POST /support/threads/:id/leave` | Leave now |
+
+CF Meet shows a member only messages sent after they joined, so history is read through the Karryam system user that owns every chat; its tokens never leave this service. Joined support shows as "Karryam Support · <first name>" and is removed by the sync when the join ends.
 
 ## Running
 

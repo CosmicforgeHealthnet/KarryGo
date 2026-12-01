@@ -8,6 +8,7 @@ import (
 
 	"cosmicforge/logistics/services/communication-service/internal/cfmeet"
 	threadmodels "cosmicforge/logistics/services/communication-service/internal/features/threads/models"
+	"cosmicforge/logistics/shared/go/commcontract"
 )
 
 // The system account owns every conversation. Owning them centrally means a
@@ -122,6 +123,20 @@ func (s *Service) syncThread(ctx context.Context, threadID string) error {
 				continue
 			}
 			id, err := s.memberUser(ctx, m)
+			if err != nil {
+				return err
+			}
+			desired[id] = true
+		}
+	}
+	// Support joined to an open chat, until they leave or their time ends.
+	if s.support != nil && t.State == threadmodels.StateOpen {
+		agents, err := s.support.ActiveSupport(ctx, s.db, t.ID, s.now())
+		if err != nil {
+			return err
+		}
+		for _, a := range agents {
+			id, err := s.ensureUser(ctx, commcontract.ActorSupport, a.AgentID)
 			if err != nil {
 				return err
 			}
