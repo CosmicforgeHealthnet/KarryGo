@@ -201,6 +201,176 @@
           }
         }
       }
+    },
+    "/api/v1/vendor/chat/rider/session": {
+      "post": {
+        "operationId": "vendorRiderChatSession",
+        "description": "As a vendor rider (role permission vendor.delivery.execute_assigned), acting as yourself: only chats you are the current rider on. Issue a CF Meet chat session for you, recorded against the staff member using it. Cache-Control: no-store.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "user_token (CF Meet user token, shown once), user_id, expires_at"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "No vendor.orders.manage for this branch, or not this business's branch"
+          },
+          "503": {
+            "description": "Chat is not available"
+          }
+        },
+        "parameters": []
+      }
+    },
+    "/api/v1/vendor/chat/rider/threads": {
+      "get": {
+        "operationId": "vendorRiderChatThreads",
+        "description": "As a vendor rider (role permission vendor.delivery.execute_assigned), acting as yourself: only chats you are the current rider on. The branch's customer chats: open ones and closed ones still within the 30-day viewing window. Each row names the vendor order, the CF Meet conversation and the customer's display name.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "threads[]: thread_id, kind, reference, title, state, close_reason, closed_at, conversation_id, can_message, can_call, counterpart_name, counterpart_role (vendor_order_id and customer_name are kept for older builds)"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
+    },
+    "/api/v1/vendor/chat/rider/threads/{threadId}/calls": {
+      "post": {
+        "operationId": "vendorRiderChatCall",
+        "description": "As a vendor rider (role permission vendor.delivery.execute_assigned), acting as yourself: only chats you are the current rider on. Ring the customer of one of you's open chats with a voice call. endpoint_id is the device's CF Meet calling endpoint; request_key makes a retried tap one call.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endpoint_id": {
+                    "type": "string"
+                  },
+                  "request_key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "endpoint_id",
+                  "request_key"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "call_id, state, session_id (the caller's call session for its media credential)"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "404": {
+            "description": "Not a chat of this branch"
+          },
+          "409": {
+            "description": "The chat has ended"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
+    },
+    "/api/v1/vendor/chat/rider/calls/{callId}/end": {
+      "post": {
+        "operationId": "vendorRiderChatEndCall",
+        "description": "As a vendor rider (role permission vendor.delivery.execute_assigned), acting as yourself: only chats you are the current rider on. Hang up, or cancel while ringing, a call you is on (placed by it or ringing it). CF Meet devices cannot end a call themselves; this is the hang-up button.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ended"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "404": {
+            "description": "Not a live call of this branch's chat"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
     }
   }
 }

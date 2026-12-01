@@ -2069,4 +2069,13 @@ A branch's staff chat with and call their customers as the branch. Each route ne
 | POST | /api/v1/vendor/chat/threads/{threadId}/calls | Voice call to the chat's customer |
 | POST | /api/v1/vendor/chat/calls/{callId}/end | Hang up or cancel a call the branch is on |
 
-Current inventory: 910 mounted routes; 920 OpenAPI operations.
+Rider routes (1 December 2026): a branch's own rider uses chat as themselves (`vendor_rider`, their staff id), never as the branch, and needs the rider role permission `vendor.delivery.execute_assigned`. communication-service only reaches chats they are the current rider on; a replaced rider loses access at once.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | /api/v1/vendor/chat/rider/session | Your own CF Meet chat session as a rider |
+| GET | /api/v1/vendor/chat/rider/threads | Chats you are the rider on |
+| POST | /api/v1/vendor/chat/rider/threads/{threadId}/calls | Voice call to the other side of your chat |
+| POST | /api/v1/vendor/chat/rider/calls/{callId}/end | Hang up or cancel a call you are on |
+
+Current inventory: 914 mounted routes; 924 OpenAPI operations.

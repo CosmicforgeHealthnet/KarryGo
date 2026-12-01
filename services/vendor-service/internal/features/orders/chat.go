@@ -31,6 +31,8 @@ type ChatClient interface {
 // that chat is unavailable.
 func (s *Service) SetChatClient(c ChatClient) { s.chat = c }
 
+var errRiderChatForbidden = errors.New("rider chat forbidden")
+
 var errChatUnavailable = apperrors.Unavailable("Chat is not available yet.", nil)
 
 // chatBranch checks the staff member may manage orders at branchID and that
@@ -134,6 +136,9 @@ func chatHTTPError(err error) error {
 	if errors.Is(err, commcontract.ErrNotConfigured) {
 		return errChatUnavailable
 	}
+	if errors.Is(err, errRiderChatForbidden) {
+		return apperrors.Forbidden("Only riders can use rider chat.", err)
+	}
 	if errors.Is(err, ErrForbidden) {
 		return apperrors.Forbidden("You cannot use chat for this branch.", err)
 	}
@@ -182,24 +187,8 @@ func (h *Handler) chatThreads(c *gin.Context) {
 		httpx.RespondError(c, chatHTTPError(err))
 		return
 	}
-	out := make([]gin.H, 0, len(threads))
-	for _, t := range threads {
-		// reference is what the chat is about: the vendor order for a
-		// customer or Karryam-rider chat, the delivery for an own-rider chat.
-		row := gin.H{
-			"thread_id": t.ThreadID, "kind": t.Kind, "reference": t.SourceRef, "vendor_order_id": t.SourceRef,
-			"title": t.Title, "state": t.State,
-			"close_reason": t.CloseReason, "closed_at": t.ClosedAt, "conversation_id": t.ConversationID,
-			"can_message": t.CanMessage, "can_call": t.CanCall,
-		}
-		if t.Counterpart != nil {
-			row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
-			row["customer_name"] = t.Counterpart.DisplayName
-		}
-		out = append(out, row)
-	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"threads": out}})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"threads": chatThreadRows(threads)}})
 }
 
 func (h *Handler) chatCall(c *gin.Context) {
@@ -241,6 +230,27 @@ func (h *Handler) chatEndCall(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"ended": true}})
 }
 
+// chatThreadRows is the app's view of a list of chats.
+func chatThreadRows(threads []commcontract.Thread) []gin.H {
+	out := make([]gin.H, 0, len(threads))
+	for _, t := range threads {
+		// reference is what the chat is about: the vendor order for a
+		// customer or Karryam-rider chat, the delivery for an own-rider chat.
+		row := gin.H{
+			"thread_id": t.ThreadID, "kind": t.Kind, "reference": t.SourceRef, "vendor_order_id": t.SourceRef,
+			"title": t.Title, "state": t.State,
+			"close_reason": t.CloseReason, "closed_at": t.ClosedAt, "conversation_id": t.ConversationID,
+			"can_message": t.CanMessage, "can_call": t.CanCall,
+		}
+		if t.Counterpart != nil {
+			row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
+			row["customer_name"] = t.Counterpart.DisplayName
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
 // RegisterVendorChatRoutes mounts the vendor app chat surface on the
 // authenticated staff group. It is separate from the order surface: chat is a
 // channel about orders, not an order command.
@@ -254,4 +264,10 @@ func RegisterVendorChatRoutes(root *gin.RouterGroup, service *Service, enabled b
 	group.GET("/threads", handler.chatThreads)
 	group.POST("/threads/:threadId/calls", handler.chatCall)
 	group.POST("/calls/:callId/end", handler.chatEndCall)
+	// The staff member's own chats as a rider.
+	rider := group.Group("/rider")
+	rider.POST("/session", handler.riderChatSession)
+	rider.GET("/threads", handler.riderChatThreads)
+	rider.POST("/threads/:threadId/calls", handler.riderChatCall)
+	rider.POST("/calls/:callId/end", handler.riderChatEndCall)
 }
