@@ -182,7 +182,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   }
 
   Widget _withCalls(Widget child) {
-    final hub = widget.runtime.chat;
+    final hub = widget.runtime.chat, rider = widget.runtime.riderChat;
+    if (rider != null) child = IncomingCallListener(hub: rider, child: child);
     return hub == null ? child : IncomingCallListener(hub: hub, child: child);
   }
 

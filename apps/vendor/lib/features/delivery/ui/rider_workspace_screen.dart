@@ -1,3 +1,5 @@
+import '../../chat/ui/rider_chat_contacts.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
@@ -316,6 +318,12 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                   stop['address']?.toString() ?? 'Address not supplied',
                 ),
               ),
+            if (widget.runtime.riderChat case final hub?)
+              RiderChatContacts(
+                hub: hub,
+                missionId:
+                    mission['vendor_mission_id']?.toString() ?? widget.id!,
+              ),
             if (value['receiver_unavailable_reason'] != null)
               SettingsFact(
                 'Receiver unavailable',
@@ -356,6 +364,13 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
             widget.id == null ? 'My rider workspace' : 'Assigned delivery',
           ),
           actions: [
+            if (widget.id == null && widget.runtime.riderChat != null)
+              ListenableBuilder(
+                listenable: widget.runtime.riderChat!,
+                builder: (_, _) => widget.runtime.riderChat!.inbox == null
+                    ? const SizedBox.shrink()
+                    : ChatHeaderButton(hub: widget.runtime.riderChat!),
+              ),
             IconButton(
               tooltip: 'Refresh rider workspace',
               onPressed: c.busy || c.loading ? null : c.load,
@@ -377,7 +392,12 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SettingsHeading('Update needs attention'),
-                        Text(c.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                        Text(
+                          c.error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                         const SizedBox(height: 16),
                         SettingsAction(
                           'Refresh',

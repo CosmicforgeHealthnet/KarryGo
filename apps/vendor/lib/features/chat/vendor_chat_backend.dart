@@ -96,3 +96,85 @@ class VendorChatStorage implements ChatStorage {
   Future<void> write(String key, String value) =>
       _preferences.write(key, value);
 }
+
+/// A rider's own chats, through Vendor Service's rider routes: the rider acts
+/// as themselves (never as the branch) and reaches only the deliveries they
+/// are the current rider on.
+class VendorRiderChatBackend implements ChatBackend {
+  VendorRiderChatBackend(this._api, this.staffId);
+  final VendorChatApi _api;
+  final String staffId;
+
+  @override
+  String get accountKey => 'rider.$staffId';
+
+  @override
+  Future<ChatGrant> issue() async {
+    final data = (await _api.postChatRiderSession(
+      body: PostChatRiderSessionRequest(),
+    )).object;
+    return ChatGrant(
+      token: data['user_token'] as String,
+      userId: data['user_id'] as String,
+      expiresAt: DateTime.parse(data['expires_at'] as String),
+    );
+  }
+
+  @override
+  Future<List<ChatThread>> threads() async {
+    final data = (await _api.getChatRiderThreads()).object;
+    return [
+      for (final row in (data['threads'] as List? ?? const []))
+        if (row is Map) riderThreadFromJson(Map<String, dynamic>.from(row)),
+    ];
+  }
+
+  @override
+  Future<PlacedCall> placeCall(
+    String threadId, {
+    required String endpointId,
+    required String requestKey,
+  }) async {
+    final data = (await _api.postChatRiderThreadsThreadIdCalls(
+      threadId: threadId,
+      body: PostChatRiderThreadsThreadIdCallsRequest(
+        endpointId: endpointId,
+        requestKey: requestKey,
+      ),
+    )).object;
+    return PlacedCall(
+      callId: data['call_id'] as String,
+      sessionId: data['session_id'] as String?,
+    );
+  }
+
+  @override
+  Future<void> endCall(String callId) async {
+    await _api.postChatRiderCallsCallIdEnd(
+      callId: callId,
+      body: PostChatRiderCallsCallIdEndRequest(),
+    );
+  }
+
+  /// A rider's chat is with the customer or with the branch; never assume.
+  static ChatThread riderThreadFromJson(Map<String, dynamic> j) {
+    final kind = '${j['kind'] ?? ''}';
+    final customer = kind == 'CUSTOMER_RIDER';
+    return ChatThread(
+      threadId: j['thread_id'] as String,
+      reference: '${j['reference'] ?? ''}',
+      kind: kind,
+      title: '${j['title'] ?? 'Delivery'}',
+      state: '${j['state']}',
+      conversationId: '${j['conversation_id'] ?? ''}',
+      canMessage: j['can_message'] == true,
+      canCall: j['can_call'] == true,
+      counterpartName:
+          '${j['counterpart_name'] ?? (customer ? 'Customer' : 'Branch')}',
+      counterpartRole:
+          '${j['counterpart_role'] ?? (customer ? 'customer' : 'vendor')}',
+      closedAt: DateTime.tryParse('${j['closed_at']}')?.toLocal(),
+      closeReason: j['close_reason'] as String?,
+    );
+  }
+}

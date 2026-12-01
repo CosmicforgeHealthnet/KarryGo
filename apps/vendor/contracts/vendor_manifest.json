@@ -68740,6 +68740,196 @@
         }
       },
       "dart_method": "postAuthRegisterVerify"
+    },
+    {
+      "id": "post_ea189c80b062",
+      "method": "POST",
+      "path": "/api/v1/vendor/chat/rider/session",
+      "source": "vendor-chat.openapi.json",
+      "sources": [
+        "vendor-chat.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [],
+      "request_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": true,
+      "permission": null,
+      "module": "chat",
+      "handler": null,
+      "response_contract": {
+        "201": {
+          "description": "user_token (CF Meet user token, shown once), user_id, expires_at"
+        },
+        "400": {
+          "description": "Error envelope"
+        },
+        "401": {
+          "description": "Error envelope"
+        },
+        "403": {
+          "description": "No vendor.orders.manage for this branch, or not this business's branch"
+        },
+        "503": {
+          "description": "Chat is not available"
+        }
+      },
+      "dart_method": "postChatRiderSession"
+    },
+    {
+      "id": "get_985fba225d1e",
+      "method": "GET",
+      "path": "/api/v1/vendor/chat/rider/threads",
+      "source": "vendor-chat.openapi.json",
+      "sources": [
+        "vendor-chat.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [],
+      "request_schema": null,
+      "request_known": true,
+      "request_required": false,
+      "permission": null,
+      "module": "chat",
+      "handler": null,
+      "response_contract": {
+        "200": {
+          "description": "threads[]: thread_id, kind, reference, title, state, close_reason, closed_at, conversation_id, can_message, can_call, counterpart_name, counterpart_role (vendor_order_id and customer_name are kept for older builds)"
+        },
+        "400": {
+          "description": "Error envelope"
+        },
+        "401": {
+          "description": "Error envelope"
+        },
+        "403": {
+          "description": "Error envelope"
+        },
+        "503": {
+          "description": "Error envelope"
+        }
+      },
+      "dart_method": "getChatRiderThreads"
+    },
+    {
+      "id": "post_8c9ffe213810",
+      "method": "POST",
+      "path": "/api/v1/vendor/chat/rider/threads/{threadId}/calls",
+      "source": "vendor-chat.openapi.json",
+      "sources": [
+        "vendor-chat.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [
+        {
+          "name": "threadId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request_schema": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "type": "string"
+          },
+          "request_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint_id",
+          "request_key"
+        ],
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": true,
+      "permission": null,
+      "module": "chat",
+      "handler": null,
+      "response_contract": {
+        "201": {
+          "description": "call_id, state, session_id (the caller's call session for its media credential)"
+        },
+        "400": {
+          "description": "Error envelope"
+        },
+        "401": {
+          "description": "Error envelope"
+        },
+        "403": {
+          "description": "Error envelope"
+        },
+        "404": {
+          "description": "Not a chat of this branch"
+        },
+        "409": {
+          "description": "The chat has ended"
+        },
+        "503": {
+          "description": "Error envelope"
+        }
+      },
+      "dart_method": "postChatRiderThreadsThreadIdCalls"
+    },
+    {
+      "id": "post_9f2b77c31880",
+      "method": "POST",
+      "path": "/api/v1/vendor/chat/rider/calls/{callId}/end",
+      "source": "vendor-chat.openapi.json",
+      "sources": [
+        "vendor-chat.openapi.json"
+      ],
+      "authenticated": true,
+      "parameters": [
+        {
+          "name": "callId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "request_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "request_known": true,
+      "request_required": true,
+      "permission": null,
+      "module": "chat",
+      "handler": null,
+      "response_contract": {
+        "200": {
+          "description": "ended"
+        },
+        "400": {
+          "description": "Error envelope"
+        },
+        "401": {
+          "description": "Error envelope"
+        },
+        "403": {
+          "description": "Error envelope"
+        },
+        "404": {
+          "description": "Not a live call of this branch's chat"
+        },
+        "503": {
+          "description": "Error envelope"
+        }
+      },
+      "dart_method": "postChatRiderCallsCallIdEnd"
     }
   ],
   "excluded": [

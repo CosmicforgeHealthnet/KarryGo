@@ -8,6 +8,26 @@ class PostChatCallsCallIdEndRequest extends VendorPayload {
   String? get branchId => value('branch_id') as String?;
 }
 
+class PostChatRiderCallsCallIdEndRequest extends VendorPayload {
+  PostChatRiderCallsCallIdEndRequest() : super({});
+  PostChatRiderCallsCallIdEndRequest.fromJson(super.json);
+}
+
+class PostChatRiderSessionRequest extends VendorPayload {
+  PostChatRiderSessionRequest() : super({});
+  PostChatRiderSessionRequest.fromJson(super.json);
+}
+
+class PostChatRiderThreadsThreadIdCallsRequest extends VendorPayload {
+  PostChatRiderThreadsThreadIdCallsRequest({
+    required String endpointId,
+    required String requestKey,
+  }) : super({'endpoint_id': endpointId, 'request_key': requestKey});
+  PostChatRiderThreadsThreadIdCallsRequest.fromJson(super.json);
+  String? get endpointId => value('endpoint_id') as String?;
+  String? get requestKey => value('request_key') as String?;
+}
+
 class PostChatSessionRequest extends VendorPayload {
   PostChatSessionRequest({String? branchId}) : super({'branch_id': ?branchId});
   PostChatSessionRequest.fromJson(super.json);

@@ -71,6 +71,14 @@ class VendorRuntime extends ChangeNotifier {
   /// Customer chat and calls for the selected branch; live only while signed
   /// in to the live service.
   ChatHub? chat;
+
+  /// The staff member's own chats as a rider (customer and branch, per
+  /// delivery). Connected only for staff who are riders at some branch.
+  ChatHub? riderChat;
+
+  /// Whether the signed-in staff member is a rider, by staff id; null while
+  /// unknown. Checked once per sign-in.
+  final Map<String, bool> _riderStaff = {};
   VendorAuthController get auth => backend.auth;
   bool get busy => _working || (_app?.auth.busy ?? false);
   int get remainingSeconds => _secondsUntil(_expiresAt);
@@ -111,6 +119,9 @@ class VendorRuntime extends ChangeNotifier {
     _app?.auth.removeListener(_emit);
     chat?.dispose();
     chat = null;
+    riderChat?.dispose();
+    riderChat = null;
+    _riderStaff.clear();
     _app?.dispose();
     _app = null;
     _transport?.close();
@@ -134,6 +145,10 @@ class VendorRuntime extends ChangeNotifier {
       chat = ChatHub(
         storage: VendorChatStorage(preferences),
         copy: ChatCopy.vendor,
+      );
+      riderChat = ChatHub(
+        storage: VendorChatStorage(preferences),
+        copy: ChatCopy.rider,
       );
       backend.scope.addListener(_syncChat);
       auth.addListener(_emit);
@@ -423,6 +438,41 @@ class VendorRuntime extends ChangeNotifier {
         live && branch != null ? VendorChatBackend(app.chatApi, branch) : null,
       ),
     );
+    final riderHub = riderChat;
+    final staffId = app.auth.session?.staffId;
+    if (riderHub == null) return;
+    if (!live || staffId == null) {
+      unawaited(riderHub.connect(null));
+      return;
+    }
+    switch (_riderStaff[staffId]) {
+      case true:
+        unawaited(
+          riderHub.connect(VendorRiderChatBackend(app.chatApi, staffId)),
+        );
+      case false:
+        unawaited(riderHub.connect(null));
+      case null:
+        _riderStaff[staffId] = false;
+        unawaited(_checkRider(app, staffId));
+    }
+  }
+
+  /// One quiet look at whether the staff member rides for any branch; only
+  /// riders get a rider chat connection. A failed look is retried on the
+  /// next sign-in.
+  Future<void> _checkRider(VendorApp app, String staffId) async {
+    try {
+      final r = await app.deliveryApi.getDeliveryRiderBranches(
+        query: {'limit': '1'},
+      );
+      final items = r.object['items'];
+      _riderStaff[staffId] = items is List && items.isNotEmpty;
+    } catch (_) {
+      _riderStaff.remove(staffId);
+      return;
+    }
+    if (!_disposed) _syncChat();
   }
 
   @override
@@ -431,6 +481,7 @@ class VendorRuntime extends ChangeNotifier {
     _ticker?.cancel();
     _app?.auth.removeListener(_emit);
     chat?.dispose();
+    riderChat?.dispose();
     _app?.dispose();
     _transport?.close();
     super.dispose();

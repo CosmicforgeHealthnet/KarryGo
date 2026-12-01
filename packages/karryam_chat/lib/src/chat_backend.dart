@@ -96,6 +96,18 @@ class ChatCopy {
     fallbackName: 'Customer',
   );
 
+  /// Rider wording: chats with the customer and the vendor of a delivery.
+  static const rider = ChatCopy(
+    emptyList:
+        'When you are assigned a delivery, you can chat with the customer and the branch here.',
+    startHint: 'Send a message',
+    completedNote:
+        'This delivery is complete. The chat is read-only — contact support for help.',
+    cancelledNote:
+        'This delivery was cancelled. The chat is read-only — contact support for help.',
+    fallbackName: 'Karryam',
+  );
+
   /// Customer app wording.
   static const customer = ChatCopy(
     emptyList:

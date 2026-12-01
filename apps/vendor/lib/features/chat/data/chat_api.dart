@@ -26,6 +26,70 @@ class VendorChatApi extends VendorFeatureApi {
     body: body,
   );
 
+  /// Source: vendor-chat.openapi.json
+  Future<VendorResponse> postChatRiderCallsCallIdEnd({
+    required String callId,
+    Map<String, String> query = const {},
+    VendorCommand? command,
+    Map<String, String> contractHeaders = const {},
+    required PostChatRiderCallsCallIdEndRequest body,
+  }) => request(
+    'POST',
+    '/api/v1/vendor/chat/rider/calls/{callId}/end',
+    pathParameters: {'callId': callId},
+    query: query,
+    command: command,
+    contractHeaders: contractHeaders,
+    body: body,
+  );
+
+  /// Source: vendor-chat.openapi.json
+  Future<VendorResponse> postChatRiderSession({
+    Map<String, String> query = const {},
+    VendorCommand? command,
+    Map<String, String> contractHeaders = const {},
+    required PostChatRiderSessionRequest body,
+  }) => request(
+    'POST',
+    '/api/v1/vendor/chat/rider/session',
+    pathParameters: {},
+    query: query,
+    command: command,
+    contractHeaders: contractHeaders,
+    body: body,
+  );
+
+  /// Source: vendor-chat.openapi.json
+  Future<VendorResponse> getChatRiderThreads({
+    Map<String, String> query = const {},
+    VendorCommand? command,
+    Map<String, String> contractHeaders = const {},
+  }) => request(
+    'GET',
+    '/api/v1/vendor/chat/rider/threads',
+    pathParameters: {},
+    query: query,
+    command: command,
+    contractHeaders: contractHeaders,
+  );
+
+  /// Source: vendor-chat.openapi.json
+  Future<VendorResponse> postChatRiderThreadsThreadIdCalls({
+    required String threadId,
+    Map<String, String> query = const {},
+    VendorCommand? command,
+    Map<String, String> contractHeaders = const {},
+    required PostChatRiderThreadsThreadIdCallsRequest body,
+  }) => request(
+    'POST',
+    '/api/v1/vendor/chat/rider/threads/{threadId}/calls',
+    pathParameters: {'threadId': threadId},
+    query: query,
+    command: command,
+    contractHeaders: contractHeaders,
+    body: body,
+  );
+
   /// Source: services/vendor-service/internal/features/orders/chat.go#chatSession
   Future<VendorResponse> postChatSession({
     Map<String, String> query = const {},

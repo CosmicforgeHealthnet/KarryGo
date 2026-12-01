@@ -49,4 +49,24 @@ void main() {
     expect(t.counterpartName, 'Bola');
     expect(t.kind, 'CUSTOMER_VENDOR');
   });
+
+  test('a rider sees whether a chat is with the customer or the branch', () {
+    final customer = VendorRiderChatBackend.riderThreadFromJson({
+      'thread_id': 't1',
+      'kind': 'CUSTOMER_RIDER',
+      'reference': 'vm_1',
+      'state': 'OPEN',
+    });
+    final branch = VendorRiderChatBackend.riderThreadFromJson({
+      'thread_id': 't2',
+      'kind': 'VENDOR_RIDER',
+      'reference': 'vm_1',
+      'state': 'CLOSED',
+      'counterpart_name': 'Mama Put - Lekki',
+    });
+    expect(customer.counterpartName, 'Customer');
+    expect(customer.reference, 'vm_1');
+    expect(branch.counterpartName, 'Mama Put - Lekki');
+    expect(branch.open, isFalse);
+  });
 }
