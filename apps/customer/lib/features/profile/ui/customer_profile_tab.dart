@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import '../../../shared/design/customer_colors.dart';
 import 'customer_appearance_screen.dart';
 import 'profile_design.dart';
@@ -183,6 +184,7 @@ class CustomerProfileTab extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: () async {
+              final chat = ChatHubScope.maybeOf(context);
               final confirmed = await showJourneyConfirm(
                 context,
                 title: 'Sign out?',
@@ -191,7 +193,9 @@ class CustomerProfileTab extends StatelessWidget {
                 action: 'Sign out',
                 destructive: true,
               );
-              if (confirmed == true) controller.logout();
+              if (confirmed != true) return;
+              await chat?.hangUpCalls();
+              controller.logout();
             },
             icon: CustomerIcon(
               CustomerSymbol.signOut,
@@ -234,6 +238,7 @@ class CustomerProfileTab extends StatelessWidget {
                 destructive: true,
               );
               if (confirmed != true || !context.mounted) return;
+              await ChatHubScope.maybeOf(context)?.hangUpCalls();
               try {
                 await api.deleteAccount(accessToken: session.accessToken);
                 controller.logout();
@@ -285,7 +290,11 @@ class CustomerProfileAvatar extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: customerColor(context, const Color(0xFFEAF3ED), role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          const Color(0xFFEAF3ED),
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(borderRadius),
       ),
       child: ClipRRect(
@@ -331,7 +340,11 @@ class CustomerProfileMenuItem extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: Material(
-      color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+      color: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
       borderRadius: BorderRadius.circular(22),
       child: InkWell(
         onTap: onTap,
@@ -343,7 +356,11 @@ class CustomerProfileMenuItem extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: customerColor(context, switch (icon) {CustomerSymbol.pin => const Color(0xFFEDF3F8), CustomerSymbol.shield => const Color(0xFFF5F0E7), _ => const Color(0xFFEDF5EF)}, role: CustomerColorRole.surface),
+                  color: customerColor(context, switch (icon) {
+                    CustomerSymbol.pin => const Color(0xFFEDF3F8),
+                    CustomerSymbol.shield => const Color(0xFFF5F0E7),
+                    _ => const Color(0xFFEDF5EF),
+                  }, role: CustomerColorRole.surface),
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: CustomerIcon(icon, size: 25),

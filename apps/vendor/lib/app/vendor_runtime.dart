@@ -79,6 +79,11 @@ class VendorRuntime extends ChangeNotifier {
   /// Whether the signed-in staff member is a rider, by staff id; null while
   /// unknown. Checked once per sign-in.
   final Map<String, bool> _riderStaff = {};
+
+  /// When each staff member's rider status was last looked at, and whether a
+  /// look is under way, so it is re-checked now and then but never in a loop.
+  final Map<String, DateTime> _riderCheckedAt = {};
+  final Set<String> _riderChecking = {};
   VendorAuthController get auth => backend.auth;
   bool get busy => _working || (_app?.auth.busy ?? false);
   int get remainingSeconds => _secondsUntil(_expiresAt);
@@ -122,6 +127,7 @@ class VendorRuntime extends ChangeNotifier {
     riderChat?.dispose();
     riderChat = null;
     _riderStaff.clear();
+    _riderCheckedAt.clear();
     _app?.dispose();
     _app = null;
     _transport?.close();
@@ -298,6 +304,8 @@ class VendorRuntime extends ChangeNotifier {
 
   Future<void> signOut() async {
     if (busy) return;
+    await chat?.hangUpCalls();
+    await riderChat?.hangUpCalls();
     await _perform(() async {
       try {
         await auth.logout();
@@ -445,23 +453,28 @@ class VendorRuntime extends ChangeNotifier {
       unawaited(riderHub.connect(null));
       return;
     }
-    switch (_riderStaff[staffId]) {
-      case true:
-        unawaited(
-          riderHub.connect(VendorRiderChatBackend(app.chatApi, staffId)),
-        );
-      case false:
-        unawaited(riderHub.connect(null));
-      case null:
-        _riderStaff[staffId] = false;
-        unawaited(_checkRider(app, staffId));
+    if (_riderStaff[staffId] == true) {
+      unawaited(riderHub.connect(VendorRiderChatBackend(app.chatApi, staffId)));
+    } else {
+      unawaited(riderHub.connect(null));
+    }
+    // A rider role can be given or taken away while signed in: look again
+    // every 15 minutes (a minute after a failed look).
+    final checked = _riderCheckedAt[staffId];
+    final wait = _riderStaff.containsKey(staffId)
+        ? const Duration(minutes: 15)
+        : const Duration(minutes: 1);
+    if (!_riderChecking.contains(staffId) &&
+        (checked == null || DateTime.now().difference(checked) >= wait)) {
+      unawaited(_checkRider(app, staffId));
     }
   }
 
   /// One quiet look at whether the staff member rides for any branch; only
-  /// riders get a rider chat connection. A failed look is retried on the
-  /// next sign-in.
+  /// riders get a rider chat connection. A failed look keeps the last answer.
   Future<void> _checkRider(VendorApp app, String staffId) async {
+    _riderChecking.add(staffId);
+    _riderCheckedAt[staffId] = DateTime.now();
     try {
       final r = await app.deliveryApi.getDeliveryRiderBranches(
         query: {'limit': '1'},
@@ -469,8 +482,9 @@ class VendorRuntime extends ChangeNotifier {
       final items = r.object['items'];
       _riderStaff[staffId] = items is List && items.isNotEmpty;
     } catch (_) {
-      _riderStaff.remove(staffId);
       return;
+    } finally {
+      _riderChecking.remove(staffId);
     }
     if (!_disposed) _syncChat();
   }

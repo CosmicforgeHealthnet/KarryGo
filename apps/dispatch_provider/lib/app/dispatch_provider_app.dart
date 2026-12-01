@@ -1048,6 +1048,7 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
 
   Future<void> _handleLogout() async {
     debugPrint('[AUTH] User initiated logout');
+    await _chat.hangUpCalls();
     await _authController.logout();
     if (!mounted) return;
     _profileController.clearLocalState();

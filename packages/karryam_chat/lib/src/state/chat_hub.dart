@@ -66,6 +66,14 @@ class ChatHub extends ChangeNotifier {
     if (session == next) await nextCalls.start();
   }
 
+  /// Hangs up a live call while the account can still tell the server. Apps
+  /// call this first when signing out or deleting the account, before the
+  /// sign-in is cleared; otherwise the other side would stay on the call.
+  Future<void> hangUpCalls() async {
+    final calls = this.calls;
+    if (calls != null && calls.busy) await calls.hangUp(reason: 'Signed out');
+  }
+
   @override
   void dispose() {
     unawaited(connect(null));
