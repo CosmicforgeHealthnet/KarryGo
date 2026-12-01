@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dispatch_provider/features/chat/delivery_chat_contacts.dart';
 import 'package:dispatch_provider/features/chat/dispatch_chat_backend.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -57,4 +58,17 @@ void main() {
       );
     },
   );
+
+  test('a fleet chat is labelled as the fleet', () {
+    final fleet = DispatchChatBackend.threadFromJson({
+      'thread_id': 't3',
+      'kind': 'FLEET_DRIVER',
+      'reference': 'asn_1',
+      'state': 'OPEN',
+    });
+    expect(fleet.counterpartName, 'Fleet');
+    expect(chatRoleLabel('FLEET_DRIVER'), 'Fleet');
+    expect(chatRoleLabel('CUSTOMER_RIDER'), 'Customer');
+    expect(chatRoleLabel('VENDOR_RIDER'), 'Vendor');
+  });
 }

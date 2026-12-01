@@ -100,9 +100,10 @@ class DispatchChatBackend implements ChatBackend {
   );
 
   /// One row of GET /provider/chat/threads: a chat with the customer or the
-  /// vendor of a delivery.
+  /// vendor of a delivery, or with the rider's fleet about a job.
   static ChatThread threadFromJson(Map<String, dynamic> j) {
     final customer = j['kind'] == 'CUSTOMER_RIDER';
+    final fleet = j['kind'] == 'FLEET_DRIVER';
     return ChatThread(
       threadId: j['thread_id'] as String,
       reference: '${j['reference'] ?? ''}',
@@ -113,9 +114,17 @@ class DispatchChatBackend implements ChatBackend {
       canMessage: j['can_message'] == true,
       canCall: j['can_call'] == true,
       counterpartName:
-          '${j['counterpart_name'] ?? (customer ? 'Customer' : 'Vendor')}',
+          '${j['counterpart_name'] ?? (customer
+                  ? 'Customer'
+                  : fleet
+                  ? 'Fleet'
+                  : 'Vendor')}',
       counterpartRole:
-          '${j['counterpart_role'] ?? (customer ? 'customer' : 'vendor')}',
+          '${j['counterpart_role'] ?? (customer
+                  ? 'customer'
+                  : fleet
+                  ? 'manager'
+                  : 'vendor')}',
       closedAt: DateTime.tryParse('${j['closed_at']}')?.toLocal(),
       closeReason: j['close_reason'] as String?,
       counterpartUserId: ChatThread.supportFromJson(j).counterpartUserId,

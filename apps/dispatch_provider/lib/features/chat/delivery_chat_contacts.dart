@@ -55,6 +55,13 @@ class DeliveryChatContacts extends StatelessWidget {
   }
 }
 
+/// Who the other side of a rider's chat is.
+String chatRoleLabel(String kind) => switch (kind) {
+  'CUSTOMER_RIDER' => 'Customer',
+  'FLEET_DRIVER' => 'Fleet',
+  _ => 'Vendor',
+};
+
 class _ContactRow extends StatelessWidget {
   const _ContactRow({required this.hub, required this.thread});
   final ChatHub hub;
@@ -65,7 +72,7 @@ class _ContactRow extends StatelessWidget {
     final p = ChatPalette.of(context);
     final unread = hub.inbox?.unread[thread.conversationId] ?? 0;
     final calls = hub.calls;
-    final role = thread.kind == 'CUSTOMER_RIDER' ? 'Customer' : 'Vendor';
+    final role = chatRoleLabel(thread.kind);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
