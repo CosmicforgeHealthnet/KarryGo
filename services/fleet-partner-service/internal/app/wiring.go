@@ -2,8 +2,11 @@ package app
 
 import (
 	"context"
+	fleetchathttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/fleetchat/http"
 	specializedrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized/repositories"
+	"cosmicforge/logistics/shared/go/commcontract"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -913,6 +916,13 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	// ============================================================
 	marketplaceHandler := marketplacehttp.NewHandler(c.Marketplace, c.Authorizer, c.Idempotency)
 	fleetPartnerHandler := fleetpartnerhttp.NewHandler(c.FleetPartner, c.Authorizer, allowedFleetPartnerCallers(cfg))
+	// Staff chat and calls with the company's drivers, per assignment.
+	var driverChat fleetchathttp.Client
+	if chat := cfg.Clients["communication-service"]; chat.Configured() {
+		driverChat = commcontract.Client{BaseURL: chat.BaseURL, ServiceName: config.ServiceName, Secret: chat.Secret,
+			HTTPClient: &http.Client{Timeout: 15 * time.Second}}
+	}
+	driverChatHandler := fleetchathttp.NewHandler(driverChat, c.Authorizer, c.Pool)
 
 	tenantScoped = func(group *gin.RouterGroup) {
 		corporateHandler.RegisterTenantRoutes(group)
@@ -923,6 +933,7 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 		documentHandler.RegisterTenantRoutes(group)
 		companyWalletHandler.RegisterTenantRoutes(group)
 		crmHandler.RegisterTenantRoutes(group)
+		driverChatHandler.RegisterTenantRoutes(group)
 		catalogHandler.RegisterTenantRoutes(group)
 		ordersHandler.RegisterTenantRoutes(group)
 		shipmentsHandler.RegisterTenantRoutes(group)

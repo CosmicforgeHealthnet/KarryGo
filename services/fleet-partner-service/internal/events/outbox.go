@@ -100,6 +100,25 @@ func (r *OutboxRepository) Append(ctx context.Context, q database.Querier, envel
 // ClaimBatch leases up to limit due PENDING records for owner using
 // FOR UPDATE SKIP LOCKED so concurrent publishers never double-claim.
 func (r *OutboxRepository) ClaimBatch(ctx context.Context, owner string, leaseFor time.Duration, limit int) ([]OutboxRecord, error) {
+	return r.ClaimBatchFor(ctx, owner, leaseFor, limit, Route{})
+}
+
+// Route picks which event types a worker delivers. Only lists the types it
+// may claim (empty: any); Except lists types left to another worker.
+type Route struct {
+	Only, Except []string
+}
+
+// ClaimBatchFor is ClaimBatch restricted to route's event types, so each
+// destination has its own worker and a slow one never holds up the rest.
+func (r *OutboxRepository) ClaimBatchFor(ctx context.Context, owner string, leaseFor time.Duration, limit int, route Route) ([]OutboxRecord, error) {
+	only, except := route.Only, route.Except
+	if only == nil {
+		only = []string{}
+	}
+	if except == nil {
+		except = []string{}
+	}
 	rows, err := r.db.Query(ctx, `
 		UPDATE fleet_partner_outbox SET
 			lease_owner = $1,
@@ -109,6 +128,8 @@ func (r *OutboxRepository) ClaimBatch(ctx context.Context, owner string, leaseFo
 			WHERE status = $3
 			  AND available_at <= now()
 			  AND (lease_expires_at IS NULL OR lease_expires_at < now())
+			  AND (cardinality($5::text[]) = 0 OR event_type = ANY($5::text[]))
+			  AND NOT (event_type = ANY($6::text[]))
 			ORDER BY available_at
 			LIMIT $4
 			FOR UPDATE SKIP LOCKED
@@ -117,7 +138,7 @@ func (r *OutboxRepository) ClaimBatch(ctx context.Context, owner string, leaseFo
 			COALESCE(organization_id, ''), payload, headers, status, available_at,
 			attempts, COALESCE(lease_owner, ''), lease_expires_at, created_at,
 			published_at, COALESCE(last_error_redacted, '')`,
-		owner, durationToInterval(leaseFor), OutboxStatusPending, limit,
+		owner, durationToInterval(leaseFor), OutboxStatusPending, limit, only, except,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("outbox: claim batch: %w", err)
