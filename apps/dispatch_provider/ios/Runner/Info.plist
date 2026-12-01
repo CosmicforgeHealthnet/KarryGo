@@ -2,10 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Karryam lets you send photos from your library to customers and vendors in chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Karryam uses the microphone for calls and voice messages with customers and vendors.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera access is used to scan handover verification QR codes and capture delivery proof photos.</string>
+	<string>Camera access is used to scan handover QR codes, capture delivery proof photos and send photos in chat.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

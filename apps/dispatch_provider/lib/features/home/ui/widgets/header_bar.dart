@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/theme_extensions.dart';
 import '../../../../shared/widgets/journey_icon.dart';
@@ -42,6 +43,14 @@ class HomeHeaderBar extends StatelessWidget {
             tooltip: 'Current delivery',
             onPressed: onOpenDelivery,
             icon: const JourneyIcon(JourneySymbol.parcel, size: 24),
+          ),
+        // Messages, only while chat is connected.
+        if (ChatHubScope.maybeOf(context) case final chat?)
+          ListenableBuilder(
+            listenable: chat,
+            builder: (_, _) => chat.inbox == null
+                ? const SizedBox.shrink()
+                : ChatHeaderButton(hub: chat),
           ),
         IconButton(
           tooltip: 'Notifications',

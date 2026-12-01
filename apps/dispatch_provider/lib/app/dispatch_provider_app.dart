@@ -1,3 +1,5 @@
+import '../features/chat/dispatch_chat_backend.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/services.dart';
 import '../features/requests/ui/requests_screen.dart';
 import '../features/offline/state/offline_updates_controller.dart';
@@ -158,6 +160,13 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
   StreamSubscription<String>? _fcmTokenRefreshSub;
   StreamSubscription<dynamic>? _fcmForegroundSub;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  /// Chat and calls with the customer and vendor of each delivery;
+  /// connected while the rider is signed in to the live service.
+  final ChatHub _chat = ChatHub(
+    storage: DispatchChatStorage(),
+    copy: ChatCopy.rider,
+  );
 
   ProfileDetailsData? _profileDetailsData;
   EmergencyContactData? _emergencyContactData;
@@ -452,7 +461,11 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
             child: AnnotatedRegion<SystemUiOverlayStyle>(
               key: const Key('dispatch-system-ui'),
               value: DispatchTheme.systemUiStyle(Theme.of(context).brightness),
-              child: child ?? const SizedBox.shrink(),
+              // Above the navigator, so delivery screens find chat.
+              child: ChatHubScope(
+                hub: _chat,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           );
         },
@@ -720,7 +733,9 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
         verificationController: _verificationController,
       ),
 
-      _DispatchScreen.home => DashboardScreen(
+      _DispatchScreen.home => IncomingCallListener(
+        hub: _chat,
+        child: DashboardScreen(
         profileController: _profileController,
         verificationController: _verificationController,
         vehicleController: _vehicleController,
@@ -732,6 +747,7 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
         onLogout: _handleLogout,
         onAccountDeleted: _handleAccountDeleted,
         onOpenNotifications: _openNotifications,
+      ),
       ),
 
       // ── Legacy routes (not in active flow) ────────────────────────────────
@@ -1085,6 +1101,7 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
   void _go(_DispatchScreen screen) {
     if (!mounted) return;
     setState(() => _screen = screen);
+    _syncChat();
     if (AppModeConfig.instance.isMock &&
         screen != _DispatchScreen.splash &&
         screen != _DispatchScreen.connectionRecovery) {
@@ -1109,8 +1126,31 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
     }
   }
 
+  /// Chat runs while the rider is on the live app's home, and stops on
+  /// sign-out. Demo mode has no chat.
+  void _syncChat() {
+    final riderId = _authController.providerId;
+    final live =
+        _screen == _DispatchScreen.home &&
+        !AppModeConfig.instance.isMock &&
+        riderId != null &&
+        riderId.isNotEmpty;
+    unawaited(
+      _chat.connect(
+        live
+            ? DispatchChatBackend(
+                riderId: riderId,
+                apiBaseUrl: AppConfig.apiBaseUrl,
+                client: _authenticatedClient,
+              )
+            : null,
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _chat.dispose();
     _fcmTokenRefreshSub?.cancel();
     _fcmForegroundSub?.cancel();
     _realtimeListener?.stop();

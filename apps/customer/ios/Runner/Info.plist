@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Karryam uses the microphone for calls and voice messages with your vendors and riders.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -67,9 +69,9 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Used to take your profile photo.</string>
+	<string>Karryam uses the camera for your profile photo and to send photos in chat.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Used to select your profile photo.</string>
+	<string>Karryam uses your photos for your profile picture and to send photos in chat.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We use your location to find nearby drivers, estimate prices, and make pickup faster.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
@@ -80,6 +82,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>audio</string>
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
