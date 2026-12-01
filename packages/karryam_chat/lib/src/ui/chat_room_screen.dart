@@ -356,6 +356,41 @@ class _SystemNotice extends StatelessWidget {
   }
 }
 
+/// Marks messages from Karryam Support, so nobody mistakes them for the
+/// other side.
+class _SupportLabel extends StatelessWidget {
+  const _SupportLabel({required this.name, required this.padded});
+  final String name;
+  final bool padded;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = ChatPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(padded ? 8 : 0, padded ? 4 : 0, 0, 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.verified_user_rounded, size: 14, color: p.accent),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: p.accent,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Bubble extends StatelessWidget {
   const _Bubble({
     required this.controller,
@@ -384,6 +419,7 @@ class _Bubble extends StatelessWidget {
         ? ''
         : message.text;
     final reply = controller.byId(message.replyToId);
+    final support = mine ? null : controller.supportName(message);
     const r = Radius.circular(18);
     const tight = Radius.circular(6);
     final radius = BorderRadius.only(
@@ -439,6 +475,8 @@ class _Bubble extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (support != null && firstOfGroup)
+                    _SupportLabel(name: support, padded: isPhoto),
                   if (reply != null)
                     _ReplyQuote(controller: controller, message: reply),
                   if (isPhoto)
@@ -541,7 +579,6 @@ class _ReplyQuote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
-    final mine = controller.mine(message);
     final kind = message.attachmentIds.isEmpty
         ? null
         : controller.attachments[message.attachmentIds.first]?.kind;
@@ -560,7 +597,7 @@ class _ReplyQuote extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  mine ? 'You' : controller.thread.counterpartName,
+                  controller.senderName(message),
                   style: TextStyle(
                     color: p.accent,
                     fontSize: 12.5,

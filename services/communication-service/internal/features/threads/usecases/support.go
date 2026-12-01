@@ -39,6 +39,7 @@ type SupportStore interface {
 	ActiveSupport(ctx context.Context, q database.Querier, threadID string, now time.Time) ([]threadrepositories.SupportMember, error)
 	ExpireSupport(ctx context.Context, q database.Querier, now time.Time, limit int) (int64, error)
 	ThreadsByReference(ctx context.Context, q database.Querier, sourceRef string, limit int) ([]threadmodels.Thread, error)
+	SupportUsers(ctx context.Context, q database.Querier, threadID string) ([]threadrepositories.SupportUser, error)
 }
 
 // Reader reads a conversation's history with a device of the system user.

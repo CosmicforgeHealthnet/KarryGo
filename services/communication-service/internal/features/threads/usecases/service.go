@@ -395,6 +395,18 @@ type ThreadView struct {
 	CanMessage bool         `json:"canMessage"`
 	CanCall    bool         `json:"canCall"`
 	Other      *Participant `json:"counterpart,omitempty"`
+	// CounterpartUserID is the other side's CF Meet user, so the app counts
+	// only their typing and read receipts.
+	CounterpartUserID string `json:"counterpartUserId,omitempty"`
+	// Support lists the Karryam Support agents who joined, so the app labels
+	// their messages.
+	Support []SupportUser `json:"support,omitempty"`
+}
+
+// SupportUser is a support agent as a participant's app sees them.
+type SupportUser struct {
+	UserID      string `json:"userId"`
+	DisplayName string `json:"displayName"`
 }
 
 // Participant is the other side of a thread: a name and a role, never contact
@@ -430,8 +442,18 @@ func (s *Service) ListThreads(ctx context.Context, caller, actorType, actorID st
 			name := other.DisplayName
 			if id, err := s.store.Identity(ctx, s.db, other.ActorType, other.ActorID); err == nil {
 				name = id.DisplayName
+				view.CounterpartUserID = id.CFMeetUserID
 			}
 			view.Other = &Participant{Slot: other.Slot, DisplayName: name}
+		}
+		if s.support != nil {
+			agents, err := s.support.SupportUsers(ctx, s.db, t.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, a := range agents {
+				view.Support = append(view.Support, SupportUser{UserID: a.UserID, DisplayName: a.DisplayName})
+			}
 		}
 		out = append(out, view)
 	}

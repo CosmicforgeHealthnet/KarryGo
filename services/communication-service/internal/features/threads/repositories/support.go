@@ -122,6 +122,33 @@ func (s *Store) ThreadsByReference(ctx context.Context, q database.Querier, sour
 	return out, rows.Err()
 }
 
+// SupportUser is a support agent's CF Meet user in a thread.
+type SupportUser struct {
+	UserID      string
+	DisplayName string
+}
+
+// SupportUsers lists every agent who ever joined a thread, so apps can label
+// their messages after they left too.
+func (s *Store) SupportUsers(ctx context.Context, q database.Querier, threadID string) ([]SupportUser, error) {
+	rows, err := q.Query(ctx, `SELECT i.cfmeet_user_id::text, m.display_name FROM comm_support_members m
+		JOIN comm_identities i ON i.actor_type = 'support_agent' AND i.actor_id = m.agent_id
+		WHERE m.thread_id = $1 AND i.cfmeet_user_id IS NOT NULL ORDER BY m.joined_at`, threadID)
+	if err != nil {
+		return nil, fmt.Errorf("support users: %w", err)
+	}
+	defer rows.Close()
+	var out []SupportUser
+	for rows.Next() {
+		var u SupportUser
+		if err := rows.Scan(&u.UserID, &u.DisplayName); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 // resync makes the sync worker bring CF Meet's members in line.
 func (s *Store) resync(ctx context.Context, q database.Querier, threadID string) error {
 	_, err := q.Exec(ctx, `UPDATE comm_threads SET desired_generation = desired_generation + 1, next_sync_at = now(), sync_attempts = 0, updated_at = now()

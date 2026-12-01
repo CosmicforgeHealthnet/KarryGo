@@ -68,6 +68,19 @@ func (f *fakeSupport) ExpireSupport(_ context.Context, _ database.Querier, now t
 	return n, nil
 }
 
+func (f *fakeSupport) SupportUsers(_ context.Context, _ database.Querier, threadID string) ([]threadrepositories.SupportUser, error) {
+	var out []threadrepositories.SupportUser
+	for _, row := range f.joins {
+		if row.threadID != threadID {
+			continue
+		}
+		if id, ok := f.store.identities[idKey(commcontract.ActorSupport, row.m.AgentID)]; ok && id.CFMeetUserID != "" {
+			out = append(out, threadrepositories.SupportUser{UserID: id.CFMeetUserID, DisplayName: row.m.DisplayName})
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeSupport) ThreadsByReference(_ context.Context, _ database.Querier, ref string, _ int) ([]threadmodels.Thread, error) {
 	var out []threadmodels.Thread
 	for _, ft := range f.store.threads {
@@ -215,6 +228,12 @@ func TestSupportJoinsLabelledAndLeavesOnTime(t *testing.T) {
 	views, err := r.svc.ListThreads(context.Background(), "customer-service", commcontract.ActorCustomer, "cus_1")
 	if err != nil || len(views) != 1 || views[0].Other == nil || views[0].Other.Slot != commcontract.SlotVendor {
 		t.Fatalf("customer view: %+v %v", views, err)
+	}
+	if views[0].CounterpartUserID != r.user(commcontract.ActorVendorBranch, "br_1") {
+		t.Fatalf("counterpart user: %+v", views[0])
+	}
+	if len(views[0].Support) != 1 || views[0].Support[0].UserID != agentUser || views[0].Support[0].DisplayName != "Karryam Support · Ngozi" {
+		t.Fatalf("the app must be able to label support: %+v", views[0].Support)
 	}
 
 	// Time runs out: the join ends and the sync takes support out.

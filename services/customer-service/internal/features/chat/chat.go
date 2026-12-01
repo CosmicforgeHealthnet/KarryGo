@@ -188,6 +188,9 @@ func Register(root *gin.RouterGroup, s *Service, signer *sharedauth.TokenSigner)
 			if t.Counterpart != nil {
 				row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
 			}
+			for k, v := range t.AppFields() {
+				row[k] = v
+			}
 			rows = append(rows, row)
 		}
 		c.Header("Cache-Control", "no-store")

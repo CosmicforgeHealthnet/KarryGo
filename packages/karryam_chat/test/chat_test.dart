@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:karryam_chat/src/cfmeet/cfmeet_api.dart';
+import 'package:karryam_chat/src/chat_backend.dart';
 import 'package:karryam_chat/src/cfmeet/cfmeet_realtime.dart';
 import 'package:karryam_chat/src/ui/chat_design.dart';
 
@@ -154,5 +155,20 @@ void main() {
       ),
     );
     expect(find.text('?'), findsOneWidget);
+  });
+
+  test('a thread row names the other side and any support who joined', () {
+    final extras = ChatThread.supportFromJson({
+      'counterpart_user_id': 'u_vendor',
+      'support': [
+        {'user_id': 'u_support', 'display_name': 'Karryam Support · Ngozi'},
+        {'display_name': 'no user id is ignored'},
+      ],
+    });
+    expect(extras.counterpartUserId, 'u_vendor');
+    expect(extras.supportNames, {'u_support': 'Karryam Support · Ngozi'});
+    final old = ChatThread.supportFromJson({});
+    expect(old.counterpartUserId, '');
+    expect(old.supportNames, isEmpty);
   });
 }

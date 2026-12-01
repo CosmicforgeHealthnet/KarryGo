@@ -124,6 +124,8 @@ class CustomerChatBackend implements ChatBackend {
     counterpartRole: '${j['counterpart_role'] ?? ''}',
     closedAt: DateTime.tryParse('${j['closed_at']}')?.toLocal(),
     closeReason: j['close_reason'] as String?,
+    counterpartUserId: ChatThread.supportFromJson(j).counterpartUserId,
+    supportNames: ChatThread.supportFromJson(j).supportNames,
   );
 }
 

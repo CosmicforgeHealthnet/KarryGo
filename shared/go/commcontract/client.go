@@ -151,6 +151,26 @@ type Thread struct {
 	CanMessage     bool         `json:"canMessage"`
 	CanCall        bool         `json:"canCall"`
 	Counterpart    *Counterpart `json:"counterpart,omitempty"`
+	// CounterpartUserID is the other side's CF Meet user.
+	CounterpartUserID string `json:"counterpartUserId,omitempty"`
+	// Support lists the Karryam Support agents who joined the chat.
+	Support []SupportUser `json:"support,omitempty"`
+}
+
+// SupportUser is a support agent in a chat.
+type SupportUser struct {
+	UserID      string `json:"userId"`
+	DisplayName string `json:"displayName"`
+}
+
+// AppFields is what every app's thread list adds about the other side and
+// support: the counterpart's CF Meet user and the support agents.
+func (t Thread) AppFields() map[string]any {
+	support := make([]map[string]string, 0, len(t.Support))
+	for _, s := range t.Support {
+		support = append(support, map[string]string{"user_id": s.UserID, "display_name": s.DisplayName})
+	}
+	return map[string]any{"counterpart_user_id": t.CounterpartUserID, "support": support}
 }
 
 // Threads lists the account's visible threads.

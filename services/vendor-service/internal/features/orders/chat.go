@@ -246,6 +246,9 @@ func chatThreadRows(threads []commcontract.Thread) []gin.H {
 			row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
 			row["customer_name"] = t.Counterpart.DisplayName
 		}
+		for k, v := range t.AppFields() {
+			row[k] = v
+		}
 		out = append(out, row)
 	}
 	return out

@@ -81,6 +81,45 @@ class ChatRoomController extends ChangeNotifier {
 
   bool mine(ChatMessage m) => m.senderId == session.principalId;
 
+  /// The newest list entry for this chat: support may have joined since.
+  ChatThread get _latest => inbox.byConversation(conversationId) ?? thread;
+
+  /// The support agent's name when Karryam Support sent [m].
+  String? supportName(ChatMessage m) => _latest.supportNames[m.senderId];
+
+  /// Who sent [m], as shown above a quote.
+  String senderName(ChatMessage m) =>
+      mine(m) ? 'You' : supportName(m) ?? thread.counterpartName;
+
+  /// Whether [principal] is the other side (not this account, not support).
+  bool _isCounterpart(Object? principal) {
+    if (principal == session.principalId) return false;
+    final id = _latest.counterpartUserId;
+    if (id.isNotEmpty) return principal == id;
+    return !_latest.supportNames.containsKey(principal);
+  }
+
+  final Set<String> _askedAbout = {};
+
+  /// A sender who is neither side is support who just joined: refresh the
+  /// list once so their messages get their label.
+  void _learnSenders(List<ChatMessage> fresh) {
+    final latest = _latest;
+    if (latest.counterpartUserId.isEmpty) return;
+    for (final m in fresh) {
+      final who = m.senderId;
+      if (m.announcement ||
+          who == session.principalId ||
+          who == latest.counterpartUserId ||
+          latest.supportNames.containsKey(who) ||
+          !_askedAbout.add(who)) {
+        continue;
+      }
+      unawaited(inbox.refresh().then((_) => notifyListeners()));
+      return;
+    }
+  }
+
   Tick tickFor(ChatMessage m) {
     if (m.sequence <= _otherRead) return Tick.read;
     if (m.sequence <= _otherDelivered) return Tick.delivered;
@@ -183,6 +222,7 @@ class ChatRoomController extends ChangeNotifier {
         afterSequence: after,
       );
       _merge(fresh);
+      _learnSenders(fresh);
       await _loadAttachmentInfo(fresh);
       notifyListeners();
       session.realtime.queryReceipts(conversationId);
@@ -226,7 +266,8 @@ class ChatRoomController extends ChangeNotifier {
             );
         }
       case 'typing':
-        if (frame.raw['principalId'] == session.principalId) return;
+        // Support reading along never shows as the other side typing.
+        if (!_isCounterpart(frame.raw['principalId'])) return;
         otherTyping = frame.raw['state'] == 'started';
         _typingTimeout?.cancel();
         if (otherTyping) {
@@ -239,7 +280,8 @@ class ChatRoomController extends ChangeNotifier {
         notifyListeners();
       case 'receipts.snapshot':
         for (final m in (frame.raw['members'] as List? ?? const [])) {
-          if (m is! Map || m['principalId'] == session.principalId) continue;
+          // Only the other side's receipts make the ticks, never support's.
+          if (m is! Map || !_isCounterpart(m['principalId'])) continue;
           _otherDelivered = max(
             _otherDelivered,
             (m['deliveredSequence'] as num?)?.toInt() ?? 0,

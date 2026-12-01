@@ -38,7 +38,26 @@ class ChatThread {
     this.counterpartRole = '',
     this.closedAt,
     this.closeReason,
+    this.counterpartUserId = '',
+    this.supportNames = const {},
   });
+
+  /// Reads the `counterpart_user_id` and `support` fields every Karryam
+  /// service adds to a thread row.
+  static ({String counterpartUserId, Map<String, String> supportNames})
+  supportFromJson(Map<String, dynamic> j) {
+    final names = <String, String>{};
+    for (final s in (j['support'] as List? ?? const [])) {
+      if (s is Map && s['user_id'] is String) {
+        names[s['user_id'] as String] =
+            '${s['display_name'] ?? 'Karryam Support'}';
+      }
+    }
+    return (
+      counterpartUserId: '${j['counterpart_user_id'] ?? ''}',
+      supportNames: names,
+    );
+  }
 
   /// The order, delivery or booking the chat is about.
   final String reference;
@@ -47,6 +66,14 @@ class ChatThread {
   final bool canMessage, canCall;
   final DateTime? closedAt;
   final String? closeReason;
+
+  /// The other side's CF Meet user: only their typing and read receipts
+  /// count. Empty from older servers.
+  final String counterpartUserId;
+
+  /// Karryam Support agents who joined, by CF Meet user, for labelling
+  /// their messages.
+  final Map<String, String> supportNames;
 
   bool get open => state == 'OPEN';
 }

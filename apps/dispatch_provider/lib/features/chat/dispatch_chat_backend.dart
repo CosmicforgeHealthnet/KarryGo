@@ -118,6 +118,8 @@ class DispatchChatBackend implements ChatBackend {
           '${j['counterpart_role'] ?? (customer ? 'customer' : 'vendor')}',
       closedAt: DateTime.tryParse('${j['closed_at']}')?.toLocal(),
       closeReason: j['close_reason'] as String?,
+      counterpartUserId: ChatThread.supportFromJson(j).counterpartUserId,
+      supportNames: ChatThread.supportFromJson(j).supportNames,
     );
   }
 }
