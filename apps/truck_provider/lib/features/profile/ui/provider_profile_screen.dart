@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -73,6 +74,8 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
       confirmColor: kProviderRejectText,
     );
     if (confirmed == true) {
+      // Hang up first, while the server can still be told.
+      if (mounted) await ChatHubScope.maybeOf(context)?.hangUpCalls();
       await widget.authController.logout();
     }
   }

@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/format/money_format.dart';
@@ -96,6 +97,21 @@ class _ProviderDashboardScreenState extends State<ProviderDashboardScreen> {
               const Spacer(),
               _LivePill(isOnline: state.isOnline),
               const Spacer(),
+              // Messages, only while chat is connected.
+              if (ChatHubScope.maybeOf(context) case final chat?)
+                ListenableBuilder(
+                  listenable: chat,
+                  builder: (_, _) => chat.inbox == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Material(
+                            color: Colors.white,
+                            shape: const CircleBorder(),
+                            child: ChatHeaderButton(hub: chat),
+                          ),
+                        ),
+                ),
               DecoratedBox(
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,

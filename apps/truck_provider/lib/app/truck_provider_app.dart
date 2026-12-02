@@ -1,3 +1,5 @@
+import '../features/chat/truck_chat_backend.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -55,6 +57,10 @@ class TruckProviderApp extends StatefulWidget {
 class _TruckProviderAppState extends State<TruckProviderApp>
     with WidgetsBindingObserver {
   late final ProviderAuthController _authController;
+
+  /// Chat and calls with customers and the driver's fleet.
+  final ChatHub _chat = ChatHub(storage: TruckChatStorage(), copy: ChatCopy.rider);
+  late final ApiCoreConfig _chatConfig;
   late final ProviderHomeController _homeController;
   late final ProviderProfileController _profileController;
   late final ProviderEarningsController _earningsController;
@@ -88,6 +94,7 @@ class _TruckProviderAppState extends State<TruckProviderApp>
 
     final config = ProviderAppConfig.fromEnvironment();
     final coreConfig = ApiCoreConfig(baseUrl: config.haulingApiBaseUrl);
+    _chatConfig = coreConfig;
 
     _authApi = ProviderAuthApi(config: coreConfig);
     _providerApi = ProviderApi(config: coreConfig);
@@ -173,6 +180,7 @@ class _TruckProviderAppState extends State<TruckProviderApp>
     // (new booking requests) reaches this device. Degrades to a no-op when
     // Firebase is not configured on this platform.
     _authController.addListener(_onAuthChangedForPush);
+    _authController.addListener(_syncChat);
     _fcmTokenRefreshSub = FirebasePush.tokenRefresh().listen((_) {
       _pushRegistered = false;
       _onAuthChangedForPush();
@@ -241,8 +249,27 @@ class _TruckProviderAppState extends State<TruckProviderApp>
     }
   }
 
+  /// Chat runs while a driver is signed in, and stops on sign-out.
+  void _syncChat() {
+    final state = _authController.state;
+    final driverId = state.session?.provider.id;
+    final live =
+        state.status == ProviderAuthStatus.authenticated &&
+        driverId != null &&
+        driverId.isNotEmpty;
+    unawaited(
+      _chat.connect(
+        live
+            ? TruckChatBackend(driverId: driverId, config: _chatConfig, auth: _authController)
+            : null,
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _authController.removeListener(_syncChat);
+    _chat.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _fcmTokenRefreshSub?.cancel();
     _fcmForegroundSub?.cancel();
@@ -322,7 +349,8 @@ class _TruckProviderAppState extends State<TruckProviderApp>
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
             .copyWith(statusBarColor: Colors.transparent),
-        child: child!,
+        // Above the navigator, so trip screens find chat.
+        child: ChatHubScope(hub: _chat, child: child!),
       ),
       home: AnimatedBuilder(
         animation: _authController,
@@ -367,7 +395,9 @@ class _TruckProviderAppState extends State<TruckProviderApp>
               controller: _authController,
             ),
 
-            ProviderAuthStatus.authenticated => ProviderHomeScreen(
+            ProviderAuthStatus.authenticated => IncomingCallListener(
+              hub: _chat,
+              child: ProviderHomeScreen(
               authController: _authController,
               homeController: _homeController,
               profileController: _profileController,
@@ -378,6 +408,7 @@ class _TruckProviderAppState extends State<TruckProviderApp>
               tripsController: _tripsController,
               notificationController: _notificationController,
               tabRequests: _homeTabRequest,
+            ),
             ),
           };
         },
