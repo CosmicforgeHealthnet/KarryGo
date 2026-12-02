@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../cfmeet/cfmeet_api.dart';
 import '../cfmeet/cfmeet_realtime.dart';
@@ -9,8 +9,13 @@ import 'chat_session.dart';
 
 /// The chat list: every chat of the account with its last message and unread
 /// count, kept live over the realtime channel.
-class ChatInboxController extends ChangeNotifier {
+class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
   ChatInboxController({required this.session});
+
+  /// How often the list is checked for chats that opened or closed. A new
+  /// chat sends this account nothing over realtime until it is subscribed,
+  /// so without this an order's chat would only appear on the next reload.
+  static const checkEvery = Duration(seconds: 30);
 
   final ChatSession session;
 
@@ -21,6 +26,8 @@ class ChatInboxController extends ChangeNotifier {
   Object? error;
   StreamSubscription<RealtimeFrame>? _frames;
   StreamSubscription<void>? _reconnects;
+  Timer? _check;
+  bool _checking = false;
   bool _started = false;
 
   int get totalUnread => unread.values.fold(0, (a, b) => a + b);
@@ -48,6 +55,8 @@ class ChatInboxController extends ChangeNotifier {
     _started = true;
     _frames = session.realtime.frames.listen(_onFrame);
     _reconnects = session.realtime.reconnected.listen((_) => refresh());
+    _check = Timer.periodic(checkEvery, (_) => unawaited(checkForChanges()));
+    WidgetsBinding.instance.addObserver(this);
     try {
       await session.start();
     } catch (e) {
@@ -77,6 +86,32 @@ class ChatInboxController extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+  }
+
+  /// A light look at the chat list: reloads only when a chat opened, closed
+  /// or changed hands since the last load.
+  Future<void> checkForChanges() async {
+    if (_checking || loading) return;
+    _checking = true;
+    try {
+      final rows = (await session.backend.threads())
+          .where((t) => t.conversationId.isNotEmpty)
+          .toList();
+      String key(Iterable<ChatThread> list) => ([
+        for (final t in list) '${t.threadId}:${t.state}:${t.counterpartUserId}',
+      ]..sort()).join(',');
+      if (key(rows) != key(threads)) await refresh();
+    } catch (_) {
+      // Checked again shortly.
+    } finally {
+      _checking = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back in the foreground: catch up on anything missed while away.
+    if (state == AppLifecycleState.resumed) unawaited(checkForChanges());
   }
 
   Future<void> _loadPreview(ChatThread t) async {
@@ -141,6 +176,8 @@ class ChatInboxController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _check?.cancel();
+    if (_started) WidgetsBinding.instance.removeObserver(this);
     _frames?.cancel();
     _reconnects?.cancel();
     super.dispose();

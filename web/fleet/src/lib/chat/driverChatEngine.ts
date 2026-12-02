@@ -158,6 +158,7 @@ export class DriverChatEngine {
       this.set({ status: 'ready' });
       void this.connectRealtime();
       void this.connectSignaling();
+      this.scheduleCheck();
     } catch (e) {
       this.set({ status: 'unavailable', error: friendly(e) });
       this.closed = true;
@@ -203,6 +204,22 @@ export class DriverChatEngine {
       }
       this.send({ type: 'subscribe', conversationId: t.conversationId });
     }));
+  }
+
+  /** A new chat sends nothing over realtime until subscribed: look at the
+   * list every 30 seconds and reload only when a chat opened or closed. */
+  private scheduleCheck() {
+    this.later(async () => {
+      if (this.closed) return;
+      try {
+        const rows = await driverChatService.threads();
+        const key = (list: DriverChat[]) => list.map((t) => `${t.threadId}:${t.state}:${t.counterpartUserId ?? ''}`).sort().join(',');
+        if (key(rows) !== key(this.snap.threads)) await this.refresh();
+      } catch {
+        // Checked again shortly.
+      }
+      this.scheduleCheck();
+    }, 30_000);
   }
 
   byConversation(conversationId: string) {
