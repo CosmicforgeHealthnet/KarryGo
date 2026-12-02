@@ -26,8 +26,8 @@ func TestPhases(t *testing.T) {
 func TestMovesWithoutAChatChangeDoNothing(t *testing.T) {
 	ctx := context.Background()
 	for name, m := range map[string]Move{
-		"taxi work":              {SourceService: "TAXI", From: "PENDING_PROVIDER_RESPONSE", To: "ACCEPTED"},
-		"hauling work":           {SourceService: "HAULING", From: "ACCEPTED", To: "COMPLETED"},
+		"unknown service":        {SourceService: "SPACESHIP", From: "PENDING_PROVIDER_RESPONSE", To: "ACCEPTED"},
+		"taxi still open":        {SourceService: "TAXI", From: "ACCEPTED", To: "IN_PROGRESS"},
 		"still open":             {SourceService: "DISPATCH", From: "ACCEPTED", To: "IN_PROGRESS"},
 		"declined before accept": {SourceService: "DISPATCH", From: "PENDING_PROVIDER_RESPONSE", To: "DECLINED"},
 		"already closed":         {SourceService: "DISPATCH", From: "COMPLETED", To: "CANCELLED"},

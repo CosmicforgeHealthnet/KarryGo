@@ -101,12 +101,19 @@ func TestFleetDriverChatFollowsTheAssignment(t *testing.T) {
 		t.Fatalf("closing: %+v %v", closed, err)
 	}
 
-	taxi, _ := seedPendingAssignment(t, pool, scope, branch, "TAXI")
+	// A taxi job's driver chats as a taxi driver.
+	taxi, taxiDriver := seedPendingAssignment(t, pool, scope, branch, "TAXI")
 	if _, err := repo.SetAssignmentStatus(ctx, nil, scope.OrganizationID, taxi, 1, "ACCEPTED", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(chatEvents(t, pool, taxi)); n != 0 {
-		t.Fatalf("taxi work opened %d chat events", n)
+	taxiEvents := chatEvents(t, pool, taxi)
+	var taxiOpened commcontract.ThreadOpened
+	if len(taxiEvents) != 1 || json.Unmarshal(taxiEvents[0].Payload, &taxiOpened) != nil ||
+		taxiOpened.Participants[1].ActorType != commcontract.ActorTaxi || taxiOpened.Participants[1].ActorID != taxiDriver {
+		t.Fatalf("taxi job chat: %+v", taxiEvents)
+	}
+	if _, err := taxiOpened.Validate(); err != nil {
+		t.Fatalf("communication-service would refuse the taxi opening: %v", err)
 	}
 
 	var granted int

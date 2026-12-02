@@ -10,8 +10,8 @@
 // transaction that moved the assignment, so a chat opens or closes exactly
 // when the move commits.
 //
-// Only dispatch (bike) work has driver chat for now; taxi and hauling drivers
-// get it with their apps.
+// Dispatch (bike), taxi and hauling (truck) drivers each chat as their own
+// service's account.
 package fleetchat
 
 import (
@@ -23,6 +23,13 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
 	"cosmicforge/logistics/shared/go/commcontract"
 )
+
+// driverActor is the chat account type of a driver of each service.
+var driverActor = map[string]string{
+	"DISPATCH": commcontract.ActorDispatch,
+	"TAXI":     commcontract.ActorTaxi,
+	"HAULING":  commcontract.ActorTruck,
+}
 
 // Phase is where an assignment is in its chat's life.
 type Phase int
@@ -72,7 +79,8 @@ type Move struct {
 // Append records the chat consequence of a move. Call it in the transaction
 // that moved the assignment, after the update.
 func Append(ctx context.Context, q database.Querier, m Move) error {
-	if m.SourceService != "DISPATCH" {
+	driverType, ok := driverActor[m.SourceService]
+	if !ok {
 		return nil
 	}
 	before, after := PhaseOf(m.From), PhaseOf(m.To)
@@ -99,7 +107,7 @@ func Append(ctx context.Context, q database.Querier, m Move) error {
 			Participants: []commcontract.Participant{
 				{Slot: commcontract.SlotManager, ActorType: commcontract.ActorFleetManager, ActorID: m.OrganizationID, DisplayName: CompanyName(trading, legal)},
 				// The driver's own service names them when they open chat.
-				{Slot: commcontract.SlotDriver, ActorType: commcontract.ActorDispatch, ActorID: m.ProviderID, DisplayName: "Driver"},
+				{Slot: commcontract.SlotDriver, ActorType: driverType, ActorID: m.ProviderID, DisplayName: "Driver"},
 			},
 		}
 	}
