@@ -1,3 +1,5 @@
+import '../../../chat/ui/order_chat_actions.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
@@ -77,7 +79,13 @@ class TaxiActiveTripView extends StatelessWidget {
         const JourneyCard(child: Center(child: JourneyVehicleArt(size: 240))),
         const SizedBox(height: 24),
         if (booking != null) ...[
-          _DriverCard(driver: state.driver),
+          _DriverCard(
+            driver: state.driver,
+            // The in-app chat with this driver for this ride.
+            chatReference: booking.providerId == null
+                ? null
+                : '${booking.id}:${booking.providerId}',
+          ),
           const SizedBox(height: 18),
         ],
         if (controller.pickupEta != null || controller.dropoffEta != null) ...[
@@ -365,9 +373,11 @@ class _Step extends StatelessWidget {
 /// Who is coming and in what car, with a call button once the service
 /// releases the driver's number (active trips only).
 class _DriverCard extends StatelessWidget {
-  const _DriverCard({required this.driver});
+  const _DriverCard({required this.driver, this.chatReference});
 
   final TaxiDriverInfo? driver;
+
+  final String? chatReference;
 
   @override
   Widget build(BuildContext context) {
@@ -427,21 +437,53 @@ class _DriverCard extends StatelessWidget {
               ],
             ),
           ),
-          if (d != null && d.phone.isNotEmpty)
-            IconButton(
-              tooltip: 'Call driver',
-              icon: Icon(
-                Icons.call_rounded,
-                color: customerColor(
-                  context,
-                  CustomerFigmaColors.success,
-                  role: CustomerColorRole.foreground,
-                ),
-              ),
-              onPressed: () => callPhone(context, d.phone),
-            ),
+          _DriverContact(
+            reference: chatReference,
+            phoneFallback: d != null && d.phone.isNotEmpty
+                ? () => callPhone(context, d.phone)
+                : null,
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Message and Call the driver inside Karryam, without numbers on either
+/// side. Until the ride's chat exists (chat not switched on yet), the phone
+/// call stays, so a passenger is never left without a way to reach the
+/// driver.
+class _DriverContact extends StatelessWidget {
+  const _DriverContact({required this.reference, required this.phoneFallback});
+
+  final String? reference;
+  final VoidCallback? phoneFallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = ChatHubScope.maybeOf(context);
+    final phone = phoneFallback == null
+        ? const SizedBox.shrink()
+        : IconButton(
+            tooltip: 'Call driver',
+            icon: Icon(
+              Icons.call_rounded,
+              color: customerColor(
+                context,
+                CustomerFigmaColors.success,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
+            onPressed: phoneFallback,
+          );
+    final ref = reference;
+    if (hub == null || ref == null) return phone;
+    return ListenableBuilder(
+      listenable: hub,
+      builder: (context, _) =>
+          hub.inbox?.byReference(ref, kind: 'CUSTOMER_DRIVER') == null
+          ? phone
+          : OrderChatActions(reference: ref, kind: 'CUSTOMER_DRIVER'),
     );
   }
 }
