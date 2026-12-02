@@ -1,6 +1,9 @@
 package main
 
 import (
+	"cosmicforge/logistics/shared/go/commcontract/driverchat"
+	"cosmicforge/logistics/shared/go/commcontract"
+	haulchat "cosmicforge/logistics/services/hauling-service/internal/features/chat"
 	"context"
 	"cosmicforge/logistics/services/hauling-service/internal/features/customershare"
 	haulingobservability "cosmicforge/logistics/services/hauling-service/internal/observability"
@@ -106,9 +109,21 @@ func main() {
 		poolOptions = append(poolOptions, database.WithSessionSetting(database.FleetMarketplaceFeedSetting, "on"))
 		logging.Notice("hauling-service", "Fleet marketplace request feed enabled")
 	}
+	if cfg.ChatActive() {
+		// Customer-driver chat (migration 037): booking moves open and close
+		// the chats in the same transaction.
+		poolOptions = append(poolOptions, database.WithSessionSetting(database.ChatFeedSetting, "on"))
+		logging.Notice("hauling-service", "customer-driver chat enabled")
+	} else if cfg.CommunicationURL != "" || len(cfg.CommunicationSecret) > 0 {
+		logging.Fatal("configuration", "HAULING_COMMUNICATION_URL and HAULING_COMMUNICATION_SECRET must be set together, with a secret of at least 32 bytes")
+	}
 	db, err := database.NewPool(ctx, cfg.DatabaseURL, poolOptions...)
 	if err != nil {
 		logging.Fatal("database", "create hauling database pool: %v", err)
+	}
+	if cfg.ChatActive() {
+		// Delivers the booking chat events to communication-service.
+		go (&haulchat.OutboxWorker{DB: db, URL: cfg.CommunicationURL, Secret: cfg.CommunicationSecret}).Run(ctx)
 	}
 	defer db.Close()
 
@@ -605,6 +620,18 @@ func main() {
 			group.Group("/provider", sharedauth.BearerMiddleware(authService.AccessSigner(), providerauthusecases.ProviderRole, providerauthusecases.ProviderService)).
 				POST(fuelrelay.Path, fuelrelay.Handler(fuelReporter, providerSubject))
 			notificationhttp.RegisterNotificationRoutes(group, notificationClient, authService.AccessSigner(), customerSigner)
+			if cfg.ChatActive() {
+				// The truck driver's chats and calls with customers and fleets.
+				driverchat.Register(
+					group.Group("/provider/chat", sharedauth.BearerMiddleware(authService.AccessSigner(), providerauthusecases.ProviderRole, providerauthusecases.ProviderService)),
+					&driverchat.Service{
+						Client: commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "driver-hauling-service", Secret: cfg.CommunicationSecret,
+							HTTPClient: &http.Client{Timeout: 15 * time.Second}},
+						ActorType: commcontract.ActorTruck,
+						Admit:     haulchat.Admit(providerRepo, sessionRepo),
+					},
+					haulchat.Who)
+			}
 			identityhttp.RegisterIdentityRoutes(group, authService, serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute))
 			if cfg.WaitingEnabled {
 				bookinghttp.RegisterWaitingAdminRoutes(group, bookingService, serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute))
