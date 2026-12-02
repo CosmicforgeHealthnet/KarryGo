@@ -1,5 +1,4 @@
-import '../../../chat/ui/order_chat_actions.dart';
-import 'package:karryam_chat/karryam_chat.dart';
+import '../../../chat/ui/driver_contact.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
 import '../../../../shared/trip/trip_safety_actions.dart';
@@ -181,7 +180,7 @@ class HaulingActiveTripView extends StatelessWidget {
                       // In-app Message and Call once the haul's chat exists
                       // (no numbers on either side); the phone call only
                       // until chat is switched on.
-                      child: _HaulDriverContact(
+                      child: DriverContact(
                         reference: booking.providerId == null
                             ? null
                             : '${booking.id}:${booking.providerId}',
@@ -523,31 +522,6 @@ class _ActionCircle extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _HaulDriverContact extends StatelessWidget {
-  const _HaulDriverContact({required this.reference, required this.fallback});
-
-  final String? reference;
-  final Widget fallback;
-
-  @override
-  Widget build(BuildContext context) {
-    final hub = ChatHubScope.maybeOf(context);
-    final ref = reference;
-    if (hub == null || ref == null) return fallback;
-    return ListenableBuilder(
-      listenable: hub,
-      builder: (context, _) =>
-          hub.inbox?.byReference(ref, kind: 'CUSTOMER_DRIVER') == null
-          ? fallback
-          : OrderChatActions(
-              reference: ref,
-              kind: 'CUSTOMER_DRIVER',
-              label: 'Message driver',
-            ),
     );
   }
 }

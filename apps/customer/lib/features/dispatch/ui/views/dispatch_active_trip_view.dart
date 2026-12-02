@@ -1,3 +1,4 @@
+import '../../../chat/ui/driver_contact.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
@@ -160,13 +161,21 @@ class DispatchActiveTripView extends StatelessWidget {
               ],
 
               if (_tripStarted) ...[
-                if (riderPhone != null) ...[
-                  HaulingPillButton(
-                    label: 'Call Rider',
-                    onPressed: () => callPhone(context, riderPhone),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                // In-app Message and Call once the delivery's chat exists;
+                // the phone call only until chat is switched on.
+                DriverContact(
+                  label: 'Message rider',
+                  reference: booking.providerId == null
+                      ? null
+                      : '${booking.id}:${booking.providerId}',
+                  fallback: riderPhone == null
+                      ? const SizedBox.shrink()
+                      : HaulingPillButton(
+                          label: 'Call Rider',
+                          onPressed: () => callPhone(context, riderPhone),
+                        ),
+                ),
+                const SizedBox(height: 16),
                 _TripActionCircles(
                   onShare: () => _shareTrip(context, booking),
                   onReport: () => _report(context),
@@ -175,14 +184,24 @@ class DispatchActiveTripView extends StatelessWidget {
               ] else
                 Row(
                   children: [
-                    if (riderPhone != null)
+                    if (riderPhone != null || booking.providerId != null)
                       Expanded(
-                        child: HaulingPillButton(
-                          label: 'Call Rider',
-                          onPressed: () => callPhone(context, riderPhone),
+                        child: DriverContact(
+                          label: 'Message rider',
+                          reference: booking.providerId == null
+                              ? null
+                              : '${booking.id}:${booking.providerId}',
+                          fallback: riderPhone == null
+                              ? const SizedBox.shrink()
+                              : HaulingPillButton(
+                                  label: 'Call Rider',
+                                  onPressed: () =>
+                                      callPhone(context, riderPhone),
+                                ),
                         ),
                       ),
-                    if (riderPhone != null && canCancel)
+                    if ((riderPhone != null || booking.providerId != null) &&
+                        canCancel)
                       const SizedBox(width: 12),
                     if (canCancel)
                       Expanded(
