@@ -1,6 +1,8 @@
 package main
 
 import (
+	"cosmicforge/logistics/shared/go/commcontract/driverchat"
+	"cosmicforge/logistics/shared/go/commcontract"
 	"context"
 	"cosmicforge/logistics/services/taxi-service/internal/features/admininterventions"
 	taxiadminread "cosmicforge/logistics/services/taxi-service/internal/features/adminread"
@@ -136,6 +138,14 @@ func main() {
 		// for this service's own connections only.
 		poolOptions = append(poolOptions, database.WithSessionSetting(database.FleetMarketplaceFeedSetting, "on"))
 		logging.Notice("taxi-fleet", "Fleet marketplace request and trip feed enabled")
+	}
+	if cfg.ChatActive() {
+		// Customer-driver chat (migration 032): booking moves open and close
+		// the chats in the same transaction.
+		poolOptions = append(poolOptions, database.WithSessionSetting(database.ChatFeedSetting, "on"))
+		logging.Notice("taxi-chat", "customer-driver chat enabled")
+	} else if cfg.CommunicationURL != "" || len(cfg.CommunicationSecret) > 0 {
+		logging.Fatal("configuration", "TAXI_COMMUNICATION_URL and TAXI_COMMUNICATION_SECRET must be set together, with a secret of at least 32 bytes")
 	}
 	db, err := database.NewPool(ctx, cfg.DatabaseURL, poolOptions...)
 	if err != nil {
@@ -596,6 +606,12 @@ func main() {
 		// to Fleet's marketplace event ingestion. Rows exist only when the
 		// feed is on; a disabled destination leaves any row queued rather
 		// than dead-lettered.
+		// Customer-driver chat events, written by the booking chat triggers
+		// only while chat is configured.
+		taxioutbox.TargetCommunication: taxioutbox.CommunicationDestination{
+			BaseURL: cfg.CommunicationURL, ServiceName: "driver-taxi-service", Secret: cfg.CommunicationSecret,
+			HTTPClient: &http.Client{Timeout: 10 * time.Second},
+		},
 		taxioutbox.TargetFleetMarketplace: taxioutbox.FleetMarketplaceEventDestination{
 			BaseURL: cfg.FleetServiceURL, ServiceName: cfg.FleetServiceCaller, Secret: cfg.FleetServiceSecret,
 			HTTPClient: &http.Client{Timeout: cfg.FleetServiceTimeout},
@@ -728,6 +744,18 @@ func main() {
 			}
 			custodyops.RegisterProvider(group, custodyops.NewRepository(db, "TAXI_GOODS"), authService.AccessSigner(), providerauthusecases.ProviderRole, providerauthusecases.ProviderService)
 			providerauthhttp.RegisterProviderAuthRoutes(group, authService, cfg.OTPDebug)
+			if cfg.ChatActive() {
+				// The driver's chats and calls with customers and fleets.
+				driverchat.Register(
+					group.Group("/provider/chat", sharedauth.BearerMiddleware(authService.AccessSigner(), providerauthusecases.ProviderRole, providerauthusecases.ProviderService)),
+					&driverchat.Service{
+						Client: commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "driver-taxi-service", Secret: cfg.CommunicationSecret,
+							HTTPClient: &http.Client{Timeout: 15 * time.Second}},
+						ActorType: commcontract.ActorTaxi,
+						Admit:     taxiChatAdmit(providerRepo, sessionRepo),
+					},
+					taxiChatWho)
+			}
 			group.Group("/provider", sharedauth.BearerMiddleware(authService.AccessSigner(), providerauthusecases.ProviderRole, providerauthusecases.ProviderService)).
 				POST(fuelrelay.Path, fuelrelay.Handler(fuelReporter, providerSubject))
 			providerprofilehttp.RegisterProfileRoutes(group, profileService, authService.AccessSigner())

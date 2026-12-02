@@ -209,6 +209,12 @@ type Config struct {
 	// (Sections 11-12) through the existing taxi outbox. Requires the Fleet
 	// client (FLEET_PARTNER_SERVICE_URL/SECRET).
 	TaxiFleetMarketplaceFeedEnabled bool
+
+	// CommunicationURL and CommunicationSecret reach communication-service
+	// for customer-driver chat and calls; both empty keeps chat off (the
+	// booking chat triggers write nothing).
+	CommunicationURL    string
+	CommunicationSecret []byte
 	// TaxiManagedSettlementEnabled isolates corporate settlement from the
 	// legacy direct-to-provider wallet path (Section 8 TAX-020A). Default
 	// false until Section 12 exists; turning it on stops corporate work
@@ -379,6 +385,8 @@ func Load() Config {
 		TaxiOrganizationProvidersEnabled:    getEnvBool("TAXI_ORGANIZATION_PROVIDERS_ENABLED", false),
 		TaxiOrganizationProvidersKillSwitch: getEnvBool("TAXI_ORGANIZATION_PROVIDERS_KILL_SWITCH", false),
 		TaxiFleetMarketplaceFeedEnabled:     getEnvBool("TAXI_FLEET_MARKETPLACE_FEED_ENABLED", false),
+		CommunicationURL:                    os.Getenv("TAXI_COMMUNICATION_URL"),
+		CommunicationSecret:                 []byte(os.Getenv("TAXI_COMMUNICATION_SECRET")),
 		TaxiManagedSettlementEnabled:        getEnvBool("TAXI_MANAGED_SETTLEMENT_ENABLED", false),
 		TaxiFleetExecutionCallers:           splitCSV(getEnv("TAXI_FLEET_EXECUTION_CALLERS", "fleet-partner-service")),
 		TaxiFleetReservationTTL:             time.Duration(getEnvInt("TAXI_FLEET_RESERVATION_TTL_SECONDS", 300)) * time.Second,
@@ -418,6 +426,11 @@ func Load() Config {
 // trips are published to Fleet: the feed on and the Fleet surface not killed.
 func (c Config) FleetMarketplaceFeedActive() bool {
 	return c.TaxiFleetMarketplaceFeedEnabled && !c.TaxiFleetKillSwitch
+}
+
+// ChatActive reports whether customer-driver chat is configured.
+func (c Config) ChatActive() bool {
+	return c.CommunicationURL != "" && len(c.CommunicationSecret) >= 32
 }
 
 func (c Config) Validate() error {
