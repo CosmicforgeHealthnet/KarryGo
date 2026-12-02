@@ -1,12 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:karryam_chat/karryam_chat.dart';
 
-/// The rider's live delivery chats: the customer and the vendor, with
-/// Message and Call. Only open chats show, and a rider only has chats for
-/// deliveries they currently carry, so this is exactly who to contact now.
-/// Phone numbers are never shown.
-class DeliveryChatContacts extends StatelessWidget {
-  const DeliveryChatContacts({super.key});
+import '../chat_backend.dart';
+import '../state/chat_hub.dart';
+import 'call_screen.dart';
+import 'chat_design.dart';
+import 'chat_hub_scope.dart';
+import 'chat_room_screen.dart';
+
+/// Who the other side of a driver's or rider's chat is.
+String chatRoleLabel(String kind) => switch (kind) {
+  'CUSTOMER_RIDER' || 'CUSTOMER_DRIVER' => 'Customer',
+  'FLEET_DRIVER' => 'Fleet',
+  _ => 'Vendor',
+};
+
+/// A driver's live chats for the job in hand: the customer, the vendor or the
+/// fleet, each with Message and Call. Only open chats show, and a driver only
+/// has chats for work they currently carry, so this is exactly who to
+/// contact now. Phone numbers are never shown. Shows nothing when there is
+/// no chat.
+class ChatContactsCard extends StatelessWidget {
+  const ChatContactsCard({super.key, this.margin});
+
+  final EdgeInsetsGeometry? margin;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +38,7 @@ class DeliveryChatContacts extends StatelessWidget {
         if (threads.isEmpty) return const SizedBox.shrink();
         final p = ChatPalette.of(context);
         return Container(
-          margin: const EdgeInsets.only(bottom: 16),
+          margin: margin ?? const EdgeInsets.only(bottom: 16),
           padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
           decoration: BoxDecoration(
             color: p.theirBubble,
@@ -54,13 +70,6 @@ class DeliveryChatContacts extends StatelessWidget {
     );
   }
 }
-
-/// Who the other side of a rider's chat is.
-String chatRoleLabel(String kind) => switch (kind) {
-  'CUSTOMER_RIDER' => 'Customer',
-  'FLEET_DRIVER' => 'Fleet',
-  _ => 'Vendor',
-};
 
 class _ContactRow extends StatelessWidget {
   const _ContactRow({required this.hub, required this.thread});

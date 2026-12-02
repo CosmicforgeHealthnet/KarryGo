@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../core/widgets/driver_map.dart';
 import '../../../../core/widgets/driver_state_art.dart';
 import '../../../../core/theme/karryam_theme.dart';
@@ -253,6 +254,8 @@ class ProviderActiveTripScreen extends StatelessWidget {
               child: ListView(
                 padding: EdgeInsets.fromLTRB(20, 20, 20, 12),
                 children: [
+                  // The rider's customer (or fleet), with Message and Call.
+                  const ChatContactsCard(),
                   Row(
                     children: [
                       Expanded(

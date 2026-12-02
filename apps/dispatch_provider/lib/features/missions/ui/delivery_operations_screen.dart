@@ -1,4 +1,4 @@
-import '../../chat/delivery_chat_contacts.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import 'mission_action_panel.dart';
 import '../../../shared/widgets/journey_icon.dart';
 import '../../../shared/widgets/account_components.dart';
@@ -865,7 +865,7 @@ class _DeliveryOperationsScreenState extends State<DeliveryOperationsScreen> {
                     const SizedBox(height: 16),
                   ],
                   if (_trip != null) ...[
-                    const DeliveryChatContacts(),
+                    const ChatContactsCard(),
                     Container(
                       padding: const EdgeInsets.all(22),
                       decoration: BoxDecoration(

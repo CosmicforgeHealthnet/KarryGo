@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../core/widgets/driver_map.dart';
 import '../../../../core/widgets/driver_state_art.dart';
 import '../../../../core/theme/karryam_theme.dart';
@@ -79,6 +80,21 @@ class ProviderDashboardScreen extends StatelessWidget {
                           ),
                         ),
                       ),
+                      // Messages, only while chat is connected.
+                      if (ChatHubScope.maybeOf(context) case final chat?)
+                        ListenableBuilder(
+                          listenable: chat,
+                          builder: (_, _) => chat.inbox == null
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(left: 12),
+                                  child: Material(
+                                    color: colors.card,
+                                    shape: const CircleBorder(),
+                                    child: ChatHeaderButton(hub: chat),
+                                  ),
+                                ),
+                        ),
                       if (onOpenNotifications != null) ...[
                         const SizedBox(width: 12),
                         Material(

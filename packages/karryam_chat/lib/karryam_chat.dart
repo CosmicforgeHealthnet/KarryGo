@@ -14,6 +14,7 @@ export 'src/state/chat_hub.dart';
 export 'src/state/chat_inbox_controller.dart';
 export 'src/state/chat_room_controller.dart' show Tick, OutgoingState;
 export 'src/ui/call_screen.dart';
+export 'src/ui/chat_contacts_card.dart';
 export 'src/ui/chat_design.dart';
 export 'src/ui/chat_header_button.dart';
 export 'src/ui/chat_hub_scope.dart';

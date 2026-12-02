@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:dispatch_provider/features/chat/delivery_chat_contacts.dart';
 import 'package:dispatch_provider/features/chat/dispatch_chat_backend.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
