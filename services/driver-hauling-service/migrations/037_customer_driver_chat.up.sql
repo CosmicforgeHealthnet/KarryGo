@@ -7,8 +7,10 @@
 --
 -- Fleets' own private jobs (hauling_private_execution_mappings) have their
 -- fleet chat instead and are left out. Their booking row is written before
--- the mapping in the same transaction, so the publish trigger is DEFERRED to
--- commit, when the mapping is visible.
+-- the mapping in the same transaction, so the chat outbox worker checks the
+-- mapping when it delivers (after commit) and skips those rows. The triggers
+-- run immediately: a deferred trigger would leave pending events that block
+-- ALTER TABLE haulage_bookings in later migrations.
 --
 -- Rows go onto the existing hauling_domain_outbox under the target
 -- 'communication-service', delivered by the chat outbox worker.
@@ -63,10 +65,6 @@ BEGIN
   IF NOT hauling_chat_feed_enabled() THEN
     RETURN NULL;
   END IF;
-  -- A fleet's private job: the fleet chat covers it.
-  IF EXISTS (SELECT 1 FROM hauling_private_execution_mappings WHERE canonical_booking_id = NEW.id) THEN
-    RETURN NULL;
-  END IF;
   IF TG_OP = 'UPDATE' THEN
     was_open := hauling_chat_open(OLD.status, OLD.provider_id);
     old_provider := OLD.provider_id;
@@ -105,7 +103,6 @@ CREATE TRIGGER hauling_chat_feed_version
   FOR EACH ROW EXECUTE FUNCTION hauling_chat_feed_version();
 
 DROP TRIGGER IF EXISTS hauling_chat_feed_publish ON haulage_bookings;
-CREATE CONSTRAINT TRIGGER hauling_chat_feed_publish
+CREATE TRIGGER hauling_chat_feed_publish
   AFTER INSERT OR UPDATE ON haulage_bookings
-  DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION hauling_chat_feed_publish();

@@ -2,7 +2,11 @@ package privateexecution
 
 import (
 	"context"
+	haulchat "cosmicforge/logistics/services/hauling-service/internal/features/chat"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -154,7 +158,8 @@ func TestHaulingChatFollowsTheBookingAndItsDriver(t *testing.T) {
 }
 
 // A fleet's private job writes its booking before the mapping in one
-// transaction; the deferred trigger still sees the mapping and stays silent.
+// transaction; the chat worker sees the mapping after commit and never sends
+// the chat.
 func TestHaulingChatSkipsAFleetsPrivateJob(t *testing.T) {
 	pool := chatPool(t, true)
 	in := validHaulingPrivateInput()
@@ -163,8 +168,27 @@ func TestHaulingChatSkipsAFleetsPrivateJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(chatEvents(t, pool, created.CanonicalBookingID)); n != 0 {
-		t.Fatalf("a private job opened %d customer chat events", n)
+	sent := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Other tests' rows share the database; count only this job's.
+		body, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(body), created.CanonicalBookingID) {
+			sent++
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	worker := &haulchat.OutboxWorker{DB: pool, URL: server.URL, Secret: []byte("0123456789abcdef0123456789abcdef")}
+	if err := worker.RunBatch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var pending int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM hauling_domain_outbox WHERE target='communication-service'
+		AND aggregate_id=$1 AND (delivered_at IS NULL OR last_error NOT LIKE 'skipped%')`, created.CanonicalBookingID).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if sent != 0 || pending != 0 {
+		t.Fatalf("private job chat: %d sent, %d not skipped", sent, pending)
 	}
 }
 

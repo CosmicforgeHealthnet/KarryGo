@@ -86,6 +86,16 @@ func (w *OutboxWorker) RunBatch(ctx context.Context) error {
 	}
 	rows.Close()
 	for _, r := range batch {
+		// A fleet's private job has the fleet chat; its mapping exists by now
+		// (the booking has committed).
+		var private bool
+		if err := w.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM hauling_private_execution_mappings WHERE canonical_booking_id = $1::uuid)`, r.AggregateID).Scan(&private); err != nil {
+			continue
+		}
+		if private {
+			_, _ = w.DB.Exec(ctx, `UPDATE hauling_domain_outbox SET delivered_at=now(),lease_owner=NULL,lease_until=NULL,last_error='skipped: private job' WHERE id=$1`, r.ID)
+			continue
+		}
 		err := w.deliver(ctx, r)
 		var permanent *permanentError
 		switch {
@@ -128,7 +138,11 @@ func (w *OutboxWorker) deliver(ctx context.Context, r row) error {
 	if err = serviceauth.SignRequest(req, serviceName, w.Secret, body, time.Now().UTC()); err != nil {
 		return err
 	}
-	resp, err := w.Client.Do(req)
+	client := w.Client
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("chat event delivery outcome unknown: %w", err)
 	}

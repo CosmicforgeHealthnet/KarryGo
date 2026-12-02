@@ -1,6 +1,7 @@
 package main
 
 import (
+	ridechat "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/chat"
 	"context"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/adminintervention"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/adminresources"
@@ -399,6 +400,15 @@ func main() {
 				ServiceName: movement.SourceService, Secret: cfg.CustomerServiceSecret,
 			},
 		}).Run(ctx, 5*time.Second)
+	}
+
+	// Customer-rider chat for directly booked deliveries (migration 000081):
+	// switched on for every connection only when chat is configured.
+	if err := ridechat.SetFeed(ctx, db, cfg.CommunicationURL != ""); err != nil {
+		log.Fatalf("set chat feed: %v", err)
+	}
+	if cfg.CommunicationURL != "" {
+		go (&ridechat.OutboxWorker{DB: db, URL: cfg.CommunicationURL, Secret: cfg.CommunicationSecret}).Run(ctx)
 	}
 
 	engine := router.New(cfg, db, redisClient, authService, requestService, tripService, bookingService, mediaClient)
