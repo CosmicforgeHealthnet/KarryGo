@@ -374,7 +374,13 @@ say "verify=ok ledger=$(echo 'SELECT count(*) FROM karrygo_deploy_migrations;' |
 PHASE=start
 log "== 7. start the candidate"
 RELEASE_OVERRIDE="$NEXT_RELEASE" svc_compose up -d --no-deps app
-wait_healthy "$APP" 180 || die "candidate did not become healthy"
+if ! wait_healthy "$APP" 180; then
+  # Redacted, bounded diagnostics: the reason a candidate failed must be
+  # visible in the deploy log, without settings values.
+  docker inspect -f 'state={{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{end}} exit={{.State.ExitCode}} restarts={{.RestartCount}}' "$APP" 2>/dev/null | sed 's/^/DISPATCH_MIGRATION candidate_/' || true
+  docker logs --tail 60 "$APP" 2>&1 | redact | sed 's/^/    candidate| /' || true
+  die "candidate did not become healthy"
+fi
 [ "$(docker inspect -f '{{.Image}}' "$APP")" = "$(docker image inspect -f '{{.Id}}' "$IMAGE")" ] || die "running image is not the candidate"
 [ "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(docker inspect -f '{{.Image}}' "$APP")")" = "$REVISION" ] ||
   die "running revision is not $REVISION"

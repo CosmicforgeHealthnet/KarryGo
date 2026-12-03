@@ -76,6 +76,14 @@ class AutomaticStagingDeploy(unittest.TestCase):
         self.assertIn("provision/$s.sh' wire", text)
         self.assertIn("reapply-settings.sh", text)
 
+    def test_service_local_settings_are_generated_not_overwritten(self):
+        text = WORKFLOW.read_text()
+        self.assertIn("platform/settings/$svc.sh", text)
+        hook = (ROOT / "deploy/platform/settings/driver-dispatch-delivery-service.sh").read_text()
+        self.assertIn("ensure_generated_secret \"$SVC_ENV_PATH\" DISPATCH_TRACK_TOKEN_SECRET", hook)
+        lib = (ROOT / "deploy/platform/bin/lib.sh").read_text()
+        self.assertIn("SETTING_PRESENT", lib)
+
 
 if __name__ == "__main__":
     unittest.main()

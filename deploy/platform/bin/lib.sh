@@ -125,3 +125,23 @@ wait_healthy() {
 current_image() {
   [ -f "$SVC_RELEASE" ] && sed -n 's/^IMAGE=//p' "$SVC_RELEASE" | head -1
 }
+
+# ensure_generated_secret <file> <key>: a SERVICE-LOCAL secret (one only this
+# service signs and verifies) that a newer release requires. Generated once on
+# the server; an existing real value is never replaced. Never use this for a
+# value another service must share. Prints the key name only.
+ensure_generated_secret() {
+  local file="$1" key="$2" current tmp
+  check_private_file "$file"
+  current="$(sed -n "s/^$key=//p" "$file" | tail -1 | tr -d "\"'")"
+  if [ -n "$current" ] && [ "${current#development-}" = "$current" ]; then
+    echo "SETTING_PRESENT $key"
+    return 0
+  fi
+  tmp="$(mktemp "$(dirname "$file")/.settings.XXXXXX")"
+  grep -v "^$key=" "$file" >"$tmp" || true
+  printf '%s=%s\n' "$key" "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" >>"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$file"
+  echo "SETTING_GENERATED $key"
+}

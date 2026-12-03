@@ -58,7 +58,7 @@ jobs:
 
       - name: Validate deployment script syntax
         run: |
-          for f in deploy/platform/bin/*.sh deploy/platform/provision/*.sh; do
+          for f in deploy/platform/bin/*.sh deploy/platform/provision/*.sh deploy/platform/settings/*.sh; do
             [ -e "$f" ] && bash -n "$f"
           done
           python3 -m py_compile deploy/platform/bin/vendor-rehearsal.py deploy/platform/bin/admin-auto-deploy.py deploy/platform/bin/reconcile-staging.py
@@ -260,6 +260,7 @@ jobs:
           mkdir -p "$scratch/bundle/platform/compose"
           cp -r deploy/platform/bin "$scratch/bundle/platform/bin"
           [ ! -d deploy/platform/provision ] || cp -r deploy/platform/provision "$scratch/bundle/platform/provision"
+          [ ! -d deploy/platform/settings ] || cp -r deploy/platform/settings "$scratch/bundle/platform/settings"
           cp deploy/platform/services.tsv "$scratch/bundle/platform/"
           cp -r deploy/platform/network "$scratch/bundle/platform/network"
           cp deploy/vendor-service/docker-compose.staging.yml "$scratch/bundle/platform/vendor.yml"
@@ -272,6 +273,13 @@ jobs:
           ssh "${opts[@]}" "$target" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin" <<< "$GHCR_TOKEN"
           trap 'ssh "${opts[@]}" "$target" "docker logout ghcr.io" || true; rm -rf "$scratch"' EXIT
 
+          # Service-local settings that this revision requires (generated once,
+          # never replacing an existing value) are put in place first.
+          for svc in $SERVICES; do
+            if [ -f "deploy/platform/settings/$svc.sh" ]; then
+              ssh "${opts[@]}" "$target" "bash '$remote/platform/settings/$svc.sh'" || echo "::warning::settings hook failed for $svc"
+            fi
+          done
           # Provision new services (their hook generates private settings on
           # the server; secret values travel on stdin only), then preflight
           # every selected service before changing any of them.
