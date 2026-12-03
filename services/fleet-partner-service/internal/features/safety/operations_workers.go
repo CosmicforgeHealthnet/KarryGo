@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
 
 const JobSafetySweep = "section19.safety_sweep"
@@ -44,6 +48,40 @@ func (s *OperationsService) handleSafetySweep(ctx context.Context, j jobs.Job) e
 	if p.OrganizationID != j.OrganizationID {
 		return jobs.ErrTenantMismatch
 	}
-	_, e := s.o.Pool.Exec(ctx, `UPDATE fleet_partner_corrective_actions SET status='OVERDUE',version=version+1,updated_at=now() WHERE organization_id=$1 AND status IN('OPEN','IN_PROGRESS') AND due_at<now()`, p.OrganizationID)
-	return e
+	// Section 61.6 (W7): each action that becomes overdue announces
+	// corrective_action.overdue in the same transaction.
+	t := tenant.Context{OrganizationID: p.OrganizationID, ActorType: tenant.ActorTypeSystem, ActorID: "safety-sweep", CorrelationID: j.CorrelationID}
+	return database.WithinTx(ctx, s.o.Pool, func(tx pgx.Tx) error {
+		rows, e := tx.Query(ctx, `UPDATE fleet_partner_corrective_actions SET status='OVERDUE',version=version+1,updated_at=now() WHERE organization_id=$1 AND status IN('OPEN','IN_PROGRESS') AND due_at<now() RETURNING id,version`, p.OrganizationID)
+		if e != nil {
+			return e
+		}
+		type overdue struct {
+			id      string
+			version int64
+		}
+		var changed []overdue
+		for rows.Next() {
+			var o overdue
+			if e = rows.Scan(&o.id, &o.version); e != nil {
+				rows.Close()
+				return e
+			}
+			changed = append(changed, o)
+		}
+		rows.Close()
+		if e = rows.Err(); e != nil {
+			return e
+		}
+		if s.o.Events == nil {
+			return nil
+		}
+		for _, o := range changed {
+			if e = s.o.Events.Publish(ctx, tx, "corrective_action.overdue.v1", "corrective_action", o.id, o.version, t.OrganizationID, t.CorrelationID,
+				map[string]any{"correctiveActionId": o.id, "status": "OVERDUE"}); e != nil {
+				return e
+			}
+		}
+		return nil
+	})
 }

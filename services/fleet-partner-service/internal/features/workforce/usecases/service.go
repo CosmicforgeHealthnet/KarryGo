@@ -534,7 +534,20 @@ func (s *Service) AssignmentAction(ctx context.Context, t tenant.Context, id, to
 			return apperrors.Conflict("Version conflict.", x)
 		}
 		_ = s.history(ctx, tx, t, "SHIFT_ASSIGNMENT", id, old.Status, to, "", v.Version, v)
-		return s.record(ctx, tx, t, "shift_assignment."+strings.ToLower(to)+".v1", "shift_assignment", id, v.Version, v)
+		if x = s.record(ctx, tx, t, "shift_assignment."+strings.ToLower(to)+".v1", "shift_assignment", id, v.Version, v); x != nil {
+			return x
+		}
+		// Section 61.2 (W7): attendance is the shift lifecycle of the
+		// assigned person, announced under its Section 61 names.
+		switch to {
+		case "CHECKED_IN":
+			return s.record(ctx, tx, t, "shift.started.v1", "shift_assignment", id, v.Version, v)
+		case "CHECKED_OUT":
+			return s.record(ctx, tx, t, "shift.ended.v1", "shift_assignment", id, v.Version, v)
+		case "CANCELLED":
+			return s.record(ctx, tx, t, "shift.cancelled.v1", "shift_assignment", id, v.Version, v)
+		}
+		return nil
 	})
 	return v, e
 }
@@ -623,7 +636,14 @@ func (s *Service) LeaveAction(ctx context.Context, t tenant.Context, id, to stri
 			return apperrors.Conflict("Version conflict.", x)
 		}
 		_ = s.history(ctx, tx, t, "LEAVE", id, old.Status, to, "", v.Version, v)
-		return s.record(ctx, tx, t, "leave."+strings.ToLower(to)+".v1", "leave", id, v.Version, v)
+		if x = s.record(ctx, tx, t, "leave."+strings.ToLower(to)+".v1", "leave", id, v.Version, v); x != nil {
+			return x
+		}
+		// Section 61.2 (W7): leave.decided announces an approval or rejection.
+		if to == "APPROVED" || to == "REJECTED" {
+			return s.record(ctx, tx, t, "leave.decided.v1", "leave", id, v.Version, v)
+		}
+		return nil
 	})
 	return v, e
 }

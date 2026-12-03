@@ -34,6 +34,9 @@
               "$ref": "#/components/messages/approval.executed"
             },
             {
+              "$ref": "#/components/messages/approval.expired"
+            },
+            {
               "$ref": "#/components/messages/approval.invalidated"
             },
             {
@@ -268,6 +271,9 @@
               "$ref": "#/components/messages/corrective_action.created"
             },
             {
+              "$ref": "#/components/messages/corrective_action.overdue"
+            },
+            {
               "$ref": "#/components/messages/cost_allocation.recorded"
             },
             {
@@ -430,6 +436,9 @@
               "$ref": "#/components/messages/fleet.settlement_instruction.created"
             },
             {
+              "$ref": "#/components/messages/fuel_transaction.anomaly_detected"
+            },
+            {
               "$ref": "#/components/messages/fuel_transaction.created"
             },
             {
@@ -517,6 +526,9 @@
               "$ref": "#/components/messages/invoice.issued"
             },
             {
+              "$ref": "#/components/messages/invoice.overdue"
+            },
+            {
               "$ref": "#/components/messages/invoice.pending_approval"
             },
             {
@@ -539,6 +551,9 @@
             },
             {
               "$ref": "#/components/messages/leave.created"
+            },
+            {
+              "$ref": "#/components/messages/leave.decided"
             },
             {
               "$ref": "#/components/messages/legal_hold.applied"
@@ -1066,10 +1081,19 @@
               "$ref": "#/components/messages/service_catalog_item.deactivated"
             },
             {
+              "$ref": "#/components/messages/shift.cancelled"
+            },
+            {
               "$ref": "#/components/messages/shift.created"
             },
             {
+              "$ref": "#/components/messages/shift.ended"
+            },
+            {
               "$ref": "#/components/messages/shift.published"
+            },
+            {
+              "$ref": "#/components/messages/shift.started"
             },
             {
               "$ref": "#/components/messages/shift.updated"
@@ -1468,6 +1492,18 @@
         "title": "approval.executed",
         "x-classification": "confidential",
         "x-event-type": "approval.executed",
+        "x-family": false,
+        "x-retention-class": "audit"
+      },
+      "approval.expired": {
+        "contentType": "application/json",
+        "name": "approval.expired",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "approval.expired",
+        "x-classification": "confidential",
+        "x-event-type": "approval.expired",
         "x-family": false,
         "x-retention-class": "audit"
       },
@@ -2431,6 +2467,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "corrective_action.overdue": {
+        "contentType": "application/json",
+        "name": "corrective_action.overdue",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "corrective_action.overdue",
+        "x-classification": "internal",
+        "x-event-type": "corrective_action.overdue",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "cost_allocation.recorded": {
         "contentType": "application/json",
         "name": "cost_allocation.recorded",
@@ -3139,6 +3187,18 @@
         "x-family": true,
         "x-retention-class": "operational"
       },
+      "fuel_transaction.anomaly_detected": {
+        "contentType": "application/json",
+        "name": "fuel_transaction.anomaly_detected",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "fuel_transaction.anomaly_detected",
+        "x-classification": "internal",
+        "x-event-type": "fuel_transaction.anomaly_detected",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "fuel_transaction.created": {
         "contentType": "application/json",
         "name": "fuel_transaction.created",
@@ -3511,6 +3571,18 @@
         "x-family": false,
         "x-retention-class": "financial"
       },
+      "invoice.overdue": {
+        "contentType": "application/json",
+        "name": "invoice.overdue",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "invoice.overdue",
+        "x-classification": "confidential",
+        "x-event-type": "invoice.overdue",
+        "x-family": false,
+        "x-retention-class": "financial"
+      },
       "invoice.pending_approval": {
         "contentType": "application/json",
         "name": "invoice.pending_approval",
@@ -3616,6 +3688,18 @@
         "title": "leave.created",
         "x-classification": "confidential",
         "x-event-type": "leave.created",
+        "x-family": false,
+        "x-retention-class": "personal"
+      },
+      "leave.decided": {
+        "contentType": "application/json",
+        "name": "leave.decided",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "leave.decided",
+        "x-classification": "confidential",
+        "x-event-type": "leave.decided",
         "x-family": false,
         "x-retention-class": "personal"
       },
@@ -5791,6 +5875,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "shift.cancelled": {
+        "contentType": "application/json",
+        "name": "shift.cancelled",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "shift.cancelled",
+        "x-classification": "internal",
+        "x-event-type": "shift.cancelled",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "shift.created": {
         "contentType": "application/json",
         "name": "shift.created",
@@ -5803,6 +5899,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "shift.ended": {
+        "contentType": "application/json",
+        "name": "shift.ended",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "shift.ended",
+        "x-classification": "internal",
+        "x-event-type": "shift.ended",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "shift.published": {
         "contentType": "application/json",
         "name": "shift.published",
@@ -5812,6 +5920,18 @@
         "title": "shift.published",
         "x-classification": "internal",
         "x-event-type": "shift.published",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "shift.started": {
+        "contentType": "application/json",
+        "name": "shift.started",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "shift.started",
+        "x-classification": "internal",
+        "x-event-type": "shift.started",
         "x-family": false,
         "x-retention-class": "operational"
       },

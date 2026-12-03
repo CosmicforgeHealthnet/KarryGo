@@ -683,24 +683,51 @@ type HistoryEntry struct {
 // reached a terminal state.
 func (r *Repository) ExpireOverdue(ctx context.Context, q database.Querier,
 	limit int) (int64, error) {
+	expired, err := r.ExpireOverdueRequests(ctx, q, limit)
+	return int64(len(expired)), err
+}
+
+// ExpiredRequest is one approval request the sweep expired (W7).
+type ExpiredRequest struct {
+	ID             string
+	OrganizationID string
+	Version        int64
+	ActionType     string
+}
+
+// ExpireOverdueRequests expires overdue pending requests and returns them so
+// the caller can announce approval.expired in the same transaction.
+func (r *Repository) ExpireOverdueRequests(ctx context.Context, q database.Querier,
+	limit int) ([]ExpiredRequest, error) {
 	if q == nil {
 		q = r.db
 	}
 	if limit <= 0 {
 		limit = 200
 	}
-	tag, err := q.Exec(ctx, `
+	rows, err := q.Query(ctx, `
 		UPDATE fleet_partner_approval_requests
 		SET status = 'EXPIRED', version = version + 1, updated_at = now()
 		WHERE id IN (
 			SELECT id FROM fleet_partner_approval_requests
 			WHERE status = 'PENDING' AND expires_at <= now()
 			ORDER BY expires_at LIMIT $1
-		)`, limit)
+			FOR UPDATE SKIP LOCKED
+		)
+		RETURNING id, organization_id, version, action`, limit)
 	if err != nil {
-		return 0, fmt.Errorf("approvals: expire overdue: %w", err)
+		return nil, fmt.Errorf("approvals: expire overdue: %w", err)
 	}
-	return tag.RowsAffected(), nil
+	defer rows.Close()
+	var out []ExpiredRequest
+	for rows.Next() {
+		var e ExpiredRequest
+		if err := rows.Scan(&e.ID, &e.OrganizationID, &e.Version, &e.ActionType); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
 // ---------------------------------------------------------------------------
