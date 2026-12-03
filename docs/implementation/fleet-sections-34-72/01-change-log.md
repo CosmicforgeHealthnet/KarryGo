@@ -26,6 +26,14 @@ Every change to another service, `shared/go` or deployment files, by stream.
 | Stream | Service / path | Change | Why | Compatibility |
 |---|---|---|---|---|
 | W1 | `deploy/platform/fleet-staging-modules.txt` | Three explicit staging flags | New code defaults would otherwise change staging behaviour | Staging behaviour unchanged |
+| W8 | `shared/go/fleetevents` (new) | Receiver for `POST /internal/fleet-events/v1/events`: Section 61 envelope parsing, HMAC caller check (`fleet-partner-service`), inbox dedupe by eventId, payload redaction for sensitive classes, restriction helpers | One implementation of the Fleet event contract for every consumer | New package; nothing existing changed |
+| W8 | driver-dispatch-delivery-service (`000081`) | Consumes Fleet organization/membership/asset events into its existing authority-restriction table; eligibility also checks membership restrictions | 60-1: suspended organizations, inactive memberships and blocked vehicles stop being matched | `DISPATCH_FLEET_EVENTS_CONSUMER_ENABLED` default false; additive migration |
+| W8 | driver-taxi-service (`032`) | Same consumer into authority restrictions | 60-1 | `TAXI_FLEET_EVENTS_CONSUMER_ENABLED` default false |
+| W8 | driver-hauling-service (`037`) | Same consumer; private execution checks membership restriction; identity resolve adds `matchClassification` (no_match/single_match/split_match/ambiguous_match) | 60-1, 60-6 | `HAULING_FLEET_EVENTS_CONSUMER_ENABLED` default false; old MATCHED/NOT_FOUND/CONFLICT outcome unchanged |
+| W8 | support-dispute-service (`012`) | Organization-scoped minimized read of `GET /admin/complaints/:id` for `fleet-partner-service` (by `X-Organization-ID`, others 404); trigger + relay of `support.case.changed` to Fleet `/support/events` | 60-4 (Fleet got 403), 60-2 | `SUPPORT_DISPUTE_FLEET_COMPLAINT_READ_ENABLED`, `SUPPORT_DISPUTE_FLEET_CASE_EVENTS_ENABLED` default false; admin read unchanged |
+| W8 | payment-wallet-service | Organization-scoped ledger-entry read (org wallet and provider sub-wallet lines, paged, platform accounts refused); `wallet.entry.posted.v1` producer on the finance outbox | 60-5 | `PAYMENT_WALLET_WALLET_ENTRY_EVENTS_ENABLED` default false (keep off until Fleet maps the event, see open items) |
+| W8 | analytics-service (`012`) | Stores one curated row per Fleet event (payload removed for confidential/restricted/personal) | 60-1 / 24 | `ANALYTICS_FLEET_EVENTS_ENABLED` default false |
+| W8 | notification-service (`013`) | Audit inbox for Fleet events; sends nothing | 60-1 | `NOTIFICATION_FLEET_EVENTS_ENABLED` default false |
 
 ## Handoffs (not backend; recorded for the owners)
 
@@ -33,3 +41,12 @@ Every change to another service, `shared/go` or deployment files, by stream.
   `validation_error`, `rate_limit_exceeded`, `downstream_unavailable`, `mfa_required`,
   `invalid_token`, ...); read `error.reason` for the specific case. Then set
   `FLEET_PARTNER_SECTION63_ERROR_CODES=true` on staging.
+
+## Open cross-service items (from W8)
+
+- Fleet must map wallet.entry.posted and wallet.provider_allocation/subwallet/withdrawal events in `/finance/events` before `PAYMENT_WALLET_WALLET_ENTRY_EVENTS_ENABLED` is turned on (sent to W7).
+- Fleet asset events must carry the platform vehicle reference (sent to W7).
+- Fleet has no ingest route for provider.availability.changed / provider.verification.changed / vehicle.verification.changed (sent to W7); producers follow once it exists.
+- Fleet must trust `support-dispute-service` on `/support/events` (sent to W7).
+- 60-7 admin emergency restriction / audit export: no Fleet command exists (coordinator).
+- Hauling open-marketplace matching does not know a driver's organization, so an organization restriction applies at private execution only.
