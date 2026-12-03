@@ -650,6 +650,11 @@ type Config struct {
 	// AnalyticsSnapshotWorkerEnabled schedules hourly/daily/monthly
 	// analytics snapshot jobs.
 	AnalyticsSnapshotWorkerEnabled bool
+	// SupportEventsAllowedCallers may post /support/events (default
+	// support-dispute-service). PlatformEventsAllowedCallers may post
+	// /platform-events (provider/vehicle availability and verification).
+	SupportEventsAllowedCallers  []string
+	PlatformEventsAllowedCallers []string
 }
 
 // DownstreamTimeouts is one service's read/write timeout override.
@@ -1064,6 +1069,9 @@ func Load() (Config, error) {
 		FuelAnomalyInterval:            getEnvDuration("FUEL_ANOMALY_INTERVAL", 15*time.Minute),
 		InvoiceOverdueLocalHour:        getEnvInt("INVOICE_OVERDUE_LOCAL_HOUR", 1),
 		AnalyticsSnapshotWorkerEnabled: getEnvBool("ANALYTICS_SNAPSHOT_WORKER_ENABLED", false),
+		SupportEventsAllowedCallers:    parseCallerList(getEnv("FLEET_SUPPORT_EVENTS_ALLOWED_CALLERS", "support-dispute-service")),
+		PlatformEventsAllowedCallers: parseCallerList(getEnv("FLEET_PLATFORM_EVENTS_ALLOWED_CALLERS",
+			"driver-dispatch-delivery-service,driver-hauling-service,driver-taxi-service,verification-compliance-service")),
 	}
 
 	cfg.Clients = map[string]ClientConfig{
@@ -1504,6 +1512,17 @@ func validateAddr(addr string) error {
 		return fmt.Errorf("port must be between 1 and 65535")
 	}
 	return nil
+}
+
+// parseCallerList splits a comma-separated caller allowlist (W7).
+func parseCallerList(value string) []string {
+	var out []string
+	for _, part := range strings.Split(value, ",") {
+		if name := strings.TrimSpace(part); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // parseNamedSecrets parses "name=secret,name2=secret2" (W7).

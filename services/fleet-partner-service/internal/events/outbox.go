@@ -83,6 +83,11 @@ func NewOutboxRepository(db database.Querier) *OutboxRepository {
 //     delivery exists if and only if the event committed.
 func (r *OutboxRepository) Append(ctx context.Context, q database.Querier, envelope Envelope) error {
 	envelope = EnrichFromContext(ctx, envelope)
+	enriched, err := enrichPlatformReferences(ctx, q, envelope)
+	if err != nil {
+		return err
+	}
+	envelope = enriched
 	headers, err := json.Marshal(map[string]string{
 		"correlationId": envelope.CorrelationID,
 		"producer":      envelope.Producer,
@@ -124,6 +129,70 @@ func (r *OutboxRepository) Append(ctx context.Context, q database.Querier, envel
 		return fmt.Errorf("outbox: append: %w", err)
 	}
 	return nil
+}
+
+// enrichPlatformReferences adds the platform identifiers consumer services
+// need to act on Fleet eligibility events (W7/W8): asset events carry
+// data.platformVehicleReference when the asset is linked to a platform
+// vehicle, membership events carry data.membershipId, data.providerId,
+// data.providerService and data.serviceCategory. Fields a publisher already
+// set are never overwritten, public-integration events are left untouched
+// (organization webhooks get exactly their documented payload), and a
+// missing row simply adds nothing.
+func enrichPlatformReferences(ctx context.Context, q database.Querier, envelope Envelope) (Envelope, error) {
+	if IsPublicIntegration(envelope.EventType) || envelope.OrganizationID == "" || len(envelope.Payload) == 0 || envelope.Payload[0] != '{' {
+		return envelope, nil
+	}
+	var add map[string]any
+	switch envelope.AggregateType {
+	case "asset":
+		var vehicle string
+		err := q.QueryRow(ctx, `SELECT platform_vehicle_id FROM fleet_partner_assets WHERE organization_id = $1 AND id = $2`,
+			envelope.OrganizationID, envelope.AggregateID).Scan(&vehicle)
+		if err == nil && vehicle != "" {
+			add = map[string]any{"platformVehicleReference": vehicle}
+		}
+	case "provider_membership":
+		var service, category string
+		var provider *string
+		err := q.QueryRow(ctx, `SELECT provider_service, service_category, provider_id
+			FROM fleet_partner_organization_provider_memberships WHERE organization_id = $1 AND id = $2`,
+			envelope.OrganizationID, envelope.AggregateID).Scan(&service, &category, &provider)
+		if err == nil {
+			add = map[string]any{"membershipId": envelope.AggregateID, "providerService": service, "serviceCategory": category}
+			if provider != nil && *provider != "" {
+				add["providerId"] = *provider
+			}
+		}
+	}
+	if len(add) == 0 {
+		return envelope, nil
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(envelope.Payload, &payload); err != nil {
+		return envelope, nil
+	}
+	changed := false
+	for key, value := range add {
+		if _, present := payload[key]; present {
+			continue
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return envelope, err
+		}
+		payload[key] = raw
+		changed = true
+	}
+	if !changed {
+		return envelope, nil
+	}
+	merged, err := json.Marshal(payload)
+	if err != nil {
+		return envelope, err
+	}
+	envelope.Payload = merged
+	return envelope, nil
 }
 
 // EnrichFromContext fills the Section 61 context fields an envelope builder

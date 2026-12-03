@@ -1062,9 +1062,12 @@ func (c *Components) InternalSection16Routes() RouteRegistrar {
 
 // InternalSection22To23Routes mounts payment, support-event and SLA ingestion
 // only on the HMAC-authenticated service surface.
-func (c *Components) InternalSection22To23Routes() RouteRegistrar {
+func (c *Components) InternalSection22To23Routes(cfg config.Config) RouteRegistrar {
 	financeHandler := financeopshttp.NewInternalHandler(c.FinanceOperations)
-	engagementHandler := engagementhttp.NewInternalHandler(c.Engagement)
+	// W7: support.case.changed arrives from support-dispute-service; the
+	// route now refuses any other authenticated caller.
+	engagementHandler := engagementhttp.NewInternalHandler(c.Engagement).
+		WithSupportEventCallers(cfg.SupportEventsAllowedCallers)
 	return func(group *gin.RouterGroup) {
 		financeHandler.RegisterInternalRoutes(group)
 		engagementHandler.RegisterInternalRoutes(group)
@@ -1128,4 +1131,15 @@ func (r redisCounter) Incr(ctx context.Context, key string, window time.Duration
 		return 0, err
 	}
 	return incr.Val(), nil
+}
+
+// InternalPlatformEventRoutes mounts POST /platform-events (W7, gap 60-2):
+// provider.availability.changed, provider.verification.changed and
+// vehicle.verification.changed from the owning services.
+func (c *Components) InternalPlatformEventRoutes(cfg config.Config) RouteRegistrar {
+	if c.Synchronization == nil || len(cfg.PlatformEventsAllowedCallers) == 0 {
+		return func(*gin.RouterGroup) {}
+	}
+	handler := synchronization.NewPlatformEventHandler(c.Synchronization, cfg.PlatformEventsAllowedCallers)
+	return handler.RegisterInternalRoutes
 }

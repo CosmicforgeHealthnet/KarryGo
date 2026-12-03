@@ -311,6 +311,7 @@ var generated = []Entry{
 	// route_coverage_test.go's manifestless-package list either. Found and
 	// fixed while building Section 28's service-auth route-scoping registry.
 	{Method: "POST", Path: "/internal/fleet-partner/v1/finance/events", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/platform-events", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/finance/operations/:id/replay", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/finance/projections/:id/replay", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/marketplace-offers/:offerId/provider-accept", RiskClass: ratelimit.RiskInternalService},

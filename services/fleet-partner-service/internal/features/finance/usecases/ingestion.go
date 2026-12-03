@@ -75,6 +75,12 @@ func (s *Service) IngestWalletEvent(ctx context.Context, raw []byte) (string, er
 		subjectType, subjectID := "AGGREGATE", envelope.AggregateID
 		if value, ok := payload["jobReference"].(string); ok && value != "" {
 			subjectType, subjectID = "JOB", value
+		} else if value, ok := payload["providerSubWalletId"].(string); ok && value != "" {
+			// W7 (60-5): allocation, withdrawal and sub-wallet events are
+			// projected under the provider sub-wallet they move money on.
+			subjectType, subjectID = "PROVIDER_SUBWALLET", value
+		} else if value, ok := payload["ledgerAccountId"].(string); ok && value != "" && projectionType == "WALLET_ENTRY" {
+			subjectType, subjectID = "LEDGER_ACCOUNT", value
 		}
 		amount, err := models.MinorAmount(payload, "amountMinor", "amountPaidMinor")
 		if err != nil {
