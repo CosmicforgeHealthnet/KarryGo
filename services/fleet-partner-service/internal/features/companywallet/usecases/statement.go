@@ -99,11 +99,12 @@ func (s *Service) ProviderStatement(ctx context.Context, in StatementInput) (Pro
 	}
 
 	for _, allocation := range allocations {
-		// A draft or rejected allocation is not a fact about the provider's
-		// money and is not shown; showing one would promise a payment that the
-		// company has not made.
+		// A draft, rejected or cancelled allocation is not a fact about the
+		// provider's money and is not shown; showing one would promise a
+		// payment that the company has not made.
 		if allocation.Status == models.AllocationDraft ||
-			allocation.Status == models.AllocationRejected {
+			allocation.Status == models.AllocationRejected ||
+			allocation.Status == models.AllocationCancelled {
 			continue
 		}
 		direction := models.DirectionCredit

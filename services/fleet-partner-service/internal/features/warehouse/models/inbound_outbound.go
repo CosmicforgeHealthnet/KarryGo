@@ -56,7 +56,11 @@ type ReceiptLine struct {
 	DiscrepancyResolution string     `json:"discrepancyResolution"`
 	DiscrepancyNote       string     `json:"discrepancyNote"`
 	ReceivedAt            *time.Time `json:"receivedAt"`
-	Version               int64      `json:"version"`
+	// ItemDefinitionID and ExpiryAt are set when the line was expected
+	// against an item master (W4).
+	ItemDefinitionID string     `json:"itemDefinitionId,omitempty"`
+	ExpiryAt         *time.Time `json:"expiryAt,omitempty"`
+	Version          int64      `json:"version"`
 }
 
 // ReceiptCreateInput creates an expected receipt.
@@ -81,6 +85,8 @@ type ReceiptLineCreateInput struct {
 	Unit              string  `json:"unit"`
 	ExpectedQuantity  float64 `json:"expectedQuantity"`
 	PutawayLocationID string  `json:"putawayLocationId"`
+	// ExpiryAt is required when the SKU's item master is expiry tracked (W4).
+	ExpiryAt *time.Time `json:"expiryAt"`
 }
 
 // ReceiptCommandInput drives arrive, receive, resolve, complete and cancel.

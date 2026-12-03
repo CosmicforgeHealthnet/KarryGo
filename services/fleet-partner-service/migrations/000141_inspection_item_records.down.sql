@@ -1,0 +1,3 @@
+DROP TRIGGER IF EXISTS trg_fleet_inspection_item_records_open ON fleet_partner_inspection_item_records;
+DROP TABLE IF EXISTS fleet_partner_inspection_item_records;
+DROP FUNCTION IF EXISTS fleet_partner_inspection_item_records_open();

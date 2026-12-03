@@ -11,6 +11,7 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/companywallet/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/features/companywallet/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
@@ -113,6 +114,21 @@ func (s *Service) executeAllocation(ctx context.Context, config WorkerConfig,
 	readBack := instruction.Status == models.AllocationUnknown ||
 		instruction.Status == models.AllocationReconciling ||
 		instruction.WalletOperationID != ""
+	attempts := instruction.Version
+	if !readBack && instruction.Status == models.AllocationApproved {
+		// Claim the instruction for submission before calling Wallet. Until
+		// this commits the instruction can still be cancelled (W4); once it
+		// commits a cancel is refused, so a cancel can never race a
+		// submission that is already in flight. A conflict means the
+		// instruction changed after it was claimed (for example it was
+		// cancelled): leave it alone.
+		claimed, err := s.markAllocationSubmissionPending(ctx, config, instruction)
+		if err != nil || !claimed {
+			return err
+		}
+		instruction.Status = models.AllocationSubmissionPending
+		instruction.Version++
+	}
 	if readBack {
 		result, callErr = s.opts.Wallet.ReadOperationByKey(ctx, meta, instruction.OrganizationID,
 			"PROVIDER_ALLOCATION", instruction.IdempotencyKey)
@@ -141,7 +157,7 @@ func (s *Service) executeAllocation(ctx context.Context, config WorkerConfig,
 
 	status, code := classifyOutcome(callErr, models.AllocationCompleted,
 		models.AllocationUnknown, models.AllocationFailedRetryable, models.AllocationFailedPermanent)
-	if status == models.AllocationFailedRetryable && instruction.Version >= int64(config.MaxAttempts) {
+	if status == models.AllocationFailedRetryable && attempts >= int64(config.MaxAttempts) {
 		status = models.AllocationDeadLetter
 	}
 
@@ -185,6 +201,27 @@ func (s *Service) executeAllocation(ctx context.Context, config WorkerConfig,
 		s.count("fleet_partner_wallet_unknown_outcomes_total", map[string]string{"operation": "allocation"})
 	}
 	return nil
+}
+
+// markAllocationSubmissionPending moves an APPROVED instruction to
+// SUBMISSION_PENDING under its version. It reports false, with no error, when
+// the instruction changed since it was claimed.
+func (s *Service) markAllocationSubmissionPending(ctx context.Context, config WorkerConfig,
+	instruction models.AllocationInstruction) (bool, error) {
+	err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		if writeErr := s.opts.Repository.SetAllocationStatus(ctx, tx, instruction.OrganizationID,
+			instruction.ID, instruction.Version, models.AllocationSubmissionPending, "", "", "",
+			config.Owner); writeErr != nil {
+			return writeErr
+		}
+		return s.opts.Repository.AppendAllocationHistory(ctx, tx, instruction.OrganizationID,
+			instruction.ID, instruction.Status, models.AllocationSubmissionPending, "",
+			"SYSTEM", config.Owner, instruction.CorrelationID)
+	})
+	if errors.Is(err, repositories.ErrVersionConflict) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // executeWithdrawal submits one approved withdrawal to Wallet, or reads it back.

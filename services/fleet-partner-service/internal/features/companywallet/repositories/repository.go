@@ -361,11 +361,35 @@ func (r *Repository) SetAllocationStatus(ctx context.Context, q database.Querier
 		    freshness_state = CASE WHEN $4 = 'COMPLETED' THEN 'CURRENT' ELSE freshness_state END,
 		    version = version + 1, updated_at = now()
 		WHERE id = $1 AND organization_id = $2 AND version = $3
-		  AND status NOT IN ('COMPLETED', 'FAILED_PERMANENT', 'REJECTED', 'REVERSED')`,
+		  AND status NOT IN ('COMPLETED', 'FAILED_PERMANENT', 'REJECTED', 'REVERSED', 'CANCELLED')`,
 		id, organizationID, expectedVersion, status, walletOperationID,
 		walletTransactionReference, safeErrorCode, updatedBy)
 	if err != nil {
 		return fmt.Errorf("companywallet: set allocation status: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrVersionConflict
+	}
+	return nil
+}
+
+// CancelAllocation withdraws an instruction that has not been handed to
+// Wallet. The status guard is repeated in SQL so a worker that claimed the
+// row after the caller read it (and moved it to SUBMISSION_PENDING) makes the
+// cancel fail with ErrVersionConflict instead of cancelling a submission that
+// may already be in flight.
+func (r *Repository) CancelAllocation(ctx context.Context, q database.Querier,
+	organizationID, id string, expectedVersion int64, cancelledBy, reason string) error {
+	tag, err := r.q(q).Exec(ctx, `
+		UPDATE fleet_partner_provider_allocation_instructions
+		SET status = 'CANCELLED', cancelled_by = $4, cancelled_at = now(),
+		    cancellation_reason = $5, updated_by = $4,
+		    version = version + 1, updated_at = now()
+		WHERE id = $1 AND organization_id = $2 AND version = $3
+		  AND status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED')`,
+		id, organizationID, expectedVersion, cancelledBy, reason)
+	if err != nil {
+		return fmt.Errorf("companywallet: cancel allocation: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrVersionConflict
@@ -516,7 +540,7 @@ func (r *Repository) CountLiveAllocationForPurpose(ctx context.Context, q databa
 		WHERE organization_id = $1 AND provider_membership_id = $2
 		  AND business_reference_type = $3 AND business_reference_id = $4
 		  AND allocation_type = $5
-		  AND status NOT IN ('REJECTED', 'FAILED_PERMANENT', 'DEAD_LETTER', 'REVERSED'))`,
+		  AND status NOT IN ('REJECTED', 'FAILED_PERMANENT', 'DEAD_LETTER', 'REVERSED', 'CANCELLED'))`,
 		organizationID, membershipID, referenceType, referenceID, allocationType).Scan(&exists)
 	return exists, err
 }

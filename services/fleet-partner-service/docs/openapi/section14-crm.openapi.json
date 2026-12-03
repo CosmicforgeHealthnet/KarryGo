@@ -602,6 +602,148 @@
         ],
         "type": "object"
       },
+      "ContractAmendmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "commercialSnapshot": {
+            "type": "object"
+          },
+          "effectiveFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveTo": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expectedVersion": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "reason": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "renewalTerms": {
+            "type": "object"
+          },
+          "serviceScope": {
+            "type": "object"
+          },
+          "terminationTerms": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "effectiveFrom",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ContractAmendmentResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "approvalRequestId": {
+            "description": "Opaque identifier.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "baseVersionId": {
+            "description": "Opaque identifier.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "commercialSnapshot": {
+            "type": "object"
+          },
+          "contentFingerprint": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "contractId": {
+            "description": "Opaque identifier.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "contractVersionId": {
+            "description": "Opaque identifier.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "description": "Opaque identifier.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveTo": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "Opaque identifier.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "proposedVersionNumber": {
+            "minimum": 2,
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "renewalTerms": {
+            "type": "object"
+          },
+          "serviceScope": {
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "AWAITING_APPROVAL",
+              "APPROVED",
+              "ACTIVATED",
+              "SUPERSEDED"
+            ],
+            "type": "string"
+          },
+          "terminationTerms": {
+            "type": "object"
+          },
+          "version": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "contractId",
+          "baseVersionId",
+          "proposedVersionNumber",
+          "effectiveFrom",
+          "reason",
+          "contentFingerprint",
+          "status",
+          "createdBy",
+          "version",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "ContractCreateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5324,6 +5466,257 @@
         "x-expected-version-required": true,
         "x-feature-flag": "CONTRACT_ACTIVATION_ENABLED",
         "x-handler": "Handler.activateContract",
+        "x-idempotency-required": true,
+        "x-permission": "crm.contracts.activate",
+        "x-tenant-scope": true
+      }
+    },
+    "/fleet-partner/v1/contracts/{contractId}/amendments": {
+      "post": {
+        "description": "Production handler: `Handler.createContractAmendment`. Feature flag: `CONTRACTS_ENABLED`. Required corporate permission: `crm.contracts.manage`. Idempotency-Key is required; stable replays return the original result and fingerprint conflicts return 409. expectedVersion in the request body or If-Match is required; stale versions return 409.",
+        "operationId": "createContractAmendment",
+        "parameters": [
+          {
+            "description": "Opaque resource identifier.",
+            "in": "path",
+            "name": "contractId",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationID"
+          },
+          {
+            "$ref": "#/components/parameters/RequestID"
+          },
+          {
+            "$ref": "#/components/parameters/BranchID"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "synthetic": {
+                  "summary": "Synthetic, non-secret example",
+                  "value": {
+                    "expectedVersion": 7,
+                    "reasonCode": "CUSTOMER_REQUEST"
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ContractAmendmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ContractAmendmentResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Section 14 operation."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "CorporateBearer": []
+          }
+        ],
+        "summary": "Create Contract Amendment",
+        "tags": [
+          "Contracts"
+        ],
+        "x-branch-scope": true,
+        "x-expected-version-required": true,
+        "x-feature-flag": "CONTRACTS_ENABLED",
+        "x-handler": "Handler.createContractAmendment",
+        "x-idempotency-required": true,
+        "x-permission": "crm.contracts.manage",
+        "x-tenant-scope": true
+      }
+    },
+    "/fleet-partner/v1/contracts/{contractId}/amendments/{amendmentId}/activate": {
+      "post": {
+        "description": "Production handler: `Handler.activateContractAmendment`. Feature flag: `CONTRACT_ACTIVATION_ENABLED`. Required corporate permission: `crm.contracts.activate`. Idempotency-Key is required; stable replays return the original result and fingerprint conflicts return 409. expectedVersion in the request body or If-Match is required; stale versions return 409.",
+        "operationId": "activateContractAmendment",
+        "parameters": [
+          {
+            "description": "Opaque resource identifier.",
+            "in": "path",
+            "name": "contractId",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque resource identifier.",
+            "in": "path",
+            "name": "amendmentId",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationID"
+          },
+          {
+            "$ref": "#/components/parameters/RequestID"
+          },
+          {
+            "$ref": "#/components/parameters/BranchID"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "synthetic": {
+                  "summary": "Synthetic, non-secret example",
+                  "value": {
+                    "expectedVersion": 7,
+                    "reasonCode": "CUSTOMER_REQUEST"
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ContractActivationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ContractActivationResponse"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Section 14 operation."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [
+          {
+            "CorporateBearer": []
+          }
+        ],
+        "summary": "Activate Contract Amendment",
+        "tags": [
+          "Contracts"
+        ],
+        "x-branch-scope": true,
+        "x-expected-version-required": true,
+        "x-feature-flag": "CONTRACT_ACTIVATION_ENABLED",
+        "x-handler": "Handler.activateContractAmendment",
         "x-idempotency-required": true,
         "x-permission": "crm.contracts.activate",
         "x-tenant-scope": true

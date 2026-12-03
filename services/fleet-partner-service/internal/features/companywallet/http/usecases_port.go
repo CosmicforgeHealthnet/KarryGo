@@ -12,6 +12,7 @@ import (
 // UseCases lists the usecases.Service methods this package calls. The concrete
 // type satisfies it implicitly and is wired in internal/app.
 type UseCases interface {
+	CancelAllocation(ctx context.Context, in usecases.CancelAllocationInput) (models.AllocationInstruction, error)
 	DecideAllocation(ctx context.Context, t tenant.Context, id string, expectedVersion int64, approve bool, reasonCode string) (models.AllocationInstruction, error)
 	DecideWithdrawal(ctx context.Context, t tenant.Context, membershipID string, id string, expectedVersion int64, approve bool, reasonCode string) (models.WithdrawalRequest, error)
 	GetPolicy(ctx context.Context, t tenant.Context) (models.WithdrawalPolicy, error)

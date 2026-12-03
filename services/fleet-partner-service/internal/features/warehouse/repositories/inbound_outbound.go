@@ -26,11 +26,11 @@ func scanReceipt(row pgx.Row) (models.WarehouseReceipt, error) {
 	return v, e
 }
 
-const receiptLineCols = `id,receipt_id,line_number,sku,owner_type,owner_reference,lot_reference,serial_reference,unit,expected_quantity,received_quantity,damaged_quantity,quarantined_quantity,accepted_quantity,COALESCE(inventory_item_id,''),COALESCE(quarantine_item_id,''),COALESCE(putaway_location_id,''),status,discrepancy_status,discrepancy_resolution,discrepancy_note,received_at,version`
+const receiptLineCols = `id,receipt_id,line_number,sku,owner_type,owner_reference,lot_reference,serial_reference,unit,expected_quantity,received_quantity,damaged_quantity,quarantined_quantity,accepted_quantity,COALESCE(inventory_item_id,''),COALESCE(quarantine_item_id,''),COALESCE(putaway_location_id,''),status,discrepancy_status,discrepancy_resolution,discrepancy_note,received_at,version,COALESCE(item_definition_id,''),expiry_at`
 
 func scanReceiptLine(row pgx.Row) (models.ReceiptLine, error) {
 	var v models.ReceiptLine
-	e := row.Scan(&v.ID, &v.ReceiptID, &v.LineNumber, &v.SKU, &v.OwnerType, &v.OwnerReference, &v.LotReference, &v.SerialReference, &v.Unit, &v.ExpectedQuantity, &v.ReceivedQuantity, &v.DamagedQuantity, &v.QuarantinedQuantity, &v.AcceptedQuantity, &v.InventoryItemID, &v.QuarantineItemID, &v.PutawayLocationID, &v.Status, &v.DiscrepancyStatus, &v.DiscrepancyResolution, &v.DiscrepancyNote, &v.ReceivedAt, &v.Version)
+	e := row.Scan(&v.ID, &v.ReceiptID, &v.LineNumber, &v.SKU, &v.OwnerType, &v.OwnerReference, &v.LotReference, &v.SerialReference, &v.Unit, &v.ExpectedQuantity, &v.ReceivedQuantity, &v.DamagedQuantity, &v.QuarantinedQuantity, &v.AcceptedQuantity, &v.InventoryItemID, &v.QuarantineItemID, &v.PutawayLocationID, &v.Status, &v.DiscrepancyStatus, &v.DiscrepancyResolution, &v.DiscrepancyNote, &v.ReceivedAt, &v.Version, &v.ItemDefinitionID, &v.ExpiryAt)
 	return v, e
 }
 

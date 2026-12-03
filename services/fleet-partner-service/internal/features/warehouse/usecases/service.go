@@ -335,6 +335,12 @@ func (s *Service) Receipt(ctx context.Context, t tenant.Context, in models.Recei
 	if w.Status != "ACTIVE" {
 		return models.Item{}, apperrors.Conflict("Warehouse is not active.", nil)
 	}
+	// W4: a SKU with an item master is received only within its tracking
+	// rules (lot, serial, expiry, unit) and while the master is active.
+	definitionID, e := s.receivableDefinition(ctx, nil, t.OrganizationID, in.OwnerType, in.OwnerReference, in.SKU, in.Unit, in.LotReference, in.SerialReference, in.ExpiryAt, in.Quantity)
+	if e != nil {
+		return models.Item{}, e
+	}
 	var item models.Item
 	e = s.tx(ctx, func(tx pgx.Tx) error {
 		if x := s.capacity(ctx, tx, t.OrganizationID, in.LocationID, in.Quantity); x != nil {
@@ -349,6 +355,12 @@ func (s *Service) Receipt(ctx context.Context, t tenant.Context, in models.Recei
 			item, x = s.repo.AddItemQuantity(ctx, tx, t.OrganizationID, item.ID, in.Quantity)
 		}
 		if x != nil {
+			return x
+		}
+		if definitionID != "" && item.SerialReference != "" && item.QuantityProjection > 1 {
+			return apperrors.Conflict("This serial number is already in stock.", nil)
+		}
+		if x = s.linkStockToDefinition(ctx, tx, t.OrganizationID, &item, definitionID); x != nil {
 			return x
 		}
 		before := item.QuantityProjection - in.Quantity

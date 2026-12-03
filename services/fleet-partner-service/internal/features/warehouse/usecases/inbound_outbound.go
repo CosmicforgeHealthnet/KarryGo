@@ -190,9 +190,19 @@ func (s *Service) CreateWarehouseReceipt(ctx context.Context, t tenant.Context, 
 					return x
 				}
 			}
+			definitionID, x := s.receivableDefinition(ctx, tx, t.OrganizationID, l.OwnerType, l.OwnerReference, l.SKU, l.Unit, l.LotReference, l.SerialReference, l.ExpiryAt, l.ExpectedQuantity)
+			if x != nil {
+				return x
+			}
 			line, x := s.ops().InsertReceiptLine(ctx, tx, t.OrganizationID, models.ReceiptLine{ID: ids.New("whrl"), ReceiptID: v.ID, LineNumber: i + 1, SKU: strings.TrimSpace(l.SKU), OwnerType: l.OwnerType, OwnerReference: l.OwnerReference, LotReference: l.LotReference, SerialReference: l.SerialReference, Unit: l.Unit, ExpectedQuantity: l.ExpectedQuantity, PutawayLocationID: l.PutawayLocationID})
 			if x != nil {
 				return x
+			}
+			if definitionID != "" || l.ExpiryAt != nil {
+				if x = s.itemDefs().SetReceiptLineItemDefinition(ctx, tx, t.OrganizationID, line.ID, definitionID, l.ExpiryAt); x != nil {
+					return x
+				}
+				line.ItemDefinitionID, line.ExpiryAt = definitionID, l.ExpiryAt
 			}
 			v.Lines = append(v.Lines, line)
 		}
@@ -403,10 +413,32 @@ func (s *Service) receiveLine(ctx context.Context, tx pgx.Tx, t tenant.Context, 
 		discrepancy = "OPEN"
 	}
 	key := models.Item{OrganizationID: t.OrganizationID, WarehouseID: r.WarehouseID, OwnerType: l.OwnerType, OwnerReference: l.OwnerReference, SKU: l.SKU, LotReference: l.LotReference, SerialReference: l.SerialReference, Unit: l.Unit, Condition: "GOOD"}
+	// W4: a line expected against an item master carries its master and
+	// expiry onto the stock it creates; a serial-tracked line receives at
+	// most one unit.
+	definitionID := l.ItemDefinitionID
+	key.ExpiryAt = l.ExpiryAt
+	if defs := s.itemDefs(); defs != nil {
+		if definitionID != "" {
+			d, x := defs.GetItemDefinition(ctx, tx, t.OrganizationID, definitionID)
+			if x != nil {
+				return x
+			}
+			if d.Status != "ACTIVE" {
+				return errState("The item master for " + l.SKU + " is not active.")
+			}
+			if d.SerialTracking && c.ReceivedQuantity > 1 {
+				return apperrors.Validation("A serial-tracked item is received one unit per serial number.", []apperrors.FieldViolation{{Field: "receivedQuantity", Message: "At most 1 for a serial-tracked line."}})
+			}
+		}
+	}
 	itemID := ""
 	if accepted > 0 {
 		item, x := s.stockIn(ctx, tx, t, key, r.ReceivingLocationID, accepted, "AVAILABLE", "receipt:"+l.ID, "WAREHOUSE_RECEIPT")
 		if x != nil {
+			return x
+		}
+		if x = s.linkStockToDefinition(ctx, tx, t.OrganizationID, &item, definitionID); x != nil {
 			return x
 		}
 		itemID = item.ID
@@ -416,6 +448,9 @@ func (s *Service) receiveLine(ctx context.Context, tx pgx.Tx, t tenant.Context, 
 		key.Condition = "DAMAGED"
 		item, x := s.stockIn(ctx, tx, t, key, r.QuarantineLocationID, held, "QUARANTINED", "receipt-quarantine:"+l.ID, "RECEIPT_QUARANTINE")
 		if x != nil {
+			return x
+		}
+		if x = s.linkStockToDefinition(ctx, tx, t.OrganizationID, &item, definitionID); x != nil {
 			return x
 		}
 		quarantineID = item.ID

@@ -143,3 +143,72 @@ type SafetyDecline struct {
 	// whichever kind of company work it was declined from.
 	Source string
 }
+
+// ItemRecord is one checklist item result recorded while an inspection is
+// open (W4, Section 59 POST /inspections/{id}/items). It is upserted per item
+// code until completion and frozen afterwards.
+type ItemRecord struct {
+	ID               string    `json:"id"`
+	InspectionID     string    `json:"inspectionId"`
+	ItemCode         string    `json:"itemCode"`
+	Passed           bool      `json:"passed"`
+	Advisory         bool      `json:"advisory"`
+	EvidenceMediaIDs []string  `json:"evidenceMediaIds"`
+	Note             string    `json:"note"`
+	RecordedBy       string    `json:"recordedBy"`
+	Version          int64     `json:"version"`
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+}
+
+// Answer converts a recorded item into the answer the completion rule reads.
+func (r ItemRecord) Answer() Answer {
+	return Answer{ItemCode: r.ItemCode, Passed: r.Passed, Advisory: r.Advisory, EvidenceMediaIDs: r.EvidenceMediaIDs}
+}
+
+// ItemInput is one item result in a record-items request.
+type ItemInput struct {
+	ItemCode         string   `json:"itemCode"`
+	Passed           *bool    `json:"passed"`
+	Advisory         bool     `json:"advisory"`
+	EvidenceMediaIDs []string `json:"evidenceMediaIds"`
+	Note             string   `json:"note"`
+}
+
+// RecordItemsInput records one or more item results. ExpectedVersion is
+// optional: when given, the inspection must still be at that version.
+type RecordItemsInput struct {
+	ExpectedVersion int64       `json:"expectedVersion"`
+	Items           []ItemInput `json:"items"`
+}
+
+// RecordItemsResult is the inspection after recording plus every item
+// recorded on it so far.
+type RecordItemsResult struct {
+	Inspection Inspection   `json:"inspection"`
+	Items      []ItemRecord `json:"items"`
+}
+
+// MaxItemsPerRecord bounds one record-items request.
+const MaxItemsPerRecord = 200
+
+// MergeAnswers overlays the answers given at completion on the items recorded
+// beforehand: an item answered in the completion body wins over its recorded
+// value, and every other recorded item still counts.
+func MergeAnswers(recorded []ItemRecord, body []Answer) []Answer {
+	byCode := map[string]int{}
+	out := make([]Answer, 0, len(recorded)+len(body))
+	for _, r := range recorded {
+		byCode[r.ItemCode] = len(out)
+		out = append(out, r.Answer())
+	}
+	for _, a := range body {
+		if i, ok := byCode[a.ItemCode]; ok {
+			out[i] = a
+			continue
+		}
+		byCode[a.ItemCode] = len(out)
+		out = append(out, a)
+	}
+	return out
+}

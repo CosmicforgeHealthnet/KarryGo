@@ -391,6 +391,7 @@ func manifestlessRoutes() []liveRoute {
 		tenant("POST", "/providers/:membershipId/sub-wallet/allocations/:allocationId/approve"),
 		tenant("POST", "/providers/:membershipId/sub-wallet/allocations/:allocationId/reject"),
 		tenant("POST", "/providers/:membershipId/sub-wallet/allocations/:allocationId/replay"),
+		tenant("POST", "/allocations/:allocationId/cancel"),
 		tenant("POST", "/providers/:membershipId/sub-wallet/withdrawals"),
 		tenant("POST", "/providers/:membershipId/sub-wallet/withdrawals/:withdrawalId/approve"),
 		tenant("POST", "/providers/:membershipId/sub-wallet/withdrawals/:withdrawalId/reject"),

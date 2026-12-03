@@ -61,6 +61,8 @@ type Item struct {
 	Version            int64      `json:"version"`
 	CreatedAt          time.Time  `json:"createdAt"`
 	UpdatedAt          time.Time  `json:"updatedAt"`
+	// ItemDefinitionID references the item master when the SKU has one (W4).
+	ItemDefinitionID string `json:"itemDefinitionId,omitempty"`
 }
 type Movement struct {
 	ID                 string    `json:"id"`

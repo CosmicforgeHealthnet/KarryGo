@@ -410,3 +410,103 @@ func (s *Service) ReplayAllocation(ctx context.Context, t tenant.Context, member
 			ResourceID: id, RequestID: t.RequestID, CorrelationID: t.CorrelationID})
 	})
 }
+
+// CancelAllocationInput withdraws an allocation before it reaches Wallet.
+type CancelAllocationInput struct {
+	Tenant          tenant.Context
+	AllocationID    string
+	ExpectedVersion int64
+	Reason          string
+	// MayCancelOthers is true when the caller holds the allocation approve
+	// permission. Without it only the requester may cancel their own request.
+	MayCancelOthers bool
+}
+
+// CancelAllocation withdraws an allocation that has not been submitted to
+// payment-wallet-service (W4, Section 59 POST /allocations/{id}/cancel).
+//
+// Only DRAFT, PENDING_APPROVAL and APPROVED instructions qualify: once the
+// execution worker has claimed an instruction (SUBMISSION_PENDING) a Wallet
+// submission may be in flight, and UNKNOWN or any terminal state means the
+// answer is already, or may already be, a money movement. Those are refused;
+// a movement that happened is undone by a reversal, never by a cancel.
+//
+// A repeated cancel of an already-cancelled allocation returns it unchanged,
+// so a retry after a lost response is harmless. A reason is mandatory.
+func (s *Service) CancelAllocation(ctx context.Context, in CancelAllocationInput) (models.AllocationInstruction, error) {
+	var result models.AllocationInstruction
+	if err := s.writesEnabled(); err != nil {
+		return result, err
+	}
+	if !s.opts.Flags.AllocationEnabled {
+		return result, notFound("Allocation")
+	}
+	if err := requireText(in.Reason, "reason"); err != nil {
+		return result, err
+	}
+	t := in.Tenant
+	err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		instruction, readErr := s.opts.Repository.LockAllocation(ctx, tx, t.OrganizationID, in.AllocationID)
+		if readErr != nil {
+			if errors.Is(readErr, repositories.ErrNotFound) {
+				return notFound("Allocation")
+			}
+			return readErr
+		}
+		if !branchVisible(t, instruction.BranchID) {
+			return notFound("Allocation")
+		}
+		requester := instruction.RequestedBy == t.ActorID
+		if !requester && !in.MayCancelOthers {
+			return errorcodes.Forbidden(errorcodes.ProviderAllocationNotAllowed,
+				"Only the requester or an allocation approver can cancel this allocation.")
+		}
+		if instruction.Status == models.AllocationCancelled {
+			result = instruction
+			return nil
+		}
+		if !models.CancellableAllocationStatus(instruction.Status) {
+			return errorcodes.Conflict(errorcodes.WalletOperationConflict,
+				"This allocation has already been submitted to the wallet or has finished, so it can no longer be cancelled.")
+		}
+		if in.ExpectedVersion != 0 && in.ExpectedVersion != instruction.Version {
+			return errorcodes.Conflict(errorcodes.WalletOperationConflict,
+				"The allocation changed since it was read.")
+		}
+		if writeErr := s.opts.Repository.CancelAllocation(ctx, tx, t.OrganizationID, instruction.ID,
+			instruction.Version, t.ActorID, in.Reason); writeErr != nil {
+			return writeErr
+		}
+		safeReason := "CANCELLED_BY_REQUESTER"
+		if !requester {
+			safeReason = "CANCELLED_BY_APPROVER"
+		}
+		if writeErr := s.opts.Repository.AppendAllocationHistory(ctx, tx, t.OrganizationID,
+			instruction.ID, instruction.Status, models.AllocationCancelled, safeReason,
+			string(t.ActorType), t.ActorID, t.CorrelationID); writeErr != nil {
+			return writeErr
+		}
+		if writeErr := s.audit.Record(ctx, tx, audit.Entry{OrganizationID: t.OrganizationID,
+			BranchID: instruction.BranchID, ActorType: string(t.ActorType), ActorID: t.ActorID,
+			Action: "wallet.provider_allocation.cancelled", ResourceType: "provider_allocation",
+			ResourceID: instruction.ID, PreviousValues: map[string]any{"status": instruction.Status},
+			NewValues: map[string]any{"status": models.AllocationCancelled, "cancelledBy": safeReason},
+			Reason:    in.Reason, RequestID: t.RequestID, CorrelationID: t.CorrelationID}); writeErr != nil {
+			return writeErr
+		}
+		previous := instruction.Status
+		instruction.Status = models.AllocationCancelled
+		instruction.Version++
+		result = instruction
+		return s.publish(ctx, tx, "organization.provider_allocation.cancelled.v1",
+			"PROVIDER_ALLOCATION", instruction.ID, instruction.Version, t,
+			map[string]any{"allocationId": instruction.ID, "membershipId": instruction.ProviderMembershipID,
+				"previousStatus": previous, "status": models.AllocationCancelled,
+				"cancelledBy": safeReason})
+	})
+	if errors.Is(err, repositories.ErrVersionConflict) {
+		return result, errorcodes.Conflict(errorcodes.WalletOperationConflict,
+			"The allocation changed since it was read.")
+	}
+	return result, err
+}

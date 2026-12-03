@@ -181,13 +181,30 @@ const (
 	AllocationReconciling       = "RECONCILING"
 	AllocationReversed          = "REVERSED"
 	AllocationDeadLetter        = "DEAD_LETTER"
+	// AllocationCancelled is terminal: the instruction was withdrawn before it
+	// was ever handed to payment-wallet-service (W4, Section 59).
+	AllocationCancelled = "CANCELLED"
 )
+
+// CancellableAllocationStatus reports whether an instruction has not yet been
+// handed to payment-wallet-service and may therefore still be cancelled.
+// SUBMISSION_PENDING and every later state mean a submission may already be
+// in flight, so the answer there is always no: the only safe way back from a
+// money movement that may have happened is a reversal, never a cancel.
+func CancellableAllocationStatus(status string) bool {
+	switch status {
+	case AllocationDraft, AllocationPendingApproval, AllocationApproved:
+		return true
+	default:
+		return false
+	}
+}
 
 // TerminalAllocationStatus reports whether an instruction has finished moving.
 func TerminalAllocationStatus(status string) bool {
 	switch status {
 	case AllocationCompleted, AllocationFailedPermanent, AllocationRejected,
-		AllocationReversed, AllocationDeadLetter:
+		AllocationReversed, AllocationDeadLetter, AllocationCancelled:
 		return true
 	default:
 		return false

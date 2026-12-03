@@ -13,6 +13,7 @@ import (
 type Store interface {
 	AppendAllocationHistory(ctx context.Context, q database.Querier, organizationID string, instructionID string, previous string, next string, reasonCode string, actorType string, actorID string, correlationID string) error
 	AppendWithdrawalHistory(ctx context.Context, q database.Querier, organizationID string, withdrawalID string, previous string, next string, reasonCode string, actorType string, actorID string, correlationID string) error
+	CancelAllocation(ctx context.Context, q database.Querier, organizationID string, id string, expectedVersion int64, cancelledBy string, reason string) error
 	ClaimAllocations(ctx context.Context, limit int) ([]models.AllocationInstruction, error)
 	ClaimWithdrawals(ctx context.Context, limit int) ([]models.WithdrawalRequest, error)
 	CountLiveAllocationForPurpose(ctx context.Context, q database.Querier, organizationID string, membershipID string, referenceType string, referenceID string, allocationType string) (bool, error)

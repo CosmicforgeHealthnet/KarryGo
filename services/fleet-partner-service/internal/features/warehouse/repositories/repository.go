@@ -181,11 +181,15 @@ func collect[T any](rows pgx.Rows, scan func(pgx.Row) (T, error)) ([]T, error) {
 // Inventory items and movements
 // ---------------------------------------------------------------------------
 
-const itemCols = `id,organization_id,warehouse_id,location_id,owner_type,owner_reference,sku,batch_reference,lot_reference,serial_reference,quantity_projection,reserved_quantity,unit,status,expiry_at,condition,version,created_at,updated_at`
+const itemCols = `id,organization_id,warehouse_id,location_id,owner_type,owner_reference,sku,batch_reference,lot_reference,serial_reference,quantity_projection,reserved_quantity,unit,status,expiry_at,condition,version,created_at,updated_at,item_definition_id`
 
 func scanItem(row pgx.Row) (models.Item, error) {
 	var v models.Item
-	e := row.Scan(&v.ID, &v.OrganizationID, &v.WarehouseID, &v.LocationID, &v.OwnerType, &v.OwnerReference, &v.SKU, &v.BatchReference, &v.LotReference, &v.SerialReference, &v.QuantityProjection, &v.ReservedQuantity, &v.Unit, &v.Status, &v.ExpiryAt, &v.Condition, &v.Version, &v.CreatedAt, &v.UpdatedAt)
+	var definition *string
+	e := row.Scan(&v.ID, &v.OrganizationID, &v.WarehouseID, &v.LocationID, &v.OwnerType, &v.OwnerReference, &v.SKU, &v.BatchReference, &v.LotReference, &v.SerialReference, &v.QuantityProjection, &v.ReservedQuantity, &v.Unit, &v.Status, &v.ExpiryAt, &v.Condition, &v.Version, &v.CreatedAt, &v.UpdatedAt, &definition)
+	if definition != nil {
+		v.ItemDefinitionID = *definition
+	}
 	return v, e
 }
 

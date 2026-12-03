@@ -3000,6 +3000,42 @@
           }
         }
       }
+    },
+    "/inspections/{inspectionId}/items": {
+      "post": {
+        "operationId": "recordInspectionItems",
+        "tags": [
+          "Section 18"
+        ],
+        "x-permission": "inspections.manage",
+        "x-feature-flag": "INSPECTIONS_ENABLED",
+        "x-auth-class": "corporate",
+        "x-idempotency-required": true,
+        "x-expected-version-required": false,
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "201": {
+            "description": "Resource created"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Permission or tenant scope denied"
+          },
+          "404": {
+            "description": "Resource not found"
+          },
+          "409": {
+            "description": "State, version, or idempotency conflict"
+          }
+        }
+      }
     }
   },
   "components": {

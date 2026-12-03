@@ -613,7 +613,7 @@ func TestSection14OpenAPIInventoryCounts(t *testing.T) {
 	}
 	sort.Strings(ids)
 	t.Logf("validated %d paths, %d operations, operationId range %s..%s", len(paths), operations, ids[0], ids[len(ids)-1])
-	if len(paths) != 69 || operations != 88 {
+	if len(paths) != 71 || operations != 90 { // +2 W4 contract amendment routes
 		t.Fatalf("inventory counts changed: %d paths, %d operations", len(paths), operations)
 	}
 }

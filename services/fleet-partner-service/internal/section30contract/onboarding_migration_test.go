@@ -9,6 +9,10 @@ import (
 // The latest migrations, newest first. Each down file is exercised in
 // reverse order and must remove exactly what its up file added; re-applying
 // must restore it:
+//   - 000143 contract amendments (W4)
+//   - 000142 inventory item master (W4)
+//   - 000141 inspection item records (W4)
+//   - 000140 provider allocation cancellation (W4)
 //   - 000106 support-case message submission ledger and support.manage
 //   - 000105 security.manage for organization staff-session management
 //     (spec 59.10; sessions stay in the auth feature's table)
@@ -36,7 +40,7 @@ import (
 //     one; rolling it back keeps the branches (other records may reference
 //     them) and re-applying it never duplicates them.
 func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
-	if replayMigrationTip(t) != "000106_support_case_messages" {
+	if replayMigrationTip(t) != "000143_contract_amendments" {
 		t.Fatal("review latest migration retention assertions")
 	}
 	pool := isolatedTestDatabase(t, "fleet_partner_onboarding_tip")
@@ -50,6 +54,10 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	// role-permission table for the failure message).
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
+		{"000143", "fleet_partner_contract_amendments", "", "", ""},
+		{"000142", "fleet_partner_inventory_item_definitions", "", "", ""},
+		{"000141", "fleet_partner_inspection_item_records", "", "", ""},
+		{"000140", "fleet_partner_provider_allocation_instructions", "cancelled_by", "", ""},
 		{"000106", "fleet_partner_support_case_messages", "", "", ""},
 		{"000105", "fleet_partner_role_permissions", "", "", "security.manage"},
 		{"000104", "fleet_partner_privacy_requests", "", "", ""},

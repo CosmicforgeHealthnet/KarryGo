@@ -25,7 +25,7 @@ type Route struct {
 }
 
 func TenantRoutes() []Route {
-	return append(coreRoutes(), operationsRoutes()...)
+	return append(append(coreRoutes(), operationsRoutes()...), itemDefinitionRoutes()...)
 }
 
 func coreRoutes() []Route {
@@ -159,6 +159,9 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 	}
 	run := func() (any, error) {
 		if v, e, handled := h.operations(c, t, r); handled {
+			return v, e
+		}
+		if v, e, handled := h.itemDefinitions(c, t, r); handled {
 			return v, e
 		}
 		switch r.OperationID {
@@ -334,6 +337,10 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 	}
 	if e != nil {
 		respond.Error(c, e)
+		return
+	}
+	if page, ok := v.(itemDefinitionPage); ok {
+		respond.List(c, page.data, page.next)
 		return
 	}
 	respond.OK(c, v)

@@ -1,6 +1,9 @@
 package models
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // Provider performance snapshots (spec 17 and 46.2, FLEET-17.10).
 //
@@ -196,9 +199,86 @@ func DeclineCategory(reason string) string {
 // AssignmentRecord is one marketplace or private company assignment as the
 // performance formula reads it.
 type AssignmentRecord struct {
+	MembershipID                       string
 	Origin, AssignmentID, SourceStatus string
 	Accepted, Declined, Expired        bool
 	Reason                             string
 	SafetyRelated                      bool
 	Version                            int64
+}
+
+// ExplainRecord classifies one assignment record into the outcome, decline
+// category and safety flag the formula counts. A decline is safety-related
+// when the provider flagged it so or its reason falls in the Safety category;
+// any other outcome is never safety-related.
+func ExplainRecord(r AssignmentRecord) ExplainedAssignment {
+	a := ExplainedAssignment{AssignmentID: r.AssignmentID, Origin: r.Origin, SourceStatus: r.SourceStatus, SafetyRelated: r.SafetyRelated}
+	a.Outcome = ClassifyAssignment(a.SourceStatus, r.Accepted, r.Declined, r.Expired)
+	if a.Outcome == OutcomeDeclined {
+		category := DeclineCategory(r.Reason)
+		if category == "Safety" {
+			a.SafetyRelated = true
+		}
+		a.DeclineCategory = map[string]string{"Safety": "safety", "Operational": "operational", "Availability": "availability",
+			"Personal": "personal", "Technical": "technical", "Other": "other"}[category]
+	} else {
+		a.SafetyRelated = false
+	}
+	return a
+}
+
+// Organization-wide performance (W4, Section 59 GET /provider-performance).
+
+// MaxPerformanceWindow bounds the period an organization-wide summary covers.
+const MaxPerformanceWindowDays = 366
+
+// PerformanceMember is one provider membership listed by the organization
+// summary.
+type PerformanceMember struct {
+	MembershipID    string
+	ProviderID      string
+	HomeBranchID    string
+	ServiceCategory string
+	Status          string
+	CreatedAt       time.Time
+}
+
+// PerformanceSummaryQuery selects one page of the organization summary.
+type PerformanceSummaryQuery struct {
+	PeriodStart, PeriodEnd time.Time
+	BranchID               string
+	MembershipID           string
+	Limit                  int
+	After                  *time.Time
+	AfterID                string
+	BranchScope            []string
+}
+
+// ProviderPerformanceSummary is one provider's live, explainable counts over
+// the requested period. Like a snapshot it ranks nobody, penalizes nobody and
+// reads no money field.
+type ProviderPerformanceSummary struct {
+	MembershipID     string              `json:"membershipId"`
+	ProviderID       string              `json:"providerId"`
+	HomeBranchID     string              `json:"homeBranchId"`
+	ServiceCategory  string              `json:"serviceCategory"`
+	MembershipStatus string              `json:"membershipStatus"`
+	PeriodStart      time.Time           `json:"periodStart"`
+	PeriodEnd        time.Time           `json:"periodEnd"`
+	FormulaVersion   string              `json:"formulaVersion"`
+	Metrics          *PerformanceMetrics `json:"metrics"`
+	Explanation      map[string]any      `json:"explanation"`
+	CreatedAt        time.Time           `json:"-"`
+}
+
+// Summarize counts the records of one membership into a summary.
+func Summarize(m PerformanceMember, start, end time.Time, records []AssignmentRecord) ProviderPerformanceSummary {
+	metrics := NewPerformanceMetrics()
+	for _, r := range records {
+		metrics.Count(ExplainRecord(r))
+	}
+	metrics.Finish()
+	return ProviderPerformanceSummary{MembershipID: m.MembershipID, ProviderID: m.ProviderID, HomeBranchID: m.HomeBranchID,
+		ServiceCategory: m.ServiceCategory, MembershipStatus: m.Status, PeriodStart: start, PeriodEnd: end,
+		FormulaVersion: PerformanceFormulaVersion, Metrics: metrics, Explanation: PerformanceExplanation, CreatedAt: m.CreatedAt}
 }
