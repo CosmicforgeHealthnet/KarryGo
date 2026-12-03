@@ -132,9 +132,11 @@ jobs:
           cp deploy/vendor-service/docker-compose.staging.yml "$scratch/platform/vendor.yml"
           ssh "${opts[@]}" "$target" "mkdir -p '$remote'"
           scp "${opts[@]}" -r "$scratch/platform" "$target:$remote/"
-          ssh "${opts[@]}" "$target" bash -s -- "$remote" "$SHA" "$inputs" $SERVICES <<'REMOTE' | tee "$scratch/result"
+          # ssh joins arguments into one command line, so an empty value would
+          # vanish; pass the provision input names as one non-empty token.
+          ssh "${opts[@]}" "$target" bash -s -- "$remote" "$SHA" "inputs=${inputs// /,}" $SERVICES <<'REMOTE' | tee "$scratch/result"
           set -euo pipefail
-          root="$1"; sha="$2"; inputs="$3"; shift 3
+          root="$1"; sha="$2"; inputs="${3#inputs=}"; inputs="${inputs//,/ }"; shift 3
           cd "$root/platform"
           for svc in "$@"; do
             if out=$( (
