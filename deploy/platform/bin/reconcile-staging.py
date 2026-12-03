@@ -34,6 +34,24 @@ def targets(key):
     return names
 
 
+def probes(key):
+    """(container, port) of each program container that serves /ready."""
+    if key == "vendor-service":
+        return [("karrygo-vendor-api-staging", "8112")]
+    found, service, name = [], "", ""
+    for line in (ROOT / "deploy/platform/compose" / (key + ".yml")).read_text().splitlines():
+        match = re.fullmatch(r"  ([a-z][a-z0-9_-]*):\s*", line)
+        if match:
+            service, name = match.group(1), ""
+        match = re.fullmatch(r"    container_name:\s*([a-zA-Z0-9_-]+)\s*", line)
+        if match:
+            name = match.group(1)
+        match = re.search(r"http://127\.0\.0\.1:([0-9]+)/ready", line)
+        if match and name and service in {"app", "worker"}:
+            found.append((name, match.group(1)))
+    return found
+
+
 def select(observed, keys):
     groups = defaultdict(list)
     picked = set()
@@ -67,6 +85,8 @@ def main():
     keys = list(candidates())
     if sys.argv[1:] == ["targets"]:
         print(" ".join(f"{key}:{name}" for key in keys for name in targets(key)))
+    elif sys.argv[1:] == ["probes"]:
+        print(" ".join(f"{name}:{port}" for key in keys for name, port in probes(key)))
     elif sys.argv[1:] == ["select"]:
         observed = {}
         for line in sys.stdin:
@@ -79,7 +99,7 @@ def main():
             raise ValueError("incomplete runtime evidence")
         print(" ".join(select(observed, keys)))
     else:
-        raise SystemExit("usage: reconcile-staging.py targets|select")
+        raise SystemExit("usage: reconcile-staging.py targets|probes|select")
 
 
 if __name__ == "__main__":

@@ -240,7 +240,8 @@ preflight() {
 preflight
 [ "$mode" = preflight ] && exit 0
 [ "$mode" = deploy ] || exit 2
-docker pull -q "$image" >/dev/null
+# Tags are immutable commit SHAs; an image already on the host is that commit.
+docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
 case "$svc" in
   vendor-service)
     old="$(docker inspect -f '{{.Config.Image}}' karrygo-vendor-api-staging)"
@@ -296,11 +297,21 @@ case "$svc" in
     ;;
   driver-dispatch-delivery-service)
     old="$(docker inspect -f '{{.Config.Image}}' "$SVC_CONTAINER")"
-    # A post-fence routine replacement is allowed only with an unchanged
-    # migration manifest and an existing complete 070/071 schema fence.
+    if [ "$(docker inspect -f '{{.Image}}' "$SVC_CONTAINER")" = "$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null)" ]; then
+      verify_image "$SVC_CONTAINER" "$image"
+      log "Already running exact candidate image: $svc"
+      exit 0
+    fi
+    # A post-fence routine replacement needs an existing complete 070/071
+    # schema fence. A changed migration manifest is never applied here: it
+    # goes through the automatic certified forward migration (analysis,
+    # isolated rehearsal, quiesced recovery point, verification, recovery).
     before="$(migration_manifest "$old" /srv/app/migrations)"
     after="$(migration_manifest "$image" /srv/app/migrations)"
-    [ -n "$before" ] && [ "$before" = "$after" ] || die "Dispatch schema changed; forward migration certification required"
+    [ -n "$before" ] && [ -n "$after" ] || die "Dispatch migration manifest unavailable"
+    if [ "$before" != "$after" ]; then
+      exec bash "$PLATFORM_DIR/bin/dispatch-forward-migrate.sh" "$image" "$old"
+    fi
     db=karrygo-dispatch-delivery-db
     proof="$(docker exec -i "$db" sh -c 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}"' <<'SQL'
 SELECT (EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='dispatch_fleet_relay_operations' AND column_name='readback_required')
