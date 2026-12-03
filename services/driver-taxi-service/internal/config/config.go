@@ -145,6 +145,11 @@ type Config struct {
 	FleetServiceSecret           []byte
 	FleetServiceTimeout          time.Duration
 	TaxiFleetProviderWorkEnabled bool
+	// TaxiFleetEventsConsumerEnabled mounts POST /internal/fleet-events/v1/events
+	// (W8, Section 61): Fleet organization, membership and asset eligibility
+	// events become authority restrictions. Fleet is authenticated with its
+	// fleet-partner-service entry in TAXI_SERVICE_SECRETS. Default false.
+	TaxiFleetEventsConsumerEnabled bool
 
 	// Section 7 flags. All default false; multi-pickup is only advertised
 	// when execution, secure handover and cumulative fit are all enabled.
@@ -346,11 +351,12 @@ func Load() Config {
 		AdminAccessPolicyKeysFile: os.Getenv("TAXI_ADMIN_ACCESS_POLICY_KEYS_FILE"),
 		MetricsAuthToken:          os.Getenv("TAXI_METRICS_AUTH_TOKEN"),
 
-		FleetServiceURL:              os.Getenv("FLEET_PARTNER_SERVICE_URL"),
-		FleetServiceCaller:           getEnv("TAXI_FLEET_SERVICE_CALLER", "driver-taxi-service"),
-		FleetServiceSecret:           []byte(os.Getenv("FLEET_PARTNER_SERVICE_SECRET")),
-		FleetServiceTimeout:          time.Duration(getEnvInt("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
-		TaxiFleetProviderWorkEnabled: getEnvBool("TAXI_FLEET_PROVIDER_WORK_ENABLED", false),
+		FleetServiceURL:                os.Getenv("FLEET_PARTNER_SERVICE_URL"),
+		FleetServiceCaller:             getEnv("TAXI_FLEET_SERVICE_CALLER", "driver-taxi-service"),
+		FleetServiceSecret:             []byte(os.Getenv("FLEET_PARTNER_SERVICE_SECRET")),
+		TaxiFleetEventsConsumerEnabled: getEnvBool("TAXI_FLEET_EVENTS_CONSUMER_ENABLED", false),
+		FleetServiceTimeout:            time.Duration(getEnvInt("FLEET_PARTNER_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
+		TaxiFleetProviderWorkEnabled:   getEnvBool("TAXI_FLEET_PROVIDER_WORK_ENABLED", false),
 
 		ServiceProductsEnabled:        getEnvBool("TAXI_SERVICE_PRODUCTS_ENABLED", false),
 		CapabilityMatchingEnabled:     getEnvBool("TAXI_CAPABILITY_MATCHING_ENABLED", false),
@@ -422,6 +428,9 @@ func (c Config) FleetMarketplaceFeedActive() bool {
 
 func (c Config) Validate() error {
 	var problems []string
+	if c.TaxiFleetEventsConsumerEnabled && len(serviceSecretsFor(c.ServiceSecrets)["fleet-partner-service"]) == 0 {
+		problems = append(problems, "TAXI_FLEET_EVENTS_CONSUMER_ENABLED requires a fleet-partner-service entry in TAXI_SERVICE_SECRETS")
+	}
 	if c.ReferralFeedEnabled && (c.ReferralServiceURL == "" || len(c.ReferralServiceSecret) == 0 || len(c.ReferralIdentityPepper) == 0) {
 		problems = append(problems, "TAXI_REFERRAL_FEED_ENABLED requires TAXI_REFERRAL_SERVICE_URL, TAXI_REFERRAL_SERVICE_SECRET and TAXI_REFERRAL_IDENTITY_PEPPER")
 	}
