@@ -255,6 +255,7 @@ var declared = map[string][]string{
 	// Workforce. Offset lists also continue by cursor (FLEET-6f); the
 	// qualification and course catalogues page only when asked to.
 	"/workforce/profiles":   {"branchId", "status", dualPage},
+	"/provider-performance": {"from", "to", "branchId", "providerId", cursorPage},
 	"/shifts":               {"branchId", "status", dualPage},
 	"/shift-templates":      {"branchId", "status", dualPage},
 	"/leave":                {"status", dualPage},

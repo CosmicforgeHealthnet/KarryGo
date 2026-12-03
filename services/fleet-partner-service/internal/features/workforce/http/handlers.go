@@ -82,6 +82,8 @@ func TenantRoutes() []Route {
 		{"POST", "/training/enrollments/:enrollmentId/complete", "completeTrainingEnrollment", "training.record_completion", "TRAINING_ENABLED", "corporate", true, false},
 		{"POST", "/training/enrollments/:enrollmentId/cancel", "cancelTrainingEnrollment", "training.manage", "TRAINING_ENABLED", "corporate", true, false},
 		{"GET", "/performance/providers/:membershipId", "getProviderPerformance", "performance.read", "PERFORMANCE_SNAPSHOTS_ENABLED", "corporate", false, false},
+		// W4 (Section 59): organization-wide live performance summaries.
+		{"GET", "/provider-performance", "listProviderPerformance", "performance.read", "PERFORMANCE_SNAPSHOTS_ENABLED", "corporate", false, false},
 	}
 }
 
@@ -128,6 +130,7 @@ type UseCases interface {
 	CompleteEnrollment(ctx context.Context, t tenant.Context, id string, c models.Completion) (models.Enrollment, error)
 	CancelEnrollment(ctx context.Context, t tenant.Context, id string) (models.Enrollment, error)
 	ListPerformance(ctx context.Context, t tenant.Context, membership string) ([]models.PerformanceSnapshot, error)
+	OrganizationPerformance(ctx context.Context, t tenant.Context, q models.PerformanceSummaryQuery) ([]models.ProviderPerformanceSummary, *models.ProviderPerformanceSummary, error)
 }
 
 type Handler struct {
@@ -578,6 +581,8 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 			return h.s.CancelEnrollment(c, t, id)
 		case "getProviderPerformance":
 			return h.s.ListPerformance(c, t, c.Param("membershipId"))
+		case "listProviderPerformance":
+			return h.listProviderPerformance(c, t)
 		}
 		return nil, apperrors.NotFound("Operation not found.", nil)
 	}
@@ -590,4 +595,60 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 		return
 	}
 	output(c, v, e)
+}
+
+// performanceTime parses a period bound given as RFC 3339 or as a calendar
+// date (midnight UTC).
+func performanceTime(raw string) (time.Time, bool) {
+	if v, e := time.Parse(time.RFC3339, raw); e == nil {
+		return v.UTC(), true
+	}
+	if v, e := time.Parse("2006-01-02", raw); e == nil {
+		return v.UTC(), true
+	}
+	return time.Time{}, false
+}
+
+// listProviderPerformance serves GET /provider-performance (W4). The period
+// defaults to the 30 days before now; from/to accept RFC 3339 or YYYY-MM-DD.
+func (h *Handler) listProviderPerformance(c *gin.Context, t tenant.Context) (any, error) {
+	p, e := pagination.Parse(c.Query("limit"), "")
+	if e != nil {
+		return nil, e
+	}
+	q := models.PerformanceSummaryQuery{BranchID: strings.TrimSpace(c.Query("branchId")),
+		MembershipID: strings.TrimSpace(c.Query("providerId")), Limit: p.Limit}
+	q.PeriodEnd = time.Now().UTC()
+	if raw := c.Query("to"); raw != "" {
+		v, ok := performanceTime(raw)
+		if !ok {
+			return nil, apperrors.Validation("to is not a valid date.", []apperrors.FieldViolation{{Field: "to", Message: "Use RFC 3339 or YYYY-MM-DD."}})
+		}
+		q.PeriodEnd = v
+	}
+	q.PeriodStart = q.PeriodEnd.AddDate(0, 0, -30)
+	if raw := c.Query("from"); raw != "" {
+		v, ok := performanceTime(raw)
+		if !ok {
+			return nil, apperrors.Validation("from is not a valid date.", []apperrors.FieldViolation{{Field: "from", Message: "Use RFC 3339 or YYYY-MM-DD."}})
+		}
+		q.PeriodStart = v
+	}
+	position, hasCursor, e := cursor.Decode(c.Query("cursor"))
+	if e != nil {
+		return nil, apperrors.Validation("The cursor is not valid.", []apperrors.FieldViolation{{Field: "cursor", Message: "Malformed."}})
+	}
+	if hasCursor {
+		after := position.SortTime()
+		q.After, q.AfterID = &after, position.LastID
+	}
+	rows, last, e := h.s.OrganizationPerformance(c, t, q)
+	if e != nil {
+		return nil, e
+	}
+	next := ""
+	if last != nil {
+		next = cursor.EncodeTime(last.CreatedAt, last.MembershipID)
+	}
+	return listResult{data: rows, next: next}, nil
 }

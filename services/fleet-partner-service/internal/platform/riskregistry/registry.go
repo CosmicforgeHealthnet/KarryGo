@@ -1009,6 +1009,7 @@ var overrides = []Entry{
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/statements", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/qualifications", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/performance/providers/:membershipId", RiskClass: ratelimit.RiskSensitive},
+	{Method: "GET", Path: "/fleet-partner/v1/provider-performance", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/quality/cases", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/quality/cases/:qualityCaseId", RiskClass: ratelimit.RiskStandard},
 	{Method: "PATCH", Path: "/fleet-partner/v1/quality/cases/:qualityCaseId", RiskClass: ratelimit.RiskSensitive},

@@ -559,6 +559,76 @@ func (r *Repository) AssignmentRecords(ctx context.Context, q database.Querier, 
 	return out, rows.Err()
 }
 
+// AssignmentRecordsForMembers returns every marketplace and private company
+// assignment created in [start, end) for any of the given memberships, each
+// tagged with its membership (W4 organization performance summary).
+func (r *Repository) AssignmentRecordsForMembers(ctx context.Context, q database.Querier, org string, memberships []string, start, end time.Time) ([]models.AssignmentRecord, error) {
+	if len(memberships) == 0 {
+		return []models.AssignmentRecord{}, nil
+	}
+	rows, e := q.Query(ctx, `
+		SELECT a.membership_id, 'MARKETPLACE', a.id, a.status, a.accepted_at IS NOT NULL, a.declined_at IS NOT NULL OR r.id IS NOT NULL,
+		       a.expired_at IS NOT NULL, COALESCE(r.reason_code, ''), COALESCE(r.safety_related, false), a.version
+		FROM fleet_partner_provider_assignments a
+		LEFT JOIN fleet_partner_assignment_responses r ON r.assignment_id = a.id AND r.response = 'DECLINED'
+		WHERE a.organization_id = $1 AND a.membership_id = ANY($2::text[]) AND a.created_at >= $3 AND a.created_at < $4
+		UNION ALL
+		SELECT p.provider_membership_id, 'PRIVATE', p.id, p.status, p.accepted_at IS NOT NULL, p.declined_at IS NOT NULL,
+		       p.expired_at IS NOT NULL, p.decline_reason, COALESCE(d.safety_protected, false), p.version
+		FROM fleet_partner_private_assignments p
+		LEFT JOIN fleet_partner_private_assignment_decisions d ON d.assignment_id = p.id AND d.decision = 'DECLINE'
+		WHERE p.organization_id = $1 AND p.provider_membership_id = ANY($2::text[]) AND p.created_at >= $3 AND p.created_at < $4
+		ORDER BY 1, 2, 3`, org, memberships, start, end)
+	if e != nil {
+		return nil, e
+	}
+	out := []models.AssignmentRecord{}
+	for rows.Next() {
+		var a models.AssignmentRecord
+		if e = rows.Scan(&a.MembershipID, &a.Origin, &a.AssignmentID, &a.SourceStatus, &a.Accepted, &a.Declined, &a.Expired, &a.Reason, &a.SafetyRelated, &a.Version); e != nil {
+			rows.Close()
+			return nil, e
+		}
+		out = append(out, a)
+	}
+	rows.Close()
+	return out, rows.Err()
+}
+
+// PerformanceMembers lists one keyset page (oldest first) of the provider
+// memberships that have ever been able to receive company work, optionally
+// narrowed to a home branch or one membership, inside the branch scope.
+func (r *Repository) PerformanceMembers(ctx context.Context, q database.Querier, org string, f models.PerformanceSummaryQuery) ([]models.PerformanceMember, error) {
+	scope := f.BranchScope
+	if scope == nil {
+		scope = []string{}
+	}
+	rows, e := q.Query(ctx, `
+		SELECT id, COALESCE(provider_id, ''), COALESCE(home_branch_id, ''), service_category, status, created_at
+		FROM fleet_partner_organization_provider_memberships
+		WHERE organization_id = $1
+		  AND status NOT IN ('INVITED', 'PENDING_PROVIDER_ACCEPTANCE', 'DECLINED', 'EXPIRED', 'CANCELLED')
+		  AND ($2 = '' OR home_branch_id = $2)
+		  AND ($3 = '' OR id = $3)
+		  AND (COALESCE(cardinality($4::text[]), 0) = 0 OR home_branch_id = ANY($4::text[]))
+		  AND ($6::timestamptz IS NULL OR (created_at, id) > ($6::timestamptz, $7))
+		ORDER BY created_at, id LIMIT $5`, org, f.BranchID, f.MembershipID, scope, f.Limit, f.After, f.AfterID)
+	if e != nil {
+		return nil, e
+	}
+	out := []models.PerformanceMember{}
+	for rows.Next() {
+		var m models.PerformanceMember
+		if e = rows.Scan(&m.MembershipID, &m.ProviderID, &m.HomeBranchID, &m.ServiceCategory, &m.Status, &m.CreatedAt); e != nil {
+			rows.Close()
+			return nil, e
+		}
+		out = append(out, m)
+	}
+	rows.Close()
+	return out, rows.Err()
+}
+
 const performanceColumns = `id,organization_id,membership_id,period_start,period_end,metric_inputs,calculated_metrics,explanation,source_versions,generation_status,formula_version,generated_at,version`
 
 func performanceScanTargets(v *models.PerformanceSnapshot) []any {

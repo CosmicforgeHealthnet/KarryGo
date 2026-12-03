@@ -33,18 +33,7 @@ func (s *Service) GeneratePerformance(ctx context.Context, t tenant.Context, mem
 	maxVersion := map[string]int64{"MARKETPLACE": 0, "PRIVATE": 0}
 	counts := map[string]int{"MARKETPLACE": 0, "PRIVATE": 0}
 	for _, r := range records {
-		a := models.ExplainedAssignment{AssignmentID: r.AssignmentID, Origin: r.Origin, SourceStatus: r.SourceStatus, SafetyRelated: r.SafetyRelated}
-		a.Outcome = models.ClassifyAssignment(a.SourceStatus, r.Accepted, r.Declined, r.Expired)
-		if a.Outcome == models.OutcomeDeclined {
-			category := models.DeclineCategory(r.Reason)
-			if category == "Safety" {
-				a.SafetyRelated = true
-			}
-			a.DeclineCategory = map[string]string{"Safety": "safety", "Operational": "operational", "Availability": "availability",
-				"Personal": "personal", "Technical": "technical", "Other": "other"}[category]
-		} else {
-			a.SafetyRelated = false
-		}
+		a := models.ExplainRecord(r)
 		metrics.Count(a)
 		counts[a.Origin]++
 		if r.Version > maxVersion[a.Origin] {
@@ -89,4 +78,74 @@ func (s *Service) GeneratePerformance(ctx context.Context, t tenant.Context, mem
 		return s.record(ctx, tx, t, "performance_snapshot.generated.v1", "performance_snapshot", v.ID, 1, v)
 	})
 	return v, e
+}
+
+// Organization summary page bounds.
+const (
+	DefaultPerformanceSummaryPage = 50
+	MaxPerformanceSummaryPage     = 200
+)
+
+// OrganizationPerformance lists live performance summaries of the
+// organization's providers over [start, end) (W4, Section 59
+// GET /provider-performance). It reuses the per-provider formula: marketplace
+// and private company work are both counted, and declines, expiries and
+// cancellations stay separate, with safety-related declines counted apart
+// for contextual review only. Nothing here ranks, suspends or penalizes.
+//
+// The period is required to be at most MaxPerformanceWindowDays long; the
+// page is bounded and keyset-paged over memberships. A provider is listed
+// only within the caller's branch scope (by home branch).
+func (s *Service) OrganizationPerformance(ctx context.Context, t tenant.Context, q models.PerformanceSummaryQuery) ([]models.ProviderPerformanceSummary, *models.ProviderPerformanceSummary, error) {
+	if e := s.gate(s.o.Flags.Performance, false); e != nil {
+		return nil, nil, e
+	}
+	if !q.PeriodEnd.After(q.PeriodStart) {
+		return nil, nil, apperrors.Validation("The period end must be after its start.",
+			[]apperrors.FieldViolation{{Field: "to", Message: "Must be after from."}})
+	}
+	if q.PeriodEnd.Sub(q.PeriodStart) > time.Duration(models.MaxPerformanceWindowDays)*24*time.Hour {
+		return nil, nil, apperrors.Validation("The period is too long.",
+			[]apperrors.FieldViolation{{Field: "to", Message: "The period may cover at most 366 days."}})
+	}
+	if q.BranchID != "" && !t.BranchPermitted(q.BranchID) {
+		return []models.ProviderPerformanceSummary{}, nil, nil
+	}
+	size := q.Limit
+	if size <= 0 {
+		size = DefaultPerformanceSummaryPage
+	}
+	if size > MaxPerformanceSummaryPage {
+		size = MaxPerformanceSummaryPage
+	}
+	q.Limit, q.BranchScope = size+1, t.PermittedBranchIDs
+	members, e := s.repo.PerformanceMembers(ctx, s.o.Pool, t.OrganizationID, q)
+	if e != nil {
+		return nil, nil, e
+	}
+	more := len(members) > size
+	if more {
+		members = members[:size]
+	}
+	ids := make([]string, 0, len(members))
+	for _, m := range members {
+		ids = append(ids, m.MembershipID)
+	}
+	records, e := s.repo.AssignmentRecordsForMembers(ctx, s.o.Pool, t.OrganizationID, ids, q.PeriodStart, q.PeriodEnd)
+	if e != nil {
+		return nil, nil, e
+	}
+	byMember := map[string][]models.AssignmentRecord{}
+	for _, r := range records {
+		byMember[r.MembershipID] = append(byMember[r.MembershipID], r)
+	}
+	out := make([]models.ProviderPerformanceSummary, 0, len(members))
+	for _, m := range members {
+		out = append(out, models.Summarize(m, q.PeriodStart, q.PeriodEnd, byMember[m.MembershipID]))
+	}
+	var last *models.ProviderPerformanceSummary
+	if more {
+		last = &out[len(out)-1]
+	}
+	return out, last, nil
 }

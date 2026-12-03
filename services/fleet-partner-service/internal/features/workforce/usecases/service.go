@@ -89,6 +89,8 @@ type Repository interface {
 	HasPassedCourse(ctx context.Context, q database.Querier, org, membership, courseID string, at time.Time) (bool, error)
 
 	AssignmentRecords(ctx context.Context, q database.Querier, org, membership string, start, end time.Time) ([]models.AssignmentRecord, error)
+	AssignmentRecordsForMembers(ctx context.Context, q database.Querier, org string, memberships []string, start, end time.Time) ([]models.AssignmentRecord, error)
+	PerformanceMembers(ctx context.Context, q database.Querier, org string, f models.PerformanceSummaryQuery) ([]models.PerformanceMember, error)
 	InsertPerformanceSnapshot(ctx context.Context, q database.Querier, v models.PerformanceSnapshot) (models.PerformanceSnapshot, error)
 	GetPerformanceSnapshot(ctx context.Context, q database.Querier, org, membership string, start, end time.Time, formula string) (models.PerformanceSnapshot, error)
 	ListPerformance(ctx context.Context, q database.Querier, org, membership string) ([]models.PerformanceSnapshot, error)
