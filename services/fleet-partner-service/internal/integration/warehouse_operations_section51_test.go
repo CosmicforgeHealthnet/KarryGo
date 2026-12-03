@@ -134,7 +134,7 @@ func TestSection51WarehouseJourney(t *testing.T) {
 		"receivingLocationId": recv, "quarantineLocationId": quar,
 		"lines": []map[string]any{
 			{"sku": "SKU-1", "ownerType": "ORGANIZATION", "ownerReference": org.ID, "unit": "EACH", "expectedQuantity": 10, "putawayLocationId": bin},
-			{"sku": "SKU-2", "ownerType": "ORGANIZATION", "ownerReference": org.ID, "unit": "EACH", "expectedQuantity": 5},
+			{"sku": "SKU-2", "ownerType": "ORGANIZATION", "ownerReference": org.ID, "unit": "EACH", "expectedQuantity": 5, "lotReference": "LOT-W3"},
 		}}, http.StatusCreated)
 	receiptID := receipt["id"].(string)
 	lines := receipt["lines"].([]any)
@@ -155,8 +155,14 @@ func TestSection51WarehouseJourney(t *testing.T) {
 	h.must(owner, http.MethodPost, "/fleet-partner/v1/warehouse-receipts/"+receiptID+"/receive", map[string]any{"expectedVersion": ver(receipt) - 1, "lines": []map[string]any{{"lineId": line1, "scannedSku": "SKU-1", "receivedQuantity": 10}}}, http.StatusConflict)
 	receipt = h.must(owner, http.MethodPost, "/fleet-partner/v1/warehouse-receipts/"+receiptID+"/receive", map[string]any{"expectedVersion": ver(receipt), "lines": []map[string]any{
 		{"lineId": line1, "scannedSku": "SKU-1", "receivedQuantity": 10},
-		{"lineId": line2, "scannedSku": "SKU-2", "receivedQuantity": 5, "damagedQuantity": 1, "quarantinedQuantity": 1},
+		{"lineId": line2, "scannedSku": "SKU-2", "receivedQuantity": 5, "damagedQuantity": 1, "quarantinedQuantity": 1, "manufactureDate": "2026-01-10", "expiryDate": "2099-01-10"},
 	}}, http.StatusOK)
+	// W3 / spec 57.6: the lot-tracked line recorded one lot per stock line
+	// it fed (available and quarantined), with the receipt dates.
+	var lots, activeLots int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*), count(*) FILTER (WHERE status='ACTIVE' AND expiry_date='2099-01-10' AND manufacture_date='2026-01-10') FROM fleet_partner_inventory_lots l JOIN fleet_partner_inventory_items i ON i.id=l.inventory_item_id WHERE i.organization_id=$1 AND l.lot_number='LOT-W3'`, org.ID).Scan(&lots, &activeLots); err != nil || lots != 2 || activeLots != 1 {
+		t.Fatalf("lots=%d active=%d err=%v", lots, activeLots, err)
+	}
 	if receipt["status"] != "EXCEPTION" {
 		t.Fatalf("receipt with damage should be EXCEPTION: %v", receipt)
 	}

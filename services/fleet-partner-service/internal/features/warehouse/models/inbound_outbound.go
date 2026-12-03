@@ -102,6 +102,21 @@ type ReceiveLineInput struct {
 	ReceivedQuantity    float64 `json:"receivedQuantity"`
 	DamagedQuantity     float64 `json:"damagedQuantity"`
 	QuarantinedQuantity float64 `json:"quarantinedQuantity"`
+	// Lot dates (YYYY-MM-DD) for a lot-tracked line, recorded in
+	// inventory_lots (spec 57.6). Optional.
+	ManufactureDate string `json:"manufactureDate,omitempty"`
+	ExpiryDate      string `json:"expiryDate,omitempty"`
+}
+
+// InventoryLot is one lot of a stock line (spec 57.6 inventory_lots).
+type InventoryLot struct {
+	ID              string     `json:"id"`
+	OrganizationID  string     `json:"organizationId"`
+	InventoryItemID string     `json:"inventoryItemId"`
+	LotNumber       string     `json:"lotNumber"`
+	ManufactureDate *time.Time `json:"manufactureDate,omitempty"`
+	ExpiryDate      *time.Time `json:"expiryDate,omitempty"`
+	Status          string     `json:"status"`
 }
 
 // PutawayTask moves accepted stock from the receiving area into storage.

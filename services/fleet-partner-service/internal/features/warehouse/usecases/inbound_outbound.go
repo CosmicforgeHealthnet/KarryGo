@@ -20,6 +20,8 @@ import (
 // OperationsRepository is the persistence of the Section 51 inbound and
 // outbound workflows. repositories.Repository satisfies it.
 type OperationsRepository interface {
+	// W3 / spec 57.6: lot rows for lot-tracked receipts.
+	UpsertLot(ctx context.Context, q database.Querier, lot models.InventoryLot) error
 	LocationRef(ctx context.Context, q database.Querier, org, id string) (models.LocationRef, error)
 	YardVisitWarehouse(ctx context.Context, q database.Querier, org, id string) (string, string, error)
 	ReceiptByNumber(ctx context.Context, org, number string) (models.WarehouseReceipt, error)
@@ -419,6 +421,27 @@ func (s *Service) receiveLine(ctx context.Context, tx pgx.Tx, t tenant.Context, 
 			return x
 		}
 		quarantineID = item.ID
+	}
+	// Lot tracking applies when the line names a lot: each stock line it
+	// fed gets its lot row with the dates captured at receipt.
+	if strings.TrimSpace(l.LotReference) != "" {
+		manufactured, expires, x := lotDates(c)
+		if x != nil {
+			return x
+		}
+		for _, stock := range []struct{ id, status string }{{itemID, "ACTIVE"}, {quarantineID, "QUARANTINED"}} {
+			if stock.id == "" {
+				continue
+			}
+			status := stock.status
+			if expires != nil && expires.Before(s.o.Now().UTC().Truncate(24*time.Hour)) {
+				status = "EXPIRED"
+			}
+			if x = s.ops().UpsertLot(ctx, tx, models.InventoryLot{OrganizationID: t.OrganizationID, InventoryItemID: stock.id,
+				LotNumber: strings.TrimSpace(l.LotReference), ManufactureDate: manufactured, ExpiryDate: expires, Status: status}); x != nil {
+				return x
+			}
+		}
 	}
 	if x := s.ops().RecordLineReceipt(ctx, tx, t.OrganizationID, l.ID, c, accepted, discrepancy, itemID, quarantineID, t.ActorID, s.o.Now()); x != nil {
 		return x
@@ -1099,4 +1122,30 @@ func (s *Service) ListGateEvents(ctx context.Context, t tenant.Context, visitID 
 		return nil, e
 	}
 	return s.ops().GateEvents(ctx, nil, t.OrganizationID, visit.ID)
+}
+
+// lotDates parses the optional lot dates of a received line.
+func lotDates(c models.ReceiveLineInput) (*time.Time, *time.Time, error) {
+	parse := func(field, value string) (*time.Time, error) {
+		if strings.TrimSpace(value) == "" {
+			return nil, nil
+		}
+		d, err := time.Parse("2006-01-02", strings.TrimSpace(value))
+		if err != nil {
+			return nil, apperrors.Validation("Lot dates must be YYYY-MM-DD.", []apperrors.FieldViolation{{Field: field, Message: "Invalid date."}})
+		}
+		return &d, nil
+	}
+	manufactured, err := parse("manufactureDate", c.ManufactureDate)
+	if err != nil {
+		return nil, nil, err
+	}
+	expires, err := parse("expiryDate", c.ExpiryDate)
+	if err != nil {
+		return nil, nil, err
+	}
+	if manufactured != nil && expires != nil && expires.Before(*manufactured) {
+		return nil, nil, apperrors.Validation("The expiry date cannot be before the manufacture date.", []apperrors.FieldViolation{{Field: "expiryDate", Message: "Before manufacture date."}})
+	}
+	return manufactured, expires, nil
 }
