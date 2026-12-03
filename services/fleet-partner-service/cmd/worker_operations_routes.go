@@ -31,7 +31,9 @@ func buildWorkerOperationsInternalRoutes(cfg config.Config, pool *pgxpool.Pool) 
 			"worker-operations internal routes not mounted: WORKER_OPERATIONS_ALLOWED_CALLERS is empty")
 		return nil
 	}
-	handler := backgroundopshttp.NewInternalHandler(jobs.NewQueue(pool), scheduler.NewRepository(pool), events.NewOutboxRepository(pool), callers)
+	queue := jobs.NewQueue(pool)
+	handler := backgroundopshttp.NewInternalHandler(queue, scheduler.NewRepository(pool), events.NewOutboxRepository(pool), callers).
+		WithEventOperations(events.NewDeliveryRepository(pool), queue)
 	return func(group *gin.RouterGroup) {
 		backgroundopshttp.RegisterInternalRoutes(group, handler)
 		logging.Success(config.ServiceName, "worker-operations internal routes mounted")

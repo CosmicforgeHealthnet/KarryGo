@@ -17,9 +17,13 @@ import (
 )
 
 func braces(path string) string {
-	path = strings.ReplaceAll(path, ":jobId", "{jobId}")
-	path = strings.ReplaceAll(path, ":taskId", "{taskId}")
-	return path
+	segments := strings.Split(path, "/")
+	for i, segment := range segments {
+		if strings.HasPrefix(segment, ":") {
+			segments[i] = "{" + strings.TrimPrefix(segment, ":") + "}"
+		}
+	}
+	return strings.Join(segments, "/")
 }
 
 func TestBackgroundOpsOpenAPIRouteParity(t *testing.T) {

@@ -289,6 +289,13 @@ var manifestlessPermissions = map[string]string{
 	"POST /internal/fleet-partner/v1/worker-operations/scheduled-tasks/:taskId/enable":  internalCallerAllowlistSentinel,
 	"POST /internal/fleet-partner/v1/worker-operations/scheduled-tasks/:taskId/disable": internalCallerAllowlistSentinel,
 	"POST /internal/fleet-partner/v1/worker-operations/scheduled-tasks/:taskId/run-now": internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/operations/event-consumers/:consumer/pause":        internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/operations/event-consumers/:consumer/resume":       internalCallerAllowlistSentinel,
+	"GET /internal/fleet-partner/v1/operations/event-consumers/:consumer/dead-letters":  internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/operations/event-consumers/:consumer/replay":       internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/operations/event-deliveries/:deliveryId/replay":    internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/operations/job-types/:jobType/pause":               internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/operations/job-types/:jobType/resume":              internalCallerAllowlistSentinel,
 
 	// crm's CustomerTokenRoutes(): the unauthenticated secure-link surface
 	// (internal/features/crm/http/manifest.go) -- gated by a hashed,
