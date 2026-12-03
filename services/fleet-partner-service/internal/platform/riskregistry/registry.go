@@ -259,6 +259,7 @@ var generated = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/sub-wallet/allocations/:allocationId/approve", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/sub-wallet/allocations/:allocationId/reject", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/sub-wallet/allocations/:allocationId/replay", RiskClass: ratelimit.RiskHighRisk},
+	{Method: "POST", Path: "/fleet-partner/v1/allocations/:allocationId/cancel", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/sub-wallet/withdrawals", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/sub-wallet/withdrawals/:withdrawalId/approve", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/sub-wallet/withdrawals/:withdrawalId/reject", RiskClass: ratelimit.RiskHighRisk},

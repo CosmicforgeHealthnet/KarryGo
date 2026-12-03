@@ -132,6 +132,7 @@ var manifestlessPermissions = map[string]string{
 	"POST /fleet-partner/v1/providers/:membershipId/sub-wallet/allocations/:allocationId/approve": "wallet.provider_allocations.approve",
 	"POST /fleet-partner/v1/providers/:membershipId/sub-wallet/allocations/:allocationId/reject":  "wallet.provider_allocations.approve",
 	"POST /fleet-partner/v1/providers/:membershipId/sub-wallet/allocations/:allocationId/replay":  "wallet.provider_allocations.approve",
+	"POST /fleet-partner/v1/allocations/:allocationId/cancel":                                     "wallet.provider_allocations.create",
 	"GET /fleet-partner/v1/providers/:membershipId/sub-wallet/withdrawals":                        "wallet.provider_withdrawals.read",
 	"POST /fleet-partner/v1/providers/:membershipId/sub-wallet/withdrawals":                       "wallet.provider_withdrawals.approve",
 	"POST /fleet-partner/v1/providers/:membershipId/sub-wallet/withdrawals/:withdrawalId/approve": "wallet.provider_withdrawals.approve",

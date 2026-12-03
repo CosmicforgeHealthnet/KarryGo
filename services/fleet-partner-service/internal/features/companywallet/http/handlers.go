@@ -66,6 +66,7 @@ func (h *Handler) RegisterTenantRoutes(group *gin.RouterGroup) {
 	group.POST("/providers/:membershipId/sub-wallet/allocations/:allocationId/approve", h.approveAllocation)
 	group.POST("/providers/:membershipId/sub-wallet/allocations/:allocationId/reject", h.rejectAllocation)
 	group.POST("/providers/:membershipId/sub-wallet/allocations/:allocationId/replay", h.replayAllocation)
+	group.POST("/allocations/:allocationId/cancel", h.cancelAllocation)
 
 	group.GET("/providers/:membershipId/sub-wallet/withdrawals", h.listWithdrawals)
 	group.POST("/providers/:membershipId/sub-wallet/withdrawals", h.createWithdrawal)
@@ -503,6 +504,43 @@ func (h *Handler) decideAllocation(c *gin.Context, approve bool) {
 	_ = c.ShouldBindJSON(&body)
 	instruction, err := h.service.DecideAllocation(c.Request.Context(), t,
 		c.Param("allocationId"), expectedVersion(c, body.ExpectedVersion), approve, body.ReasonCode)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, allocationView(instruction))
+}
+
+type cancelAllocationBody struct {
+	Reason          string `json:"reason"`
+	ExpectedVersion int64  `json:"expectedVersion"`
+}
+
+// cancelAllocation serves POST /allocations/:allocationId/cancel (W4). The
+// create permission admits the requester; cancelling somebody else's request
+// additionally needs the approve permission, checked here without failing the
+// request so the use case can tell the two apart.
+func (h *Handler) cancelAllocation(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !h.authorize(c, &t, PermissionAllocationCreate) {
+		return
+	}
+	var body cancelAllocationBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		respond.Error(c, apperrors.BadRequest("Request body must be valid JSON.", nil))
+		return
+	}
+	mayCancelOthers := false
+	if h.authorizer != nil {
+		if _, err := h.authorizer.RequireScoped(c.Request.Context(), t, roleVersionFrom(c),
+			PermissionAllocationApprove); err == nil {
+			mayCancelOthers = true
+		}
+	}
+	instruction, err := h.service.CancelAllocation(c.Request.Context(), usecases.CancelAllocationInput{
+		Tenant: t, AllocationID: c.Param("allocationId"),
+		ExpectedVersion: expectedVersion(c, body.ExpectedVersion), Reason: body.Reason,
+		MayCancelOthers: mayCancelOthers})
 	if err != nil {
 		respond.Error(c, err)
 		return
