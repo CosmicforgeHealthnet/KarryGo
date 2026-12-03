@@ -2,7 +2,10 @@ package repositories
 
 import (
 	"context"
+	"errors"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/models"
@@ -96,7 +99,35 @@ func (r *Repository) InsertBudget(ctx context.Context, q database.Querier, id, o
 
 // GetBudget reads one budget.
 func (r *Repository) GetBudget(ctx context.Context, organizationID, id string) (map[string]any, error) {
-	return jsonRow(r.pool.QueryRow(ctx, `SELECT row_to_json(b) FROM fleet_partner_budgets b WHERE organization_id=$1 AND id=$2`, organizationID, id))
+	return jsonRow(r.pool.QueryRow(ctx, `SELECT row_to_json(x) FROM (SELECT b.*,COALESCE((SELECT json_agg(json_build_object('id',l.id,'branchId',l.branch_id,'costCentreId',l.cost_centre_id,'costCentreCode',l.cost_centre_code,'category',l.category,'currency',l.currency,'allocatedMinor',l.allocated_minor,'committedMinor',l.committed_minor,'actualMinor',l.actual_minor) ORDER BY l.cost_centre_code,l.category,l.id) FROM fleet_partner_budget_lines l WHERE l.organization_id=b.organization_id AND l.budget_id=b.id),'[]'::json) lines FROM fleet_partner_budgets b WHERE b.organization_id=$1 AND b.id=$2) x`, organizationID, id))
+}
+
+// ResolveCostCentre finds a configured cost centre by id or code.
+func (r *Repository) ResolveCostCentre(ctx context.Context, q database.Querier, organizationID, reference string) (id, code string, err error) {
+	err = r.q(q).QueryRow(ctx, `SELECT id,code FROM fleet_partner_cost_centres WHERE organization_id=$1 AND (id=$2 OR code=$2) ORDER BY (id=$2) DESC,(status='ACTIVE') DESC LIMIT 1`, organizationID, reference).Scan(&id, &code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	return id, code, err
+}
+
+// BranchExists reports whether a branch belongs to the organization.
+func (r *Repository) BranchExists(ctx context.Context, q database.Querier, organizationID, id string) (bool, error) {
+	return r.exists(ctx, q, `SELECT EXISTS(SELECT 1 FROM fleet_partner_branches WHERE organization_id=$1 AND id=$2)`, organizationID, id)
+}
+
+// ReplaceBudgetLines rewrites a draft budget's lines.
+func (r *Repository) ReplaceBudgetLines(ctx context.Context, q database.Querier, organizationID, budgetID, currency string, lines []models.BudgetLine) error {
+	if _, err := r.q(q).Exec(ctx, `DELETE FROM fleet_partner_budget_lines WHERE organization_id=$1 AND budget_id=$2`, organizationID, budgetID); err != nil {
+		return err
+	}
+	for _, l := range lines {
+		if _, err := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_budget_lines(id,organization_id,budget_id,branch_id,cost_centre_id,cost_centre_code,category,currency,allocated_minor) VALUES($1,$2,$3,NULLIF($4,''),NULLIF($5,''),$6,$7,$8,$9)`,
+			ids.New("bdl"), organizationID, budgetID, l.BranchID, l.CostCentreID, l.CostCentreCode, l.Category, currency, l.AllocatedMinor); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ListBudgets lists budgets by period, latest first.
@@ -110,8 +141,8 @@ func (r *Repository) ListBudgets(ctx context.Context, organizationID string) ([]
 
 // UpdateBudget rewrites a draft budget at the expected version and reports
 // whether a row changed.
-func (r *Repository) UpdateBudget(ctx context.Context, organizationID, id string, in models.BudgetInput, currency string) (bool, error) {
-	tag, err := r.pool.Exec(ctx, `UPDATE fleet_partner_budgets SET cost_centre=$3,category=$4,period_start=$5,period_end=$6,currency=$7,approved_amount_minor=$8,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$9 AND status IN('DRAFT','PENDING_APPROVAL')`, organizationID, id, in.CostCentre, strings.ToUpper(in.Category), in.PeriodStart, in.PeriodEnd, currency, in.ApprovedAmountMinor, in.ExpectedVersion)
+func (r *Repository) UpdateBudget(ctx context.Context, q database.Querier, organizationID, id string, in models.BudgetInput, currency string) (bool, error) {
+	tag, err := r.q(q).Exec(ctx, `UPDATE fleet_partner_budgets SET cost_centre=$3,category=$4,period_start=$5,period_end=$6,currency=$7,approved_amount_minor=$8,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$9 AND status IN('DRAFT','PENDING_APPROVAL')`, organizationID, id, in.CostCentre, strings.ToUpper(in.Category), in.PeriodStart, in.PeriodEnd, currency, in.ApprovedAmountMinor, in.ExpectedVersion)
 	if err != nil {
 		return false, err
 	}
@@ -141,6 +172,12 @@ func (r *Repository) InsertBudgetHistory(ctx context.Context, q database.Querier
 
 // ProjectBudgets recomputes committed and actual spend of active budgets.
 func (r *Repository) ProjectBudgets(ctx context.Context, organizationID string) error {
+	// Lines first: each line's committed and actual spend are the matching
+	// expenses (by cost centre code, category, currency and, when the line
+	// has one, branch) inside the budget period.
+	if _, err := r.pool.Exec(ctx, `UPDATE fleet_partner_budget_lines l SET committed_minor=x.committed,actual_minor=x.actual,updated_at=now() FROM(SELECT l2.id,COALESCE(sum(e.amount_minor)FILTER(WHERE e.status IN('APPROVED','POSTING')),0)::bigint committed,COALESCE(sum(e.amount_minor)FILTER(WHERE e.status='POSTED'),0)::bigint actual FROM fleet_partner_budget_lines l2 JOIN fleet_partner_budgets b2 ON b2.id=l2.budget_id LEFT JOIN fleet_partner_expenses e ON e.organization_id=l2.organization_id AND e.cost_centre=l2.cost_centre_code AND e.category=l2.category AND e.currency=l2.currency AND (l2.branch_id IS NULL OR e.branch_id=l2.branch_id) AND e.created_at::date BETWEEN b2.period_start AND b2.period_end WHERE l2.organization_id=$1 AND b2.status IN('APPROVED','ACTIVE') GROUP BY l2.id)x WHERE l.organization_id=$1 AND l.id=x.id`, organizationID); err != nil {
+		return err
+	}
 	_, err := r.pool.Exec(ctx, `UPDATE fleet_partner_budgets b SET committed_amount_projection=x.committed,actual_amount_projection=x.actual,updated_at=now() FROM(SELECT b2.id,COALESCE(sum(e.amount_minor)FILTER(WHERE e.status IN('APPROVED','POSTING')),0)::bigint committed,COALESCE(sum(e.amount_minor)FILTER(WHERE e.status='POSTED'),0)::bigint actual FROM fleet_partner_budgets b2 LEFT JOIN fleet_partner_expenses e ON e.organization_id=b2.organization_id AND e.cost_centre=b2.cost_centre AND e.category=b2.category AND e.currency=b2.currency AND e.created_at::date BETWEEN b2.period_start AND b2.period_end WHERE b2.organization_id=$1 AND b2.status IN('APPROVED','ACTIVE') GROUP BY b2.id)x WHERE b.organization_id=$1 AND b.id=x.id`, organizationID)
 	return err
 }

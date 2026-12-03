@@ -71,7 +71,11 @@ type Store interface {
 	InsertBudget(ctx context.Context, q database.Querier, id, organizationID string, in models.BudgetInput, currency string) error
 	GetBudget(ctx context.Context, organizationID, id string) (map[string]any, error)
 	ListBudgets(ctx context.Context, organizationID string) ([]map[string]any, error)
-	UpdateBudget(ctx context.Context, organizationID, id string, in models.BudgetInput, currency string) (bool, error)
+	UpdateBudget(ctx context.Context, q database.Querier, organizationID, id string, in models.BudgetInput, currency string) (bool, error)
+	// W3: budget lines (spec 57.6).
+	ResolveCostCentre(ctx context.Context, q database.Querier, organizationID, reference string) (string, string, error)
+	BranchExists(ctx context.Context, q database.Querier, organizationID, id string) (bool, error)
+	ReplaceBudgetLines(ctx context.Context, q database.Querier, organizationID, budgetID, currency string, lines []models.BudgetLine) error
 	LockBudget(ctx context.Context, q database.Querier, organizationID, id string) (string, int64, error)
 	SetBudgetStatus(ctx context.Context, q database.Querier, organizationID, id, status, actorID string) (int64, error)
 	InsertBudgetHistory(ctx context.Context, q database.Querier, organizationID, id, previous, next string, snapshot []byte, actorID string, version int64) error

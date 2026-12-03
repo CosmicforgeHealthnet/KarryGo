@@ -160,7 +160,7 @@ func TestSection51WarehouseJourney(t *testing.T) {
 	// W3 / spec 57.6: the lot-tracked line recorded one lot per stock line
 	// it fed (available and quarantined), with the receipt dates.
 	var lots, activeLots int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*), count(*) FILTER (WHERE status='ACTIVE' AND expiry_date='2099-01-10' AND manufacture_date='2026-01-10') FROM fleet_partner_inventory_lots l JOIN fleet_partner_inventory_items i ON i.id=l.inventory_item_id WHERE i.organization_id=$1 AND l.lot_number='LOT-W3'`, org.ID).Scan(&lots, &activeLots); err != nil || lots != 2 || activeLots != 1 {
+	if err := pool.QueryRow(context.Background(), `SELECT count(*), count(*) FILTER (WHERE l.status='ACTIVE' AND l.expiry_date='2099-01-10' AND l.manufacture_date='2026-01-10') FROM fleet_partner_inventory_lots l JOIN fleet_partner_inventory_items i ON i.id=l.inventory_item_id WHERE i.organization_id=$1 AND l.lot_number='LOT-W3'`, org.ID).Scan(&lots, &activeLots); err != nil || lots != 2 || activeLots != 1 {
 		t.Fatalf("lots=%d active=%d err=%v", lots, activeLots, err)
 	}
 	if receipt["status"] != "EXCEPTION" {

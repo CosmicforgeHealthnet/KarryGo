@@ -74,6 +74,25 @@ type BudgetInput struct {
 	PeriodEnd           time.Time `json:"periodEnd"`
 	ApprovedAmountMinor int64     `json:"approvedAmountMinor"`
 	ExpectedVersion     int64     `json:"expectedVersion"`
+	// Lines split the budget (spec 57.6 budget_lines); their allocated
+	// amounts must sum to ApprovedAmountMinor. Empty means one line for
+	// CostCentre/Category.
+	Lines []BudgetLineInput `json:"lines"`
+}
+
+// BudgetLineInput is one budget line. CostCentre is a configured cost
+// centre id or code; BranchID is optional.
+type BudgetLineInput struct {
+	BranchID             string `json:"branchId"`
+	CostCentre           string `json:"costCentre"`
+	Category             string `json:"category"`
+	AllocatedAmountMinor int64  `json:"allocatedAmountMinor"`
+}
+
+// BudgetLine is a resolved budget line ready to store.
+type BudgetLine struct {
+	BranchID, CostCentreID, CostCentreCode, Category string
+	AllocatedMinor                                   int64
 }
 
 type CompensationRuleInput struct {
