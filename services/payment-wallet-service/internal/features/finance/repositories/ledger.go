@@ -18,7 +18,19 @@ import (
 // LedgerRepository owns the chart of accounts, the journal and the atomic
 // balance projection.
 type LedgerRepository struct {
-	db database.Querier
+	db       database.Querier
+	observer PostObserver
+}
+
+// PostObserver runs after a journal and its lines are written, with the same
+// querier (normally the caller's transaction), so whatever it records commits
+// or rolls back together with the posting. An error fails the posting.
+type PostObserver func(ctx context.Context, q database.Querier, journal *models.Journal) error
+
+// WithPostObserver installs the observer (W8: wallet.entry.posted events).
+func (r *LedgerRepository) WithPostObserver(observer PostObserver) *LedgerRepository {
+	r.observer = observer
+	return r
 }
 
 // NewLedgerRepository wires the repository.
@@ -291,6 +303,11 @@ func (r *LedgerRepository) Post(ctx context.Context, q database.Querier,
 	}
 
 	journal.Lines = lines
+	if r.observer != nil {
+		if err := r.observer(ctx, q, journal); err != nil {
+			return nil, fmt.Errorf("finance: post observer: %w", err)
+		}
+	}
 	return journal, nil
 }
 

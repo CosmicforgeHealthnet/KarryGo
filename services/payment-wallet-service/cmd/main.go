@@ -74,6 +74,9 @@ func main() {
 	providerOps := financerepositories.NewProviderOperationsRepository(db)
 	marketplace := financerepositories.NewMarketplaceRepository(db)
 	outboxRepository := events.NewOutboxRepository(db)
+	if cfg.WalletEntryEventsEnabled {
+		ledger.WithPostObserver(financeusecases.WalletEntryEvents(outboxRepository))
+	}
 	financeService := financeusecases.NewService(financeusecases.Options{
 		Pool:        db,
 		Ledger:      ledger,

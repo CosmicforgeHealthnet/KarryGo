@@ -68,6 +68,11 @@ type Config struct {
 	FinanceOutboxInterval         time.Duration
 	FinanceOutboxLease            time.Duration
 	FinanceOutboxMaxAttempts      int
+	// WalletEntryEventsEnabled appends wallet.entry.posted for every posted
+	// line on an organization wallet or provider sub-wallet account to the
+	// finance outbox (W8). Default false: Fleet's finance ingestion must map
+	// the event type before it is turned on.
+	WalletEntryEventsEnabled bool
 
 	// Referral feed: finance.job.settled.v1 events relayed to referral-service.
 	// Off by default. When on, both the target URL (bare origin) and the
@@ -155,6 +160,7 @@ func Load() Config {
 		FinanceWorkerBackoff:          time.Duration(getEnvInt("PAYMENT_WALLET_FINANCE_WORKER_BACKOFF_SECONDS", 2)) * time.Second,
 		FinanceOutboxEnabled:          getEnvBool("PAYMENT_WALLET_FINANCE_OUTBOX_ENABLED", false),
 		FinanceOutboxTargetURL:        os.Getenv("PAYMENT_WALLET_FINANCE_OUTBOX_TARGET_URL"),
+		WalletEntryEventsEnabled:      getEnvBool("PAYMENT_WALLET_WALLET_ENTRY_EVENTS_ENABLED", false),
 		FinanceOutboxPath:             getEnv("PAYMENT_WALLET_FINANCE_OUTBOX_PATH", "/internal/fleet-partner/v1/finance/events"),
 		FinanceOutboxSecret:           []byte(os.Getenv("PAYMENT_WALLET_FINANCE_OUTBOX_SECRET")),
 		FinanceOutboxBatchSize:        getEnvInt("PAYMENT_WALLET_FINANCE_OUTBOX_BATCH_SIZE", 50),
