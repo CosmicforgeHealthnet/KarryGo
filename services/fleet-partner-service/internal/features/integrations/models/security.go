@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
@@ -14,6 +15,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 )
 
 // ErrSignatureInvalid means a webhook signature does not verify.
@@ -46,7 +49,21 @@ func SecretMatches(key []byte, secret string, expected []byte) bool {
 	return len(expected) == len(actual) && subtle.ConstantTimeCompare(actual, expected) == 1
 }
 
+// WebhookSecretLocation is the field-encryption location of webhook signing
+// secrets (both the current and the previous secret column).
+const WebhookSecretLocation = "fleet_partner_webhook_subscriptions.secret"
+
+// EncryptSecret seals a webhook signing secret. With field encryption
+// configured (spec 64.4) the secret is envelope-encrypted under the current
+// key id; otherwise the legacy single-key AES-GCM format is kept.
 func EncryptSecret(key []byte, plaintext string) ([]byte, error) {
+	if envelope := fieldcrypto.Default(); envelope != nil {
+		return envelope.Seal(context.Background(), WebhookSecretLocation, []byte(plaintext))
+	}
+	return encryptLegacySecret(key, plaintext)
+}
+
+func encryptLegacySecret(key []byte, plaintext string) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, fmt.Errorf("integrations: configure webhook encryption: %w", err)
@@ -62,7 +79,22 @@ func EncryptSecret(key []byte, plaintext string) ([]byte, error) {
 	return gcm.Seal(nonce, nonce, []byte(plaintext), []byte("karrygo:webhook:v1")), nil
 }
 
+// DecryptSecret opens a webhook signing secret in either format, so rows
+// written before field encryption was configured stay readable until the
+// backfill re-seals them.
 func DecryptSecret(key, ciphertext []byte) (string, error) {
+	if fieldcrypto.IsSealed(ciphertext) {
+		plain, _, err := fieldcrypto.Default().Open(context.Background(), WebhookSecretLocation, ciphertext)
+		if err != nil {
+			return "", errors.New("integrations: webhook ciphertext could not be decrypted")
+		}
+		return string(plain), nil
+	}
+	return DecryptLegacySecret(key, ciphertext)
+}
+
+// DecryptLegacySecret opens the pre-envelope single-key format.
+func DecryptLegacySecret(key, ciphertext []byte) (string, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return "", fmt.Errorf("integrations: configure webhook decryption: %w", err)
