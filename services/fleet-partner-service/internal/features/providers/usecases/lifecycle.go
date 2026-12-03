@@ -199,6 +199,19 @@ func (s *Service) EvaluateActivation(ctx context.Context, organizationID string,
 	}
 	gates = append(gates, ActivationGate{Name: "provider_platform_status_active", Passed: platformOK})
 
+	// Section 58.2: a service role in force and a clear compliance record.
+	providerID := ""
+	if membership.ProviderID != nil {
+		providerID = *membership.ProviderID
+	}
+	serviceRole, complianceClear, err := s.opts.Providers.ActivationReadiness(ctx, organizationID, membershipID, providerID)
+	if err != nil {
+		return nil, false, err
+	}
+	gates = append(gates,
+		ActivationGate{Name: "service_role_assigned", Passed: serviceRole, Detail: membership.ServiceCategory},
+		ActivationGate{Name: "compliance_clear", Passed: complianceClear})
+
 	ready := true
 	for _, gate := range gates {
 		if !gate.Passed {
@@ -336,6 +349,10 @@ func providerEventFor(status string) string {
 		return "organization.provider.reactivated.v1"
 	case models.StatusEnding:
 		return "organization.provider.ending.v1"
+	case models.StatusTemporarilyUnavailable:
+		return "organization.provider.temporarily_unavailable.v1"
+	case models.StatusExpired:
+		return "organization.provider.membership_expired.v1"
 	case models.StatusRemoved:
 		return "organization.provider.removed.v1"
 	default:

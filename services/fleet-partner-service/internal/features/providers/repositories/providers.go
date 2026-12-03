@@ -114,7 +114,7 @@ func (r *Repository) FindLiveByProvider(ctx context.Context, q database.Querier,
 	row := q.QueryRow(ctx, `SELECT `+membershipColumns+`
 		FROM fleet_partner_organization_provider_memberships
 		WHERE provider_service = $1 AND provider_id = $2
-		  AND status IN ('PENDING_PROVIDER_ACCEPTANCE','PENDING_SETUP','ACTIVE','SUSPENDED','ENDING')`,
+		  AND status IN ('PENDING_PROVIDER_ACCEPTANCE','PENDING_SETUP','ACTIVE','TEMPORARILY_UNAVAILABLE','SUSPENDED','ENDING')`,
 		providerService, providerID)
 	return scanMembership(row)
 }
@@ -195,7 +195,7 @@ func (r *Repository) CountLiveMemberships(ctx context.Context, organizationID st
 	err := r.db.QueryRow(ctx, `
 		SELECT count(*) FROM fleet_partner_organization_provider_memberships
 		WHERE organization_id = $1
-		  AND status IN ('PENDING_PROVIDER_ACCEPTANCE','PENDING_SETUP','ACTIVE','SUSPENDED','ENDING')`,
+		  AND status IN ('PENDING_PROVIDER_ACCEPTANCE','PENDING_SETUP','ACTIVE','TEMPORARILY_UNAVAILABLE','SUSPENDED','ENDING')`,
 		organizationID).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("providers: count live memberships: %w", err)

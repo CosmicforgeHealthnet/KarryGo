@@ -85,9 +85,10 @@ func (s *Service) Reactivate(ctx context.Context, tenantCtx tenant.Context, memb
 		TargetStatus: models.StatusActive, ReasonCode: "reactivated_by_organization", ExpectedVersion: expectedVersion})
 }
 
-// Remove ends the membership. Work the provider still holds must be
-// finished, cancelled or reassigned first: removing a provider mid-trip
-// would strand a customer. The provider's platform identity is kept.
+// Remove ends the membership. A provider still holding company work moves to
+// ENDING and is removed by the offboarding worker once that work is done:
+// removing a provider mid-trip would strand a customer. The provider's
+// platform identity is kept.
 func (s *Service) Remove(ctx context.Context, tenantCtx tenant.Context, membershipID string, reasonCode string, expectedVersion int64) error {
 	membership, err := s.membership(ctx, tenantCtx.OrganizationID, membershipID)
 	if err != nil {
@@ -100,18 +101,24 @@ func (s *Service) Remove(ctx context.Context, tenantCtx tenant.Context, membersh
 	if err != nil {
 		return err
 	}
-	if live > 0 {
-		return errorcodes.Conflict(errorcodes.ProviderHasConflictingWork,
-			"This provider still has company work in progress. Reassign or finish it first.")
-	}
 	switch membership.Status {
-	case models.StatusActive, models.StatusSuspended:
+	case models.StatusActive, models.StatusSuspended, models.StatusTemporarilyUnavailable:
 		if err := s.ChangeStatus(ctx, ChangeStatusInput{Tenant: tenantCtx, MembershipID: membershipID,
 			TargetStatus: models.StatusEnding, ReasonCode: reasonCode, ExpectedVersion: expectedVersion}); err != nil {
 			return err
 		}
+		// Section 58.2: a provider still holding company work stays ENDING
+		// (no new work) and the offboarding worker completes the removal once
+		// that work is finished, cancelled or reassigned.
+		if live > 0 {
+			return nil
+		}
 		fallthrough
 	case models.StatusEnding:
+		if live > 0 {
+			return errorcodes.Conflict(errorcodes.ProviderHasConflictingWork,
+				"This provider is ending and still has company work in progress; removal completes when it is done.")
+		}
 		return s.ChangeStatus(ctx, ChangeStatusInput{Tenant: tenantCtx, MembershipID: membershipID,
 			TargetStatus: models.StatusRemoved, ReasonCode: reasonCode})
 	case models.StatusInvited, models.StatusPendingProviderAcceptance, models.StatusPendingSetup:

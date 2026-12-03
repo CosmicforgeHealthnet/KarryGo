@@ -7,6 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"cosmicforge/logistics/shared/go/apperrors"
+
 	providermodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/models"
 	providerusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
@@ -28,6 +30,81 @@ func (h *Handler) registerProviderAdminRoutes(group *gin.RouterGroup) {
 	group.GET("/providers/:membershipId/branches", h.providerBranches)
 	group.GET("/providers/:membershipId/vehicles", h.providerVehicles)
 	group.GET("/providers/:membershipId/service-roles", h.providerServiceRoles)
+	// Section 58.2 (W2): explicit gated activation and temporary
+	// unavailability.
+	group.POST("/providers/:membershipId/activate", h.activateProvider)
+	group.POST("/providers/:membershipId/unavailable", h.markProviderUnavailable)
+	group.POST("/providers/:membershipId/available", h.markProviderAvailable)
+}
+
+// activateProvider runs the gated activation (Section 58.2). Idempotent: an
+// already ACTIVE provider answers 200 with no change.
+func (h *Handler) activateProvider(c *gin.Context) {
+	tenantCtx, ok := h.tenantWithPermission(c, "providers.manage")
+	if !ok {
+		return
+	}
+	if _, ok := h.visibleProvider(c, tenantCtx); !ok {
+		return
+	}
+	status, err := h.providers.Activate(c.Request.Context(), tenantCtx, c.Param("membershipId"))
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, gin.H{"membershipId": c.Param("membershipId"), "status": status})
+}
+
+type unavailableProviderRequest struct {
+	Reason string     `json:"reason"`
+	Until  *time.Time `json:"until"`
+}
+
+// markProviderUnavailable marks an ACTIVE provider TEMPORARILY_UNAVAILABLE.
+func (h *Handler) markProviderUnavailable(c *gin.Context) {
+	tenantCtx, ok := h.tenantWithPermission(c, "providers.manage")
+	if !ok {
+		return
+	}
+	if _, ok := h.visibleProvider(c, tenantCtx); !ok {
+		return
+	}
+	expected, err := requiredExpectedVersion(c)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	var request unavailableProviderRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		respond.Error(c, apperrors.BadRequest("Request body must be valid JSON.", nil))
+		return
+	}
+	if err := h.providers.SetTemporarilyUnavailable(c.Request.Context(), tenantCtx, c.Param("membershipId"), request.Reason, request.Until, expected); err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, gin.H{"membershipId": c.Param("membershipId"), "status": providermodels.StatusTemporarilyUnavailable})
+}
+
+// markProviderAvailable clears temporary unavailability.
+func (h *Handler) markProviderAvailable(c *gin.Context) {
+	tenantCtx, ok := h.tenantWithPermission(c, "providers.manage")
+	if !ok {
+		return
+	}
+	if _, ok := h.visibleProvider(c, tenantCtx); !ok {
+		return
+	}
+	expected, err := requiredExpectedVersion(c)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	if err := h.providers.ClearTemporaryUnavailability(c.Request.Context(), tenantCtx, c.Param("membershipId"), expected); err != nil {
+		respond.Error(c, err)
+		return
+	}
+	respond.OK(c, gin.H{"membershipId": c.Param("membershipId"), "status": providermodels.StatusActive})
 }
 
 type updateProviderRequest struct {

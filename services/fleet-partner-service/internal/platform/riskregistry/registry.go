@@ -484,6 +484,10 @@ var overrides = []Entry{
 	{Method: "PATCH", Path: "/fleet-partner/v1/providers/:membershipId", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/reactivate", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/remove", RiskClass: ratelimit.RiskHighRisk},
+	// Section 58.2 (W2): gated activation and temporary unavailability.
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/activate", RiskClass: ratelimit.RiskHighRisk},
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/unavailable", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/available", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/capabilities", RiskClass: ratelimit.RiskStandard},
 	{Method: "PUT", Path: "/fleet-partner/v1/providers/:membershipId/capabilities", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/policies", RiskClass: ratelimit.RiskStandard},

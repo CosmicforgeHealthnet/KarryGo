@@ -18,7 +18,11 @@ const (
 	StatusCancelled                 = "CANCELLED"
 	StatusSuspended                 = "SUSPENDED"
 	StatusEnding                    = "ENDING"
-	StatusRemoved                   = "REMOVED"
+	// StatusTemporarilyUnavailable (Section 58.2) is set by the provider or
+	// the company with a reason and optional end time; the membership stays
+	// live and returns to ACTIVE when cleared.
+	StatusTemporarilyUnavailable = "TEMPORARILY_UNAVAILABLE"
+	StatusRemoved                = "REMOVED"
 )
 
 // Provider modes.
@@ -126,7 +130,7 @@ type Membership struct {
 // settlement slot for its service category.
 func (m Membership) Live() bool {
 	switch m.Status {
-	case StatusPendingProviderAcceptance, StatusPendingSetup, StatusActive, StatusSuspended, StatusEnding:
+	case StatusPendingProviderAcceptance, StatusPendingSetup, StatusActive, StatusTemporarilyUnavailable, StatusSuspended, StatusEnding:
 		return true
 	default:
 		return false
@@ -256,7 +260,10 @@ type HistoryEntry struct {
 	OccurredAt     time.Time `json:"occurredAt"`
 }
 
-// AllowedTransitions defines the managed-provider membership state machine.
+// AllowedTransitions defines the managed-provider membership state machine
+// (Section 58.2). INVITED / PENDING_PROVIDER_ACCEPTANCE -> EXPIRED is applied
+// by the invitation-expiry worker, and ENDING -> REMOVED by the offboarding
+// worker once no live work remains.
 var AllowedTransitions = map[string]map[string]bool{
 	StatusInvited: {
 		StatusPendingProviderAcceptance: true,
@@ -275,6 +282,12 @@ var AllowedTransitions = map[string]map[string]bool{
 		StatusCancelled: true,
 	},
 	StatusActive: {
+		StatusTemporarilyUnavailable: true,
+		StatusSuspended:              true,
+		StatusEnding:                 true,
+	},
+	StatusTemporarilyUnavailable: {
+		StatusActive:    true,
 		StatusSuspended: true,
 		StatusEnding:    true,
 	},
@@ -296,4 +309,9 @@ func CanTransition(from string, to string) bool {
 		return false
 	}
 	return next[to]
+}
+
+// MembershipRef names one membership a Section 58.2 lifecycle worker acts on.
+type MembershipRef struct {
+	OrganizationID, MembershipID, InvitationID string
 }

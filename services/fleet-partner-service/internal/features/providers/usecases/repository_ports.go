@@ -19,6 +19,11 @@ type Store interface {
 	ClaimInvitationResend(ctx context.Context, tx pgx.Tx, invitationID string, expectedVersion int64, tokenHash string, expiresAt *time.Time) error
 	ConfirmInvitationResend(ctx context.Context, tx pgx.Tx, invitationID string, reference string) error
 	CountLiveMemberships(ctx context.Context, organizationID string) (int, error)
+	SetUnavailability(ctx context.Context, q database.Querier, organizationID, membershipID, reason string, until *time.Time, setBy string) error
+	ActivationReadiness(ctx context.Context, organizationID, membershipID, providerID string) (bool, bool, error)
+	DueUnavailabilityEnds(ctx context.Context, now time.Time, limit int) ([]models.MembershipRef, error)
+	DueExpiredInvitations(ctx context.Context, now time.Time, limit int) ([]models.MembershipRef, error)
+	EndingMemberships(ctx context.Context, limit int) ([]models.MembershipRef, error)
 	CreateInvitation(ctx context.Context, q database.Querier, organizationID string, invitation *models.Invitation) error
 	CreateMembership(ctx context.Context, q database.Querier, organizationID string, membership *models.Membership) error
 	CreateSaga(ctx context.Context, q database.Querier, organizationID string, saga *models.ProvisioningSaga) error

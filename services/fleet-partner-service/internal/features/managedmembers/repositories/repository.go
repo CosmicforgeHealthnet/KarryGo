@@ -195,7 +195,7 @@ func (r *Repository) LinkForAuthority(ctx context.Context, organizationID, membe
 	return scanLink(r.db.QueryRow(ctx,
 		`SELECT `+linkColumns+` FROM fleet_partner_organization_provider_memberships
 		  WHERE organization_id=$1 AND member_id=$2 AND service_category=$3
-		    AND status IN ('PENDING_PROVIDER_ACCEPTANCE','PENDING_SETUP','ACTIVE','SUSPENDED','ENDING')`,
+		    AND status IN ('PENDING_PROVIDER_ACCEPTANCE','PENDING_SETUP','ACTIVE','TEMPORARILY_UNAVAILABLE','SUSPENDED','ENDING')`,
 		organizationID, memberID, authority))
 }
 
@@ -226,7 +226,7 @@ func (r *Repository) ProviderHeldElsewhere(ctx context.Context, organizationID s
 			SELECT 1 FROM fleet_partner_organization_provider_memberships
 			 WHERE organization_id=$1 AND service_category=$2 AND provider_id=$3
 			   AND id <> $4
-			   AND status IN ('PENDING_PROVIDER_ACCEPTANCE','PENDING_SETUP','ACTIVE','SUSPENDED','ENDING'))`,
+			   AND status IN ('PENDING_PROVIDER_ACCEPTANCE','PENDING_SETUP','ACTIVE','TEMPORARILY_UNAVAILABLE','SUSPENDED','ENDING'))`,
 		organizationID, authority, providerID, excludeMembershipID).Scan(&exists)
 	return exists, err
 }
