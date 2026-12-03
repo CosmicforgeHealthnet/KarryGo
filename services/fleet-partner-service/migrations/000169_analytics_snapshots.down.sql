@@ -1,0 +1,2 @@
+DROP TRIGGER IF EXISTS trg_fleet_analytics_snapshots_append_only ON fleet_partner_analytics_snapshots;
+DROP TABLE IF EXISTS fleet_partner_analytics_snapshots;
