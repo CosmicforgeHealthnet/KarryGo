@@ -167,6 +167,19 @@ class HaulingActiveTripView extends StatelessWidget {
                 const SizedBox(height: 10),
               ],
 
+              // The goods travel without the customer: in-app Message and
+              // Call until delivery; the phone call only until chat is on.
+              if (_tripStarted && booking.providerId != null) ...[
+                DriverContact(
+                  reference: '${booking.id}:${booking.providerId}',
+                  fallback: HaulingPillButton(
+                    label: 'Call Driver',
+                    onPressed: () =>
+                        _callDriver(context, state.providerSnapshot?.phone),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               if (_tripStarted)
                 _TripActionCircles(
                   onShare: () => _shareTrip(context, booking),
