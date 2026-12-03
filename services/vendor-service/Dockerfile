@@ -28,7 +28,7 @@ FROM alpine:3.22
 # the build if they are still below the fixed release, printing the installed
 # versions as evidence.
 RUN apk add --no-cache ca-certificates \
-    && apk upgrade --no-cache libssl3 libcrypto3 \
+    && apk upgrade --no-cache libssl3 libcrypto3 busybox busybox-binsh ssl_client \
     && for p in libssl3 libcrypto3; do \
          v="$(apk info -e -v "$p" | sed "s/^$p-//")"; \
          [ "$(apk version -t "$v" 3.5.9-r2)" != "<" ] || { echo "$p $v is below 3.5.9-r2"; exit 1; }; \

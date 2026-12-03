@@ -403,9 +403,10 @@ func main() {
 	}
 
 	// Customer-rider chat for directly booked deliveries (migration 000081):
-	// switched on for every connection only when chat is configured.
+	// switched on for every connection only when chat is configured. A
+	// failure never stops the service: the deliveries just have no chat.
 	if err := ridechat.SetFeed(ctx, db, cfg.CommunicationURL != ""); err != nil {
-		log.Fatalf("set chat feed: %v", err)
+		log.Printf("set chat feed: %v (deliveries run without customer-rider chat)", err)
 	}
 	if cfg.CommunicationURL != "" {
 		go (&ridechat.OutboxWorker{DB: db, URL: cfg.CommunicationURL, Secret: cfg.CommunicationSecret}).Run(ctx)

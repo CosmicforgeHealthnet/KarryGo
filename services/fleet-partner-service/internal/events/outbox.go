@@ -128,7 +128,7 @@ func (r *OutboxRepository) ClaimBatchFor(ctx context.Context, owner string, leas
 			WHERE status = $3
 			  AND available_at <= now()
 			  AND (lease_expires_at IS NULL OR lease_expires_at < now())
-			  AND (cardinality($5::text[]) = 0 OR event_type = ANY($5::text[]))
+			  AND (COALESCE(cardinality($5::text[]),0) = 0 OR event_type = ANY($5::text[]))
 			  AND NOT (event_type = ANY($6::text[]))
 			ORDER BY available_at
 			LIMIT $4
