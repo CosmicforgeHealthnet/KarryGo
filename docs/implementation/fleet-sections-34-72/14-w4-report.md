@@ -155,7 +155,7 @@ Environment: PostgreSQL on 127.0.0.1:55432, database `fleet_test_w4`, migrated f
   tests:
   - `section30contract/TestMigrationReplay_LatestMigrationRollbackAndReapply` - the test pins the
     migration tip and lists per-migration markers; updated for 000140-000143 in commit
-    `test(fleet): W4 migration replay markers` and now passes. Other streams editing the same list will
+    `test(fleet): W4 migration replay markers` (2bb0d96a) and now passes. Other streams editing the same list will
     conflict at merge: keep every stream's markers, newest first.
   - `integration/TestRestrictedVisibilityRequiresElevatedPermission/RESTRICTED` - "connect test database:
     context deadline exceeded" after ~15 minutes of the integration package; passes on re-run in
