@@ -96,6 +96,14 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 }
 
+// RunOnce performs exactly one claim-and-execute pass (tests, operators).
+func (w *Worker) RunOnce(ctx context.Context) {
+	if w.BatchSize <= 0 {
+		w.BatchSize = 10
+	}
+	w.tick(ctx)
+}
+
 func (w *Worker) tick(ctx context.Context) {
 	if counts, err := w.Queue.Counts(ctx); err == nil {
 		for status, count := range counts {

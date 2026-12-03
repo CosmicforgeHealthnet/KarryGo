@@ -20,6 +20,9 @@ const (
 	jobPostingReconcile    = "SECTION22_POSTING_RECONCILE"
 	jobBudgetProjection    = "SECTION22_BUDGET_PROJECTION"
 	jobClaimSync           = "SECTION22_CLAIM_SYNC"
+	// W7 (Section 62.8/62.9) durable payroll jobs.
+	jobPayrollCalculation = "SECTION22_PAYROLL_CALCULATION"
+	jobPayrollAllocation  = "SECTION22_PAYROLL_ALLOCATION"
 )
 
 func (s *Service) RegisterWorkers(w *jobs.Worker) {
@@ -32,6 +35,8 @@ func (s *Service) RegisterWorkers(w *jobs.Worker) {
 	w.Register(jobPostingReconcile, s.handlePostingReconcile)
 	w.Register(jobBudgetProjection, s.handleBudgetProjection)
 	w.Register(jobClaimSync, s.handleClaimSync)
+	w.Register(jobPayrollCalculation, s.handlePayrollCalculation)
+	w.Register(jobPayrollAllocation, s.handlePayrollAllocation)
 }
 func financeJobPayload(job jobs.Job) (map[string]string, error) {
 	var v map[string]string
@@ -66,6 +71,11 @@ func (s *Service) ScheduleMaintenance(ctx context.Context) error {
 					Payload:        map[string]string{"organizationId": org, "localDate": localDate}, MaxAttempts: 8})
 				return err
 			}); err != nil {
+				return err
+			}
+		}
+		if s.o.Flags.Payroll {
+			if err := s.schedulePayrollJobs(ctx, org); err != nil {
 				return err
 			}
 		}
@@ -214,4 +224,189 @@ func (s *Service) handleClaimSync(ctx context.Context, job jobs.Job) error {
 		return err
 	}
 	return s.o.Store.TouchOpenClaims(ctx, v["organizationId"])
+}
+
+func payrollSystemTenant(org, correlationID string) tenant.Context {
+	return tenant.Context{OrganizationID: org, ActorType: tenant.ActorTypeSystem, ActorID: "section22-payroll-worker", CorrelationID: correlationID}
+}
+
+// payrollInputHash recomputes what a calculation of the period would produce
+// right now, without persisting anything (read-only transaction, rolled back).
+func (s *Service) payrollInputHash(ctx context.Context, org, periodID string) (string, models.PayrollState, error) {
+	var hash string
+	var period models.PayrollState
+	errRollback := errors.New("payroll input hash: read only")
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		var err error
+		period, err = s.o.Store.PayrollState(ctx, tx, org, periodID, false)
+		if err != nil {
+			return err
+		}
+		items, err := s.computePayrollItems(ctx, tx, org, periodID, period, period.CalculationVersion+1)
+		if err != nil {
+			return err
+		}
+		hash = models.PayrollCalculationHash(items)
+		return errRollback
+	})
+	if errors.Is(err, errRollback) {
+		err = nil
+	}
+	return hash, period, err
+}
+
+// EnqueuePayrollCalculation queues the durable calculation of a period keyed
+// periodId:inputHash, so identical inputs never calculate twice and changed
+// inputs always get a new job.
+func (s *Service) EnqueuePayrollCalculation(ctx context.Context, org, periodID string) (string, error) {
+	hash, period, err := s.payrollInputHash(ctx, org, periodID)
+	if err != nil {
+		return "", err
+	}
+	if models.PayrollFrozen(period.Status) {
+		return "", nil
+	}
+	key := periodID + ":" + hash
+	var jobID string
+	err = s.tx(ctx, func(tx pgx.Tx) error {
+		var e error
+		jobID, e = s.o.Queue.Enqueue(ctx, tx, jobs.EnqueueRequest{OrganizationID: org, JobType: jobPayrollCalculation,
+			DedupeKey: key, IdempotencyKey: jobPayrollCalculation + ":" + key,
+			Payload: map[string]string{"organizationId": org, "payrollPeriodId": periodID, "inputHash": hash}, MaxAttempts: 8})
+		return e
+	})
+	return jobID, err
+}
+
+// schedulePayrollJobs invalidates calculations whose inputs changed before
+// approval (a new calculation job keyed by the new input hash) and queues one
+// allocation job per approved, unposted compensation entry.
+func (s *Service) schedulePayrollJobs(ctx context.Context, org string) error {
+	calculated, err := s.o.Store.PayrollPeriodsByStatus(ctx, org, []string{"CALCULATED"})
+	if err != nil {
+		return err
+	}
+	for _, periodID := range calculated {
+		current, _, err := s.payrollInputHash(ctx, org, periodID)
+		if err != nil {
+			return err
+		}
+		stored, err := s.o.Store.PayrollCalculationHash(ctx, nil, org, periodID)
+		if err != nil {
+			return err
+		}
+		if current != stored {
+			if _, err := s.EnqueuePayrollCalculation(ctx, org, periodID); err != nil {
+				return err
+			}
+		}
+	}
+	if !s.o.Flags.Posting {
+		// Allocation moves money; it only runs where posting is enabled.
+		return nil
+	}
+	approved, err := s.o.Store.PayrollPeriodsByStatus(ctx, org, []string{"APPROVED", "PARTIALLY_POSTED"})
+	if err != nil {
+		return err
+	}
+	for _, periodID := range approved {
+		if err := s.EnqueuePayrollAllocations(ctx, org, periodID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// EnqueuePayrollAllocations queues one allocation job per approved entry,
+// deduplicated by entry while active; the job itself is idempotent by entry
+// (item status and the Wallet key payroll-allocation:<entry>).
+func (s *Service) EnqueuePayrollAllocations(ctx context.Context, org, periodID string) error {
+	items, err := s.o.Store.PayrollItems(ctx, org, periodID, []string{"APPROVED"})
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		item := item
+		if err := s.tx(ctx, func(tx pgx.Tx) error {
+			_, e := s.o.Queue.Enqueue(ctx, tx, jobs.EnqueueRequest{OrganizationID: org, JobType: jobPayrollAllocation,
+				DedupeKey: periodID + ":" + item.ID,
+				Payload:   map[string]string{"organizationId": org, "payrollPeriodId": periodID, "itemId": item.ID}, MaxAttempts: 8,
+				AuthoritativeReadbackRequired: true})
+			return e
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) handlePayrollCalculation(ctx context.Context, job jobs.Job) error {
+	v, err := financeJobPayload(job)
+	if err != nil {
+		return err
+	}
+	org, periodID := v["organizationId"], v["payrollPeriodId"]
+	current, period, err := s.payrollInputHash(ctx, org, periodID)
+	if err != nil {
+		return err
+	}
+	if models.PayrollFrozen(period.Status) {
+		return nil
+	}
+	if current != v["inputHash"] {
+		// Inputs moved since this job was queued: supersede it with a job for
+		// the current inputs instead of calculating stale ones.
+		_, err := s.EnqueuePayrollCalculation(ctx, org, periodID)
+		return err
+	}
+	if stored, err := s.o.Store.PayrollCalculationHash(ctx, nil, org, periodID); err == nil && stored == current && period.Status == "CALCULATED" {
+		return nil
+	}
+	_, err = s.CalculatePayroll(ctx, payrollSystemTenant(org, job.CorrelationID), periodID, period.Version)
+	return err
+}
+
+func (s *Service) handlePayrollAllocation(ctx context.Context, job jobs.Job) error {
+	v, err := financeJobPayload(job)
+	if err != nil {
+		return err
+	}
+	org, periodID, itemID := v["organizationId"], v["payrollPeriodId"], v["itemId"]
+	period, err := s.o.Store.PayrollState(ctx, nil, org, periodID, false)
+	if err != nil {
+		return err
+	}
+	items, err := s.o.Store.PayrollItems(ctx, org, periodID, []string{"APPROVED", "POSTED"})
+	if err != nil {
+		return err
+	}
+	t := payrollSystemTenant(org, job.CorrelationID)
+	allPosted := true
+	for _, item := range items {
+		if item.ID == itemID {
+			if item.SubwalletID == "" || item.ProviderID == "" {
+				return errors.New("provider sub-wallet provisioning is incomplete")
+			}
+			if _, err := s.postPayrollItem(ctx, t, periodID, period.Currency, "payroll-allocation:"+item.ID, item); err != nil {
+				return err
+			}
+			continue
+		}
+		status, err := s.o.Store.CompensationItemStatus(ctx, org, item.ID)
+		if err != nil {
+			return err
+		}
+		allPosted = allPosted && status == "POSTED"
+	}
+	if !allPosted {
+		return nil
+	}
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		nv, posted, err := s.o.Store.MarkPayrollPosted(ctx, tx, org, periodID, "")
+		if err != nil || !posted {
+			return err
+		}
+		return s.record(ctx, tx, t, "payroll_period.posted.v1", "payroll_period", periodID, nv,
+			map[string]any{"payrollPeriodId": periodID, "currency": period.Currency, "itemCount": len(items), "postedBy": "payroll-allocation-job"})
+	})
 }

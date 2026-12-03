@@ -388,33 +388,12 @@ func (s *Service) PostPayroll(ctx context.Context, t tenant.Context, id, key str
 		if x.SubwalletID == "" || x.ProviderID == "" {
 			return nil, apperrors.Unavailable("Provider sub-wallet provisioning is incomplete.", nil)
 		}
-		itemStatus, err := s.o.Store.CompensationItemStatus(ctx, t.OrganizationID, x.ID)
+		opID, err := s.postPayrollItem(ctx, t, id, currency, key+":"+x.ID, x)
 		if err != nil {
 			return nil, err
 		}
-		if itemStatus == "POSTED" {
-			continue
-		}
-		allocationType := models.PayrollAllocationType(x.Reason)
-		payload, _ := json.Marshal(map[string]any{"earningAccountId": x.SubwalletID, "organizationMembershipId": x.MembershipID, "providerId": x.ProviderID, "allocationType": allocationType, "businessReferenceType": "PAYROLL_REFERENCE", "businessReferenceId": id + ":" + x.ID, "amountMinor": x.Amount, "currency": currency, "reasonCode": x.Reason, "providerExplanation": "Approved payroll compensation item " + x.ID, "approvalReference": id, "sourceService": "fleet-partner-service", "sourceReference": x.ID})
-		req := models.PostingRequest{OrganizationID: t.OrganizationID, RecordType: "PAYROLL_ITEM", RecordID: x.ID, OperationType: "PROVIDER_ALLOCATION", IdempotencyKey: key + ":" + x.ID, AmountMinor: x.Amount, Currency: currency, Payload: payload}
-		opID, confirmed, createErr := s.createPosting(ctx, t, req)
-		if createErr != nil {
-			return nil, createErr
-		}
-		lastOperationID = opID
-		if !confirmed {
-			out, execErr := s.executePosting(ctx, t, opID, req)
-			if execErr != nil {
-				_ = s.o.Store.MarkPayrollPartiallyPosted(ctx, t.OrganizationID, id)
-				return nil, apperrors.Unavailable("Payroll posting requires reconciliation.", execErr)
-			}
-			if out.Status != "" && out.Status != "CONFIRMED" && out.Status != "POSTED" && out.Status != "SUCCEEDED" {
-				return nil, apperrors.Unavailable("Wallet has not confirmed payroll posting.", nil)
-			}
-		}
-		if err := s.o.Store.MarkCompensationItemPosted(ctx, t.OrganizationID, x.ID); err != nil {
-			return nil, err
+		if opID != "" {
+			lastOperationID = opID
 		}
 	}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
@@ -695,4 +674,38 @@ func (s *Service) computePayrollItems(ctx context.Context, tx pgx.Tx, organizati
 		}
 	}
 	return items, nil
+}
+
+// postPayrollItem posts one approved compensation item to Wallet exactly once
+// under idempotencyKey; an item already POSTED is skipped (returns ""). Shared
+// by PostPayroll and the durable payroll-allocation job (W7, Section 62.9).
+func (s *Service) postPayrollItem(ctx context.Context, t tenant.Context, periodID, currency, idempotencyKey string, x models.PayrollItem) (string, error) {
+	itemStatus, err := s.o.Store.CompensationItemStatus(ctx, t.OrganizationID, x.ID)
+	if err != nil {
+		return "", err
+	}
+	if itemStatus == "POSTED" {
+		return "", nil
+	}
+	allocationType := models.PayrollAllocationType(x.Reason)
+	payload, _ := json.Marshal(map[string]any{"earningAccountId": x.SubwalletID, "organizationMembershipId": x.MembershipID, "providerId": x.ProviderID, "allocationType": allocationType, "businessReferenceType": "PAYROLL_REFERENCE", "businessReferenceId": periodID + ":" + x.ID, "amountMinor": x.Amount, "currency": currency, "reasonCode": x.Reason, "providerExplanation": "Approved payroll compensation item " + x.ID, "approvalReference": periodID, "sourceService": "fleet-partner-service", "sourceReference": x.ID})
+	req := models.PostingRequest{OrganizationID: t.OrganizationID, RecordType: "PAYROLL_ITEM", RecordID: x.ID, OperationType: "PROVIDER_ALLOCATION", IdempotencyKey: idempotencyKey, AmountMinor: x.Amount, Currency: currency, Payload: payload}
+	opID, confirmed, err := s.createPosting(ctx, t, req)
+	if err != nil {
+		return "", err
+	}
+	if !confirmed {
+		out, execErr := s.executePosting(ctx, t, opID, req)
+		if execErr != nil {
+			_ = s.o.Store.MarkPayrollPartiallyPosted(ctx, t.OrganizationID, periodID)
+			return "", apperrors.Unavailable("Payroll posting requires reconciliation.", execErr)
+		}
+		if out.Status != "" && out.Status != "CONFIRMED" && out.Status != "POSTED" && out.Status != "SUCCEEDED" {
+			return "", apperrors.Unavailable("Wallet has not confirmed payroll posting.", nil)
+		}
+	}
+	if err := s.o.Store.MarkCompensationItemPosted(ctx, t.OrganizationID, x.ID); err != nil {
+		return "", err
+	}
+	return opID, nil
 }

@@ -436,3 +436,13 @@ func (r *Repository) ConfirmPostingOperation(ctx context.Context, organizationID
 	_, err := r.pool.Exec(ctx, `UPDATE fleet_partner_financial_posting_operations SET status='CONFIRMED',external_operation_reference=$3,source_version=$4,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2`, organizationID, id, reference, sourceVersion)
 	return err
 }
+
+// PayrollPeriodsByStatus lists one organization's payroll periods in the given
+// statuses (W7: durable payroll calculation and allocation jobs).
+func (r *Repository) PayrollPeriodsByStatus(ctx context.Context, organizationID string, statuses []string) ([]string, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id FROM fleet_partner_payroll_periods WHERE organization_id=$1 AND status=ANY($2) ORDER BY id LIMIT 200`, organizationID, statuses)
+	if err != nil {
+		return nil, err
+	}
+	return scanStrings(rows)
+}

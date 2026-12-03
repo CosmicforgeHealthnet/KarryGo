@@ -98,6 +98,7 @@ type Store interface {
 	ApprovePayrollPeriod(ctx context.Context, q database.Querier, organizationID, id, actorID string) (int64, error)
 	ApproveCompensationItems(ctx context.Context, q database.Querier, organizationID, periodID string, calculationVersion int64) error
 	PayrollItems(ctx context.Context, organizationID, periodID string, statuses []string) ([]models.PayrollItem, error)
+	PayrollPeriodsByStatus(ctx context.Context, organizationID string, statuses []string) ([]string, error)
 	CompensationItemStatus(ctx context.Context, organizationID, id string) (string, error)
 	MarkCompensationItemPosted(ctx context.Context, organizationID, id string) error
 	MarkPayrollPartiallyPosted(ctx context.Context, organizationID, id string) error
