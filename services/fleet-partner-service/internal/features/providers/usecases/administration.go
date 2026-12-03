@@ -201,6 +201,22 @@ func (s *Service) UpdateMembership(ctx context.Context, input UpdateMembershipIn
 		if tag.RowsAffected() == 0 {
 			return concurrency.AsConflict(concurrency.ErrVersionMismatch)
 		}
+		// The home branch is the active primary placement (spec 57.2): a
+		// changed home branch moves the primary placement with it.
+		if homeBranch != nil && (membership.HomeBranchID == nil || *membership.HomeBranchID != *homeBranch) {
+			changed, err := s.placeAtBranch(ctx, tx, input.Tenant, input.MembershipID, *homeBranch, true)
+			if err != nil {
+				return err
+			}
+			if changed {
+				if err := s.opts.Events.Publish(ctx, tx, EventProviderBranchChanged, "provider_membership",
+					input.MembershipID, expected+1, input.Tenant.OrganizationID, input.Tenant.CorrelationID,
+					map[string]any{"membershipId": input.MembershipID, "branchId": *homeBranch, "primary": true,
+						"homeBranchId": homeBranch}); err != nil {
+					return err
+				}
+			}
+		}
 		entry := audit.EntryFromTenant(input.Tenant, "provider.updated", "provider_membership", input.MembershipID)
 		entry.PreviousValues = map[string]any{"homeBranchId": membership.HomeBranchID, "relationshipType": membership.RelationshipType}
 		entry.NewValues = map[string]any{"homeBranchId": homeBranch, "relationshipType": relationship}
@@ -329,19 +345,32 @@ func (s *Service) ReplacePolicy(ctx context.Context, tenantCtx tenant.Context, p
 	return s.opts.Providers.GetPolicy(ctx, tenantCtx.OrganizationID, policy.MembershipID)
 }
 
-// Decline is one recorded provider decline, marketplace or private.
+// Decline is one recorded provider decline, from any decline path.
 type Decline struct {
-	AssignmentID  string    `json:"assignmentId"`
+	ID            string    `json:"id"`
+	AssignmentID  string    `json:"assignmentId,omitempty"`
 	WorkOrigin    string    `json:"workOrigin"`
+	SourceType    string    `json:"sourceType"`
+	SourceID      string    `json:"sourceId"`
 	ReasonCode    string    `json:"reasonCode"`
 	SafetyRelated bool      `json:"safetyRelated"`
 	DeclinedAt    time.Time `json:"declinedAt"`
 }
 
-// Declines lists a provider's declines, newest first. Free-text notes are
-// not returned: the reason code is what the organization needs, and a
-// provider's own words about a safety concern stay with safety review.
-// Declines are never a disciplinary signal on their own (spec 11, 17).
+// declineWorkOrigin keeps the workOrigin values the declines read already
+// returned (MARKETPLACE, PRIVATE) and adds OFFER for offer declines.
+var declineWorkOrigin = map[string]string{
+	"MARKETPLACE_ASSIGNMENT": "MARKETPLACE",
+	"PRIVATE_ASSIGNMENT":     "PRIVATE",
+	"ORGANIZATION_OFFER":     "OFFER",
+}
+
+// Declines lists a provider's declines, newest first, from the append-only
+// provider_decline_events log (spec 57.2) every decline path writes.
+// Free-text notes are not returned: the reason code is what the
+// organization needs, and a provider's own words about a safety concern stay
+// with safety review. Declines are never a disciplinary signal on their own
+// (spec 11, 17).
 func (s *Service) Declines(ctx context.Context, organizationID string, membershipID string, limit int) ([]Decline, error) {
 	if _, err := s.membership(ctx, organizationID, membershipID); err != nil {
 		return nil, err
@@ -350,14 +379,10 @@ func (s *Service) Declines(ctx context.Context, organizationID string, membershi
 		limit = 100
 	}
 	rows, err := s.opts.Pool.Query(ctx, `
-		SELECT assignment_id, 'MARKETPLACE', COALESCE(reason_code, ''), safety_related, occurred_at
-		FROM fleet_partner_assignment_responses
-		WHERE organization_id = $1 AND membership_id = $2 AND response = 'DECLINED'
-		UNION ALL
-		SELECT id, 'PRIVATE', decline_reason, false, declined_at
-		FROM fleet_partner_private_assignments
-		WHERE organization_id = $1 AND provider_membership_id = $2 AND declined_at IS NOT NULL
-		ORDER BY 5 DESC, 1 LIMIT $3`, organizationID, membershipID, limit)
+		SELECT id, COALESCE(assignment_id, ''), source_type, source_id, reason_code, safety_related, occurred_at
+		FROM fleet_partner_provider_decline_events
+		WHERE organization_id = $1 AND membership_id = $2
+		ORDER BY occurred_at DESC, id LIMIT $3`, organizationID, membershipID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -365,13 +390,11 @@ func (s *Service) Declines(ctx context.Context, organizationID string, membershi
 	declines := []Decline{}
 	for rows.Next() {
 		var decline Decline
-		if err := rows.Scan(&decline.AssignmentID, &decline.WorkOrigin, &decline.ReasonCode, &decline.SafetyRelated, &decline.DeclinedAt); err != nil {
+		if err := rows.Scan(&decline.ID, &decline.AssignmentID, &decline.SourceType, &decline.SourceID,
+			&decline.ReasonCode, &decline.SafetyRelated, &decline.DeclinedAt); err != nil {
 			return nil, err
 		}
-		upper := strings.ToUpper(decline.ReasonCode)
-		if strings.Contains(upper, "UNSAFE") || strings.Contains(upper, "DEFECT") || strings.Contains(upper, "SAFETY") {
-			decline.SafetyRelated = true
-		}
+		decline.WorkOrigin = declineWorkOrigin[decline.SourceType]
 		declines = append(declines, decline)
 	}
 	return declines, rows.Err()

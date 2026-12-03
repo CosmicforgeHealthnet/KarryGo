@@ -91,6 +91,7 @@ type ProviderUseCases interface {
 	ListMemberships(ctx context.Context, query tenant.Query) ([]providermodels.Membership, error)
 	Policy(ctx context.Context, organizationID string, membershipID string) (*providermodels.Policy, error)
 	ProviderBranches(ctx context.Context, tenantCtx tenant.Context, membershipID string) ([]providerusecases.ProviderBranch, error)
+	AssignBranch(ctx context.Context, input providerusecases.AssignBranchInput) (*providerusecases.AssignBranchResult, error)
 	ProviderServiceRoles(ctx context.Context, tenantCtx tenant.Context, membershipID string) (*providerusecases.ProviderServiceRoles, error)
 	ProviderVehicles(ctx context.Context, tenantCtx tenant.Context, membershipID string, includeHistory bool) ([]providerusecases.ProviderVehicle, error)
 	ProvisioningStatus(ctx context.Context, tenantCtx tenant.Context, membershipID string) (*providermodels.ProvisioningSaga, error)

@@ -226,6 +226,7 @@ func TestOneProviderDeclineLeavesOfferOpenForOthers(t *testing.T) {
 	if result.Status != mktmodels.RecipientDeclined {
 		t.Fatalf("status = %s, want DECLINED", result.Status)
 	}
+	assertDeclineEvent(t, pool, org.ID, first.ID, "ORGANIZATION_OFFER", "", false)
 
 	// The ORGANIZATION's offer is untouched — one provider's "no" is not the
 	// organization's "no".

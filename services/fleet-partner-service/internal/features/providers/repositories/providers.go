@@ -71,6 +71,14 @@ func (r *Repository) CreateMembership(ctx context.Context, q database.Querier, o
 	if err != nil {
 		return fmt.Errorf("providers: create membership: %w", err)
 	}
+	// The home branch is the first primary placement (spec 57.2).
+	if membership.HomeBranchID != nil && *membership.HomeBranchID != "" {
+		if err := r.InsertBranchAssignment(ctx, q, &models.BranchAssignment{OrganizationID: organizationID,
+			MembershipID: membership.ID, BranchID: *membership.HomeBranchID, StartsAt: time.Now().UTC(),
+			IsPrimary: true, CreatedBy: "provider_created"}); err != nil {
+			return fmt.Errorf("providers: create primary branch assignment: %w", err)
+		}
+	}
 	return nil
 }
 

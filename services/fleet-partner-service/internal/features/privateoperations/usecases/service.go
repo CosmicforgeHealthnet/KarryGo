@@ -7,6 +7,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/declinelog"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
@@ -434,6 +435,14 @@ func (s *Service) Respond(ctx context.Context, org, id string, in RespondInput) 
 		}
 		if x = s.opts.Repository.History(ctx, tx, org, id, a.Status, status, in.ReasonCode, "provider", in.ProviderID, id); x != nil {
 			return x
+		}
+		if decision == "DECLINE" {
+			if x = declinelog.Record(ctx, tx, declinelog.Event{OrganizationID: org, MembershipID: a.ProviderMembershipID,
+				AssignmentID: id, ReasonCode: in.ReasonCode, ReasonText: strings.TrimSpace(in.SafeNote),
+				SafetyRelated: d.SafetyProtected, SourceType: declinelog.SourcePrivateAssignment,
+				SourceID: createdDecision.ID, Metadata: map[string]any{"workOrigin": a.WorkOrigin}}); x != nil {
+				return x
+			}
 		}
 		auditTenant := tenant.Context{OrganizationID: org, ActorType: tenant.ActorTypePlatformService, ActorID: in.ProviderID, CorrelationID: id}
 		if x = s.opts.Audit.Record(ctx, tx, audit.EntryFromTenant(auditTenant, "private_assignments."+strings.ToLower(decision), "private_assignment", id)); x != nil {

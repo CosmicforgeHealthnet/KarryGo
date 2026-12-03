@@ -202,6 +202,7 @@ var manifestlessPermissions = map[string]string{
 	"POST /fleet-partner/v1/providers/:membershipId/resend-login":                           "providers.manage",
 	"GET /fleet-partner/v1/providers/:membershipId/availability":                            "providers.read",
 	"GET /fleet-partner/v1/providers/:membershipId/branches":                                "providers.read",
+	"POST /fleet-partner/v1/providers/:membershipId/branches":                               "providers.manage",
 	"GET /fleet-partner/v1/providers/:membershipId/vehicles":                                "providers.read",
 	"GET /fleet-partner/v1/providers/:membershipId/service-roles":                           "providers.read",
 	"GET /fleet-partner/v1/staff/:staffId":                                                  "staff.read",

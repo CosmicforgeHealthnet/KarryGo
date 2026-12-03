@@ -16,6 +16,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/declinelog"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
@@ -432,6 +433,14 @@ func (s *Service) DeclineAssignment(ctx context.Context, input DeclineAssignment
 				return errorcodes.Conflict(errorcodes.AssignmentAlreadyResolved,
 					"This assignment already has a response.")
 			}
+			return err
+		}
+
+		// Spec 57.2: the one append-only decline log, in the same transaction.
+		if err := declinelog.Record(ctx, tx, declinelog.Event{OrganizationID: assignment.OrganizationID,
+			MembershipID: assignment.MembershipID, AssignmentID: assignment.ID, ReasonCode: input.ReasonCode,
+			ReasonText: input.Note, SafetyRelated: safety, SourceType: declinelog.SourceMarketplaceAssignment,
+			SourceID: response.ID, Metadata: map[string]any{"sourceService": assignment.SourceService}}); err != nil {
 			return err
 		}
 

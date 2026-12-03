@@ -194,6 +194,9 @@ func TestAcknowledgementLeavesSafetyDeclineIntact(t *testing.T) {
 	if result.Assignment.Status != mktmodels.AssignmentDeclined {
 		t.Fatalf("status = %s, want DECLINED", result.Assignment.Status)
 	}
+	// W3 / spec 57.2: the decline is in the append-only decline log, safety
+	// flagged, in the same transaction as the response.
+	assertDeclineEvent(t, f.pool, f.orgID, f.membership.ID, "MARKETPLACE_ASSIGNMENT", f.assignment.ID, true)
 }
 
 // TestAcknowledgementIsIdempotent proves a retried acknowledgement replays.

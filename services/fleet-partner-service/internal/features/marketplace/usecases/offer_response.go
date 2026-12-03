@@ -11,6 +11,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/declinelog"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 )
 
@@ -311,6 +312,13 @@ func (s *Service) DeclineOffer(ctx context.Context, input OfferResponseInput) (*
 		}
 
 		// The organization's offer is deliberately NOT touched here.
+
+		if err := declinelog.Record(ctx, tx, declinelog.Event{OrganizationID: offer.OrganizationID,
+			MembershipID: recipient.MembershipID, ReasonCode: input.ReasonCode, ReasonText: input.Note,
+			SafetyRelated: models.SafetyProtected(input.ReasonCode), SourceType: declinelog.SourceOrganizationOffer,
+			SourceID: recipient.ID, Metadata: map[string]any{"offerId": offer.ID}}); err != nil {
+			return err
+		}
 
 		entry := audit.Entry{
 			OrganizationID: offer.OrganizationID,

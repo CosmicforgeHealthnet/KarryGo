@@ -332,6 +332,7 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/resend-login", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/availability", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/branches", RiskClass: ratelimit.RiskStandard},
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/branches", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/vehicles", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/service-roles", RiskClass: ratelimit.RiskStandard},
 	// Provider self-service, called by the owning provider service on the
