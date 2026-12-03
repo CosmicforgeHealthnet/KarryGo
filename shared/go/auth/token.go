@@ -29,11 +29,24 @@ type Claims struct {
 	Type      string `json:"typ"`
 	IssuedAt  int64  `json:"iat"`
 	ExpiresAt int64  `json:"exp"`
+	// Issuer, Audience and NotBefore are optional registered claims. They are
+	// omitted from the token when empty/zero, so services that never set them
+	// produce byte-identical tokens to before. NotBefore is enforced whenever
+	// it is present; Issuer and Audience are enforced only by a signer
+	// configured with WithIssuerAudience.
+	Issuer    string `json:"iss,omitempty"`
+	Audience  string `json:"aud,omitempty"`
+	NotBefore int64  `json:"nbf,omitempty"`
 }
 
+// signingAlgorithm is the only JOSE algorithm this package signs or accepts.
+const signingAlgorithm = "HS256"
+
 type TokenSigner struct {
-	secret []byte
-	now    func() time.Time
+	secret   []byte
+	now      func() time.Time
+	issuer   string
+	audience string
 }
 
 func NewTokenSigner(secret []byte) *TokenSigner {
@@ -59,8 +72,14 @@ func (s *TokenSigner) Sign(claims Claims) (string, error) {
 	if claims.ExpiresAt == 0 {
 		return "", fmt.Errorf("token expiry is required")
 	}
+	if claims.Issuer == "" {
+		claims.Issuer = s.issuer
+	}
+	if claims.Audience == "" {
+		claims.Audience = s.audience
+	}
 
-	header := map[string]string{"alg": "HS256", "typ": "JWT"}
+	header := map[string]string{"alg": signingAlgorithm, "typ": "JWT"}
 	headerJSON, err := json.Marshal(header)
 	if err != nil {
 		return "", err
@@ -86,6 +105,10 @@ func (s *TokenSigner) Verify(token string) (Claims, error) {
 		return claims, ErrInvalidToken
 	}
 
+	if !acceptableHeader(parts[0]) {
+		return claims, ErrInvalidToken
+	}
+
 	unsigned := parts[0] + "." + parts[1]
 	expected := signSegment(s.secret, unsigned)
 	if !hmac.Equal([]byte(expected), []byte(parts[2])) {
@@ -99,8 +122,18 @@ func (s *TokenSigner) Verify(token string) (Claims, error) {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return claims, ErrInvalidToken
 	}
-	if claims.ExpiresAt <= s.now().Unix() {
+	now := s.now().Unix()
+	if claims.ExpiresAt <= now {
 		return claims, ErrExpiredToken
+	}
+	if claims.NotBefore != 0 && claims.NotBefore > now {
+		return claims, ErrInvalidToken
+	}
+	if s.issuer != "" && claims.Issuer != s.issuer {
+		return claims, ErrInvalidToken
+	}
+	if s.audience != "" && claims.Audience != s.audience {
+		return claims, ErrInvalidToken
 	}
 
 	return claims, nil
@@ -109,6 +142,35 @@ func (s *TokenSigner) Verify(token string) (Claims, error) {
 func (s *TokenSigner) WithClock(now func() time.Time) *TokenSigner {
 	s.now = now
 	return s
+}
+
+// WithIssuerAudience makes the signer stamp iss/aud on every token it signs
+// and require exactly those values on every token it verifies. An empty
+// argument leaves that claim unchecked, so a signer built without this call
+// behaves exactly as before.
+func (s *TokenSigner) WithIssuerAudience(issuer, audience string) *TokenSigner {
+	s.issuer = issuer
+	s.audience = audience
+	return s
+}
+
+// acceptableHeader rejects any token whose JOSE header does not name the one
+// algorithm this package uses. The HMAC check alone already fails for
+// alg=none or an asymmetric algorithm, because the signature would not
+// match; refusing the header explicitly makes that rule independent of how
+// the signature comparison is written.
+func acceptableHeader(segment string) bool {
+	raw, err := base64.RawURLEncoding.DecodeString(segment)
+	if err != nil {
+		return false
+	}
+	var header struct {
+		Alg string `json:"alg"`
+	}
+	if err := json.Unmarshal(raw, &header); err != nil {
+		return false
+	}
+	return header.Alg == signingAlgorithm
 }
 
 func encodeSegment(value []byte) string {
