@@ -102,7 +102,8 @@ docker volume create karrygo-dispatch-uploads >/dev/null
 PW="ci$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 docker run -d --name "$DB" --network karrygo-net -e POSTGRES_USER=cosmicforge_logistics \
   -e POSTGRES_PASSWORD="$PW" -e POSTGRES_DB=dispatch_delivery_service postgres:16-alpine >/dev/null
-for _ in $(seq 1 60); do docker exec "$DB" pg_isready -U cosmicforge_logistics -q 2>/dev/null && break; sleep 1; done
+for _ in $(seq 1 90); do docker exec "$DB" pg_isready -h 127.0.0.1 -U cosmicforge_logistics -q 2>/dev/null && break; sleep 1; done
+docker exec "$DB" pg_isready -h 127.0.0.1 -U cosmicforge_logistics -q || fail "database did not start"
 ENV=/opt/karrygo/dispatch-delivery-service/dispatch.env
 umask 077
 printf 'APP_ENV=staging\nDISPATCH_DELIVERY_DATABASE_URL=postgres://cosmicforge_logistics:%s@%s:5432/dispatch_delivery_service?sslmode=disable\n' "$PW" "$DB" >"$ENV"
