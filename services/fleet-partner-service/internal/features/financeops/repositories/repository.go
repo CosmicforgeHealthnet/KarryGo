@@ -273,3 +273,43 @@ func (r *Repository) SweepOverdue(ctx context.Context, limit int) (int64, error)
 	tag, err := r.pool.Exec(ctx, `WITH due AS (SELECT id,invoice_id FROM fleet_partner_receivable_entries WHERE status IN('OPEN','PARTIALLY_PAID') AND due_at<now() ORDER BY due_at LIMIT $1 FOR UPDATE SKIP LOCKED) UPDATE fleet_partner_receivable_entries r SET status='OVERDUE',updated_at=now() FROM due WHERE r.id=due.id`, limit)
 	return tag.RowsAffected(), err
 }
+
+// OrganizationTimezone reads an organization's IANA timezone (W7).
+func (r *Repository) OrganizationTimezone(ctx context.Context, organizationID string) (string, error) {
+	var tz string
+	err := r.pool.QueryRow(ctx, `SELECT timezone FROM fleet_partner_organizations WHERE id=$1`, organizationID).Scan(&tz)
+	return tz, err
+}
+
+// MarkOrganizationOverdue moves one organization's receivables and issued
+// invoices whose due date is before localDate (the organization's own
+// calendar day) to OVERDUE, returning the invoices it changed (W7, 62.10).
+func (r *Repository) MarkOrganizationOverdue(ctx context.Context, q database.Querier, organizationID string, localDate time.Time, limit int) ([]models.OverdueInvoice, error) {
+	if q == nil {
+		q = r.pool
+	}
+	if _, err := q.Exec(ctx, `UPDATE fleet_partner_receivable_entries SET status='OVERDUE',updated_at=now()
+		WHERE organization_id=$1 AND status IN('OPEN','PARTIALLY_PAID') AND due_at::date < $2::date`, organizationID, localDate); err != nil {
+		return nil, err
+	}
+	rows, err := q.Query(ctx, `WITH due AS (
+			SELECT id FROM fleet_partner_invoices
+			WHERE organization_id=$1 AND status IN('ISSUED','PARTIALLY_PAID') AND due_date < $2::date
+			ORDER BY due_date, id LIMIT $3 FOR UPDATE SKIP LOCKED)
+		UPDATE fleet_partner_invoices i SET status='OVERDUE', version=version+1, updated_at=now()
+		FROM due WHERE i.id=due.id
+		RETURNING i.id, i.version, i.due_date, i.currency, i.total_minor`, organizationID, localDate, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.OverdueInvoice
+	for rows.Next() {
+		var v models.OverdueInvoice
+		if err := rows.Scan(&v.InvoiceID, &v.Version, &v.DueDate, &v.Currency, &v.Total); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}

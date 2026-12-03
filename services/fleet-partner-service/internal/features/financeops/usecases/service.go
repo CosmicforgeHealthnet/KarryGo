@@ -54,6 +54,9 @@ type Options struct {
 	Wallet PostingPort
 	Flags  models.Flags
 	Now    func() time.Time
+	// InvoiceOverdueLocalHour is the organization-local hour from which the
+	// daily invoice-overdue job runs (W7, Section 62.10). Default 1.
+	InvoiceOverdueLocalHour int
 }
 
 // Service implements the finance-operations workflows.

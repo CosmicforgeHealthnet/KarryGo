@@ -43,6 +43,9 @@ type Store interface {
 	ListReceivables(ctx context.Context, organizationID string) ([]map[string]any, error)
 	GetReceivable(ctx context.Context, organizationID, id string) (map[string]any, error)
 	SweepOverdue(ctx context.Context, limit int) (int64, error)
+	// W7 Section 62.10: organization-scoped daily overdue pass.
+	OrganizationTimezone(ctx context.Context, organizationID string) (string, error)
+	MarkOrganizationOverdue(ctx context.Context, q database.Querier, organizationID string, localDate time.Time, limit int) ([]models.OverdueInvoice, error)
 
 	InsertExpense(ctx context.Context, q database.Querier, id, organizationID, actorID string, in models.ExpenseInput, currency string) error
 	GetExpense(ctx context.Context, organizationID, id string) (map[string]any, error)

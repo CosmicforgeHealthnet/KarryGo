@@ -55,7 +55,21 @@ func (s *Service) ScheduleMaintenance(ctx context.Context) error {
 	}
 	bucket := s.o.Now().UTC().Truncate(time.Minute).Format(time.RFC3339)
 	for _, org := range orgs {
-		for _, typ := range []string{jobInvoiceOverdue, jobReceivableReconcile, jobPostingReconcile, jobBudgetProjection, jobClaimSync} {
+		// Section 62.10: invoice-overdue runs once per organization-local
+		// day, at or after the configured local hour, keyed by that date.
+		if localDate, due := s.overdueWindow(ctx, org); due {
+			org := org
+			if err := s.tx(ctx, func(tx pgx.Tx) error {
+				_, err := s.o.Queue.Enqueue(ctx, tx, jobs.EnqueueRequest{OrganizationID: org, JobType: jobInvoiceOverdue,
+					IdempotencyKey: jobInvoiceOverdue + ":" + org + ":" + localDate,
+					DedupeKey:      jobInvoiceOverdue + ":" + localDate,
+					Payload:        map[string]string{"organizationId": org, "localDate": localDate}, MaxAttempts: 8})
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		for _, typ := range []string{jobReceivableReconcile, jobPostingReconcile, jobBudgetProjection, jobClaimSync} {
 			org, typ := org, typ
 			if err := s.tx(ctx, func(tx pgx.Tx) error {
 				_, err := s.o.Queue.Enqueue(ctx, tx, jobs.EnqueueRequest{OrganizationID: org, JobType: typ, DedupeKey: typ + ":" + bucket, Payload: map[string]string{"organizationId": org}, MaxAttempts: 8})
@@ -67,12 +81,60 @@ func (s *Service) ScheduleMaintenance(ctx context.Context) error {
 	}
 	return nil
 }
+
+// overdueWindow reports the organization-local date and whether the daily
+// overdue job is due now (local hour >= InvoiceOverdueLocalHour).
+func (s *Service) overdueWindow(ctx context.Context, org string) (string, bool) {
+	local := s.localNow(ctx, org)
+	return local.Format("2006-01-02"), local.Hour() >= s.o.InvoiceOverdueLocalHour
+}
+
+func (s *Service) localNow(ctx context.Context, org string) time.Time {
+	now := s.o.Now()
+	tz, err := s.o.Store.OrganizationTimezone(ctx, org)
+	if err != nil || tz == "" {
+		return now.UTC()
+	}
+	location, err := time.LoadLocation(tz)
+	if err != nil {
+		return now.UTC()
+	}
+	return now.In(location)
+}
+
+// handleInvoiceOverdue marks the organization's receivables and issued
+// invoices due before its local date OVERDUE and emits invoice.overdue for
+// each invoice, in one transaction. Tenant-scoped: it never touches another
+// organization's rows.
 func (s *Service) handleInvoiceOverdue(ctx context.Context, job jobs.Job) error {
-	if _, err := financeJobPayload(job); err != nil {
+	v, err := financeJobPayload(job)
+	if err != nil {
 		return err
 	}
-	_, err := s.SweepOverdue(ctx, 200)
-	return err
+	if !s.o.Flags.Workers || s.o.Flags.KillSwitch {
+		return nil
+	}
+	org := v["organizationId"]
+	localDate, err := time.Parse("2006-01-02", v["localDate"])
+	if err != nil {
+		localDate, _ = time.Parse("2006-01-02", s.localNow(ctx, org).Format("2006-01-02"))
+	}
+	t := tenant.Context{OrganizationID: org, ActorType: tenant.ActorTypeSystem, ActorID: "section22-invoice-overdue-worker",
+		CorrelationID: job.CorrelationID}
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		changed, err := s.o.Store.MarkOrganizationOverdue(ctx, tx, org, localDate, 500)
+		if err != nil {
+			return err
+		}
+		for _, invoice := range changed {
+			if err := s.record(ctx, tx, t, "invoice.overdue.v1", "invoice", invoice.InvoiceID, invoice.Version,
+				map[string]any{"invoiceId": invoice.InvoiceID, "status": "OVERDUE", "dueDate": invoice.DueDate.Format("2006-01-02"),
+					"currency": invoice.Currency, "totalMinor": invoice.Total, "localDate": localDate.Format("2006-01-02")}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 func (s *Service) handleExpensePosting(ctx context.Context, job jobs.Job) error {
 	v, err := financeJobPayload(job)

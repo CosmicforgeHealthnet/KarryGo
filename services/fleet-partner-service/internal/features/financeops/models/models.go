@@ -150,3 +150,12 @@ type Statement struct {
 	MembershipID string            `json:"membershipId"`
 	Periods      []json.RawMessage `json:"periods"`
 }
+
+// OverdueInvoice is one invoice the daily overdue pass moved to OVERDUE (W7).
+type OverdueInvoice struct {
+	InvoiceID string
+	Version   int64
+	DueDate   time.Time
+	Currency  string
+	Total     int64
+}
