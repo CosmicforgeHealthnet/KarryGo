@@ -10,6 +10,7 @@ import { DriverChatEngine, type Snapshot } from "@/lib/chat/driverChatEngine";
 import { useAuthStore } from "@/lib/stores/authStore";
 import { useOrganizationStore } from "@/lib/stores/organizationStore";
 import { DriverCallOverlay } from "./DriverCallOverlay";
+import { DriverChatToast } from "./DriverChatToast";
 
 const EngineContext = createContext<DriverChatEngine | null>(null);
 
@@ -33,8 +34,23 @@ export function DriverChatProvider({ children }: { children: ReactNode }) {
     <EngineContext.Provider value={engine}>
       {children}
       {engine && <DriverCallOverlay />}
+      {engine && <DriverChatToast />}
     </EngineContext.Provider>
   );
+}
+
+let openNext: string | null = null;
+
+/** Asks the driver chats page to open this chat when it next shows. */
+export function requestOpenChat(threadId: string) {
+  openNext = threadId;
+}
+
+/** The chat a toast asked to open, once. */
+export function takeOpenChatRequest() {
+  const id = openNext;
+  openNext = null;
+  return id;
 }
 
 /** The company's driver chat engine and its current state. */

@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { MessageSquare, RefreshCw } from "lucide-react";
 import { DriverChatRoom } from "@/components/driver-chat/DriverChatRoom";
-import { useDriverChat } from "@/components/driver-chat/DriverChatProvider";
+import { takeOpenChatRequest, useDriverChat } from "@/components/driver-chat/DriverChatProvider";
 
 const when = (ms?: number) => {
   if (!ms) return "";
@@ -18,7 +18,7 @@ const when = (ms?: number) => {
 
 export default function DriverChatsPage() {
   const { engine, snap } = useDriverChat();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(takeOpenChatRequest);
   const [refreshing, setRefreshing] = useState(false);
   const thread = useMemo(() => snap.threads.find((t) => t.threadId === selected) ?? null, [snap.threads, selected]);
 
