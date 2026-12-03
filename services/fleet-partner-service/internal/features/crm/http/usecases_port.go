@@ -15,6 +15,8 @@ import (
 type UseCases interface {
 	AcceptQuotationAsStaff(ctx context.Context, t tenant.Context, quotationID string, input usecases.AcceptQuotationInput) (usecases.AcceptQuotationResult, error)
 	AcceptQuotationByToken(ctx context.Context, rawToken string, quotationID string, input usecases.AcceptQuotationInput) (usecases.AcceptQuotationResult, error)
+	ActivateContractAmendment(ctx context.Context, t tenant.Context, contractID string, amendmentID string, input usecases.ActivateContractAmendmentInput) (models.Contract, models.ContractVersion, error)
+	CreateContractAmendment(ctx context.Context, t tenant.Context, contractID string, input usecases.CreateContractAmendmentInput) (models.ContractAmendment, error)
 	ActivateContract(ctx context.Context, t tenant.Context, contractID string, input usecases.ActivateContractInput) (models.Contract, models.ContractVersion, error)
 	ActivateSLA(ctx context.Context, t tenant.Context, slaID string, input usecases.SLALifecycleInput) (models.SLA, error)
 	ApplyCreditHold(ctx context.Context, t tenant.Context, customerID string, input usecases.CreditHoldInput) (models.CreditProfile, error)

@@ -206,6 +206,8 @@ var generated = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/contracts/:contractId/documents/:documentId/remove", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/contracts/:contractId/documents/:documentId/replace", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/contracts/:contractId/renew", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/contracts/:contractId/amendments", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/contracts/:contractId/amendments/:amendmentId/activate", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/contracts/:contractId/resume", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/contracts/:contractId/submit", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/contracts/:contractId/suspend", RiskClass: ratelimit.RiskHighRisk},

@@ -46,6 +46,8 @@ const (
 	EventContractRenewalPending = "organization.contract.renewal_pending.v1"
 	EventContractExpired        = "organization.contract.expired.v1"
 	EventContractSuperseded     = "organization.contract.superseded.v1"
+	// W4: an amendment proposing the next immutable version was recorded.
+	EventContractAmendmentCreated = "organization.contract.amendment_created.v1"
 
 	EventSLACreated             = "organization.sla.created.v1"
 	EventSLAActivated           = "organization.sla.activated.v1"

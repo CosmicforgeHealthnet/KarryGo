@@ -402,6 +402,18 @@ func (h *Handler) TenantRoutes() []Route {
 			Security: SecurityCorporate, Permission: PermissionContractsManage,
 			FeatureFlag: FlagContracts, IdempotencyRequired: true,
 			ExpectedVersionRequired: true},
+		// W4 (Section 59): amendments propose the next immutable version of an
+		// active contract; activation follows the contract activation rules.
+		{Method: "POST", Path: "/contracts/:contractId/amendments",
+			OperationID: "createContractAmendment", Handler: "Handler.createContractAmendment",
+			Security: SecurityCorporate, Permission: PermissionContractsManage,
+			FeatureFlag: FlagContracts, IdempotencyRequired: true,
+			ExpectedVersionRequired: true},
+		{Method: "POST", Path: "/contracts/:contractId/amendments/:amendmentId/activate",
+			OperationID: "activateContractAmendment", Handler: "Handler.activateContractAmendment",
+			Security: SecurityCorporate, Permission: PermissionContractsActivate,
+			FeatureFlag: FlagContractActivation, IdempotencyRequired: true,
+			ExpectedVersionRequired: true},
 
 		// Service level agreements.
 		{Method: "GET", Path: "/service-level-agreements", OperationID: "listServiceLevelAgreements",

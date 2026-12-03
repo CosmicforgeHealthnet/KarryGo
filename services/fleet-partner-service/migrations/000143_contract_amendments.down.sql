@@ -1,0 +1,3 @@
+DROP TRIGGER IF EXISTS trg_fleet_contract_amendments_guard ON fleet_partner_contract_amendments;
+DROP TABLE IF EXISTS fleet_partner_contract_amendments;
+DROP FUNCTION IF EXISTS fleet_partner_contract_amendment_guard();

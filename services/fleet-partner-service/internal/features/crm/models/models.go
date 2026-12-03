@@ -1576,3 +1576,46 @@ func Fingerprint(value any) (string, error) {
 	}
 	return string(encoded), nil
 }
+
+// Contract amendment statuses (W4, Section 59 POST /contracts/{id}/amendments).
+const (
+	AmendmentAwaitingApproval = "AWAITING_APPROVAL"
+	AmendmentApproved         = "APPROVED"
+	AmendmentActivated        = "ACTIVATED"
+	AmendmentSuperseded       = "SUPERSEDED"
+)
+
+// ContractAmendment proposes the next immutable version of an ACTIVE
+// contract. It is approved under the contract activation policy and, when
+// activated, becomes a new ContractVersion; the version it was drafted
+// against stays untouched.
+type ContractAmendment struct {
+	ID                    string
+	OrganizationID        string
+	ContractID            string
+	BaseVersionID         string
+	ProposedVersionNumber int
+	EffectiveFrom         time.Time
+	EffectiveTo           *time.Time
+	ServiceScope          JSONMap
+	CommercialSnapshot    JSONMap
+	RenewalTerms          JSONMap
+	TerminationTerms      JSONMap
+	Reason                string
+	ContentFingerprint    string
+	Status                string
+	ApprovalRequestID     string
+	ContractVersionID     string
+	IdempotencyKey        string
+	CreatedBy             string
+	ActivatedBy           string
+	ActivatedAt           *time.Time
+	Version               int64
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}
+
+// OpenAmendment reports whether an amendment can still be activated.
+func OpenAmendment(status string) bool {
+	return status == AmendmentAwaitingApproval || status == AmendmentApproved
+}

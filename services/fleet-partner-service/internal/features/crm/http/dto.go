@@ -1025,3 +1025,38 @@ func NewNotificationOperationView(operation models.NotificationOperation) Notifi
 		CreatedAt:        formatTime(operation.CreatedAt), UpdatedAt: formatTime(operation.UpdatedAt),
 	}
 }
+
+// ContractAmendmentView is the projection of a contract amendment (W4).
+type ContractAmendmentView struct {
+	ID                    string         `json:"id"`
+	ContractID            string         `json:"contractId"`
+	BaseVersionID         string         `json:"baseVersionId"`
+	ProposedVersionNumber int            `json:"proposedVersionNumber"`
+	EffectiveFrom         string         `json:"effectiveFrom"`
+	EffectiveTo           string         `json:"effectiveTo,omitempty"`
+	ServiceScope          map[string]any `json:"serviceScope,omitempty"`
+	CommercialSnapshot    map[string]any `json:"commercialSnapshot,omitempty"`
+	RenewalTerms          map[string]any `json:"renewalTerms,omitempty"`
+	TerminationTerms      map[string]any `json:"terminationTerms,omitempty"`
+	Reason                string         `json:"reason"`
+	ContentFingerprint    string         `json:"contentFingerprint"`
+	Status                string         `json:"status"`
+	ApprovalRequestID     string         `json:"approvalRequestId,omitempty"`
+	ContractVersionID     string         `json:"contractVersionId,omitempty"`
+	CreatedBy             string         `json:"createdBy"`
+	Version               int64          `json:"version"`
+	CreatedAt             string         `json:"createdAt"`
+}
+
+// NewContractAmendmentView builds the amendment projection.
+func NewContractAmendmentView(a models.ContractAmendment) ContractAmendmentView {
+	return ContractAmendmentView{
+		ID: a.ID, ContractID: a.ContractID, BaseVersionID: a.BaseVersionID,
+		ProposedVersionNumber: a.ProposedVersionNumber, EffectiveFrom: formatTime(a.EffectiveFrom),
+		EffectiveTo: formatTimePtr(a.EffectiveTo), ServiceScope: a.ServiceScope,
+		CommercialSnapshot: a.CommercialSnapshot, RenewalTerms: a.RenewalTerms,
+		TerminationTerms: a.TerminationTerms, Reason: a.Reason, ContentFingerprint: a.ContentFingerprint,
+		Status: a.Status, ApprovalRequestID: a.ApprovalRequestID, ContractVersionID: a.ContractVersionID,
+		CreatedBy: a.CreatedBy, Version: a.Version, CreatedAt: formatTime(a.CreatedAt),
+	}
+}

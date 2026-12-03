@@ -52,6 +52,7 @@ const (
 	PrefixQuotationDocument = "qdc"
 	PrefixContract          = "ctr"
 	PrefixContractVersion   = "cvr"
+	PrefixContractAmendment = "cam"
 	PrefixContractDocument  = "cdc"
 	PrefixSLA               = "sla"
 	PrefixObservation       = "slo"
