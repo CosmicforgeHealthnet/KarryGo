@@ -25,6 +25,7 @@ type OrganizationUseCases interface {
 	ArchiveDepartment(ctx context.Context, tenantCtx tenant.Context, departmentID string, expectedVersion int64) error
 	ArchiveLocation(ctx context.Context, tenantCtx tenant.Context, id string, expectedVersion int64) error
 	ArchiveTeam(ctx context.Context, tenantCtx tenant.Context, id string, expectedVersion int64) error
+	ClosureCheckers() []usecases.ClosureBlockerChecker
 	AssessClosure(ctx context.Context, organizationID string, checkers []usecases.ClosureBlockerChecker, providers usecases.ProviderMembershipCounter) (*models.ClosureRequest, []models.ClosureBlocker, error)
 	AttachDocument(ctx context.Context, input usecases.AttachDocumentInput) (*models.Document, error)
 	CompleteDocumentUpload(ctx context.Context, input usecases.CompleteDocumentUploadInput) (*platformclients.MediaObjectState, error)
