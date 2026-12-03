@@ -51,6 +51,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"cosmicforge/logistics/shared/go/serviceauth"
@@ -58,6 +59,8 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/circuitbreaker"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/eventctx"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tracing"
 )
 
@@ -147,8 +150,13 @@ type Options struct {
 	BaseURL     string
 	Secret      []byte
 	Timeout     time.Duration
-	Metrics     *observability.Metrics
-	HTTPClient  *http.Client
+	// ReadTimeout and WriteTimeout (Section 60.9, W7) bound one attempt of
+	// a GET/HEAD call and of any other call respectively. Zero falls back
+	// to Timeout, so callers that only set Timeout behave as before.
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
+	Metrics      *observability.Metrics
+	HTTPClient   *http.Client
 	// Environment is THIS service's own deployment environment (cfg.AppEnv),
 	// used only for the "environment" field of the structured span/call log
 	// — it has nothing to do with the downstream service being called.
@@ -176,13 +184,15 @@ type Options struct {
 
 // Client is the shared foundational HTTP adapter.
 type Client struct {
-	service     string
-	baseURL     string
-	secret      []byte
-	timeout     time.Duration
-	metrics     *observability.Metrics
-	httpClient  *http.Client
-	environment string
+	service      string
+	baseURL      string
+	secret       []byte
+	timeout      time.Duration
+	readTimeout  time.Duration
+	writeTimeout time.Duration
+	metrics      *observability.Metrics
+	httpClient   *http.Client
+	environment  string
 
 	maxRetries       int
 	retryBackoffBase time.Duration
@@ -191,8 +201,27 @@ type Client struct {
 	breaker *circuitbreaker.Breaker
 }
 
+// downstreamTimeouts resolves the Section 60.9 per-service read/write
+// timeouts for clients whose options set neither (W7). It is installed once
+// by the composition root (ConfigureDownstreamTimeouts) so the dozens of
+// clients built directly from Options get the read/write split without each
+// call site repeating it.
+var downstreamTimeouts atomic.Pointer[config.Config]
+
+// ConfigureDownstreamTimeouts installs the configured read/write timeouts.
+func ConfigureDownstreamTimeouts(cfg config.Config) {
+	copied := cfg
+	downstreamTimeouts.Store(&copied)
+}
+
 // New builds a foundational client adapter.
 func New(opts Options) *Client {
+	if opts.ReadTimeout <= 0 && opts.WriteTimeout <= 0 {
+		if cfg := downstreamTimeouts.Load(); cfg != nil {
+			timeouts := cfg.DownstreamTimeoutsFor(opts.ServiceName)
+			opts.ReadTimeout, opts.WriteTimeout = timeouts.Read, timeouts.Write
+		}
+	}
 	httpClient := opts.HTTPClient
 	if httpClient == nil {
 		httpClient = &http.Client{}
@@ -217,6 +246,8 @@ func New(opts Options) *Client {
 		baseURL:          opts.BaseURL,
 		secret:           opts.Secret,
 		timeout:          opts.Timeout,
+		readTimeout:      opts.ReadTimeout,
+		writeTimeout:     opts.WriteTimeout,
 		metrics:          opts.Metrics,
 		httpClient:       httpClient,
 		environment:      opts.Environment,
@@ -272,6 +303,65 @@ type CallMeta struct {
 	CorrelationID  string
 	CausationID    string
 	IdempotencyKey string
+
+	// Section 60.10 internal command envelope (W7). Sent ADDITIVELY as
+	// headers on every non-read call; the JSON body is never changed, so
+	// strict receivers keep decoding it. Empty fields get defaults: a fresh
+	// CommandID per logical call (stable across its retries), the actor from
+	// the request/job context and an expiry of issuedAt + CommandTTL.
+	CommandID       string
+	ActorType       string
+	ActorID         string
+	ResourceVersion int64
+	ExpiresAt       time.Time
+}
+
+// CommandSchemaVersion is the version of the Section 60.10 command envelope.
+const CommandSchemaVersion = "1"
+
+// CommandTTL is the default command validity when ExpiresAt is not set.
+const CommandTTL = 5 * time.Minute
+
+// Command envelope headers (Section 60.10).
+const (
+	HeaderCommandID            = "X-Command-Id"
+	HeaderCommandSchemaVersion = "X-Command-Schema-Version"
+	HeaderCommandIssuedAt      = "X-Command-Issued-At"
+	HeaderCommandExpiresAt     = "X-Command-Expires-At"
+	HeaderActorType            = "X-Actor-Type"
+	HeaderActorID              = "X-Actor-Id"
+	HeaderResourceVersion      = "X-Resource-Version"
+)
+
+func isReadMethod(method string) bool {
+	return method == "" || method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
+}
+
+// prepareCommand fills the command envelope defaults once per logical call.
+func prepareCommand(ctx context.Context, meta CallMeta, method string, now time.Time) CallMeta {
+	cause := eventctx.Resolve(ctx)
+	if meta.RequestID == "" {
+		meta.RequestID = cause.RequestID
+	}
+	if meta.CorrelationID == "" {
+		meta.CorrelationID = cause.CorrelationID
+	}
+	if meta.CausationID == "" {
+		meta.CausationID = cause.CausationID
+	}
+	if isReadMethod(method) {
+		return meta
+	}
+	if meta.CommandID == "" {
+		meta.CommandID = ids.New("cmd")
+	}
+	if meta.ActorType == "" {
+		meta.ActorType, meta.ActorID = cause.ActorType, cause.ActorID
+	}
+	if meta.ExpiresAt.IsZero() {
+		meta.ExpiresAt = now.Add(CommandTTL)
+	}
+	return meta
 }
 
 // Exchange is the general signed call.
@@ -326,6 +416,7 @@ func (c *Client) Exchange(ctx context.Context, meta CallMeta, exchange Exchange)
 		return fmt.Errorf("%w: %s", ErrNotConfigured, c.service)
 	}
 
+	meta = prepareCommand(ctx, meta, exchange.Method, time.Now().UTC())
 	operation := exchange.Operation
 	if operation == "" {
 		operation = normalizePathTemplate(exchange.Path)
@@ -416,7 +507,13 @@ func (c *Client) attempt(ctx context.Context, meta CallMeta, exchange Exchange, 
 		}
 	}
 
-	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	timeout := c.timeout
+	if isReadMethod(method) && c.readTimeout > 0 {
+		timeout = c.readTimeout
+	} else if !isReadMethod(method) && c.writeTimeout > 0 {
+		timeout = c.writeTimeout
+	}
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(callCtx, method, c.baseURL+path, bytes.NewReader(payload))
@@ -447,6 +544,21 @@ func (c *Client) attempt(ctx context.Context, meta CallMeta, exchange Exchange, 
 	}
 	if meta.CausationID != "" {
 		req.Header.Set("X-Causation-ID", meta.CausationID)
+	}
+	if meta.CommandID != "" {
+		req.Header.Set(HeaderCommandID, meta.CommandID)
+		req.Header.Set(HeaderCommandSchemaVersion, CommandSchemaVersion)
+		req.Header.Set(HeaderCommandIssuedAt, time.Now().UTC().Format(time.RFC3339Nano))
+		req.Header.Set(HeaderCommandExpiresAt, meta.ExpiresAt.UTC().Format(time.RFC3339Nano))
+		if meta.ActorType != "" {
+			req.Header.Set(HeaderActorType, meta.ActorType)
+		}
+		if meta.ActorID != "" {
+			req.Header.Set(HeaderActorID, meta.ActorID)
+		}
+		if meta.ResourceVersion > 0 {
+			req.Header.Set(HeaderResourceVersion, strconv.FormatInt(meta.ResourceVersion, 10))
+		}
 	}
 	if tc, ok := tracing.FromContext(ctx); ok {
 		req.Header.Set("traceparent", tc.ChildSpan().TraceParent())

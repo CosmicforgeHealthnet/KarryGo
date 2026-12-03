@@ -280,6 +280,9 @@ type Components struct {
 // no-op sender is selectable from configuration, so OTP delivery can never
 // falsely succeed in production. Tests inject a fake sender directly.
 func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client, metrics *observability.Metrics) *Components {
+	// W7 (Section 60.9): every client built below gets per-service
+	// read/write timeouts unless its options set them explicitly.
+	platformclients.ConfigureDownstreamTimeouts(cfg)
 	outbox := events.NewOutboxRepository(pool)
 	publisher := events.NewDomainPublisher(outbox)
 

@@ -108,6 +108,8 @@ type Set struct {
 func OptionsFromConfig(cfg config.Config, metrics *observability.Metrics) Options {
 	return Options{
 		Timeout:          cfg.HTTPClientTimeout,
+		ReadTimeout:      cfg.DownstreamTimeoutsFor("").Read,
+		WriteTimeout:     cfg.DownstreamTimeoutsFor("").Write,
 		Metrics:          metrics,
 		Environment:      cfg.AppEnv,
 		MaxRetries:       cfg.ExternalClientMaxRetries,
@@ -135,6 +137,8 @@ func NewSet(cfg config.Config, metrics *observability.Metrics) Set {
 		opts.ServiceName = serviceName
 		opts.BaseURL = clientCfg.BaseURL
 		opts.Secret = clientCfg.Secret
+		timeouts := cfg.DownstreamTimeoutsFor(serviceName)
+		opts.ReadTimeout, opts.WriteTimeout = timeouts.Read, timeouts.Write
 		return New(opts)
 	}
 
@@ -144,6 +148,8 @@ func NewSet(cfg config.Config, metrics *observability.Metrics) Set {
 	mediaOpts.ServiceName = sourceref.ServiceMedia
 	mediaOpts.BaseURL = mediaCfg.BaseURL
 	mediaOpts.Secret = mediaCfg.Secret
+	mediaTimeouts := cfg.DownstreamTimeoutsFor(sourceref.ServiceMedia)
+	mediaOpts.ReadTimeout, mediaOpts.WriteTimeout = mediaTimeouts.Read, mediaTimeouts.Write
 	mediaClient := NewMediaFileClient(mediaOpts)
 
 	return Set{
