@@ -286,3 +286,19 @@ func TestRestrictionProcessorAppliesOnlyEligibilityEvents(t *testing.T) {
 		t.Fatalf("unrelated outcome=%q err=%v", outcome, err)
 	}
 }
+
+func TestRedactSensitiveKeepsIdentityDropsPayload(t *testing.T) {
+	env, err := Decode(envelopeJSON(t, "evt_x", "provider_membership.activated", 1, map[string]any{"phone": "+2348000000000"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.Metadata.RetentionClass = "personal"
+	red := RedactSensitive(env)
+	if string(red.Data) != `{}` || red.Actor.ID != "" || red.EventID != "evt_x" || red.Aggregate.Version != 1 {
+		t.Fatalf("redacted %+v", red)
+	}
+	env.Metadata.RetentionClass = "operational"
+	if kept := RedactSensitive(env); string(kept.Data) == `{}` {
+		t.Fatal("operational internal data must be kept")
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -41,8 +42,32 @@ type Querier interface {
 // The stored envelope is the audit copy: an operator can see exactly what
 // Fleet said and what this service decided (outcome) without Fleet's help.
 type Inbox struct {
-	db    Querier
-	table string
+	db     Querier
+	table  string
+	redact func(Envelope) Envelope
+}
+
+// WithRedaction makes Record store redact(env) instead of the delivered
+// envelope, for receivers that must not keep personal or restricted data.
+func (i *Inbox) WithRedaction(redact func(Envelope) Envelope) *Inbox {
+	i.redact = redact
+	return i
+}
+
+// RedactSensitive drops data for events classified confidential or
+// restricted, or retained as personal data. Identity, type, aggregate,
+// actor type and metadata are kept, which is what audit counts and analytics
+// need; the payload of a sensitive event is not.
+func RedactSensitive(env Envelope) Envelope {
+	switch strings.ToLower(env.Metadata.Classification) {
+	case "confidential", "restricted":
+		env.Data = json.RawMessage(`{}`)
+	}
+	if strings.EqualFold(env.Metadata.RetentionClass, "personal") {
+		env.Data = json.RawMessage(`{}`)
+	}
+	env.Actor.ID = ""
+	return env
 }
 
 var tablePattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
@@ -82,7 +107,11 @@ func (i *Inbox) Record(ctx context.Context, q Querier, env Envelope, outcome str
 	if q == nil {
 		q = i.db
 	}
-	full, err := json.Marshal(env)
+	stored := env
+	if i.redact != nil {
+		stored = i.redact(env)
+	}
+	full, err := json.Marshal(stored)
 	if err != nil {
 		return false, fmt.Errorf("fleetevents: marshal envelope: %w", err)
 	}
@@ -92,7 +121,7 @@ func (i *Inbox) Record(ctx context.Context, q Querier, env Envelope, outcome str
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		ON CONFLICT (event_id) DO NOTHING`, i.table),
 		env.EventID, env.Name(), env.SchemaVersion, env.OrganizationID, env.Aggregate.Type,
-		env.Aggregate.ID, env.Aggregate.Version, Hash(env.Data), outcome, env.Metadata.Backfill,
+		env.Aggregate.ID, env.Aggregate.Version, Hash(stored.Data), outcome, env.Metadata.Backfill,
 		env.OccurredAt.UTC(), full)
 	if err != nil {
 		return false, fmt.Errorf("fleetevents: inbox record: %w", err)
