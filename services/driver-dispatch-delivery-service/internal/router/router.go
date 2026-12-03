@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/customershare"
+	"cosmicforge/logistics/shared/go/fleetevents"
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"fmt"
 	"log"
@@ -808,6 +809,9 @@ func registerMarketplaceRoutes(engine *gin.Engine, cfg config.Config, db *pgxpoo
 		[]string{"fleet-partner-service"})
 	restrictions.Register(engine.Group("/api/v1/internal/restrictions"), restrictionService,
 		internalVerifier, authority.NewPostgresNonceClaimer(db), []string{"fleet-partner-service"})
+	if cfg.FleetEventsConsumerEnabled {
+		registerFleetEventConsumer(engine, cfg.FleetServiceSecret, db, restrictionService)
+	}
 
 	privateReady := cfg.PrivateExecutionEnabled && cfg.MarketplaceInternalAPIEnabled &&
 		cfg.MarketplaceReservationEnabled && cfg.MarketplaceExecutionEnabled &&
@@ -1233,4 +1237,20 @@ type organizationTripCanceller struct{ trips *tripfeature.Service }
 func (a organizationTripCanceller) CancelOrganizationTrip(ctx context.Context, tripID, reason, correlationID string) error {
 	_, err := a.trips.CancelOrganizationTrip(ctx, tripID, reason, correlationID)
 	return err
+}
+
+// registerFleetEventConsumer mounts the Section 61 receiver (W8): Fleet
+// eligibility events are written into the restriction projection that the
+// marketplace, private-execution and availability gates already consult.
+func registerFleetEventConsumer(engine *gin.Engine, fleetSecret []byte, db *pgxpool.Pool, restrictionService *restrictions.Service) {
+	inbox, err := fleetevents.NewInbox(db, "dispatch_fleet_event_inbox")
+	if err != nil {
+		log.Fatalf("fleet events: %v", err)
+	}
+	handler, err := fleetevents.NewHandler("driver-dispatch-delivery-service", inbox,
+		fleetevents.RestrictionProcessor("DISPATCH", restrictionService.FleetEventApplier()))
+	if err != nil {
+		log.Fatalf("fleet events: %v", err)
+	}
+	fleetevents.Register(engine, serviceauth.Secrets{fleetevents.Producer: fleetSecret}, handler)
 }

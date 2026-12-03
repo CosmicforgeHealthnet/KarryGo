@@ -27,6 +27,10 @@ type Config struct {
 	ReadRatePrefix      string
 	ReadRateMax         int
 	ReadRateWindow      time.Duration
+	// FleetEventsEnabled mounts POST /internal/fleet-events/v1/events (W8):
+	// curated Fleet events stored in analytics_fleet_events. Fleet signs with
+	// its ANALYTICS_SERVICE_SECRETS entry. Default false.
+	FleetEventsEnabled bool
 }
 
 func Load() Config {
@@ -49,9 +53,10 @@ func Load() Config {
 			Password: getEnv("ANALYTICS_REDIS_PASSWORD", ""),
 			DB:       getEnvInt("ANALYTICS_REDIS_DB", 0),
 		},
-		ReadRatePrefix: getEnv("ANALYTICS_READ_RATE_LIMIT_REDIS_PREFIX", "analytics:abuse:ratelimit"),
-		ReadRateMax:    getEnvInt("ANALYTICS_READ_RATE_MAX", 60),
-		ReadRateWindow: time.Duration(getEnvInt("ANALYTICS_READ_RATE_WINDOW_SECONDS", 60)) * time.Second,
+		ReadRatePrefix:     getEnv("ANALYTICS_READ_RATE_LIMIT_REDIS_PREFIX", "analytics:abuse:ratelimit"),
+		ReadRateMax:        getEnvInt("ANALYTICS_READ_RATE_MAX", 60),
+		ReadRateWindow:     time.Duration(getEnvInt("ANALYTICS_READ_RATE_WINDOW_SECONDS", 60)) * time.Second,
+		FleetEventsEnabled: getEnvBool("ANALYTICS_FLEET_EVENTS_ENABLED", false),
 	}
 }
 

@@ -53,6 +53,14 @@ type Config struct {
 	// still created, simply without the label.
 	FleetPartnerServiceURL    string
 	FleetPartnerServiceSecret string
+	// FleetComplaintReadEnabled lets fleet-partner-service read
+	// GET /admin/complaints/:id for its own organization's complaints (W8,
+	// gap 60-4). Default false.
+	FleetComplaintReadEnabled bool
+	// FleetCaseEventsEnabled relays support.case.changed for organization
+	// cases to Fleet's /internal/fleet-partner/v1/support/events (W8, gap
+	// 60-2). Needs the Fleet URL and secret. Default false.
+	FleetCaseEventsEnabled bool
 
 	AccessTokenTTL time.Duration
 }
@@ -80,6 +88,8 @@ func Load() Config {
 		CustomerServiceSecret:     getEnv("SUPPORT_DISPUTE_CUSTOMER_SERVICE_SECRET", "development-support-dispute-service-secret"),
 		FleetPartnerServiceURL:    getEnv("SUPPORT_DISPUTE_FLEET_PARTNER_SERVICE_URL", ""),
 		FleetPartnerServiceSecret: getEnv("SUPPORT_DISPUTE_FLEET_PARTNER_SERVICE_SECRET", ""),
+		FleetComplaintReadEnabled: getEnvBool("SUPPORT_DISPUTE_FLEET_COMPLAINT_READ_ENABLED", false),
+		FleetCaseEventsEnabled:    getEnvBool("SUPPORT_DISPUTE_FLEET_CASE_EVENTS_ENABLED", false),
 		NetworkContextEnabled:     getEnv("SUPPORT_NETWORK_CONTEXT_ENABLED", "false") == "true",
 		MediaFileURL:              getEnv("SUPPORT_DISPUTE_MEDIA_FILE_URL", ""),
 		MediaFileSecret:           getEnv("SUPPORT_DISPUTE_MEDIA_FILE_SECRET", ""),

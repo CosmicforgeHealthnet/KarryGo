@@ -4,6 +4,7 @@ import (
 	"context"
 	"cosmicforge/logistics/services/hauling-service/internal/features/customershare"
 	haulingobservability "cosmicforge/logistics/services/hauling-service/internal/observability"
+	"cosmicforge/logistics/shared/go/fleetevents"
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"net/http"
 	"strings"
@@ -531,6 +532,9 @@ func main() {
 			ownerAdmin.Register(root)
 			ownerCommands.Register(root)
 			customershare.Register(root, shareService, fleetauthority.BoundaryWithDB(db, inboundVerifier, []string{"customer-service"}), fleetauthority.BoundaryWithDB(db, inboundVerifier, []string{"vendor-service"}))
+			if cfg.FleetEventsConsumerEnabled {
+				registerFleetEventConsumer(root, serviceauth.ParseSecrets(cfg.ServiceSecrets)["fleet-partner-service"], db, restrictionService)
+			}
 		},
 		Name:        "hauling-service",
 		DefaultAddr: cfg.HTTPAddr,
@@ -791,4 +795,20 @@ func providerSubject(c *gin.Context) (string, bool) {
 		return "", false
 	}
 	return claims.Subject, true
+}
+
+// registerFleetEventConsumer mounts the Section 61 receiver (W8) at the root:
+// Fleet eligibility events are written into the restriction projection the
+// matcher, availability and private-execution gates already consult.
+func registerFleetEventConsumer(root *gin.Engine, fleetSecret []byte, db fleetevents.Querier, restrictionService *restrictions.Service) {
+	inbox, err := fleetevents.NewInbox(db, "hauling_fleet_event_inbox")
+	if err != nil {
+		logging.Fatal("fleet events", "%v", err)
+	}
+	handler, err := fleetevents.NewHandler("driver-hauling-service", inbox,
+		fleetevents.RestrictionProcessor("HAULING", restrictionService.FleetEventApplier()))
+	if err != nil {
+		logging.Fatal("fleet events", "%v", err)
+	}
+	fleetevents.Register(root, serviceauth.Secrets{fleetevents.Producer: fleetSecret}, handler)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	notificationfleetevents "cosmicforge/logistics/services/notification-service/internal/features/fleetevents"
 	"os"
 	"strings"
 	"time"
@@ -162,6 +163,11 @@ func main() {
 			notificationAdmin.RegisterOn(engine.Group(""))
 			campaignhttp.RegisterCampaignRoutes(engine, campaignService, campaignhttp.Boundary(cfg.CampaignsEnabled, campaignSecret, campaignRepo))
 			campaignhttp.RegisterSnapshotRoute(engine, campaignService, campaignhttp.Boundary(cfg.AdminEventsSnapshotEnabled, snapshotSecret, campaignRepo))
+			if cfg.FleetEventsEnabled {
+				if err := notificationfleetevents.Register(engine, cfg.ServiceSecrets["fleet-partner-service"], db); err != nil {
+					logging.Fatal("fleet events", "Fleet event receiver configuration refused: %v", err)
+				}
+			}
 		},
 	})
 }

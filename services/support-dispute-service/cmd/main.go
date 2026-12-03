@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"cosmicforge/logistics/shared/go/outbox"
 	"strings"
 	"time"
 
@@ -174,6 +175,20 @@ func main() {
 		workers = append(workers, delivery.Run)
 	}
 
+	if cfg.FleetCaseEventsEnabled {
+		// W8 (gap 60-2): relay support.case.changed for organization cases to
+		// Fleet. The rows are written by a deferred trigger on complaints.
+		store, storeErr := outbox.NewStore(db, "support_fleet_case_outbox")
+		publisher, publisherErr := supportclients.NewFleetCaseEventPublisher(cfg.FleetPartnerServiceURL,
+			[]byte(cfg.FleetPartnerServiceSecret), 10*time.Second)
+		if storeErr != nil || publisherErr != nil {
+			logging.Fatal("configuration", "SUPPORT_DISPUTE_FLEET_CASE_EVENTS_ENABLED requires SUPPORT_DISPUTE_FLEET_PARTNER_SERVICE_URL and _SECRET")
+		}
+		relay := outbox.NewWorker(store, publisher, outbox.WorkerConfig{Owner: "support-dispute-fleet-case-events",
+			OnError: func(err error) { logging.Error("fleet case events", "%v", err) }})
+		workers = append(workers, relay.Run)
+	}
+
 	serviceapp.Run(serviceapp.Options{
 		Name:        "support-dispute-service",
 		DefaultAddr: cfg.HTTPAddr,
@@ -198,7 +213,7 @@ func main() {
 			adminSnapshot.Register(router)
 		},
 		Register: func(group *gin.RouterGroup) {
-			supporthttp.RegisterRoutes(group, service, customerSecret, providerGroups, serviceSecrets)
+			supporthttp.RegisterRoutes(group, service, customerSecret, providerGroups, serviceSecrets, supporthttp.WithFleetComplaintRead(cfg.FleetComplaintReadEnabled))
 			notificationhttp.RegisterNotificationRoutes(group, notificationClient, customerSecret, providerGroups)
 			supporthttp.RegisterNetworkContextRoutes(group, networkHandler, customerSecret,
 				providerGroups, serviceSecrets)

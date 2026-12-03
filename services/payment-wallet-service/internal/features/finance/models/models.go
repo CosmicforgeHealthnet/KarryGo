@@ -941,3 +941,19 @@ type ReconciliationFinding struct {
 	ResolvedAt     *time.Time      `json:"resolvedAt,omitempty"`
 	CreatedAt      time.Time       `json:"createdAt"`
 }
+
+// LedgerEntry is one posted journal line on an organization wallet or
+// provider sub-wallet account (the spec's WALLET_ENTRY).
+type LedgerEntry struct {
+	EntryID         string    `json:"walletEntryId"`
+	JournalID       string    `json:"journalId"`
+	JournalType     string    `json:"journalType"`
+	Reference       string    `json:"reference,omitempty"`
+	LedgerAccountID string    `json:"ledgerAccountId"`
+	OwnerType       string    `json:"ownerType"`
+	OwnerReference  string    `json:"ownerReference"`
+	Side            string    `json:"side"`
+	AmountMinor     int64     `json:"amountMinor"`
+	Currency        string    `json:"currency"`
+	PostedAt        time.Time `json:"postedAt"`
+}

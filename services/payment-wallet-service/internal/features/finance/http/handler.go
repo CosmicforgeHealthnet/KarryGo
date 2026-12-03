@@ -93,6 +93,7 @@ func RegisterPrivateRoutes(group *gin.RouterGroup, service *usecases.Service,
 	group.POST("/operations/:operationType/:id/replay", h.replayOperation)
 	group.POST("/reconciliation", h.reconcile)
 	group.POST("/statements", h.statement)
+	group.GET("/organizations/:organizationId/ledger-entries", h.listLedgerEntries)
 	registerProviderRoutes(group, h)
 }
 
@@ -862,4 +863,33 @@ func (h *Handler) statement(c *gin.Context) {
 		return
 	}
 	respond(c, value)
+}
+
+// listLedgerEntries is the organization-scoped WALLET_ENTRY read (W8).
+// Cursor: afterPostedAt (RFC 3339) + afterEntryId from the last row.
+func (h *Handler) listLedgerEntries(c *gin.Context) {
+	organizationID := c.Param("organizationId")
+	filter := repositories.LedgerEntryFilter{OrganizationID: organizationID, OwnerType: c.Query("ownerType"),
+		OwnerReference: c.Query("ownerReference"), Currency: strings.ToUpper(c.Query("currency")),
+		AfterEntryID: c.Query("afterEntryId")}
+	if raw := c.Query("afterPostedAt"); raw != "" {
+		after, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusBadRequest, errorBody("invalid_cursor"))
+			return
+		}
+		filter.AfterPostedAt = after
+	}
+	filter.Limit, _ = strconv.Atoi(c.Query("limit"))
+	entries, err := h.service.ListLedgerEntries(c, h.readMeta(c, organizationID), filter)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	next := gin.H{}
+	if len(entries) > 0 {
+		last := entries[len(entries)-1]
+		next = gin.H{"afterPostedAt": last.PostedAt.UTC().Format(time.RFC3339Nano), "afterEntryId": last.EntryID}
+	}
+	respond(c, gin.H{"entries": entries, "next": next})
 }

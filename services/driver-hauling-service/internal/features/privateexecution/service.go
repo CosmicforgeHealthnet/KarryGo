@@ -57,7 +57,13 @@ func (s *Service) Create(ctx context.Context, in CreateRequest) (View, error) {
 		return View{}, err
 	}
 	if s.restrictions != nil {
-		for _, subject := range [][2]string{{"ORGANIZATION", in.OrganizationID}, {"PROVIDER", in.ExecutingProviderID}, {"ASSET", in.TruckID}} {
+		// {PROVIDER, membershipId} is how a suspended or ended organization
+		// membership is restricted (Fleet membership events, Taxi's
+		// convention); it blocks this organization's work only.
+		for _, subject := range [][2]string{{"ORGANIZATION", in.OrganizationID}, {"PROVIDER", in.ExecutingProviderID}, {"PROVIDER", in.OrganizationMembershipID}, {"ASSET", in.TruckID}} {
+			if subject[1] == "" {
+				continue
+			}
 			restricted, err := s.restrictions.Restricted(ctx, in.OrganizationID, subject[0], subject[1])
 			if err != nil {
 				return View{}, err
