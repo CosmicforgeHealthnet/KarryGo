@@ -232,3 +232,44 @@ export async function declineInvitation(signaling: string, i: CallInvitation) {
 export async function mediaCredential(signaling: string, sessionId: string) {
   return call<{ url: string; token: string }>('POST', `/v1/calling/sessions/${encodeURIComponent(sessionId)}/media-credentials`, `Bearer ${signaling}`, {});
 }
+
+// ---- call history ----
+
+/** One call as it appears in this principal's history. */
+export type CallLogEntry = { callId: string; at: number; outbound: boolean; outcome: string; durationMs?: number; counterpartIds: string[] };
+
+type RawCallLog = {
+  callId: string;
+  createdAt?: string;
+  durationMs?: number;
+  participation?: { direction?: string; outcome?: string };
+  counterparts?: { principalId: string }[];
+};
+
+/** When a conversation started (its calls are the ones after this). */
+export async function conversationCreatedAt(clientToken: string, conversationId: string): Promise<number> {
+  const j = await call<{ createdAt?: string }>('GET', `/v1/conversations/${encodeURIComponent(conversationId)}`, `CF-Client-Token ${clientToken}`);
+  const at = Date.parse(j.createdAt ?? '');
+  return Number.isNaN(at) ? 0 : at;
+}
+
+/** This principal's settled calls since [since]: CF Meet's answered / missed record. */
+export async function callHistory(signaling: string, since: number): Promise<CallLogEntry[]> {
+  const j = await call<{ data?: RawCallLog[] }>('GET', '/v1/calling/history', `Bearer ${signaling}`, undefined, {
+    limit: '50',
+    createdAfter: new Date(since).toISOString(),
+  });
+  return (j.data ?? [])
+    .map((e) => {
+      const at = Date.parse(e.createdAt ?? '');
+      return {
+        callId: e.callId,
+        at: Number.isNaN(at) ? 0 : at,
+        outbound: e.participation?.direction === 'OUTBOUND',
+        outcome: e.participation?.outcome ?? '',
+        durationMs: e.durationMs,
+        counterpartIds: (e.counterparts ?? []).map((c) => c.principalId),
+      };
+    })
+    .filter((e) => e.outcome !== 'RINGING' && e.outcome !== 'IN_PROGRESS');
+}

@@ -142,6 +142,20 @@ export class DriverChatEngine {
     return this.endpoint;
   }
 
+  /**
+   * This chat's calls, oldest first: calls with its driver between the chat
+   * opening and closing, so the same driver's other jobs never show here.
+   */
+  async callLog(thread: DriverChat): Promise<cf.CallLogEntry[]> {
+    if (!thread.counterpartUserId) return [];
+    const since = await cf.conversationCreatedAt(await this.clientToken(), thread.conversationId);
+    const until = thread.closedAt ? Date.parse(thread.closedAt) : Infinity;
+    const history = await cf.callHistory((await this.callingEndpoint()).signaling, since);
+    return history
+      .filter((e) => e.at <= until && e.counterpartIds.includes(thread.counterpartUserId!))
+      .sort((a, b) => a.at - b.at);
+  }
+
   // ---- lifecycle ----
 
   async start() {

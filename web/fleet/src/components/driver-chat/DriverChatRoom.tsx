@@ -18,6 +18,10 @@ import {
   Loader2,
   Mic,
   Phone,
+  PhoneIncoming,
+  PhoneMissed,
+  PhoneOff,
+  PhoneOutgoing,
   Send,
   ShieldCheck,
   Square,
@@ -42,6 +46,37 @@ const day = (ms: number) =>
   });
 
 type Pending = { clientMessageId: string; text: string; failed?: boolean };
+
+const callLength = (ms: number) => {
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/** A call in the timeline, from the fleet's side. */
+function CallRow({ entry }: { entry: cf.CallLogEntry }) {
+  const answered = entry.outcome === "ANSWERED";
+  const [Icon, label, alarming] = answered
+    ? [
+        entry.outbound ? PhoneOutgoing : PhoneIncoming,
+        `Voice call${entry.durationMs ? ` · ${callLength(entry.durationMs)}` : ""}`,
+        false,
+      ]
+    : entry.outbound
+      ? [PhoneOutgoing, "No answer", false]
+      : entry.outcome === "DECLINED"
+        ? [PhoneOff, "Declined call", false]
+        : [PhoneMissed, "Missed voice call", true];
+  return (
+    <p className="my-2 flex justify-center">
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-xs shadow-sm ${alarming ? "text-red-600" : "text-ink-700"}`}
+      >
+        <Icon className="h-3.5 w-3.5" />
+        {label} · {clock(entry.at)}
+      </span>
+    </p>
+  );
+}
 
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
@@ -76,6 +111,38 @@ export function DriverChatRoom({ thread }: { thread: DriverChat }) {
     undefined,
   );
   const open = thread.state === "OPEN" && thread.canMessage;
+  const [calls, setCalls] = useState<cf.CallLogEntry[]>([]);
+  const callPhase = snap.call.phase;
+
+  // This chat's calls, read again whenever a call ends.
+  useEffect(() => {
+    if (!engine || callPhase !== "idle") return;
+    let cancelled = false;
+    engine
+      .callLog(thread)
+      .then((list) => {
+        if (!cancelled) setCalls(list);
+      })
+      .catch(() => {
+        // The chat works without its call log.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [engine, thread, callPhase]);
+  // Calls shown before each message, and after the last one. With older
+  // messages still unloaded, calls before the first loaded one wait for them.
+  const callsBefore = (i: number) =>
+    calls.filter(
+      (c) =>
+        (i === 0
+          ? !hasOlder || c.at >= messages[0].createdAt
+          : c.at >= messages[i - 1].createdAt) && c.at < messages[i].createdAt,
+    );
+  const lastAt = messages.length ? messages[messages.length - 1].createdAt : -1;
+  const callsAfter = calls.filter(
+    (c) => c.at >= lastAt && (messages.length > 0 || !hasOlder),
+  );
   const supportNames = Object.fromEntries(
     (thread.support ?? []).map((s) => [s.userId, s.displayName]),
   );
@@ -447,6 +514,9 @@ export function DriverChatRoom({ thread }: { thread: DriverChat }) {
               : m.text;
           return (
             <div key={m.id}>
+              {callsBefore(i).map((c) => (
+                <CallRow key={c.callId} entry={c} />
+              ))}
               {newDay && (
                 <p className="my-3 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-500">
                   {day(m.createdAt)}
@@ -476,12 +546,12 @@ export function DriverChatRoom({ thread }: { thread: DriverChat }) {
                       <>
                         {m.attachmentIds[0] &&
                           (photo?.url && photo.info?.kind === "IMAGE" ? (
-                            // eslint-disable-next-line @next/next/no-img-element -- a private blob, not an optimisable asset
                             <a
                               href={photo.url}
                               target="_blank"
                               rel="noreferrer"
                             >
+                              {/* eslint-disable-next-line @next/next/no-img-element -- a private blob, not an optimisable asset */}
                               <img
                                 src={photo.url}
                                 alt="Photo from the chat"
@@ -535,6 +605,9 @@ export function DriverChatRoom({ thread }: { thread: DriverChat }) {
             </div>
           );
         })}
+        {callsAfter.map((c) => (
+          <CallRow key={c.callId} entry={c} />
+        ))}
         {pending.map((o) => (
           <div key={o.clientMessageId} className="mt-0.5 flex justify-end">
             <div className="max-w-[75%] rounded-2xl bg-primary px-3 py-2 text-sm text-white opacity-80">
