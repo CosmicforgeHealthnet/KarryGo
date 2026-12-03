@@ -14,6 +14,7 @@ import (
 	"cosmicforge/logistics/services/admin-backoffice-service/migrations"
 	"cosmicforge/logistics/shared/go/adminpolicy"
 	"cosmicforge/logistics/shared/go/adminpolicyenv"
+	"cosmicforge/logistics/shared/go/commcontract"
 	"cosmicforge/logistics/shared/go/serviceauth"
 	"crypto/x509"
 	"encoding/base64"
@@ -299,7 +300,7 @@ func run() error {
 		return err
 	}
 	var ingress *http.Server
-	if hqCfg.Events || hqCfg.SupportQueue || hqCfg.Approvals || hqCfg.Campaigns || hqCfg.Finance || hqCfg.Privacy || hqCfg.Exports || hqCfg.IngressEnabled || hqCfg.BackfillEnabled {
+	if hqCfg.Events || hqCfg.SupportQueue || hqCfg.SupportChats || hqCfg.Approvals || hqCfg.Campaigns || hqCfg.Finance || hqCfg.Privacy || hqCfg.Exports || hqCfg.IngressEnabled || hqCfg.BackfillEnabled {
 		var ready bool
 		if e := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM admin_schema_versions WHERE version=7)`).Scan(&ready); e != nil || !ready {
 			return errors.New("HQ integration schema unavailable; apply migration 007")
@@ -332,8 +333,15 @@ func run() error {
 				return errors.New("HQ integration policy revision refused")
 			}
 		}
-		if e = app.ConfigureHQ(store, ops, approved, bridge.HQFlags{Events: hqCfg.Events, SupportQueue: hqCfg.SupportQueue, Approvals: hqCfg.Approvals, Campaigns: hqCfg.Campaigns, Finance: hqCfg.Finance, Privacy: hqCfg.Privacy, Exports: hqCfg.Exports, MediaMapping: hqCfg.MediaMapping}); e != nil {
+		if e = app.ConfigureHQ(store, ops, approved, bridge.HQFlags{Events: hqCfg.Events, SupportQueue: hqCfg.SupportQueue, Approvals: hqCfg.Approvals, Campaigns: hqCfg.Campaigns, Finance: hqCfg.Finance, Privacy: hqCfg.Privacy, Exports: hqCfg.Exports, MediaMapping: hqCfg.MediaMapping, SupportChats: hqCfg.SupportChats}); e != nil {
 			return e
+		}
+		if hqCfg.SupportChats {
+			chats := commcontract.Client{BaseURL: hqCfg.CommunicationURL, ServiceName: "admin-backoffice-service", Secret: hqCfg.CommunicationKey,
+				HTTPClient: &http.Client{Timeout: 10 * time.Second}}
+			if e = app.ConfigureSupportChats(chats); e != nil {
+				return e
+			}
 		}
 		app.EventMetrics = metrics
 		if hqCfg.IngressEnabled {

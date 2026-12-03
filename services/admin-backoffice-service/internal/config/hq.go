@@ -25,6 +25,11 @@ type HQ struct {
 	FinanceSecret                                                                                       []byte
 	ExportKey                                                                                           []byte
 	ExportKeyID                                                                                         string
+	// SupportChats: HQ support reads and joins Karryam chats through
+	// communication-service, signed with its own key.
+	SupportChats     bool
+	CommunicationURL string
+	CommunicationKey []byte
 }
 
 type SnapshotSource struct {
@@ -85,6 +90,16 @@ func (c Config) LoadHQ() (HQ, error) {
 			return h, errors.New("exports require an export key id")
 		}
 		keys = append(keys, h.ExportKey)
+	}
+	if h.SupportChats = on("ADMIN_HQ_SUPPORT_CHATS_ENABLED"); h.SupportChats {
+		h.CommunicationURL = os.Getenv("ADMIN_COMMUNICATION_ORIGIN")
+		if h.CommunicationURL == "" {
+			return h, errors.New("support chats require a fixed communication-service origin")
+		}
+		if h.CommunicationKey, err = readKey(os.Getenv("ADMIN_COMMUNICATION_SECRET_FILE"), 32); err != nil {
+			return h, err
+		}
+		keys = append(keys, h.CommunicationKey)
 	}
 	if h.IngressEnabled {
 		h.IngressAddr = os.Getenv("ADMIN_EVENT_INGRESS_ADDR")

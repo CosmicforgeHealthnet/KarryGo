@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "attachmentId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+      "maxLength": 128
+    },
+    "mediaType": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "fileName": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "durationMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 4096
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "attachmentId",
+    "kind",
+    "mediaType",
+    "fileName",
+    "durationMs",
+    "url",
+    "expiresAt"
+  ]
+}

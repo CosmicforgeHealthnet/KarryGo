@@ -141,7 +141,8 @@ import (
 // staff-access routes plus the three asset routes mounted by cmd/main.go.
 // Secure Admin adds seven source resource/context/case routes and three command routes.
 // The customer storefront directory adds one food and one shop listing route.
-const ExpectedRouteCount = 906
+// Vendor app chat adds session, thread list, call and hang-up routes.
+const ExpectedRouteCount = 914
 
 // allFlagsOn enables every CRM module, because the inventory must describe the
 // full surface a fully-enabled deployment exposes.
@@ -285,6 +286,7 @@ func buildProductionRouter(t *testing.T) *gin.Engine {
 	orderService.SetHandoverAuthorities(handoverintegration.Router{"TAXI": handoverintegration.Unavailable{}})
 	orders.RegisterVendorRoutes(protected, orderService, true, store)
 	orders.RegisterSection21VendorRoutes(protected, orders.NewSection21Service(orders.Section21Options{Enabled: true}), true)
+	orders.RegisterVendorChatRoutes(protected, orderService, true)
 
 	// The post-order fulfilment aggregate: groups, pickup obligations, parcels,
 	// versioned plans, vendor-owned missions and the read-only projections of

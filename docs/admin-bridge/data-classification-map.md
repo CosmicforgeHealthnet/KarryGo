@@ -36,6 +36,7 @@ and exports none.
 | admin-backoffice-service | notification-service | campaigns, event snapshot | `ADMIN_NOTIFICATION_CAMPAIGN_SECRET_FILE`, `ADMIN_NOTIFICATION_EVENT_SNAPSHOT_SECRET_FILE` / `NOTIFICATION_CAMPAIGN_SECRET_FILE`, `NOTIFICATION_ADMIN_EVENTS_SNAPSHOT_SECRET_FILE` |
 | admin-backoffice-service | payment-wallet-service | finance reports | `ADMIN_FINANCE_REPORT_SECRET_FILE` / `PAYMENT_WALLET_ADMIN_FINANCE_REPORT_SECRET_FILE` |
 | admin-backoffice-service | media-file-service | case grants, legacy mapping | `ADMIN_MEDIA_CASE_SECRET_FILE` / `MEDIA_ADMIN_CASE_SECRET_FILE` |
+| admin-backoffice-service | communication-service | support chats (find, read, files, join, leave) | `ADMIN_COMMUNICATION_SECRET_FILE` / `admin-backoffice-service=` in `COMMUNICATION_SERVICE_SECRETS` |
 | support / verification / notification | admin-backoffice-service (event ingress) | `POST /internal/karryam-admin-events/v1/events` | `<PREFIX>_ADMIN_EVENTS_SECRET_FILE` / `ADMIN_EVENT_SOURCE_SECRETS_FILE` |
 | notification-service | customer-service | marketing audience + consent check | `NOTIFICATION_CUSTOMER_AUDIENCE_SECRET_FILE` / `CUSTOMER_SERVICE_SECRETS` |
 

@@ -25,6 +25,7 @@ const (
 )
 
 type Service struct {
+	chatCutOff func(providerID string)
 	repository Repository
 	faceClient FaceMatcher
 	uploader   FileUploader
@@ -32,6 +33,11 @@ type Service struct {
 }
 
 type ServiceOption func(*Service)
+
+// WithChatCutOff ends a suspended rider's chats and calls at once.
+func WithChatCutOff(fn func(providerID string)) ServiceOption {
+	return func(s *Service) { s.chatCutOff = fn }
+}
 
 func WithUploader(uploader FileUploader) ServiceOption {
 	return func(s *Service) {
@@ -86,6 +92,9 @@ func (s *Service) SuspendProvider(ctx context.Context, input SuspensionInput) (S
 	}
 	if err != nil {
 		return SuspensionOutcome{}, apperrors.Internal("Verification suspension failed.", err)
+	}
+	if s.chatCutOff != nil {
+		s.chatCutOff(input.ProviderID)
 	}
 	return out, nil
 }

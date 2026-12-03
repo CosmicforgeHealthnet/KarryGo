@@ -154,6 +154,11 @@ func main() {
 			PollInterval: cfg.OutboxPollInterval,
 			Lease:        cfg.JobLeaseDuration,
 			Environment:  cfg.AppEnv,
+			Route:        app.ChatEventRoute(),
+		}
+		chatOutbox, err := app.ChatOutboxWorker(cfg, pool, metrics)
+		if err != nil {
+			logging.Fatal("config", "chat outbox: %v", err)
 		}
 		// Expiry sweeps for OTP challenges, sessions and invitations.
 		maintenance := &jobs.MaintenanceWorker{
@@ -190,6 +195,11 @@ func main() {
 		app.StartSection24Workers(ctx, cfg, components, &workers)
 		app.StartManagedSettlementSweep(ctx, cfg, components, &workers)
 		if !cfg.IntegrationsKillSwitch {
+			if chatOutbox != nil {
+				// Chat events go to communication-service on their own worker.
+				workers.Add(1)
+				go func() { defer workers.Done(); chatOutbox.Run(ctx) }()
+			}
 			workers.Add(3)
 			go func() { defer workers.Done(); outboxWorker.Run(ctx) }()
 			go func() { defer workers.Done(); runProviderReconciler(ctx, components, cfg.JobPollInterval) }()

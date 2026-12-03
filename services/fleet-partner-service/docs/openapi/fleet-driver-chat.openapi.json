@@ -1,0 +1,132 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Fleet driver chat",
+    "version": "1.0.0",
+    "description": "Fleet staff chat and voice calls with the company's drivers, one chat per assignment, on CF Meet through communication-service. Opens when the driver accepts; closes when the work is completed, cancelled, expired, declined or reassigned. Dispatch drivers only for now."
+  },
+  "paths": {
+    "/fleet-partner/v1/driver-chat/session": {
+      "post": {
+        "operationId": "openDriverChatSession",
+        "description": "A CF Meet chat session for the company (Cache-Control: no-store). Staff act as the company; the staff member is recorded.",
+        "x-auth-class": "corporate",
+        "x-permission": "driver_chat.use",
+        "x-feature-flag": "FLEET_PARTNER_COMMUNICATION_SERVICE_BASE_URL",
+        "responses": {
+          "201": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "No driver_chat.use permission"
+          },
+          "503": {
+            "description": "Chat unavailable"
+          }
+        }
+      }
+    },
+    "/fleet-partner/v1/driver-chat/threads": {
+      "get": {
+        "operationId": "listDriverChats",
+        "description": "The company's chats with its drivers: one per accepted dispatch assignment, read-only once the assignment ends.",
+        "x-auth-class": "corporate",
+        "x-permission": "driver_chat.use",
+        "x-feature-flag": "FLEET_PARTNER_COMMUNICATION_SERVICE_BASE_URL",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "No driver_chat.use permission"
+          },
+          "503": {
+            "description": "Chat unavailable"
+          }
+        }
+      }
+    },
+    "/fleet-partner/v1/driver-chat/threads/{threadId}/calls": {
+      "post": {
+        "operationId": "callDriver",
+        "description": "Voice call to the driver of an open chat.",
+        "x-auth-class": "corporate",
+        "x-permission": "driver_chat.use",
+        "x-feature-flag": "FLEET_PARTNER_COMMUNICATION_SERVICE_BASE_URL",
+        "responses": {
+          "201": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "No driver_chat.use permission"
+          },
+          "503": {
+            "description": "Chat unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "endpointId",
+                  "requestKey"
+                ],
+                "properties": {
+                  "endpointId": {
+                    "type": "string"
+                  },
+                  "requestKey": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fleet-partner/v1/driver-chat/calls/{callId}/end": {
+      "post": {
+        "operationId": "endDriverCall",
+        "description": "Hang up, or cancel while ringing, a call the company is on.",
+        "x-auth-class": "corporate",
+        "x-permission": "driver_chat.use",
+        "x-feature-flag": "FLEET_PARTNER_COMMUNICATION_SERVICE_BASE_URL",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "No driver_chat.use permission"
+          },
+          "503": {
+            "description": "Chat unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

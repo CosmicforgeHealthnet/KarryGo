@@ -1008,6 +1008,8 @@ func Load() (Config, error) {
 		"driver-taxi-service":              {BaseURL: getEnv("FLEET_PARTNER_TAXI_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_TAXI_SERVICE_SECRET")},
 		"driver-hauling-service":           {BaseURL: getEnv("FLEET_PARTNER_HAULING_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_HAULING_SERVICE_SECRET")},
 		"payment-wallet-service":           {BaseURL: getEnv("FLEET_PARTNER_PAYMENT_WALLET_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_PAYMENT_WALLET_SERVICE_SECRET")},
+		// Fleet-driver chat: events, and staff and driver chat sessions.
+		"communication-service": {BaseURL: getEnv("FLEET_PARTNER_COMMUNICATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_COMMUNICATION_SERVICE_SECRET")},
 		"accounting-service":               {BaseURL: getEnv("FLEET_PARTNER_ACCOUNTING_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ACCOUNTING_SERVICE_SECRET")},
 		"notification-service":             {BaseURL: getEnv("FLEET_PARTNER_NOTIFICATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_NOTIFICATION_SERVICE_SECRET")},
 		"media-file-service":               {BaseURL: getEnv("FLEET_PARTNER_MEDIA_FILE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_MEDIA_FILE_SERVICE_SECRET")},

@@ -79,6 +79,7 @@ type Bridge struct {
 	hqOps                    *hqops.Service
 	hqPolicy                 *adminpolicy.Engine
 	hqFlags                  HQFlags
+	supportChats             SupportChats
 	now                      func() time.Time
 	Denied, AuditFailures    atomic.Uint64
 	EventMetrics             *hqevents.Metrics

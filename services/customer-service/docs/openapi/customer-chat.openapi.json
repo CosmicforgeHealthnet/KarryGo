@@ -1,0 +1,173 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Customer chat and calls",
+    "version": "1.0.0",
+    "description": "The customer's chats and voice calls with vendors and riders, on CF Meet through communication-service. Besides the bearer token, every route checks that the session is still active and the account is neither deleted nor blocked. Phone numbers and emails are never exchanged."
+  },
+  "components": {
+    "securitySchemes": {
+      "CustomerBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "paths": {
+    "/api/v1/customer/chat/session": {
+      "post": {
+        "operationId": "customerChatSession",
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ],
+        "description": "Issue a CF Meet chat session for the customer (first name only). Cache-Control: no-store.",
+        "responses": {
+          "201": {
+            "description": "user_token (shown once), user_id, expires_at"
+          },
+          "401": {
+            "description": "Session ended or account deleted"
+          },
+          "403": {
+            "description": "Account blocked"
+          },
+          "503": {
+            "description": "Chat is not available"
+          }
+        }
+      }
+    },
+    "/api/v1/customer/chat/threads": {
+      "get": {
+        "operationId": "customerChatThreads",
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ],
+        "description": "The customer's chats with vendors and riders: open ones and closed ones within the 30-day viewing window.",
+        "responses": {
+          "200": {
+            "description": "threads[]: thread_id, kind, reference, title, state, close_reason, closed_at, conversation_id, can_message, can_call, counterpart_name, counterpart_role"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
+    },
+    "/api/v1/customer/chat/threads/{threadId}/calls": {
+      "post": {
+        "operationId": "customerChatCall",
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ],
+        "description": "Ring the other side of one of the customer's open chats with a voice call.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endpoint_id": {
+                    "type": "string"
+                  },
+                  "request_key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "endpoint_id",
+                  "request_key"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "call_id, state, session_id"
+          },
+          "400": {
+            "description": "Error envelope"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "404": {
+            "description": "Not one of the customer's chats"
+          },
+          "409": {
+            "description": "The chat has ended"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
+    },
+    "/api/v1/customer/chat/calls/{callId}/end": {
+      "post": {
+        "operationId": "customerChatEndCall",
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ],
+        "description": "Hang up, or cancel while ringing, a call the customer is on.",
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ended"
+          },
+          "401": {
+            "description": "Error envelope"
+          },
+          "403": {
+            "description": "Error envelope"
+          },
+          "404": {
+            "description": "Not a live call of this customer"
+          },
+          "503": {
+            "description": "Error envelope"
+          }
+        }
+      }
+    }
+  }
+}

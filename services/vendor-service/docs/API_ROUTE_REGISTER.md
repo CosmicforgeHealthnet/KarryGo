@@ -2058,4 +2058,24 @@ These source-owned routes are mounted at the root, never under public Swagger or
 - `GET /api/v1/commerce/orders` now includes `vendor_orders` with `lines` (no money allocations) per purchase.
 - `POST /api/v1/commerce/orders/{orderId}/change-cart` rebuilds a placed order into an ORDER_CHANGE cart (migration 000137) from cart lines frozen when the order was cut. Change carts sit outside the one-live-cart rule, check out without reserving stock, can never become an order, and must carry exactly the order's goods. Applying a commercial change now cancels the checkout it was quoted from (releasing only that checkout's own hold, never the order's) and retires an order-change cart.
 
-Current inventory: 906 mounted routes; 916 OpenAPI operations.
+### Vendor app chat and calls - 30 November 2026
+
+A branch's staff chat with and call their customers as the branch. Each route needs `vendor.orders.manage` for the branch and a branch of the staff member's own business; communication-service then only reaches chats the branch is a member of. A chat opens when the vendor order is accepted and closes (read-only, calls ended) when it is delivered, completed, cancelled, rejected or refunded, through events appended in the same transaction as the status move. See `openapi/vendor-chat.openapi.json`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | /api/v1/vendor/chat/session | CF Meet chat session for the branch |
+| GET | /api/v1/vendor/chat/threads | The branch's customer chats |
+| POST | /api/v1/vendor/chat/threads/{threadId}/calls | Voice call to the chat's customer |
+| POST | /api/v1/vendor/chat/calls/{callId}/end | Hang up or cancel a call the branch is on |
+
+Rider routes (1 December 2026): a branch's own rider uses chat as themselves (`vendor_rider`, their staff id), never as the branch, and needs the rider role permission `vendor.delivery.execute_assigned`. communication-service only reaches chats they are the current rider on; a replaced rider loses access at once.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | /api/v1/vendor/chat/rider/session | Your own CF Meet chat session as a rider |
+| GET | /api/v1/vendor/chat/rider/threads | Chats you are the rider on |
+| POST | /api/v1/vendor/chat/rider/threads/{threadId}/calls | Voice call to the other side of your chat |
+| POST | /api/v1/vendor/chat/rider/calls/{callId}/end | Hang up or cancel a call you are on |
+
+Current inventory: 914 mounted routes; 924 OpenAPI operations.
