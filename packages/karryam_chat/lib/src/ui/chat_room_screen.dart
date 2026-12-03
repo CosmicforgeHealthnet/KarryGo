@@ -37,6 +37,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.hub.inbox?.viewing = widget.thread.conversationId;
     c.addListener(_changed);
     c.open();
     widget.hub.calls?.addListener(_callChanged);
@@ -70,6 +71,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    final inbox = widget.hub.inbox;
+    if (inbox?.viewing == widget.thread.conversationId) inbox?.viewing = null;
     widget.hub.calls?.removeListener(_callChanged);
     c.removeListener(_changed);
     c.dispose();

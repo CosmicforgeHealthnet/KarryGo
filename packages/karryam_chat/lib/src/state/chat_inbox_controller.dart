@@ -22,6 +22,16 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
   List<ChatThread> threads = const [];
   final Map<String, ChatMessage> lastMessage = {};
   final Map<String, int> unread = {};
+
+  /// The conversation on screen right now, if any: its new messages raise no
+  /// alert. Set by the chat screen.
+  String? viewing;
+
+  final _alerts = StreamController<ChatAlert>.broadcast();
+  final Map<String, String> _alerted = {};
+
+  /// A new message from someone else in a chat that is not on screen.
+  Stream<ChatAlert> get alerts => _alerts.stream;
   bool loading = false;
   Object? error;
   StreamSubscription<RealtimeFrame>? _frames;
@@ -159,12 +169,34 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
         _loadPreview(thread).then((_) {
           _sort();
           notifyListeners();
+          _alert(thread);
         }),
       );
     } else if (frame.eventType == 'conversation.updated' ||
         frame.eventType == 'member.removed') {
       unawaited(refresh());
     }
+  }
+
+  void _alert(ChatThread thread) {
+    final m = lastMessage[thread.conversationId];
+    if (m == null ||
+        m.announcement ||
+        m.deleted ||
+        m.senderId == session.principalId ||
+        thread.conversationId == viewing ||
+        _alerted[thread.conversationId] == m.id ||
+        _alerts.isClosed) {
+      return;
+    }
+    _alerted[thread.conversationId] = m.id;
+    _alerts.add(
+      ChatAlert(
+        thread: thread,
+        from: thread.supportNames[m.senderId] ?? thread.counterpartName,
+        text: m.text,
+      ),
+    );
   }
 
   /// The open chat screen reports that it read everything.
@@ -180,6 +212,14 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
     if (_started) WidgetsBinding.instance.removeObserver(this);
     _frames?.cancel();
     _reconnects?.cancel();
+    unawaited(_alerts.close());
     super.dispose();
   }
+}
+
+/// A new message to show while the person is elsewhere in the app.
+class ChatAlert {
+  ChatAlert({required this.thread, required this.from, required this.text});
+  final ChatThread thread;
+  final String from, text;
 }

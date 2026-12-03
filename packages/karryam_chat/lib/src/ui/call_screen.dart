@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import '../state/call_controller.dart';
 import '../chat_backend.dart';
 import '../state/chat_hub.dart';
+import '../state/chat_inbox_controller.dart';
 import 'chat_design.dart';
+import 'message_banner.dart';
 
 /// Full-screen voice call: ringing, connecting, live and ended.
 class CallScreen extends StatefulWidget {
@@ -376,20 +378,45 @@ class IncomingCallListener extends StatefulWidget {
 
 class _IncomingCallListenerState extends State<IncomingCallListener> {
   String? _shownFor;
+  ChatInboxController? _inbox;
+  StreamSubscription<ChatAlert>? _alerts;
+  final _banner = MessageBanner();
 
   @override
   void initState() {
     super.initState();
     widget.hub.addListener(_check);
+    _check();
   }
 
   @override
   void dispose() {
     widget.hub.removeListener(_check);
+    _alerts?.cancel();
+    _banner.hide();
     super.dispose();
   }
 
+  /// New messages while the person is elsewhere show as a banner; the
+  /// account (and so the inbox) can change while the app runs.
+  void _watchInbox() {
+    final inbox = widget.hub.inbox;
+    if (identical(inbox, _inbox)) return;
+    _inbox = inbox;
+    _alerts?.cancel();
+    _banner.hide();
+    _alerts = inbox?.alerts.listen((alert) {
+      if (!mounted || widget.hub.calls?.busy == true) return;
+      _banner.show(
+        Navigator.of(context, rootNavigator: true),
+        alert,
+        widget.hub,
+      );
+    });
+  }
+
   void _check() {
+    _watchInbox();
     final calls = widget.hub.calls;
     if (calls == null ||
         calls.phase != CallPhase.incoming ||
