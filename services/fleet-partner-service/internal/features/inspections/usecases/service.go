@@ -267,9 +267,12 @@ func (s *Service) CompleteInspection(ctx context.Context, t tenant.Context, id s
 			return apperrors.Conflict("Inspection completion conflict.", x)
 		}
 		for _, a := range in.Answers {
-			r := "PASS"
+			r := models.ResultPass
 			if !a.Passed {
-				r = "FAIL"
+				r = models.ResultFail
+				if models.ItemFor(items, a.ItemCode).Critical {
+					r = models.ResultCriticalFail
+				}
 			}
 			if x = s.repo.InsertResult(ctx, tx, t.OrganizationID, id, a, r, models.ItemFor(items, a.ItemCode).Critical); x != nil {
 				return x

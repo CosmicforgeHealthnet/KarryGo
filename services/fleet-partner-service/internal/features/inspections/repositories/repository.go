@@ -86,6 +86,7 @@ const inspectionCols = `id,organization_id,asset_id,template_id,inspector_member
 func scanInspection(row pgx.Row) (models.Inspection, error) {
 	var v models.Inspection
 	e := row.Scan(&v.ID, &v.OrganizationID, &v.AssetID, &v.TemplateID, &v.InspectorMembershipID, &v.AssignmentID, &v.TripReference, &v.Status, &v.OverallResult, &v.DefectSummary, &v.EvidenceMediaIDs, &v.StartedAt, &v.CompletedAt, &v.Version, &v.CreatedAt, &v.UpdatedAt)
+	v.OverallResult = models.NormalizeResult(v.OverallResult)
 	return v, e
 }
 
@@ -122,7 +123,7 @@ func (r *Repository) InsertResult(ctx context.Context, q database.Querier, org, 
 // completed after the work order.
 func (r *Repository) CriticalFollowUpUnresolved(ctx context.Context, q database.Querier, org, assetID, workOrderID string) (bool, error) {
 	var unresolved bool
-	e := r.q(q).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM fleet_partner_inspections WHERE organization_id=$1 AND asset_id=$2 AND overall_result='CRITICAL_FAIL' AND completed_at>(SELECT completed_at FROM fleet_partner_work_orders WHERE id=$3))`, org, assetID, workOrderID).Scan(&unresolved)
+	e := r.q(q).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM fleet_partner_inspections WHERE organization_id=$1 AND asset_id=$2 AND overall_result IN('FAIL_CRITICAL','CRITICAL_FAIL') AND completed_at>(SELECT completed_at FROM fleet_partner_work_orders WHERE id=$3))`, org, assetID, workOrderID).Scan(&unresolved)
 	return unresolved, e
 }
 
@@ -131,7 +132,7 @@ func (r *Repository) CriticalFollowUpUnresolved(ctx context.Context, q database.
 // was completed after the work order.
 func (r *Repository) SourceInspectionCleared(ctx context.Context, q database.Querier, org, inspectionID, assetID, workOrderID string) (bool, bool, error) {
 	var sourceCritical, followupPassed bool
-	e := r.q(q).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM fleet_partner_inspections WHERE organization_id=$1 AND id=$2 AND overall_result='CRITICAL_FAIL'),EXISTS(SELECT 1 FROM fleet_partner_inspections WHERE organization_id=$1 AND asset_id=$3 AND id<>$2 AND status='COMPLETED' AND overall_result IN('PASS','PASS_WITH_ADVISORY') AND completed_at>(SELECT completed_at FROM fleet_partner_work_orders WHERE id=$4))`, org, inspectionID, assetID, workOrderID).Scan(&sourceCritical, &followupPassed)
+	e := r.q(q).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM fleet_partner_inspections WHERE organization_id=$1 AND id=$2 AND overall_result IN('FAIL_CRITICAL','CRITICAL_FAIL')),EXISTS(SELECT 1 FROM fleet_partner_inspections WHERE organization_id=$1 AND asset_id=$3 AND id<>$2 AND status='COMPLETED' AND overall_result IN('PASS','PASS_WITH_ADVISORY') AND completed_at>(SELECT completed_at FROM fleet_partner_work_orders WHERE id=$4))`, org, inspectionID, assetID, workOrderID).Scan(&sourceCritical, &followupPassed)
 	return sourceCritical, followupPassed, e
 }
 

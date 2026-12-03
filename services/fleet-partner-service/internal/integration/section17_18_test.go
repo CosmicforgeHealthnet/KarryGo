@@ -182,7 +182,7 @@ func TestSection17And18EndToEnd(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if inspection.OverallResult != "CRITICAL_FAIL" {
+	if inspection.OverallResult != "FAIL_CRITICAL" { // Appendix B vocabulary
 		t.Fatal(inspection.OverallResult)
 	}
 	if _, e = pool.Exec(ctx, `UPDATE fleet_partner_inspection_results SET result='PASS' WHERE inspection_id=$1`, inspection.ID); e == nil {
