@@ -381,14 +381,19 @@ func (s *Service) applyProjectionChange(ctx context.Context, tx pgx.Tx,
 		// Only the organization that held the reservation moves: another
 		// organization's copy was never reserved and must not be reset.
 		if projection.ProjectionStatus != models.ProjectionReservationPending &&
-			projection.ProjectionStatus != models.ProjectionOrganizationAccepted {
+			projection.ProjectionStatus != models.ProjectionOrganizationAccepted &&
+			projection.ProjectionStatus != models.ProjectionProviderAccepted {
 			return nil
 		}
 		if winner := payloadString(event.Payload, "organizationId"); winner != "" &&
 			winner != projection.OrganizationID {
 			return nil
 		}
-		return setStatus(models.ProjectionOffered)
+		if err := setStatus(models.ProjectionOffered); err != nil {
+			return err
+		}
+		// Section 58.3: a reservation the source refused releases the offer.
+		return s.releaseReservedOffer(ctx, tx, projection.OrganizationID, projection.ID, "source_reservation_released")
 
 	case EventRequestExpired:
 		if err := setStatus(models.ProjectionExpired); err != nil {
@@ -408,7 +413,11 @@ func (s *Service) applyProjectionChange(ctx context.Context, tx pgx.Tx,
 				return err
 			}
 		}
-		return setStatus(models.ProjectionExecutionCreated)
+		if err := setStatus(models.ProjectionExecutionCreated); err != nil {
+			return err
+		}
+		// A created trip is the source's confirmation of the reservation.
+		return s.confirmReservedOffer(ctx, tx, projection.OrganizationID, projection.ID, "event-ingestion")
 
 	case EventTripStatusChanged:
 		return nil
@@ -454,14 +463,24 @@ func (s *Service) cancelOpenWork(ctx context.Context, tx pgx.Tx,
 		return err
 	}
 
+	// Section 58.3: a source request that expired leaves an open offer
+	// EXPIRED, not CANCELLED. An already ACCEPTED offer can only be
+	// cancelled.
+	target, recipients, event := models.OfferCancelled, models.RecipientCancelled, "organization.offer.cancelled.v1"
+	if reasonCode == "source_request_expired" && offer.Status != models.OfferAccepted {
+		target, recipients, event = models.OfferExpired, models.RecipientExpired, "organization.offer.expired.v1"
+	}
 	if err := s.opts.Offers.SetStatus(ctx, tx, projection.OrganizationID, offer.ID,
-		models.OfferCancelled, offer.Version, "SYSTEM", "event-ingestion",
+		target, offer.Version, "SYSTEM", "event-ingestion",
 		reasonCode, ""); err != nil {
 		return err
 	}
 	// Providers holding a copy of a stood-down offer must stop seeing Accept
 	// and Decline on it: their recipient rows close with the offer.
-	_, err = s.opts.Offers.CloseOpenRecipients(ctx, tx, projection.OrganizationID, offer.ID,
-		models.RecipientCancelled)
-	return err
+	closed, err := s.opts.Offers.CloseOpenRecipients(ctx, tx, projection.OrganizationID, offer.ID, recipients)
+	if err != nil {
+		return err
+	}
+	return s.recordOfferChange(ctx, tx, offer, target, "event-ingestion", reasonCode, event,
+		map[string]any{"recipientsClosed": closed})
 }

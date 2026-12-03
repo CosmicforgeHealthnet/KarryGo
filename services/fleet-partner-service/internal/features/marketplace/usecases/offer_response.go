@@ -118,9 +118,18 @@ func (s *Service) AcceptOffer(ctx context.Context, input OfferResponseInput) (*O
 			return errorcodes.Conflict(errorcodes.MarketplaceOfferAlreadyResolved,
 				"This offer has already been accepted.")
 		}
+		// Section 58.3: the provider's acceptance holds the offer RESERVED;
+		// it becomes ACCEPTED only when the source confirms (reservation
+		// event, created trip or confirmed execution start) and is released
+		// back to OFFERED if the source refuses.
 		if err := s.opts.Offers.SetStatus(ctx, tx, offer.OrganizationID, offer.ID,
-			models.OfferAccepted, offer.Version, "PROVIDER", recipient.MembershipID, "", ""); err != nil {
+			models.OfferReserved, offer.Version, "PROVIDER", recipient.MembershipID, "", ""); err != nil {
 			return mapTransitionError(err)
+		}
+		if input.DispatchReservationID != "" {
+			if err := s.opts.Offers.SetSourceReservation(ctx, tx, offer.ID, input.DispatchReservationID); err != nil {
+				return err
+			}
 		}
 
 		// 3. The provider assignment. It is created ALREADY accepted: the
@@ -218,6 +227,12 @@ func (s *Service) AcceptOffer(ctx context.Context, input OfferResponseInput) (*O
 			RequestID: input.RequestID, CorrelationID: input.CorrelationID,
 		}
 		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
+			return err
+		}
+		if err := s.opts.Events.Publish(ctx, tx, "organization_offer.reserved.v1", "offer",
+			offer.ID, offer.Version+1, offer.OrganizationID, input.CorrelationID,
+			map[string]any{"offerId": offer.ID, "membershipId": recipient.MembershipID,
+				"sourceReservationId": input.DispatchReservationID, "status": models.OfferReserved}); err != nil {
 			return err
 		}
 		if err := s.opts.Events.Publish(ctx, tx, "organization.offer.provider_accepted.v1", "offer",

@@ -903,8 +903,9 @@ func TestS1112_TaxiAndHaulingProducerEnvelopesCreateOpportunities(t *testing.T) 
 		JOIN fleet_partner_organization_request_offers o ON o.request_projection_id = p.id
 		WHERE p.platform_request_id=$1 AND p.organization_id=$2 AND p.source_service='HAULING'`,
 		haulRequest, haulingOrg.ID).Scan(&haulStatus, &offerStatus)
-	if haulStatus != mktmodels.ProjectionExpired || offerStatus != mktmodels.OfferCancelled {
-		t.Fatalf("hauling after unmatched = %s/%s, want EXPIRED/CANCELLED", haulStatus, offerStatus)
+	// Section 58.3: source expiry leaves the open offer EXPIRED, not CANCELLED.
+	if haulStatus != mktmodels.ProjectionExpired || offerStatus != mktmodels.OfferExpired {
+		t.Fatalf("hauling after unmatched = %s/%s, want EXPIRED/EXPIRED", haulStatus, offerStatus)
 	}
 }
 
