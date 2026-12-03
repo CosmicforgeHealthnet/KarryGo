@@ -607,6 +607,12 @@ type Config struct {
 	ReadinessOutboxBacklogCritical int64
 	ReadinessJobDeadLetterCritical int64
 	ReadinessStaleLeaseThreshold   time.Duration
+
+	// W2 (Section 58.8): a work order whose estimated cost is at or above
+	// this many minor units needs an approved WORK_ORDER_APPROVAL request in
+	// addition to an approver who is not the requester. Zero means every
+	// costed work order needs one.
+	WorkOrderApprovalThresholdMinor int64
 }
 
 // Load reads, validates and returns the configuration. It returns an error
@@ -1000,6 +1006,9 @@ func Load() (Config, error) {
 		ReadinessOutboxBacklogCritical: int64(getEnvInt("FLEET_PARTNER_READINESS_OUTBOX_BACKLOG_CRITICAL", 5000)),
 		ReadinessJobDeadLetterCritical: int64(getEnvInt("FLEET_PARTNER_READINESS_JOB_DEAD_LETTER_CRITICAL", 500)),
 		ReadinessStaleLeaseThreshold:   getEnvDuration("FLEET_PARTNER_READINESS_STALE_LEASE_THRESHOLD", 10*time.Minute),
+
+		// W2 (Section 58.8).
+		WorkOrderApprovalThresholdMinor: int64(getEnvInt("FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR", 50000000)),
 	}
 
 	cfg.Clients = map[string]ClientConfig{
@@ -1035,6 +1044,9 @@ func (c Config) Validate() error {
 
 	if c.DatabaseURL == "" {
 		problems = append(problems, "FLEET_PARTNER_DATABASE_URL is required")
+	}
+	if c.WorkOrderApprovalThresholdMinor < 0 {
+		problems = append(problems, "FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR must not be negative")
 	}
 	if len(c.AccessTokenSecret) == 0 {
 		problems = append(problems, "FLEET_PARTNER_ACCESS_TOKEN_SECRET is required")

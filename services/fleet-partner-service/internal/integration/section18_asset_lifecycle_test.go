@@ -167,7 +167,14 @@ func TestSection18BlockedAssetCannotBeAssignedOrReleasedWithoutAuthorization(t *
 	}
 	complete := func(id string, version int64) maintenancemodels.WorkOrder {
 		t.Helper()
-		wo, x := f.svc.UpdateWorkOrder(ctx, f.t, id, "APPROVE", maintenancemodels.WorkAction{ExpectedVersion: version})
+		// Section 58.8: submit, then a different person approves.
+		wo, x := f.svc.UpdateWorkOrder(ctx, f.t, id, "", maintenancemodels.WorkAction{ExpectedVersion: version, Status: "PENDING_APPROVAL"})
+		if x != nil {
+			t.Fatal(x)
+		}
+		approver := f.t
+		approver.ActorID, approver.OrganizationUserID = "work-order-approver", "work-order-approver"
+		wo, x = f.svc.UpdateWorkOrder(ctx, approver, id, "APPROVE", maintenancemodels.WorkAction{ExpectedVersion: wo.Version})
 		if x != nil {
 			t.Fatal(x)
 		}

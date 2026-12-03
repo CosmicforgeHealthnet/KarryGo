@@ -43,6 +43,11 @@ type WorkOrder struct {
 	DowntimeStart         *time.Time      `json:"downtimeStart"`
 	DowntimeEnd           *time.Time      `json:"downtimeEnd"`
 	EvidenceMediaIDs      json.RawMessage `json:"evidenceMediaIds"`
+	EstimatedCostMinor    *int64          `json:"estimatedCostMinor"`
+	CostCurrency          *string         `json:"costCurrency"`
+	RequestedBy           string          `json:"requestedBy"`
+	SubmittedBy           string          `json:"submittedBy"`
+	ApprovalRequestID     string          `json:"approvalRequestId"`
 	Version               int64           `json:"version"`
 	CreatedAt             time.Time       `json:"createdAt"`
 	UpdatedAt             time.Time       `json:"updatedAt"`
@@ -55,6 +60,9 @@ type WorkAction struct {
 	Reason           string   `json:"reason"`
 	Status           string   `json:"status"`
 	EvidenceMediaIDs []string `json:"evidenceMediaIds"`
+	// ApprovalRequestID is the approved WORK_ORDER_APPROVAL request a
+	// work order at or above the cost threshold needs (Section 58.8).
+	ApprovalRequestID string `json:"approvalRequestId"`
 }
 
 // Page selects one keyset page of schedules.
@@ -70,8 +78,47 @@ type DueSchedule struct {
 	Critical    bool
 }
 
-// ManualTransitions are the work-order status changes a plain update may make.
-var ManualTransitions = map[string]map[string]bool{"DRAFT": {"PENDING_APPROVAL": true, "CANCELLED": true}, "PENDING_APPROVAL": {"CANCELLED": true}, "APPROVED": {"IN_PROGRESS": true, "CANCELLED": true}, "IN_PROGRESS": {"CANCELLED": true}}
+// ManualTransitions are the work-order status changes a plain update may
+// make (Section 58.8). Approval, completion and return to service are their
+// own commands (see WorkOrderCommandAllowed).
+//
+//	DRAFT -> PENDING_APPROVAL (submitted) | CANCELLED
+//	PENDING_APPROVAL -> APPROVED (approve) | CANCELLED
+//	APPROVED -> SCHEDULED | IN_PROGRESS | COMPLETED (complete) | CANCELLED
+//	SCHEDULED -> IN_PROGRESS | CANCELLED
+//	IN_PROGRESS -> WAITING_PARTS | QUALITY_CHECK | COMPLETED (complete) | CANCELLED
+//	WAITING_PARTS -> IN_PROGRESS | CANCELLED
+//	QUALITY_CHECK -> IN_PROGRESS (rework) | COMPLETED (complete)
+//	COMPLETED -> RETURNED_TO_SERVICE (return to service)
+var ManualTransitions = map[string]map[string]bool{
+	"DRAFT":            {"PENDING_APPROVAL": true, "CANCELLED": true},
+	"PENDING_APPROVAL": {"CANCELLED": true},
+	"APPROVED":         {"SCHEDULED": true, "IN_PROGRESS": true, "CANCELLED": true},
+	"SCHEDULED":        {"IN_PROGRESS": true, "CANCELLED": true},
+	"IN_PROGRESS":      {"WAITING_PARTS": true, "QUALITY_CHECK": true, "CANCELLED": true},
+	"WAITING_PARTS":    {"IN_PROGRESS": true, "CANCELLED": true},
+	"QUALITY_CHECK":    {"IN_PROGRESS": true},
+}
+
+// WorkOrderCommandAllowed reports whether a named command may run from status.
+func WorkOrderCommandAllowed(command, status string) bool {
+	switch command {
+	case "APPROVE":
+		return status == "PENDING_APPROVAL"
+	case "COMPLETE":
+		return status == "APPROVED" || status == "IN_PROGRESS" || status == "QUALITY_CHECK"
+	case "RETURN_TO_SERVICE":
+		return status == "COMPLETED"
+	}
+	return false
+}
+
+// WorkOrderNeedsThresholdApproval reports whether a costed work order needs
+// an approved WORK_ORDER_APPROVAL request: its estimate is at or above the
+// threshold (minor units).
+func WorkOrderNeedsThresholdApproval(estimate *int64, threshold int64) bool {
+	return estimate != nil && *estimate >= threshold
+}
 
 // ScheduleDue reports whether a schedule is due for the asset at now.
 func ScheduleDue(v Schedule, a assetmodels.Asset, now time.Time) bool {

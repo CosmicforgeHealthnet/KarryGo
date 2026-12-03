@@ -236,7 +236,9 @@ func TestSection17And18Concurrency(t *testing.T) {
 	}
 	_, workOrderErrs := concurrentResults(
 		func() (maintenancemodels.WorkOrder, error) {
-			return a.UpdateWorkOrder(ctx, scope, workOrder.ID, "APPROVE", maintenancemodels.WorkAction{ExpectedVersion: workOrder.Version})
+			approver := scope // Section 58.8: the submitter never approves.
+			approver.ActorID, approver.OrganizationUserID = "work-order-approver", "work-order-approver"
+			return a.UpdateWorkOrder(ctx, approver, workOrder.ID, "APPROVE", maintenancemodels.WorkAction{ExpectedVersion: workOrder.Version})
 		},
 		func() (maintenancemodels.WorkOrder, error) {
 			return a.UpdateWorkOrder(ctx, scope, workOrder.ID, "", maintenancemodels.WorkAction{ExpectedVersion: workOrder.Version, Status: "CANCELLED"})

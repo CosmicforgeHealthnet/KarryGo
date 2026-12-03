@@ -32,8 +32,10 @@ type Section18Options struct {
 	Queue        *jobs.Queue
 	Flags        assetsmodels.Flags
 	Now          func() time.Time
-	// Approvals decides asset retirement (Section 58.7).
-	Approvals approvalgate.Port
+	// Approvals decides asset retirement (Section 58.7) and high-cost work
+	// orders (Section 58.8, at or above WorkOrderApprovalThresholdMinor).
+	Approvals                       approvalgate.Port
+	WorkOrderApprovalThresholdMinor int64
 }
 
 // Section18Services are the wired Section 18 use cases.
@@ -55,7 +57,7 @@ func BuildSection18Services(o Section18Options) Section18Services {
 		events = o.Events
 	}
 	assets := assetsusecases.NewService(assetsusecases.Options{Pool: o.Pool, Repository: assetsrepos.NewRepository(o.Pool), Events: o.Events, Audit: o.Audit, Media: o.Media, Alerts: o.Alerts, Restrictions: o.Restrictions, Queue: o.Queue, Flags: o.Flags, Now: o.Now, Approvals: o.Approvals})
-	maintenance := maintenanceusecases.NewService(maintenanceusecases.Options{Pool: o.Pool, Repository: maintenancerepos.NewRepository(o.Pool), Assets: assets, Inspections: inspectionsrepos.NewRepository(o.Pool), Events: events, Audit: o.Audit, Restrictions: o.Restrictions, Flags: o.Flags, Now: o.Now})
+	maintenance := maintenanceusecases.NewService(maintenanceusecases.Options{Pool: o.Pool, Repository: maintenancerepos.NewRepository(o.Pool), Assets: assets, Inspections: inspectionsrepos.NewRepository(o.Pool), Events: events, Audit: o.Audit, Restrictions: o.Restrictions, Flags: o.Flags, Now: o.Now, Approvals: o.Approvals, ApprovalThresholdMinor: o.WorkOrderApprovalThresholdMinor})
 	inspections := inspectionsusecases.NewService(inspectionsusecases.Options{Pool: o.Pool, Repository: inspectionsrepos.NewRepository(o.Pool), Assets: assets, WorkOrders: maintenance, Events: events, Audit: o.Audit, Flags: o.Flags, Now: o.Now})
 	fuel := fuelusecases.NewService(fuelusecases.Options{Pool: o.Pool, Repository: fuelrepos.NewRepository(o.Pool), Assets: assets, Events: events, Audit: o.Audit, Flags: o.Flags, Now: o.Now})
 	assets.SetCollaborators(assetsusecases.Collaborators{WorkOrders: maintenance, DueSchedules: maintenance, SafetyDeclines: inspections})
