@@ -29,6 +29,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/retentionexec"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tracing"
 )
 
 func main() {
@@ -43,10 +44,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// Created before the pool so its query tracer records into it; in the
+	// worker the tracer's useful output is the db_slow_query log line.
+	metrics := observability.NewMetrics()
 	pool, err := database.NewPool(ctx, cfg.DatabaseURL, database.PoolOptions{
 		MaxConns:        cfg.DatabaseMaxOpenConnections,
 		MinConns:        cfg.DatabaseMaxIdleConnections,
 		MaxConnLifetime: cfg.DatabaseConnectionMaxLife,
+		Tracer:          tracing.NewDBTracer(metrics, config.ServiceName+"-worker", cfg.AppEnv),
 	})
 	if err != nil {
 		logging.Fatal("database", "connect dedicated database: %v", err)
@@ -64,8 +69,8 @@ func main() {
 		logging.Success("migration", "applied")
 	}
 
-	metrics := observability.NewMetrics()
 	go observability.ObservePoolStats(ctx, metrics, pool, 15*time.Second)
+	events.SetInboxMetrics(metrics)
 	var redisClient *redis.Client
 	if cfg.Redis.Addr != "" {
 		if client, redisErr := redisx.NewClient(ctx, cfg.Redis); redisErr == nil {

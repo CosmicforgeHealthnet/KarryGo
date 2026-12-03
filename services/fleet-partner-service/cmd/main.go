@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"os/signal"
+	"sort"
 	"sync"
 	"syscall"
 	"time"
@@ -42,6 +43,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/retentionexec"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/riskregistry"
 	platformserviceauth "cosmicforge/logistics/services/fleet-partner-service/internal/platform/serviceauth"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tracing"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
 )
 
@@ -59,10 +61,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// Created before the pool so the pool's query tracer can record into it.
+	metrics := observability.NewMetrics()
 	pool, err := database.NewPool(ctx, cfg.DatabaseURL, database.PoolOptions{
 		MaxConns:        cfg.DatabaseMaxOpenConnections,
 		MinConns:        cfg.DatabaseMaxIdleConnections,
 		MaxConnLifetime: cfg.DatabaseConnectionMaxLife,
+		Tracer:          tracing.NewDBTracer(metrics, config.ServiceName, cfg.AppEnv),
 	})
 	if err != nil {
 		logging.Fatal("database", "connect dedicated database: %v", err)
@@ -94,10 +99,31 @@ func main() {
 		}
 	}
 
-	metrics := observability.NewMetrics()
 	clients := platformclients.NewSet(cfg, metrics)
+	events.SetInboxMetrics(metrics)
 	_ = clients // foundational transport adapters (Sections 3–7)
 	go observability.ObservePoolStats(ctx, metrics, pool, 15*time.Second)
+	// Section 65.3: Go runtime gauges and the database-derived backlog,
+	// lag, freshness and reconciliation families, published from the API
+	// process because it is the one that serves /metrics.
+	go observability.ObserveRuntime(ctx, metrics, 15*time.Second)
+	go observability.ObserveDurableGauges(ctx, metrics, pool, cfg.DurableMetricsInterval, config.ServiceName, cfg.AppEnv)
+	build := app.ResolveBuildInfo(cfg)
+	if cfg.OTLPTracesEndpoint != "" {
+		// Section 65.4: OTLP/HTTP JSON span export, honouring the standard
+		// OTEL_EXPORTER_OTLP_* variables. Sampled spans only.
+		exporter := tracing.NewOTLPExporter(tracing.OTLPOptions{
+			Endpoint:       cfg.OTLPTracesEndpoint,
+			Headers:        tracing.ParseHeaders(cfg.OTLPHeaders),
+			ServiceName:    config.ServiceName,
+			ServiceVersion: build.Version,
+			Environment:    cfg.AppEnv,
+			Metrics:        metrics,
+		})
+		tracing.SetExporter(exporter)
+		go exporter.Run(ctx)
+		logging.Notice(config.ServiceName, "OTLP trace export enabled")
+	}
 
 	// Sections 8–10 domain services: passwordless authentication, onboarding,
 	// staff IAM and managed providers.
@@ -247,19 +273,19 @@ func main() {
 	// dependency on every /ready poll.
 	if cfg.RetentionExecutionEnabled {
 		readyChecks = append(readyChecks,
-			app.ReadyCheck{Name: "retention_expired_export", Check: func(context.Context) error {
+			app.ReadyCheck{Name: "retention_expired_export", NonCritical: true, Check: func(context.Context) error {
 				if !components.RetentionExpiredExportReady {
 					return errors.New("expired-export retention enabled without a configured media-file-service client")
 				}
 				return nil
 			}},
-			app.ReadyCheck{Name: "retention_support_metadata", Check: func(context.Context) error {
+			app.ReadyCheck{Name: "retention_support_metadata", NonCritical: true, Check: func(context.Context) error {
 				if !components.RetentionSupportMetadataReady {
 					return errors.New("support-metadata retention enabled without a configured support-dispute-service client")
 				}
 				return nil
 			}},
-			app.ReadyCheck{Name: "retention_superseded_projection", Check: func(context.Context) error {
+			app.ReadyCheck{Name: "retention_superseded_projection", NonCritical: true, Check: func(context.Context) error {
 				if !components.RetentionSupersededProjectionReady {
 					return errors.New("superseded-projection retention enabled without a configured synchronization authority")
 				}
@@ -269,7 +295,7 @@ func main() {
 	}
 
 	if cfg.OrganizationAPIClientsEnabled || cfg.WebhooksEnabled || cfg.WebhookDeliveryWorkerEnabled {
-		readyChecks = append(readyChecks, app.ReadyCheck{Name: "organization_integrations", Check: func(context.Context) error {
+		readyChecks = append(readyChecks, app.ReadyCheck{Name: "organization_integrations", NonCritical: true, Check: func(context.Context) error {
 			if components.Integrations == nil {
 				return errors.New("organization integrations enabled without a composed service")
 			}
@@ -291,6 +317,25 @@ func main() {
 		app.ReadyCheck{Name: "risk_registry", Check: func(context.Context) error { return riskregistry.SelfCheck() }},
 		app.ReadyCheck{Name: "object_authorization_registry", Check: func(context.Context) error { return objectauth.SelfCheck() }},
 	)
+
+	// Section 65.1: a downstream service whose circuit breaker is OPEN
+	// degrades /readyz (200, "degraded") without failing /ready -- the core
+	// API keeps serving while, for example, the wallet is unreachable.
+	for _, name := range sortedClientNames(cfg.Clients) {
+		if !cfg.Clients[name].Configured() {
+			continue
+		}
+		dependency := name
+		readyChecks = append(readyChecks, app.ReadyCheck{
+			Name: "dependency:" + dependency, NonCritical: true, ReadyzOnly: true,
+			Check: func(context.Context) error {
+				if platformclients.DependencyOpen(dependency) {
+					return errors.New("circuit open")
+				}
+				return nil
+			},
+		})
+	}
 
 	var workerReady func() bool
 	if jobWorker != nil {
@@ -335,7 +380,7 @@ func main() {
 	// running with that feature disabled.
 	if cfg.DispatchExecutionStartEnabled && !cfg.IntegrationsKillSwitch {
 		dispatchConfigured := cfg.DispatchServiceURL != "" && len(cfg.DispatchServiceSecret) > 0
-		readyChecks = append(readyChecks, app.ReadyCheck{Name: "dispatch_execution_worker", Check: func(context.Context) error {
+		readyChecks = append(readyChecks, app.ReadyCheck{Name: "dispatch_execution_worker", NonCritical: true, Check: func(context.Context) error {
 			if !dispatchConfigured {
 				return errors.New("dispatch execution-start enabled without a configured dispatch service client")
 			}
@@ -344,7 +389,7 @@ func main() {
 	}
 	if cfg.HaulingIntegrationEnabled && !cfg.IntegrationsKillSwitch {
 		haulingConfigured := cfg.Clients["driver-hauling-service"].Configured()
-		readyChecks = append(readyChecks, app.ReadyCheck{Name: "hauling_execution_worker", Check: func(context.Context) error {
+		readyChecks = append(readyChecks, app.ReadyCheck{Name: "hauling_execution_worker", NonCritical: true, Check: func(context.Context) error {
 			if !haulingConfigured {
 				return errors.New("hauling integration enabled without a configured hauling service client")
 			}
@@ -368,7 +413,7 @@ func main() {
 	if cfg.WorkerEnabled {
 		outboxReadiness := events.NewOutboxRepository(pool)
 		readyChecks = append(readyChecks,
-			app.ReadyCheck{Name: "job_stale_leases", Check: func(checkCtx context.Context) error {
+			app.ReadyCheck{Name: "job_stale_leases", NonCritical: true, Check: func(checkCtx context.Context) error {
 				count, err := jobQueue.StaleLeaseCount(checkCtx, cfg.ReadinessStaleLeaseThreshold)
 				if err != nil {
 					return err
@@ -378,7 +423,7 @@ func main() {
 				}
 				return nil
 			}},
-			app.ReadyCheck{Name: "job_dead_letter_backlog", Check: func(checkCtx context.Context) error {
+			app.ReadyCheck{Name: "job_dead_letter_backlog", NonCritical: true, Check: func(checkCtx context.Context) error {
 				count, err := jobQueue.DeadLetterCount(checkCtx)
 				if err != nil {
 					return err
@@ -388,7 +433,7 @@ func main() {
 				}
 				return nil
 			}},
-			app.ReadyCheck{Name: "outbox_backlog", Check: func(checkCtx context.Context) error {
+			app.ReadyCheck{Name: "outbox_backlog", NonCritical: true, Check: func(checkCtx context.Context) error {
 				pending, err := outboxReadiness.PendingCount(checkCtx)
 				if err != nil {
 					return err
@@ -412,7 +457,7 @@ func main() {
 		// nil despite RedisRequired=false letting startup continue) must
 		// surface here rather than deliver nothing while reporting healthy.
 		if cfg.Redis.Addr != "" {
-			readyChecks = append(readyChecks, app.ReadyCheck{Name: "outbox_publisher", Check: func(context.Context) error {
+			readyChecks = append(readyChecks, app.ReadyCheck{Name: "outbox_publisher", NonCritical: true, Check: func(context.Context) error {
 				if redisClient == nil {
 					return errors.New("outbox delivery expected (redis configured) but the redis client is unavailable")
 				}
@@ -440,11 +485,18 @@ func main() {
 		Limiter:       components.Limiter,
 		// Real membership resolution replaces the Sections 3–7 fail-closed
 		// placeholder now that staff memberships exist.
-		Resolver:              components.Resolver,
-		SessionStatus:         components.Sessions,
-		OrganizationStatus:    app.OrganizationStatusFromPool(pool),
-		StepUp:                components.StepUpVerifier(),
-		ReadyChecks:           readyChecks,
+		Resolver:           components.Resolver,
+		SessionStatus:      components.Sessions,
+		OrganizationStatus: app.OrganizationStatusFromPool(pool),
+		StepUp:             components.StepUpVerifier(),
+		ReadyChecks:        readyChecks,
+		Build:              build,
+		SchemaVersion: func(checkCtx context.Context) (string, error) {
+			return database.CurrentSchemaVersion(checkCtx, pool)
+		},
+		DependencyStatus: func() []platformclients.DependencyStatus {
+			return platformclients.Dependencies(cfg.Clients)
+		},
 		WorkerReady:           workerReady,
 		PublicAuthRoutes:      publicRoutes,
 		IdentityRoutes:        identityRoutes,
@@ -510,4 +562,15 @@ func main() {
 	}
 	workers.Wait()
 	logging.Success(config.ServiceName, "stopped")
+}
+
+// sortedClientNames returns the configured downstream client names in a
+// stable order, so readiness output is deterministic.
+func sortedClientNames(clients map[string]config.ClientConfig) []string {
+	names := make([]string, 0, len(clients))
+	for name := range clients {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }

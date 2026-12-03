@@ -72,9 +72,11 @@ func (r *InboxRepository) Begin(ctx context.Context, q database.Querier, consume
 		switch {
 		case err == nil:
 			if storedHash != payloadHash {
+				recordInboxDelivery(consumerName, "payload_mismatch")
 				return ErrPayloadMismatch
 			}
 			if status == InboxStatusProcessed {
+				recordInboxDelivery(consumerName, "duplicate")
 				return ErrDuplicateEvent
 			}
 			_, err = q.Exec(ctx, `
@@ -85,6 +87,7 @@ func (r *InboxRepository) Begin(ctx context.Context, q database.Querier, consume
 			if err != nil {
 				return fmt.Errorf("inbox: reclaim entry: %w", err)
 			}
+			recordInboxDelivery(consumerName, "redelivered")
 			return nil
 		case errors.Is(err, pgx.ErrNoRows):
 			tag, err := q.Exec(ctx, `
@@ -98,6 +101,7 @@ func (r *InboxRepository) Begin(ctx context.Context, q database.Querier, consume
 				return fmt.Errorf("inbox: insert entry: %w", err)
 			}
 			if tag.RowsAffected() == 1 {
+				recordInboxDelivery(consumerName, "accepted")
 				return nil
 			}
 			// Lost the race: loop to read the winner's row.
@@ -105,6 +109,7 @@ func (r *InboxRepository) Begin(ctx context.Context, q database.Querier, consume
 			return fmt.Errorf("inbox: lookup entry: %w", err)
 		}
 	}
+	recordInboxDelivery(consumerName, "duplicate")
 	return ErrDuplicateEvent
 }
 

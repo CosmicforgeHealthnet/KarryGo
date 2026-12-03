@@ -642,6 +642,11 @@ var overrides = []Entry{
 
 	// Static platform routes app.go mounts directly (no feature manifest).
 	{Method: "GET", Path: "/internal/fleet-partner/v1/meta", RiskClass: ratelimit.RiskLow},
+	// W6 Section 65.1 platform probes and internal dependency status.
+	{Method: "GET", Path: "/healthz", RiskClass: ratelimit.RiskLow},
+	{Method: "GET", Path: "/readyz", RiskClass: ratelimit.RiskLow},
+	{Method: "GET", Path: "/version", RiskClass: ratelimit.RiskLow},
+	{Method: "GET", Path: "/internal/fleet-partner/v1/status/dependencies", RiskClass: ratelimit.RiskInternalService},
 
 	// The 297 entries below close a second, larger gap found while building
 	// Section 28's object-authorization registry: assets, compliance,

@@ -19,6 +19,9 @@ type PoolOptions struct {
 	MaxConns        int32
 	MinConns        int32
 	MaxConnLifetime time.Duration
+	// Tracer instruments every query (Section 65.3/65.4: query duration by
+	// operation and DB spans); nil leaves queries uninstrumented.
+	Tracer pgx.QueryTracer
 }
 
 // scanTimestampsInUTC makes every timestamptz this connection scans arrive in
@@ -51,6 +54,9 @@ func NewPool(ctx context.Context, databaseURL string, opts PoolOptions) (*pgxpoo
 	// offset into every response on a host not running in UTC. Scanning in
 	// UTC keeps the instant and fixes the zone, independent of the host.
 	cfg.AfterConnect = scanTimestampsInUTC
+	if opts.Tracer != nil {
+		cfg.ConnConfig.Tracer = opts.Tracer
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

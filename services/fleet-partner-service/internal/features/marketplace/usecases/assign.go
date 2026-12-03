@@ -229,7 +229,9 @@ func (s *Service) resolveTimeout(seconds int) (time.Duration, error) {
 // human rather than being silently committed to an unresponsive provider.
 func (s *Service) ExpireAssignments(ctx context.Context, limit int) (int, error) {
 	expired := 0
+	var expiredAssignments []models.Assignment
 	err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		expiredAssignments = expiredAssignments[:0]
 		claimed, err := s.opts.Assignments.ClaimExpired(ctx, tx, limit)
 		if err != nil {
 			return err
@@ -279,6 +281,7 @@ func (s *Service) ExpireAssignments(ctx context.Context, limit int) (int, error)
 				return err
 			}
 			expired++
+			expiredAssignments = append(expiredAssignments, assignment)
 		}
 		return nil
 	})
@@ -287,6 +290,9 @@ func (s *Service) ExpireAssignments(ctx context.Context, limit int) (int, error)
 	}
 	if expired > 0 {
 		s.opts.Metrics.IncCounter("fleet_partner_assignment_expiries_total", nil, float64(expired))
+		for index := range expiredAssignments {
+			s.observeAssignmentResponse(&expiredAssignments[index], "expired")
+		}
 	}
 	return expired, nil
 }

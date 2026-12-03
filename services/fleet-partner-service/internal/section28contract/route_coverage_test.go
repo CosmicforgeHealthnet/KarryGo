@@ -472,6 +472,8 @@ func manifestlessRoutes() []liveRoute {
 func staticPlatformRoutes() []liveRoute {
 	return []liveRoute{
 		{method: "GET", path: "/health"}, {method: "GET", path: "/ready"}, {method: "GET", path: "/metrics"},
+		{method: "GET", path: "/healthz"}, {method: "GET", path: "/readyz"}, {method: "GET", path: "/version"},
+		{method: "GET", path: internalPrefix + "/status/dependencies"},
 		{method: "GET", path: tenantPrefix + "/meta"}, {method: "GET", path: internalPrefix + "/meta"},
 		{method: "GET", path: organizationAPIPrefix + "/context"},
 	}
