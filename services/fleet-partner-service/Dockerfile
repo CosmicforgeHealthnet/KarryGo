@@ -30,8 +30,8 @@ RUN apk add --no-cache ca-certificates wget \
          [ "$(apk version -t "$v" 3.5.9-r2)" != "<" ] || { echo "$p $v is below 3.5.9-r2"; exit 1; }; \
          echo "openssl-runtime $p $v"; \
        done \
-    && addgroup -S cosmicforge \
-    && adduser -S cosmicforge -G cosmicforge
+    && addgroup -S -g 101 cosmicforge \
+    && adduser -S -u 100 -G cosmicforge cosmicforge
 
 WORKDIR /srv/fleet-partner-service
 COPY --from=build /out/fleet-partner-service /bin/fleet-partner-service

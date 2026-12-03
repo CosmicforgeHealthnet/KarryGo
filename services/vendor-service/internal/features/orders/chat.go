@@ -29,7 +29,11 @@ type ChatClient interface {
 
 // SetChatClient turns on vendor app chat. Without it the chat routes answer
 // that chat is unavailable.
-func (s *Service) SetChatClient(c ChatClient) { s.chat = c }
+func (s *Service) SetChatClient(c ChatClient) {
+	if s != nil {
+		s.chat = c
+	}
+}
 
 var errRiderChatForbidden = errors.New("rider chat forbidden")
 

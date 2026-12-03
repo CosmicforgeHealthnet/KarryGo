@@ -44,8 +44,8 @@ RUN apk add --no-cache ca-certificates wget postgresql16-client \
          [ "$(apk version -t "$v" 3.5.9-r2)" != "<" ] || { echo "$p $v is below 3.5.9-r2"; exit 1; }; \
          echo "openssl-runtime $p $v"; \
        done \
-    && addgroup -S cosmicforge \
-    && adduser -S cosmicforge -G cosmicforge
+    && addgroup -S -g 101 cosmicforge \
+    && adduser -S -u 100 -G cosmicforge cosmicforge
 
 # Services read migrations/ and seeds/ relative to their working directory, so
 # both live next to each other here and the process starts in this folder.

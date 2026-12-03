@@ -923,7 +923,7 @@ func main() {
 	// isolated VendorOrders from an approved quote. Composed with no Wallet
 	// or mission-execution dependency: it creates orders, not payments.
 	orderService := buildSection17EOrderService(cfg, db, evaluator, inventoryStockService, quoteService, productionService, abuseLimiter, events.NewDomainPublisher(outboxRepo))
-	if cfg.CommunicationURL != "" && cfg.CommunicationSecret != "" {
+	if orderService != nil && cfg.CommunicationURL != "" && cfg.CommunicationSecret != "" {
 		orderService.SetChatClient(commcontract.Client{
 			BaseURL: cfg.CommunicationURL, ServiceName: "vendor-service", Secret: []byte(cfg.CommunicationSecret),
 			HTTPClient: &http.Client{Timeout: 15 * time.Second},
