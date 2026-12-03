@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	analyticsfleetevents "cosmicforge/logistics/services/analytics-service/internal/features/fleetevents"
 	"strings"
 	"time"
 
@@ -103,6 +104,11 @@ func main() {
 			lineagePublisher.Register(router)
 			commercehttp.RegisterInternalRoutes(router, handler)
 			networkhttp.RegisterInternalRoutes(router, networkHandler)
+			if cfg.FleetEventsEnabled {
+				if err := analyticsfleetevents.Register(router, serviceauth.ParseSecrets(cfg.ServiceSecrets), db); err != nil {
+					panic("Analytics Fleet event receiver configuration refused")
+				}
+			}
 		},
 	})
 }
