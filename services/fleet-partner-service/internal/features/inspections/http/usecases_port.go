@@ -15,5 +15,6 @@ type UseCases interface {
 	ListInspectionsPage(ctx context.Context, t tenant.Context, p models.Page) ([]models.Inspection, *models.Inspection, error)
 	GetInspection(ctx context.Context, t tenant.Context, id string) (models.Inspection, error)
 	CreateInspection(ctx context.Context, t tenant.Context, v models.Inspection) (models.Inspection, error)
+	RecordItems(ctx context.Context, t tenant.Context, id string, in models.RecordItemsInput) (models.RecordItemsResult, error)
 	CompleteInspection(ctx context.Context, t tenant.Context, id string, in models.CompleteInspectionInput) (models.Inspection, error)
 }

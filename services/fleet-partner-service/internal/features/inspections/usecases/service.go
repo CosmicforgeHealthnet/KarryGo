@@ -236,6 +236,15 @@ func (s *Service) CompleteInspection(ctx context.Context, t tenant.Context, id s
 	if e = json.Unmarshal(tpl.ChecklistItems, &items); e != nil || len(items) == 0 {
 		return old, apperrors.BadRequest("Inspection template checklist is invalid.", e)
 	}
+	// Completion evaluates the items recorded while the inspection was open
+	// (W4) together with any answers given in this request; an item answered
+	// here replaces its recorded value. The expected-version check below
+	// guarantees the recorded set did not change after it was read here.
+	recorded, e := s.repo.ListItemRecords(ctx, nil, t.OrganizationID, id)
+	if e != nil {
+		return old, e
+	}
+	in.Answers = models.MergeAnswers(recorded, in.Answers)
 	result, e := models.Evaluate(items, in.Answers, func(a models.Answer) error {
 		for _, mid := range a.EvidenceMediaIDs {
 			if x := s.o.Assets.ValidateMedia(ctx, t, mid); x != nil {

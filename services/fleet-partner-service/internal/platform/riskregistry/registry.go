@@ -859,6 +859,7 @@ var overrides = []Entry{
 	{Method: "GET", Path: "/fleet-partner/v1/inspections/:inspectionId", RiskClass: ratelimit.RiskStandard},
 	{Method: "POST", Path: "/fleet-partner/v1/inspections", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/inspections/:inspectionId/complete", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/inspections/:inspectionId/items", RiskClass: ratelimit.RiskSensitive},
 
 	// Dispatch: plans are ordinary planned-assignment records (STANDARD,
 	// matching orders/:id); board/candidates/unassigned are live

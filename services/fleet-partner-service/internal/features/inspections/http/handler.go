@@ -17,7 +17,9 @@ import (
 func TenantRoutes() []Route {
 	return []Route{
 		{"GET", "/inspection-templates", "listInspectionTemplates", "inspections.read", "INSPECTIONS_ENABLED", "corporate", false, false}, {"POST", "/inspection-templates", "createInspectionTemplate", "inspections.manage", "INSPECTIONS_ENABLED", "corporate", true, false}, {"GET", "/inspection-templates/:templateId", "getInspectionTemplate", "inspections.read", "INSPECTIONS_ENABLED", "corporate", false, false}, {"PATCH", "/inspection-templates/:templateId", "updateInspectionTemplate", "inspections.manage", "INSPECTIONS_ENABLED", "corporate", false, true},
-		{"GET", "/inspections", "listInspections", "inspections.read", "INSPECTIONS_ENABLED", "corporate", false, false}, {"POST", "/inspections", "createInspection", "inspections.manage", "INSPECTIONS_ENABLED", "corporate", true, false}, {"GET", "/inspections/:inspectionId", "getInspection", "inspections.read", "INSPECTIONS_ENABLED", "corporate", false, false}, {"POST", "/inspections/:inspectionId/complete", "completeInspection", "inspections.complete", "INSPECTIONS_ENABLED", "corporate", true, true}}
+		{"GET", "/inspections", "listInspections", "inspections.read", "INSPECTIONS_ENABLED", "corporate", false, false}, {"POST", "/inspections", "createInspection", "inspections.manage", "INSPECTIONS_ENABLED", "corporate", true, false}, {"GET", "/inspections/:inspectionId", "getInspection", "inspections.read", "INSPECTIONS_ENABLED", "corporate", false, false}, {"POST", "/inspections/:inspectionId/complete", "completeInspection", "inspections.complete", "INSPECTIONS_ENABLED", "corporate", true, true},
+		// W4 (Section 59): incremental item recording while the inspection is open.
+		{"POST", "/inspections/:inspectionId/items", "recordInspectionItems", "inspections.manage", "INSPECTIONS_ENABLED", "corporate", true, false}}
 }
 
 func (h *Handler) listInspections(c *gin.Context, t tenant.Context) (any, error) {
@@ -83,6 +85,12 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 				return nil, errBound
 			}
 			return h.s.CreateInspection(c, t, b)
+		case "recordInspectionItems":
+			var b models.RecordItemsInput
+			if !bind(c, &b) {
+				return nil, errBound
+			}
+			return h.s.RecordItems(c, t, id, b)
 		case "completeInspection":
 			var b models.CompleteInspectionInput
 			if !bind(c, &b) {

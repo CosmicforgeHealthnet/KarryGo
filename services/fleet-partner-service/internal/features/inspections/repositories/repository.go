@@ -198,3 +198,50 @@ func (r *Repository) InsertDeclineInspection(ctx context.Context, q database.Que
 	_, e := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_inspections(id,organization_id,asset_id,template_id,inspector_membership_id,assignment_id,status,defect_summary)VALUES($1,$2,$3,$4,$5,$6,'DRAFT',$7)`, id, org, assetID, templateID, membershipID, assignmentID, defectSummary)
 	return e
 }
+
+// ---------------------------------------------------------------------------
+// Item records (W4)
+// ---------------------------------------------------------------------------
+
+// LockInspection reads one inspection FOR UPDATE inside q's transaction.
+func (r *Repository) LockInspection(ctx context.Context, q database.Querier, org, id string) (models.Inspection, error) {
+	return scanInspection(r.q(q).QueryRow(ctx, `SELECT `+inspectionCols+` FROM fleet_partner_inspections WHERE organization_id=$1 AND id=$2 FOR UPDATE`, org, id))
+}
+
+// TouchInspection advances an open inspection's version after its recorded
+// items changed, so a completion prepared against the earlier item set fails
+// its expected-version check instead of completing on stale answers.
+func (r *Repository) TouchInspection(ctx context.Context, q database.Querier, org, id string) (models.Inspection, error) {
+	return scanInspection(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_inspections SET version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND status IN('DRAFT','IN_PROGRESS') RETURNING `+inspectionCols, org, id))
+}
+
+const itemRecordCols = `id,inspection_id,item_code,passed,advisory,evidence_media_ids,note,recorded_by,version,created_at,updated_at`
+
+func scanItemRecord(row pgx.Row) (models.ItemRecord, error) {
+	var v models.ItemRecord
+	var evidence []byte
+	e := row.Scan(&v.ID, &v.InspectionID, &v.ItemCode, &v.Passed, &v.Advisory, &evidence, &v.Note, &v.RecordedBy, &v.Version, &v.CreatedAt, &v.UpdatedAt)
+	v.EvidenceMediaIDs = []string{}
+	_ = json.Unmarshal(evidence, &v.EvidenceMediaIDs)
+	return v, e
+}
+
+// UpsertItemRecord records or replaces one item result of an open inspection.
+// The database trigger refuses the write once the inspection is closed.
+func (r *Repository) UpsertItemRecord(ctx context.Context, q database.Querier, org string, v models.ItemRecord) (models.ItemRecord, error) {
+	evidence, _ := json.Marshal(v.EvidenceMediaIDs)
+	return scanItemRecord(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_inspection_item_records(id,organization_id,inspection_id,item_code,passed,advisory,evidence_media_ids,note,recorded_by)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		ON CONFLICT(inspection_id,item_code) DO UPDATE SET passed=excluded.passed,advisory=excluded.advisory,evidence_media_ids=excluded.evidence_media_ids,
+			note=excluded.note,recorded_by=excluded.recorded_by,version=fleet_partner_inspection_item_records.version+1,updated_at=now()
+		RETURNING `+itemRecordCols, ids.New("iir"), org, v.InspectionID, v.ItemCode, v.Passed, v.Advisory, evidence, v.Note, v.RecordedBy))
+}
+
+// ListItemRecords returns the items recorded on one inspection in item order.
+func (r *Repository) ListItemRecords(ctx context.Context, q database.Querier, org, inspectionID string) ([]models.ItemRecord, error) {
+	rows, e := r.q(q).Query(ctx, `SELECT `+itemRecordCols+` FROM fleet_partner_inspection_item_records WHERE organization_id=$1 AND inspection_id=$2 ORDER BY item_code`, org, inspectionID)
+	if e != nil {
+		return nil, e
+	}
+	return collect(rows, scanItemRecord)
+}

@@ -20,6 +20,10 @@ type Repository interface {
 	ListInspections(ctx context.Context, org, status string, limit int, after *time.Time, afterID string) ([]models.Inspection, error)
 	CompleteInspection(ctx context.Context, q database.Querier, org, id string, expected int64, result string, defectSummary json.RawMessage) (models.Inspection, error)
 	InsertResult(ctx context.Context, q database.Querier, org, inspectionID string, a models.Answer, result string, critical bool) error
+	LockInspection(ctx context.Context, q database.Querier, org, id string) (models.Inspection, error)
+	TouchInspection(ctx context.Context, q database.Querier, org, id string) (models.Inspection, error)
+	UpsertItemRecord(ctx context.Context, q database.Querier, org string, v models.ItemRecord) (models.ItemRecord, error)
+	ListItemRecords(ctx context.Context, q database.Querier, org, inspectionID string) ([]models.ItemRecord, error)
 	PendingSafetyDeclines(ctx context.Context) ([]models.SafetyDecline, error)
 	InsertDeclineInbox(ctx context.Context, q database.Querier, v models.SafetyDecline, payloadHash string) (bool, error)
 	LockSystemTemplate(ctx context.Context, q database.Querier, org string) error

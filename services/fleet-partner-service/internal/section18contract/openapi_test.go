@@ -87,7 +87,7 @@ func section18Routes() []section18Route {
 
 func TestSection18RouteCatalogueAndNoFinancialSurface(t *testing.T) {
 	routes := section18Routes()
-	if len(routes) != 62 {
+	if len(routes) != 63 { // 62 + W4 POST /inspections/:inspectionId/items
 		t.Fatalf("routes=%d", len(routes))
 	}
 	seen := map[string]bool{}
