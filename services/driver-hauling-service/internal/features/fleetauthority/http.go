@@ -440,6 +440,35 @@ func (h *Handler) provider(c *gin.Context) {
 	data(c, 200, gin.H{"providerId": id, "accountState": strings.ToUpper(status), "verificationState": strings.ToUpper(onboarding), "serviceType": strings.ToUpper(service), "available": available, "availabilityState": map[bool]string{true: "AVAILABLE", false: "UNAVAILABLE"}[available], "shiftOpen": shift, "restricted": status != "active", "restrictionState": strings.ToUpper(status), "requiredDocuments": []any{}, "documentsSatisfied": onboarding == "complete", "activeAssignmentConflict": false, "sourceVersion": version, "observedAt": time.Now().UTC()})
 }
 
+// Spec identity-resolution vocabulary, returned as matchClassification next
+// to the legacy outcome (MATCHED / NOT_FOUND / CONFLICT), which existing
+// callers keep reading unchanged.
+const (
+	MatchNone      = "no_match"
+	MatchSingle    = "single_match"
+	MatchSplit     = "split_match"
+	MatchAmbiguous = "ambiguous_match"
+)
+
+// ResolveClassification classifies an email+phone lookup:
+//   - no_match: neither contact belongs to a provider;
+//   - single_match: both contacts belong to the same provider;
+//   - split_match: the contacts belong to two different providers;
+//   - ambiguous_match: only one contact belongs to a provider, so the request
+//     cannot be confirmed as that person (the other contact is unknown).
+func ResolveClassification(emailFound, phoneFound, sameProvider bool) string {
+	switch {
+	case !emailFound && !phoneFound:
+		return MatchNone
+	case emailFound && phoneFound && sameProvider:
+		return MatchSingle
+	case emailFound && phoneFound:
+		return MatchSplit
+	default:
+		return MatchAmbiguous
+	}
+}
+
 type resolveProviderBody struct {
 	EmailNormalized string `json:"emailNormalized"`
 	PhoneE164       string `json:"phoneE164"`
@@ -462,8 +491,9 @@ func (h *Handler) resolveProvider(c *gin.Context) {
 	}
 	email, emailErr := find("lower(email)", strings.ToLower(strings.TrimSpace(body.EmailNormalized)))
 	phone, phoneErr := find("phone", strings.TrimSpace(body.PhoneE164))
+	classification := ResolveClassification(emailErr == nil, phoneErr == nil, emailErr == nil && phoneErr == nil && email.id == phone.id)
 	if emailErr == nil && phoneErr == nil && email.id != phone.id {
-		data(c, 200, gin.H{"outcome": "CONFLICT", "serviceCategory": "HAULING"})
+		data(c, 200, gin.H{"outcome": "CONFLICT", "matchClassification": classification, "serviceCategory": "HAULING"})
 		return
 	}
 	matched := email
@@ -471,10 +501,10 @@ func (h *Handler) resolveProvider(c *gin.Context) {
 		matched = phone
 	}
 	if emailErr != nil && phoneErr != nil {
-		data(c, 200, gin.H{"outcome": "NOT_FOUND", "serviceCategory": "HAULING"})
+		data(c, 200, gin.H{"outcome": "NOT_FOUND", "matchClassification": classification, "serviceCategory": "HAULING"})
 		return
 	}
-	data(c, 200, gin.H{"outcome": "MATCHED", "providerId": matched.id, "platformStatus": strings.ToUpper(matched.status), "managedByOrgId": matched.organization, "serviceCategory": "HAULING", "sourceVersion": matched.version})
+	data(c, 200, gin.H{"outcome": "MATCHED", "matchClassification": classification, "providerId": matched.id, "platformStatus": strings.ToUpper(matched.status), "managedByOrgId": matched.organization, "serviceCategory": "HAULING", "sourceVersion": matched.version})
 }
 
 type provisionProviderBody struct {

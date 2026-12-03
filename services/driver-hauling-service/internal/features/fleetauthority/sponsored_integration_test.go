@@ -64,6 +64,19 @@ func TestSponsoredProviderAssociationAndDeclinePostgres(t *testing.T) {
 	if nestedString(t, resolved, "outcome") != "MATCHED" || nestedString(t, resolved, "managedByOrgId") != org {
 		t.Fatalf("resolve after sponsor: %#v", resolved)
 	}
+	if nestedString(t, resolved, "matchClassification") != MatchSingle {
+		t.Fatalf("both contacts of one provider must be single_match: %#v", resolved)
+	}
+	partial := authorityCall(t, router, secret, http.MethodPost, "/api/v1/hauling/internal/marketplace/providers/resolve",
+		map[string]any{"emailNormalized": email, "phoneE164": "+2348099999" + suffix[:3]}, "", uuid.NewString(), http.StatusOK)
+	if nestedString(t, partial, "outcome") != "MATCHED" || nestedString(t, partial, "matchClassification") != MatchAmbiguous {
+		t.Fatalf("one known contact must stay MATCHED and be ambiguous_match: %#v", partial)
+	}
+	none := authorityCall(t, router, secret, http.MethodPost, "/api/v1/hauling/internal/marketplace/providers/resolve",
+		map[string]any{"emailNormalized": "nobody-" + suffix[:12] + "@example.invalid", "phoneE164": "+2348099998" + suffix[:3]}, "", uuid.NewString(), http.StatusOK)
+	if nestedString(t, none, "outcome") != "NOT_FOUND" || nestedString(t, none, "matchClassification") != MatchNone {
+		t.Fatalf("unknown contacts must be NOT_FOUND / no_match: %#v", none)
+	}
 
 	other := "org_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	authorityCall(t, router, secret, http.MethodPost, "/api/v1/hauling/internal/marketplace/provider-links",

@@ -2,6 +2,7 @@ package config
 
 import (
 	"cosmicforge/logistics/shared/go/redisx"
+	"cosmicforge/logistics/shared/go/serviceauth"
 	"errors"
 	"net/url"
 	"os"
@@ -133,6 +134,11 @@ type Config struct {
 	FleetServiceSecret              []byte
 	FleetServiceTimeout             time.Duration
 	ProviderOrganizationModeEnabled bool
+	// FleetEventsConsumerEnabled mounts POST /internal/fleet-events/v1/events
+	// (W8, Section 61): Fleet organization, membership and asset eligibility
+	// events become authority restrictions. Fleet is authenticated with its
+	// fleet-partner-service entry in HAULING_SERVICE_SECRETS. Default false.
+	FleetEventsConsumerEnabled bool
 
 	// ── Section 9 capability matching ─────────────────────────────────────
 	//
@@ -300,6 +306,7 @@ func Load() Config {
 		RoutesAPIKey:                  os.Getenv("HAULING_ROUTES_API_KEY"),
 
 		ServiceSecrets:                         os.Getenv("HAULING_SERVICE_SECRETS"),
+		FleetEventsConsumerEnabled:             getEnvBool("HAULING_FLEET_EVENTS_CONSUMER_ENABLED", false),
 		FleetIntegrationEnabled:                getEnvBool("HAULING_FLEET_INTEGRATION_ENABLED", false),
 		FleetIntegrationKillSwitch:             getEnvBool("HAULING_FLEET_INTEGRATION_KILL_SWITCH", false),
 		FleetMarketplaceFeedEnabled:            getEnvBool("HAULING_FLEET_MARKETPLACE_FEED_ENABLED", false),
@@ -366,6 +373,9 @@ func (c Config) FleetMarketplaceFeedActive() bool {
 
 func (c Config) Validate() error {
 	var problems []string
+	if c.FleetEventsConsumerEnabled && len(serviceauth.ParseSecrets(c.ServiceSecrets)["fleet-partner-service"]) == 0 {
+		problems = append(problems, "HAULING_FLEET_EVENTS_CONSUMER_ENABLED requires a fleet-partner-service entry in HAULING_SERVICE_SECRETS")
+	}
 	if c.ReferralFeedEnabled && (c.ReferralServiceURL == "" || len(c.ReferralServiceSecret) == 0 || len(c.ReferralIdentityPepper) == 0) {
 		problems = append(problems, "HAULING_REFERRAL_FEED_ENABLED requires HAULING_REFERRAL_SERVICE_URL, HAULING_REFERRAL_SERVICE_SECRET and HAULING_REFERRAL_IDENTITY_PEPPER")
 	}
