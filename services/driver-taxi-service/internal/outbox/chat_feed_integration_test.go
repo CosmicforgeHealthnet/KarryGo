@@ -172,3 +172,19 @@ func TestTaxiChatOffWritesNothing(t *testing.T) {
 		t.Fatalf("chat off moved the version to %d: %v", version, err)
 	}
 }
+
+func TestTaxiChatOpensForARideCreatedAssigned(t *testing.T) {
+	db := chatDB(t, true)
+	ctx := context.Background()
+	f := newFeedFixture(t, db)
+	ride := uuid.NewString()
+	if _, err := db.Exec(ctx, `INSERT INTO taxi_bookings
+		(id,customer_id,market_id,operating_zone_id,vehicle_class,status,fare_estimate_kobo,provider_id)
+		VALUES($1,gen_random_uuid(),$2,$3,'economy','accepted',845000,$4)`, ride, f.market, f.zone, f.provider); err != nil {
+		t.Fatal(err)
+	}
+	got := chatRows(t, db, ride)
+	if len(got) != 1 || got[0].EventType != commcontract.EventThreadOpened || got[0].Version != 1 {
+		t.Fatalf("chat events: %+v", got)
+	}
+}
