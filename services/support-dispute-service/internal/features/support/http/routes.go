@@ -30,7 +30,12 @@ func RegisterRoutes(
 	customerAccessSecret []byte,
 	providerGroups []ProviderGroup,
 	serviceSecrets serviceauth.Secrets,
+	options ...RouteOption,
 ) {
+	var opts routeOptions
+	for _, option := range options {
+		option(&opts)
+	}
 	handler := NewHandler(service)
 	RegisterCommerceCaseRoutes(group, service, serviceSecrets)
 
@@ -69,9 +74,11 @@ func RegisterRoutes(
 	organizationCases.GET("/organization-cases/:id", handler.AdminGetOrganizationCase)
 	organizationCases.POST("/organization-cases/:id/messages", handler.AdminCreateOrganizationMessage)
 	organizationCases.GET("/organization-cases/:id/messages/by-client-id/:clientMessageId", handler.AdminGetOrganizationMessage)
+	// GET /admin/complaints/:id: admin-backoffice reads everything; Fleet,
+	// when enabled, reads only its own organization's complaints.
+	authenticatedAdmin.GET("/complaints/:id", handler.adminGetComplaintByCaller(opts.fleetComplaintRead))
 	admin := authenticatedAdmin.Group("", requireService("admin-backoffice-service"))
 	admin.GET("/complaints", handler.AdminListComplaints)
-	admin.GET("/complaints/:id", handler.AdminGetComplaint)
 	admin.GET("/complaints/:id/evidence", handler.AdminListEvidence)
 	admin.GET("/complaints/:id/dispute", handler.AdminGetDispute)
 	admin.GET("/complaints/:id/events", handler.AdminListEvents)
