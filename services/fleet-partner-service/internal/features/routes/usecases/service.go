@@ -363,6 +363,11 @@ func (s *Service) transitionRoute(ctx context.Context, t tenant.Context, id, to 
 		if x = s.repo.History(ctx, tx, t.OrganizationID, "ROUTE_PLAN", id, old.Status, to, to, t.ActorID, out.Version, out); x != nil {
 			return x
 		}
+		if to == models.RouteCancelled {
+			if x = s.cancelRouteAssignment(ctx, tx, t, id); x != nil {
+				return x
+			}
+		}
 		return s.record(ctx, tx, t, "route_plan."+strings.ToLower(to)+".v1", "route_plan", id, out.Version, out)
 	})
 	return out, e
@@ -383,6 +388,7 @@ func (s *Service) PublishRoute(ctx context.Context, t tenant.Context, id string,
 	}
 	var out models.RoutePlan
 	assignmentIDs := []string{}
+	var deadline time.Time
 	e := s.tx(ctx, func(tx pgx.Tx) error {
 		route, x := s.repo.GetRoute(ctx, tx, t.OrganizationID, id, true)
 		if x != nil || !t.BranchPermitted(route.BranchID) {
@@ -448,6 +454,9 @@ func (s *Service) PublishRoute(ctx context.Context, t tenant.Context, id string,
 				return x
 			}
 			assignmentIDs = append(assignmentIDs, a.ID)
+			if deadline.IsZero() || a.ResponseDeadline.Before(deadline) {
+				deadline = a.ResponseDeadline
+			}
 			stopVersion, x := s.repo.SetStopStatus(ctx, tx, t.OrganizationID, id, stop.ID, stop.Version, models.StopAssigned, models.StopPlanned)
 			if x != nil {
 				return dispatchmodels.ErrConflict
@@ -465,6 +474,14 @@ func (s *Service) PublishRoute(ctx context.Context, t tenant.Context, id string,
 			return x
 		}
 		if x = s.repo.InsertPublicationSnapshot(ctx, tx, t.OrganizationID, id, out.Version, assignmentIDs, in.OverrideReason, map[string]any{"route": out, "stops": publishedStops}, t.ActorID); x != nil {
+			return x
+		}
+		// Spec 57.5: the route-level assignment with its response deadline.
+		routeAssignment, x := s.recordRouteAssignment(ctx, tx, out, deadline)
+		if x != nil {
+			return x
+		}
+		if x = s.record(ctx, tx, t, "route_assignment.created.v1", "route_assignment", routeAssignment.ID, routeAssignment.Version, routeAssignment); x != nil {
 			return x
 		}
 		return s.record(ctx, tx, t, "route_plan.published.v1", "route_plan", id, out.Version, map[string]any{"routeId": id, "assignmentIds": assignmentIDs})

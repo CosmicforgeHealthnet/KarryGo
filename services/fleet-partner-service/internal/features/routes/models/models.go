@@ -215,3 +215,28 @@ type RouteProgress struct {
 	OrganizationID, RoutePlanID string
 	AssignmentVersion           int64
 }
+
+// Route assignment statuses (spec 57.5 route_assignments).
+const (
+	RouteAssignmentPending   = "PENDING_RESPONSE"
+	RouteAssignmentAccepted  = "ACCEPTED"
+	RouteAssignmentDeclined  = "DECLINED"
+	RouteAssignmentExpired   = "EXPIRED"
+	RouteAssignmentCancelled = "CANCELLED"
+)
+
+// RouteAssignment is the provider and asset a published route plan is
+// assigned to, with the response deadline.
+type RouteAssignment struct {
+	ID               string     `json:"id"`
+	OrganizationID   string     `json:"organizationId"`
+	RoutePlanID      string     `json:"routePlanId"`
+	MembershipID     string     `json:"membershipId"`
+	AssetID          string     `json:"assetId,omitempty"`
+	Status           string     `json:"status"`
+	AssignedAt       time.Time  `json:"assignedAt"`
+	ResponseDeadline time.Time  `json:"responseDeadline"`
+	AcceptedAt       *time.Time `json:"acceptedAt,omitempty"`
+	DeclinedAt       *time.Time `json:"declinedAt,omitempty"`
+	Version          int64      `json:"version"`
+}
