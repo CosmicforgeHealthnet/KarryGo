@@ -111,7 +111,8 @@ func (s *Service) CreateRole(ctx context.Context, guard PermissionGuard, input R
 			return err
 		}
 		entry := audit.EntryFromTenant(input.Tenant, "role.created", "role", role.ID)
-		entry.NewValues = map[string]any{"code": code, "name": role.Name, "permissions": permissions}
+		entry.NewValues = map[string]any{"code": code, "name": role.Name, "permissions": permissions,
+			"permissionsHash": audit.PermissionSetHash(permissions)}
 		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
 			return err
 		}
@@ -164,8 +165,10 @@ func (s *Service) UpdateRole(ctx context.Context, guard PermissionGuard, input R
 			return err
 		}
 		entry := audit.EntryFromTenant(input.Tenant, "role.updated", "role", input.RoleID)
-		entry.PreviousValues = map[string]any{"name": before.Name, "permissions": before.Permissions}
-		entry.NewValues = map[string]any{"name": input.Name, "permissions": permissions}
+		entry.PreviousValues = map[string]any{"name": before.Name, "permissions": before.Permissions,
+			"permissionsHash": audit.PermissionSetHash(before.Permissions)}
+		entry.NewValues = map[string]any{"name": input.Name, "permissions": permissions,
+			"permissionsHash": audit.PermissionSetHash(permissions)}
 		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
 			return err
 		}

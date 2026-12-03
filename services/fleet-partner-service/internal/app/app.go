@@ -110,6 +110,12 @@ type Options struct {
 	// scope: the hashed, expiring, single-quotation token in the request is the
 	// entire authorization decision, and the handler rate-limits it.
 	CustomerRoutes RouteRegistrar
+
+	// W5: SecurityObserver records refused and risky tenant requests (spec
+	// 56/64.6); nil disables observation. SessionRiskStepUp makes HIGH-risk
+	// sessions prove step-up on high-risk routes.
+	SecurityObserver  *middleware.SecurityObserverOptions
+	SessionRiskStepUp bool
 }
 
 // BuildRouter constructs the full gin engine.
@@ -279,6 +285,11 @@ func BuildRouter(opts Options) *gin.Engine {
 		// resolution end to end.
 		tenantScoped := corporate.Group("")
 		tenantScoped.Use(middleware.ResolveTenant(opts.Resolver, opts.SessionStatus))
+		if opts.SecurityObserver != nil {
+			// Wraps everything below so it sees rate-limit, step-up and
+			// authorization refusals.
+			tenantScoped.Use(middleware.SecurityObserver(*opts.SecurityObserver))
+		}
 		// Registered after ResolveTenant so organization/user identity is
 		// already resolved and available for keying -- see
 		// middleware.GlobalRateLimit's own doc comment for why this can't
@@ -294,6 +305,7 @@ func BuildRouter(opts Options) *gin.Engine {
 		// resolved organization) and after the lifecycle gate, so an
 		// inactive organization is told so before being asked to verify.
 		tenantScoped.Use(middleware.RequireStepUp(opts.StepUp))
+		tenantScoped.Use(middleware.RequireRiskStepUp(opts.SessionRiskStepUp))
 		if opts.TenantRoutes != nil {
 			opts.TenantRoutes(tenantScoped)
 		}

@@ -48,6 +48,10 @@ type errorEnvelope struct {
 	Error ErrorBody `json:"error"`
 }
 
+// ErrorCodeContextKey holds the code of the error envelope written for the
+// request, if any.
+const ErrorCodeContextKey = "fleet_partner_error_code"
+
 // OK writes a 200 success envelope.
 func OK(c *gin.Context, data any) {
 	JSON(c, http.StatusOK, data)
@@ -93,6 +97,9 @@ func errorBody(c *gin.Context, err error) (int, ErrorBody) {
 		err = apperrors.Conflict("This record changed elsewhere. Reload the saved record before retrying.", nil)
 	}
 	appErr := apperrors.From(err)
+	// Recorded so outer middleware (the security observer) can classify a
+	// refusal by its code without parsing the response body.
+	c.Set(ErrorCodeContextKey, string(appErr.Code))
 	requestID := httpx.GetRequestID(c)
 	if appErr.Status >= http.StatusInternalServerError {
 		log.Printf("request_id=%s status=%d code=%s error=%v", requestID, appErr.Status, appErr.Code, err)

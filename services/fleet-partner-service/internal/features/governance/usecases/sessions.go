@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/securityevents"
 	"errors"
 	"strings"
 
@@ -89,6 +90,14 @@ func (s *Service) RevokeOrganizationSession(ctx context.Context, t tenant.Contex
 		out = session
 		if !revoked {
 			return nil
+		}
+		if s.o.SecurityEvents != nil {
+			if err := s.o.SecurityEvents.Record(ctx, tx, securityevents.Event{OrganizationID: t.OrganizationID,
+				ActorType: string(t.ActorType), ActorID: t.ActorID, SessionID: sessionID, EventType: securityevents.TypeSessionRevoked,
+				Severity: securityevents.SeverityWarn, RequestID: t.RequestID, IPHash: t.IPHash, UAHash: t.UAHash,
+				Details: map[string]any{"reasonCode": "ORGANIZATION_REVOKED", "revokedBy": t.ActorID}}); err != nil {
+				return err
+			}
 		}
 		return s.recordReason(ctx, tx, t, "security.session_revoked.v1", "session", sessionID, reason, 1, map[string]any{
 			"sessionId": sessionID, "organizationUserId": session.OrganizationUserID, "reasonCode": "ORGANIZATION_REVOKED",

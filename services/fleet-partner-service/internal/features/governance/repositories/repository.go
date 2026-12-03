@@ -55,11 +55,38 @@ func list(rows pgx.Rows, err error) ([]map[string]any, error) {
 	return out, rows.Err()
 }
 
-// SecurityEvents lists the organization's authentication security events.
-// Identity material is hashed at write time; only hashes and safe detail
-// are ever read back.
-func (r *Repository) SecurityEvents(ctx context.Context, organizationID string, since time.Time) ([]map[string]any, error) {
-	return list(r.pool.Query(ctx, `SELECT row_to_json(x) FROM (SELECT id,event_type AS "eventType",severity,identity_id AS "identityId",ip_hash AS "ipHash",user_agent_hash AS "userAgentHash",detail,request_id AS "requestId",correlation_id AS "correlationId",occurred_at AS "occurredAt" FROM fleet_partner_auth_security_events WHERE organization_id=$1 AND occurred_at>=$2 ORDER BY occurred_at DESC,id LIMIT 500) x`, organizationID, since))
+// SecurityEvents lists the organization's security events: the general
+// Fleet store (authorization denials, step-up failures, revocations,
+// rate-limit denials, cross-tenant attempts, session risk) merged with the
+// authentication events, newest first, cursor-paged by (occurredAt, id).
+// Identity material is hashed at write time; only hashes and redacted detail
+// are read back.
+func (r *Repository) SecurityEvents(ctx context.Context, organizationID string, f models.SecurityEventFilter) ([]map[string]any, error) {
+	var cursorAt any
+	if !f.CursorAt.IsZero() {
+		cursorAt = f.CursorAt
+	}
+	return list(r.pool.Query(ctx, `SELECT row_to_json(x) FROM (
+ SELECT * FROM (
+  SELECT id, 'FLEET' AS source, event_type AS "eventType", severity, actor_type AS "actorType", actor_id AS "actorId",
+   session_id AS "sessionId", request_id AS "requestId", ip_hash AS "ipHash", ua_hash AS "userAgentHash", details AS detail, occurred_at AS "occurredAt"
+  FROM fleet_partner_security_events WHERE organization_id=$1
+  UNION ALL
+  SELECT id, 'AUTHENTICATION', event_type, severity, 'identity', COALESCE(identity_id,''), '', request_id, ip_hash, user_agent_hash, detail, occurred_at
+  FROM fleet_partner_auth_security_events WHERE organization_id=$1
+ ) u
+ WHERE "occurredAt" >= $2 AND ($3::timestamptz IS NULL OR "occurredAt" <= $3)
+  AND ($4='' OR "eventType"=$4) AND ($5='' OR severity=$5) AND ($6='' OR "actorId"=$6) AND ($7='' OR "sessionId"=$7) AND ($8='' OR source=$8)
+  AND ($9::timestamptz IS NULL OR ("occurredAt", id) < ($9::timestamptz, $10))
+ ORDER BY "occurredAt" DESC, id DESC LIMIT $11) x`,
+		organizationID, f.From, nullTime(f.To), f.EventType, f.Severity, f.ActorID, f.SessionID, f.Source, cursorAt, f.CursorID, f.Limit))
+}
+
+func nullTime(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t
 }
 
 func (r *Repository) InsertPrivacyRequest(ctx context.Context, q database.Querier, id, organizationID string, in models.PrivacyRequestInput, actor string, due time.Time) (bool, error) {
@@ -126,6 +153,8 @@ func (r *Repository) UpdatePrivacyRequest(ctx context.Context, q database.Querie
  decided_at=CASE WHEN $3 IN('APPROVED','REJECTED','BLOCKED_BY_LEGAL_HOLD') THEN now() ELSE decided_at END,
  decision_reason=CASE WHEN $3 IN('APPROVED','REJECTED','BLOCKED_BY_LEGAL_HOLD') THEN $5 ELSE decision_reason END,
  blocking_hold_ids=$6,completion_report=COALESCE($7,completion_report),
+ execution_status=CASE WHEN $3 IN('COMPLETED','REJECTED','BLOCKED_BY_LEGAL_HOLD') AND execution_status<>'SUCCEEDED' THEN 'NOT_REQUIRED' ELSE execution_status END,
+ execution_lease_expires_at=CASE WHEN $3='APPROVED' THEN execution_lease_expires_at ELSE NULL END,
  completed_by=CASE WHEN $3='COMPLETED' THEN $4 ELSE completed_by END,completed_at=CASE WHEN $3='COMPLETED' THEN now() ELSE completed_at END,
  version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 RETURNING version`, organizationID, id, status, actor, reason, rawHolds, nullable(report)).Scan(&v)
 	return v, err

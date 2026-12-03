@@ -37,3 +37,28 @@ func TestEntryFromTenant(t *testing.T) {
 		t.Fatalf("entry = %+v", entry)
 	}
 }
+
+func TestPermissionSetHashIsOrderIndependent(t *testing.T) {
+	a := PermissionSetHash([]string{"b", "a"})
+	if a != PermissionSetHash([]string{"a", "b"}) || a == PermissionSetHash([]string{"a"}) {
+		t.Fatal("permission set hash must depend on the set, not its order")
+	}
+}
+
+func TestHashVersion2CoversOutcomeAndNetworkHashes(t *testing.T) {
+	base := chainedFields{id: "aud_1", organizationID: "org", actorType: "x", actorID: "y", action: "a", resourceType: "r", resourceID: "1", outcome: "SUCCESS"}
+	changed := base
+	changed.outcome = "DENIED"
+	key := []byte("k")
+	if computeEntryHashVersion(2, key, "p", "", base) == computeEntryHashVersion(2, key, "p", "", changed) {
+		t.Fatal("v2 hash ignores outcome")
+	}
+	if computeEntryHashVersion(1, key, "p", "", base) != computeEntryHashVersion(1, key, "p", "", changed) {
+		t.Fatal("v1 hash must not change with the new fields")
+	}
+	ip := base
+	ip.ipHash = "h"
+	if computeEntryHashVersion(2, key, "p", "", base) == computeEntryHashVersion(2, key, "p", "", ip) {
+		t.Fatal("v2 hash ignores ip hash")
+	}
+}

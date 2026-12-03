@@ -68,17 +68,25 @@ type InvitationAcceptor interface {
 }
 
 // Options configure the authentication service.
+// RefreshReuseRecorder records a replayed refresh token as session risk.
+type RefreshReuseRecorder interface {
+	RecordRefreshReuse(ctx context.Context, organizationID, sessionID, identityID, requestID, correlationID string, revoked int64) error
+}
+
 type Options struct {
 	Pool           *pgxpool.Pool
 	Identities     IdentityStore
 	Challenges     ChallengeStore
 	Sessions       SessionStore
 	SecurityEvents SecurityEventStore
-	Sender         authclients.Sender
-	Limiter        ratelimit.Limiter
-	Metrics        *observability.Metrics
-	Memberships    MembershipReader
-	Invitations    InvitationAcceptor
+	// SecurityRecorder is the general Fleet security-event store (W5); when
+	// set, refresh-token reuse is also recorded there as HIGH session risk.
+	SecurityRecorder RefreshReuseRecorder
+	Sender           authclients.Sender
+	Limiter          ratelimit.Limiter
+	Metrics          *observability.Metrics
+	Memberships      MembershipReader
+	Invitations      InvitationAcceptor
 
 	OTPSecret     []byte
 	SessionSecret []byte

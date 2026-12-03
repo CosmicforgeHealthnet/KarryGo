@@ -328,7 +328,7 @@ var declared = map[string][]string{
 	"/automation-executions": {},
 
 	// Section 28/56 governance.
-	"/security-events":  {},
+	"/security-events":  {"eventType", "severity", "actorId", "sessionId", "source", "from", "to", cursorPage},
 	"/privacy-requests": {},
 }
 

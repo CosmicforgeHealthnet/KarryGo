@@ -48,6 +48,7 @@ type providerResponseBody struct {
 	Note              string     `json:"note"`
 	EvidenceFileIDs   []string   `json:"evidenceFileIds"`
 	DeviceTime        *time.Time `json:"deviceRecordedAt"`
+	DeviceID          string     `json:"deviceId"`
 }
 
 // ProviderAssignmentView is the provider-safe assignment DTO.
@@ -246,9 +247,15 @@ func (h *InternalHandler) resolveProviderActor(c *gin.Context, body providerResp
 			apperrors.BadRequest("clientResponseId is required.", nil)
 	}
 
+	deviceID := body.DeviceID
+	if len(deviceID) > 128 {
+		deviceID = deviceID[:128]
+	}
 	return usecases.ProviderActor{
 		ExecutingProviderID: body.ProviderID,
 		SourceService:       sourceService,
+		ProviderSessionID:   body.ProviderSessionID,
+		DeviceID:            deviceID,
 	}, nil
 }
 

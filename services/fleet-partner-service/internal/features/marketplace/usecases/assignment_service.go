@@ -174,6 +174,26 @@ type ProviderActor struct {
 	ExecutingProviderID string
 	SourceService       string
 	OrganizationID      string
+	// ProviderSessionID and DeviceID identify the provider-app session and
+	// device the decision came from; both are recorded on the response's
+	// audit entry (spec 64.6).
+	ProviderSessionID string
+	DeviceID          string
+}
+
+// responseNetworkMeta is the device/session evidence of a provider response.
+func (a ProviderActor) responseNetworkMeta() map[string]string {
+	meta := map[string]string{}
+	if a.ProviderSessionID != "" {
+		meta["providerSessionId"] = a.ProviderSessionID
+	}
+	if a.DeviceID != "" {
+		meta["deviceId"] = a.DeviceID
+	}
+	if a.SourceService != "" {
+		meta["sourceService"] = a.SourceService
+	}
+	return meta
 }
 
 // AcceptAssignmentInput is a provider accepting work.
@@ -289,6 +309,7 @@ func (s *Service) AcceptAssignment(ctx context.Context, input AcceptAssignmentIn
 			Action: "assignment.accepted", ResourceType: "assignment", ResourceID: assignment.ID,
 			NewValues: map[string]any{"status": models.AssignmentAccepted},
 			RequestID: input.RequestID, CorrelationID: input.CorrelationID,
+			NetworkMeta: input.Actor.responseNetworkMeta(),
 		}
 		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
 			return err
@@ -497,6 +518,7 @@ func (s *Service) DeclineAssignment(ctx context.Context, input DeclineAssignment
 				"safetyRelated": safety},
 			Reason:    input.ReasonCode,
 			RequestID: input.RequestID, CorrelationID: input.CorrelationID,
+			NetworkMeta: input.Actor.responseNetworkMeta(),
 		}
 		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
 			return err

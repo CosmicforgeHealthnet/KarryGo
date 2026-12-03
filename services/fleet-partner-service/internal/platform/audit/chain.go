@@ -23,7 +23,10 @@ import (
 // hashed, or how they are serialized, ever changes — a verification pass
 // keyed to an OLDER hash_version must recompute using that version's exact
 // scheme, not today's.
-const currentHashVersion = 1
+//
+// Version 2 adds outcome, ipHash and uaHash (spec 64.6). Rows written under
+// version 1 keep verifying with the version 1 field set.
+const currentHashVersion = 2
 
 // chainPartition bounds one hash chain to an organization and a calendar
 // month, so verification and the per-append advisory lock never serialize
@@ -82,6 +85,9 @@ type chainedFields struct {
 	idempotencyKeyReference string
 	stepUpReference         string
 	occurredAt              time.Time
+	outcome                 string
+	ipHash                  string
+	uaHash                  string
 }
 
 // canonicalizeJSON re-derives a stable byte form of a JSON value by
@@ -120,7 +126,7 @@ func canonicalizeJSON(raw []byte) string {
 // JSON object (Go's encoding/json emits struct fields in declaration order,
 // never map-iteration order) so the same logical entry always hashes to the
 // same bytes regardless of process, platform or Go version.
-func canonicalBytes(partition, previousHash string, f chainedFields) []byte {
+func canonicalBytes(version int, partition, previousHash string, f chainedFields) []byte {
 	type canonical struct {
 		HashVersion             int    `json:"hashVersion"`
 		Partition               string `json:"partition"`
@@ -142,15 +148,25 @@ func canonicalBytes(partition, previousHash string, f chainedFields) []byte {
 		StepUpReference         string `json:"stepUpReference"`
 		OccurredAtUnixNano      int64  `json:"occurredAtUnixNano"`
 	}
-	payload, _ := json.Marshal(canonical{
-		HashVersion: currentHashVersion, Partition: partition, PreviousEntryHash: previousHash,
+	base := canonical{
+		HashVersion: version, Partition: partition, PreviousEntryHash: previousHash,
 		ID: f.id, OrganizationID: f.organizationID, ActorType: f.actorType, ActorID: f.actorID,
 		Action: f.action, ResourceType: f.resourceType, ResourceID: f.resourceID,
 		PreviousSummary: canonicalizeJSON(f.previousSummary), NewSummary: canonicalizeJSON(f.newSummary),
 		RequestID: f.requestID, CorrelationID: f.correlationID, CausationID: f.causationID,
 		ApprovalReference: f.approvalReference, IdempotencyKeyReference: f.idempotencyKeyReference,
 		StepUpReference: f.stepUpReference, OccurredAtUnixNano: f.occurredAt.UnixNano(),
-	})
+	}
+	if version < 2 {
+		payload, _ := json.Marshal(base)
+		return payload
+	}
+	payload, _ := json.Marshal(struct {
+		canonical
+		Outcome string `json:"outcome"`
+		IPHash  string `json:"ipHash"`
+		UAHash  string `json:"uaHash"`
+	}{base, f.outcome, f.ipHash, f.uaHash})
 	return payload
 }
 
@@ -160,8 +176,13 @@ func canonicalBytes(partition, previousHash string, f chainedFields) []byte {
 // cryptographic primitives" rules -- this is a standard, well-reviewed
 // primitive from the Go standard library.
 func computeEntryHash(key []byte, partition, previousHash string, f chainedFields) string {
+	return computeEntryHashVersion(1, key, partition, previousHash, f)
+}
+
+// computeEntryHashVersion hashes under a specific chaining scheme version.
+func computeEntryHashVersion(version int, key []byte, partition, previousHash string, f chainedFields) string {
 	mac := hmac.New(sha256.New, key)
-	mac.Write(canonicalBytes(partition, previousHash, f))
+	mac.Write(canonicalBytes(version, partition, previousHash, f))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -257,7 +278,8 @@ func VerifyChain(ctx context.Context, q database.Querier, partition string) (Ver
 		       previous_summary, new_summary, request_id, correlation_id,
 		       COALESCE(causation_id, ''), COALESCE(approval_reference, ''),
 		       COALESCE(idempotency_key_reference, ''), COALESCE(step_up_reference, ''),
-		       COALESCE(previous_entry_hash, ''), COALESCE(entry_hash, ''), hash_version, organization_id
+		       COALESCE(previous_entry_hash, ''), COALESCE(entry_hash, ''), hash_version, organization_id,
+		       outcome, COALESCE(ip_hash, ''), COALESCE(ua_hash, '')
 		FROM fleet_partner_audit_records
 		WHERE chain_partition = $1
 		   OR (organization_id = $2 AND chain_partition IS NULL AND to_char(occurred_at, 'YYYY-MM') = $3)
@@ -272,7 +294,8 @@ func VerifyChain(ctx context.Context, q database.Querier, partition string) (Ver
 			       previous_summary, new_summary, request_id, correlation_id,
 			       COALESCE(causation_id, ''), COALESCE(approval_reference, ''),
 			       COALESCE(idempotency_key_reference, ''), COALESCE(step_up_reference, ''),
-			       COALESCE(previous_entry_hash, ''), COALESCE(entry_hash, ''), hash_version, organization_id
+			       COALESCE(previous_entry_hash, ''), COALESCE(entry_hash, ''), hash_version, organization_id,
+			       outcome, COALESCE(ip_hash, ''), COALESCE(ua_hash, '')
 			FROM fleet_partner_audit_records
 			WHERE chain_partition = $1
 			ORDER BY chain_sequence ASC`
@@ -302,6 +325,7 @@ func VerifyChain(ctx context.Context, q database.Querier, partition string) (Ver
 			&previousSummary, &newSummary, &f.requestID, &f.correlationID,
 			&f.causationID, &f.approvalReference, &f.idempotencyKeyReference, &f.stepUpReference,
 			&storedPrevious, &storedHash, &hashVersion, &f.organizationID,
+			&f.outcome, &f.ipHash, &f.uaHash,
 		); err != nil {
 			return result, fmt.Errorf("audit: verify chain scan: %w", err)
 		}
@@ -316,7 +340,7 @@ func VerifyChain(ctx context.Context, q database.Querier, partition string) (Ver
 			result.Breaks = append(result.Breaks, ChainBreak{RecordID: f.id,
 				Reason: "previous_entry_hash does not match the prior entry's actual hash"})
 		}
-		recomputed := computeEntryHash(chainKey(), partition, storedPrevious, f)
+		recomputed := computeEntryHashVersion(hashVersion, chainKey(), partition, storedPrevious, f)
 		if recomputed != storedHash {
 			result.Breaks = append(result.Breaks, ChainBreak{RecordID: f.id,
 				Reason: "entry_hash does not match a recomputation from this row's own stored fields"})

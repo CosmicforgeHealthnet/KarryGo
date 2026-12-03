@@ -245,6 +245,10 @@ func (s *Service) ReplaceRoleBindings(ctx context.Context, guard PermissionGuard
 		if err != nil {
 			return err
 		}
+		beforeBindings := make([]string, 0, len(existing))
+		for _, binding := range existing {
+			beforeBindings = append(beforeBindings, bindingFingerprint(binding.RoleID, binding.ScopeType, binding.ScopeID))
+		}
 		for _, binding := range existing {
 			if _, err := s.opts.Roles.RevokeBinding(ctx, tx, input.Tenant.OrganizationID, binding.ID, "replaced"); err != nil &&
 				!errors.Is(err, staffrepos.ErrNotFound) {
@@ -252,6 +256,7 @@ func (s *Service) ReplaceRoleBindings(ctx context.Context, guard PermissionGuard
 			}
 		}
 		roleIDs := make([]string, 0, len(input.Bindings))
+		afterBindings := make([]string, 0, len(input.Bindings))
 		for _, spec := range input.Bindings {
 			binding := &models.RoleBinding{
 				OrganizationUserID: input.MemberID,
@@ -268,6 +273,7 @@ func (s *Service) ReplaceRoleBindings(ctx context.Context, guard PermissionGuard
 				return err
 			}
 			roleIDs = append(roleIDs, spec.RoleID)
+			afterBindings = append(afterBindings, bindingFingerprint(spec.RoleID, spec.ScopeType, binding.ScopeID))
 		}
 		input.RoleIDs = roleIDs
 		if err := s.opts.Members.BumpRoleVersion(ctx, tx, input.Tenant.OrganizationID, input.MemberID); err != nil {
@@ -275,8 +281,10 @@ func (s *Service) ReplaceRoleBindings(ctx context.Context, guard PermissionGuard
 		}
 
 		entry := audit.EntryFromTenant(input.Tenant, "staff.roles_replaced", "organization_user", input.MemberID)
-		entry.PreviousValues = map[string]any{"roleVersion": member.RoleVersion}
-		entry.NewValues = map[string]any{"roleIds": input.RoleIDs}
+		entry.PreviousValues = map[string]any{"roleVersion": member.RoleVersion,
+			"permissionsHash": audit.PermissionSetHash(beforeBindings)}
+		entry.NewValues = map[string]any{"roleIds": input.RoleIDs,
+			"permissionsHash": audit.PermissionSetHash(afterBindings)}
 		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
 			return err
 		}
@@ -346,4 +354,14 @@ func (s *Service) StaffMember(ctx context.Context, organizationID string, member
 		return nil, apperrors.NotFound("Staff member not found.", nil)
 	}
 	return &entries[0], nil
+}
+
+// bindingFingerprint is one role binding as it enters the before/after
+// permission hash of a role replacement (spec 64.6).
+func bindingFingerprint(roleID, scopeType string, scopeID *string) string {
+	scope := ""
+	if scopeID != nil {
+		scope = *scopeID
+	}
+	return roleID + "|" + scopeType + "|" + scope
 }

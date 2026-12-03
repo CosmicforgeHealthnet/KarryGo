@@ -23,6 +23,7 @@ import (
 	engagementrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement/repositories"
 	engagementusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement/usecases"
 	governancemodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/governance/models"
+	governanceusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/governance/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
@@ -348,7 +349,7 @@ func TestSection24AnalyticsRecommendationsAutomationAndGovernance(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	secEvents, err := gov.SecurityEvents(ctx, scope)
+	secEvents, _, err := gov.SecurityEvents(ctx, scope, governanceusecases.SecurityEventQuery{})
 	if err != nil || len(secEvents) != 1 {
 		t.Fatalf("security events = %d %v, want 1 (no cross-tenant)", len(secEvents), err)
 	}
