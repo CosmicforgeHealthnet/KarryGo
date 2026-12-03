@@ -197,7 +197,8 @@ func (h *Handler) getWalletByID(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	respond(c, gin.H{"id": value.ID, "organizationId": value.OrganizationID, "currency": value.Currency, "status": value.Status, "restrictions": value.Restrictions, "version": value.Version, "updatedAt": value.UpdatedAt})
+	respond(c, gin.H{"id": value.ID, "organizationId": value.OrganizationID, "currency": value.Currency, "status": value.Status, "restrictions": value.Restrictions, "version": value.Version, "updatedAt": value.UpdatedAt,
+		"availableMinor": value.AvailableMinor, "pendingSettlementMinor": value.PendingSettlementMinor})
 }
 func (h *Handler) setWalletStatus(c *gin.Context) {
 	var req struct {
@@ -249,7 +250,8 @@ func (h *Handler) getEarningAccount(c *gin.Context) {
 		fail(c, repositories.ErrNotFound)
 		return
 	}
-	respond(c, gin.H{"id": value.ID, "providerReference": value.ProviderReference, "providerService": value.ProviderService, "organizationId": value.OrganizationID, "currency": value.Currency, "status": value.Status, "restrictions": value.Restrictions, "version": value.Version, "updatedAt": value.UpdatedAt})
+	respond(c, gin.H{"id": value.ID, "providerReference": value.ProviderReference, "providerService": value.ProviderService, "organizationId": value.OrganizationID, "currency": value.Currency, "status": value.Status, "restrictions": value.Restrictions, "version": value.Version, "updatedAt": value.UpdatedAt,
+		"payableMinor": value.PayableMinor, "heldMinor": value.HeldMinor})
 }
 func (h *Handler) createSubscriptionInvoice(c *gin.Context) {
 	var req struct {
