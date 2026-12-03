@@ -225,6 +225,13 @@ func (c *Client) IssueChatToken(ctx context.Context, userID string, ttl time.Dur
 	return out, err
 }
 
+// RevokeSessions ends every token and device session the user holds right
+// now: their open chat and calling connections stop working at once. New
+// tokens can still be minted afterwards.
+func (c *Client) RevokeSessions(ctx context.Context, userID string) error {
+	return c.do(ctx, request{method: http.MethodPost, path: "/v1/users/" + url.PathEscape(userID) + "/revoke-sessions", body: map[string]any{}}, nil)
+}
+
 // ---- conversations ----
 
 // Member is one CF Meet conversation member. The conversation summary lists

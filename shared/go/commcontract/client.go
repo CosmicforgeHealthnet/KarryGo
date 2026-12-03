@@ -211,6 +211,14 @@ func (c Client) EndCall(ctx context.Context, callID string, r EndCallRequest) er
 	return c.do(ctx, http.MethodPost, "/internal/communication/v1/calls/"+url.PathEscape(callID)+"/end", nil, r, nil)
 }
 
+// RevokeAccess cuts an account off chat and calls at once. Call it when the
+// account is suspended, deactivated or deleted; reason is a short code such
+// as SUSPENDED. An account that never opened chat is a no-op.
+func (c Client) RevokeAccess(ctx context.Context, actorType, actorID, reason string) error {
+	body := map[string]string{"actorType": actorType, "actorId": actorID, "reason": reason}
+	return c.do(ctx, http.MethodPost, "/internal/communication/v1/accounts/revoke", nil, body, nil)
+}
+
 // PlaceCall rings the other side of an open thread the account is in.
 func (c Client) PlaceCall(ctx context.Context, threadID string, r CallRequest) (CallResult, error) {
 	var out CallResult

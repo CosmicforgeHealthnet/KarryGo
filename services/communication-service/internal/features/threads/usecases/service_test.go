@@ -497,3 +497,31 @@ func TestAnUnrecordedCallIsStopped(t *testing.T) {
 		t.Fatalf("the unrecorded call was not stopped: %v", r.cf.stopped)
 	}
 }
+
+func TestASuspendedAccountIsCutOffAtOnce(t *testing.T) {
+	r := newRig(t)
+	r.event(t, "driver-dispatch-delivery-service", commcontract.EventThreadOpened, 1, riderOpened())
+	r.sync(t)
+	ft := r.only(t)
+	r.svc.IssueSession(context.Background(), "customer-service", SessionRequest{ActorType: commcontract.ActorCustomer, ActorID: "cus_1", DisplayName: "Ada"})
+	call, err := r.svc.PlaceCall(context.Background(), "driver-dispatch-delivery-service", CallRequest{ThreadID: ft.t.ID, ActorType: commcontract.ActorDispatch, ActorID: "rid_1",
+		EndpointID: "11111111-1111-4111-8111-111111111111", RequestKey: "k1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.RevokeAccess(context.Background(), "customer-service", commcontract.ActorDispatch, "rid_1", "SUSPENDED"); status(err) != 403 {
+		t.Fatalf("another service revoked a rider: %v", err)
+	}
+	if err := r.svc.RevokeAccess(context.Background(), "driver-dispatch-delivery-service", commcontract.ActorDispatch, "rid_1", "SUSPENDED"); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.cf.revoked) != 1 || r.cf.revoked[0] != r.user(commcontract.ActorDispatch, "rid_1") {
+		t.Fatalf("sessions not revoked: %v", r.cf.revoked)
+	}
+	if len(r.cf.stopped) != 1 || r.cf.stopped[0] != call.CallID {
+		t.Fatalf("the live call was not ended: %v", r.cf.stopped)
+	}
+	if err := r.svc.RevokeAccess(context.Background(), "driver-dispatch-delivery-service", commcontract.ActorDispatch, "never_chatted", "SUSPENDED"); err != nil {
+		t.Fatalf("an account that never chatted: %v", err)
+	}
+}

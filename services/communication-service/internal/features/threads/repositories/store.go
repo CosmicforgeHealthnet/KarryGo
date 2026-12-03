@@ -385,6 +385,27 @@ func (s *Store) ActiveCalls(ctx context.Context, q database.Querier, threadID st
 	return out, rows.Err()
 }
 
+// ActiveCallsFor lists the calls an account is on that are not yet known to
+// have ended.
+func (s *Store) ActiveCallsFor(ctx context.Context, q database.Querier, actorType, actorID string) ([]CallRecord, error) {
+	rows, err := q.Query(ctx, `SELECT cfmeet_call_id::text, caller_actor_type, caller_actor_id, callee_actor_type, callee_actor_id
+		FROM comm_calls WHERE state = 'ACTIVE'
+		  AND ((caller_actor_type = $1 AND caller_actor_id = $2) OR (callee_actor_type = $1 AND callee_actor_id = $2))`, actorType, actorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CallRecord
+	for rows.Next() {
+		var c CallRecord
+		if err := rows.Scan(&c.ID, &c.CallerType, &c.CallerID, &c.CalleeType, &c.CalleeID); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // ActiveCall loads a call not yet known to have ended, with its thread.
 func (s *Store) ActiveCall(ctx context.Context, q database.Querier, callID string) (CallRecord, string, error) {
 	var c CallRecord

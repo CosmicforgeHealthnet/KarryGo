@@ -34,6 +34,7 @@ type CFMeet interface {
 	PlaceVoiceCall(ctx context.Context, requestKey, callerUserID, callerEndpointID, calleeUserID, callerName string) (cfmeet.Call, error)
 	GetCall(ctx context.Context, id string) (cfmeet.Call, error)
 	StopCall(ctx context.Context, call cfmeet.Call) error
+	RevokeSessions(ctx context.Context, userID string) error
 }
 
 // Store is the persistence the use cases need.
@@ -58,6 +59,7 @@ type Store interface {
 	InsertCall(ctx context.Context, q database.Querier, callID, threadID string, caller, callee threadmodels.Member) error
 	ActiveCalls(ctx context.Context, q database.Querier, threadID string) ([]threadrepositories.CallRecord, error)
 	ActiveCall(ctx context.Context, q database.Querier, callID string) (threadrepositories.CallRecord, string, error)
+	ActiveCallsFor(ctx context.Context, q database.Querier, actorType, actorID string) ([]threadrepositories.CallRecord, error)
 	MarkCallEnded(ctx context.Context, q database.Querier, callID string) error
 	Log(ctx context.Context, q database.Querier, a threadrepositories.Access) error
 }
@@ -582,6 +584,51 @@ func (s *Service) PlaceCall(ctx context.Context, caller string, r CallRequest) (
 		return CallResult{}, err
 	}
 	return CallResult{CallID: call.ID, State: call.State, SessionID: call.InitiatorSessionID}, nil
+}
+
+// RevokeAccess cuts an account off chat and calls at once: its service calls
+// it when the account is suspended, deactivated or deleted. CF Meet ends
+// every session the account holds and its live calls are hung up. The
+// account's service refuses new chat sessions from then on (its Admit
+// check), so nothing comes back until the account is active again.
+func (s *Service) RevokeAccess(ctx context.Context, caller, actorType, actorID, reason string) error {
+	if !s.mayActFor(caller, actorType) {
+		return apperrors.Forbidden("This service may not act for this kind of account.", nil)
+	}
+	if !commcontract.ValidRef(actorID) || (reason != "" && !commcontract.ValidRef(reason)) {
+		return apperrors.BadRequest("The request is not valid.", nil)
+	}
+	id, err := s.store.Identity(ctx, s.db, actorType, actorID)
+	if errors.Is(err, threadrepositories.ErrNotFound) {
+		// Never opened chat: there is nothing to cut off.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if id.CFMeetUserID != "" {
+		if err := s.cf.RevokeSessions(ctx, id.CFMeetUserID); err != nil && !cfmeet.IsNotFound(err) {
+			return apperrors.Unavailable("Chat access could not be revoked. Please try again.", err)
+		}
+	}
+	calls, err := s.store.ActiveCallsFor(ctx, s.db, actorType, actorID)
+	if err != nil {
+		return err
+	}
+	for _, c := range calls {
+		call, err := s.cf.GetCall(ctx, c.ID)
+		if err == nil && !call.Terminal() {
+			err = s.cf.StopCall(ctx, call)
+		}
+		if err != nil && !cfmeet.IsNotFound(err) {
+			return apperrors.Unavailable("Chat access could not be revoked. Please try again.", err)
+		}
+		if err := s.store.MarkCallEnded(ctx, s.db, c.ID); err != nil {
+			return err
+		}
+	}
+	return s.store.Log(ctx, s.db, threadrepositories.Access{Caller: caller, Action: "ACCESS_REVOKED", ActorType: actorType, ActorID: actorID,
+		Detail: map[string]any{"reason": reason}})
 }
 
 // EndCallRequest asks to hang up or cancel a call placed through a thread.

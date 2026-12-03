@@ -48,6 +48,7 @@ func Register(router *gin.Engine, o Options) {
 	people.GET("/threads", h.threads)
 	people.POST("/threads/:threadId/calls", h.call)
 	people.POST("/calls/:callId/end", h.endCall)
+	people.POST("/accounts/revoke", h.revokeAccess)
 	if callers := supportCallers(o.ActorOwners); len(callers) > 0 {
 		support := group.Group("/support", events.RequireCallers(callers...))
 		support.GET("/threads", h.supportThreads)
@@ -182,4 +183,25 @@ func (h *handler) endCall(c *gin.Context) {
 		return
 	}
 	ok(c, http.StatusOK, gin.H{"ended": true})
+}
+
+type revokeBody struct {
+	ActorType string `json:"actorType"`
+	ActorID   string `json:"actorId"`
+	Reason    string `json:"reason"`
+}
+
+// revokeAccess cuts a suspended, deactivated or deleted account off chat and
+// calls at once.
+func (h *handler) revokeAccess(c *gin.Context) {
+	var b revokeBody
+	if err := c.ShouldBindJSON(&b); err != nil {
+		httpx.Abort(c, apperrors.BadRequest("Request body must be JSON with actorType and actorId.", err))
+		return
+	}
+	if err := h.service.RevokeAccess(c.Request.Context(), c.GetString("service_name"), b.ActorType, b.ActorID, b.Reason); err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	ok(c, http.StatusOK, gin.H{"revoked": true})
 }

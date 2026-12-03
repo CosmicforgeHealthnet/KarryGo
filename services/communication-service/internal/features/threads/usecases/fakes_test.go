@@ -239,6 +239,16 @@ func (f *fakeStore) ActiveCall(_ context.Context, _ database.Querier, id string)
 	return c, "thread", nil
 }
 
+func (f *fakeStore) ActiveCallsFor(_ context.Context, _ database.Querier, actorType, actorID string) ([]threadrepositories.CallRecord, error) {
+	var out []threadrepositories.CallRecord
+	for id, c := range f.calls {
+		if !f.ended[id] && c.Involves(actorType, actorID) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) MarkCallEnded(_ context.Context, _ database.Querier, id string) error {
 	f.ended[id] = true
 	return nil
@@ -296,6 +306,7 @@ type fakeCF struct {
 	byRef   map[string]string
 	calls   map[string]*cfmeet.Call
 	stopped []string
+	revoked []string
 	fail    error
 	n       int
 }
@@ -319,6 +330,14 @@ func (c *fakeCF) EnsureUser(_ context.Context, ext, name string) (cfmeet.User, e
 	id := c.id("user")
 	c.users[ext] = id
 	return cfmeet.User{ID: id, ExternalID: ext, DisplayName: name}, nil
+}
+
+func (c *fakeCF) RevokeSessions(_ context.Context, userID string) error {
+	if c.fail != nil {
+		return c.fail
+	}
+	c.revoked = append(c.revoked, userID)
+	return nil
 }
 
 func (c *fakeCF) IssueChatToken(context.Context, string, time.Duration) (cfmeet.UserToken, error) {
