@@ -105,6 +105,12 @@ func DurableGaugeQueries() []platform.GaugeQuery {
 			UNION ALL SELECT 'export', lower(export_type), status, count(*)::float8 FROM fleet_partner_export_jobs GROUP BY 2, 3
 			UNION ALL SELECT 'report', report_type, status, count(*)::float8 FROM fleet_partner_report_runs GROUP BY 2, 3`},
 
+		// Notification intents handed to notification-service, by status.
+		{Name: "fleet_partner_notification_intents", Labels: []string{"status"}, SQL: `
+			SELECT status, count(*)::float8 FROM fleet_partner_notification_intents
+			WHERE status IN ('PENDING', 'SUBMITTING', 'OUTCOME_UNKNOWN', 'FAILED', 'DEAD_LETTERED')
+			GROUP BY 1`},
+
 		// Compliance and maintenance backlog.
 		{Name: "fleet_partner_compliance_backlog", Labels: []string{"subject_type", "state"}, SQL: `
 			SELECT subject_type, state, count(*)::float8 FROM fleet_partner_compliance_statuses
