@@ -358,6 +358,8 @@ var overrides = []Entry{
 	// history, operating costs, meter readings, defects and tyres. Cost
 	// reads are organization financial data, hence SENSITIVE.
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/unassign-provider", RiskClass: ratelimit.RiskSensitive},
+	// Section 58.7 (W2): time-bounded asset reservation.
+	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/reserve", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/assets/:assetId/history", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/assets/:assetId/costs", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/costs", RiskClass: ratelimit.RiskSensitive},

@@ -15,10 +15,12 @@ import (
 // Safety blocks
 // ---------------------------------------------------------------------------
 
-// BlockAsset sets an asset BLOCKED unconditionally and returns its version.
+// BlockAsset sets an active asset BLOCKED and returns its version. A retired
+// or archived asset keeps its status (Section 58.7: it never re-enters
+// operation), and the version is still returned.
 func (r *Repository) BlockAsset(ctx context.Context, q database.Querier, org, id string) (int64, error) {
 	var version int64
-	e := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_assets SET operational_status='BLOCKED',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 RETURNING version`, org, id).Scan(&version)
+	e := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_assets SET operational_status=CASE WHEN lifecycle_status='ACTIVE' THEN 'BLOCKED' ELSE operational_status END,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 RETURNING version`, org, id).Scan(&version)
 	return version, e
 }
 
@@ -31,9 +33,11 @@ func (r *Repository) BlockActiveAsset(ctx context.Context, q database.Querier, o
 }
 
 // BlockAssetForDecline blocks an asset reported unsafe unless it is already
-// blocked or out of use.
+// blocked or no longer active. (The retired/archived guard reads
+// lifecycle_status: before Section 58 it compared those lifecycle values
+// against operational_status, so a retired asset could be BLOCKED.)
 func (r *Repository) BlockAssetForDecline(ctx context.Context, q database.Querier, org, id string) error {
-	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='BLOCKED',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND operational_status NOT IN('BLOCKED','RETIRED','ARCHIVED')`, org, id)
+	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='BLOCKED',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND lifecycle_status='ACTIVE' AND operational_status<>'BLOCKED'`, org, id)
 	return e
 }
 

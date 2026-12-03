@@ -24,6 +24,7 @@ func TenantRoutes() []Route {
 		{"GET", "/inventory/parts", "listParts", "inventory.read", "PARTS_INVENTORY_ENABLED", "corporate", false, false}, {"POST", "/inventory/parts", "createPart", "inventory.manage", "PARTS_INVENTORY_ENABLED", "corporate", true, false}, {"GET", "/inventory/parts/:partId", "getPart", "inventory.read", "PARTS_INVENTORY_ENABLED", "corporate", false, false}, {"PATCH", "/inventory/parts/:partId", "updatePart", "inventory.manage", "PARTS_INVENTORY_ENABLED", "corporate", false, true}, {"GET", "/inventory/stock-movements", "listStockMovements", "inventory.read", "PARTS_INVENTORY_ENABLED", "corporate", false, false}, {"POST", "/inventory/stock-movements", "createStockMovement", "inventory.adjust", "PARTS_INVENTORY_ENABLED", "corporate", true, false},
 		// Section 18.12 lifecycle gaps (spec 47.3, 48.3).
 		{"POST", "/assets/:assetId/unassign-provider", "unassignAssetProvider", "assets.assign", "ASSET_ASSIGNMENTS_ENABLED", "corporate", true, true},
+		{"POST", "/assets/:assetId/reserve", "reserveAsset", "assets.assign", "ASSET_ASSIGNMENTS_ENABLED", "corporate", true, false},
 		{"GET", "/assets/:assetId/history", "getAssetHistory", "assets.read", "ASSETS_ENABLED", "corporate", false, false},
 		{"GET", "/assets/:assetId/costs", "listAssetCosts", "assets.costs.read", "ASSETS_ENABLED", "corporate", false, false}, {"POST", "/assets/:assetId/costs", "recordAssetCost", "assets.costs.manage", "ASSETS_ENABLED", "corporate", true, false},
 		{"GET", "/assets/:assetId/meter-readings", "listMeterReadings", "assets.read", "ASSETS_ENABLED", "corporate", false, false}, {"POST", "/meter-readings", "recordMeterReading", "assets.manage", "ASSETS_ENABLED", "corporate", true, false},
@@ -114,11 +115,16 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 			if !bind(c, &b) {
 				return nil, errBound
 			}
-			a := "ARCHIVE"
 			if r.OperationID == "retireAsset" {
-				a = "RETIRE"
+				return h.s.RetireAsset(c, t, id, ver(c, b.ExpectedVersion), b.ApprovalRequestID)
 			}
-			return h.s.UpdateAsset(c, t, id, ver(c, b.ExpectedVersion), models.Asset{Capacity: -1, Odometer: -1, OperatingHours: -1}, a)
+			return h.s.UpdateAsset(c, t, id, ver(c, b.ExpectedVersion), models.Asset{Capacity: -1, Odometer: -1, OperatingHours: -1}, "ARCHIVE")
+		case "reserveAsset":
+			var b models.ReserveInput
+			if !bind(c, &b) {
+				return nil, errBound
+			}
+			return h.s.Reserve(c, t, id, b)
 		case "assignAsset":
 			var b models.Assignment
 			if !bind(c, &b) {

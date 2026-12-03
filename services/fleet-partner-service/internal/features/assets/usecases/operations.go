@@ -288,8 +288,9 @@ func (s *Service) handleMaintenance(ctx context.Context, j jobs.Job) error {
 }
 
 // RunMaintenance is one organization's Section 18 sweep: expire asset
-// documents and ended assignments, turn due preventive maintenance into work
-// orders, then raise reorder alerts for parts at or below their level.
+// documents and ended assignments, start and expire reservations, turn due
+// preventive maintenance into work orders, move overdue assets to
+// INSPECTION_DUE (and back), then raise reorder alerts for parts at or below their level.
 func (s *Service) RunMaintenance(ctx context.Context, organizationID string) error {
 	if !s.o.Flags.Workers || s.o.Flags.KillSwitch {
 		return nil
@@ -297,10 +298,16 @@ func (s *Service) RunMaintenance(ctx context.Context, organizationID string) err
 	if e := s.repo.ExpireDocumentsAndAssignments(ctx, organizationID); e != nil {
 		return e
 	}
+	if e := s.runReservations(ctx, organizationID); e != nil {
+		return e
+	}
 	if s.c.DueSchedules != nil {
 		if e := s.c.DueSchedules.RunDueSchedules(ctx, organizationID); e != nil {
 			return e
 		}
+	}
+	if e := s.runInspectionDue(ctx, organizationID); e != nil {
+		return e
 	}
 	if s.o.Alerts != nil {
 		parts, e := s.repo.PartsAtReorderLevel(ctx, organizationID)

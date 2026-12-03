@@ -254,6 +254,7 @@ func TestSection17And18Concurrency(t *testing.T) {
 	)
 	requireSuccesses(t, 1, fuelErrs)
 
+	a.SetApprovals(stubApprovals{})
 	archiveAsset, err := a.CreateAsset(ctx, scope, assetsmodels.Asset{BranchID: branch, AssetCode: "CONCURRENT-LIFECYCLE", AssetType: "TRUCK", OwnershipType: "OWNED"})
 	if err != nil {
 		t.Fatal(err)
@@ -264,7 +265,8 @@ func TestSection17And18Concurrency(t *testing.T) {
 			return a.UpdateAsset(ctx, scope, archiveAsset.ID, archiveAsset.Version, patch, "ARCHIVE")
 		},
 		func() (assetsmodels.Asset, error) {
-			return a.UpdateAsset(ctx, scope, archiveAsset.ID, archiveAsset.Version, patch, "RETIRE")
+			retired, err := a.RetireAsset(ctx, scope, archiveAsset.ID, archiveAsset.Version, stubApprovalID)
+			return retired.Asset, err
 		},
 	)
 	requireSuccesses(t, 1, lifecycleErrs)

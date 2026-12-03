@@ -17,6 +17,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/shared/go/apperrors"
 )
 
 type Repository struct{ db database.Querier }
@@ -47,6 +48,7 @@ const assetCols = `id,organization_id,branch_id,asset_code,asset_type,platform_v
 func scanAsset(row pgx.Row) (models.Asset, error) {
 	var v models.Asset
 	e := row.Scan(&v.ID, &v.OrganizationID, &v.BranchID, &v.AssetCode, &v.AssetType, &v.PlatformVehicleID, &v.OwnershipType, &v.RegistrationReference, &v.Manufacturer, &v.Model, &v.Year, &v.Capacity, &v.CapacityUnit, &v.Odometer, &v.OperatingHours, &v.OperationalStatus, &v.LifecycleStatus, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.ArchivedAt, &v.RetiredAt)
+	v.State = models.SpecState(v.OperationalStatus, v.LifecycleStatus)
 	return v, e
 }
 
@@ -124,21 +126,30 @@ func (r *Repository) ListAssetHistory(ctx context.Context, org, assetID string) 
 
 // SetOperationalStatus sets an asset's operational status and returns its
 // new version.
-func (r *Repository) SetOperationalStatus(ctx context.Context, q database.Querier, org, id, status string) (int64, error) {
+//
+// The move is checked against the Section 58.7 matrix (a same-status write
+// only bumps the version) and the row must still hold from, so a raw status
+// write cannot skip the state machine; the database trigger re-checks it.
+func (r *Repository) SetOperationalStatus(ctx context.Context, q database.Querier, org, id, from, status string) (int64, error) {
+	if from != status && !models.CanTransitionOperational(from, status) {
+		return 0, apperrors.Conflict("The asset cannot move to that status.", nil)
+	}
 	var version int64
-	e := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_assets SET operational_status=$3,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 RETURNING version`, org, id, status).Scan(&version)
+	e := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_assets SET operational_status=$3,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND operational_status=$4 RETURNING version`, org, id, status, from).Scan(&version)
 	return version, e
 }
 
-// MarkAssigned moves an AVAILABLE asset to ASSIGNED.
+// MarkAssigned moves an AVAILABLE or RESERVED asset to ASSIGNED.
 func (r *Repository) MarkAssigned(ctx context.Context, q database.Querier, assetID string) error {
-	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='ASSIGNED',version=version+1,updated_at=now() WHERE id=$1 AND operational_status='AVAILABLE'`, assetID)
+	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='ASSIGNED',version=version+1,updated_at=now() WHERE id=$1 AND operational_status IN('AVAILABLE','RESERVED')`, assetID)
 	return e
 }
 
 // MarkOutOfService moves an asset OUT_OF_SERVICE after a severe breakdown.
 func (r *Repository) MarkOutOfService(ctx context.Context, q database.Querier, org, id string) error {
-	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='OUT_OF_SERVICE',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2`, org, id)
+	// A safety block outranks a breakdown hold, and an inactive asset never
+	// changes operational status (Section 58.7 matrix).
+	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='OUT_OF_SERVICE',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND lifecycle_status='ACTIVE' AND operational_status NOT IN('OUT_OF_SERVICE','BLOCKED')`, org, id)
 	return e
 }
 

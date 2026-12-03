@@ -22,7 +22,7 @@ type Repository interface {
 	UpdateAsset(ctx context.Context, q database.Querier, org, id string, expected int64, v models.Asset, lifecycle string) (models.Asset, error)
 	InsertAssetHistory(ctx context.Context, q database.Querier, org, assetID, prevOp, newOp, prevLife, newLife, reason, actor string, version int64, snapshot any) error
 	ListAssetHistory(ctx context.Context, org, assetID string) ([]models.AssetHistoryEntry, error)
-	SetOperationalStatus(ctx context.Context, q database.Querier, org, id, status string) (int64, error)
+	SetOperationalStatus(ctx context.Context, q database.Querier, org, id, from, status string) (int64, error)
 	MarkAssigned(ctx context.Context, q database.Querier, assetID string) error
 	MarkOutOfService(ctx context.Context, q database.Querier, org, id string) error
 	ActiveMembership(ctx context.Context, org, id string) bool
@@ -38,6 +38,12 @@ type Repository interface {
 	InsertDocument(ctx context.Context, q database.Querier, v *models.Document) error
 	ListDocuments(ctx context.Context, org, assetID string) ([]models.Document, error)
 	ExpireDocumentsAndAssignments(ctx context.Context, org string) error
+	InsertReservation(ctx context.Context, q database.Querier, v *models.Reservation) error
+	ReservationWindowTaken(ctx context.Context, q database.Querier, org, assetID string, from, to time.Time) (bool, error)
+	SetReservationStatus(ctx context.Context, q database.Querier, org, id, from, to string) (models.Reservation, error)
+	ActiveReservation(ctx context.Context, q database.Querier, org, assetID string) (models.Reservation, error)
+	DueReservations(ctx context.Context, org string, now time.Time) ([]models.Reservation, error)
+	InspectionDueTransitions(ctx context.Context, org string) (due, cleared []string, e error)
 	ActiveOrganizationIDs(ctx context.Context) ([]string, error)
 	LastMeterReadingAt(ctx context.Context, q database.Querier, org, assetID, meterType string) (*time.Time, error)
 	InsertMeterReading(ctx context.Context, q database.Querier, v *models.MeterReading) error

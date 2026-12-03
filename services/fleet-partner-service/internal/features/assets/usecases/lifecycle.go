@@ -73,7 +73,7 @@ func (s *Service) UnassignProvider(ctx context.Context, t tenant.Context, assetI
 		if lock.OperationalStatus == "ASSIGNED" && !otherActive {
 			next = "AVAILABLE"
 		}
-		assetVersion, x := s.repo.SetOperationalStatus(ctx, tx, t.OrganizationID, assetID, next)
+		assetVersion, x := s.repo.SetOperationalStatus(ctx, tx, t.OrganizationID, assetID, lock.OperationalStatus, next)
 		if x != nil {
 			return x
 		}
