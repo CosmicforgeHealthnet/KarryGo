@@ -91,6 +91,11 @@ type Config struct {
 	// than half-working: an unconfigured deployment must refuse, not guess.
 	FleetServiceURL    string
 	FleetServiceSecret []byte
+	// FleetEventsConsumerEnabled mounts POST /internal/fleet-events/v1/events
+	// (W8, Section 61): Fleet organization, membership and asset eligibility
+	// events become authority restrictions. Fleet is authenticated with
+	// FLEET_PARTNER_SERVICE_SECRET. Default false.
+	FleetEventsConsumerEnabled bool
 
 	// VendorServiceSecret is the shared HMAC secret Vendor Service signs its
 	// commerce quote requests with. Empty means this deployment does not serve
@@ -361,6 +366,7 @@ func Load() (Config, error) {
 		RoutesAPIKey:                    os.Getenv("DISPATCH_ROUTES_API_KEY"),
 		FleetServiceURL:                 getEnv("FLEET_PARTNER_SERVICE_URL", ""),
 		FleetServiceSecret:              []byte(getEnv("FLEET_PARTNER_SERVICE_SECRET", "")),
+		FleetEventsConsumerEnabled:      getEnvBool("DISPATCH_FLEET_EVENTS_CONSUMER_ENABLED", false),
 		VendorServiceSecret:             []byte(getEnv("VENDOR_SERVICE_SECRET", "")),
 		VerificationServiceSecret:       []byte(getEnv("VERIFICATION_SERVICE_SECRET", "")),
 		VendorServiceURL:                getEnv("VENDOR_SERVICE_URL", ""),
@@ -514,6 +520,9 @@ func Load() (Config, error) {
 		ServiceSecrets:        getEnv("DISPATCH_SERVICE_SECRETS", "support-dispute-service=development-support-dispute-service-secret"),
 		MediaFileBaseURL:      getEnv("MEDIA_FILE_BASE_URL", "http://localhost:8109"),
 		MediaFileServiceToken: getEnv("MEDIA_FILE_SERVICE_TOKEN", "development-media-token"),
+	}
+	if cfg.FleetEventsConsumerEnabled && len(cfg.FleetServiceSecret) == 0 {
+		return Config{}, fmt.Errorf("FLEET_PARTNER_SERVICE_SECRET is required when DISPATCH_FLEET_EVENTS_CONSUMER_ENABLED is true")
 	}
 	if cfg.ProviderOrganizationModeEnabled &&
 		(strings.TrimSpace(cfg.FleetServiceURL) == "" || strings.TrimSpace(cfg.FleetServiceCaller) == "" || len(cfg.FleetServiceSecret) == 0) {

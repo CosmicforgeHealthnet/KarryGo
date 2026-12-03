@@ -110,7 +110,14 @@ func (s *Service) ValidateProvider(ctx context.Context, input ProviderEligibilit
 			"requestId, organizationId and providerId are required.")
 	}
 	if s.restrictions != nil {
-		for _, subject := range [][2]string{{"ORGANIZATION", input.OrganizationID}, {"PROVIDER", input.ProviderID}} {
+		// A membership is restricted as {PROVIDER, membershipId} scoped to the
+		// organization (Fleet membership events, Taxi's convention), so a
+		// suspended membership blocks this organization's work without
+		// blocking the rider's own independent work.
+		for _, subject := range [][2]string{{"ORGANIZATION", input.OrganizationID}, {"PROVIDER", input.ProviderID}, {"PROVIDER", input.OrganizationMembershipID}} {
+			if subject[1] == "" {
+				continue
+			}
 			restricted, err := s.restrictions.Restricted(ctx, input.OrganizationID, subject[0], subject[1])
 			if err != nil {
 				return nil, fmt.Errorf("marketplace: restriction authority: %w", err)
