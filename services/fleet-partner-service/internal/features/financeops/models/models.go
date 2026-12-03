@@ -149,4 +149,28 @@ type PostingRequest struct {
 type Statement struct {
 	MembershipID string            `json:"membershipId"`
 	Periods      []json.RawMessage `json:"periods"`
+	// Statements are the stored monthly provider statements (spec 57.6
+	// provider_statements), newest first.
+	Statements []ProviderStatement `json:"statements"`
+}
+
+// ProviderStatement is one stored month of a provider's sub-wallet movements.
+type ProviderStatement struct {
+	Period           string    `json:"period"`
+	Currency         string    `json:"currency"`
+	OpeningMinor     int64     `json:"openingMinor"`
+	AllocationsMinor int64     `json:"allocationsMinor"`
+	DeductionsMinor  int64     `json:"deductionsMinor"`
+	WithdrawalsMinor int64     `json:"withdrawalsMinor"`
+	ClosingMinor     int64     `json:"closingMinor"`
+	PeriodClosed     bool      `json:"periodClosed"`
+	GeneratedAt      time.Time `json:"generatedAt"`
+}
+
+// StatementActivity is one month (UTC) of a provider's completed sub-wallet
+// movements in one currency.
+type StatementActivity struct {
+	Period, Currency                     string
+	Allocations, Deductions, Withdrawals int64
+	MonthStart                           time.Time
 }

@@ -45,6 +45,14 @@ type Store interface {
 	LockReceivableByID(ctx context.Context, q database.Querier, organizationID, id string) (models.ReceivableState, string, error)
 	WriteOffReceivable(ctx context.Context, q database.Querier, organizationID, id string) error
 	ReceivableLedger(ctx context.Context, organizationID, receivableID string) ([]map[string]any, error)
+	// W3: payroll entries and stored provider statements (spec 57.6).
+	RefreshPayrollEntries(ctx context.Context, q database.Querier, organizationID, periodID, currency string, calculationVersion int64) (int, error)
+	SetPayrollEntriesStatus(ctx context.Context, q database.Querier, organizationID, periodID, from, to string) error
+	LinkPayrollEntryAllocation(ctx context.Context, organizationID, periodID, membershipID, operationID string) error
+	PayrollEntries(ctx context.Context, organizationID, periodID string) ([]map[string]any, error)
+	ProviderStatementActivity(ctx context.Context, organizationID, membershipID string) ([]models.StatementActivity, error)
+	SaveProviderStatement(ctx context.Context, organizationID, membershipID string, s models.ProviderStatement) error
+	StoredProviderStatements(ctx context.Context, organizationID, membershipID string) ([]models.ProviderStatement, error)
 	ListReceivables(ctx context.Context, organizationID string) ([]map[string]any, error)
 	GetReceivable(ctx context.Context, organizationID, id string) (map[string]any, error)
 	SweepOverdue(ctx context.Context, limit int) (int64, error)

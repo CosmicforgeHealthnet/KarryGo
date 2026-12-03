@@ -295,9 +295,25 @@ func TestSection22FinancePayrollAndAuthorityBoundaries(t *testing.T) {
 	if err != nil || len(statement.Periods) == 0 {
 		t.Fatalf("statement=%+v err=%v", statement, err)
 	}
+	// W3 / spec 57.6: the posted period has one payroll entry for the
+	// provider, linked to the allocation that paid it, and the provider has
+	// a stored statement crediting it.
+	entries, _ := period["entries"].([]map[string]any)
+	if len(entries) != 1 || entries[0]["status"] != "POSTED" || entries[0]["netMinor"] != float64(700) || entries[0]["allocationCommandId"] == nil {
+		t.Fatalf("payroll entries = %+v", period["entries"])
+	}
+	if len(statement.Statements) != 1 || statement.Statements[0].AllocationsMinor != 700 || statement.Statements[0].ClosingMinor != 700 {
+		t.Fatalf("stored statements = %+v", statement.Statements)
+	}
 	period, err = svc.ReversePayroll(ctx, approver, period["id"].(string), "corrected payroll", v64(period, "version"))
 	if err != nil || period["status"] != "REVERSED" {
 		t.Fatalf("payroll reversal=%+v err=%v", period, err)
+	}
+	if entries, _ := period["entries"].([]map[string]any); len(entries) != 1 || entries[0]["status"] != "REVERSED" {
+		t.Fatalf("reversed payroll entries = %+v", period["entries"])
+	}
+	if statement, err = svc.ProviderStatements(ctx, scope, membership); err != nil || len(statement.Statements) != 1 || statement.Statements[0].DeductionsMinor != 700 || statement.Statements[0].ClosingMinor != 0 {
+		t.Fatalf("statement after reversal = %+v %v", statement.Statements, err)
 	}
 	settlement, err := svc.CreateSettlement(ctx, scope, financeopsmodels.SettlementInput{SupplierReference: "supplier", ProviderOrCarrierReference: provider, Currency: "NGN", PeriodStart: time.Now().AddDate(0, 0, -2), PeriodEnd: time.Now(), JobReferences: []string{assignment}, AmountMinor: 700})
 	if err != nil {
@@ -307,7 +323,10 @@ func TestSection22FinancePayrollAndAuthorityBoundaries(t *testing.T) {
 		t.Fatalf("duplicate settled job accepted after %+v", settlement)
 	}
 	var ledgers int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'fleet_partner%ledger%'`).Scan(&ledgers)
+	// The only ledger-named table is the company's accounts-receivable
+	// subledger of invoice balances (spec 57.6); money itself stays in
+	// payment-wallet-service.
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'fleet_partner%ledger%' AND table_name <> 'fleet_partner_receivable_ledger_entries'`).Scan(&ledgers)
 	if ledgers != 0 {
 		t.Fatalf("Fleet ledger tables=%d", ledgers)
 	}
