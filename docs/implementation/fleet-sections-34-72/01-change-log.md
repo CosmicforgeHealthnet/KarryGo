@@ -19,6 +19,19 @@ their branches are merged into `staging`.
 Staging: `deploy/platform/fleet-staging-modules.txt` switches the marketplace and sponsored accounts
 on explicitly and keeps Section 63 codes off until the web app keys on them.
 
+## W4 - remaining Section 59 routes (merged `ab94eba9`)
+
+| Gap | Change | Commit | Proof |
+|---|---|---|---|
+| POST /allocations/{id}/cancel | Requester or approver cancels DRAFT / PENDING_APPROVAL / APPROVED allocations; refused once submitted, unknown or terminal; reason required; idempotent. Fixed a race: the worker now marks APPROVED allocations SUBMISSION_PENDING before calling payment-wallet. Migration 000140. | `4efc7a47` | `TestW4*` allocation tests |
+| POST /inspections/{id}/items | Incremental item results, one row per (inspection, item code), frozen by trigger after completion; completion merges recorded items with its body; version bump refuses stale completion. Migration 000141. | `25cf71f0` | `TestW4*` inspection tests |
+| POST/GET /inventory-items | Item master (unit, lot, serial, expiry rules, status) referenced by stock lines; both receiving paths enforce the master's rules. Migration 000142. | `80873be4` | `TestW4*` inventory tests |
+| POST /contracts/{id}/amendments | Amendment of an ACTIVE contract with effective dates and reason, through the activation approval policy, immutable by trigger; activation via `.../amendments/{amendmentId}/activate` creates the next version. Migration 000143. | `af30e7f2` | `TestW4*` contract tests |
+| GET /provider-performance | Organization-wide summaries (from/to, branchId, providerId, cursor, branch-scoped), marketplace + private work, declines/expiries/cancellations separate, safety declines counted for review only. | `72b53412` | `TestW4*` performance tests |
+
+Notes: permission codes follow the service's existing names; event names keep `.v1` until W7's rename.
+Defect found and sent to W2: a contract in AWAITING_APPROVAL never reaches APPROVED.
+
 ## Changes outside fleet-partner-service
 
 Every change to another service, `shared/go` or deployment files, by stream.
