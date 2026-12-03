@@ -284,6 +284,7 @@ var declared = map[string][]string{
 	"/warehouses":                           {},
 	"/warehouses/:warehouseId/locations":    {},
 	"/inventory":                            {},
+	"/inventory-items":                      {"ownerType", "ownerReference", "sku", "itemType", "status", cursorPage},
 	"/inventory/:inventoryItemId/movements": {},
 	"/dock-appointments":                    {},
 	"/fulfilment-orders":                    {},
