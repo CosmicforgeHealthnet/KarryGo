@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	specializedrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized/repositories"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/securityevents"
 	"errors"
 	"strings"
 	"time"
@@ -10,8 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
-
-	"cosmicforge/logistics/shared/go/auth"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
@@ -272,6 +271,9 @@ type Components struct {
 	// client is unconfigured or its flags are off.
 	CompanyWallet *walletusecases.Service
 	Integrations  *integrationsusecases.Service
+	// SecurityEvents is the W5 general security-event store and session
+	// risk engine.
+	SecurityEvents *securityevents.Recorder
 }
 
 // BuildComponents assembles the domain services.
@@ -282,6 +284,7 @@ type Components struct {
 func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client, metrics *observability.Metrics) *Components {
 	outbox := events.NewOutboxRepository(pool)
 	publisher := events.NewDomainPublisher(outbox)
+	securityRecorder := securityevents.NewRecorder(pool, publisher)
 
 	notificationCfg := cfg.Clients["notification-service"]
 	if cfg.IntegrationsKillSwitch {
@@ -427,7 +430,8 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		OTPSecret:          cfg.OTPSecret,
 		SessionSecret:      cfg.SessionSecret,
 		ContactSecret:      cfg.ContactSecret,
-		AccessSigner:       auth.NewTokenSigner(cfg.AccessTokenSecret),
+		AccessSigner:       AccessSigner(cfg),
+		SecurityRecorder:   securityRecorder,
 		OTPLength:          cfg.OTPLength,
 		OTPExpiry:          cfg.OTPExpiry,
 		OTPMaxAttempts:     cfg.OTPMaxAttempts,
@@ -538,8 +542,9 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 	fleetPartnerService.SetSettlementSubmitter(ManagedSettlementSubmitter{Finance: financeOperations})
 
 	return &Components{
-		Pool:    pool,
-		Metrics: metrics,
+		SecurityEvents: securityRecorder,
+		Pool:           pool,
+		Metrics:        metrics,
 		CompanyWallet: BuildCompanyWalletService(cfg, pool, metrics, publisher, approvalService,
 			eligibilityService, financeService),
 		CRM:               BuildCRMService(cfg, pool, metrics, publisher, approvalService),
@@ -565,7 +570,7 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		FinanceOperations: financeOperations,
 		Engagement:        engagementService,
 		Analytics:         NewAnalyticsService(cfg, pool, publisher, engagementService, communicationsService),
-		Governance:        NewGovernanceService(cfg, pool, publisher, sessions),
+		Governance:        NewGovernanceServiceWith(cfg, pool, publisher, sessions, securityRecorder, exportsService),
 		Communications:    communicationsService,
 		Marketplace:       BuildMarketplaceService(cfg, pool, metrics),
 		FleetPartner:      fleetPartnerService,
@@ -872,7 +877,8 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	}
 	retentionRunner := retentionexec.NewRunner(c.Pool,
 		retentionExecutors,
-		legalHoldService, retentionDaysAdapter{policy: retentionPolicyService}, nil, 0)
+		legalHoldService, retentionDaysAdapter{policy: retentionPolicyService}, nil, 0).
+		WithEvents(events.NewDomainPublisher(events.NewOutboxRepository(c.Pool)))
 	// Exposed on the receiver (not just a local var) so cmd/main.go, which
 	// calls Registrars before it wires up the job worker, can read
 	// components.RetentionRunner to register the durable-job handler.

@@ -32,6 +32,11 @@ const (
 	TypeInvoicesReceivables = "INVOICES_RECEIVABLES"
 	TypeFulfilmentOrders    = "FULFILMENT_ORDERS"
 	TypeSupportCases        = "SUPPORT_CASE_PROJECTIONS"
+	// TypePrivacySubject is one privacy subject's organization-held personal
+	// data, generated only by an approved privacy EXPORT request (W5).
+	TypePrivacySubject = "PRIVACY_SUBJECT"
+	// TypeAuditEvents is the organization's audit log (spec 64.3).
+	TypeAuditEvents = "AUDIT_EVENTS"
 )
 
 // validExportTypes is the Go-side mirror of the migration's CHECK constraint.
@@ -40,7 +45,26 @@ var validExportTypes = map[string]bool{
 	TypeAssetsMaintenance: true, TypeWarehouseInventory: true,
 	TypeComplianceIncidents: true, TypeInvoicesReceivables: true,
 	TypeFulfilmentOrders: true, TypeSupportCases: true,
+	TypePrivacySubject: true, TypeAuditEvents: true,
 }
+
+// systemOnlyExportTypes cannot be requested through POST /exports: they are
+// produced by a workflow that already carries its own approval (a privacy
+// EXPORT request is reviewed by a second person before it runs).
+var systemOnlyExportTypes = map[string]bool{TypePrivacySubject: true}
+
+// SystemOnlyExportType reports whether only a workflow may create the type.
+func SystemOnlyExportType(exportType string) bool { return systemOnlyExportTypes[exportType] }
+
+// ShortLivedExportTypes are downloadable for at most ShortLivedTTLHours,
+// whatever the deployment's general export retention.
+var shortLivedExportTypes = map[string]bool{TypePrivacySubject: true, TypeAuditEvents: true}
+
+// ShortLivedTTLHours bounds the life of a short-lived export.
+const ShortLivedTTLHours = 24
+
+// ShortLivedExportType reports whether the type's file is short-lived.
+func ShortLivedExportType(exportType string) bool { return shortLivedExportTypes[exportType] }
 
 // ValidExportType reports whether the type is one this service recognizes.
 // A registered Exporter is a separate, additional requirement — recognizing
@@ -61,6 +85,8 @@ var sensitiveExportTypes = map[string]bool{
 	TypeInvoicesReceivables: true,
 	TypeComplianceIncidents: true,
 	TypeSupportCases:        true,
+	TypePrivacySubject:      true,
+	TypeAuditEvents:         true,
 }
 
 // SensitiveExportType reports whether exporting the type requires step-up.

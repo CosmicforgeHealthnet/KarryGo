@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
+	retentionmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/retentionpolicy/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
 )
@@ -37,6 +38,22 @@ type Runner struct {
 	retentionDays EffectiveRetentionDaysReader
 	recorder      *audit.Recorder
 	batchSize     int
+	// events, when set, receives retention_action.completed.v1 for every
+	// executed record (in the record's own transaction) and
+	// retention_action.failed.v1 for every failed execution (spec 56.4).
+	events EventPublisher
+}
+
+// EventPublisher writes a domain event in the caller's transaction (the
+// shape of events.DomainPublisher.Publish).
+type EventPublisher interface {
+	Publish(ctx context.Context, tx pgx.Tx, eventType, aggregateType, aggregateID string, aggregateVersion int64, organizationID, correlationID string, payload any) error
+}
+
+// WithEvents attaches the domain-event publisher.
+func (r *Runner) WithEvents(p EventPublisher) *Runner {
+	r.events = p
+	return r
 }
 
 // NewRunner builds the runner. executors is the CLOSED allowlist of
@@ -237,6 +254,17 @@ func (r *Runner) decide(ctx context.Context, run Run, executor ClassExecutor, ca
 	if underHold {
 		return persist(OutcomeSkippedLegalHold, "an active legal hold covers this scope")
 	}
+	// Spec 64.5: open disputes, claims and invoices in an open tax period
+	// keep the records they may need as evidence.
+	if run.RetentionClass != retentionmodels.ClassTemporary {
+		blocker, err := OpenObligation(ctx, r.pool, run.OrganizationID, scopeType, scopeReference)
+		if err != nil {
+			return persist(OutcomeFailed, "open obligation check failed: "+err.Error())
+		}
+		if blocker != "" {
+			return persist(OutcomeSkippedActiveReference, blocker)
+		}
+	}
 
 	eligibleSince, err := executor.EligibleSince(ctx, r.pool, candidate)
 	if err != nil {
@@ -263,13 +291,28 @@ func (r *Runner) decide(ctx context.Context, run Run, executor ClassExecutor, ca
 			return execErr
 		}
 		execOutcome, execDetail = o, d
-		return r.recorder.Record(ctx, tx, audit.Entry{
+		if err := r.recorder.Record(ctx, tx, audit.Entry{
 			OrganizationID: run.OrganizationID, ActorType: "system", ActorID: "retention_run:" + run.ID,
 			Action: "retention.record." + toLowerOutcome(o), ResourceType: candidate.RecordType, ResourceID: candidate.RecordID,
 			Reason: execDetail,
-		})
+		}); err != nil {
+			return err
+		}
+		if r.events == nil {
+			return nil
+		}
+		return r.events.Publish(ctx, tx, "retention_action.completed.v1", candidate.RecordType, candidate.RecordID, 1,
+			run.OrganizationID, run.ID, map[string]any{"retentionRunId": run.ID, "retentionClass": run.RetentionClass,
+				"recordType": candidate.RecordType, "recordId": candidate.RecordID, "outcome": o})
 	})
 	if txErr != nil {
+		if r.events != nil {
+			_ = database.WithinTx(ctx, r.pool, func(tx pgx.Tx) error {
+				return r.events.Publish(ctx, tx, "retention_action.failed.v1", candidate.RecordType, candidate.RecordID, 1,
+					run.OrganizationID, run.ID, map[string]any{"retentionRunId": run.ID, "retentionClass": run.RetentionClass,
+						"recordType": candidate.RecordType, "recordId": candidate.RecordID, "errorCode": "execution_failed"})
+			})
+		}
 		return persist(OutcomeFailed, txErr.Error())
 	}
 	return persist(execOutcome, execDetail)

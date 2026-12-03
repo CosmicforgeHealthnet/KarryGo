@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS idx_fleet_memberships_departure_minimisation;
+ALTER TABLE fleet_partner_organization_provider_memberships DROP COLUMN IF EXISTS personal_data_minimised_at;

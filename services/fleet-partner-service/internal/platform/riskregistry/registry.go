@@ -1096,7 +1096,12 @@ var overrides = []Entry{
 	{Method: "GET", Path: "/fleet-partner/v1/privacy-requests", RiskClass: ratelimit.RiskStandard},
 	{Method: "POST", Path: "/fleet-partner/v1/privacy-requests", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/privacy-requests/:requestId", RiskClass: ratelimit.RiskStandard},
-	{Method: "POST", Path: "/fleet-partner/v1/privacy-requests/:requestId/decisions", RiskClass: ratelimit.RiskSensitive},
+	// W5: approving a privacy request starts an export or erasure, so the
+	// decision is HIGH_RISK and needs step-up (privacy.execute).
+	{Method: "POST", Path: "/fleet-partner/v1/privacy-requests/:requestId/decisions", RiskClass: ratelimit.RiskHighRisk},
+	// W5 / spec 64.3: restricted (medical/safety) notes.
+	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/restricted-notes", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/restricted-notes", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/privacy-requests/:requestId/complete", RiskClass: ratelimit.RiskSensitive},
 	// Section 24/54 dashboards, reports, recommendations and automation.
 	{Method: "GET", Path: "/fleet-partner/v1/dashboards/:dashboard", RiskClass: ratelimit.RiskStandard},

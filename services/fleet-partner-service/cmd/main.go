@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	orghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/http"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
@@ -23,7 +24,6 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"cosmicforge/logistics/shared/go/admincommand"
-	"cosmicforge/logistics/shared/go/auth"
 	"cosmicforge/logistics/shared/go/logging"
 	"cosmicforge/logistics/shared/go/redisx"
 	"cosmicforge/logistics/shared/go/serviceauth"
@@ -101,6 +101,11 @@ func main() {
 
 	// Sections 8–10 domain services: passwordless authentication, onboarding,
 	// staff IAM and managed providers.
+	// W5 / spec 64.4: install the field-encryption envelope before anything
+	// reads or writes a sealed column.
+	if _, err := fieldcrypto.Configure(cfg.FieldEncryptionKeyID, cfg.FieldEncryptionKeys); err != nil {
+		logging.Fatal("configuration", "field encryption configuration invalid")
+	}
 	components := app.BuildComponents(cfg, pool, redisClient, metrics)
 	publicRoutes, identityRoutes, tenantRoutes := components.Registrars(cfg)
 
@@ -188,6 +193,8 @@ func main() {
 		app.StartSections19To21Workers(ctx, cfg, components, &workers)
 		app.StartSections22And23Workers(ctx, cfg, components, &workers)
 		app.StartSection24Workers(ctx, cfg, components, &workers)
+		app.StartPrivacyExecutionWorker(ctx, cfg, components, &workers)
+		app.StartProviderDepartureMinimisation(ctx, cfg, components, &workers)
 		app.StartManagedSettlementSweep(ctx, cfg, components, &workers)
 		if !cfg.IntegrationsKillSwitch {
 			workers.Add(3)
@@ -433,7 +440,7 @@ func main() {
 	router := app.BuildRouter(app.Options{
 		Config:        cfg,
 		Metrics:       metrics,
-		TokenSigner:   auth.NewTokenSigner(cfg.AccessTokenSecret),
+		TokenSigner:   app.AccessSigner(cfg),
 		Verifier:      serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute),
 		ScopeVerifier: scopeVerifier,
 		NonceStore:    noncestore.New(pool),
@@ -452,6 +459,8 @@ func main() {
 		OrganizationAPIAuth:   components.OrganizationAPIAuth(),
 		OrganizationAPIRoutes: components.OrganizationAPIRoutes(),
 		CustomerRoutes:        components.CustomerRoutes(),
+		SecurityObserver:      components.SecurityObserverOptions(cfg),
+		SessionRiskStepUp:     cfg.SessionRiskStepUpEnabled,
 		InternalRoutes: func(group *gin.RouterGroup) {
 			ownerAdmin.RegisterOn(group)
 			fleetCommands.RegisterOn(group)

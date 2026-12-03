@@ -607,6 +607,30 @@ type Config struct {
 	ReadinessOutboxBacklogCritical int64
 	ReadinessJobDeadLetterCritical int64
 	ReadinessStaleLeaseThreshold   time.Duration
+
+	// W5 (Sections 56/64): token claims, field encryption, privacy erasure,
+	// session risk.
+	//
+	// JWTIssuer/JWTAudience, when set, are stamped on every Fleet access
+	// token and required on every token Fleet verifies (empty = unchecked).
+	JWTIssuer, JWTAudience string
+	// FieldEncryptionKeyID names the key-encryption key new values are
+	// sealed under; FieldEncryptionKeys holds "keyId:base64(32 bytes)"
+	// entries, comma-separated (older ids stay listed for decryption).
+	FieldEncryptionKeyID string
+	FieldEncryptionKeys  []byte
+	// PrivacyErasureWorkerEnabled runs the worker that executes approved
+	// privacy requests (exports and erasures). Default false.
+	PrivacyErasureWorkerEnabled bool
+	PrivacyErasureBatchSize     int
+	// SessionRiskStepUpEnabled makes a HIGH-risk session prove step-up on
+	// every high-risk route. Default false: risk is recorded and announced
+	// either way, and never suspends anyone.
+	SessionRiskStepUpEnabled bool
+	// ProviderDepartureMinimisationEnabled runs the sweep that minimises
+	// organization-held personal fields of ended provider memberships once
+	// their retention period allows. Default false.
+	ProviderDepartureMinimisationEnabled bool
 }
 
 // Load reads, validates and returns the configuration. It returns an error
@@ -1000,6 +1024,16 @@ func Load() (Config, error) {
 		ReadinessOutboxBacklogCritical: int64(getEnvInt("FLEET_PARTNER_READINESS_OUTBOX_BACKLOG_CRITICAL", 5000)),
 		ReadinessJobDeadLetterCritical: int64(getEnvInt("FLEET_PARTNER_READINESS_JOB_DEAD_LETTER_CRITICAL", 500)),
 		ReadinessStaleLeaseThreshold:   getEnvDuration("FLEET_PARTNER_READINESS_STALE_LEASE_THRESHOLD", 10*time.Minute),
+
+		// W5 (Sections 56/64).
+		JWTIssuer:                            getEnv("JWT_ISSUER", ""),
+		JWTAudience:                          getEnv("JWT_AUDIENCE", ""),
+		FieldEncryptionKeyID:                 getEnv("FIELD_ENCRYPTION_KEY_ID", ""),
+		FieldEncryptionKeys:                  secret("FIELD_ENCRYPTION_KEYS"),
+		PrivacyErasureWorkerEnabled:          getEnvBool("PRIVACY_ERASURE_WORKER_ENABLED", false),
+		PrivacyErasureBatchSize:              getEnvInt("PRIVACY_ERASURE_BATCH_SIZE", 200),
+		SessionRiskStepUpEnabled:             getEnvBool("SESSION_RISK_STEP_UP_ENABLED", false),
+		ProviderDepartureMinimisationEnabled: getEnvBool("PROVIDER_DEPARTURE_MINIMISATION_ENABLED", false),
 	}
 
 	cfg.Clients = map[string]ClientConfig{
@@ -1360,6 +1394,11 @@ func (c Config) Validate() error {
 		problems = append(problems, "FLEET_PARTNER_AUDIT_CHAIN_SECRET is required in production (audit hash-chain HMAC key)")
 	}
 
+	// W5: field encryption is configured as a pair; the key material itself
+	// is parsed (and rejected if malformed) at startup by fieldcrypto.
+	if (c.FieldEncryptionKeyID == "") != (len(c.FieldEncryptionKeys) == 0) {
+		problems = append(problems, "FIELD_ENCRYPTION_KEY_ID and FIELD_ENCRYPTION_KEYS must be set together")
+	}
 	if len(problems) > 0 {
 		return errors.New("configuration invalid: " + strings.Join(problems, "; "))
 	}

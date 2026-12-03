@@ -396,10 +396,11 @@ func (s *Service) CorporateContext(ctx context.Context, providerID, service stri
 }
 
 func (s *Service) visibilityPolicy(policyMap map[string]bool) models.ProviderFinancialVisibilityPolicy {
-	if !s.flags.TypedFinancialVisibility {
-		return models.ConservativeVisibilityPolicy()
+	policy := models.ConservativeVisibilityPolicy()
+	if s.flags.TypedFinancialVisibility {
+		policy = models.VisibilityPolicyFromMap(policyMap)
 	}
-	return models.VisibilityPolicyFromMap(policyMap)
+	return models.ApplyInternalPayoutVisibility(policy, policyMap)
 }
 
 func (s *Service) resolveRecordedWork(ctx context.Context, tx pgx.Tx, record models.CompletedWorkRecord, role string) (models.CompensationResolution, error) {

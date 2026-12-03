@@ -104,7 +104,11 @@ func (s *Service) generateOne(ctx context.Context, cfg WorkerConfig, job models.
 		return s.failAttempt(ctx, cfg, job, "media_write_failed")
 	}
 
-	expiresAt := s.opts.Now().UTC().Add(s.opts.RetentionTTL)
+	ttl := s.opts.RetentionTTL
+	if short := time.Duration(models.ShortLivedTTLHours) * time.Hour; models.ShortLivedExportType(job.ExportType) && ttl > short {
+		ttl = short
+	}
+	expiresAt := s.opts.Now().UTC().Add(ttl)
 	if err := s.opts.Repository.Complete(ctx, nil, job.ID, mediaFileID, len(rows), &expiresAt); err != nil {
 		return s.failAttempt(ctx, cfg, job, "persist_failed")
 	}

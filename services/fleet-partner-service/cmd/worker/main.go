@@ -200,6 +200,8 @@ func main() {
 	app.StartSections19To21Workers(ctx, cfg, components, &workers)
 	app.StartSections22And23Workers(ctx, cfg, components, &workers)
 	app.StartSection24Workers(ctx, cfg, components, &workers)
+	app.StartPrivacyExecutionWorker(ctx, cfg, components, &workers)
+	app.StartProviderDepartureMinimisation(ctx, cfg, components, &workers)
 	app.StartManagedSettlementSweep(ctx, cfg, components, &workers)
 	app.StartSection25Workers(ctx, cfg, components, &workers)
 	app.StartSection26Workers(ctx, cfg, components, redisClient, metrics, &workers)

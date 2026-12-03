@@ -260,6 +260,8 @@ func datasetPermissions(exportType string) []string {
 		return []string{"fulfilment.read"}
 	case models.TypeSupportCases:
 		return []string{"support.read"}
+	case models.TypeAuditEvents:
+		return []string{"audit.read"}
 	default:
 		return nil
 	}

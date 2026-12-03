@@ -7,15 +7,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/governance/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/cursor"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/securityevents"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/shared/go/apperrors"
 )
@@ -35,10 +39,21 @@ type Options struct {
 	// PrivacyRetention is the retention-policy store privacy settings view.
 	PrivacyRetention PrivacyRetention
 	Flags            models.Flags
-	Now              func() time.Time
+	// SecurityEvents is the general security-event store; session
+	// revocations are recorded there (nil records nothing).
+	SecurityEvents SecurityEventWriter
+	// PrivacyExports queues the subject export of an approved privacy EXPORT
+	// request (W5); nil makes export execution fail with exports_unavailable.
+	PrivacyExports PrivacyExportRequester
+	Now            func() time.Time
 	// PrivacyResponseWindow is how long the organization has to answer a
 	// privacy request; zero means 30 days.
 	PrivacyResponseWindow time.Duration
+}
+
+// SecurityEventWriter appends to the general security-event store.
+type SecurityEventWriter interface {
+	Record(ctx context.Context, q database.Querier, e securityevents.Event) error
 }
 
 // Service implements the governance workflows.
@@ -95,13 +110,62 @@ func (s *Service) recordReason(ctx context.Context, tx pgx.Tx, t tenant.Context,
 	return nil
 }
 
-// SecurityEvents lists the last 90 days of the organization's
-// authentication security events.
-func (s *Service) SecurityEvents(ctx context.Context, t tenant.Context) ([]map[string]any, error) {
+// SecurityEventQuery is the raw GET /security-events query.
+type SecurityEventQuery struct {
+	EventType, Severity, ActorID, SessionID, Source, From, To, Cursor string
+	Limit                                                             int
+}
+
+// SecurityEvents pages the organization's security events (general Fleet
+// store plus authentication events), newest first. Without a from bound the
+// last 90 days are read.
+func (s *Service) SecurityEvents(ctx context.Context, t tenant.Context, q SecurityEventQuery) ([]map[string]any, string, error) {
 	if err := s.gate(s.o.Flags.SecurityEvents, false); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return s.o.Store.SecurityEvents(ctx, t.OrganizationID, s.o.Now().Add(-90*24*time.Hour))
+	f := models.SecurityEventFilter{EventType: strings.TrimSpace(q.EventType), Severity: strings.ToUpper(strings.TrimSpace(q.Severity)),
+		ActorID: strings.TrimSpace(q.ActorID), SessionID: strings.TrimSpace(q.SessionID), Source: strings.ToUpper(strings.TrimSpace(q.Source)),
+		From: s.o.Now().Add(-90 * 24 * time.Hour)}
+	if f.Severity != "" && f.Severity != "INFO" && f.Severity != "WARN" && f.Severity != "CRITICAL" {
+		return nil, "", apperrors.Validation("severity must be INFO, WARN or CRITICAL.", nil)
+	}
+	if f.Source != "" && f.Source != "FLEET" && f.Source != "AUTHENTICATION" {
+		return nil, "", apperrors.Validation("source must be FLEET or AUTHENTICATION.", nil)
+	}
+	for _, bound := range []struct {
+		raw string
+		dst *time.Time
+	}{{q.From, &f.From}, {q.To, &f.To}} {
+		if bound.raw == "" {
+			continue
+		}
+		v, err := time.Parse(time.RFC3339, bound.raw)
+		if err != nil {
+			return nil, "", apperrors.Validation("from and to must be RFC 3339 timestamps.", nil)
+		}
+		*bound.dst = v
+	}
+	c, ok, err := cursor.Decode(q.Cursor)
+	if err != nil {
+		return nil, "", apperrors.Validation("cursor is invalid.", nil)
+	}
+	if ok {
+		f.CursorAt, f.CursorID = c.SortTime(), c.LastID
+	}
+	limit := cursor.ClampLimit(q.Limit)
+	f.Limit = limit + 1
+	rows, err := s.o.Store.SecurityEvents(ctx, t.OrganizationID, f)
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		last := rows[len(rows)-1]
+		at, _ := time.Parse(time.RFC3339Nano, fmt.Sprint(last["occurredAt"]))
+		next = cursor.EncodeTime(at, fmt.Sprint(last["id"]))
+	}
+	return rows, next, nil
 }
 
 // SubmitPrivacyRequest opens a privacy request. One open request per type
@@ -238,6 +302,13 @@ func (s *Service) transition(ctx context.Context, t tenant.Context, id string, i
 		v, err := s.o.Store.UpdatePrivacyRequest(ctx, tx, t.OrganizationID, id, next, t.ActorID, in.Reason, holds, report)
 		if err != nil {
 			return err
+		}
+		// An approved export or erasure is executed by the privacy worker
+		// (W5); RECTIFICATION and RESTRICTION stay operator-completed.
+		if next == "APPROVED" && models.ExecutableRequestTypes[st.RequestType] {
+			if err := s.o.Store.QueuePrivacyExecution(ctx, tx, t.OrganizationID, id); err != nil {
+				return err
+			}
 		}
 		if err = s.o.Store.InsertPrivacyHistory(ctx, tx, t.OrganizationID, id, st.Status, next, t.ActorID, in.Reason); err != nil {
 			return err
