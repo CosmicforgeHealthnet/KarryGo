@@ -1,0 +1,15 @@
+# Fleet secret scan (Section 71.8.2). Run by .github/workflows/section31-mandatory.yml
+# with a pinned gitleaks release over this module (no git history).
+#
+# Extends the gitleaks default rule set. The only allowlist entry is the
+# Idempotency-Key request header: its values are opaque client retry keys,
+# not credentials, and the generic-api-key rule matches them by shape.
+# Do not add path allowlists; a credential-shaped value anywhere in the module,
+# test files included, must be reviewed and removed instead.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Idempotency-Key header values are retry keys, not secrets"
+regexTarget = "line"
+regexes = ['''(?i)"idempotency-key"\s*:''']
