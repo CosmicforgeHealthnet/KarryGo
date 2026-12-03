@@ -7,6 +7,7 @@ package database
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,6 +20,9 @@ type PoolOptions struct {
 	MaxConns        int32
 	MinConns        int32
 	MaxConnLifetime time.Duration
+	// StatementTimeout bounds every statement (DB_STATEMENT_TIMEOUT); zero
+	// leaves the server default.
+	StatementTimeout time.Duration
 }
 
 // scanTimestampsInUTC makes every timestamptz this connection scans arrive in
@@ -46,6 +50,12 @@ func NewPool(ctx context.Context, databaseURL string, opts PoolOptions) (*pgxpoo
 		cfg.MaxConnLifetime = opts.MaxConnLifetime
 	}
 	cfg.MaxConnIdleTime = 10 * time.Minute
+	if opts.StatementTimeout > 0 {
+		if cfg.ConnConfig.RuntimeParams == nil {
+			cfg.ConnConfig.RuntimeParams = map[string]string{}
+		}
+		cfg.ConnConfig.RuntimeParams["statement_timeout"] = strconv.FormatInt(opts.StatementTimeout.Milliseconds(), 10)
+	}
 	// Spec 6: the API speaks UTC ISO 8601. pgx returns timestamptz values in
 	// the process's local zone by default, which would leak a "+01:00" style
 	// offset into every response on a host not running in UTC. Scanning in

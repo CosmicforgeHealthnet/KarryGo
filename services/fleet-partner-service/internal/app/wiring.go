@@ -353,6 +353,14 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 	eligibilityService := eligibilityusecases.Build(cfg, pool, metrics)
 
 	organizations := orgusecases.NewService(orgusecases.Options{
+		// Section 68 R2: draft creation needs onboarding open; submission
+		// also needs the organization on the pilot allowlist when one is set.
+		OnboardingAllowed: func(organizationID string) bool {
+			if organizationID == "" {
+				return !cfg.Section67.OrganizationOnboardingDisabled
+			}
+			return cfg.Section67.OnboardingAllowedFor(organizationID)
+		},
 		Pool:          pool,
 		Organizations: orgrepos.NewOrganizationRepository(pool),
 		Onboarding:    orgrepos.NewOnboardingRepository(pool),
@@ -401,6 +409,9 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		InvitationTTL:      cfg.ProviderInvitationTTL,
 		AcceptURLTemplate:  cfg.ProviderAcceptURL,
 		DefaultCountryCode: cfg.DefaultCountryCode,
+		ProvisioningAllowed: func(string) bool {
+			return !cfg.Section67.SponsoredProvisioningDisabled
+		},
 	})
 
 	approvalService := approvalusecases.NewService(approvalusecases.Options{

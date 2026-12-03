@@ -607,11 +607,16 @@ type Config struct {
 	ReadinessOutboxBacklogCritical int64
 	ReadinessJobDeadLetterCritical int64
 	ReadinessStaleLeaseThreshold   time.Duration
+
+	// W1 (Sections 63, 67, 68): the Section 67 settings that had no
+	// equivalent; see section67.go.
+	Section67 Section67
 }
 
 // Load reads, validates and returns the configuration. It returns an error
 // (never logs secret values) when mandatory settings are missing or invalid.
 func Load() (Config, error) {
+	aliasProblems := applySection67Aliases()
 	cfg := Config{
 		AppEnv:        getEnv("APP_ENV", "development"),
 		HTTPAddr:      getEnv("HTTP_ADDR", ":8113"),
@@ -747,7 +752,7 @@ func Load() (Config, error) {
 		ProviderWithdrawalEnabled:      getEnvBool("PROVIDER_WITHDRAWAL_ENABLED", false),
 		WalletProjectionRefreshEnabled: getEnvBool("WALLET_PROJECTION_REFRESH_ENABLED", false),
 		WalletReconciliationEnabled:    getEnvBool("WALLET_RECONCILIATION_ENABLED", false),
-		CompanyWalletKillSwitch:        getEnvBool("FLEET_COMPANY_WALLET_KILL_SWITCH", false),
+		CompanyWalletKillSwitch:        getEnvBool("FLEET_COMPANY_WALLET_KILL_SWITCH", true),
 		CompanyWalletStaleAfter:        time.Duration(getEnvInt("FLEET_COMPANY_WALLET_STALE_SECONDS", 900)) * time.Second,
 		CompanyWalletWorkerInterval:    time.Duration(getEnvInt("FLEET_COMPANY_WALLET_WORKER_INTERVAL_SECONDS", 10)) * time.Second,
 		CompanyWalletWorkerBatchSize:   getEnvInt("FLEET_COMPANY_WALLET_WORKER_BATCH_SIZE", 25),
@@ -1023,6 +1028,10 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.BrowserPolicy = browserPolicy
+	cfg.Section67 = loadSection67()
+	if len(aliasProblems) > 0 {
+		return Config{}, errors.New("configuration invalid: " + strings.Join(aliasProblems, "; "))
+	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -1358,6 +1367,19 @@ func (c Config) Validate() error {
 	}
 	if c.AppEnv == "production" && os.Getenv("FLEET_PARTNER_AUDIT_CHAIN_SECRET") == "" {
 		problems = append(problems, "FLEET_PARTNER_AUDIT_CHAIN_SECRET is required in production (audit hash-chain HMAC key)")
+	}
+
+	// Section 67 settings are only checked once Load populated them; a
+	// zero-value Section67 (tests building Config directly) is skipped.
+	if c.Section67.ServiceNameOverride != "" {
+		problems = append(problems, c.Section67.validate(c.AppEnv)...)
+	}
+	if c.AppEnv == "production" {
+		for _, name := range []string{"payment-wallet-service", "notification-service", "media-file-service", "verification-compliance-service"} {
+			if c.Clients[name].BaseURL == "" {
+				problems = append(problems, "the "+name+" base URL is required in production (Section 67: no silent no-op clients)")
+			}
+		}
 	}
 
 	if len(problems) > 0 {

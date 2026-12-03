@@ -35,6 +35,9 @@ type SubmitInput struct {
 // A timeout leaves UNKNOWN_OUTCOME for the reconciliation worker to resolve by
 // read-back â€” never an assumed success.
 func (s *Service) Submit(ctx context.Context, input SubmitInput) (*models.VerificationRequest, error) {
+	if err := s.onboardingAllowed(input.Tenant.OrganizationID); err != nil {
+		return nil, err
+	}
 	organization, err := s.opts.Organizations.GetByID(ctx, input.Tenant.OrganizationID)
 	if err != nil {
 		return nil, err

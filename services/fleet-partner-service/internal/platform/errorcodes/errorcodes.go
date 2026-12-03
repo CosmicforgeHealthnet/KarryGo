@@ -124,6 +124,14 @@ const (
 	ProviderLoginDeliveryUnavailable apperrors.Code = "provider_login_delivery_unavailable"
 )
 
+// Rollout codes (Section 68). A feature or organization outside the current
+// rollout stage; the catalogue maps it to "forbidden".
+const (
+	MarketplaceRolloutClosed  apperrors.Code = "marketplace_rollout_closed"
+	OnboardingRolloutClosed   apperrors.Code = "onboarding_rollout_closed"
+	ProvisioningRolloutClosed apperrors.Code = "provider_provisioning_rollout_closed"
+)
+
 // New builds an *apperrors.Error carrying one of the codes above.
 func New(status int, code apperrors.Code, message string, cause error) *apperrors.Error {
 	return apperrors.New(status, code, message, cause)

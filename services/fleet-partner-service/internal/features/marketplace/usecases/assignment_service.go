@@ -59,10 +59,25 @@ type Flags struct {
 	ReassignmentEnabled              bool
 	AutomaticReassignmentEnabled     bool
 	AutomaticReassignmentMaxAttempts int
+	// OrganizationAllowed is the Section 68 rollout gate for new
+	// organization-side marketplace writes (accept, assign, provider-direct
+	// offer acceptance): FEATURE_CORPORATE_MARKETPLACE plus the controlled
+	// acceptance allowlist. nil admits every organization. It never gates a
+	// provider's response to an assignment already presented, nor Decline.
+	OrganizationAllowed func(organizationID string) bool
 	// EnabledSourceServices lists the categories whose live execution
 	// integration is switched on. Categories whose authoritative service has
 	// not implemented the contract stay off.
 	EnabledSourceServices map[string]bool
+}
+
+// organizationWritesAllowed applies the rollout gate.
+func (f Flags) organizationWritesAllowed(organizationID string) error {
+	if f.OrganizationAllowed == nil || f.OrganizationAllowed(organizationID) {
+		return nil
+	}
+	return errorcodes.Forbidden(errorcodes.MarketplaceRolloutClosed,
+		"Marketplace participation is not yet enabled for your organization.")
 }
 
 // SourceEnabled reports whether live execution calls are allowed for a

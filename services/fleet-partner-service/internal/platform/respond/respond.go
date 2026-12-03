@@ -14,9 +14,11 @@ package respond
 
 import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"errors"
 	"log"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/gin-gonic/gin"
 
@@ -42,7 +44,19 @@ type ErrorBody struct {
 	Retryable bool                       `json:"retryable"`
 	Details   []apperrors.FieldViolation `json:"details"`
 	RequestID string                     `json:"requestId"`
+	// Reason is the specific domain code when error.code carries the
+	// Section 63 catalogue code instead (ADR-004). Absent when they match.
+	Reason apperrors.Code `json:"reason,omitempty"`
 }
+
+// section63 switches error.code to the Section 63 catalogue (ADR-004).
+// It is set once at startup from FLEET_PARTNER_SECTION63_ERROR_CODES.
+var section63 atomic.Bool
+
+// UseSection63ErrorCodes turns the Section 63 catalogue on or off. When off,
+// error.code is the specific domain code (the pre-ADR-004 behaviour clients
+// were built against).
+func UseSection63ErrorCodes(on bool) { section63.Store(on) }
 
 type errorEnvelope struct {
 	Error ErrorBody `json:"error"`
@@ -90,7 +104,7 @@ func Error(c *gin.Context, err error) {
 // identical codes, messages and request IDs.
 func errorBody(c *gin.Context, err error) (int, ErrorBody) {
 	if errors.Is(err, concurrency.ErrVersionMismatch) {
-		err = apperrors.Conflict("This record changed elsewhere. Reload the saved record before retrying.", nil)
+		err = apperrors.New(http.StatusConflict, "version_conflict", "This record changed elsewhere. Reload the saved record before retrying.", nil)
 	}
 	appErr := apperrors.From(err)
 	requestID := httpx.GetRequestID(c)
@@ -101,13 +115,18 @@ func errorBody(c *gin.Context, err error) (int, ErrorBody) {
 	if details == nil {
 		details = []apperrors.FieldViolation{}
 	}
-	return appErr.Status, ErrorBody{
+	body := ErrorBody{
 		Code:      appErr.Code,
 		Message:   appErr.Message,
 		Retryable: appErr.Retryable,
 		Details:   details,
 		RequestID: requestID,
 	}
+	status := appErr.Status
+	if section63.Load() {
+		body.Code, status, body.Reason = errorcodes.Canonical(appErr.Code, appErr.Status)
+	}
+	return status, body
 }
 
 // ErrorHandler is the terminal middleware that converts errors attached to

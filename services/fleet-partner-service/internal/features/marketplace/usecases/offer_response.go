@@ -75,6 +75,13 @@ func (s *Service) AcceptOffer(ctx context.Context, input OfferResponseInput) (*O
 		if err != nil {
 			return err
 		}
+		if !s.opts.Flags.ProviderDirectAcceptEnabled {
+			return errorcodes.Unavailable(errorcodes.SourceServiceUnavailable,
+				"Provider-direct offer acceptance is not enabled.")
+		}
+		if err := s.opts.Flags.organizationWritesAllowed(offer.OrganizationID); err != nil {
+			return err
+		}
 		projection, err := s.opts.Projections.LockByID(ctx, tx, offer.OrganizationID,
 			offer.RequestProjectionID)
 		if err != nil {

@@ -21,7 +21,15 @@ const (
 
 // MaxDeclineNoteLength bounds free text so a note cannot become an
 // unbounded data channel.
-const MaxDeclineNoteLength = 500
+var MaxDeclineNoteLength = 500
+
+// SetMaxDeclineNoteLength applies PROVIDER_DECLINE_NOTE_MAX_LENGTH (Section
+// 67.6) at startup. Non-positive values are ignored.
+func SetMaxDeclineNoteLength(n int) {
+	if n > 0 {
+		MaxDeclineNoteLength = n
+	}
+}
 
 // declineReasons is the closed catalogue.
 var declineReasons = map[string]bool{

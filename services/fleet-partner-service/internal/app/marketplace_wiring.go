@@ -89,7 +89,8 @@ func BuildMarketplaceService(cfg config.Config, pool *pgxpool.Pool, metrics *obs
 	// the capability reachable to callers who are already authorized.
 	flags := mktusecases.Flags{
 		// Projection ingestion: the read side of the whole feature. Without
-		// it, no offer ever reaches a Fleet organization. Always on.
+		// it, no offer ever reaches a Fleet organization. Always on: Section
+		// 68 R4 enables projection read-only before any write.
 		ProjectionEnabled: true,
 
 		// Organization-side writes. The dispatcher accepts an offer on
@@ -97,8 +98,14 @@ func BuildMarketplaceService(cfg config.Config, pool *pgxpool.Pool, metrics *obs
 		// Gated by marketplace.accept and marketplace.assign at the HTTP
 		// layer; this is the feature-level switch, not the authorization
 		// boundary.
-		OrganizationAcceptEnabled: true,
-		AssignmentEnabled:         true,
+		// Section 68 R5: FEATURE_CORPORATE_MARKETPLACE (default off) turns
+		// organization-side writes on; FLEET_MARKETPLACE_ORGANIZATION_ALLOWLIST
+		// narrows them to controlled organizations. Turning the feature off
+		// stops new acceptances and assignments but never an assignment
+		// already presented to a provider, nor any Decline (68.4).
+		OrganizationAcceptEnabled: !cfg.Section67.MarketplaceWritesDisabled,
+		AssignmentEnabled:         !cfg.Section67.MarketplaceWritesDisabled,
+		OrganizationAllowed:       cfg.Section67.MarketplaceWritesAllowedFor,
 
 		// Provider-direct acceptance (the DELEGATED operating mode). A
 		// provider may accept an offer without a Fleet dispatcher first.
@@ -107,7 +114,7 @@ func BuildMarketplaceService(cfg config.Config, pool *pgxpool.Pool, metrics *obs
 		// because DELEGATED is one of the three operating modes the
 		// organization can select, and an operator who selects it must
 		// find it working.
-		ProviderDirectAcceptEnabled: true,
+		ProviderDirectAcceptEnabled: !cfg.Section67.MarketplaceWritesDisabled,
 
 		// Live execution calls. The flag says "the marketplace may ask a
 		// source service to create a canonical execution"; the per-source
@@ -133,16 +140,19 @@ func BuildMarketplaceService(cfg config.Config, pool *pgxpool.Pool, metrics *obs
 		AutomaticReassignmentEnabled: cfg.MarketplaceAutomaticReassignmentEnabled,
 	}
 
+	mktmodels.SetMaxDeclineNoteLength(cfg.Section67.ProviderDeclineNoteMaxLength)
 	return mktusecases.NewService(mktusecases.Options{
-		Pool:            pool,
-		Projections:     mktrepos.NewProjectionRepository(pool),
-		Offers:          mktrepos.NewOfferRepository(pool),
-		Assignments:     mktrepos.NewAssignmentRepository(pool),
-		OperatingModes:  orgrepos.NewSettingsRepository(pool),
-		ExecutionStarts: mktrepos.NewExecutionStartRepository(pool),
-		Trips:           mktrepos.NewTripRepository(pool),
-		Commands:        mktrepos.NewCommandRepository(pool),
-		Executions:      executions,
+		// ASSIGNMENT_RESPONSE_TTL (Section 67.6); zero keeps the service default.
+		ResponseTimeoutDefault: cfg.Section67.AssignmentResponseTTL,
+		Pool:                   pool,
+		Projections:            mktrepos.NewProjectionRepository(pool),
+		Offers:                 mktrepos.NewOfferRepository(pool),
+		Assignments:            mktrepos.NewAssignmentRepository(pool),
+		OperatingModes:         orgrepos.NewSettingsRepository(pool),
+		ExecutionStarts:        mktrepos.NewExecutionStartRepository(pool),
+		Trips:                  mktrepos.NewTripRepository(pool),
+		Commands:               mktrepos.NewCommandRepository(pool),
+		Executions:             executions,
 		Eligibility: mktusecases.NewEligibilityChecker(
 			NewMembershipReader(providerrepos.NewRepository(pool)),
 			executions,

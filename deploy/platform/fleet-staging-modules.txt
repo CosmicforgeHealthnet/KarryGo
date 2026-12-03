@@ -145,3 +145,14 @@ PRIVACY_SETTINGS_ENABLED=true
 # allocations, withdrawals and payroll posting stay request-path and gated.
 SECTION23_WORKERS_ENABLED=true
 SECTION22_WORKERS_ENABLED=true
+
+# Sections 34-72 (2026-12-03). Section 67.9 makes the corporate marketplace
+# and sponsored provider accounts default OFF in code; staging already runs
+# both, so they are switched on here explicitly (Section 68 R3/R5). An
+# optional FLEET_MARKETPLACE_ORGANIZATION_ALLOWLIST env narrows marketplace
+# writes to pilot organizations. Section 63 error codes stay OFF on staging
+# until the Fleet web app keys on the catalogue codes (ADR-004 handoff);
+# error.reason already carries the specific code when it is on.
+FEATURE_CORPORATE_MARKETPLACE=true
+FEATURE_PROVIDER_SPONSORED_ACCOUNTS=true
+FLEET_PARTNER_SECTION63_ERROR_CODES=false

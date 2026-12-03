@@ -41,6 +41,9 @@ func (s *Service) Assign(ctx context.Context, input AssignInput) (*models.Assign
 		return nil, errorcodes.Unavailable(errorcodes.SourceServiceUnavailable,
 			"Assignment creation is not enabled.")
 	}
+	if err := s.opts.Flags.organizationWritesAllowed(input.Tenant.OrganizationID); err != nil {
+		return nil, err
+	}
 	if input.IdempotencyKey == "" {
 		return nil, apperrors.BadRequest("Idempotency-Key header is required.", nil)
 	}

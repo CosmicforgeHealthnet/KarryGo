@@ -58,6 +58,19 @@ type Options struct {
 	Audit            *audit.Recorder
 	Metrics          *observability.Metrics
 	Now              func() time.Time
+	// OnboardingAllowed is the Section 68 R2 pilot gate. It is called with
+	// "" before an organization exists (draft creation) and with the
+	// organization ID at submission. nil admits everyone.
+	OnboardingAllowed func(organizationID string) bool
+}
+
+// onboardingAllowed applies the R2 pilot gate.
+func (s *Service) onboardingAllowed(organizationID string) error {
+	if s.opts.OnboardingAllowed == nil || s.opts.OnboardingAllowed(organizationID) {
+		return nil
+	}
+	return errorcodes.Forbidden(errorcodes.OnboardingRolloutClosed,
+		"Company onboarding is not open yet.")
 }
 
 // Service implements organization onboarding and lifecycle.
@@ -274,6 +287,9 @@ type CreateDraftInput struct {
 // The organization is never activated here: it starts in DRAFT and must pass
 // every activation gate.
 func (s *Service) CreateDraft(ctx context.Context, input CreateDraftInput) (*models.Organization, error) {
+	if err := s.onboardingAllowed(""); err != nil {
+		return nil, err
+	}
 	input.LegalName = strings.TrimSpace(input.LegalName)
 	input.TradingName = strings.TrimSpace(input.TradingName)
 	input.OwnerName = strings.TrimSpace(input.OwnerName)

@@ -23,7 +23,29 @@ CREATE TABLE IF NOT EXISTS fleet_partner_schema_migrations (
 )`
 
 // ApplyMigrations applies every unapplied *.up.sql from dir in order.
+// MigrationLockID is the PostgreSQL advisory lock that serializes migration
+// runs across replicas (Section 67.2 DB_MIGRATION_LOCK_ID). Without it two
+// replicas starting together could both see a version as unapplied and race.
+var MigrationLockID int64 = 7_304_113
+
+// ApplyMigrations applies every unapplied *.up.sql from dir in order while
+// holding the migration advisory lock.
 func ApplyMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) error {
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire migration lock connection: %w", err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, MigrationLockID); err != nil {
+		return fmt.Errorf("take migration lock: %w", err)
+	}
+	defer func() {
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, MigrationLockID)
+	}()
+	return applyMigrations(ctx, pool, dir)
+}
+
+func applyMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) error {
 	if _, err := pool.Exec(ctx, migrationsTable); err != nil {
 		return fmt.Errorf("create migrations table: %w", err)
 	}
@@ -52,6 +74,12 @@ func ApplyMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) error 
 		tx, err := pool.Begin(ctx)
 		if err != nil {
 			return fmt.Errorf("begin migration %s: %w", version, err)
+		}
+		// A migration may legitimately run longer than the runtime
+		// statement timeout (backfills); lift it for this transaction only.
+		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = 0`); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("lift statement timeout for %s: %w", version, err)
 		}
 		if _, err := tx.Exec(ctx, string(sqlBytes)); err != nil {
 			_ = tx.Rollback(ctx)
@@ -115,6 +143,12 @@ func ApplyMigrationsUpTo(ctx context.Context, pool *pgxpool.Pool, dir string, ma
 		tx, err := pool.Begin(ctx)
 		if err != nil {
 			return fmt.Errorf("begin migration %s: %w", version, err)
+		}
+		// A migration may legitimately run longer than the runtime
+		// statement timeout (backfills); lift it for this transaction only.
+		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = 0`); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("lift statement timeout for %s: %w", version, err)
 		}
 		if _, err := tx.Exec(ctx, string(sqlBytes)); err != nil {
 			_ = tx.Rollback(ctx)

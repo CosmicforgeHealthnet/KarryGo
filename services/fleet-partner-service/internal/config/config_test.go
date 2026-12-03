@@ -165,6 +165,7 @@ func TestProductionRequiresAuditChainSecret(t *testing.T) {
 		cfg := validConfig()
 		cfg.AppEnv = "production"
 		cfg.ServiceSecrets = "driver-taxi-service=secret"
+		cfg.Clients = productionClients()
 		if err := cfg.Validate(); err != nil {
 			t.Fatalf("expected valid, got %v", err)
 		}
@@ -531,4 +532,23 @@ func assertInvalid(t *testing.T, cfg Config, wantFragment string) {
 	if !strings.Contains(err.Error(), wantFragment) {
 		t.Fatalf("error %q should mention %s", err, wantFragment)
 	}
+}
+
+
+// productionClients configures the downstream services Section 67 requires
+// in production (no silent no-op clients).
+func productionClients() map[string]ClientConfig {
+	clients := map[string]ClientConfig{}
+	for _, name := range []string{"payment-wallet-service", "notification-service", "media-file-service", "verification-compliance-service"} {
+		clients[name] = ClientConfig{BaseURL: "https://" + name + ".internal", Secret: []byte("s")}
+	}
+	return clients
+}
+
+func TestProductionRequiresMandatoryClients(t *testing.T) {
+	t.Setenv("FLEET_PARTNER_AUDIT_CHAIN_SECRET", "a-real-production-chain-secret")
+	cfg := validConfig()
+	cfg.AppEnv = "production"
+	cfg.ServiceSecrets = "driver-taxi-service=secret"
+	assertInvalid(t, cfg, "payment-wallet-service base URL")
 }

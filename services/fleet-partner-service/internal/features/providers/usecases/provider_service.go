@@ -65,6 +65,12 @@ type Options struct {
 	AcceptURLTemplate  string
 	DefaultCountryCode string
 	Now                func() time.Time
+
+	// ProvisioningAllowed is the Section 68 R3 gate
+	// (FEATURE_PROVIDER_SPONSORED_ACCOUNTS): it stops NEW provider
+	// provisioning only. Existing memberships, their sagas and every
+	// provider response keep working. nil admits every organization.
+	ProvisioningAllowed func(organizationID string) bool
 }
 
 // Service implements managed provider use cases.
@@ -128,6 +134,10 @@ func (s *Service) CreateProvider(ctx context.Context, input CreateProviderInput)
 	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
 	if input.IdempotencyKey == "" {
 		return nil, apperrors.BadRequest("Idempotency-Key header is required.", nil)
+	}
+	if s.opts.ProvisioningAllowed != nil && !s.opts.ProvisioningAllowed(input.Tenant.OrganizationID) {
+		return nil, errorcodes.Forbidden(errorcodes.ProvisioningRolloutClosed,
+			"Adding managed providers is not yet enabled for your organization.")
 	}
 	pair, err := contact.NormalizePair(input.Email, input.Phone, s.opts.DefaultCountryCode)
 	if err != nil {

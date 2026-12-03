@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	orghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/http"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
@@ -60,10 +61,13 @@ func main() {
 	defer stop()
 
 	pool, err := database.NewPool(ctx, cfg.DatabaseURL, database.PoolOptions{
-		MaxConns:        cfg.DatabaseMaxOpenConnections,
-		MinConns:        cfg.DatabaseMaxIdleConnections,
-		MaxConnLifetime: cfg.DatabaseConnectionMaxLife,
+		MaxConns:         cfg.DatabaseMaxOpenConnections,
+		MinConns:         cfg.DatabaseMaxIdleConnections,
+		MaxConnLifetime:  cfg.DatabaseConnectionMaxLife,
+		StatementTimeout: cfg.Section67.DBStatementTimeout,
 	})
+	database.MigrationLockID = cfg.Section67.DBMigrationLockID
+	respond.UseSection63ErrorCodes(cfg.Section67.Section63ErrorCodes)
 	if err != nil {
 		logging.Fatal("database", "connect dedicated database: %v", err)
 	}
