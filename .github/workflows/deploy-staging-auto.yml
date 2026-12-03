@@ -423,6 +423,20 @@ jobs:
             fi
           done
           PROBE
+          # CF Meet integration, read only: an authenticated lookup of a
+          # conversation that cannot exist. 404 proves the network path and an
+          # accepted platform credential; 401/403 means CF Meet rejects it. The
+          # credential stays inside the container and is never printed.
+          ssh "${opts[@]}" "$USER_@$HOST" bash -s <<'CFMEET' | tee -a "$scratch/probes"
+          set -uo pipefail
+          c=karrygo-communication-service
+          docker container inspect "$c" >/dev/null 2>&1 || { echo "CFMEET_SKIPPED not deployed"; exit 0; }
+          code=$(docker exec "$c" sh -c 'wget -S -q -T 10 -O /dev/null --header "Authorization: Bearer $COMMUNICATION_CFMEET_CREDENTIAL" "$COMMUNICATION_CFMEET_BASE_URL/v1/conversations/karryam-staging-readonly-probe" 2>&1 | awk "/HTTP\\//{print \$2}" | tail -1')
+          case "$code" in
+            404|400|422) echo "PROBE_OK cfmeet:credential status=$code" ;;
+            *) echo "PROBE_FAILED cfmeet:credential status=${code:-no-response}" ;;
+          esac
+          CFMEET
           ok=true
           if [ -n "$outstanding" ]; then echo "::error::services not on their current staging revision: $outstanding"; ok=false; fi
           if grep -q '^PROBE_FAILED' "$scratch/probes"; then echo "::error::private-network readiness failed: $(awk '$1=="PROBE_FAILED"{print $2}' "$scratch/probes" | tr '\n' ' ')"; ok=false; fi
