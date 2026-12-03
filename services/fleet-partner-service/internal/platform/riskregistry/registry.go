@@ -755,6 +755,8 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/approve", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/cancel", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/credit-note", RiskClass: ratelimit.RiskHighRisk},
+	{Method: "GET", Path: "/fleet-partner/v1/receivables/:receivableId/ledger", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/receivables/:receivableId/write-off", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/issue", RiskClass: ratelimit.RiskHighRisk},
 
 	// receivables: financial ledger-adjacent read content, same tier as

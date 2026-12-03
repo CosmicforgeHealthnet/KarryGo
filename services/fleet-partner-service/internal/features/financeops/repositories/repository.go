@@ -225,8 +225,51 @@ func (r *Repository) GetCreditNote(ctx context.Context, organizationID, id strin
 
 // InsertReceivable opens the receivable of an issued invoice.
 func (r *Repository) InsertReceivable(ctx context.Context, q database.Querier, organizationID, invoiceID string, amount int64, currency string, due time.Time) error {
-	_, err := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_receivable_entries(id,organization_id,invoice_id,original_amount_minor,outstanding_amount_minor,currency,due_at) VALUES($1,$2,$3,$4,$4,$5,$6)`, ids.New("rcv"), organizationID, invoiceID, amount, currency, due)
+	id := ids.New("rcv")
+	if _, err := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_receivable_entries(id,organization_id,invoice_id,original_amount_minor,outstanding_amount_minor,currency,due_at) VALUES($1,$2,$3,$4,$4,$5,$6)`, id, organizationID, invoiceID, amount, currency, due); err != nil {
+		return err
+	}
+	// Spec 57.6: the issue opens the receivable in the subledger.
+	if amount <= 0 {
+		return nil
+	}
+	return r.AppendReceivableLedger(ctx, q, models.ReceivableLedgerEntry{OrganizationID: organizationID, ReceivableID: id,
+		EntryType: "INVOICE_ISSUED", AmountMinor: amount, Currency: currency, BalanceAfterMinor: amount,
+		SourceType: "INVOICE", SourceID: invoiceID})
+}
+
+// AppendReceivableLedger appends one subledger entry (spec 57.6
+// receivable_ledger_entries). A repeat of the same source movement is a
+// no-op.
+func (r *Repository) AppendReceivableLedger(ctx context.Context, q database.Querier, e models.ReceivableLedgerEntry) error {
+	_, err := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_receivable_ledger_entries(id,organization_id,receivable_id,entry_type,amount_minor,currency,balance_after_minor,source_type,source_id,created_by)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(organization_id,source_type,source_id,entry_type) DO NOTHING`,
+		ids.New("rle"), e.OrganizationID, e.ReceivableID, e.EntryType, e.AmountMinor, e.Currency, e.BalanceAfterMinor, e.SourceType, e.SourceID, e.CreatedBy)
 	return err
+}
+
+// LockReceivableByID reads a receivable and its status FOR UPDATE.
+func (r *Repository) LockReceivableByID(ctx context.Context, q database.Querier, organizationID, id string) (models.ReceivableState, string, error) {
+	var s models.ReceivableState
+	var status string
+	err := r.q(q).QueryRow(ctx, `SELECT id,currency,original_amount_minor,paid_amount_minor,outstanding_amount_minor,source_version,status FROM fleet_partner_receivable_entries WHERE organization_id=$1 AND id=$2 FOR UPDATE`, organizationID, id).Scan(&s.ID, &s.Currency, &s.Original, &s.Paid, &s.Outstanding, &s.SourceVersion, &status)
+	return s, status, err
+}
+
+// WriteOffReceivable closes the unpaid remainder: the receivable keeps what
+// was paid and is WRITTEN_OFF.
+func (r *Repository) WriteOffReceivable(ctx context.Context, q database.Querier, organizationID, id string) error {
+	_, err := r.q(q).Exec(ctx, `UPDATE fleet_partner_receivable_entries SET original_amount_minor=paid_amount_minor,outstanding_amount_minor=0,status='WRITTEN_OFF',updated_at=now() WHERE organization_id=$1 AND id=$2`, organizationID, id)
+	return err
+}
+
+// ReceivableLedger lists one receivable's subledger entries in order.
+func (r *Repository) ReceivableLedger(ctx context.Context, organizationID, receivableID string) ([]map[string]any, error) {
+	rows, err := r.pool.Query(ctx, `SELECT row_to_json(e) FROM (SELECT id,entry_type AS "entryType",amount_minor AS "amountMinor",currency,balance_after_minor AS "balanceAfterMinor",source_type AS "sourceType",source_id AS "sourceId",occurred_at AS "occurredAt" FROM fleet_partner_receivable_ledger_entries WHERE organization_id=$1 AND receivable_id=$2 ORDER BY occurred_at,id) e`, organizationID, receivableID)
+	if err != nil {
+		return nil, err
+	}
+	return jsonList(rows)
 }
 
 // LockReceivable reads an invoice's receivable FOR UPDATE.

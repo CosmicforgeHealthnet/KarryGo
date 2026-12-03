@@ -29,7 +29,7 @@ func TenantRoutes() []Route {
 func coreRoutes() []Route {
 	return []Route{
 		{"GET", "/invoices", "listInvoices", "invoices.read", "INVOICES_ENABLED", "corporate", false, false}, {"POST", "/invoices", "createInvoice", "invoices.manage", "INVOICES_ENABLED", "corporate", true, false}, {"GET", "/invoices/:invoiceId", "getInvoice", "invoices.read", "INVOICES_ENABLED", "corporate", false, false}, {"PATCH", "/invoices/:invoiceId", "updateInvoice", "invoices.manage", "INVOICES_ENABLED", "corporate", true, true}, {"POST", "/invoices/:invoiceId/approve", "approveInvoice", "invoices.approve", "INVOICES_ENABLED", "corporate", true, true}, {"POST", "/invoices/:invoiceId/issue", "issueInvoice", "invoices.issue", "INVOICES_ENABLED", "corporate", true, true}, {"POST", "/invoices/:invoiceId/credit-note", "creditInvoice", "invoices.credit", "INVOICES_ENABLED", "corporate", true, true}, {"POST", "/invoices/:invoiceId/cancel", "cancelInvoice", "invoices.manage", "INVOICES_ENABLED", "corporate", true, true},
-		{"GET", "/receivables", "listReceivables", "receivables.read", "RECEIVABLES_ENABLED", "corporate", false, false}, {"GET", "/receivables/:receivableId", "getReceivable", "receivables.read", "RECEIVABLES_ENABLED", "corporate", false, false},
+		{"GET", "/receivables", "listReceivables", "receivables.read", "RECEIVABLES_ENABLED", "corporate", false, false}, {"GET", "/receivables/:receivableId", "getReceivable", "receivables.read", "RECEIVABLES_ENABLED", "corporate", false, false}, {"GET", "/receivables/:receivableId/ledger", "listReceivableLedger", "receivables.read", "RECEIVABLES_ENABLED", "corporate", false, false}, {"POST", "/receivables/:receivableId/write-off", "writeOffReceivable", "receivables.reconcile", "RECEIVABLES_ENABLED", "corporate", true, false},
 		{"GET", "/expenses", "listExpenses", "expenses.read", "EXPENSES_ENABLED", "corporate", false, false}, {"POST", "/expenses", "createExpense", "expenses.manage", "EXPENSES_ENABLED", "corporate", true, false}, {"GET", "/expenses/:expenseId", "getExpense", "expenses.read", "EXPENSES_ENABLED", "corporate", false, false}, {"PATCH", "/expenses/:expenseId", "updateExpense", "expenses.manage", "EXPENSES_ENABLED", "corporate", true, true}, {"POST", "/expenses/:expenseId/submit", "submitExpense", "expenses.manage", "EXPENSES_ENABLED", "corporate", true, true}, {"POST", "/expenses/:expenseId/approve", "approveExpense", "expenses.approve", "EXPENSES_ENABLED", "corporate", true, true}, {"POST", "/expenses/:expenseId/reject", "rejectExpense", "expenses.approve", "EXPENSES_ENABLED", "corporate", true, true}, {"POST", "/expenses/:expenseId/reverse", "reverseExpense", "expenses.reverse", "EXPENSES_ENABLED", "corporate", true, true},
 		{"GET", "/budgets", "listBudgets", "budgets.read", "BUDGETS_ENABLED", "corporate", false, false}, {"POST", "/budgets", "createBudget", "budgets.manage", "BUDGETS_ENABLED", "corporate", true, false}, {"GET", "/budgets/:budgetId", "getBudget", "budgets.read", "BUDGETS_ENABLED", "corporate", false, false}, {"PATCH", "/budgets/:budgetId", "updateBudget", "budgets.manage", "BUDGETS_ENABLED", "corporate", true, true}, {"POST", "/budgets/:budgetId/approve", "approveBudget", "budgets.approve", "BUDGETS_ENABLED", "corporate", true, true}, {"POST", "/budgets/:budgetId/close", "closeBudget", "budgets.manage", "BUDGETS_ENABLED", "corporate", true, true},
 		{"GET", "/compensation-rules", "listCompensationRules", "compensation.read", "COMPENSATION_ENABLED", "corporate", false, false}, {"POST", "/compensation-rules", "createCompensationRule", "compensation.manage", "COMPENSATION_ENABLED", "corporate", true, false}, {"GET", "/compensation-rules/:ruleId", "getCompensationRule", "compensation.read", "COMPENSATION_ENABLED", "corporate", false, false}, {"PATCH", "/compensation-rules/:ruleId", "updateCompensationRule", "compensation.manage", "COMPENSATION_ENABLED", "corporate", true, true}, {"POST", "/compensation-rules/:ruleId/approve", "approveCompensationRule", "compensation.approve", "COMPENSATION_ENABLED", "corporate", true, true}, {"POST", "/compensation-rules/:ruleId/deactivate", "deactivateCompensationRule", "compensation.manage", "COMPENSATION_ENABLED", "corporate", true, true},
@@ -115,6 +115,16 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 			return h.s.ListReceivables(c, t)
 		case "getReceivable":
 			return h.s.GetReceivable(c, t, c.Param("receivableId"))
+		case "listReceivableLedger":
+			return h.s.ReceivableLedger(c, t, c.Param("receivableId"))
+		case "writeOffReceivable":
+			var b struct {
+				Reason string `json:"reason"`
+			}
+			if !tenantcmd.Bind(c, &b) {
+				return nil, tenantcmd.ErrBound
+			}
+			return h.s.WriteOffReceivable(c, t, c.Param("receivableId"), b.Reason)
 		case "listExpenses":
 			return h.s.ListExpenses(c, t)
 		case "createExpense":

@@ -40,6 +40,11 @@ type Store interface {
 	AdjustReceivable(ctx context.Context, q database.Querier, organizationID, id string, original, outstanding int64, status string) error
 	InsertReceivablePayment(ctx context.Context, q database.Querier, receivableID string, in models.PaymentEvent, amount int64, currency string) error
 	ApplyReceivablePayment(ctx context.Context, q database.Querier, receivableID string, in models.PaymentEvent, paid, outstanding int64, status string) error
+	// W3: receivables subledger (spec 57.6).
+	AppendReceivableLedger(ctx context.Context, q database.Querier, e models.ReceivableLedgerEntry) error
+	LockReceivableByID(ctx context.Context, q database.Querier, organizationID, id string) (models.ReceivableState, string, error)
+	WriteOffReceivable(ctx context.Context, q database.Querier, organizationID, id string) error
+	ReceivableLedger(ctx context.Context, organizationID, receivableID string) ([]map[string]any, error)
 	ListReceivables(ctx context.Context, organizationID string) ([]map[string]any, error)
 	GetReceivable(ctx context.Context, organizationID, id string) (map[string]any, error)
 	SweepOverdue(ctx context.Context, limit int) (int64, error)

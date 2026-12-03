@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -241,6 +242,11 @@ func (s *Service) CreditInvoice(ctx context.Context, t tenant.Context, id string
 		if err := s.o.Store.AdjustReceivable(ctx, tx, t.OrganizationID, receivable.ID, newOriginal, newOutstanding, models.ReceivableStatusAfterCredit(newOutstanding, receivable.Paid)); err != nil {
 			return err
 		}
+		if err := s.o.Store.AppendReceivableLedger(ctx, tx, models.ReceivableLedgerEntry{OrganizationID: t.OrganizationID,
+			ReceivableID: receivable.ID, EntryType: "CREDIT_NOTE", AmountMinor: in.AmountMinor, Currency: state.Currency,
+			BalanceAfterMinor: newOutstanding, SourceType: "CREDIT_NOTE", SourceID: noteID, CreatedBy: t.ActorID}); err != nil {
+			return err
+		}
 		newStatus := state.Status
 		if newOutstanding == 0 {
 			newStatus = "CREDITED"
@@ -320,6 +326,13 @@ func (s *Service) ApplyPayment(ctx context.Context, in models.PaymentEvent) erro
 		if err := s.o.Store.ApplyReceivablePayment(ctx, tx, receivable.ID, in, newPaid, newOutstanding, status); err != nil {
 			return err
 		}
+		if amount > 0 {
+			if err := s.o.Store.AppendReceivableLedger(ctx, tx, models.ReceivableLedgerEntry{OrganizationID: in.OrganizationID,
+				ReceivableID: receivable.ID, EntryType: "PAYMENT_RECEIVED", AmountMinor: amount, Currency: currency,
+				BalanceAfterMinor: newOutstanding, SourceType: "PAYMENT_EVENT", SourceID: in.EventID, CreatedBy: "payment-wallet-service"}); err != nil {
+				return err
+			}
+		}
 		if err := s.o.Store.SetInvoicePaymentStatus(ctx, tx, in.OrganizationID, in.InvoiceID, status); err != nil {
 			return err
 		}
@@ -336,4 +349,53 @@ func (s *Service) SweepOverdue(ctx context.Context, limit int) (int64, error) {
 		limit = 100
 	}
 	return s.o.Store.SweepOverdue(ctx, limit)
+}
+
+// WriteOffReceivable writes off a receivable's unpaid remainder (spec 57.6:
+// the write-off movement of the receivables subledger). The paid part
+// stands; the remainder leaves the open balance with a recorded reason.
+func (s *Service) WriteOffReceivable(ctx context.Context, t tenant.Context, id, reason string) (map[string]any, error) {
+	if err := s.gate(s.o.Flags.Receivables, true); err != nil {
+		return nil, err
+	}
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return nil, apperrors.Validation("A write-off reason is required.", []apperrors.FieldViolation{{Field: "reason", Message: "Required."}})
+	}
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		receivable, status, err := s.o.Store.LockReceivableByID(ctx, tx, t.OrganizationID, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperrors.NotFound("Resource not found.", nil)
+		} else if err != nil {
+			return err
+		}
+		if receivable.Outstanding <= 0 || status == "WRITTEN_OFF" || status == "REVERSED" || status == "DISPUTED" {
+			return apperrors.New(http.StatusConflict, "state_transition_invalid", "Only an open receivable with an unpaid balance can be written off.", nil)
+		}
+		if err := s.o.Store.WriteOffReceivable(ctx, tx, t.OrganizationID, id); err != nil {
+			return err
+		}
+		writeOffID := ids.New("rwo")
+		if err := s.o.Store.AppendReceivableLedger(ctx, tx, models.ReceivableLedgerEntry{OrganizationID: t.OrganizationID,
+			ReceivableID: id, EntryType: "WRITE_OFF", AmountMinor: receivable.Outstanding, Currency: receivable.Currency,
+			BalanceAfterMinor: 0, SourceType: "WRITE_OFF", SourceID: writeOffID, CreatedBy: t.ActorID}); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, t, "receivable.written_off.v1", "receivable", id, receivable.SourceVersion+1, map[string]any{"receivableId": id, "writeOffId": writeOffID, "currency": receivable.Currency, "amountMinor": receivable.Outstanding, "reason": reason})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.o.Store.GetReceivable(ctx, t.OrganizationID, id)
+}
+
+// ReceivableLedger lists one receivable's subledger entries.
+func (s *Service) ReceivableLedger(ctx context.Context, t tenant.Context, id string) ([]map[string]any, error) {
+	if err := s.gate(s.o.Flags.Receivables, false); err != nil {
+		return nil, err
+	}
+	if _, err := s.o.Store.GetReceivable(ctx, t.OrganizationID, id); err != nil {
+		return nil, err
+	}
+	return s.o.Store.ReceivableLedger(ctx, t.OrganizationID, id)
 }
