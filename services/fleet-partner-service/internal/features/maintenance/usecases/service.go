@@ -19,6 +19,7 @@ import (
 	assetmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/maintenance/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/shared/go/apperrors"
@@ -321,6 +322,19 @@ func (s *Service) UpdateWorkOrder(ctx context.Context, t tenant.Context, id, act
 	var v models.WorkOrder
 	e = s.tx(ctx, func(tx pgx.Tx) error {
 		var x error
+		if to == "COMPLETED" {
+			// Spec 57.5: a work order completes only when its checklist does.
+			if _, x = s.repo.LockWorkOrderStatus(ctx, tx, t.OrganizationID, id); x != nil {
+				return apperrors.NotFound("Resource not found.", x)
+			}
+			open, x := s.repo.OpenTaskCount(ctx, tx, t.OrganizationID, id)
+			if x != nil {
+				return x
+			}
+			if open > 0 {
+				return errorcodes.Conflict("work_order_tasks_incomplete", "Every work order task must be done or skipped before completion.")
+			}
+		}
 		v, x = s.repo.UpdateWorkOrder(ctx, tx, t.OrganizationID, id, in.ExpectedVersion, in, to, t.OrganizationUserID, raw)
 		if x != nil {
 			return apperrors.Conflict("Work order version conflict.", x)

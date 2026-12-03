@@ -696,6 +696,9 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/approve", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/complete", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/return-to-service", RiskClass: ratelimit.RiskSensitive},
+	{Method: "GET", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/tasks", RiskClass: ratelimit.RiskStandard},
+	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/tasks", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/tasks/:taskId/complete", RiskClass: ratelimit.RiskSensitive},
 
 	// Budgets + expenses + fuel-records: financial workflow records, but not
 	// themselves wallet/ledger money movement (that's finance/* below) --

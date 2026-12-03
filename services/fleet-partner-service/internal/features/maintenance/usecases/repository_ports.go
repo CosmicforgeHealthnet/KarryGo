@@ -25,4 +25,11 @@ type Repository interface {
 	InsertWorkOrderHistory(ctx context.Context, q database.Querier, org, id, previous, next, actor, reason string, version int64) error
 	ApproveReturnToService(ctx context.Context, q database.Querier, org, id string, expected int64) (models.WorkOrder, error)
 	InsertReturnToServiceDecision(ctx context.Context, q database.Querier, org, workOrderID, assetID, reason string, evidence []byte, actor string) error
+
+	// W3: work order tasks (spec 57.5).
+	InsertTask(ctx context.Context, q database.Querier, id, org, workOrderID, description string, labour int, actor string) (models.WorkOrderTask, error)
+	ListTasks(ctx context.Context, org, workOrderID string) ([]models.WorkOrderTask, error)
+	CompleteTask(ctx context.Context, q database.Querier, org, workOrderID, id, status, note string, labour int, actor string) (models.WorkOrderTask, error)
+	OpenTaskCount(ctx context.Context, q database.Querier, org, workOrderID string) (int, error)
+	LockWorkOrderStatus(ctx context.Context, q database.Querier, org, id string) (string, error)
 }

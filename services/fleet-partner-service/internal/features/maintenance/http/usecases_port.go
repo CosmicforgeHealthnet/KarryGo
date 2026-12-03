@@ -17,4 +17,7 @@ type UseCases interface {
 	CreateWorkOrder(ctx context.Context, t tenant.Context, v models.WorkOrder) (models.WorkOrder, error)
 	UpdateWorkOrder(ctx context.Context, t tenant.Context, id, action string, in models.WorkAction) (models.WorkOrder, error)
 	ReturnToService(ctx context.Context, t tenant.Context, id string, in models.WorkAction) (models.WorkOrder, error)
+	ListTasks(ctx context.Context, t tenant.Context, workOrderID string) ([]models.WorkOrderTask, error)
+	AddTask(ctx context.Context, t tenant.Context, workOrderID string, in models.TaskInput) (models.WorkOrderTask, error)
+	CompleteTask(ctx context.Context, t tenant.Context, workOrderID, taskID string, in models.TaskInput) (models.WorkOrderTask, error)
 }
