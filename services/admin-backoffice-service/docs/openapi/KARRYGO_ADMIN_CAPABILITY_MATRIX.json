@@ -10932,7 +10932,7 @@
       "TestHQSupportChatsMapOwnerRefusalsAndNeedTheFlag",
       "TestHQRoutesDefaultDisabledAndWritesKillSwitch"
     ],
-    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
     "fallback": "Fail closed. Unknown owner outcomes are read back by original identity, never resubmitted; stale or partial data is labelled, never zero-filled."
   },
   {
@@ -10958,7 +10958,7 @@
       "TestHQSupportChatsMapOwnerRefusalsAndNeedTheFlag",
       "TestHQRoutesDefaultDisabledAndWritesKillSwitch"
     ],
-    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
     "fallback": "Fail closed. Unknown owner outcomes are read back by original identity, never resubmitted; stale or partial data is labelled, never zero-filled."
   },
   {
@@ -10984,7 +10984,7 @@
       "TestHQSupportChatsMapOwnerRefusalsAndNeedTheFlag",
       "TestHQRoutesDefaultDisabledAndWritesKillSwitch"
     ],
-    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
     "fallback": "Fail closed. Unknown owner outcomes are read back by original identity, never resubmitted; stale or partial data is labelled, never zero-filled."
   },
   {
@@ -11010,7 +11010,7 @@
       "TestHQSupportChatsMapOwnerRefusalsAndNeedTheFlag",
       "TestHQRoutesDefaultDisabledAndWritesKillSwitch"
     ],
-    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
     "fallback": "Fail closed. Unknown owner outcomes are read back by original identity, never resubmitted; stale or partial data is labelled, never zero-filled."
   },
   {
@@ -11036,7 +11036,33 @@
       "TestHQSupportChatsMapOwnerRefusalsAndNeedTheFlag",
       "TestHQRoutesDefaultDisabledAndWritesKillSwitch"
     ],
-    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+    "fallback": "Fail closed. Unknown owner outcomes are read back by original identity, never resubmitted; stale or partial data is labelled, never zero-filled."
+  },
+  {
+    "id": "hq.chats.hold",
+    "version": "1.0",
+    "owner": "communication-service",
+    "source_endpoint": "/internal/communication/v1/support/threads[/{id}/messages|attachments|join|leave]",
+    "bridge_endpoint": "/hq/support/chats/{thread_id}/legal-holds",
+    "method": "POST",
+    "state": "AVAILABLE",
+    "permission": "hq.chats.hold",
+    "scope": "karryam + exact market + zone + organization + tenant; delegated staff; signed policy rule naming owner and karryam.support-chats.v1",
+    "risk": "R2",
+    "privacy": "PRIVATE_CONVERSATION",
+    "source_version_required": false,
+    "idempotency_required": false,
+    "approval": "Signed governance policy required; no production approval supplied.",
+    "evidence": "Immutable Bridge audit; durable orchestration rows; owner read-back for owner effects.",
+    "feature_flag": "ADMIN_HQ_SUPPORT_CHATS_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
+    "tests": [
+      "TestHQSupportChatsActForVerifiedStaffOnly",
+      "TestHQSupportChatsRefuseBadRequests",
+      "TestHQSupportChatsMapOwnerRefusalsAndNeedTheFlag",
+      "TestHQRoutesDefaultDisabledAndWritesKillSwitch"
+    ],
+    "blocker": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
     "fallback": "Fail closed. Unknown owner outcomes are read back by original identity, never resubmitted; stale or partial data is labelled, never zero-filled."
   }
 ]

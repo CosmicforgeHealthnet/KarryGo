@@ -271,6 +271,16 @@ func (c Client) SupportJoin(ctx context.Context, a SupportAgent, threadID string
 	return out, err
 }
 
+// SupportLegalHold puts a chat on legal hold (never deleted while held) or
+// lifts the hold.
+func (c Client) SupportLegalHold(ctx context.Context, a SupportAgent, threadID string, hold bool) error {
+	body := struct {
+		SupportAgent
+		Hold bool `json:"hold"`
+	}{a, hold}
+	return c.do(ctx, http.MethodPost, "/internal/communication/v1/support/threads/"+url.PathEscape(threadID)+"/legal-hold", nil, body, nil)
+}
+
 // SupportLeave takes the agent out of a chat.
 func (c Client) SupportLeave(ctx context.Context, a SupportAgent, threadID string) error {
 	return c.do(ctx, http.MethodPost, "/internal/communication/v1/support/threads/"+url.PathEscape(threadID)+"/leave", nil, a, nil)

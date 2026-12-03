@@ -34,6 +34,7 @@ ROUTES = [
     ("hq.chats.file", "/hq/support/chats/{thread_id}/files", "POST", "communication-service", "karryam.support-chats.v1", "READ_ONLY", "R2", "ADMIN_HQ_SUPPORT_CHATS_ENABLED", "PRIVATE_CONVERSATION", False, "HQSupportChatFile", "HQSupportChatFileLink"),
     ("hq.chats.join", "/hq/support/chats/{thread_id}/joins", "POST", "communication-service", "karryam.support-chats.v1", "AVAILABLE", "R2", "ADMIN_HQ_SUPPORT_CHATS_ENABLED; ADMIN_REMOTE_WRITES_ENABLED", "PRIVATE_CONVERSATION", False, "HQSupportChatJoin", "HQSupportChatSession"),
     ("hq.chats.leave", "/hq/support/chats/{thread_id}/leaves", "POST", "communication-service", "karryam.support-chats.v1", "AVAILABLE", "R1", "ADMIN_HQ_SUPPORT_CHATS_ENABLED; ADMIN_REMOTE_WRITES_ENABLED", "PRIVATE_CONVERSATION", False, "HQSupportChatCase", "HQSupportChatLeft"),
+    ("hq.chats.hold", "/hq/support/chats/{thread_id}/legal-holds", "POST", "communication-service", "karryam.support-chats.v1", "AVAILABLE", "R2", "ADMIN_HQ_SUPPORT_CHATS_ENABLED; ADMIN_REMOTE_WRITES_ENABLED", "PRIVATE_CONVERSATION", False, "HQSupportChatHold", "HQSupportChatHeld"),
 ]
 
 BLOCKER = {
@@ -42,7 +43,7 @@ BLOCKER = {
     "support-dispute-service": "Default disabled. Minimized projection of owner events; detail and actions remain owner-context scoped resource reads and owner commands.",
     "media-file-service": "Default disabled. Returns only opaque ids and the owner attestation digest for owner-attested adoptions; unadopted, document_file and signature legacy assets have no authoritative association and answer not found.",
     "admin-backoffice-service": "Default disabled. Bridge-local orchestration/projection metadata; owners remain authoritative.",
-    "communication-service": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+    "communication-service": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
 }
 
 
@@ -132,6 +133,8 @@ def support_chat_schemas(obj, string, opaque, uid, ts):
         "HQSupportChatFileLink": obj({"attachmentId": uid, "kind": opaque, "mediaType": string(maxLength=128), "fileName": string(maxLength=255), "durationMs": {"type": "integer", "minimum": 0}, "url": string(format="uri", maxLength=4096), "expiresAt": ts}),
         "HQSupportChatSession": obj({"userToken": string(maxLength=4096), "expiresAt": ts, "userId": uid, "conversationId": uid, "displayName": string(maxLength=80), "until": ts}),
         "HQSupportChatLeft": obj({"left": {"const": True}}),
+        "HQSupportChatHold": obj({**case, "hold": {"type": "boolean"}}, ["case_reference", "hold"]),
+        "HQSupportChatHeld": obj({"legalHold": {"type": "boolean"}}),
     }
 
 

@@ -40,6 +40,7 @@ type SupportStore interface {
 	ExpireSupport(ctx context.Context, q database.Querier, now time.Time, limit int) (int64, error)
 	ThreadsByReference(ctx context.Context, q database.Querier, sourceRef string, limit int) ([]threadmodels.Thread, error)
 	SupportUsers(ctx context.Context, q database.Querier, threadID string) ([]threadrepositories.SupportUser, error)
+	SetLegalHold(ctx context.Context, q database.Querier, threadID string, hold bool) (bool, error)
 }
 
 // Reader reads a conversation's history with a device of the system user.
@@ -473,6 +474,32 @@ func (s *Service) SupportLeave(ctx context.Context, caller string, a SupportAgen
 			return apperrors.NotFound("You are not in this chat.", nil)
 		}
 		return s.supportLog(ctx, q, caller, a, "SUPPORT_LEFT", threadID, nil)
+	})
+}
+
+// SupportLegalHold puts a chat on legal hold, so it is never deleted until
+// the hold is lifted, or lifts it (the chat is then deleted at the end of its
+// keep period as usual). Audited like every support action.
+func (s *Service) SupportLegalHold(ctx context.Context, caller string, a SupportAgent, threadID string, hold bool) error {
+	if err := s.admitSupport(caller, a); err != nil {
+		return err
+	}
+	if !validUUID(threadID) {
+		return apperrors.NotFound("This chat is not available.", nil)
+	}
+	action := "LEGAL_HOLD_SET"
+	if !hold {
+		action = "LEGAL_HOLD_LIFTED"
+	}
+	return s.tx(ctx, func(q database.Querier) error {
+		found, err := s.support.SetLegalHold(ctx, q, threadID, hold)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return apperrors.NotFound("This chat is not available. It may already have been deleted.", nil)
+		}
+		return s.supportLog(ctx, q, caller, a, action, threadID, nil)
 	})
 }
 

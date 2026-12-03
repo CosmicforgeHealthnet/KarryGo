@@ -43,6 +43,10 @@ func (f *fakeChats) SupportLeave(_ context.Context, a commcontract.SupportAgent,
 	f.note(a, thread)
 	return f.err
 }
+func (f *fakeChats) SupportLegalHold(_ context.Context, a commcontract.SupportAgent, thread string, _ bool) error {
+	f.note(a, thread)
+	return f.err
+}
 
 const chatThread = "6f1c2b0e-0000-4000-8000-000000000001"
 
@@ -51,6 +55,7 @@ func chatBridge(chats SupportChats) *Bridge {
 }
 
 func TestHQSupportChatsActForVerifiedStaffOnly(t *testing.T) {
+	hold := true
 	chats := &fakeChats{}
 	b := chatBridge(chats)
 	staff := security.Claims{Subject: "hq_staff_7"}
@@ -64,6 +69,7 @@ func TestHQSupportChatsActForVerifiedStaffOnly(t *testing.T) {
 		{"hq.chats.file", "/hq/support/chats/" + chatThread + "/files", hqBody{CaseReference: "case_42", AttachmentID: "6f1c2b0e-0000-4000-8000-000000000009"}},
 		{"hq.chats.join", "/hq/support/chats/" + chatThread + "/joins", hqBody{CaseReference: "case_42", Minutes: 30}},
 		{"hq.chats.leave", "/hq/support/chats/" + chatThread + "/leaves", hqBody{CaseReference: "case_42"}},
+		{"hq.chats.hold", "/hq/support/chats/" + chatThread + "/legal-holds", hqBody{CaseReference: "case_42", Hold: &hold}},
 	}
 	for _, c := range cases {
 		if _, status, code := b.hqChat(ctx, c.id, c.path, staff, c.in); code != "" {
@@ -99,6 +105,7 @@ func TestHQSupportChatsRefuseBadRequests(t *testing.T) {
 		{"page too large", "hq.chats.read", "/hq/support/chats/" + chatThread + "/transcripts", hqBody{CaseReference: "case_42", Limit: 101}},
 		{"file not a uuid", "hq.chats.file", "/hq/support/chats/" + chatThread + "/files", hqBody{CaseReference: "case_42", AttachmentID: "x"}},
 		{"join too long", "hq.chats.join", "/hq/support/chats/" + chatThread + "/joins", hqBody{CaseReference: "case_42", Minutes: 241}},
+		{"hold not said", "hq.chats.hold", "/hq/support/chats/" + chatThread + "/legal-holds", hqBody{CaseReference: "case_42"}},
 	}
 	for _, c := range bad {
 		if _, status, code := b.hqChat(ctx, c.id, c.path, staff, c.in); status != 400 || code == "" {

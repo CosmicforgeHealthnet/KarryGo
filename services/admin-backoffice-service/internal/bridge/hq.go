@@ -49,6 +49,7 @@ var hqRoutes = map[string]hqRoute{
 	"hq.chats.file":         {"communication-service", "karryam.support-chats.v1", false},
 	"hq.chats.join":         {"communication-service", "karryam.support-chats.v1", true},
 	"hq.chats.leave":        {"communication-service", "karryam.support-chats.v1", true},
+	"hq.chats.hold":         {"communication-service", "karryam.support-chats.v1", true},
 }
 
 // HQFlags are KarryGo-owned rollout switches; HQ cannot supply them.
@@ -144,6 +145,7 @@ type hqBody struct {
 	Limit           int                   `json:"limit"`
 	AttachmentID    string                `json:"attachment_id"`
 	Minutes         int                   `json:"minutes"`
+	Hold            *bool                 `json:"hold"`
 }
 
 func pathID(path, prefix, suffix string) (string, bool) {
@@ -306,7 +308,7 @@ func (b *Bridge) serveHQ(w http.ResponseWriter, r *http.Request, body []byte, ac
 			return
 		}
 		err = e
-	case "hq.chats.find", "hq.chats.read", "hq.chats.file", "hq.chats.join", "hq.chats.leave":
+	case "hq.chats.find", "hq.chats.read", "hq.chats.file", "hq.chats.join", "hq.chats.leave", "hq.chats.hold":
 		a.ReasonCode = in.CaseReference
 		chat, status, code := b.hqChat(ctx, id, path, actor, in)
 		if code != "" {

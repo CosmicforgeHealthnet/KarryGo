@@ -3,7 +3,7 @@ package bridge
 // HQ support in Karryam chats (karryam.support-chats.v1). A verified HQ
 // support agent, for a support case, finds the chats of an order, delivery,
 // booking or trip, reads their history, opens their files, and joins or
-// leaves an open chat. communication-service owns the chats and keeps its own
+// leaves an open chat, and puts a chat on legal hold so it is never deleted. communication-service owns the chats and keeps its own
 // append-only log of every access; the bridge audits each request as for
 // every HQ route. The agent is always the verified staff subject: nothing in
 // the request names who acts.
@@ -26,6 +26,7 @@ type SupportChats interface {
 	SupportAttachment(ctx context.Context, a commcontract.SupportAgent, threadID, attachmentID string) (json.RawMessage, error)
 	SupportJoin(ctx context.Context, a commcontract.SupportAgent, threadID string, minutes int) (json.RawMessage, error)
 	SupportLeave(ctx context.Context, a commcontract.SupportAgent, threadID string) error
+	SupportLegalHold(ctx context.Context, a commcontract.SupportAgent, threadID string, hold bool) error
 }
 
 // ConfigureSupportChats turns on the hq.chats.* routes. ConfigureHQ must run
@@ -83,6 +84,15 @@ func (b *Bridge) hqChat(ctx context.Context, id, path string, actor security.Cla
 	case "hq.chats.leave":
 		err = b.supportChats.SupportLeave(ctx, agent, thread)
 		result = json.RawMessage(`{"left":true}`)
+	case "hq.chats.hold":
+		if in.Hold == nil {
+			return nil, 400, "invalid_command"
+		}
+		err = b.supportChats.SupportLegalHold(ctx, agent, thread, *in.Hold)
+		result = json.RawMessage(`{"legalHold":false}`)
+		if *in.Hold {
+			result = json.RawMessage(`{"legalHold":true}`)
+		}
 	default:
 		return nil, 404, "not_found"
 	}

@@ -100,6 +100,26 @@ func (h *handler) supportJoin(c *gin.Context) {
 	ok(c, http.StatusCreated, r)
 }
 
+type holdBody struct {
+	AgentID string `json:"agentId"`
+	CaseRef string `json:"caseRef"`
+	Hold    *bool  `json:"hold"`
+}
+
+func (h *handler) supportLegalHold(c *gin.Context) {
+	var b holdBody
+	if err := c.ShouldBindJSON(&b); err != nil || b.Hold == nil {
+		httpx.Abort(c, apperrors.BadRequest("Request body must be JSON with agentId, caseRef and hold.", err))
+		return
+	}
+	a := threadusecases.SupportAgent{ID: b.AgentID, CaseRef: b.CaseRef}
+	if err := h.service.SupportLegalHold(c.Request.Context(), c.GetString("service_name"), a, c.Param("threadId"), *b.Hold); err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	ok(c, http.StatusOK, gin.H{"legalHold": *b.Hold})
+}
+
 func (h *handler) supportLeave(c *gin.Context) {
 	var b supportBody
 	if err := c.ShouldBindJSON(&b); err != nil {

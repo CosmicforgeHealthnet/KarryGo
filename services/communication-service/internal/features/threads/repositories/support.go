@@ -103,9 +103,12 @@ func (s *Store) ExpireSupport(ctx context.Context, q database.Querier, now time.
 }
 
 // ThreadsByReference lists every thread about one order, delivery, booking
-// or trip, newest first, purged ones included as tombstones.
+// or trip, newest first, purged ones included as tombstones. Ride and haul
+// chats are one per driver ("<booking>:<driver>"), so the booking id finds
+// each driver's chat.
 func (s *Store) ThreadsByReference(ctx context.Context, q database.Querier, sourceRef string, limit int) ([]threadmodels.Thread, error) {
-	rows, err := q.Query(ctx, `SELECT `+threadColumns+` FROM comm_threads WHERE source_ref = $1 OR source_ref = 'dsp-' || $1
+	rows, err := q.Query(ctx, `SELECT `+threadColumns+` FROM comm_threads
+		WHERE source_ref = $1 OR source_ref = 'dsp-' || $1 OR starts_with(source_ref, $1 || ':') OR starts_with(source_ref, 'dsp-' || $1 || ':')
 		ORDER BY created_at DESC LIMIT $2`, sourceRef, limit)
 	if err != nil {
 		return nil, fmt.Errorf("threads by reference: %w", err)
@@ -120,6 +123,16 @@ func (s *Store) ThreadsByReference(ctx context.Context, q database.Querier, sour
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// SetLegalHold puts a thread on or off legal hold, reporting whether the
+// thread exists and still has its content (a purged thread cannot be held).
+func (s *Store) SetLegalHold(ctx context.Context, q database.Querier, threadID string, hold bool) (bool, error) {
+	tag, err := q.Exec(ctx, `UPDATE comm_threads SET legal_hold = $2, updated_at = now() WHERE id = $1 AND state <> 'PURGED'`, threadID, hold)
+	if err != nil {
+		return false, fmt.Errorf("set legal hold: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // SupportUser is a support agent's CF Meet user in a thread.

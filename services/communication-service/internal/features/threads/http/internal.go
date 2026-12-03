@@ -55,6 +55,7 @@ func Register(router *gin.Engine, o Options) {
 		support.GET("/threads/:threadId/attachments/:attachmentId", h.supportAttachment)
 		support.POST("/threads/:threadId/join", h.supportJoin)
 		support.POST("/threads/:threadId/leave", h.supportLeave)
+		support.POST("/threads/:threadId/legal-hold", h.supportLegalHold)
 	}
 }
 

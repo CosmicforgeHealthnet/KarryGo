@@ -16,6 +16,7 @@ import (
 type fakeSupport struct {
 	store *fakeStore
 	joins map[string]*supportRow // thread:agent
+	holds []bool
 }
 
 type supportRow struct {
@@ -54,6 +55,11 @@ func (f *fakeSupport) ActiveSupport(_ context.Context, _ database.Querier, threa
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeSupport) SetLegalHold(_ context.Context, _ database.Querier, threadID string, hold bool) (bool, error) {
+	f.holds = append(f.holds, hold)
+	return threadID != "", nil
 }
 
 func (f *fakeSupport) ExpireSupport(_ context.Context, _ database.Querier, now time.Time, _ int) (int64, error) {
@@ -293,5 +299,24 @@ func TestSupportRulesHold(t *testing.T) {
 	}
 	if SupportName("") != "Karryam Support" {
 		t.Fatal("support name fallback")
+	}
+}
+
+func TestSupportLegalHoldIsAudited(t *testing.T) {
+	r := newSupportRig(t)
+	ft := r.only(t)
+	if err := r.svc.SupportLegalHold(context.Background(), backOffice, agent, ft.t.ID, true); err != nil || !r.logged("LEGAL_HOLD_SET") {
+		t.Fatalf("hold: %v", err)
+	}
+	if err := r.svc.SupportLegalHold(context.Background(), backOffice, agent, ft.t.ID, false); err != nil || !r.logged("LEGAL_HOLD_LIFTED") {
+		t.Fatalf("lift: %v", err)
+	}
+	noCase := agent
+	noCase.CaseRef = ""
+	if err := r.svc.SupportLegalHold(context.Background(), backOffice, noCase, ft.t.ID, true); err == nil {
+		t.Fatal("a hold without a case was allowed")
+	}
+	if err := r.svc.SupportLegalHold(context.Background(), "customer-service", agent, ft.t.ID, true); err == nil {
+		t.Fatal("a non-support service set a hold")
 	}
 }

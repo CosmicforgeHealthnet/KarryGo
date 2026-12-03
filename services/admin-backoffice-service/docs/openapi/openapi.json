@@ -122159,7 +122159,7 @@
       "post": {
         "operationId": "hq.chats.find",
         "summary": "hq.chats.find",
-        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
         "x-capability-state": "READ_ONLY",
         "x-owner": "communication-service",
         "x-required-permission": "hq.chats.find",
@@ -122439,7 +122439,7 @@
       "post": {
         "operationId": "hq.chats.read",
         "summary": "hq.chats.read",
-        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
         "x-capability-state": "READ_ONLY",
         "x-owner": "communication-service",
         "x-required-permission": "hq.chats.read",
@@ -122729,7 +122729,7 @@
       "post": {
         "operationId": "hq.chats.file",
         "summary": "hq.chats.file",
-        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
         "x-capability-state": "READ_ONLY",
         "x-owner": "communication-service",
         "x-required-permission": "hq.chats.file",
@@ -123019,7 +123019,7 @@
       "post": {
         "operationId": "hq.chats.join",
         "summary": "hq.chats.join",
-        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
         "x-capability-state": "AVAILABLE",
         "x-owner": "communication-service",
         "x-required-permission": "hq.chats.join",
@@ -123309,7 +123309,7 @@
       "post": {
         "operationId": "hq.chats.leave",
         "summary": "hq.chats.leave",
-        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join and leave append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
         "x-capability-state": "AVAILABLE",
         "x-owner": "communication-service",
         "x-required-permission": "hq.chats.leave",
@@ -123589,6 +123589,296 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/HQSupportChatCase"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/karryam-admin/v1/hq/support/chats/{thread_id}/legal-holds": {
+      "post": {
+        "operationId": "hq.chats.hold",
+        "summary": "hq.chats.hold",
+        "description": "Default disabled. Every request needs a support case reference; the agent is the verified staff subject. communication-service logs each lookup, read, file, join, leave and legal hold append-only. Chats carry no market or tenant at the source, so the signed rule must grant these only to platform-wide support roles. A join is time-limited (5-240 minutes) and shows to participants as Karryam Support.",
+        "x-capability-state": "AVAILABLE",
+        "x-owner": "communication-service",
+        "x-required-permission": "hq.chats.hold",
+        "parameters": [
+          {
+            "name": "market",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "organization",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "tenant",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Authorized local metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "contract_version": {
+                      "const": "1.0"
+                    },
+                    "product": {
+                      "const": "karryam"
+                    },
+                    "correlation_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "as_of": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "freshness": {
+                      "enum": [
+                        "LIVE",
+                        "RECENT",
+                        "STALE",
+                        "PARTIAL",
+                        "UNKNOWN",
+                        "UNAVAILABLE"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/HQSupportChatHeld"
+                    },
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "pattern": "^[a-z_]+$"
+                        },
+                        "message": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "operation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "contract_version",
+                    "product",
+                    "correlation_id",
+                    "as_of",
+                    "freshness",
+                    "result"
+                  ],
+                  "not": {
+                    "required": [
+                      "error"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HQSupportChatHold"
               }
             }
           }
@@ -137520,6 +137810,36 @@
         },
         "required": [
           "left"
+        ]
+      },
+      "HQSupportChatHold": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "case_reference": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+            "maxLength": 128
+          },
+          "hold": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_reference",
+          "hold"
+        ]
+      },
+      "HQSupportChatHeld": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "legalHold": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "legalHold"
         ]
       },
       "SupportResourcesSnapshot": {
