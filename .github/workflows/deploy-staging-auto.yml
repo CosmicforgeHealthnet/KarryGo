@@ -1,21 +1,29 @@
 name: Deploy staging (automatic)
-# Staging only. Every push to staging builds and deploys the services whose code
-# changed. No second-person approval and no restore certification: staging is a
-# pre-launch test server. Two safety nets stay:
-#   1. the service's database is backed up on the server right before deploying;
-#   2. deploy-service.sh waits for the new version to be healthy and puts the
-#      previous version back automatically if it is not.
-# Explicit reviewed workflows remain for special staging cutovers.
+# Staging only. Every push to staging reconciles the server against the commit:
+# each service whose running revision is missing, unhealthy, unknown or older
+# than its code on staging is built and deployed. No second-person approval, no
+# deployment approval and no manual dispatch: CI passing on the exact commit is
+# the authorization. A failed or skipped deployment is retried by the next run,
+# because selection compares the server's actual runtime, not the last push.
 #
-# All registered services plus Vendor are reconciled. Special lifecycle paths
-# fail closed on missing enrollment or incompatible migrations.
+# Safety nets that stay in place:
+#   1. the exact commit's mandatory CI must be green before anything changes;
+#   2. every database is backed up on the server right before its deploy;
+#   3. migrations run through each service's own certified path (Dispatch and
+#      Vendor rehearse on an isolated restored copy first);
+#   4. deploy-service.sh / staging-special.sh health-check the new version and
+#      put the previous version back automatically if it is not healthy;
+#   5. after deploying, the whole server is inventoried again and must match.
+#
+# New services are provisioned automatically by deploy/platform/provision/
+# hooks. workflow_dispatch remains only as an optional re-run.
 on:
   push:
     branches: [staging]
   workflow_dispatch:
     inputs:
       services:
-        description: Comma-separated service keys to deploy now (e.g. fleet-partner-service)
+        description: Optional comma-separated service keys to deploy now (e.g. fleet-partner-service)
         required: true
         type: string
 permissions:
@@ -27,12 +35,16 @@ jobs:
   deploy:
     if: github.repository == 'CosmicforgeHealthnet/KarryGo' && github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     environment: staging
     permissions:
       contents: read
       packages: write
       actions: read
+    env:
+      # Secrets consumed only by provision hooks of new services. A hook
+      # receives the names that are present; values travel on stdin.
+      PROVISION_COMMUNICATION_CFMEET_CREDENTIAL: ${{ secrets.STAGING_COMMUNICATION_CFMEET_CREDENTIAL }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,8 +58,10 @@ jobs:
 
       - name: Validate deployment script syntax
         run: |
-          bash -n deploy/platform/bin/staging-special.sh
-          python3 -m py_compile deploy/platform/bin/vendor-rehearsal.py deploy/platform/bin/admin-auto-deploy.py
+          for f in deploy/platform/bin/*.sh deploy/platform/provision/*.sh; do
+            [ -e "$f" ] && bash -n "$f"
+          done
+          python3 -m py_compile deploy/platform/bin/vendor-rehearsal.py deploy/platform/bin/admin-auto-deploy.py deploy/platform/bin/reconcile-staging.py
 
       - name: Decide which services to deploy
         id: pick
@@ -76,26 +90,8 @@ jobs:
             printf '%s\n' "$KEY" > "$scratch/key"
             printf '%s\n' "$KNOWN" > "$scratch/known_hosts"
             opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts")
-            ssh "${opts[@]}" "$USER_@$HOST" bash -s -- $allowed <<'INVENTORY' > "$scratch/runtime"
-          set -euo pipefail
-          docker info --format '{{.ServerVersion}}' >/dev/null
-          for item in "$@"; do
-            service="${item%%:*}"; container="${item#*:}"
-            revision=missing
-            if docker container inspect "$container" >/dev/null 2>&1; then
-              state=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container")
-              image=$(docker inspect -f '{{.Image}}' "$container")
-              if [ "$state" = healthy ] || [ "$state" = running ]; then
-                revision=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
-                revision="${revision:-unknown}"
-                [ "$revision" != '<no value>' ] || revision=unknown
-              else
-                revision=unhealthy
-              fi
-            fi
-            printf '%s %s %s\n' "$service" "$container" "$revision"
-          done
-          INVENTORY
+            ssh "${opts[@]}" "$USER_@$HOST" bash -s -- $allowed < deploy/platform/bin/runtime-inventory.sh > "$scratch/runtime"
+            cat "$scratch/runtime"
             picked=$(python3 deploy/platform/bin/reconcile-staging.py select < "$scratch/runtime")
           fi
           # A first cutover needs both immutable images; the runtime check
@@ -128,22 +124,29 @@ jobs:
           opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts" -o ConnectTimeout=12)
           target="$USER_@$HOST"
           remote="/opt/karrygo/releases/$SHA/$GITHUB_RUN_ID/preflight"
+          inputs=$(env | sed -n 's/^PROVISION_\([A-Z0-9_]*\)=.\+$/\1/p' | tr '\n' ' ')
           mkdir -p "$scratch/platform"
           cp -r deploy/platform/bin deploy/platform/compose deploy/platform/network "$scratch/platform/"
+          [ ! -d deploy/platform/provision ] || cp -r deploy/platform/provision "$scratch/platform/"
           cp deploy/platform/services.tsv "$scratch/platform/"
           cp deploy/vendor-service/docker-compose.staging.yml "$scratch/platform/vendor.yml"
           ssh "${opts[@]}" "$target" "mkdir -p '$remote'"
           scp "${opts[@]}" -r "$scratch/platform" "$target:$remote/"
-          ssh "${opts[@]}" "$target" bash -s -- "$remote" "$SHA" $SERVICES <<'REMOTE' | tee "$scratch/result"
+          ssh "${opts[@]}" "$target" bash -s -- "$remote" "$SHA" "$inputs" $SERVICES <<'REMOTE' | tee "$scratch/result"
           set -euo pipefail
-          root="$1"; sha="$2"; shift 2
+          root="$1"; sha="$2"; inputs="$3"; shift 3
           cd "$root/platform"
           for svc in "$@"; do
             if out=$( (
               case "$svc" in
                 vendor-service|driver-dispatch-delivery-service|admin-backoffice-service|api-gateway|partner-web-service|analytics-service)
                   bash bin/staging-special.sh "$svc" "ghcr.io/cosmicforgehealthnet/$svc:$sha" preflight ;;
-                *) source bin/lib.sh; load_service "$svc"; check_service_files ;;
+                *)
+                  if [ -f "provision/$svc.sh" ]; then
+                    bash "provision/$svc.sh" check "$inputs"
+                  else
+                    source bin/lib.sh; load_service "$svc"; check_service_files
+                  fi ;;
               esac
             ) 2>&1 ); then
               echo "READY $svc"
@@ -183,14 +186,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push images (tagged with the commit)
+      - name: Build and push images in parallel (tagged with the commit)
         if: steps.preflight.outputs.services != ''
         env:
           SERVICES: ${{ steps.preflight.outputs.services }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          for s in $SERVICES; do
+          logs=$(mktemp -d)
+          build() {
+            local s="$1" df ref revision
             if [ "$s" = vendor-service ]; then df=services/vendor-service/Dockerfile; else
               df=$(grep -E "^$s[[:space:]]*\|" deploy/platform/services.tsv | cut -d'|' -f2 | tr -d ' ')
             fi
@@ -198,9 +203,9 @@ jobs:
             ref="ghcr.io/cosmicforgehealthnet/$s:$SHA"
             if docker pull -q "$ref" >/dev/null 2>&1; then
               revision=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")
-              [ "$revision" = "$SHA" ] || { echo "::error::Existing image revision mismatch: $s"; exit 1; }
+              [ "$revision" = "$SHA" ] || { echo "::error::Existing image revision mismatch: $s"; return 1; }
               echo "Reusing exact-commit image: $s"
-              continue
+              return 0
             fi
             echo "== building $s ($df)"
             docker buildx build --push --file "$df" \
@@ -208,8 +213,19 @@ jobs:
               --build-arg BUILD_COMMIT_SHA="$SHA" \
               --build-arg BUILD_VERSION="staging-$SHA" \
               --label org.opencontainers.image.revision="$SHA" \
-              --tag "ghcr.io/cosmicforgehealthnet/$s:$SHA" .
+              --tag "$ref" .
+          }
+          for s in $SERVICES; do
+            while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
+            ( build "$s" > "$logs/$s.log" 2>&1; echo $? > "$logs/$s.rc" ) &
           done
+          wait
+          failed=""
+          for s in $SERVICES; do
+            echo "::group::build $s"; cat "$logs/$s.log"; echo "::endgroup::"
+            [ "$(cat "$logs/$s.rc")" = 0 ] || failed="$failed $s"
+          done
+          [ -z "$failed" ] || { echo "::error::image build failed:$failed"; exit 1; }
 
       - name: Verify mandatory CI for the exact staging revision
         if: steps.preflight.outputs.services != ''
@@ -217,7 +233,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release/staging_auto_ci.py
 
-      - name: Back up, deploy and health-check on the server
+      - name: Provision, back up, migrate, deploy and health-check on the server
+        id: deploy
         if: steps.preflight.outputs.services != ''
         env:
           SERVICES: ${{ steps.preflight.outputs.services }}
@@ -233,17 +250,19 @@ jobs:
           scratch=$(mktemp -d)
           printf '%s\n' "$KEY" > "$scratch/key"; chmod 600 "$scratch/key"
           printf '%s\n' "$KNOWN" > "$scratch/known_hosts"
-          opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts")
+          opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts" -o ServerAliveInterval=30)
           target="$USER_@$HOST"
           remote="/opt/karrygo/releases/$SHA/${GITHUB_RUN_ID}"
+          inputs=$(env | sed -n 's/^PROVISION_\([A-Z0-9_]*\)=.\+$/\1/p' | tr '\n' ' ')
 
           mkdir -p "$scratch/bundle/platform/compose"
           cp -r deploy/platform/bin "$scratch/bundle/platform/bin"
+          [ ! -d deploy/platform/provision ] || cp -r deploy/platform/provision "$scratch/bundle/platform/provision"
           cp deploy/platform/services.tsv "$scratch/bundle/platform/"
           cp -r deploy/platform/network "$scratch/bundle/platform/network"
           cp deploy/vendor-service/docker-compose.staging.yml "$scratch/bundle/platform/vendor.yml"
-          for n in common api-gateway partner-web-service $SERVICES; do
-            [ "$n" = vendor-service ] || cp "deploy/platform/compose/$n.yml" "$scratch/bundle/platform/compose/"
+          for n in $(grep -vE '^\s*(#|$)' deploy/platform/services.tsv | cut -d'|' -f1 | tr -d ' ') common; do
+            cp "deploy/platform/compose/$n.yml" "$scratch/bundle/platform/compose/"
           done
 
           ssh "${opts[@]}" "$target" "mkdir -p '$remote'"
@@ -251,11 +270,15 @@ jobs:
           ssh "${opts[@]}" "$target" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin" <<< "$GHCR_TOKEN"
           trap 'ssh "${opts[@]}" "$target" "docker logout ghcr.io" || true; rm -rf "$scratch"' EXIT
 
-          # Preflight every selected service before changing any of them. A
-          # service whose private settings files are missing or not readable by
-          # the deploy account is skipped (never loosened); the others deploy,
-          # and the run still fails at the end naming each blocked file and
-          # the owner action.
+          # Provision new services (their hook generates private settings on
+          # the server; secret values travel on stdin only), then preflight
+          # every selected service before changing any of them.
+          provision_secrets() {
+            for name in $inputs; do
+              var="PROVISION_$name"
+              printf '%s=%s\n' "$name" "${!var}"
+            done
+          }
           ssh "${opts[@]}" "$target" bash -s -- "$remote" "$SHA" $SERVICES <<'PREFLIGHT' | tee "$scratch/preflight.out"
           set -uo pipefail
           remote="$1"; sha="$2"; shift 2
@@ -264,100 +287,137 @@ jobs:
             if out=$( (case "$svc" in
               vendor-service|driver-dispatch-delivery-service|admin-backoffice-service|api-gateway|partner-web-service|analytics-service)
                 bash bin/staging-special.sh "$svc" "ghcr.io/cosmicforgehealthnet/$svc:$sha" preflight ;;
-              *) source bin/lib.sh; load_service "$svc"; check_service_files ;;
+              *)
+                if [ -f "provision/$svc.sh" ]; then
+                  echo "PROVISION_PENDING $svc"
+                else
+                  source bin/lib.sh; load_service "$svc"; check_service_files
+                fi ;;
             esac) 2>&1 ); then
-              echo "PREFLIGHT_OK $svc"
+              if [[ "$out" == *"PROVISION_PENDING"* ]]; then echo "PREFLIGHT_PROVISION $svc"; else echo "PREFLIGHT_OK $svc"; fi
             else
               echo "PREFLIGHT_BLOCKED $svc $(printf '%s' "$out" | tr '\n' ' ')"
             fi
           done
           PREFLIGHT
+          # Provision hooks run in their own session so their stdin carries
+          # only the named secret values.
+          for svc in $(awk '$1=="PREFLIGHT_PROVISION"{print $2}' "$scratch/preflight.out"); do
+            if provision_secrets | ssh "${opts[@]}" "$target" "bash '$remote/platform/provision/$svc.sh' apply '$inputs'" | tee "$scratch/provision-$svc.out"; then
+              echo "PREFLIGHT_OK $svc" >> "$scratch/preflight.out"
+            else
+              echo "PREFLIGHT_BLOCKED $svc provisioning failed; see the step log" >> "$scratch/preflight.out"
+            fi
+          done
           blocked=$(awk '$1=="PREFLIGHT_BLOCKED"{print $2}' "$scratch/preflight.out" | tr '\n' ' ')
           deployable=$(awk '$1=="PREFLIGHT_OK"{print $2}' "$scratch/preflight.out" | tr '\n' ' ')
           echo "deployable: ${deployable:-none}; blocked: ${blocked:-none}"
-          SERVICES="$deployable"
 
+          deploy_one() {
+            ssh "${opts[@]}" "$target" "bash '$remote/platform/bin/auto-deploy-one.sh' '$1' 'ghcr.io/cosmicforgehealthnet/$1:$SHA'"
+          }
           failed=""
-          for s in $SERVICES; do
-            echo "== $s"
-            if ! ssh "${opts[@]}" "$target" bash -s -- "$remote" "$s" "ghcr.io/cosmicforgehealthnet/$s:$SHA" <<'REMOTE'
-          set -euo pipefail
-          umask 077
-          remote="$1"; svc="$2"; image="$3"
-          cd "$remote/platform"
-          source bin/lib.sh
-          case "$svc" in
-            vendor-service|driver-dispatch-delivery-service|admin-backoffice-service|api-gateway|partner-web-service|analytics-service)
-              exec bash bin/staging-special.sh "$svc" "$image" deploy ;;
-          esac
-          load_service "$svc"
-          # Pre-deploy database backup (kept 7 days).
-          dir=/opt/karrygo/backups/predeploy; mkdir -p "$dir"
-          # Every service's database container is karrygo-<home minus -service>-db.
-          db="karrygo-${SVC_HOME%-service}-db"
-          if [ "$(docker inspect -f '{{.State.Running}}' "$db" 2>/dev/null)" = true ]; then
-            out="$dir/$svc-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
-            docker exec "$db" sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > "$out"
-            test -s "$out" && gzip -t "$out"
-            echo "backed up database to $out"
-          else
-            [ "$svc" != notification-service ] || { echo "::error::Notification database backup required"; exit 1; }
-            echo "no database container for $svc; skipping backup"
-          fi
-          find "$dir" -name '*.sql.gz' -mtime +7 -delete || true
-          docker pull -q "$image" >/dev/null
-          if [ "$svc" = notification-service ]; then
-            # This command exists in the newly built image only. Never run it
-            # from the generic rollback path or start another consumer.
-            migration_release=$(mktemp "$SVC_DIR/migration.XXXXXX")
-            trap 'rm -f "$migration_release"' EXIT
-            printf 'IMAGE=%s\n' "$image" > "$migration_release"
-            RELEASE_OVERRIDE="$migration_release" svc_compose run --rm --no-deps -T app --migrate-only </dev/null
-            rm -f "$migration_release"
-            trap - EXIT
-            templates=$(docker exec -i "$db" sh -c 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}"' <<'SQL'
-          SELECT count(*) FROM notification_templates
-          WHERE locale='en-NG' AND key IN ('fleet.escalation.due','fleet.communication.message','fleet.automation.notice');
-          SQL
-            )
-            [ "$templates" = 3 ] || { echo "::error::Fleet notification migration evidence missing"; exit 1; }
-            echo "NOTIFICATION_MIGRATION_EVIDENCE fleet_templates=3"
-          fi
-          bash bin/deploy-service.sh "$svc" "$image"
-          if [ "$svc" = notification-service ]; then
-            actual_image=$(docker inspect -f '{{.Image}}' karrygo-notification-service)
-            revision=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$actual_image")
-            [ "$revision" = "${image##*:}" ] && [ "$(docker inspect -f '{{.State.Health.Status}}' karrygo-notification-service)" = healthy ]
-            echo "NOTIFICATION_RUNTIME_EVIDENCE revision=$revision health=healthy"
-          fi
-          if [ "$svc" = fleet-partner-service ]; then
-            expected="${image##*:}"
-            for container in karrygo-fleet-partner-api karrygo-fleet-partner-worker; do
-              actual_image=$(docker inspect -f '{{.Image}}' "$container")
-              revision=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$actual_image")
-              [ "$revision" = "$expected" ] || { echo "::error::Fleet running image revision mismatch"; exit 1; }
-              echo "FLEET_RUNTIME_EVIDENCE container=$container image=$actual_image revision=$revision"
-            done
-            [ "$(docker inspect -f '{{.State.Health.Status}}' karrygo-fleet-partner-api)" = healthy ]
-            echo 'FLEET_RUNTIME_EVIDENCE api_health=healthy'
-          fi
-          REMOTE
-            then
-              failed="$failed $s"
-              echo "::error::deployment failed for $s"
+          deployed=""
+          # Wave 1 (in order): the Gateway/Partner pair, then newly provisioned
+          # services, because other services are wired to them afterwards.
+          first=""
+          for s in api-gateway partner-web-service $(ls deploy/platform/provision 2>/dev/null | sed -n 's/\.sh$//p'); do
+            [[ " $deployable " = *" $s "* ]] && first="$first $s"
+          done
+          rest=""
+          for s in $deployable; do [[ " $first " = *" $s "* ]] || rest="$rest $s"; done
+          for s in $first; do
+            echo "::group::deploy $s"
+            if deploy_one "$s"; then deployed="$deployed $s"; else failed="$failed $s"; echo "::error::deployment failed for $s"; fi
+            echo "::endgroup::"
+          done
+          # Wire healthy new services into the services that call them. The
+          # hook edits only the callers' own private settings files.
+          reapply=""
+          for s in $deployed; do
+            if [ -f "deploy/platform/provision/$s.sh" ]; then
+              out=$(ssh "${opts[@]}" "$target" "bash '$remote/platform/provision/$s.sh' wire ''") || { failed="$failed $s-wiring"; echo "::error::wiring failed for $s"; }
+              printf '%s\n' "$out"
+              reapply="$reapply $(printf '%s\n' "$out" | awk '$1=="REAPPLY"{print $2}' | tr '\n' ' ')"
             fi
           done
+          # Wave 2: independent services in parallel (at most 3 at a time:
+          # Dispatch and Vendor each run an isolated rehearsal database).
+          logs="$scratch/logs"; mkdir -p "$logs"
+          for s in $rest; do
+            while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n || true; done
+            ( deploy_one "$s" > "$logs/$s.log" 2>&1; echo $? > "$logs/$s.rc" ) &
+          done
+          wait
+          for s in $rest; do
+            echo "::group::deploy $s"; cat "$logs/$s.log"; echo "::endgroup::"
+            if [ "$(cat "$logs/$s.rc")" = 0 ]; then deployed="$deployed $s"; else failed="$failed $s"; echo "::error::deployment failed for $s"; fi
+          done
+          # Callers whose settings changed but that were not redeployed now.
+          for s in $(printf '%s\n' $reapply | awk 'NF && !seen[$0]++'); do
+            [[ " $deployed " = *" $s "* ]] && continue
+            echo "::group::apply new settings to $s"
+            ssh "${opts[@]}" "$target" "bash '$remote/platform/bin/reapply-settings.sh' '$s'" || { failed="$failed $s-settings"; echo "::error::could not apply new settings to $s"; }
+            echo "::endgroup::"
+          done
+          echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
           [ -z "$failed" ] || { echo "::error::failed services:$failed"; exit 1; }
 
-          # Keep the disk from filling: drop unused images older than 7 days.
-          # Keep previously deployed rollback images; never prune them merely
-          # because a partial deployment has made them temporarily unused.
           ssh "${opts[@]}" "$target" "df -h / | tail -1"
-
           if [ -n "${blocked// /}" ]; then
             grep '^PREFLIGHT_BLOCKED' "$scratch/preflight.out" | sed 's/^PREFLIGHT_BLOCKED /::error::not deployed: /'
             exit 1
           fi
+
+      - name: Verify the whole staging runtime matches this commit
+        if: always() && steps.pick.outcome == 'success'
+        env:
+          HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
+          USER_: ${{ secrets.STAGING_DEPLOY_USER }}
+          KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          printf '%s\n' "$KEY" > "$scratch/key"
+          printf '%s\n' "$KNOWN" > "$scratch/known_hosts"
+          opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts")
+          allowed=$(python3 deploy/platform/bin/reconcile-staging.py targets)
+          ssh "${opts[@]}" "$USER_@$HOST" bash -s -- $allowed < deploy/platform/bin/runtime-inventory.sh > "$scratch/runtime"
+          while read -r svc container revision; do echo "RUNTIME service=$svc container=$container revision=$revision"; done < "$scratch/runtime"
+          outstanding=$(python3 deploy/platform/bin/reconcile-staging.py select < "$scratch/runtime")
+          # Every program container must answer /ready on the private network
+          # under its own name, as other services reach it.
+          probes=$(python3 deploy/platform/bin/reconcile-staging.py probes)
+          ssh "${opts[@]}" "$USER_@$HOST" bash -s -- $probes <<'PROBE' | tee "$scratch/probes"
+          set -uo pipefail
+          for item in "$@"; do
+            container="${item%%:*}"; port="${item#*:}"
+            if ! docker container inspect "$container" >/dev/null 2>&1; then
+              echo "PROBE_FAILED $container:$port missing"
+            elif docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{println $n}}{{end}}' "$container" | grep -qx karrygo-net; then
+              # Reached by name from another service on the shared network.
+              if docker exec karrygo-api-gateway wget -q -T 5 -O /dev/null "http://$container:$port/ready" >/dev/null 2>&1; then
+                echo "PROBE_OK $container:$port via=karrygo-net"
+              else
+                echo "PROBE_FAILED $container:$port via=karrygo-net"
+              fi
+            elif docker exec "$container" wget -q -T 5 -O /dev/null "http://127.0.0.1:$port/ready" >/dev/null 2>&1; then
+              # Private-network services (Admin, Analytics) answer only inside.
+              echo "PROBE_OK $container:$port via=private"
+            else
+              echo "PROBE_FAILED $container:$port"
+            fi
+          done
+          PROBE
+          ok=true
+          if [ -n "$outstanding" ]; then echo "::error::services not on their current staging revision: $outstanding"; ok=false; fi
+          if grep -q '^PROBE_FAILED' "$scratch/probes"; then echo "::error::private-network readiness failed: $(awk '$1=="PROBE_FAILED"{print $2}' "$scratch/probes" | tr '\n' ' ')"; ok=false; fi
+          $ok
+          echo "STAGING_RUNTIME_RECONCILED revision=$SHA"
 
       - name: Report unresolved VPS prerequisites
         if: always() && steps.preflight.outputs.blocked != ''

@@ -207,7 +207,7 @@ class Gates(unittest.TestCase):
             command.assert_not_called()
 
     def test_workflow_surfaces_and_credentials(self):
-        for name in ["deploy-platform.yml", "deploy-vendor-service.yml", "certify-staging-restore.yml"]:
+        for name in ["deploy-platform.yml", "certify-staging-restore.yml"]:
             data = yaml.load(Path(".github/workflows", name).read_text(), Loader=yaml.BaseLoader)
             self.assertEqual(set(data["on"]), {"workflow_dispatch"})
             self.assertEqual(data["concurrency"]["group"], "staging-release-runtime")
@@ -221,6 +221,18 @@ class Gates(unittest.TestCase):
             inputs = data["on"]["workflow_dispatch"]["inputs"]
             self.assertNotIn("default", inputs["services"])
             self.assertEqual(data["permissions"], {"contents": "read"})
+
+    def test_routine_staging_releases_have_no_legacy_manual_entrypoint(self):
+        workflows = Path(".github/workflows")
+        self.assertFalse((workflows / "deploy-vendor-service.yml").exists())
+        maintenance = yaml.load((workflows / "deploy-platform.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(set(maintenance["jobs"]), {"smtp"})
+        self.assertEqual(maintenance["on"]["workflow_dispatch"]["inputs"]["operation"]["options"],
+                         ["smtp-inspect", "smtp-activate", "smtp-rollback"])
+        automatic = yaml.load((workflows / "deploy-staging-auto.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(automatic["on"]["push"]["branches"], ["staging"])
+        self.assertNotIn("scripts/release/gate.py", str(automatic))
+        self.assertIn("scripts/release/staging_auto_ci.py", str(automatic))
 
     def test_actual_dispatch_scripts_refuse_deploy_and_rollback_before_host_tools(self):
         bash = "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else shutil.which("bash")

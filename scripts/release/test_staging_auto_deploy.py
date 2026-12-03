@@ -1,0 +1,81 @@
+"""Static acceptance for the automatic staging deployment path.
+
+The real Docker/PostgreSQL behaviour of the Dispatch forward migration is
+exercised by scripts/release/test-dispatch-forward-migrate.sh (its own CI job).
+These checks pin the wiring that keeps routine staging releases automatic and
+safe: no approval gate, runtime reconciliation, certified Dispatch migrations,
+provision hooks for new services and a post-deploy runtime verification.
+"""
+import importlib.util
+import pathlib
+import unittest
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+WORKFLOW = ROOT / ".github/workflows/deploy-staging-auto.yml"
+SPECIAL = ROOT / "deploy/platform/bin/staging-special.sh"
+FORWARD = ROOT / "deploy/platform/bin/dispatch-forward-migrate.sh"
+RECONCILE = ROOT / "deploy/platform/bin/reconcile-staging.py"
+
+
+def load_reconcile():
+    spec = importlib.util.spec_from_file_location("reconcile_staging", RECONCILE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class AutomaticStagingDeploy(unittest.TestCase):
+    def test_push_to_staging_deploys_without_approval(self):
+        data = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(data["on"]["push"]["branches"], ["staging"])
+        text = WORKFLOW.read_text()
+        self.assertNotIn("scripts/release/gate.py", text)
+        self.assertNotIn("required_reviewers", text)
+        steps = [s.get("name", "") for s in data["jobs"]["deploy"]["steps"]]
+        order = [
+            "Decide which services to deploy",
+            "Early VPS prerequisite check (read only)",
+            "Build and push images in parallel (tagged with the commit)",
+            "Verify mandatory CI for the exact staging revision",
+            "Provision, back up, migrate, deploy and health-check on the server",
+            "Verify the whole staging runtime matches this commit",
+        ]
+        self.assertEqual([s for s in steps if s in order], order)
+
+    def test_runtime_reconciliation_and_probes(self):
+        text = WORKFLOW.read_text()
+        self.assertIn("deploy/platform/bin/runtime-inventory.sh", text)
+        self.assertIn("reconcile-staging.py select", text)
+        self.assertIn("reconcile-staging.py probes", text)
+        reconcile = load_reconcile()
+        probes = dict(reconcile.probes("driver-dispatch-delivery-service"))
+        self.assertEqual(probes, {"karrygo-dispatch-delivery-service": "8103"})
+        self.assertEqual(reconcile.probes("vendor-service"), [("karrygo-vendor-api-staging", "8112")])
+
+    def test_dispatch_schema_change_goes_through_certification(self):
+        special = SPECIAL.read_text()
+        self.assertNotIn("forward migration certification required", special)
+        self.assertIn('exec bash "$PLATFORM_DIR/bin/dispatch-forward-migrate.sh" "$image" "$old"', special)
+        forward = FORWARD.read_text()
+        for marker in ("already-shipped migrations were edited or removed", "rehearsal_migrate=ok",
+                       "rehearsal_recovery=ok", "quiesced.dump", "result=RECOVERED", "result=HOLD",
+                       "result=COMPLETED", "fence_proof", "--network none"):
+            self.assertIn(marker, forward)
+
+    def test_mandatory_ci_runs_the_real_migration_acceptance(self):
+        data = yaml.load((ROOT / ".github/workflows/deployment-safety.yml").read_text(), Loader=yaml.BaseLoader)
+        job = data["jobs"]["dispatch-forward-migration"]
+        self.assertIn("scripts/release/test-dispatch-forward-migrate.sh", str(job["steps"]))
+
+    def test_new_services_are_provisioned_by_hooks(self):
+        text = WORKFLOW.read_text()
+        self.assertIn('provision/$svc.sh" check', text)
+        self.assertIn("provision/$svc.sh' apply", text)
+        self.assertIn("provision/$s.sh' wire", text)
+        self.assertIn("reapply-settings.sh", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
