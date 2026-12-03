@@ -160,7 +160,13 @@ func TestSection22FinancePayrollAndAuthorityBoundaries(t *testing.T) {
 	if v64(invoice, "subtotal_minor") != 3600 || v64(invoice, "total_minor") != 3800 {
 		t.Fatalf("server totals incorrect: %+v", invoice)
 	}
-	invoice, err = svc.ApproveInvoice(ctx, scope, invoice["id"].(string), v64(invoice, "version"))
+	// Section 58.9: submit, then a different person approves.
+	if invoice, err = svc.SubmitInvoice(ctx, scope, invoice["id"].(string), v64(invoice, "version")); err != nil {
+		t.Fatal(err)
+	}
+	invoiceApprover := scope
+	invoiceApprover.ActorID, invoiceApprover.OrganizationUserID = "usr_invoice_approver", "usr_invoice_approver"
+	invoice, err = svc.ApproveInvoice(ctx, invoiceApprover, invoice["id"].(string), v64(invoice, "version"))
 	if err != nil {
 		t.Fatal(err)
 	}

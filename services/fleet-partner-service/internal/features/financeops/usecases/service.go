@@ -16,6 +16,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/approvalgate"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
@@ -54,6 +55,8 @@ type Options struct {
 	Wallet PostingPort
 	Flags  models.Flags
 	Now    func() time.Time
+	// Approvals decides invoice voids (Section 58.9).
+	Approvals approvalgate.Port
 }
 
 // Service implements the finance-operations workflows.

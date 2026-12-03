@@ -1135,6 +1135,9 @@ var overrides = []Entry{
 	{Method: "PATCH", Path: "/fleet-partner/v1/notification-preferences/organization", RiskClass: ratelimit.RiskSensitive},
 	// Section 22/52 invoice submission, receivables ageing, profitability and cost allocation.
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/submit", RiskClass: ratelimit.RiskSensitive},
+	// Section 58.9 (W2): invoice rejection and status history.
+	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/reject", RiskClass: ratelimit.RiskSensitive},
+	{Method: "GET", Path: "/fleet-partner/v1/invoices/:invoiceId/status-history", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/receivables/ageing", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/profitability", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/profitability/snapshots", RiskClass: ratelimit.RiskStandard},

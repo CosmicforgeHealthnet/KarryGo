@@ -16,7 +16,7 @@ type Service interface {
 	UpdateInvoice(ctx context.Context, t tenant.Context, id string, in models.InvoiceInput) (map[string]any, error)
 	ApproveInvoice(ctx context.Context, t tenant.Context, id string, v int64) (map[string]any, error)
 	IssueInvoice(ctx context.Context, t tenant.Context, id string, v int64) (map[string]any, error)
-	CancelInvoice(ctx context.Context, t tenant.Context, id string, v int64) (map[string]any, error)
+	CancelInvoice(ctx context.Context, t tenant.Context, id string, in models.InvoiceCancelInput) (map[string]any, error)
 	CreditInvoice(ctx context.Context, t tenant.Context, id string, in models.CreditNoteInput) (map[string]any, error)
 	ListReceivables(ctx context.Context, t tenant.Context) ([]map[string]any, error)
 	GetReceivable(ctx context.Context, t tenant.Context, id string) (map[string]any, error)

@@ -60,8 +60,9 @@ func (h *Handler) RegisterTenantRoutes(g *gin.RouterGroup) {
 }
 
 type commandBody struct {
-	ExpectedVersion int64  `json:"expectedVersion"`
-	Reason          string `json:"reason"`
+	ExpectedVersion   int64  `json:"expectedVersion"`
+	Reason            string `json:"reason"`
+	ApprovalRequestID string `json:"approvalRequestId"`
 }
 
 func (h *Handler) handle(c *gin.Context, r Route) {
@@ -103,7 +104,7 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 			if r.OperationID == "issueInvoice" {
 				return h.s.IssueInvoice(c, t, c.Param("invoiceId"), v)
 			}
-			return h.s.CancelInvoice(c, t, c.Param("invoiceId"), v)
+			return h.s.CancelInvoice(c, t, c.Param("invoiceId"), models.InvoiceCancelInput{ExpectedVersion: v, Reason: b.Reason, ApprovalRequestID: b.ApprovalRequestID})
 		case "creditInvoice":
 			var in models.CreditNoteInput
 			if !tenantcmd.Bind(c, &in) {

@@ -169,7 +169,7 @@ func (r *Repository) ListInvoices(ctx context.Context, organizationID string, br
 // found.
 func (r *Repository) LockInvoice(ctx context.Context, q database.Querier, organizationID, id string) (models.InvoiceState, error) {
 	var s models.InvoiceState
-	err := r.q(q).QueryRow(ctx, `SELECT COALESCE(branch_id,''),status,version,currency,total_minor,due_date::timestamptz FROM fleet_partner_invoices WHERE organization_id=$1 AND id=$2 FOR UPDATE`, organizationID, id).Scan(&s.Branch, &s.Status, &s.Version, &s.Currency, &s.Total, &s.Due)
+	err := r.q(q).QueryRow(ctx, `SELECT COALESCE(branch_id,''),status,version,currency,total_minor,due_date::timestamptz,created_by,submitted_by FROM fleet_partner_invoices WHERE organization_id=$1 AND id=$2 FOR UPDATE`, organizationID, id).Scan(&s.Branch, &s.Status, &s.Version, &s.Currency, &s.Total, &s.Due, &s.CreatedBy, &s.SubmittedBy)
 	return s, notFoundOnNoRows(err)
 }
 
@@ -182,11 +182,42 @@ func (r *Repository) UpdateInvoiceTotals(ctx context.Context, q database.Querier
 }
 
 // SetInvoiceStatus moves an invoice to status and returns the version.
-func (r *Repository) SetInvoiceStatus(ctx context.Context, q database.Querier, organizationID, id, status string) (int64, error) {
+//
+// The row must still hold change.PreviousStatus, so a status write cannot
+// skip the use case's state check; the move is appended to the status
+// history in the same transaction (Section 58.9).
+func (r *Repository) SetInvoiceStatus(ctx context.Context, q database.Querier, organizationID, id string, change models.InvoiceStatusChange) (int64, error) {
 	var nv int64
-	err := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_invoices SET status=$3,issued_at=CASE WHEN $3='ISSUED' THEN now() ELSE issued_at END,cancelled_at=CASE WHEN $3='CANCELLED' THEN now() ELSE cancelled_at END,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 RETURNING version`, organizationID, id, status).Scan(&nv)
-	return nv, err
+	err := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_invoices SET status=$3,issued_at=CASE WHEN $3='ISSUED' THEN now() ELSE issued_at END,cancelled_at=CASE WHEN $3='CANCELLED' THEN now() ELSE cancelled_at END,voided_at=CASE WHEN $3='VOIDED' THEN now() ELSE voided_at END,submitted_by=CASE WHEN $3='PENDING_APPROVAL' THEN $5 ELSE submitted_by END,approved_by=CASE WHEN $3='APPROVED' THEN $5 ELSE approved_by END,rejection_reason=CASE WHEN $3='REJECTED' THEN $6 ELSE rejection_reason END,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND status=$4 RETURNING version`, organizationID, id, change.NewStatus, change.PreviousStatus, change.ActorID, change.Reason).Scan(&nv)
+	if err != nil {
+		return 0, notFoundOnNoRows(err)
+	}
+	change.Version = nv
+	return nv, r.InsertInvoiceStatusHistory(ctx, q, organizationID, id, change)
 }
+
+// InsertInvoiceStatusHistory appends one invoice status change.
+func (r *Repository) InsertInvoiceStatusHistory(ctx context.Context, q database.Querier, organizationID, invoiceID string, change models.InvoiceStatusChange) error {
+	_, err := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_invoice_status_history(id,organization_id,invoice_id,previous_status,new_status,command,actor_type,actor_id,reason,approval_reference,invoice_version)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, ids.New("ish"), organizationID, invoiceID, change.PreviousStatus, change.NewStatus, change.Command, change.ActorType, change.ActorID, change.Reason, change.ApprovalReference, change.Version)
+	return err
+}
+
+// ListInvoiceStatusHistory returns an invoice's status changes, oldest first.
+func (r *Repository) ListInvoiceStatusHistory(ctx context.Context, organizationID, invoiceID string) ([]map[string]any, error) {
+	rows, err := r.pool.Query(ctx, `SELECT row_to_json(h) FROM (SELECT previous_status AS "previousStatus",new_status AS "newStatus",command,actor_id AS "actorId",reason,approval_reference AS "approvalReference",invoice_version AS "invoiceVersion",occurred_at AS "occurredAt" FROM fleet_partner_invoice_status_history WHERE organization_id=$1 AND invoice_id=$2 ORDER BY occurred_at,invoice_version) h`, organizationID, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+	return jsonList(rows)
+}
+
+// MarkInvoiceVoided records the reversal credit note of a voided invoice.
+func (r *Repository) MarkInvoiceVoided(ctx context.Context, q database.Querier, organizationID, invoiceID, creditNoteID string) error {
+	_, err := r.q(q).Exec(ctx, `UPDATE fleet_partner_invoices SET void_credit_note_id=$3 WHERE organization_id=$1 AND id=$2`, organizationID, invoiceID, creditNoteID)
+	return err
+}
+
+
 
 // InsertInvoiceSnapshot stores the issued invoice snapshot.
 func (r *Repository) InsertInvoiceSnapshot(ctx context.Context, q database.Querier, organizationID, invoiceID string, version int64, snapshot []byte, actorID string) error {
@@ -203,9 +234,21 @@ func (r *Repository) CreditInvoiceTotals(ctx context.Context, q database.Querier
 }
 
 // SetInvoicePaymentStatus records the payment status a receivable reached.
+//
+// Only an issued, partially paid or overdue invoice takes a payment status;
+// the change is appended to the status history.
 func (r *Repository) SetInvoicePaymentStatus(ctx context.Context, q database.Querier, organizationID, invoiceID, status string) error {
-	_, err := r.q(q).Exec(ctx, `UPDATE fleet_partner_invoices SET status=$3,paid_at=CASE WHEN $3='PAID' THEN now() ELSE paid_at END,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2`, organizationID, invoiceID, status)
-	return err
+	var previous string
+	var nv int64
+	err := r.q(q).QueryRow(ctx, `WITH prior AS (SELECT status FROM fleet_partner_invoices WHERE organization_id=$1 AND id=$2 FOR UPDATE)
+UPDATE fleet_partner_invoices i SET status=$3,paid_at=CASE WHEN $3='PAID' THEN now() ELSE paid_at END,version=version+1,updated_at=now() FROM prior WHERE i.organization_id=$1 AND i.id=$2 AND prior.status IN('ISSUED','PARTIALLY_PAID','OVERDUE') RETURNING prior.status,i.version`, organizationID, invoiceID, status).Scan(&previous, &nv)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil || previous == status {
+		return err
+	}
+	return r.InsertInvoiceStatusHistory(ctx, q, organizationID, invoiceID, models.InvoiceStatusChange{PreviousStatus: previous, NewStatus: status, Command: "payment", ActorType: "SYSTEM", ActorID: "payment-wallet-service", Version: nv})
 }
 
 // InsertCreditNote stores a credit note.
@@ -269,7 +312,21 @@ func (r *Repository) GetReceivable(ctx context.Context, organizationID, id strin
 }
 
 // SweepOverdue marks open receivables past due as OVERDUE.
-func (r *Repository) SweepOverdue(ctx context.Context, limit int) (int64, error) {
-	tag, err := r.pool.Exec(ctx, `WITH due AS (SELECT id,invoice_id FROM fleet_partner_receivable_entries WHERE status IN('OPEN','PARTIALLY_PAID') AND due_at<now() ORDER BY due_at LIMIT $1 FOR UPDATE SKIP LOCKED) UPDATE fleet_partner_receivable_entries r SET status='OVERDUE',updated_at=now() FROM due WHERE r.id=due.id`, limit)
-	return tag.RowsAffected(), err
+// It runs in the caller's transaction and returns the moved receivables so
+// the use case can move their invoices too.
+func (r *Repository) SweepOverdue(ctx context.Context, q database.Querier, limit int) ([]models.OverdueReceivable, error) {
+	rows, err := r.q(q).Query(ctx, `WITH due AS (SELECT id,invoice_id FROM fleet_partner_receivable_entries WHERE status IN('OPEN','PARTIALLY_PAID') AND due_at<now() ORDER BY due_at LIMIT $1 FOR UPDATE SKIP LOCKED) UPDATE fleet_partner_receivable_entries r SET status='OVERDUE',updated_at=now() FROM due WHERE r.id=due.id RETURNING r.organization_id,r.invoice_id`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.OverdueReceivable
+	for rows.Next() {
+		var v models.OverdueReceivable
+		if err := rows.Scan(&v.OrganizationID, &v.InvoiceID); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
