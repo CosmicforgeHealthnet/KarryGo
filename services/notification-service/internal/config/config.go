@@ -32,7 +32,11 @@ type Config struct {
 
 	// Section 17 campaign fulfilment. Default off: the private routes answer
 	// 503 and no engine runs.
-	CampaignsEnabled           bool
+	CampaignsEnabled bool
+	// FleetEventsEnabled mounts POST /internal/fleet-events/v1/events (W8):
+	// an audit copy of each Fleet event. Fleet signs with its
+	// NOTIFICATION_SERVICE_SECRETS entry. Default false.
+	FleetEventsEnabled         bool
 	CampaignSecretFile         string
 	CustomerServiceURL         string
 	CustomerAudienceSecretFile string
@@ -88,6 +92,7 @@ func Load() Config {
 		DeadLetterStream:    getEnv("NOTIFICATION_DEAD_LETTER_STREAM", "notification:dead_letters"),
 
 		CampaignsEnabled:           getEnvBool("NOTIFICATION_CAMPAIGNS_ENABLED", false),
+		FleetEventsEnabled:         getEnvBool("NOTIFICATION_FLEET_EVENTS_ENABLED", false),
 		CampaignSecretFile:         os.Getenv("NOTIFICATION_CAMPAIGN_SECRET_FILE"),
 		CustomerServiceURL:         os.Getenv("NOTIFICATION_CUSTOMER_SERVICE_URL"),
 		CustomerAudienceSecretFile: os.Getenv("NOTIFICATION_CUSTOMER_AUDIENCE_SECRET_FILE"),
