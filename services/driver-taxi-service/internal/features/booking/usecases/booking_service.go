@@ -122,6 +122,7 @@ type SchedulingConfig struct {
 }
 
 type BookingService struct {
+	hideDriverPhone  bool
 	bookings         bookingrepositories.BookingRepository
 	markets          MarketLookup
 	pricing          pricing.PricingClient
@@ -686,8 +687,14 @@ func (s *BookingService) GetAssignedDriver(ctx context.Context, id, customerID s
 	if err != nil {
 		return bookingmodels.PublicAssignedDriver{}, err
 	}
-	return driver.Public(booking.DriverContactable()), nil
+	// With in-app chat and calls on, the passenger never receives the
+	// driver's number.
+	return driver.Public(booking.DriverContactable() && !s.hideDriverPhone), nil
 }
+
+// UseInAppContact hides drivers' numbers from passengers, who reach them by
+// in-app chat and calls instead.
+func (s *BookingService) UseInAppContact(on bool) { s.hideDriverPhone = on }
 
 func (s *BookingService) ListByCustomer(ctx context.Context, customerID string, limit int) ([]bookingmodels.Booking, error) {
 	return s.bookings.ListByCustomer(ctx, strings.TrimSpace(customerID), limit)

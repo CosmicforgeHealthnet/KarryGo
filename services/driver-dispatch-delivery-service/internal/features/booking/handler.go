@@ -29,6 +29,16 @@ type Handler struct {
 	service     *Service
 	riders      RiderProfileReader
 	trackTokens *TrackTokenSigner
+	// hidePhone: in-app chat and calls are on, so customers never receive
+	// the rider's number (registered users keep numbers private).
+	hidePhone bool
+}
+
+// WithInAppContact hides the rider's number from customers: they reach the
+// rider by in-app chat and calls instead.
+func (h *Handler) WithInAppContact(on bool) *Handler {
+	h.hidePhone = on
+	return h
 }
 
 // WithTrackTokens enables POST /bookings/:id/track-token.
@@ -308,6 +318,9 @@ func (h *Handler) GetRiderContact(c *gin.Context) {
 	if err != nil {
 		httpx.Abort(c, err)
 		return
+	}
+	if h.hidePhone {
+		contact.Phone = ""
 	}
 	apiresponse.RespondSuccess(c, http.StatusOK, "Rider contact fetched.", contact)
 }

@@ -121,6 +121,8 @@ func main() {
 	if err != nil {
 		logging.Fatal("database", "create hauling database pool: %v", err)
 	}
+	// Customers reach drivers by in-app chat and calls, never their number.
+	bookinghttp.InAppContact = cfg.ChatActive()
 	if cfg.ChatActive() {
 		// Delivers the booking chat events to communication-service.
 		go (&haulchat.OutboxWorker{DB: db, URL: cfg.CommunicationURL, Secret: cfg.CommunicationSecret}).Run(ctx)

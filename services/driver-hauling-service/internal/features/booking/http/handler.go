@@ -20,7 +20,14 @@ type BookingHandler struct {
 	bookings     customerBookingReader
 	providerRepo providerReader
 	truckRepo    truckReader
+	// hideDriverPhone: in-app chat and calls are on, so customers never
+	// receive the driver's number.
+	hideDriverPhone bool
 }
+
+// InAppContact hides drivers' numbers from customers when in-app chat and
+// calls are on. Set once at startup.
+var InAppContact bool
 
 func NewBookingHandler(
 	svc *bookingusecases.BookingService,
