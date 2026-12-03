@@ -101,11 +101,11 @@ type Config struct {
 	// FleetMarketplaceFeedEnabled publishes open haulage requests to Fleet as
 	// marketplace opportunities (platform.request.offered/updated/cancelled/
 	// expired.v1) through the existing Fleet event outbox. Sections 11-12.
-	FleetMarketplaceFeedEnabled   bool
+	FleetMarketplaceFeedEnabled bool
 	// CommunicationURL and CommunicationSecret reach communication-service
 	// for customer-driver chat and calls; both empty keeps chat off.
-	CommunicationURL    string
-	CommunicationSecret []byte
+	CommunicationURL              string
+	CommunicationSecret           []byte
 	CommerceIntegrationEnabled    bool
 	CommerceIntegrationKillSwitch bool
 	FleetAllowedCallers           string

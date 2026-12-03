@@ -1,12 +1,12 @@
 package main
 
 import (
-	"cosmicforge/logistics/shared/go/commcontract/driverchat"
-	"cosmicforge/logistics/shared/go/commcontract"
-	haulchat "cosmicforge/logistics/services/hauling-service/internal/features/chat"
 	"context"
+	haulchat "cosmicforge/logistics/services/hauling-service/internal/features/chat"
 	"cosmicforge/logistics/services/hauling-service/internal/features/customershare"
 	haulingobservability "cosmicforge/logistics/services/hauling-service/internal/observability"
+	"cosmicforge/logistics/shared/go/commcontract"
+	"cosmicforge/logistics/shared/go/commcontract/driverchat"
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"net/http"
 	"strings"

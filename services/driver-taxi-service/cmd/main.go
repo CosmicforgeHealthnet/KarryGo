@@ -1,8 +1,6 @@
 package main
 
 import (
-	"cosmicforge/logistics/shared/go/commcontract/driverchat"
-	"cosmicforge/logistics/shared/go/commcontract"
 	"context"
 	"cosmicforge/logistics/services/taxi-service/internal/features/admininterventions"
 	taxiadminread "cosmicforge/logistics/services/taxi-service/internal/features/adminread"
@@ -11,6 +9,8 @@ import (
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminpolicy"
 	"cosmicforge/logistics/shared/go/adminpolicyenv"
+	"cosmicforge/logistics/shared/go/commcontract"
+	"cosmicforge/logistics/shared/go/commcontract/driverchat"
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"encoding/base64"
 	"errors"

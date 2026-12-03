@@ -1,9 +1,9 @@
 package authusecases
 
 import (
-	"log"
 	"context"
 	"crypto/hmac"
+	"log"
 	"time"
 
 	"github.com/google/uuid"

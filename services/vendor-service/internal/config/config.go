@@ -91,15 +91,15 @@ type Config struct {
 	// which runs customer-vendor chat and calls on CF Meet. Both empty keeps
 	// chat off: chat events stay durably pending and are delivered once set.
 	CommunicationURL, CommunicationSecret string
-	SupportURL, SupportSecret           string
-	AdminURL, AdminSecret               string
-	AnalyticsURL, AnalyticsSecret       string
-	DispatchURL, DispatchSecret         string
-	TaxiURL, TaxiSecret                 string
-	HaulingURL, HaulingSecret           string
-	CustomerURL, CustomerSecret         string
-	CustomerAccessTokenSecret           []byte
-	InternalServiceCallTimeout          time.Duration
+	SupportURL, SupportSecret             string
+	AdminURL, AdminSecret                 string
+	AnalyticsURL, AnalyticsSecret         string
+	DispatchURL, DispatchSecret           string
+	TaxiURL, TaxiSecret                   string
+	HaulingURL, HaulingSecret             string
+	CustomerURL, CustomerSecret           string
+	CustomerAccessTokenSecret             []byte
+	InternalServiceCallTimeout            time.Duration
 	// Auth is Section 5's (Authentication, Sessions and Staff IAM)
 	// configuration surface.
 	Auth AuthConfig

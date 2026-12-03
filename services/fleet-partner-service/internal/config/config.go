@@ -1009,15 +1009,15 @@ func Load() (Config, error) {
 		"driver-hauling-service":           {BaseURL: getEnv("FLEET_PARTNER_HAULING_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_HAULING_SERVICE_SECRET")},
 		"payment-wallet-service":           {BaseURL: getEnv("FLEET_PARTNER_PAYMENT_WALLET_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_PAYMENT_WALLET_SERVICE_SECRET")},
 		// Fleet-driver chat: events, and staff and driver chat sessions.
-		"communication-service": {BaseURL: getEnv("FLEET_PARTNER_COMMUNICATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_COMMUNICATION_SERVICE_SECRET")},
-		"accounting-service":               {BaseURL: getEnv("FLEET_PARTNER_ACCOUNTING_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ACCOUNTING_SERVICE_SECRET")},
-		"notification-service":             {BaseURL: getEnv("FLEET_PARTNER_NOTIFICATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_NOTIFICATION_SERVICE_SECRET")},
-		"media-file-service":               {BaseURL: getEnv("FLEET_PARTNER_MEDIA_FILE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_MEDIA_FILE_SERVICE_SECRET")},
-		"verification-compliance-service":  {BaseURL: getEnv("FLEET_PARTNER_VERIFICATION_COMPLIANCE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_VERIFICATION_COMPLIANCE_SERVICE_SECRET")},
-		"support-dispute-service":          {BaseURL: getEnv("FLEET_PARTNER_SUPPORT_DISPUTE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_SUPPORT_DISPUTE_SERVICE_SECRET")},
-		"analytics-service":                {BaseURL: getEnv("FLEET_PARTNER_ANALYTICS_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ANALYTICS_SERVICE_SECRET")},
-		"admin-backoffice-service":         {BaseURL: getEnv("FLEET_PARTNER_ADMIN_BACKOFFICE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ADMIN_BACKOFFICE_SERVICE_SECRET")},
-		"route-optimization-service":       {BaseURL: getEnv("FLEET_PARTNER_ROUTE_OPTIMIZATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ROUTE_OPTIMIZATION_SERVICE_SECRET")},
+		"communication-service":           {BaseURL: getEnv("FLEET_PARTNER_COMMUNICATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_COMMUNICATION_SERVICE_SECRET")},
+		"accounting-service":              {BaseURL: getEnv("FLEET_PARTNER_ACCOUNTING_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ACCOUNTING_SERVICE_SECRET")},
+		"notification-service":            {BaseURL: getEnv("FLEET_PARTNER_NOTIFICATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_NOTIFICATION_SERVICE_SECRET")},
+		"media-file-service":              {BaseURL: getEnv("FLEET_PARTNER_MEDIA_FILE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_MEDIA_FILE_SERVICE_SECRET")},
+		"verification-compliance-service": {BaseURL: getEnv("FLEET_PARTNER_VERIFICATION_COMPLIANCE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_VERIFICATION_COMPLIANCE_SERVICE_SECRET")},
+		"support-dispute-service":         {BaseURL: getEnv("FLEET_PARTNER_SUPPORT_DISPUTE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_SUPPORT_DISPUTE_SERVICE_SECRET")},
+		"analytics-service":               {BaseURL: getEnv("FLEET_PARTNER_ANALYTICS_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ANALYTICS_SERVICE_SECRET")},
+		"admin-backoffice-service":        {BaseURL: getEnv("FLEET_PARTNER_ADMIN_BACKOFFICE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ADMIN_BACKOFFICE_SERVICE_SECRET")},
+		"route-optimization-service":      {BaseURL: getEnv("FLEET_PARTNER_ROUTE_OPTIMIZATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ROUTE_OPTIMIZATION_SERVICE_SECRET")},
 	}
 
 	browserPolicy, err := browserauth.Load("FLEET_PARTNER_AUTH", cfg.AppEnv, "karrygo_fleet_refresh", "/fleet-partner/v1/auth")

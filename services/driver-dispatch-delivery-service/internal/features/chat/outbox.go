@@ -38,9 +38,9 @@ type OutboxWorker struct {
 
 type chatRow struct {
 	ID, TripID, EventType string
-	Version       int64
-	Payload       json.RawMessage
-	Occurred      time.Time
+	Version               int64
+	Payload               json.RawMessage
+	Occurred              time.Time
 }
 
 // Run delivers until ctx ends.
