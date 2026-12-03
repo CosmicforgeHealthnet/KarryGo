@@ -182,6 +182,10 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 			verification.NewSmileIdentityClientFromEnv(cfg.AppEnv),
 			verification.WithUploader(verificationUploader),
 			verification.WithEventPublisher(verification.NewRedisEventPublisher(redisClient)),
+			verification.WithChatCutOff(func(providerID string) {
+				commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "driver-dispatch-delivery-service", Secret: cfg.CommunicationSecret,
+					HTTPClient: &http.Client{Timeout: 15 * time.Second}}.CutOff(commcontract.ActorDispatch, providerID, "SUSPENDED")
+			}),
 		),
 	)
 	verification.RegisterRoutes(engine, authService.TokenUsecase(), verificationHandler)

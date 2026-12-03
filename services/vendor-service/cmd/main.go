@@ -219,7 +219,17 @@ func main() {
 		StepUpStartMax: cfg.Auth.RateLimits.StepUpStartMax, StepUpStartWindowSeconds: cfg.Auth.RateLimits.StepUpStartWindowSeconds,
 		StepUpVerifyMax: cfg.Auth.RateLimits.StepUpVerifyMax, StepUpVerifyWindowSeconds: cfg.Auth.RateLimits.StepUpVerifyWindowSeconds,
 	})
-	staffHandler := staffhttp.NewHandler(staffService, roleService, authService.RevokeAllSessionsForStaff)
+	// A suspended staff member is signed out everywhere and, if they deliver
+	// for the vendor, cut off their rider chats and calls at once.
+	staffChat := commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "vendor-service", Secret: []byte(cfg.CommunicationSecret),
+		HTTPClient: &http.Client{Timeout: 15 * time.Second}}
+	staffHandler := staffhttp.NewHandler(staffService, roleService, func(ctx context.Context, staffID, reason string) error {
+		if err := authService.RevokeAllSessionsForStaff(ctx, staffID, reason); err != nil {
+			return err
+		}
+		staffChat.CutOff(commcontract.ActorVendorRider, staffID, "SUSPENDED")
+		return nil
+	})
 	vendorHandler := vendors.NewHandler(vendorService, idempotencyStore, cfg.Flags.VendorOnboardingWritesEnabled, cfg.Flags.CommerceGlobalKillSwitch)
 	financeAuthority := vendorFinanceAuthority{client: walletclient.Client{
 		BaseURL: strings.TrimRight(cfg.WalletURL, "/"), ServiceName: orders.PaymentSourceService, Secret: []byte(cfg.WalletSecret),

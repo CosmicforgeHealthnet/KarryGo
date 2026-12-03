@@ -219,6 +219,31 @@ func (c Client) RevokeAccess(ctx context.Context, actorType, actorID, reason str
 	return c.do(ctx, http.MethodPost, "/internal/communication/v1/accounts/revoke", nil, body, nil)
 }
 
+// CutOff revokes an account's chat access in the background, retrying a
+// few times, so a suspension or deletion never waits on chat or fails
+// because chat is down. The account's own sign-in check already refuses new
+// chat sessions; this ends the ones it holds. Does nothing when chat is not
+// configured. It may be called inside the transaction that suspends the
+// account: the first attempt waits a few seconds, so the suspension has
+// committed before an app that is cut off asks for a new session.
+func (c Client) CutOff(actorType, actorID, reason string) {
+	if strings.TrimSpace(c.BaseURL) == "" || len(c.Secret) == 0 || !ValidRef(actorID) {
+		return
+	}
+	go func() {
+		for attempt := 0; attempt < 5; attempt++ {
+			time.Sleep(time.Duration(attempt+1) * 3 * time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			err := c.RevokeAccess(ctx, actorType, actorID, reason)
+			cancel()
+			var refusal *Error
+			if err == nil || (errors.As(err, &refusal) && refusal.Status < 500) {
+				return
+			}
+		}
+	}()
+}
+
 // PlaceCall rings the other side of an open thread the account is in.
 func (c Client) PlaceCall(ctx context.Context, threadID string, r CallRequest) (CallResult, error) {
 	var out CallResult

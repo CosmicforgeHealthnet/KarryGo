@@ -55,7 +55,7 @@ func Load() Config {
 		CFMeetCredential:  strings.TrimSpace(os.Getenv("COMMUNICATION_CFMEET_CREDENTIAL")),
 		ViewDays:          getEnvInt("COMMUNICATION_VIEW_DAYS", 30),
 		KeepDays:          getEnvInt("COMMUNICATION_KEEP_DAYS", 90),
-		SessionTTL:        time.Duration(getEnvInt("COMMUNICATION_SESSION_TTL_SECONDS", 3600)) * time.Second,
+		SessionTTL:        time.Duration(getEnvInt("COMMUNICATION_SESSION_TTL_SECONDS", 600)) * time.Second,
 		SyncInterval:      time.Duration(getEnvInt("COMMUNICATION_SYNC_INTERVAL_SECONDS", 2)) * time.Second,
 		RetentionInterval: time.Duration(getEnvInt("COMMUNICATION_RETENTION_INTERVAL_SECONDS", 900)) * time.Second,
 		BatchSize:         getEnvInt("COMMUNICATION_BATCH_SIZE", 50),

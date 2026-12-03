@@ -271,8 +271,12 @@ func main() {
 			mobilityhttp.RegisterRoutes(group, mobilityService, authService.AccessSigner())
 			// Chat and calls with vendors and riders, on CF Meet through
 			// communication-service.
+			chatClient := commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "customer-service", Secret: cfg.CommunicationSecret, HTTPClient: &http.Client{Timeout: 15 * time.Second}}
+			cutOff := func(id string) { chatClient.CutOff(commcontract.ActorCustomer, id, "ACCOUNT_CLOSED") }
+			authService.OnAccountClosed(cutOff)
+			admincommands.ChatCutOff = cutOff
 			chat.Register(group, &chat.Service{
-				Client:    commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "customer-service", Secret: cfg.CommunicationSecret, HTTPClient: &http.Client{Timeout: 15 * time.Second}},
+				Client:    chatClient,
 				Sessions:  sessionRepo,
 				Customers: customerRepo,
 				Standing:  accountStanding,
