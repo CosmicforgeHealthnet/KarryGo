@@ -24,7 +24,7 @@ class ChatListScreen extends StatelessWidget {
         title: const Text('Messages'),
       ),
       body: inbox == null
-          ? const _ChatUnavailable()
+          ? _ChatUnavailable(message: hub.copy.unavailable)
           : ListenableBuilder(
               listenable: inbox,
               builder: (context, _) {
@@ -299,7 +299,8 @@ class _EmptyChats extends StatelessWidget {
 }
 
 class _ChatUnavailable extends StatelessWidget {
-  const _ChatUnavailable();
+  const _ChatUnavailable({required this.message});
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -307,10 +308,7 @@ class _ChatUnavailable extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Text(
-          'Choose a branch to see its chats.',
-          style: TextStyle(color: p.muted, fontSize: 15),
-        ),
+        child: Text(message, style: TextStyle(color: p.muted, fontSize: 15)),
       ),
     );
   }

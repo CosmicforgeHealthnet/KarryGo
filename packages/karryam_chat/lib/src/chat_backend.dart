@@ -113,6 +113,7 @@ class ChatCopy {
     this.cancelledNote =
         'This order was cancelled. The chat is read-only — contact support for help.',
     this.fallbackName = 'Karryam user',
+    this.unavailable = 'Chat is connecting. Pull down to try again.',
   });
 
   /// Vendor app wording.
@@ -121,12 +122,13 @@ class ChatCopy {
         'When you accept an order, you can chat with that customer here.',
     startHint: 'Say hello to your customer',
     fallbackName: 'Customer',
+    unavailable: 'Choose a branch to see its chats.',
   );
 
   /// Rider wording: chats with the customer and the vendor of a delivery.
   static const rider = ChatCopy(
     emptyList:
-        'When you are assigned a delivery, you can chat with the customer and the branch here.',
+        'When you take a job, you can chat here with the customer, the vendor or your fleet.',
     startHint: 'Send a message',
     completedNote:
         'This delivery is complete. The chat is read-only — contact support for help.',
@@ -138,7 +140,7 @@ class ChatCopy {
   /// Customer app wording.
   static const customer = ChatCopy(
     emptyList:
-        'When a vendor accepts your order or a rider is on the way, you can chat with them here.',
+        'When a vendor accepts your order, or a rider or driver takes your delivery or ride, you can chat with them here.',
     startHint: 'Send a message',
     fallbackName: 'Karryam',
   );
@@ -148,5 +150,6 @@ class ChatCopy {
       privacyNote,
       completedNote,
       cancelledNote,
-      fallbackName;
+      fallbackName,
+      unavailable;
 }
