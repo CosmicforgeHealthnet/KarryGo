@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -114,7 +115,7 @@ func StartEventDelivery(ctx context.Context, cfg config.Config, pool *pgxpool.Po
 	}
 	worker := &events.DeliveryWorker{
 		Repository: events.NewDeliveryRepository(pool),
-		Deliverer: &events.HTTPDeliverer{Client: &http.Client{},
+		Deliverer: &events.HTTPDeliverer{Client: &http.Client{Timeout: cfg.DownstreamWriteTimeout + time.Second},
 			Timeout: cfg.DownstreamWriteTimeout, Consumers: consumers},
 		Metrics:      metrics,
 		Owner:        ids.New("dlv"),

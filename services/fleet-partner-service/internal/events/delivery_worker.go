@@ -81,7 +81,7 @@ func (h *HTTPDeliverer) Deliver(ctx context.Context, d Delivery) DeliveryResult 
 	}
 	client := h.Client
 	if client == nil {
-		client = &http.Client{}
+		client = &http.Client{Timeout: timeout}
 	}
 	resp, err := client.Do(req)
 	if err != nil {

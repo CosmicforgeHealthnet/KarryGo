@@ -8,6 +8,7 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
+	fuelusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/fuel/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 )
@@ -19,4 +20,9 @@ func StartW7Workers(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, 
 	queue *jobs.Queue, jobWorker *jobs.Worker, metrics *observability.Metrics, workers *sync.WaitGroup,
 	subs []events.Subscription) {
 	StartEventDelivery(ctx, cfg, pool, metrics, workers, subs)
+	if cfg.FuelAnomalyWorkerEnabled {
+		sweeper := fuelusecases.NewAnomalySweeper(pool)
+		workers.Add(1)
+		go func() { defer workers.Done(); sweeper.Run(ctx, cfg.FuelAnomalyInterval) }()
+	}
 }

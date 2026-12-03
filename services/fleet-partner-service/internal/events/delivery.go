@@ -485,7 +485,7 @@ func (r *DeliveryRepository) ReplayRange(ctx context.Context, replay RangeReplay
 			SELECT $1, c.id, c.wire, c.aggregate_type, c.aggregate_id, c.aggregate_version, c.organization_id, true
 			FROM candidates c
 			WHERE EXISTS (SELECT 1 FROM fleet_partner_event_consumer_patterns p WHERE p.consumer = $1 AND `+matches("c.wire")+`)
-			  AND (cardinality($4::text[]) = 0 OR EXISTS (
+			  AND (COALESCE(cardinality($4::text[]), 0) = 0 OR EXISTS (
 				SELECT 1 FROM unnest($4::text[]) AS p(pattern) WHERE `+matches("c.wire")+`))
 			ON CONFLICT (consumer, event_id) DO UPDATE SET status = 'PENDING', attempts = 0, available_at = now(),
 				delivered_at = NULL, dead_lettered_at = NULL, last_error_redacted = '', backfill = true,
