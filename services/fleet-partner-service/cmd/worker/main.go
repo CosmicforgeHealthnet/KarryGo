@@ -91,9 +91,10 @@ func main() {
 	// Mirrors cmd/main.go exactly, so a deployment cannot end up with a
 	// dedicated worker process silently dropping outbox delivery that the
 	// in-process API-binary option would have delivered.
-	var outboxPublisher events.Publisher = events.DisabledPublisher{}
-	if redisClient != nil {
-		outboxPublisher = events.NewRedisStreamPublisher(redisClient, cfg.OutboxStreamKey)
+	outboxPublisher, transportLabel := app.OutboxPublisher(cfg, redisClient)
+	eventSubscriptions, err := app.SyncEventConsumers(ctx, cfg, pool)
+	if err != nil {
+		logging.Fatal("events", "sync event consumers: %v", err)
 	}
 	outboxWorker := &events.OutboxWorker{
 		Repository:   events.NewOutboxRepository(pool),
@@ -206,10 +207,7 @@ func main() {
 	if components.Integrations != nil {
 		components.Integrations.StartFanoutCoordinator(ctx, &workers)
 	}
-	transportLabel := "disabled adapter"
-	if redisClient != nil {
-		transportLabel = "redis stream"
-	}
+	app.StartW7Workers(ctx, cfg, pool, components, jobQueue, jobWorker, metrics, &workers, eventSubscriptions)
 	logging.Success(config.ServiceName+"-worker", "workers running (outbox publisher transport: %s)", transportLabel)
 
 	<-ctx.Done()

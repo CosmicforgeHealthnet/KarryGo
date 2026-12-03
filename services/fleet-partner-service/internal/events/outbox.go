@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/eventctx"
 )
 
 // Outbox statuses.
@@ -70,7 +71,18 @@ func NewOutboxRepository(db database.Querier) *OutboxRepository {
 
 // Append writes an event to the outbox. Call it with the same transaction as
 // the domain mutation that produced the event.
+//
+// Append is the single choke point every event passes through, so it also:
+//   - fills the Section 61 context (actor, requestId, causationId,
+//     traceparent, backfill) from ctx when the caller left it empty
+//     (internal/platform/eventctx), so existing publish call sites gain the
+//     fields without changing shape;
+//   - stores the Section 61 wire name next to the stored domain name;
+//   - fans the event out, in the same statement, to every enabled consumer
+//     service whose allowlist matches (fleet_partner_event_deliveries), so a
+//     delivery exists if and only if the event committed.
 func (r *OutboxRepository) Append(ctx context.Context, q database.Querier, envelope Envelope) error {
+	envelope = EnrichFromContext(ctx, envelope)
 	headers, err := json.Marshal(map[string]string{
 		"correlationId": envelope.CorrelationID,
 		"producer":      envelope.Producer,
@@ -82,19 +94,70 @@ func (r *OutboxRepository) Append(ctx context.Context, q database.Querier, envel
 	if err != nil {
 		return fmt.Errorf("outbox: marshal envelope: %w", err)
 	}
+	wireName := Section61Name(envelope.EventType)
 	_, err = q.Exec(ctx, `
-		INSERT INTO fleet_partner_outbox
-			(id, event_type, schema_version, aggregate_type, aggregate_id, organization_id,
-			 payload, headers, status, available_at, attempts, created_at)
-		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8, $9, now(), 0, now())`,
+		WITH appended AS (
+			INSERT INTO fleet_partner_outbox
+				(id, event_type, schema_version, aggregate_type, aggregate_id, organization_id,
+				 payload, headers, status, available_at, attempts, created_at, section61_event_type)
+			VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8, $9, now(), 0, now(), $10)
+			RETURNING id
+		)
+		INSERT INTO fleet_partner_event_deliveries
+			(consumer, event_id, event_type, aggregate_type, aggregate_id, aggregate_version,
+			 organization_id, backfill)
+		SELECT c.name, appended.id, $10, $4, $5, $11, NULLIF($6, ''), $12
+		FROM appended
+		JOIN fleet_partner_event_consumers c ON c.enabled
+		WHERE EXISTS (
+			SELECT 1 FROM fleet_partner_event_consumer_patterns p
+			WHERE p.consumer = c.name
+			  AND (p.pattern = '*' OR p.pattern = $10
+			       OR (right(p.pattern, 2) = '.*' AND left($10, length(p.pattern) - 1) = left(p.pattern, length(p.pattern) - 1)))
+		)`,
 		envelope.EventID, envelope.EventType, envelope.SchemaVersion,
 		envelope.AggregateType, envelope.AggregateID, envelope.OrganizationID,
-		full, headers, OutboxStatusPending,
+		full, headers, OutboxStatusPending, wireName, envelope.AggregateVersion,
+		envelope.Metadata.Backfill,
 	)
 	if err != nil {
 		return fmt.Errorf("outbox: append: %w", err)
 	}
 	return nil
+}
+
+// EnrichFromContext fills the Section 61 context fields an envelope builder
+// left empty from the request/job context. Explicit values always win.
+func EnrichFromContext(ctx context.Context, envelope Envelope) Envelope {
+	cause := eventctx.Resolve(ctx)
+	if envelope.Actor.Type == "" || (envelope.Actor.Type == eventctx.ActorSystem && envelope.Actor.ID == "") {
+		envelope.Actor = EnvelopeActor{Type: cause.ActorType, ID: cause.ActorID}
+	}
+	if envelope.RequestID == "" {
+		envelope.RequestID = cause.RequestID
+	}
+	if envelope.CorrelationID == "" {
+		envelope.CorrelationID = cause.CorrelationID
+	}
+	if envelope.CausationID == "" {
+		envelope.CausationID = cause.CausationID
+	}
+	if envelope.Traceparent == "" {
+		envelope.Traceparent = cause.Traceparent
+	}
+	if cause.Backfill {
+		envelope.Metadata.Backfill = true
+	}
+	if envelope.Metadata.Classification == "" || envelope.Metadata.RetentionClass == "" {
+		defaults := DefaultMetadata(envelope.EventType)
+		if envelope.Metadata.Classification == "" {
+			envelope.Metadata.Classification = defaults.Classification
+		}
+		if envelope.Metadata.RetentionClass == "" {
+			envelope.Metadata.RetentionClass = defaults.RetentionClass
+		}
+	}
+	return envelope
 }
 
 // ClaimBatch leases up to limit due PENDING records for owner using
@@ -109,7 +172,16 @@ func (r *OutboxRepository) ClaimBatch(ctx context.Context, owner string, leaseFo
 			WHERE status = $3
 			  AND available_at <= now()
 			  AND (lease_expires_at IS NULL OR lease_expires_at < now())
-			ORDER BY available_at
+			  -- Section 61 ordering: never publish an aggregate's event while
+			  -- an earlier event of the same aggregate is still pending.
+			  AND NOT EXISTS (
+				SELECT 1 FROM fleet_partner_outbox earlier
+				WHERE earlier.status = $3
+				  AND earlier.aggregate_type = fleet_partner_outbox.aggregate_type
+				  AND earlier.aggregate_id = fleet_partner_outbox.aggregate_id
+				  AND earlier.seq < fleet_partner_outbox.seq
+			  )
+			ORDER BY seq
 			LIMIT $4
 			FOR UPDATE SKIP LOCKED
 		)

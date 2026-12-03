@@ -104,6 +104,13 @@ func main() {
 	components := app.BuildComponents(cfg, pool, redisClient, metrics)
 	publicRoutes, identityRoutes, tenantRoutes := components.Registrars(cfg)
 
+	// W7: mirror the configured Section 61 event consumers so every outbox
+	// append fans out to exactly them (empty when delivery is disabled).
+	eventSubscriptions, err := app.SyncEventConsumers(ctx, cfg, pool)
+	if err != nil {
+		logging.Fatal("events", "sync event consumers: %v", err)
+	}
+
 	var workers sync.WaitGroup
 	var jobWorker *jobs.Worker
 	jobQueue := jobs.NewQueue(pool)
@@ -142,10 +149,9 @@ func main() {
 		// stream; without one every event stays durably PENDING in the
 		// outbox and is never lost, but also never delivered — the same
 		// explicit-no-transport posture DisabledPublisher always documented.
-		var outboxPublisher events.Publisher = events.DisabledPublisher{}
-		if redisClient != nil {
-			outboxPublisher = events.NewRedisStreamPublisher(redisClient, cfg.OutboxStreamKey)
-		}
+		// W7: with signed HTTP delivery enabled and no Redis, the outbox is
+		// complete once committed (per-consumer deliveries carry delivery).
+		outboxPublisher, outboxTransport := app.OutboxPublisher(cfg, redisClient)
 		outboxWorker := &events.OutboxWorker{
 			Repository:   events.NewOutboxRepository(pool),
 			Publisher:    outboxPublisher,
@@ -215,7 +221,13 @@ func main() {
 			workers.Add(1)
 			go func() { defer workers.Done(); _ = components.Finance.Run(ctx, financeWorkerConfig(cfg)) }()
 		}
-		logging.Notice("worker", "in-process workers started (outbox publisher transport: disabled adapter)")
+		// Wallet-projection reconcile and CRM/SLA workers previously ran only
+		// in cmd/worker; the in-process option now starts them too (Section
+		// 62 rows 5 and 6). Each is self-gated on its own flags.
+		app.StartCompanyWalletWorkers(ctx, cfg, pool, metrics, &workers, components.CompanyWallet)
+		app.StartCRMWorkers(ctx, cfg, &workers, components.CRM)
+		app.StartW7Workers(ctx, cfg, pool, components, jobQueue, jobWorker, metrics, &workers, eventSubscriptions)
+		logging.Notice("worker", "in-process workers started (outbox publisher transport: %s)", outboxTransport)
 	}
 
 	readyChecks := []app.ReadyCheck{

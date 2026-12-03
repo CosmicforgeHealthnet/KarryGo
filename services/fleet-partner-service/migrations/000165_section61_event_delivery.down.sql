@@ -1,0 +1,10 @@
+DROP TRIGGER IF EXISTS trg_fleet_platform_operator_audit_immutable ON fleet_partner_platform_operator_audit;
+DROP FUNCTION IF EXISTS fleet_partner_platform_operator_audit_immutable();
+DROP TABLE IF EXISTS fleet_partner_platform_operator_audit;
+DROP TABLE IF EXISTS fleet_partner_event_deliveries;
+DROP TABLE IF EXISTS fleet_partner_event_consumer_patterns;
+DROP TABLE IF EXISTS fleet_partner_event_consumers;
+DROP INDEX IF EXISTS idx_fleet_outbox_created;
+DROP INDEX IF EXISTS idx_fleet_outbox_aggregate_pending;
+ALTER TABLE fleet_partner_outbox DROP COLUMN IF EXISTS seq;
+ALTER TABLE fleet_partner_outbox DROP COLUMN IF EXISTS section61_event_type;
