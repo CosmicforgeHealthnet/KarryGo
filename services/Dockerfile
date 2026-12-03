@@ -37,15 +37,18 @@ ARG SERVICE_DIR
 # in 3.5.9-r2 (Alpine 3.22 main). Upgrade the two runtime libraries and fail
 # the build if they are still below the fixed release, printing the installed
 # versions as evidence.
+# The runtime user is created before the BusyBox upgrade, which claims gid
+# 101; the admin and analytics compose files pin user "100:101".
 RUN apk add --no-cache ca-certificates wget postgresql16-client \
+    && addgroup -S cosmicforge \
+    && adduser -S cosmicforge -G cosmicforge \
+    && [ "$(id -u cosmicforge):$(id -g cosmicforge)" = "100:101" ] \
     && apk upgrade --no-cache libssl3 libcrypto3 busybox busybox-binsh ssl_client \
     && for p in libssl3 libcrypto3; do \
          v="$(apk info -e -v "$p" | sed "s/^$p-//")"; \
          [ "$(apk version -t "$v" 3.5.9-r2)" != "<" ] || { echo "$p $v is below 3.5.9-r2"; exit 1; }; \
          echo "openssl-runtime $p $v"; \
-       done \
-    && addgroup -S -g 101 cosmicforge \
-    && adduser -S -u 100 -G cosmicforge cosmicforge
+       done
 
 # Services read migrations/ and seeds/ relative to their working directory, so
 # both live next to each other here and the process starts in this folder.
