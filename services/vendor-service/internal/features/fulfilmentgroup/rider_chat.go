@@ -46,14 +46,24 @@ const (
 	riderChatNone riderChatAction = iota
 	riderChatOpenBoth
 	riderChatSwapRider
+	// riderChatRemoveRider: the rider was taken off a delivery that is still
+	// on. They lose the chats at once; the chats stay open for the next rider.
+	riderChatRemoveRider
 	riderChatCloseBoth
 )
+
+// riderChatOngoing reports whether a delivery is still on, rider or not.
+func riderChatOngoing(s VendorMissionStatus) bool {
+	return s == VendorMissionPlanned || riderChatOpen(riderChatState{Status: s, StaffID: "x"})
+}
 
 func decideRiderChat(before, after riderChatState) riderChatAction {
 	was, is := riderChatOpen(before), riderChatOpen(after)
 	switch {
 	case !was && is:
 		return riderChatOpenBoth
+	case was && !is && strings.TrimSpace(after.StaffID) == "" && riderChatOngoing(after.Status):
+		return riderChatRemoveRider
 	case was && !is:
 		return riderChatCloseBoth
 	case was && is && before.StaffID != after.StaffID:
@@ -114,6 +124,8 @@ func appendRiderChatEvents(ctx context.Context, tx pgx.Tx, outbox *vendorevents.
 			})
 		case riderChatSwapRider:
 			err = publish(commcontract.EventParticipantSet, kind, commcontract.ParticipantSet{Kind: kind, SourceRef: missionID, Participant: rider})
+		case riderChatRemoveRider:
+			err = publish(commcontract.EventParticipantRemoved, kind, commcontract.ParticipantRemoved{Kind: kind, SourceRef: missionID, Slot: commcontract.SlotRider})
 		case riderChatCloseBoth:
 			err = publish(commcontract.EventThreadClosed, kind, commcontract.ThreadClosed{Kind: kind, SourceRef: missionID, Reason: riderChatCloseReason(after.Status)})
 		}

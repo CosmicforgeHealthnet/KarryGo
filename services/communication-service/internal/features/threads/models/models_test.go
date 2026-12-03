@@ -192,3 +192,25 @@ func TestSyncBackoff(t *testing.T) {
 		t.Fatal("backoff cap")
 	}
 }
+
+func TestARiderWhoDropsOutLosesTheChatAndTheNextOneJoins(t *testing.T) {
+	th, ms := open(t)
+	c := ParticipantRemoved(&th, ms, 2, commcontract.ParticipantRemoved{Kind: th.Kind, SourceRef: th.SourceRef, Slot: "rider"})
+	if c.Ignore || c.Retry {
+		t.Fatalf("removal ignored: %+v", c)
+	}
+	if _, ok := IsActiveMember(c.Members, commcontract.ActorDispatch, "r1"); ok {
+		t.Fatal("the rider who dropped out is still in the chat")
+	}
+	if got := activeKeys(c.Members); got["customer"] != "c1" || got["rider"] != "" {
+		t.Fatalf("active after removal = %v", got)
+	}
+	th.LastSourceVersion = 2
+	next := ParticipantSet(&th, c.Members, 3, rider("r2", "Sola"))
+	if got := activeKeys(next.Members); got["rider"] != "r2" {
+		t.Fatalf("the next rider did not join: %v", got)
+	}
+	if late := ParticipantRemoved(&th, next.Members, 2, commcontract.ParticipantRemoved{Kind: th.Kind, SourceRef: th.SourceRef, Slot: "rider"}); !late.Ignore {
+		t.Fatal("a late removal undid a newer rider")
+	}
+}

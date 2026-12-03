@@ -257,6 +257,19 @@ func (s *Service) apply(ctx context.Context, q database.Querier, producer string
 		decide = func(t *threadmodels.Thread, m []threadmodels.Member) threadmodels.Change {
 			return threadmodels.ParticipantSet(t, m, env.AggregateVersion, ev)
 		}
+	case commcontract.EventParticipantRemoved:
+		var ev commcontract.ParticipantRemoved
+		if err := strictDecode(env.Payload, &ev); err != nil {
+			return "", rejection{"PAYLOAD_INVALID"}
+		}
+		sp, err := ev.Validate()
+		if err != nil {
+			return "", rejection{"PAYLOAD_INVALID"}
+		}
+		spec, kind, ref = sp, ev.Kind, ev.SourceRef
+		decide = func(t *threadmodels.Thread, m []threadmodels.Member) threadmodels.Change {
+			return threadmodels.ParticipantRemoved(t, m, env.AggregateVersion, ev)
+		}
 	case commcontract.EventThreadClosed:
 		var ev commcontract.ThreadClosed
 		if err := strictDecode(env.Payload, &ev); err != nil {

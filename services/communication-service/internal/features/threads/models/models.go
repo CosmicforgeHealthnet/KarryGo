@@ -131,6 +131,32 @@ func ParticipantSet(t *Thread, members []Member, version int64, ev commcontract.
 	return Change{Thread: next, Members: setSlot(members, ev.Participant)}
 }
 
+// ParticipantRemoved empties a slot of an open thread: its holder loses
+// access, and the thread waits open for the next one (an opening or a
+// participant change fills the slot again).
+func ParticipantRemoved(t *Thread, members []Member, version int64, ev commcontract.ParticipantRemoved) Change {
+	if t == nil {
+		// Never opened: there is no one to remove.
+		return ignore("THREAD_NOT_OPENED")
+	}
+	if stale(t, version) {
+		return ignore("STALE_VERSION")
+	}
+	if t.State != StateOpen {
+		return ignore("THREAD_CLOSED")
+	}
+	next := *t
+	next.LastSourceVersion = version
+	out := make([]Member, 0, len(members))
+	for _, m := range members {
+		if m.Slot == ev.Slot && m.State == MemberActive {
+			m.State = MemberRemoved
+		}
+		out = append(out, m)
+	}
+	return Change{Thread: next, Members: out}
+}
+
 // Closed closes a thread for good. A close that arrives before its opening
 // creates a closed tombstone, so the late opening is ignored instead of
 // starting a chat for a finished order.

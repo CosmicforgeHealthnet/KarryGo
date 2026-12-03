@@ -31,6 +31,10 @@ const (
 	// EventParticipantSet puts an actor into a slot, replacing whoever held
 	// it. The previous holder loses access at once.
 	EventParticipantSet = "communication.thread.participant_set.v1"
+	// EventParticipantRemoved empties a slot: its holder loses access at
+	// once and the thread stays open for the next holder (a rider who dropped
+	// out before a replacement was found).
+	EventParticipantRemoved = "communication.thread.participant_removed.v1"
 	// EventThreadClosed closes a thread for good: read-only history, no new
 	// messages or calls, ongoing calls ended.
 	EventThreadClosed = "communication.thread.closed.v1"
@@ -38,7 +42,7 @@ const (
 
 // EventTypes lists every event communication-service accepts.
 func EventTypes() []string {
-	return []string{EventThreadOpened, EventParticipantSet, EventThreadClosed}
+	return []string{EventThreadOpened, EventParticipantSet, EventParticipantRemoved, EventThreadClosed}
 }
 
 // Actor types: the kinds of Karryam account that can take part in a chat.
@@ -185,6 +189,13 @@ type ParticipantSet struct {
 	Participant Participant `json:"participant"`
 }
 
+// ParticipantRemoved is the payload of EventParticipantRemoved.
+type ParticipantRemoved struct {
+	Kind      string `json:"kind"`
+	SourceRef string `json:"sourceRef"`
+	Slot      string `json:"slot"`
+}
+
 // ThreadClosed is the payload of EventThreadClosed.
 type ThreadClosed struct {
 	Kind      string `json:"kind"`
@@ -284,6 +295,21 @@ func (s ParticipantSet) Validate() (KindSpec, error) {
 		return KindSpec{}, fmt.Errorf("sourceRef is not a valid id")
 	}
 	return spec, s.Participant.Validate(spec)
+}
+
+// Validate checks a removal.
+func (r ParticipantRemoved) Validate() (KindSpec, error) {
+	spec, ok := Spec(r.Kind)
+	if !ok {
+		return KindSpec{}, fmt.Errorf("unknown thread kind %q", r.Kind)
+	}
+	if !ValidRef(r.SourceRef) {
+		return KindSpec{}, fmt.Errorf("sourceRef is not a valid id")
+	}
+	if _, ok := spec.Slots[r.Slot]; !ok {
+		return KindSpec{}, fmt.Errorf("slot %q is not part of %s", r.Slot, spec.Kind)
+	}
+	return spec, nil
 }
 
 // Validate checks a close.

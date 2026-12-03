@@ -12,7 +12,7 @@ func TestPlatformRiderChatFollowsDispatch(t *testing.T) {
 	}{
 		{"PROVIDER_ASSIGNED", rider, riderChatAssert},
 		{"PROVIDER_REASSIGNED", rider, riderChatAssert},
-		{"PROVIDER_REASSIGNED", none, riderChatKeep}, // still searching: wait for the new rider
+		{"PROVIDER_REASSIGNED", none, riderChatVacate}, // dropped out: off the chats until the next rider
 		{"PROVIDER_ARRIVED", rider, riderChatKeep},
 		{"PICKED_UP", rider, riderChatKeep},
 		{"DELIVERING", rider, riderChatKeep},

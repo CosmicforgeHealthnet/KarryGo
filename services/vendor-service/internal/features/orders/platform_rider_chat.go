@@ -36,6 +36,11 @@ func platformRiderChatAction(eventType string, rider platformRiderFacts) riderCh
 		if commcontract.ValidRef(strings.TrimSpace(rider.ProviderRef)) {
 			return riderChatAssert
 		}
+		// The rider dropped out and a new one is being found: the old one
+		// loses the chats now, not when the next one is assigned.
+		if strings.EqualFold(strings.TrimSpace(eventType), "PROVIDER_REASSIGNED") {
+			return riderChatVacate
+		}
 	case "DELIVERED":
 		return riderChatCloseCompleted
 	case "DELIVERY_FAILED":
@@ -51,6 +56,9 @@ const (
 	// riderChatAssert opens the chats or, if open, makes this rider the one in
 	// them: the previous rider loses access at once.
 	riderChatAssert
+	// riderChatVacate takes the rider out of the open chats until the next
+	// one is assigned.
+	riderChatVacate
 	riderChatCloseCompleted
 	riderChatCloseCancelled
 )
@@ -83,6 +91,12 @@ func appendPlatformRiderChatEvents(ctx context.Context, tx pgx.Tx, outbox *vendo
 	customerRef := "dsp-" + mission
 	publish := func(eventType, sourceRef string, payload any) error {
 		return outbox.Publish(ctx, tx, eventType, "DispatchMission", sourceRef, event.SourceVersion, order.BusinessID, event.EventID, "", payload)
+	}
+	if move == riderChatVacate {
+		if err := publish(commcontract.EventParticipantRemoved, order.ID, commcontract.ParticipantRemoved{Kind: commcontract.KindVendorRider, SourceRef: order.ID, Slot: commcontract.SlotRider}); err != nil {
+			return err
+		}
+		return publish(commcontract.EventParticipantRemoved, customerRef, commcontract.ParticipantRemoved{Kind: commcontract.KindCustomerRider, SourceRef: customerRef, Slot: commcontract.SlotRider})
 	}
 	if move != riderChatAssert {
 		reason := commcontract.CloseCompleted
