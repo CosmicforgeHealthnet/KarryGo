@@ -220,7 +220,7 @@ var declared = map[string][]string{
 
 	// Orders, shipments, packages, manifests.
 	"/service-catalog":                     {limitOnly, "status", "category", "branchId", "cursor"},
-	"/orders":                              {limitOnly, "status", "customerId", "branchId", "cursor"},
+	"/orders":                              {limitOnly, "status", "specStatus", "customerId", "branchId", "cursor"},
 	"/orders/:orderId/history":             {},
 	"/orders/:orderId/specialized-data":    {},
 	"/orders/:orderId/stops":               {},
