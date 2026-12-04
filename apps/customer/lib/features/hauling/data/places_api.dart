@@ -36,15 +36,25 @@ class PlacesApi {
         'Google Maps API key is not configured.',
       );
     }
-    final uri = Uri.https(
-      'maps.googleapis.com',
-      '/maps/api/place/autocomplete/json',
-      {'input': query, 'components': 'country:ng', 'key': apiKey},
-    );
+    // Places API (New): the legacy place/autocomplete endpoint cannot be
+    // enabled on new Google Cloud projects.
+    final uri = Uri.https('places.googleapis.com', '/v1/places:autocomplete');
 
     late final http.Response response;
     try {
-      response = await http.get(uri).timeout(const Duration(seconds: 8));
+      response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': apiKey,
+            },
+            body: jsonEncode({
+              'input': query,
+              'includedRegionCodes': ['ng'],
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
     } catch (e) {
       developer.log(
         'Places autocomplete network error',
@@ -54,18 +64,14 @@ class PlacesApi {
       throw PlacesApiException('NETWORK_ERROR', e.toString());
     }
 
-    if (response.statusCode != 200) {
-      throw PlacesApiException(
-        'HTTP_${response.statusCode}',
-        'Places autocomplete returned HTTP ${response.statusCode}.',
-      );
-    }
-
     final body = jsonDecode(response.body) as Map<String, dynamic>;
-    final status = body['status'] as String? ?? 'UNKNOWN';
-    // ZERO_RESULTS is a valid empty response, not an error.
-    if (status != 'OK' && status != 'ZERO_RESULTS') {
-      final detail = body['error_message'] as String? ?? status;
+    if (response.statusCode != 200) {
+      final error = body['error'] as Map<String, dynamic>?;
+      final status =
+          error?['status'] as String? ?? 'HTTP_${response.statusCode}';
+      final detail =
+          error?['message'] as String? ??
+          'Places autocomplete returned HTTP ${response.statusCode}.';
       developer.log(
         'Places autocomplete denied: $status — $detail',
         name: 'PlacesApi',
@@ -73,26 +79,35 @@ class PlacesApi {
       throw PlacesApiException(status, detail);
     }
 
-    final predictions = body['predictions'] as List<dynamic>? ?? [];
-    return predictions.map((p) {
-      return PlaceSuggestion(
-        placeId: p['place_id'] as String,
-        description: p['description'] as String,
-      );
-    }).toList();
+    final suggestions = body['suggestions'] as List<dynamic>? ?? [];
+    return suggestions
+        .map((s) => (s as Map<String, dynamic>)['placePrediction'])
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (p) => PlaceSuggestion(
+            placeId: p['placeId'] as String,
+            description:
+                (p['text'] as Map<String, dynamic>?)?['text'] as String? ?? '',
+          ),
+        )
+        .toList();
   }
 
   Future<({double lat, double lng})?> getLatLng(String placeId) async {
     if (apiKey.isEmpty) return null;
     final uri = Uri.https(
-      'maps.googleapis.com',
-      '/maps/api/place/details/json',
-      {'place_id': placeId, 'fields': 'geometry', 'key': apiKey},
+      'places.googleapis.com',
+      '/v1/places/${Uri.encodeComponent(placeId)}',
     );
 
     late final http.Response response;
     try {
-      response = await http.get(uri).timeout(const Duration(seconds: 8));
+      response = await http
+          .get(
+            uri,
+            headers: {'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': 'location'},
+          )
+          .timeout(const Duration(seconds: 8));
     } catch (e) {
       developer.log(
         'Places details network error',
@@ -101,20 +116,20 @@ class PlacesApi {
       );
       return null;
     }
-    if (response.statusCode != 200) return null;
-
-    final body = jsonDecode(response.body) as Map<String, dynamic>;
-    final status = body['status'] as String? ?? 'UNKNOWN';
-    if (status != 'OK') {
-      developer.log('Places details denied: $status', name: 'PlacesApi');
+    if (response.statusCode != 200) {
+      developer.log(
+        'Places details denied: HTTP ${response.statusCode}',
+        name: 'PlacesApi',
+      );
       return null;
     }
-    final location =
-        (body['result'] as Map<String, dynamic>?)?['geometry']?['location'];
+
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final location = body['location'] as Map<String, dynamic>?;
     if (location == null) return null;
     return (
-      lat: (location['lat'] as num).toDouble(),
-      lng: (location['lng'] as num).toDouble(),
+      lat: (location['latitude'] as num).toDouble(),
+      lng: (location['longitude'] as num).toDouble(),
     );
   }
 
