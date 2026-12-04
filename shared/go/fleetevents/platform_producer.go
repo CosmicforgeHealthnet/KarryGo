@@ -236,6 +236,20 @@ func (p *PlatformOutbox) EmitForOrganizations(ctx context.Context, q Querier, or
 	return nil
 }
 
+// EmitForLinkedOrganizations looks up the organizations with
+// organizationsQuery (one row, one text[] column, taking args) in the same
+// transaction and emits the change once per organization.
+func (p *PlatformOutbox) EmitForLinkedOrganizations(ctx context.Context, q Querier, organizationsQuery string, args []any, ev PlatformEvent) error {
+	if p == nil {
+		return nil
+	}
+	var organizations []string
+	if err := q.QueryRow(ctx, organizationsQuery, args...).Scan(&organizations); err != nil {
+		return fmt.Errorf("fleetevents: linked organizations: %w", err)
+	}
+	return p.EmitForOrganizations(ctx, q, organizations, ev)
+}
+
 func (p *PlatformOutbox) envelope(ev PlatformEvent, version int64) (Envelope, error) {
 	data := PlatformEventData{SubjectReference: ev.SubjectReference, SourceVersion: version, Status: ev.State,
 		ReasonCode: ev.ReasonCode, ProviderID: ev.ProviderID, VehicleID: ev.VehicleID, OwnerService: ev.OwnerService}

@@ -49,6 +49,7 @@ import (
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/vehicle"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/vendorownedhandover"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/verification"
+	"cosmicforge/logistics/services/dispatch-delivery-service/internal/fleetplatform"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/middleware"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/observability"
 	"cosmicforge/logistics/shared/go/apperrors"
@@ -161,7 +162,10 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 			return id, id != ""
 		}))
 
-	verificationRepository := verification.NewPostgresRepository(db)
+	// X4 (Fleet gap 60-2): rider availability and verification changes are
+	// recorded for linked Fleet organizations and relayed to Fleet.
+	platformEvents := startFleetPlatformEvents(cfg, db)
+	verificationRepository := verification.NewPostgresRepository(db).WithPlatformEvents(platformEvents)
 	verificationUploader, err := verification.NewUploaderFromEnv(cfg.AppEnv, mediaClient)
 	if err != nil {
 		panic(fmt.Errorf("configure verification storage: %w", err))
@@ -181,7 +185,9 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 	if err != nil {
 		panic(fmt.Errorf("configure vehicle storage: %w", err))
 	}
-	vehicleHandler := vehicle.NewHandler(db, vehicleUploader, vehicle.NewRedisEventPublisher(redisClient))
+	vehicleRepository := vehicle.NewPostgresRepository(db).WithPlatformEvents(platformEvents)
+	vehicleHandler := vehicle.NewHandlerWithService(vehicle.NewService(vehicleRepository,
+		vehicle.WithUploader(vehicleUploader), vehicle.WithEventPublisher(vehicle.NewRedisEventPublisher(redisClient))))
 
 	// Section 8 capability matching. Built unconditionally: the rider
 	// capability endpoints are how a fleet gets surveyed, and a deployment
@@ -231,9 +237,9 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 	// Mounted through the vehicle group's extra hook so the capability
 	// endpoints inherit that group's rider-auth and role gate.
 	vehicle.RegisterRoutes(engine, authService.TokenUsecase(), vehicleHandler, capability.RiderRoutes())
-	vehicle.StartSubscribers(context.Background(), redisClient, vehicle.NewPostgresRepository(db))
+	vehicle.StartSubscribers(context.Background(), redisClient, vehicleRepository)
 
-	availabilityRepository := availability.NewPostgresRepository(db)
+	availabilityRepository := availability.NewPostgresRepository(db).WithPlatformEvents(platformEvents)
 	availabilityLiveStore := availability.NewRedisLiveStore(redisClient)
 	restrictionService := restrictions.New(db)
 	availabilityHandler := availability.NewHandlerWithService(
@@ -1253,4 +1259,24 @@ func registerFleetEventConsumer(engine *gin.Engine, fleetSecret []byte, db *pgxp
 		log.Fatalf("fleet events: %v", err)
 	}
 	fleetevents.Register(engine, serviceauth.Secrets{fleetevents.Producer: fleetSecret}, handler)
+}
+
+// startFleetPlatformEvents returns the platform-event producer and runs its
+// signed relay when DISPATCH_FLEET_PLATFORM_EVENTS_ENABLED is on; otherwise
+// nil, and no events are recorded.
+func startFleetPlatformEvents(cfg config.Config, db *pgxpool.Pool) *fleetevents.PlatformOutbox {
+	if !cfg.FleetPlatformEventsEnabled || db == nil {
+		return nil
+	}
+	producer, err := fleetplatform.Producer(cfg.FleetServiceCaller)
+	if err != nil {
+		panic(fmt.Errorf("configure fleet platform events: %w", err))
+	}
+	if err := fleetplatform.StartRelay(context.Background(), producer, db, cfg.FleetServiceURL, cfg.FleetServiceSecret, func(err error) {
+		logging.Error("fleet-platform-events", "relay: %v", err)
+	}); err != nil {
+		panic(fmt.Errorf("configure fleet platform relay: %w", err))
+	}
+	logging.Success("fleet-platform-events", "relaying rider availability/verification to %s", cfg.FleetServiceURL)
+	return producer
 }

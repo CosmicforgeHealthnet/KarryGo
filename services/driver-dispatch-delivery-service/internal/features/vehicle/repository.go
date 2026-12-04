@@ -7,6 +7,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"cosmicforge/logistics/services/dispatch-delivery-service/internal/fleetplatform"
+	"cosmicforge/logistics/shared/go/fleetevents"
 )
 
 // Repository is the persistence interface for the vehicle feature.
@@ -28,7 +31,16 @@ type Repository interface {
 
 // PostgresRepository implements Repository using pgx.
 type PostgresRepository struct {
-	db *pgxpool.Pool
+	db       *pgxpool.Pool
+	platform *fleetevents.PlatformOutbox
+}
+
+// WithPlatformEvents makes an admin bike decision also record
+// vehicle.verification.changed for each Fleet organization the bike's rider
+// is actively linked to, in the same transaction (X4, Fleet gap 60-2).
+func (r *PostgresRepository) WithPlatformEvents(p *fleetevents.PlatformOutbox) *PostgresRepository {
+	r.platform = p
+	return r
 }
 
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
@@ -166,7 +178,7 @@ func (r *PostgresRepository) UpdateBikeStatus(ctx context.Context, bikeID string
 func (r *PostgresRepository) AdminUpdateBikeStatus(ctx context.Context, bikeID string, status VehicleStatus) (Bike, error) {
 	// is_active = false only when suspending; true otherwise.
 	isActive := status != VehicleSuspended
-	row := r.db.QueryRow(ctx, `
+	const update = `
 		UPDATE bikes
 		SET verification_status = $2,
 		    is_active           = $3,
@@ -175,8 +187,20 @@ func (r *PostgresRepository) AdminUpdateBikeStatus(ctx context.Context, bikeID s
 		RETURNING id::text, provider_id::text, bike_type, brand, model, year, color,
 			plate_number, engine_cc, chassis_number, verification_status,
 			is_active, is_primary, created_at, updated_at
-	`, bikeID, status, isActive)
-	return scanBike(row)
+	`
+	if r.platform == nil {
+		return scanBike(r.db.QueryRow(ctx, update, bikeID, status, isActive))
+	}
+	var bike Bike
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var err error
+		if bike, err = scanBike(tx.QueryRow(ctx, update, bikeID, status, isActive)); err != nil {
+			return err
+		}
+		return fleetplatform.EmitVehicle(ctx, r.platform, tx, bike.ProviderID, bike.ID,
+			fleetevents.NormalizeVerificationState(string(status)), "ADMIN_REVIEW")
+	})
+	return bike, err
 }
 
 // SuspendAllBikesForProvider sets is_active=false and verification_status=suspended

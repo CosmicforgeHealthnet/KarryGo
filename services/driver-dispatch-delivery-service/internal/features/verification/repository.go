@@ -7,12 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"cosmicforge/logistics/services/dispatch-delivery-service/internal/fleetplatform"
+	"cosmicforge/logistics/shared/go/fleetevents"
 )
 
 type Repository interface {
@@ -40,7 +44,16 @@ type Repository interface {
 }
 
 type PostgresRepository struct {
-	db *pgxpool.Pool
+	db       *pgxpool.Pool
+	platform *fleetevents.PlatformOutbox
+}
+
+// WithPlatformEvents makes provider verification status changes also record
+// provider.verification.changed for each Fleet organization the rider is
+// actively linked to, in the changing transaction (X4, Fleet gap 60-2).
+func (r *PostgresRepository) WithPlatformEvents(p *fleetevents.PlatformOutbox) *PostgresRepository {
+	r.platform = p
+	return r
 }
 
 type SuspensionInput struct {
@@ -95,6 +108,10 @@ func (r *PostgresRepository) SuspendProvider(ctx context.Context, input Suspensi
 	sum := sha256.Sum256(encoded)
 	_, err = tx.Exec(ctx, `INSERT INTO dispatch_marketplace_outbox(event_type,schema_version,aggregate_type,aggregate_id,aggregate_version,payload,payload_hash,correlation_id,causation_id,status) VALUES($1,1,'PROVIDER',$2,$3,$4,$5,$6,$7,'PENDING') ON CONFLICT(aggregate_type,aggregate_id,aggregate_version,event_type) DO NOTHING`, TopicVerificationSuspended, out.ProviderID, out.SourceVersion, encoded, hex.EncodeToString(sum[:]), input.CorrelationID, input.ActorID)
 	if err != nil {
+		return SuspensionOutcome{}, err
+	}
+	if err = fleetplatform.EmitProvider(ctx, r.platform, tx, fleetevents.EventProviderVerificationChanged, out.ProviderID,
+		fleetevents.VerificationSuspended, out.ReasonCode); err != nil {
 		return SuspensionOutcome{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -324,13 +341,23 @@ func (r *PostgresRepository) UpdateProviderProfilePhoto(ctx context.Context, pro
 }
 
 func (r *PostgresRepository) UpdateProviderVerificationStatus(ctx context.Context, providerID string, status string) error {
-	_, err := r.db.Exec(ctx, `
+	const update = `
 		UPDATE providers
 		SET verification_status = $2,
 			updated_at = now()
 		WHERE id = $1
-	`, providerID, status)
-	return err
+	`
+	if r.platform == nil {
+		_, err := r.db.Exec(ctx, update, providerID, status)
+		return err
+	}
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, update, providerID, status); err != nil {
+			return err
+		}
+		return fleetplatform.EmitProvider(ctx, r.platform, tx, fleetevents.EventProviderVerificationChanged, providerID,
+			fleetevents.NormalizeVerificationState(status), "VERIFICATION_STATUS_"+strings.ToUpper(status))
+	})
 }
 
 func (r *PostgresRepository) CheckRequiredStepsApproved(ctx context.Context, providerID string) (bool, error) {
