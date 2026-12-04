@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	bookingmodels "cosmicforge/logistics/services/taxi-service/internal/features/booking/models"
+	availabilitymodels "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/models"
+	availabilityrepositories "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/repositories"
 	"cosmicforge/logistics/services/taxi-service/internal/outbox"
 )
 
@@ -62,8 +64,20 @@ func (r *PostgresBookingRepository) ReopenForRecovery(ctx context.Context, booki
 		provider_replacement_count=provider_replacement_count+1, updated_at=now() WHERE id=$1`, booking.ID); err != nil {
 		return false, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE provider_operational_state SET state='OFFLINE', reason='scheduled_risk_recovery', booking_id=NULL, effective_at=now(), version=version+1 WHERE provider_id=$1 AND booking_id=$2`, providerID, booking.ID); err != nil {
+	// The provider goes OFFLINE through the same operational-state
+	// transition every other change uses (X6), so the history row and the
+	// Fleet provider.availability.changed event commit in this transaction.
+	// Only a state still bound to this booking is released.
+	var stateVersion int64
+	err = tx.QueryRow(ctx, `SELECT version FROM provider_operational_state WHERE provider_id=$1 AND booking_id=$2 FOR UPDATE`, providerID, booking.ID).Scan(&stateVersion)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
 		return false, err
+	default:
+		if _, err = r.operationalStates().Transition(ctx, tx, providerID, availabilitymodels.StateOffline, "scheduled_risk_recovery", nil, stateVersion); err != nil {
+			return false, err
+		}
 	}
 	audit, _ := json.Marshal([]map[string]any{{"at": time.Now().UTC(), "state": "IN_PROGRESS", "trigger": trigger}})
 	if _, err = tx.Exec(ctx, `INSERT INTO taxi_recovery_cases(subject_type,booking_id,trigger_code,state,original_provider_id,original_vehicle_id,operation_ref,audit_json)
@@ -117,6 +131,16 @@ func (r *PostgresBookingRepository) ResolveRecoveredBookings(ctx context.Context
 		count++
 	}
 	return count, rows.Err()
+}
+
+// operationalStates is the transition path for provider state changes made
+// here. Without WithOperationalStates it is a silent repository (no Fleet
+// events), which writes the same rows the transition always writes.
+func (r *PostgresBookingRepository) operationalStates() *availabilityrepositories.PostgresOperationalStateRepository {
+	if r.operationalState != nil {
+		return r.operationalState
+	}
+	return availabilityrepositories.NewPostgresOperationalStateRepository(nil)
 }
 
 func deref(value *string) string {
