@@ -19,6 +19,17 @@ their branches are merged into `staging`.
 Staging: `deploy/platform/fleet-staging-modules.txt` switches the marketplace and sponsored accounts
 on explicitly and keeps Section 63 codes off until the web app keys on them.
 
+| 60-7 admin commands | `RESTRICT_ORGANIZATION`, `LIFT_ORGANIZATION_RESTRICTION`, `REQUEST_AUDIT_EXPORT` in Fleet's admin command dictionary; second-person approval; recorded on the justifying investigation case; restriction/lift through the Section 58.1 transition in the command transaction; lift allowed after case closure, export not; migration 000141 | `62dd3bed` | `TestPostgresFleetPlatformCommandsRecordOnTheCase` |
+
+### Migration numbering
+
+The work streams used reserved ranges; after merging, every new migration was renumbered into one
+unbroken sequence and the strict gapless check restored (`62dd3bed`). Final numbers: W2 000107-000115,
+W3 000116-000126, W4 000127-000130, W5 000131-000135, W7 000136-000140, W1 (60-7) 000141. Migration
+numbers quoted in the stream sections below are the stream's original numbers.
+
+Full Fleet suite on a fresh database after the final merge: 107 packages ok, 0 failures.
+
 ## W4 - remaining Section 59 routes (merged `ab94eba9`)
 
 | Gap | Change | Commit | Proof |
@@ -119,6 +130,7 @@ Every change to another service, `shared/go` or deployment files, by stream.
 |---|---|---|---|---|
 | W1 | `deploy/platform/fleet-staging-modules.txt` | Three explicit staging flags | New code defaults would otherwise change staging behaviour | Staging behaviour unchanged |
 | W3 | payment-wallet-service wallet handler | Wallet and earning-account reads also return the balances the service already stores | 57.7 balance rows | Additive response fields; service vet and tests pass |
+| W1 | `shared/go/admincommand/specs.go` | Fleet dictionary gains three approval-required, case-bound commands (60-7) | Admin console had no command to restrict a company or request an audit export | Additive; admin-backoffice reads the dictionary generically (no code change, tests pass); all 11 users build |
 | W5 | `shared/go/auth/token.go` | Optional iss/aud/nbf claims (`WithIssuerAudience`), nbf checked when present, non-HS256 headers refused | 64.1 | Default signers unchanged; every producer already signs HS256; shared tests pass and every importer builds |
 | W6 | `shared/go/observability` | Opt-in histogram buckets | P95 measurement (65.2) | Services that register no buckets produce identical output; all users build |
 | W6 | `.github/workflows/section31-mandatory.yml` | Whole-module gofmt, promtool, gitleaks, required Linux race job | 71.8.2 | No gate weakened |
@@ -143,5 +155,5 @@ Every change to another service, `shared/go` or deployment files, by stream.
 
 - CLOSED by W7: finance event mapping, platform vehicle reference on asset events, platform-events ingest route, support-dispute-service trusted on `/support/events` (deployment must still add its secret to `FLEET_PARTNER_SERVICE_SECRETS`).
 - Producers of provider.availability.changed / provider.verification.changed / vehicle.verification.changed in the provider and verification services (route now exists).
-- 60-7 admin emergency restriction / audit export: no Fleet command exists (coordinator).
+- CLOSED: 60-7 admin emergency restriction / audit export (`62dd3bed`).
 - Hauling open-marketplace matching does not know a driver's organization, so an organization restriction applies at private execution only.
