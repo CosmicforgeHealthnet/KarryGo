@@ -160,6 +160,7 @@ var manifestlessPermissions = map[string]string{
 	"POST /fleet-partner/v1/organizations/:organizationId/documents":                        "organization.update",
 	"GET /fleet-partner/v1/organizations/:organizationId/documents":                         "organization.read",
 	"GET /fleet-partner/v1/organizations/:organizationId/documents/:documentId/preview":     "organization.read",
+	"DELETE /fleet-partner/v1/organizations/:organizationId/documents/:documentId":          "organization.update",
 	"POST /fleet-partner/v1/organizations/:organizationId/submit":                           "organization.submit",
 	"GET /fleet-partner/v1/organizations/:organizationId/verification":                      "organization.read",
 	"GET /fleet-partner/v1/organizations/:organizationId/activation-readiness":              "organization.read",

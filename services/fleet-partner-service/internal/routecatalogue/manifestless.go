@@ -239,6 +239,8 @@ func Manifestless() []Registered {
 		{Method: "GET", Path: TenantPrefix + "/integrations/webhooks/:id/deliveries", Package: "internal/features/integrations/http", Handler: "listDeliveries"},
 		{Method: "POST", Path: TenantPrefix + "/integrations/webhook-deliveries/:id/replay", Package: "internal/features/integrations/http", Handler: "replayDelivery"},
 		{Method: "GET", Path: TenantPrefix + "/identity/profile", Package: "internal/features/auth/http", Handler: "currentProfile"},
+		// removeDocument checks h.authorize(c, t, "organization.update").
+		{Method: "DELETE", Path: TenantPrefix + "/organizations/:organizationId/documents/:documentId", Package: "internal/features/organizations/http", Handler: "removeDocument"},
 		{Method: "POST", Path: InternalPrefix + "/platform-events", Package: "internal/features/synchronization", Handler: "ingest"},
 		{Method: "POST", Path: InternalPrefix + "/organization-verification/events", Package: "internal/features/organizations/http", Handler: "RegisterVerificationEventRoutes"},
 	}
@@ -263,8 +265,7 @@ func StaticPlatform() []Registered {
 // They are kept here so documentation still describes them. Each needs an
 // objectauth.manifestlessPermissions entry, then a move into Manifestless.
 func PendingObjectDeclaration() []Registered {
-	return []Registered{
-		// removeDocument checks h.authorize(c, t, "organization.update").
-		{Method: "DELETE", Path: TenantPrefix + "/organizations/:organizationId/documents/:documentId", Package: "internal/features/organizations/http", Handler: "removeDocument"},
-	}
+	// Empty: the organization document DELETE route now has its objectauth
+	// declaration and lives in Manifestless.
+	return nil
 }
