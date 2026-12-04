@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 
+	assetmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/maintenance/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
@@ -20,4 +21,9 @@ type UseCases interface {
 	ListTasks(ctx context.Context, t tenant.Context, workOrderID string) ([]models.WorkOrderTask, error)
 	AddTask(ctx context.Context, t tenant.Context, workOrderID string, in models.TaskInput) (models.WorkOrderTask, error)
 	CompleteTask(ctx context.Context, t tenant.Context, workOrderID, taskID string, in models.TaskInput) (models.WorkOrderTask, error)
+	// Spec 57.5 (X1) work-order part reservations.
+	ListWorkOrderParts(ctx context.Context, t tenant.Context, workOrderID string) ([]assetmodels.PartReservation, error)
+	ReserveWorkOrderPart(ctx context.Context, t tenant.Context, workOrderID string, in assetmodels.ReservePartInput) (assetmodels.PartReservation, error)
+	IssueWorkOrderPart(ctx context.Context, t tenant.Context, workOrderID, reservationID string, in assetmodels.PartReservationAction) (assetmodels.PartReservation, error)
+	ReleaseWorkOrderPart(ctx context.Context, t tenant.Context, workOrderID, reservationID string, in assetmodels.PartReservationAction) (assetmodels.PartReservation, error)
 }

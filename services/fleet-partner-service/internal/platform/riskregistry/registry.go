@@ -368,6 +368,11 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/unassign-provider", RiskClass: ratelimit.RiskSensitive},
 	// Section 58.7 (W2): time-bounded asset reservation.
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/reserve", RiskClass: ratelimit.RiskSensitive},
+	// Spec 57.5 (X1): work-order part reservations.
+	{Method: "GET", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/parts", RiskClass: ratelimit.RiskStandard},
+	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/parts", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/parts/:reservationId/issue", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/parts/:reservationId/release", RiskClass: ratelimit.RiskSensitive},
 	// Section 58.7 (X1): asset verification.
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/submit-verification", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/verify", RiskClass: ratelimit.RiskSensitive},
