@@ -104,9 +104,20 @@ func (c *WalletClient) EnsureOrganizationWallet(ctx context.Context, meta CallMe
 		ID      string `json:"id"`
 		Status  string `json:"status"`
 		Version int64  `json:"version"`
+		// Organization wallet balances.
+		AvailableMinor         *int64 `json:"availableMinor"`
+		PendingSettlementMinor *int64 `json:"pendingSettlementMinor"`
+		// Earning account (provider sub-wallet) balances.
+		PayableMinor *int64 `json:"payableMinor"`
+		HeldMinor    *int64 `json:"heldMinor"`
 	}]
 	err := c.http.Do(ctx, meta, http.MethodPost, walletFinanceBase+"/wallets/ensure", body, &response)
-	return WalletAccount{AccountID: response.Data.ID, Status: response.Data.Status, SourceVersion: response.Data.Version}, err
+	available, pending := response.Data.AvailableMinor, response.Data.PendingSettlementMinor
+	if response.Data.PayableMinor != nil {
+		available, pending = response.Data.PayableMinor, response.Data.HeldMinor
+	}
+	return WalletAccount{AccountID: response.Data.ID, Status: response.Data.Status, SourceVersion: response.Data.Version,
+		AvailableMinor: available, PendingMinor: pending}, err
 }
 func (c *WalletClient) EnsureProviderSubWallet(ctx context.Context, meta CallMeta, request WalletProvisionRequest) (WalletAccount, error) {
 	body := map[string]any{"payloadVersion": 1, "organizationId": request.OrganizationID, "providerService": "fleet-partner-service", "providerReference": request.ProviderMembershipID, "currency": request.Currency, "idempotencyKey": request.IdempotencyKey}
@@ -114,9 +125,20 @@ func (c *WalletClient) EnsureProviderSubWallet(ctx context.Context, meta CallMet
 		ID      string `json:"id"`
 		Status  string `json:"status"`
 		Version int64  `json:"version"`
+		// Organization wallet balances.
+		AvailableMinor         *int64 `json:"availableMinor"`
+		PendingSettlementMinor *int64 `json:"pendingSettlementMinor"`
+		// Earning account (provider sub-wallet) balances.
+		PayableMinor *int64 `json:"payableMinor"`
+		HeldMinor    *int64 `json:"heldMinor"`
 	}]
 	err := c.http.Do(ctx, meta, http.MethodPost, walletFinanceBase+"/earning-accounts/ensure", body, &response)
-	return WalletAccount{AccountID: response.Data.ID, Status: response.Data.Status, SourceVersion: response.Data.Version}, err
+	available, pending := response.Data.AvailableMinor, response.Data.PendingSettlementMinor
+	if response.Data.PayableMinor != nil {
+		available, pending = response.Data.PayableMinor, response.Data.HeldMinor
+	}
+	return WalletAccount{AccountID: response.Data.ID, Status: response.Data.Status, SourceVersion: response.Data.Version,
+		AvailableMinor: available, PendingMinor: pending}, err
 }
 func (c *WalletClient) ReadAccount(ctx context.Context, meta CallMeta, accountID string) (WalletAccount, error) {
 	if meta.OrganizationID == "" {
@@ -126,6 +148,12 @@ func (c *WalletClient) ReadAccount(ctx context.Context, meta CallMeta, accountID
 		ID      string `json:"id"`
 		Status  string `json:"status"`
 		Version int64  `json:"version"`
+		// Organization wallet balances.
+		AvailableMinor         *int64 `json:"availableMinor"`
+		PendingSettlementMinor *int64 `json:"pendingSettlementMinor"`
+		// Earning account (provider sub-wallet) balances.
+		PayableMinor *int64 `json:"payableMinor"`
+		HeldMinor    *int64 `json:"heldMinor"`
 	}]
 	path := walletFinanceBase + "/earning-accounts/" + url.PathEscape(accountID) + "?organizationId=" + url.QueryEscape(meta.OrganizationID)
 	err := c.http.Do(ctx, meta, http.MethodGet, path, nil, &response)
@@ -133,7 +161,12 @@ func (c *WalletClient) ReadAccount(ctx context.Context, meta CallMeta, accountID
 		path = walletFinanceBase + "/wallets/" + url.PathEscape(accountID) + "?organizationId=" + url.QueryEscape(meta.OrganizationID)
 		err = c.http.Do(ctx, meta, http.MethodGet, path, nil, &response)
 	}
-	return WalletAccount{AccountID: response.Data.ID, Status: response.Data.Status, SourceVersion: response.Data.Version}, err
+	available, pending := response.Data.AvailableMinor, response.Data.PendingSettlementMinor
+	if response.Data.PayableMinor != nil {
+		available, pending = response.Data.PayableMinor, response.Data.HeldMinor
+	}
+	return WalletAccount{AccountID: response.Data.ID, Status: response.Data.Status, SourceVersion: response.Data.Version,
+		AvailableMinor: available, PendingMinor: pending}, err
 }
 func (c *WalletClient) DisableForClosure(ctx context.Context, meta CallMeta, accountID, reason string) error {
 	account, err := c.ReadAccount(ctx, meta, accountID)

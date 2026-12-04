@@ -66,6 +66,8 @@ type Repository interface {
 	PartsAtReorderLevel(ctx context.Context, org string) ([]string, error)
 	LockPartStock(ctx context.Context, q database.Querier, org, id string) (float64, float64, error)
 	SetPartProjection(ctx context.Context, q database.Querier, org, id string, projected float64) (int64, error)
+	// W3 / spec 57.5: per-location balance, maintained with the movement.
+	ApplyLocationBalance(ctx context.Context, q database.Querier, org, branchID, partID, locationReference string, delta float64) (float64, error)
 	InsertStockMovement(ctx context.Context, q database.Querier, v *models.StockMovement) error
 	ListStockMovements(ctx context.Context, org string) ([]models.StockMovement, error)
 	InsertDefect(ctx context.Context, q database.Querier, org, branchID string, in models.ReportDefectInput, workOrderID, actor string) (models.Defect, error)

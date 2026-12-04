@@ -11,6 +11,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
 	backgroundopshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/backgroundops/http"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/deadletters"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/scheduler"
 )
 
@@ -33,7 +34,8 @@ func buildWorkerOperationsInternalRoutes(cfg config.Config, pool *pgxpool.Pool) 
 	}
 	queue := jobs.NewQueue(pool)
 	handler := backgroundopshttp.NewInternalHandler(queue, scheduler.NewRepository(pool), events.NewOutboxRepository(pool), callers).
-		WithEventOperations(events.NewDeliveryRepository(pool), queue)
+		WithEventOperations(events.NewDeliveryRepository(pool), queue).
+		WithDeadLetters(deadletters.NewRepository(pool))
 	return func(group *gin.RouterGroup) {
 		backgroundopshttp.RegisterInternalRoutes(group, handler)
 		logging.Success(config.ServiceName, "worker-operations internal routes mounted")

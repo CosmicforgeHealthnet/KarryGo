@@ -21,6 +21,7 @@ import (
 	backgroundopshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/backgroundops/http"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/deadletters"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/noncestore"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/scheduler"
@@ -38,7 +39,8 @@ const workerOpsCallerSecret = "worker-operations-route-test-service-secret-value
 func workerOperationsRouter(t *testing.T, pool *pgxpool.Pool, jobQueue *jobs.Queue, schedRepo *scheduler.Repository) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	handler := backgroundopshttp.NewInternalHandler(jobQueue, schedRepo, events.NewOutboxRepository(pool), []string{"admin-backoffice-service"})
+	handler := backgroundopshttp.NewInternalHandler(jobQueue, schedRepo, events.NewOutboxRepository(pool), []string{"admin-backoffice-service"}).
+		WithDeadLetters(deadletters.NewRepository(pool))
 	return app.BuildRouter(app.Options{
 		Config:      config.Config{AppEnv: "test", MaxRequestBodyBytes: 1 << 20},
 		Metrics:     observability.NewMetrics(),

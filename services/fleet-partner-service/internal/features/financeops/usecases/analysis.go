@@ -22,7 +22,7 @@ type AnalysisStore interface {
 	ProfitabilityFacts(ctx context.Context, organizationID, dimension string, branches []string, from, to time.Time) ([]models.ProfitabilityFact, error)
 	InsertProfitabilitySnapshot(ctx context.Context, q database.Querier, organizationID, setID, dimension string, from, to time.Time, l models.ProfitabilityLine, actor string) error
 	ListProfitabilitySnapshots(ctx context.Context, organizationID string) ([]map[string]any, error)
-	ExpenseForAllocation(ctx context.Context, q database.Querier, organizationID, id string) (int64, string, string, string, error)
+	SourceForAllocation(ctx context.Context, q database.Querier, organizationID, sourceType, id string) (int64, string, bool, string, error)
 	AllocationSetFor(ctx context.Context, q database.Querier, organizationID, sourceType, sourceID string) (string, error)
 	InsertCostAllocation(ctx context.Context, q database.Querier, organizationID, setID string, in models.CostAllocationInput, target models.CostAllocationTarget, currency, actor string) error
 	ListCostAllocations(ctx context.Context, organizationID string) ([]map[string]any, error)
@@ -152,9 +152,10 @@ func (s *Service) ListProfitabilitySnapshots(ctx context.Context, t tenant.Conte
 	return a.ListProfitabilitySnapshots(ctx, t.OrganizationID)
 }
 
-// AllocateCost splits one approved expense across cost targets. The parts
-// must sum exactly to the expense amount, in the expense currency; a source
-// has at most one allocation set and allocations are append-only.
+// AllocateCost splits one cost source (an approved expense or fuel record,
+// a completed work order or an approved payroll period) across cost
+// targets. The parts must sum exactly to the source total, in its currency;
+// a source has at most one allocation set and allocations are append-only.
 func (s *Service) AllocateCost(ctx context.Context, t tenant.Context, in models.CostAllocationInput) (map[string]any, error) {
 	if err := s.gate(s.o.Flags.Expenses, true); err != nil {
 		return nil, err
@@ -168,8 +169,8 @@ func (s *Service) AllocateCost(ctx context.Context, t tenant.Context, in models.
 	if in.SourceType == "" {
 		in.SourceType = "EXPENSE"
 	}
-	if in.SourceType != "EXPENSE" || in.SourceID == "" || len(in.Targets) == 0 || strings.TrimSpace(in.Reason) == "" {
-		return nil, apperrors.Validation("An EXPENSE source, a reason and at least one target are required.", nil)
+	if !models.CostAllocationSourceTypes[in.SourceType] || in.SourceID == "" || len(in.Targets) == 0 || strings.TrimSpace(in.Reason) == "" {
+		return nil, apperrors.Validation("An EXPENSE, FUEL, WORK_ORDER or PAYROLL source, a reason and at least one target are required.", nil)
 	}
 	if in.Method != "MANUAL" && in.Method != "EVEN" {
 		return nil, apperrors.Validation("method must be MANUAL or EVEN.", []apperrors.FieldViolation{{Field: "method", Message: "unsupported"}})
@@ -188,25 +189,28 @@ func (s *Service) AllocateCost(ctx context.Context, t tenant.Context, in models.
 	}
 	var setID string
 	err = s.tx(ctx, func(tx pgx.Tx) error {
-		amount, currency, status, branch, err := a.ExpenseForAllocation(ctx, tx, t.OrganizationID, in.SourceID)
+		amount, currency, eligible, branch, err := a.SourceForAllocation(ctx, tx, t.OrganizationID, in.SourceType, in.SourceID)
 		if err != nil {
 			if err == pgx.ErrNoRows {
-				return apperrors.NotFound("Expense not found.", nil)
+				return apperrors.NotFound("Allocation source not found.", nil)
 			}
 			return err
 		}
 		if branch != "" && !t.BranchPermitted(branch) {
-			return apperrors.NotFound("Expense not found.", nil)
+			return apperrors.NotFound("Allocation source not found.", nil)
 		}
-		if status != "APPROVED" && status != "POSTING" && status != "POSTED" {
-			return apperrors.New(http.StatusConflict, "state_transition_invalid", "Only an approved expense can be allocated.", nil)
+		if !eligible {
+			return apperrors.New(http.StatusConflict, "state_transition_invalid", "Only an approved expense or fuel record, a completed work order or an approved payroll period can be allocated.", nil)
+		}
+		if amount <= 0 || currency == "" {
+			return apperrors.New(http.StatusConflict, "state_transition_invalid", "The source has no recorded cost to allocate.", nil)
 		}
 		existing, err := a.AllocationSetFor(ctx, tx, t.OrganizationID, in.SourceType, in.SourceID)
 		if err != nil {
 			return err
 		}
 		if existing != "" {
-			return apperrors.New(http.StatusConflict, "duplicate_financial_source", "This expense is already allocated; reverse the expense to correct it.", nil)
+			return apperrors.New(http.StatusConflict, "duplicate_financial_source", "This source is already allocated; reverse it to correct the allocation.", nil)
 		}
 		if in.Method == "EVEN" {
 			for i, part := range models.SplitEven(amount, len(in.Targets)) {
@@ -228,7 +232,7 @@ func (s *Service) AllocateCost(ctx context.Context, t tenant.Context, in models.
 			}
 		}
 		if total != amount {
-			return apperrors.Validation("Allocated amounts must sum exactly to the expense amount.", []apperrors.FieldViolation{{Field: "targets", Message: "sum mismatch"}})
+			return apperrors.Validation("Allocated amounts must sum exactly to the source total.", []apperrors.FieldViolation{{Field: "targets", Message: "sum mismatch"}})
 		}
 		setID = ids.New("calset")
 		for _, target := range in.Targets {
@@ -236,7 +240,7 @@ func (s *Service) AllocateCost(ctx context.Context, t tenant.Context, in models.
 				return err
 			}
 		}
-		return s.record(ctx, tx, t, "cost_allocation.recorded.v1", "expense", in.SourceID, 1, map[string]any{"allocationSetId": setID, "expenseId": in.SourceID, "currency": currency, "amountMinor": amount, "targetCount": len(in.Targets), "method": in.Method})
+		return s.record(ctx, tx, t, "cost_allocation.recorded.v1", strings.ToLower(in.SourceType), in.SourceID, 1, map[string]any{"allocationSetId": setID, "sourceType": in.SourceType, "sourceId": in.SourceID, "expenseId": in.SourceID, "currency": currency, "amountMinor": amount, "targetCount": len(in.Targets), "method": in.Method})
 	})
 	if err != nil {
 		return nil, err

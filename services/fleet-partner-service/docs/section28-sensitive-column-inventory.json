@@ -765,6 +765,15 @@
     "justification": "an opaque reference string into payment-wallet-service (or another owning service's) records -- confirmed by reading the actual column usage; the sensitive payment/settlement data itself is never stored in fleet-partner-service's own tables, only pointed at, per this platform's service-ownership rules (payments/wallets/ledger belong exclusively to payment-wallet-service)."
   },
   {
+    "table": "fleet_partner_receivable_ledger_entries",
+    "column": "amount_minor",
+    "category": "FINANCIAL",
+    "sourceFile": "000125_receivable_ledger_entries.up.sql",
+    "auditRedacted": false,
+    "disposition": "APPROVED_PLAINTEXT",
+    "justification": "an operational monetary amount (order/invoice/budget/threshold value, stored as a minor-unit integer) the business must read, sum and display directly in its own domain logic -- not a payment credential, bank detail or card number. Those are owned exclusively by payment-wallet-service and are never stored in this table."
+  },
+  {
     "table": "fleet_partner_receivable_payment_history",
     "column": "amount_minor",
     "category": "FINANCIAL",

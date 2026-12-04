@@ -20,6 +20,8 @@ type Service interface {
 	CreditInvoice(ctx context.Context, t tenant.Context, id string, in models.CreditNoteInput) (map[string]any, error)
 	ListReceivables(ctx context.Context, t tenant.Context) ([]map[string]any, error)
 	GetReceivable(ctx context.Context, t tenant.Context, id string) (map[string]any, error)
+	ReceivableLedger(ctx context.Context, t tenant.Context, id string) ([]map[string]any, error)
+	WriteOffReceivable(ctx context.Context, t tenant.Context, id, reason string) (map[string]any, error)
 	ListExpenses(ctx context.Context, t tenant.Context) ([]map[string]any, error)
 	CreateExpense(ctx context.Context, t tenant.Context, in models.ExpenseInput) (map[string]any, error)
 	GetExpense(ctx context.Context, t tenant.Context, id string) (map[string]any, error)

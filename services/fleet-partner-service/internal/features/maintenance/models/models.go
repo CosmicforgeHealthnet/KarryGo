@@ -87,3 +87,28 @@ func ScheduleDue(v Schedule, a assetmodels.Asset, now time.Time) bool {
 	}
 	return false
 }
+
+// WorkOrderTask is one checklist step of a work order (spec 57.5
+// work_order_tasks).
+type WorkOrderTask struct {
+	ID             string     `json:"id"`
+	OrganizationID string     `json:"organizationId"`
+	WorkOrderID    string     `json:"workOrderId"`
+	SequenceNo     int        `json:"sequenceNo"`
+	Description    string     `json:"description"`
+	Status         string     `json:"status"`
+	LabourMinutes  int        `json:"labourMinutes"`
+	ResultNote     string     `json:"resultNote"`
+	CompletedBy    string     `json:"completedBy,omitempty"`
+	CompletedAt    *time.Time `json:"completedAt,omitempty"`
+	CreatedAt      time.Time  `json:"createdAt"`
+}
+
+// TaskInput adds a task or records its result. Status on completion is
+// DONE (default) or SKIPPED, which needs a result note.
+type TaskInput struct {
+	Description   string `json:"description"`
+	LabourMinutes int    `json:"labourMinutes"`
+	ResultNote    string `json:"resultNote"`
+	Status        string `json:"status"`
+}

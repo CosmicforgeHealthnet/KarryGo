@@ -54,10 +54,13 @@ type ProviderBranch struct {
 const (
 	BranchSourceHome      = "MEMBERSHIP_HOME_BRANCH"
 	BranchSourceWorkforce = "WORKFORCE_PROFILE"
+	// Active placements (spec 57.2 provider_branch_assignments).
+	BranchSourcePrimaryAssignment   = "PRIMARY_BRANCH_ASSIGNMENT"
+	BranchSourceSecondaryAssignment = "SECONDARY_BRANCH_ASSIGNMENT"
 )
 
-// ProviderBranches lists the provider's home branch and workforce-profile
-// branch. Branches outside the actor's branch scope are omitted.
+// ProviderBranches lists the provider's home branch, workforce-profile
+// branch and active branch placements. Branches outside the actor's branch scope are omitted.
 func (s *Service) ProviderBranches(ctx context.Context, tenantCtx tenant.Context, membershipID string) ([]ProviderBranch, error) {
 	if _, err := s.VisibleMembership(ctx, tenantCtx, membershipID); err != nil {
 		return nil, err
@@ -72,10 +75,15 @@ func (s *Service) ProviderBranches(ctx context.Context, tenantCtx tenant.Context
 			SELECT branch_id, $4::text, 2
 			FROM fleet_partner_workforce_profiles
 			WHERE organization_id = $1 AND membership_id = $2 AND status IN ('ACTIVE', 'INACTIVE')
+			UNION ALL
+			SELECT branch_id, CASE WHEN is_primary THEN $5::text ELSE $6::text END, 3
+			FROM fleet_partner_provider_branch_assignments
+			WHERE organization_id = $1 AND membership_id = $2 AND ends_at IS NULL
 		) src
 		JOIN fleet_partner_branches b ON b.organization_id = $1 AND b.id = src.branch_id
 		ORDER BY src.rank, b.name, b.id`,
-		tenantCtx.OrganizationID, membershipID, BranchSourceHome, BranchSourceWorkforce)
+		tenantCtx.OrganizationID, membershipID, BranchSourceHome, BranchSourceWorkforce,
+		BranchSourcePrimaryAssignment, BranchSourceSecondaryAssignment)
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
@@ -228,6 +229,13 @@ func (s *Service) CreateBudget(ctx context.Context, t tenant.Context, in models.
 		if err := s.o.Store.InsertBudget(ctx, tx, id, t.OrganizationID, in, currency); err != nil {
 			return err
 		}
+		lines, err := s.budgetLines(ctx, tx, t, in)
+		if err != nil {
+			return err
+		}
+		if err := s.o.Store.ReplaceBudgetLines(ctx, tx, t.OrganizationID, id, currency, lines); err != nil {
+			return err
+		}
 		return s.record(ctx, tx, t, "budget.created.v1", "budget", id, 1, map[string]any{"budgetId": id, "currency": currency, "approvedAmountMinor": in.ApprovedAmountMinor})
 	})
 	if err != nil {
@@ -264,12 +272,22 @@ func (s *Service) UpdateBudget(ctx context.Context, t tenant.Context, id string,
 	if err != nil {
 		return nil, err
 	}
-	changed, err := s.o.Store.UpdateBudget(ctx, t.OrganizationID, id, in, currency)
+	err = s.tx(ctx, func(tx pgx.Tx) error {
+		changed, err := s.o.Store.UpdateBudget(ctx, tx, t.OrganizationID, id, in, currency)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			return apperrors.Conflict("Budget changed or is immutable.", nil)
+		}
+		lines, err := s.budgetLines(ctx, tx, t, in)
+		if err != nil {
+			return err
+		}
+		return s.o.Store.ReplaceBudgetLines(ctx, tx, t.OrganizationID, id, currency, lines)
+	})
 	if err != nil {
 		return nil, err
-	}
-	if !changed {
-		return nil, apperrors.Conflict("Budget changed or is immutable.", nil)
 	}
 	return s.GetBudget(ctx, t, id)
 }
@@ -404,4 +422,59 @@ func (s *Service) UpdateClaim(ctx context.Context, t tenant.Context, id string, 
 		return nil, err
 	}
 	return s.GetClaim(ctx, t, id)
+}
+
+// budgetLines resolves a budget's lines (spec 57.6 budget_lines). No lines
+// means one line for the budget's own cost centre and category. Lines must
+// be distinct, name a branch of the organization when they name one, and
+// allocate exactly the approved amount.
+func (s *Service) budgetLines(ctx context.Context, q database.Querier, t tenant.Context, in models.BudgetInput) ([]models.BudgetLine, error) {
+	inputs := in.Lines
+	if len(inputs) == 0 {
+		inputs = []models.BudgetLineInput{{CostCentre: in.CostCentre, Category: in.Category, AllocatedAmountMinor: in.ApprovedAmountMinor}}
+	}
+	if len(inputs) > 100 {
+		return nil, apperrors.Validation("A budget has at most 100 lines.", nil)
+	}
+	out := make([]models.BudgetLine, 0, len(inputs))
+	seen := map[string]bool{}
+	var total int64
+	for _, l := range inputs {
+		reference := strings.TrimSpace(l.CostCentre)
+		category := strings.ToUpper(strings.TrimSpace(l.Category))
+		branch := strings.TrimSpace(l.BranchID)
+		if reference == "" || category == "" || l.AllocatedAmountMinor < 0 {
+			return nil, apperrors.Validation("Every budget line needs a cost centre, a category and a non-negative amount.",
+				[]apperrors.FieldViolation{{Field: "lines", Message: "Incomplete line."}})
+		}
+		if branch != "" {
+			ok, err := s.o.Store.BranchExists(ctx, q, t.OrganizationID, branch)
+			if err != nil {
+				return nil, err
+			}
+			if !ok || !t.BranchPermitted(branch) {
+				return nil, apperrors.Validation("A budget line names an unknown branch.", []apperrors.FieldViolation{{Field: "lines.branchId", Message: "Unknown branch."}})
+			}
+		}
+		id, code, err := s.o.Store.ResolveCostCentre(ctx, q, t.OrganizationID, reference)
+		if err != nil {
+			return nil, err
+		}
+		if code == "" {
+			// A free-text cost centre with no configured cost centre keeps
+			// working, as budgets always allowed; it just has no reference.
+			code = reference
+		}
+		key := branch + "|" + code + "|" + category
+		if seen[key] {
+			return nil, apperrors.Validation("Budget lines must be distinct.", []apperrors.FieldViolation{{Field: "lines", Message: "Duplicate line."}})
+		}
+		seen[key] = true
+		total += l.AllocatedAmountMinor
+		out = append(out, models.BudgetLine{BranchID: branch, CostCentreID: id, CostCentreCode: code, Category: category, AllocatedMinor: l.AllocatedAmountMinor})
+	}
+	if total != in.ApprovedAmountMinor {
+		return nil, apperrors.Validation("Budget lines must allocate exactly the approved amount.", []apperrors.FieldViolation{{Field: "lines", Message: "Sum mismatch."}})
+	}
+	return out, nil
 }

@@ -633,7 +633,10 @@ func TestFleetOwnsNoLocalLedgerOrBalance(t *testing.T) {
 		SELECT count(*) FROM pg_tables
 		WHERE schemaname = 'public'
 		  AND (tablename LIKE '%journal%' OR tablename LIKE '%ledger%'
-		       OR tablename LIKE '%account_balance%')`).Scan(&ledgerTables); err != nil {
+		       OR tablename LIKE '%account_balance%')
+		  -- Spec 57.6: the accounts-receivable subledger of invoice balances
+		  -- (what customers owe the company) is not a ledger of money.
+		  AND tablename <> 'fleet_partner_receivable_ledger_entries'`).Scan(&ledgerTables); err != nil {
 		t.Fatalf("inspect schema: %v", err)
 	}
 	if ledgerTables != 0 {
@@ -646,6 +649,13 @@ func TestFleetOwnsNoLocalLedgerOrBalance(t *testing.T) {
 		SELECT table_name, column_name FROM information_schema.columns
 		WHERE table_schema = 'public'
 		  AND table_name LIKE 'fleet\_partner\_%'
+		  -- Spec 57.7 balance projections hold what payment-wallet-service
+		  -- last reported (refreshed by the projection worker), never a
+		  -- balance Fleet computes; the receivables subledger's running
+		  -- balance is an invoice balance, not money.
+		  AND table_name NOT IN ('fleet_partner_organization_wallet_projections',
+		                         'fleet_partner_provider_subwallet_projections',
+		                         'fleet_partner_receivable_ledger_entries')
 		  AND (column_name LIKE '%balance%' OR column_name = 'available_minor'
 		       OR column_name = 'payable_minor' OR column_name = 'held_minor'
 		       OR column_name = 'settled_minor')`)

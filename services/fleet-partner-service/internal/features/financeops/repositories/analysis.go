@@ -141,11 +141,40 @@ func (r *Repository) ListProfitabilitySnapshots(ctx context.Context, organizatio
 	return jsonList(rows)
 }
 
-// ExpenseForAllocation locks an expense and returns its amount, currency
-// and status.
-func (r *Repository) ExpenseForAllocation(ctx context.Context, q database.Querier, organizationID, id string) (amount int64, currency, status, branch string, err error) {
-	err = r.q(q).QueryRow(ctx, `SELECT amount_minor,currency,status,COALESCE(branch_id,'') FROM fleet_partner_expenses WHERE organization_id=$1 AND id=$2 FOR UPDATE`, organizationID, id).Scan(&amount, &currency, &status, &branch)
-	return
+// SourceForAllocation locks a cost allocation source and returns its total
+// amount, currency, whether it may be allocated, and its branch (spec 57.6:
+// expenses, fuel records, work orders and payroll periods). The total of a
+// fuel record or work order is the asset cost recorded against it; a
+// payroll period's is the net of its payroll entries.
+func (r *Repository) SourceForAllocation(ctx context.Context, q database.Querier, organizationID, sourceType, id string) (amount int64, currency string, eligible bool, branch string, err error) {
+	var status string
+	switch sourceType {
+	case "EXPENSE":
+		err = r.q(q).QueryRow(ctx, `SELECT amount_minor,currency,status,COALESCE(branch_id,'') FROM fleet_partner_expenses WHERE organization_id=$1 AND id=$2 FOR UPDATE`, organizationID, id).Scan(&amount, &currency, &status, &branch)
+		eligible = status == "APPROVED" || status == "POSTING" || status == "POSTED"
+		return
+	case "FUEL", "WORK_ORDER":
+		table, costSource, ok := "fleet_partner_fuel_records", "FUEL_RECORD", "approval_status='APPROVED'"
+		if sourceType == "WORK_ORDER" {
+			table, costSource, ok = "fleet_partner_work_orders", "WORK_ORDER", "status='COMPLETED'"
+		}
+		var assetID string
+		if err = r.q(q).QueryRow(ctx, `SELECT s.asset_id,(`+ok+`),COALESCE(a.branch_id,'') FROM `+table+` s JOIN fleet_partner_assets a ON a.organization_id=s.organization_id AND a.id=s.asset_id WHERE s.organization_id=$1 AND s.id=$2 FOR UPDATE OF s`, organizationID, id).Scan(&assetID, &eligible, &branch); err != nil {
+			return
+		}
+		var currencies int
+		err = r.q(q).QueryRow(ctx, `SELECT COALESCE(sum(amount_minor),0)::bigint,COALESCE(min(currency),''),count(DISTINCT currency) FROM fleet_partner_asset_cost_entries WHERE organization_id=$1 AND source_type=$2 AND source_reference=$3`, organizationID, costSource, id).Scan(&amount, &currency, &currencies)
+		if currencies > 1 {
+			eligible = false
+		}
+		return
+	case "PAYROLL":
+		err = r.q(q).QueryRow(ctx, `SELECT p.currency,p.status IN ('APPROVED','POSTING','POSTED','PARTIALLY_POSTED'),COALESCE(p.branch_id,''),
+			COALESCE((SELECT sum(e.net_minor) FROM fleet_partner_payroll_entries e WHERE e.organization_id=p.organization_id AND e.payroll_period_id=p.id),0)::bigint
+			FROM fleet_partner_payroll_periods p WHERE p.organization_id=$1 AND p.id=$2 FOR UPDATE`, organizationID, id).Scan(&currency, &eligible, &branch, &amount)
+		return
+	}
+	return 0, "", false, "", pgx.ErrNoRows
 }
 
 // AllocationSetFor returns the existing allocation set of a source, if any.

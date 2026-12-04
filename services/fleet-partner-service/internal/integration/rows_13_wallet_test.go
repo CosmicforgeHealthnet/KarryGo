@@ -103,8 +103,16 @@ func newRows13Wallet(t *testing.T) *rows13Wallet {
 				c.JSON(http.StatusNotFound, gin.H{"success": false, "error": gin.H{"code": "not_found"}})
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
-				"id": c.Param("id"), "status": account.status, "version": account.version}})
+			// Balances as payment-wallet-service reports them: payable and
+			// held on an earning account, available and pending settlement
+			// on an organization wallet.
+			data := gin.H{"id": c.Param("id"), "status": account.status, "version": account.version}
+			if route == "GET /earning-accounts/:id" {
+				data["payableMinor"], data["heldMinor"] = 2500, 300
+			} else {
+				data["availableMinor"], data["pendingSettlementMinor"] = 9000, 100
+			}
+			c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
 		}
 	}
 	group.GET("/earning-accounts/:id", readAccount("GET /earning-accounts/:id"))
@@ -897,6 +905,8 @@ func TestRow13_9a_ProjectionRefreshWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A provider sub-wallet with no balance row yet is refreshed too.
+	wallet.setAccount("fear_sub_1", f.organization, "ACTIVE", 8)
 	refreshed, err := service.RefreshProjections(ctx, walletusecases.WorkerConfig{Owner: "rows13-refresh"}, 50)
 	if err != nil {
 		t.Fatal(err)
@@ -911,6 +921,19 @@ func TestRow13_9a_ProjectionRefreshWorker(t *testing.T) {
 	}
 	if status != walletmodels.LinkRestricted || freshness != walletmodels.FreshnessCurrent || version != 11 {
 		t.Fatalf("refreshed link = %s/%s/v%d, want RESTRICTED/CURRENT/v11", status, freshness, version)
+	}
+	// W3 / spec 57.7: one balance row per wallet, from Wallet's answer.
+	var available, pending int64
+	if err := f.pool.QueryRow(ctx, `SELECT available_minor, pending_minor FROM fleet_partner_organization_wallet_projections WHERE organization_id = $1 AND source_version = 11`, f.organization).Scan(&available, &pending); err != nil || available != 2500 || pending != 300 {
+		t.Fatalf("organization wallet projection = %d/%d %v", available, pending, err)
+	}
+	if err := f.pool.QueryRow(ctx, `SELECT available_minor, pending_minor FROM fleet_partner_provider_subwallet_projections WHERE membership_id = $1 AND source_version = 8`, f.membership).Scan(&available, &pending); err != nil || available != 2500 || pending != 300 {
+		t.Fatalf("sub-wallet projection = %d/%d %v", available, pending, err)
+	}
+	var missing int
+	_ = f.pool.QueryRow(ctx, `SELECT count(*) FROM fleet_partner_organization_wallet_projections WHERE organization_id = $1`, other.ID).Scan(&missing)
+	if missing != 0 {
+		t.Fatal("a wallet Wallet could not read got a balance row")
 	}
 	if freshness := rows13Freshness(t, f.pool, other.ID); freshness == walletmodels.FreshnessCurrent {
 		t.Fatal("a link Wallet could not confirm was marked CURRENT")

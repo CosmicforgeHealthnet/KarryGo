@@ -336,6 +336,7 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/resend-login", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/availability", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/branches", RiskClass: ratelimit.RiskStandard},
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/branches", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/vehicles", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/service-roles", RiskClass: ratelimit.RiskStandard},
 	// Provider self-service, called by the owning provider service on the
@@ -652,6 +653,8 @@ var overrides = []Entry{
 	{Method: "GET", Path: "/internal/fleet-partner/v1/operations/job-types", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/job-types/:jobType/pause", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/job-types/:jobType/resume", RiskClass: ratelimit.RiskInternalService},
+	{Method: "GET", Path: "/internal/fleet-partner/v1/operations/dead-letters", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/dead-letters/:deadLetterId/resolve", RiskClass: ratelimit.RiskInternalService},
 
 	// Static platform routes app.go mounts directly (no feature manifest).
 	{Method: "GET", Path: "/internal/fleet-partner/v1/meta", RiskClass: ratelimit.RiskLow},
@@ -713,6 +716,9 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/approve", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/complete", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/return-to-service", RiskClass: ratelimit.RiskSensitive},
+	{Method: "GET", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/tasks", RiskClass: ratelimit.RiskStandard},
+	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/tasks", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/maintenance/work-orders/:workOrderId/tasks/:taskId/complete", RiskClass: ratelimit.RiskSensitive},
 
 	// Budgets + expenses + fuel-records: financial workflow records, but not
 	// themselves wallet/ledger money movement (that's finance/* below) --
@@ -769,6 +775,8 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/approve", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/cancel", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/credit-note", RiskClass: ratelimit.RiskHighRisk},
+	{Method: "GET", Path: "/fleet-partner/v1/receivables/:receivableId/ledger", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/receivables/:receivableId/write-off", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/issue", RiskClass: ratelimit.RiskHighRisk},
 
 	// receivables: financial ledger-adjacent read content, same tier as

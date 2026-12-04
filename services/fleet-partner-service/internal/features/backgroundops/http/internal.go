@@ -1,6 +1,8 @@
 package http
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/deadletters"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 )
 
@@ -41,6 +44,20 @@ type InternalHandler struct {
 	// routes answering 503 (not configured), never panicking.
 	deliveries  EventDeliveries
 	jobControls JobTypeControls
+	deadLetters DeadLetters
+}
+
+// DeadLetters is the generic dead-letter register (spec 57.7).
+type DeadLetters interface {
+	List(ctx context.Context, f deadletters.Filter) ([]deadletters.Message, error)
+	Resolve(ctx context.Context, id, operator, note, requestID string) (deadletters.Message, error)
+}
+
+// WithDeadLetters attaches the dead-letter register; without it the two
+// dead-letter routes answer 503.
+func (h *InternalHandler) WithDeadLetters(store DeadLetters) *InternalHandler {
+	h.deadLetters = store
+	return h
 }
 
 // NewInternalHandler builds the handler with a caller allowlist. outbox may
@@ -92,6 +109,10 @@ func InternalRoutes() []Route {
 		{Method: "GET", Path: "/operations/job-types", OperationID: "listJobTypeControls"},
 		{Method: "POST", Path: "/operations/job-types/:jobType/pause", OperationID: "pauseJobType"},
 		{Method: "POST", Path: "/operations/job-types/:jobType/resume", OperationID: "resumeJobType"},
+		// Spec 57.7 dead-letter register: every dead-lettered job, outbox
+		// event, inbox event and webhook delivery, and audited resolution.
+		{Method: "GET", Path: "/operations/dead-letters", OperationID: "listDeadLetters"},
+		{Method: "POST", Path: "/operations/dead-letters/:deadLetterId/resolve", OperationID: "resolveDeadLetter"},
 	}
 }
 
@@ -126,6 +147,8 @@ func (h *InternalHandler) dispatch(operationID string) gin.HandlerFunc {
 		"listJobTypeControls":           h.listJobTypeControls,
 		"pauseJobType":                  h.pauseJobType,
 		"resumeJobType":                 h.resumeJobType,
+		"listDeadLetters":               h.listDeadLetters,
+		"resolveDeadLetter":             h.resolveDeadLetter,
 	}
 	handler, ok := handlers[operationID]
 	if !ok {
@@ -413,4 +436,57 @@ func opError(status int, code, message string) *apperrors.Error {
 	appErr := apperrors.New(status, apperrors.Code(code), message, nil)
 	appErr.Retryable = status == http.StatusServiceUnavailable
 	return appErr
+}
+
+func (h *InternalHandler) requireDeadLetters(c *gin.Context) bool {
+	if h.deadLetters == nil {
+		respond.Error(c, opError(http.StatusServiceUnavailable, "dead_letters_unavailable", "The dead-letter register is not configured."))
+		return false
+	}
+	return true
+}
+
+// listDeadLetters lists the register: open entries by default,
+// ?resolved=true for resolved ones; filters sourceType and organizationId.
+func (h *InternalHandler) listDeadLetters(c *gin.Context) {
+	if !h.requireAllowedCaller(c) || !h.requireDeadLetters(c) {
+		return
+	}
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	items, err := h.deadLetters.List(c.Request.Context(), deadletters.Filter{SourceType: c.Query("sourceType"),
+		OrganizationID: c.Query("organizationId"), Resolved: strings.EqualFold(c.Query("resolved"), "true"), Limit: limit})
+	if err != nil {
+		respond.Error(c, apperrors.Internal("The worker operation failed.", err))
+		return
+	}
+	respond.List(c, items, "")
+}
+
+type resolveDeadLetterBody struct {
+	ResolutionNote string `json:"resolutionNote"`
+}
+
+// resolveDeadLetter closes one open entry with the operator's note. The
+// resolution is audited with the calling service as the actor.
+func (h *InternalHandler) resolveDeadLetter(c *gin.Context) {
+	if !h.requireAllowedCaller(c) || !h.requireDeadLetters(c) {
+		return
+	}
+	var body resolveDeadLetterBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		respond.Error(c, opError(http.StatusBadRequest, "resolution_note_required", "resolutionNote is required."))
+		return
+	}
+	message, err := h.deadLetters.Resolve(c.Request.Context(), c.Param("deadLetterId"),
+		c.GetString(middleware.ServiceCallerKey), body.ResolutionNote, c.GetHeader("X-Request-ID"))
+	switch {
+	case errors.Is(err, deadletters.ErrInvalid):
+		respond.Error(c, opError(http.StatusUnprocessableEntity, "resolution_note_required", "A resolution note of 1-1000 characters is required."))
+	case errors.Is(err, deadletters.ErrNotFound):
+		respond.Error(c, opError(http.StatusNotFound, "dead_letter_not_open", "No open dead-letter entry has that id."))
+	case err != nil:
+		respond.Error(c, apperrors.Internal("The worker operation failed.", err))
+	default:
+		respond.OK(c, message)
+	}
 }

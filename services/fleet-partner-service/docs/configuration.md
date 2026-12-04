@@ -188,3 +188,25 @@ database: the name must contain `test`, and names containing `prod`,
 another service's database, or at any database holding real data. See
 [local-development.md](local-development.md) for how to create and dispose of
 one.
+
+## Runtime database role (spec 57.8)
+
+Production runs the API and worker with a least-privilege database user,
+never the migration owner. On every deploy, after migrations, run as the
+schema owner:
+
+```bash
+psql "$FLEET_PARTNER_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/db/runtime-role.sql
+```
+
+The script is idempotent. It creates the `fleet_partner_runtime` NOLOGIN role
+if missing, grants it DML on every table (SELECT/INSERT/UPDATE/DELETE),
+sequence usage and function execute, revokes CREATE on the schema (no DDL),
+and revokes UPDATE, DELETE and TRUNCATE on every append-only table (every
+table guarded by an immutability trigger, discovered from the catalog, so
+tables added by new migrations are covered on the next run). Make the
+service's login user a member once (`GRANT fleet_partner_runtime TO
+<app_user>;`), point `FLEET_PARTNER_DATABASE_URL` at that user and keep
+`MIGRATION=false` for it; migrations keep using the owner. The integration
+test `TestW3RuntimeRoleIsLeastPrivilege` applies the script to the test
+database and proves the role cannot update an append-only table or run DDL.

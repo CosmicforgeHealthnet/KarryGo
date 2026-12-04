@@ -252,6 +252,10 @@ func (s *Service) getWallet(ctx context.Context, t tenant.Context, authoritative
 	view := WalletView{WalletID: link.WalletAccountID, Currency: link.Currency,
 		Status: link.Status, SourceVersion: link.SourceVersion, SyncedAt: link.SyncedAt,
 		FreshnessState: link.FreshnessState}
+	// Spec 57.7: the stored balance row, as last refreshed from the authority.
+	if balance, ok, balanceErr := s.opts.Repository.OrganizationWalletBalance(ctx, t.OrganizationID); balanceErr == nil && ok {
+		view.AvailableBalance, view.PendingBalance = balance.AvailableMinor, balance.PendingMinor
+	}
 	if !authoritative || !s.walletConfigured() || link.WalletAccountID == "" {
 		return view, nil
 	}
@@ -272,6 +276,11 @@ func (s *Service) getWallet(ctx context.Context, t tenant.Context, authoritative
 	_ = s.opts.Repository.UpsertOrganizationLink(ctx, nil, t.OrganizationID, account.AccountID,
 		linkStatusForAccount(account.Status), link.Currency, models.FreshnessCurrent, "",
 		account.SourceVersion)
+	if account.AvailableMinor != nil || account.PendingMinor != nil {
+		view.AvailableBalance, view.PendingBalance = account.AvailableMinor, account.PendingMinor
+	}
+	_ = s.opts.Repository.UpsertOrganizationWalletProjection(ctx, nil, t.OrganizationID, account.AccountID,
+		link.Currency, account.AvailableMinor, account.PendingMinor, account.SourceVersion, "")
 	return view, nil
 }
 

@@ -40,6 +40,19 @@ type Store interface {
 	AdjustReceivable(ctx context.Context, q database.Querier, organizationID, id string, original, outstanding int64, status string) error
 	InsertReceivablePayment(ctx context.Context, q database.Querier, receivableID string, in models.PaymentEvent, amount int64, currency string) error
 	ApplyReceivablePayment(ctx context.Context, q database.Querier, receivableID string, in models.PaymentEvent, paid, outstanding int64, status string) error
+	// W3: receivables subledger (spec 57.6).
+	AppendReceivableLedger(ctx context.Context, q database.Querier, e models.ReceivableLedgerEntry) error
+	LockReceivableByID(ctx context.Context, q database.Querier, organizationID, id string) (models.ReceivableState, string, error)
+	WriteOffReceivable(ctx context.Context, q database.Querier, organizationID, id string) error
+	ReceivableLedger(ctx context.Context, organizationID, receivableID string) ([]map[string]any, error)
+	// W3: payroll entries and stored provider statements (spec 57.6).
+	RefreshPayrollEntries(ctx context.Context, q database.Querier, organizationID, periodID, currency string, calculationVersion int64) (int, error)
+	SetPayrollEntriesStatus(ctx context.Context, q database.Querier, organizationID, periodID, from, to string) error
+	LinkPayrollEntryAllocation(ctx context.Context, organizationID, periodID, membershipID, operationID string) error
+	PayrollEntries(ctx context.Context, organizationID, periodID string) ([]map[string]any, error)
+	ProviderStatementActivity(ctx context.Context, organizationID, membershipID string) ([]models.StatementActivity, error)
+	SaveProviderStatement(ctx context.Context, organizationID, membershipID string, s models.ProviderStatement) error
+	StoredProviderStatements(ctx context.Context, organizationID, membershipID string) ([]models.ProviderStatement, error)
 	ListReceivables(ctx context.Context, organizationID string) ([]map[string]any, error)
 	GetReceivable(ctx context.Context, organizationID, id string) (map[string]any, error)
 	SweepOverdue(ctx context.Context, limit int) (int64, error)
@@ -61,7 +74,11 @@ type Store interface {
 	InsertBudget(ctx context.Context, q database.Querier, id, organizationID string, in models.BudgetInput, currency string) error
 	GetBudget(ctx context.Context, organizationID, id string) (map[string]any, error)
 	ListBudgets(ctx context.Context, organizationID string) ([]map[string]any, error)
-	UpdateBudget(ctx context.Context, organizationID, id string, in models.BudgetInput, currency string) (bool, error)
+	UpdateBudget(ctx context.Context, q database.Querier, organizationID, id string, in models.BudgetInput, currency string) (bool, error)
+	// W3: budget lines (spec 57.6).
+	ResolveCostCentre(ctx context.Context, q database.Querier, organizationID, reference string) (string, string, error)
+	BranchExists(ctx context.Context, q database.Querier, organizationID, id string) (bool, error)
+	ReplaceBudgetLines(ctx context.Context, q database.Querier, organizationID, budgetID, currency string, lines []models.BudgetLine) error
 	LockBudget(ctx context.Context, q database.Querier, organizationID, id string) (string, int64, error)
 	SetBudgetStatus(ctx context.Context, q database.Querier, organizationID, id, status, actorID string) (int64, error)
 	InsertBudgetHistory(ctx context.Context, q database.Querier, organizationID, id, previous, next string, snapshot []byte, actorID string, version int64) error

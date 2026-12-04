@@ -71,6 +71,10 @@ type WalletAccount struct {
 	AccountID     string
 	Status        string
 	SourceVersion int64
+	// Balances as payment-wallet-service reported them; nil when the
+	// response carried none (never rendered as zero).
+	AvailableMinor *int64
+	PendingMinor   *int64
 }
 
 // WalletContract is the wallet provisioning capability.

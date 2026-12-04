@@ -7,8 +7,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"cosmicforge/logistics/shared/go/apperrors"
+
 	providermodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/models"
 	providerusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/usecases"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/idempotency"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 )
 
@@ -26,6 +29,8 @@ func (h *Handler) registerProviderAdminRoutes(group *gin.RouterGroup) {
 	group.POST("/providers/:membershipId/resend-login", h.resendProviderLogin)
 	group.GET("/providers/:membershipId/availability", h.providerAvailability)
 	group.GET("/providers/:membershipId/branches", h.providerBranches)
+	// W3 / spec 57.2 + 59: place a provider at a primary or secondary branch.
+	group.POST("/providers/:membershipId/branches", h.assignProviderBranch)
 	group.GET("/providers/:membershipId/vehicles", h.providerVehicles)
 	group.GET("/providers/:membershipId/service-roles", h.providerServiceRoles)
 }
@@ -313,6 +318,46 @@ func (h *Handler) providerBranches(c *gin.Context) {
 		return
 	}
 	respond.List(c, branches, "")
+}
+
+type assignBranchRequest struct {
+	BranchID string `json:"branchId"`
+	Primary  bool   `json:"primary"`
+}
+
+// assignProviderBranch places the provider at a branch. The command is
+// idempotent twice over: a repeated Idempotency-Key replays the stored
+// response, and a repeated placement changes nothing.
+func (h *Handler) assignProviderBranch(c *gin.Context) {
+	tenantCtx, ok := h.tenantWithPermission(c, "providers.manage")
+	if !ok {
+		return
+	}
+	if _, ok := h.visibleProvider(c, tenantCtx); !ok {
+		return
+	}
+	if c.GetHeader("Idempotency-Key") == "" {
+		respond.Error(c, apperrors.BadRequest("Idempotency-Key header is required.", nil))
+		return
+	}
+	run := func() {
+		var request assignBranchRequest
+		if !bindJSON(c, &request) {
+			return
+		}
+		result, err := h.providers.AssignBranch(c.Request.Context(), providerusecases.AssignBranchInput{
+			Tenant: tenantCtx, MembershipID: c.Param("membershipId"), BranchID: request.BranchID, Primary: request.Primary})
+		if err != nil {
+			respond.Error(c, err)
+			return
+		}
+		respond.OK(c, result)
+	}
+	if h.idempotency != nil {
+		idempotency.ExecuteHTTP(c, h.idempotency, tenantCtx.OrganizationID, "POST /providers/:membershipId/branches", run)
+		return
+	}
+	run()
 }
 
 func (h *Handler) providerVehicles(c *gin.Context) {

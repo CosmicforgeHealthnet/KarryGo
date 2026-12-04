@@ -498,3 +498,16 @@ func (r *Repository) ReleaseExpiredTaskLeases(ctx context.Context, q database.Qu
 	}
 	return nil
 }
+
+// UpsertLot records a stock line's lot (spec 57.6 inventory_lots). A lot
+// already known keeps its row; dates captured later fill gaps but never
+// overwrite recorded ones, and a quarantined or expired lot stays so.
+func (r *Repository) UpsertLot(ctx context.Context, q database.Querier, lot models.InventoryLot) error {
+	_, err := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_inventory_lots(id,organization_id,inventory_item_id,lot_number,manufacture_date,expiry_date,status)
+		VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(inventory_item_id,lot_number) DO UPDATE SET
+		manufacture_date=COALESCE(fleet_partner_inventory_lots.manufacture_date,EXCLUDED.manufacture_date),
+		expiry_date=COALESCE(fleet_partner_inventory_lots.expiry_date,EXCLUDED.expiry_date),
+		status=CASE WHEN fleet_partner_inventory_lots.status='ACTIVE' THEN EXCLUDED.status ELSE fleet_partner_inventory_lots.status END`,
+		ids.New("ilt"), lot.OrganizationID, lot.InventoryItemID, lot.LotNumber, lot.ManufactureDate, lot.ExpiryDate, lot.Status)
+	return err
+}

@@ -9,10 +9,8 @@ import (
 // The latest migrations, newest first. Each down file is exercised in
 // reverse order and must remove exactly what its up file added; re-applying
 // must restore it:
-//   - 000143 contract amendments (W4)
-//   - 000142 inventory item master (W4)
-//   - 000141 inspection item records (W4)
-//   - 000140 provider allocation cancellation (W4)
+// W1-W8 markers, newest first.
+
 //   - 000106 support-case message submission ledger and support.manage
 //   - 000105 security.manage for organization staff-session management
 //     (spec 59.10; sessions stay in the auth feature's table)
@@ -56,7 +54,7 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	// role-permission table for the failure message).
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
-		// W1-W8 markers, newest first (000107-000139 belong to W2/W3).
+		// W1-W8 markers, newest first.
 		{"000169", "fleet_partner_analytics_snapshots", "", "", ""},
 		{"000168", "fleet_partner_finance_projections", "", "WALLET_ENTRY", ""},
 		{"000167", "fleet_partner_fuel_anomaly_flags", "", "", ""},
@@ -71,6 +69,17 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 		{"000142", "fleet_partner_inventory_item_definitions", "", "", ""},
 		{"000141", "fleet_partner_inspection_item_records", "", "", ""},
 		{"000140", "fleet_partner_provider_allocation_instructions", "cancelled_by", "", ""},
+		{"000130", "fleet_partner_dead_letter_messages", "", "", ""},
+		{"000129", "fleet_partner_provider_subwallet_projections", "", "", ""},
+		{"000128", "fleet_partner_budget_lines", "", "", ""},
+		{"000127", "fleet_partner_provider_statements", "", "", ""},
+		{"000126", "fleet_partner_payroll_entries", "", "", ""},
+		{"000125", "fleet_partner_receivable_ledger_entries", "", "", ""},
+		{"000124", "fleet_partner_inventory_lots", "", "", ""},
+		{"000123", "fleet_partner_work_order_tasks", "", "", ""},
+		{"000122", "fleet_partner_route_assignments", "", "", ""},
+		{"000121", "fleet_partner_provider_decline_events", "", "", ""},
+		{"000120", "fleet_partner_provider_branch_assignments", "", "", ""},
 		{"000106", "fleet_partner_support_case_messages", "", "", ""},
 		{"000105", "fleet_partner_role_permissions", "", "", "security.manage"},
 		{"000104", "fleet_partner_privacy_requests", "", "", ""},

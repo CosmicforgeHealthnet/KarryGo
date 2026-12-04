@@ -206,6 +206,9 @@ type CostAllocationInput struct {
 	Targets    []CostAllocationTarget `json:"targets"`
 }
 
+// CostAllocationSourceTypes are the costs that can be allocated (spec 57.6).
+var CostAllocationSourceTypes = map[string]bool{"EXPENSE": true, "FUEL": true, "WORK_ORDER": true, "PAYROLL": true}
+
 // CostAllocationTargetTypes are the supported targets.
 var CostAllocationTargetTypes = map[string]bool{"BRANCH": true, "COST_CENTRE": true, "ASSET": true, "PROVIDER": true, "CUSTOMER": true, "ORDER": true}
 

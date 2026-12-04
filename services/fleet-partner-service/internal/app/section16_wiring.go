@@ -217,7 +217,12 @@ func BuildSection16Service(cfg config.Config, pool *pgxpool.Pool, publisher *eve
 	if private != nil {
 		o.PrivateAssignments, o.Rescue = private, private
 	}
-	return NewSection16(o)
+	section16 := NewSection16(o)
+	if private != nil {
+		// Spec 57.5: stop decisions move the route assignment.
+		private.SetStopDecisionSink(section16.Routes)
+	}
+	return section16
 }
 
 // BuildMarketplaceExpiryAlertSink returns the Section 16 operational alert

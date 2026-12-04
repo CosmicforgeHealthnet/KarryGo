@@ -47,4 +47,10 @@ type Store interface {
 	UpdateSagaStep(ctx context.Context, q database.Querier, membershipID string, column string, value string, overall string, errorCode string, nextAttemptAt *time.Time) error
 	ScheduleSagaRetry(ctx context.Context, q database.Querier, membershipID string, overall string, reason string, nextAttemptAt time.Time) error
 	UpsertPolicy(ctx context.Context, q database.Querier, organizationID string, policy *models.Policy) error
+
+	// W3: provider branch placements (spec 57.2).
+	ActiveBranchAssignments(ctx context.Context, q database.Querier, organizationID, membershipID string) ([]models.BranchAssignment, error)
+	InsertBranchAssignment(ctx context.Context, q database.Querier, v *models.BranchAssignment) error
+	EndBranchAssignment(ctx context.Context, q database.Querier, organizationID, id string, at time.Time) error
+	SetHomeBranch(ctx context.Context, q database.Querier, organizationID, membershipID string, branchID *string) (int64, error)
 }

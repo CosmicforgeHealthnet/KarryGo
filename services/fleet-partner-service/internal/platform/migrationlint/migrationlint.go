@@ -443,7 +443,7 @@ type PairingIssue struct {
 	Problem string
 }
 
-// CheckPairingAndNumbering validates sequential numbering, absence of
+// CheckPairingAndNumbering validates increasing numbering, absence of
 // duplicate numbers, and that every version has both an up and a down file
 // (a version with no down file is only acceptable when its up file's SQL
 // declares NO_SAFE_DOWN is not applicable here -- an entirely MISSING down
@@ -466,24 +466,28 @@ func CheckPairingAndNumbering(migrations []Migration) []PairingIssue {
 			issues = append(issues, PairingIssue{Version: version, Problem: fmt.Sprintf("duplicate migration number (%d entries)", count)})
 		}
 	}
-	// Sequential: every version must be a positive integer and versions
-	// must be gapless and strictly increasing by exactly 1 in numeric
-	// terms (matching this repository's own 000001, 000002, ... convention).
+	// Ordering: every version must be a positive integer, unique (checked
+	// above) and therefore strictly increasing once sorted. Gaps are
+	// allowed: parallel work streams reserve disjoint number ranges
+	// (docs/implementation/fleet-sections-34-72/AGENT-BRIEF.md), so a range
+	// not fully used leaves a gap. The migration runner applies files in
+	// numeric order and never assumed contiguity.
 	versions := make([]string, 0, len(seen))
 	for v := range seen {
 		versions = append(versions, v)
 	}
 	sort.Strings(versions)
-	for i, v := range versions {
+	previous := 0
+	for _, v := range versions {
 		n, err := strconv.Atoi(v)
 		if err != nil {
 			issues = append(issues, PairingIssue{Version: v, Problem: "version is not numeric"})
 			continue
 		}
-		want := i + 1
-		if n != want {
-			issues = append(issues, PairingIssue{Version: v, Problem: fmt.Sprintf("non-sequential: expected position %d (%06d), found %s", want, want, v)})
+		if n <= previous || len(v) != 6 {
+			issues = append(issues, PairingIssue{Version: v, Problem: fmt.Sprintf("non-sequential: %s must be a six-digit number above %06d", v, previous)})
 		}
+		previous = n
 	}
 	return issues
 }

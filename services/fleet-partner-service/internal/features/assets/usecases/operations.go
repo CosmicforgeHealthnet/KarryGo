@@ -185,7 +185,8 @@ func (s *Service) CreateMovement(ctx context.Context, t tenant.Context, v models
 	if v.Quantity <= 0 || v.Reason == "" {
 		return v, apperrors.BadRequest("Positive quantity and reason are required.", nil)
 	}
-	if _, e := s.GetPart(ctx, t, v.PartID); e != nil {
+	part, e := s.GetPart(ctx, t, v.PartID)
+	if e != nil {
 		return v, e
 	}
 	if v.WorkOrderID != "" {
@@ -201,7 +202,7 @@ func (s *Service) CreateMovement(ctx context.Context, t tenant.Context, v models
 	}
 	sign := models.StockSign(v.MovementType)
 	reorderRequired := false
-	e := s.tx(ctx, func(tx pgx.Tx) error {
+	e = s.tx(ctx, func(tx pgx.Tx) error {
 		q, reorder, x := s.repo.LockPartStock(ctx, tx, t.OrganizationID, v.PartID)
 		if x != nil {
 			return x
@@ -212,6 +213,12 @@ func (s *Service) CreateMovement(ctx context.Context, t tenant.Context, v models
 		}
 		partVersion, x := s.repo.SetPartProjection(ctx, tx, t.OrganizationID, v.PartID, projected)
 		if x != nil {
+			return x
+		}
+		if _, x = s.repo.ApplyLocationBalance(ctx, tx, t.OrganizationID, part.BranchID, v.PartID, v.LocationReference, sign*v.Quantity); x != nil {
+			if errors.Is(x, models.ErrNegativeBalance) {
+				return apperrors.Conflict("Stock cannot become negative at this location.", nil)
+			}
 			return x
 		}
 		if x = s.repo.InsertStockMovement(ctx, tx, &v); x != nil {

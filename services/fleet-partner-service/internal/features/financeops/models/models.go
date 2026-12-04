@@ -74,6 +74,25 @@ type BudgetInput struct {
 	PeriodEnd           time.Time `json:"periodEnd"`
 	ApprovedAmountMinor int64     `json:"approvedAmountMinor"`
 	ExpectedVersion     int64     `json:"expectedVersion"`
+	// Lines split the budget (spec 57.6 budget_lines); their allocated
+	// amounts must sum to ApprovedAmountMinor. Empty means one line for
+	// CostCentre/Category.
+	Lines []BudgetLineInput `json:"lines"`
+}
+
+// BudgetLineInput is one budget line. CostCentre is a configured cost
+// centre id or code; BranchID is optional.
+type BudgetLineInput struct {
+	BranchID             string `json:"branchId"`
+	CostCentre           string `json:"costCentre"`
+	Category             string `json:"category"`
+	AllocatedAmountMinor int64  `json:"allocatedAmountMinor"`
+}
+
+// BudgetLine is a resolved budget line ready to store.
+type BudgetLine struct {
+	BranchID, CostCentreID, CostCentreCode, Category string
+	AllocatedMinor                                   int64
 }
 
 type CompensationRuleInput struct {
@@ -149,6 +168,30 @@ type PostingRequest struct {
 type Statement struct {
 	MembershipID string            `json:"membershipId"`
 	Periods      []json.RawMessage `json:"periods"`
+	// Statements are the stored monthly provider statements (spec 57.6
+	// provider_statements), newest first.
+	Statements []ProviderStatement `json:"statements"`
+}
+
+// ProviderStatement is one stored month of a provider's sub-wallet movements.
+type ProviderStatement struct {
+	Period           string    `json:"period"`
+	Currency         string    `json:"currency"`
+	OpeningMinor     int64     `json:"openingMinor"`
+	AllocationsMinor int64     `json:"allocationsMinor"`
+	DeductionsMinor  int64     `json:"deductionsMinor"`
+	WithdrawalsMinor int64     `json:"withdrawalsMinor"`
+	ClosingMinor     int64     `json:"closingMinor"`
+	PeriodClosed     bool      `json:"periodClosed"`
+	GeneratedAt      time.Time `json:"generatedAt"`
+}
+
+// StatementActivity is one month (UTC) of a provider's completed sub-wallet
+// movements in one currency.
+type StatementActivity struct {
+	Period, Currency                     string
+	Allocations, Deductions, Withdrawals int64
+	MonthStart                           time.Time
 }
 
 // OverdueInvoice is one invoice the daily overdue pass moved to OVERDUE (W7).

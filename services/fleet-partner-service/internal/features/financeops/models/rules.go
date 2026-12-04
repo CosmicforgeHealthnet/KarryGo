@@ -332,3 +332,11 @@ type PostingAttemptRecord struct {
 	SourceVersion                                                      int64
 	Started                                                            time.Time
 }
+
+// ReceivableLedgerEntry is one movement of a receivable's outstanding
+// balance (spec 57.6 receivable_ledger_entries). AmountMinor is positive;
+// EntryType gives the direction.
+type ReceivableLedgerEntry struct {
+	OrganizationID, ReceivableID, EntryType, Currency, SourceType, SourceID, CreatedBy string
+	AmountMinor, BalanceAfterMinor                                                     int64
+}

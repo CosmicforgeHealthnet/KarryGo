@@ -381,9 +381,69 @@ func (s *Service) RefreshProjections(ctx context.Context, config WorkerConfig, l
 			models.FreshnessCurrent, "", account.SourceVersion); writeErr != nil {
 			continue
 		}
+		// Spec 57.7: the single balance row of the organization wallet.
+		if writeErr := s.opts.Repository.UpsertOrganizationWalletProjection(ctx, nil, value.organizationID,
+			account.AccountID, value.currency, account.AvailableMinor, account.PendingMinor, account.SourceVersion, ""); writeErr != nil {
+			continue
+		}
 		refreshed++
 	}
+	// Provider sub-wallets are refreshed in the same pass; the return value
+	// keeps counting organization wallets as it always has.
+	subWallets := s.refreshSubWalletProjections(ctx, limit)
+	s.count("fleet_partner_subwallet_projection_refresh_total",
+		map[string]string{"count": strconv.Itoa(subWallets)})
 	s.count("fleet_partner_wallet_projection_refresh_total",
 		map[string]string{"count": strconv.Itoa(refreshed)})
 	return refreshed, nil
+}
+
+// refreshSubWalletProjections re-reads stale provider sub-wallets and
+// stores their link state and single balance row (spec 57.7
+// provider_subwallet_projections). A sub-wallet that cannot be read keeps
+// its last projection and its stale link, so gates stay closed.
+func (s *Service) refreshSubWalletProjections(ctx context.Context, limit int) int {
+	rows, err := s.opts.Pool.Query(ctx, `
+		SELECT l.organization_id, l.provider_membership_id, l.wallet_account_id, COALESCE(l.currency::text, ''),
+		       l.provider_id, l.provider_service
+		FROM fleet_partner_provider_subwallet_links l
+		LEFT JOIN fleet_partner_provider_subwallet_projections p ON p.membership_id = l.provider_membership_id
+		WHERE l.wallet_account_id IS NOT NULL AND l.wallet_account_id <> ''
+		  AND (l.freshness_state <> 'CURRENT' OR l.synced_at IS NULL OR l.synced_at < $1 OR p.membership_id IS NULL)
+		ORDER BY l.synced_at NULLS FIRST LIMIT $2`, s.now().Add(-s.opts.StaleAfter), limit)
+	if err != nil {
+		return 0
+	}
+	type target struct{ organizationID, membershipID, accountID, currency, providerID, providerService string }
+	var targets []target
+	for rows.Next() {
+		var value target
+		if scanErr := rows.Scan(&value.organizationID, &value.membershipID, &value.accountID, &value.currency,
+			&value.providerID, &value.providerService); scanErr != nil {
+			rows.Close()
+			return 0
+		}
+		targets = append(targets, value)
+	}
+	rows.Close()
+	refreshed := 0
+	for _, value := range targets {
+		account, readErr := s.opts.Wallet.ReadAccount(ctx,
+			platformclients.CallMeta{OrganizationID: value.organizationID}, value.accountID)
+		if readErr != nil {
+			s.count("fleet_partner_wallet_projection_staleness_total", map[string]string{"outcome": "unavailable"})
+			continue
+		}
+		if writeErr := s.opts.Repository.UpsertSubWalletLink(ctx, nil, value.organizationID, value.membershipID,
+			account.AccountID, value.providerID, value.providerService, value.currency,
+			linkStatusForAccount(account.Status), models.FreshnessCurrent, "", account.SourceVersion); writeErr != nil {
+			continue
+		}
+		if writeErr := s.opts.Repository.UpsertSubWalletProjection(ctx, nil, value.organizationID, value.membershipID,
+			account.AccountID, value.currency, account.AvailableMinor, account.PendingMinor, account.SourceVersion, ""); writeErr != nil {
+			continue
+		}
+		refreshed++
+	}
+	return refreshed
 }

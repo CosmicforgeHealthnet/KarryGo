@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS fleet_partner_provider_subwallet_projections;
+DROP TABLE IF EXISTS fleet_partner_organization_wallet_projections;

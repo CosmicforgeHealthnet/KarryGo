@@ -7,6 +7,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/declinelog"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
@@ -64,8 +65,29 @@ type Options struct {
 	Flags       Flags
 	ResponseTTL time.Duration
 	Now         func() time.Time
+	// StopDecisions follows a route-stop assignment outcome onto its route
+	// assignment (spec 57.5); nil when route planning is not wired.
+	StopDecisions StopDecisionSink
 }
+
+// StopDecisionSink is told, inside the deciding transaction, that a route
+// stop's assignment was accepted, declined or expired.
+type StopDecisionSink interface {
+	StopAssignmentDecided(ctx context.Context, tx pgx.Tx, org, stopID, outcome string, at time.Time) error
+}
+
 type Service struct{ opts Options }
+
+// SetStopDecisionSink wires the route-assignment follower after both
+// services exist (routes already depends on this service).
+func (s *Service) SetStopDecisionSink(sink StopDecisionSink) { s.opts.StopDecisions = sink }
+
+func (s *Service) stopDecided(ctx context.Context, tx pgx.Tx, a models.Assignment, outcome string) error {
+	if s.opts.StopDecisions == nil || a.WorkOrigin != "ROUTE_STOP" || a.RouteStopID == "" {
+		return nil
+	}
+	return s.opts.StopDecisions.StopAssignmentDecided(ctx, tx, a.OrganizationID, a.RouteStopID, outcome, s.opts.Now().UTC())
+}
 
 func NewService(o Options) *Service {
 	if o.Audit == nil {
@@ -435,6 +457,17 @@ func (s *Service) Respond(ctx context.Context, org, id string, in RespondInput) 
 		if x = s.opts.Repository.History(ctx, tx, org, id, a.Status, status, in.ReasonCode, "provider", in.ProviderID, id); x != nil {
 			return x
 		}
+		if x = s.stopDecided(ctx, tx, a, decision); x != nil {
+			return x
+		}
+		if decision == "DECLINE" {
+			if x = declinelog.Record(ctx, tx, declinelog.Event{OrganizationID: org, MembershipID: a.ProviderMembershipID,
+				AssignmentID: id, ReasonCode: in.ReasonCode, ReasonText: strings.TrimSpace(in.SafeNote),
+				SafetyRelated: d.SafetyProtected, SourceType: declinelog.SourcePrivateAssignment,
+				SourceID: createdDecision.ID, Metadata: map[string]any{"workOrigin": a.WorkOrigin}}); x != nil {
+				return x
+			}
+		}
 		auditTenant := tenant.Context{OrganizationID: org, ActorType: tenant.ActorTypePlatformService, ActorID: in.ProviderID, CorrelationID: id}
 		if x = s.opts.Audit.Record(ctx, tx, audit.EntryFromTenant(auditTenant, "private_assignments."+strings.ToLower(decision), "private_assignment", id)); x != nil {
 			return x
@@ -578,6 +611,9 @@ func (s *Service) ExpirePass(ctx context.Context, limit int) (int, error) {
 				return x
 			}
 			if x = s.opts.Repository.History(ctx, tx, a.OrganizationID, a.ID, a.Status, models.StatusExpired, "RESPONSE_DEADLINE", "system", "assignment-expiry-worker", a.ID); x != nil {
+				return x
+			}
+			if x = s.stopDecided(ctx, tx, a, "EXPIRED"); x != nil {
 				return x
 			}
 			systemTenant := tenant.Context{OrganizationID: a.OrganizationID, ActorType: tenant.ActorTypeSystem, ActorID: "assignment-expiry-worker", CorrelationID: a.ID}

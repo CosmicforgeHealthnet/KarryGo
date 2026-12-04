@@ -169,7 +169,17 @@ func (s *Service) GetPayrollPeriod(ctx context.Context, t tenant.Context, id str
 	if err := s.gate(s.o.Flags.Payroll, false); err != nil {
 		return nil, err
 	}
-	return s.o.Store.GetPayrollPeriod(ctx, t.OrganizationID, id)
+	period, err := s.o.Store.GetPayrollPeriod(ctx, t.OrganizationID, id)
+	if err != nil {
+		return nil, err
+	}
+	// Spec 57.6: the per-provider gross/deduction/net rows of the period.
+	entries, err := s.o.Store.PayrollEntries(ctx, t.OrganizationID, id)
+	if err != nil {
+		return nil, err
+	}
+	period["entries"] = entries
+	return period, nil
 }
 
 // ListPayrollPeriods lists payroll periods in the caller's branch scope.
@@ -211,6 +221,9 @@ func (s *Service) CalculatePayroll(ctx context.Context, t tenant.Context, id str
 				return err
 			}
 			count += int(n)
+		}
+		if _, err := s.o.Store.RefreshPayrollEntries(ctx, tx, t.OrganizationID, id, period.Currency, calcVersion); err != nil {
+			return err
 		}
 		hash := models.PayrollCalculationHash(items)
 		nv, err := s.o.Store.MarkPayrollCalculated(ctx, tx, t.OrganizationID, id, calcVersion, hash)
@@ -268,6 +281,9 @@ func (s *Service) ApprovePayroll(ctx context.Context, t tenant.Context, id strin
 			return err
 		}
 		if err := s.o.Store.ApproveCompensationItems(ctx, tx, t.OrganizationID, id, period.CalculationVersion); err != nil {
+			return err
+		}
+		if err := s.o.Store.SetPayrollEntriesStatus(ctx, tx, t.OrganizationID, id, "CALCULATED", "APPROVED"); err != nil {
 			return err
 		}
 		snapshot, _ := json.Marshal(map[string]any{"payrollPeriodId": id, "status": "APPROVED", "calculationVersion": period.CalculationVersion})
@@ -400,10 +416,17 @@ func (s *Service) PostPayroll(ctx context.Context, t tenant.Context, id, key str
 		if opID != "" {
 			lastOperationID = opID
 		}
+		// The allocation that paid the provider links back to the entry.
+		if err := s.o.Store.LinkPayrollEntryAllocation(ctx, t.OrganizationID, id, x.MembershipID, opID); err != nil {
+			return nil, err
+		}
 	}
 	err = s.tx(ctx, func(tx pgx.Tx) error {
 		nv, posted, err := s.o.Store.MarkPayrollPosted(ctx, tx, t.OrganizationID, id, lastOperationID)
 		if err != nil || !posted {
+			return err
+		}
+		if err := s.o.Store.SetPayrollEntriesStatus(ctx, tx, t.OrganizationID, id, "APPROVED", "POSTED"); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, t, "payroll_period.posted.v1", "payroll_period", id, nv, map[string]any{"payrollPeriodId": id, "currency": currency, "amountMinor": total, "postingOperationId": lastOperationID, "itemCount": len(items)})
@@ -467,6 +490,9 @@ func (s *Service) ReversePayroll(ctx context.Context, t tenant.Context, id, reas
 		if err := s.o.Store.ReverseCompensationItems(ctx, tx, t.OrganizationID, id); err != nil {
 			return err
 		}
+		if err := s.o.Store.SetPayrollEntriesStatus(ctx, tx, t.OrganizationID, id, "POSTED", "REVERSED"); err != nil {
+			return err
+		}
 		snapshot, _ := json.Marshal(map[string]any{"payrollPeriodId": id, "status": "REVERSED", "calculationVersion": period.CalculationVersion, "itemCount": len(items), "version": nv})
 		if err := s.o.Store.InsertPayrollHistory(ctx, tx, t.OrganizationID, id, "POSTED", "REVERSED", period.CalculationVersion, snapshot, t.ActorID, reason); err != nil {
 			return err
@@ -495,7 +521,37 @@ func (s *Service) ProviderStatements(ctx context.Context, t tenant.Context, memb
 	if err != nil {
 		return models.Statement{}, err
 	}
-	return models.Statement{MembershipID: membershipID, Periods: periods}, nil
+	statements, err := s.providerMonthlyStatements(ctx, t.OrganizationID, membershipID)
+	if err != nil {
+		return models.Statement{}, err
+	}
+	return models.Statement{MembershipID: membershipID, Periods: periods, Statements: statements}, nil
+}
+
+// providerMonthlyStatements generates any missing monthly statement (and
+// refreshes the open month), then returns the stored statements. Each
+// month's opening balance is the previous month's closing balance, per
+// currency; a closed month is stored once and never rewritten.
+func (s *Service) providerMonthlyStatements(ctx context.Context, organizationID, membershipID string) ([]models.ProviderStatement, error) {
+	activity, err := s.o.Store.ProviderStatementActivity(ctx, organizationID, membershipID)
+	if err != nil {
+		return nil, err
+	}
+	now := s.o.Now().UTC()
+	currentMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	running := map[string]int64{}
+	for _, a := range activity {
+		opening := running[a.Currency]
+		closing := opening + a.Allocations - a.Deductions - a.Withdrawals
+		running[a.Currency] = closing
+		statement := models.ProviderStatement{Period: a.Period, Currency: a.Currency, OpeningMinor: opening,
+			AllocationsMinor: a.Allocations, DeductionsMinor: a.Deductions, WithdrawalsMinor: a.Withdrawals,
+			ClosingMinor: closing, PeriodClosed: a.MonthStart.Before(currentMonth)}
+		if err := s.o.Store.SaveProviderStatement(ctx, organizationID, membershipID, statement); err != nil {
+			return nil, err
+		}
+	}
+	return s.o.Store.StoredProviderStatements(ctx, organizationID, membershipID)
 }
 
 // CreateSettlement records a subcontractor settlement over completed jobs; a

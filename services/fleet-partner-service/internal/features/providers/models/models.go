@@ -297,3 +297,18 @@ func CanTransition(from string, to string) bool {
 	}
 	return next[to]
 }
+
+// BranchAssignment is one placement of a provider at a branch (spec 57.2
+// provider_branch_assignments). The active primary placement is mirrored in
+// Membership.HomeBranchID.
+type BranchAssignment struct {
+	ID             string     `json:"id"`
+	OrganizationID string     `json:"organizationId"`
+	MembershipID   string     `json:"membershipId"`
+	BranchID       string     `json:"branchId"`
+	StartsAt       time.Time  `json:"startsAt"`
+	EndsAt         *time.Time `json:"endsAt,omitempty"`
+	IsPrimary      bool       `json:"isPrimary"`
+	CreatedBy      string     `json:"-"`
+	CreatedAt      time.Time  `json:"createdAt"`
+}

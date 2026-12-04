@@ -7,6 +7,7 @@ package models
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"time"
 
@@ -404,3 +405,7 @@ type ResolvedDefect struct {
 	ID      string
 	Version int64
 }
+
+// ErrNegativeBalance means a stock movement would take a part's balance at
+// one inventory location (spec 57.5 inventory_balances) below zero.
+var ErrNegativeBalance = errors.New("assets: location balance cannot become negative")

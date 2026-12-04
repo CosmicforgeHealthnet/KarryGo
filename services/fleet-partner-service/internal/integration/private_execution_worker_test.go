@@ -252,6 +252,7 @@ func TestPrivateProviderDeclineCreatesNoExecutionAndReassignmentRequiresNewDecis
 	if err != nil || declined.Status != models.StatusDeclined {
 		t.Fatalf("declined=%+v err=%v", declined, err)
 	}
+	assertDeclineEvent(t, f.pool, f.tenant.OrganizationID, assignment.ProviderMembershipID, "PRIVATE_ASSIGNMENT", assignmentID, true)
 	var executions int
 	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM fleet_partner_private_execution_operations
 		WHERE assignment_id=$1`, assignmentID).Scan(&executions); err != nil || executions != 0 {

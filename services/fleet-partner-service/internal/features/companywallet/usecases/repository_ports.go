@@ -38,6 +38,10 @@ type Store interface {
 	SetAllocationStatus(ctx context.Context, q database.Querier, organizationID string, id string, expectedVersion int64, status string, walletOperationID string, walletTransactionReference string, safeErrorCode string, updatedBy string) error
 	SetWithdrawalStatus(ctx context.Context, q database.Querier, organizationID string, id string, expectedVersion int64, status string, walletOperationID string, walletReference string, safeErrorCode string) error
 	UpsertOrganizationLink(ctx context.Context, q database.Querier, organizationID string, walletAccountID string, status string, currency string, freshness string, lastEventID string, sourceVersion int64) error
+	// W3: wallet balance projections (spec 57.7).
+	UpsertOrganizationWalletProjection(ctx context.Context, q database.Querier, organizationID, accountID, currency string, available, pending *int64, sourceVersion int64, lastEventID string) error
+	UpsertSubWalletProjection(ctx context.Context, q database.Querier, organizationID, membershipID, accountID, currency string, available, pending *int64, sourceVersion int64, lastEventID string) error
+	OrganizationWalletBalance(ctx context.Context, organizationID string) (repositories.BalanceProjection, bool, error)
 	UpsertPolicy(ctx context.Context, q database.Querier, policy models.WithdrawalPolicy, expectedVersion int64) (models.WithdrawalPolicy, error)
 	UpsertSubWalletLink(ctx context.Context, q database.Querier, organizationID string, membershipID string, walletAccountID string, providerID string, providerService string, currency string, status string, freshness string, lastEventID string, sourceVersion int64) error
 }
