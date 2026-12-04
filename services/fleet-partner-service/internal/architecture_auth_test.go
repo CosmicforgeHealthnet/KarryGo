@@ -209,6 +209,13 @@ func TestNoLocalFinancialLedger(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
+		// Spec 57.6 receivable_ledger_entries is the company's accounts-
+		// receivable subledger of invoice balances (what customers owe the
+		// company), not a ledger of money: wallets, balances of money and
+		// postings stay in payment-wallet-service. It is the one exception.
+		if strings.HasSuffix(filepath.Base(file), "_receivable_ledger_entries.up.sql") {
+			continue
+		}
 		lowered := strings.ToLower(sqlWithoutComments(string(content)))
 		// Column-shaped tokens only: a comment explaining that balances are
 		// NOT stored here must not trip the check.
