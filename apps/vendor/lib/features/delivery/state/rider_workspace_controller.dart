@@ -30,6 +30,16 @@ class RiderWorkspaceController extends ChangeNotifier {
   final DeliveryAttempt attempt;
   List<JsonObject> missions = [], branches = [];
   JsonObject? record, availability;
+
+  /// The rider's live pickup code, shown to branch staff before they hand
+  /// over the order. Read fresh each time, never stored.
+  JsonObject? pickupCode;
+  String? pickupCodeError;
+  static const pickupStages = {
+    'ACKNOWLEDGED',
+    'EN_ROUTE_PICKUP',
+    'ARRIVED_PICKUP',
+  };
   bool loading = false,
       busy = false,
       stale = true,
@@ -71,6 +81,24 @@ class RiderWorkspaceController extends ChangeNotifier {
     }
   }
 
+  Future<void> _loadPickupCode() async {
+    pickupCode = null;
+    pickupCodeError = null;
+    if (id == null || !pickupStages.contains(record?['stage'])) return;
+    try {
+      final r = await attempt.app.deliveryApi.request(
+        'GET',
+        '/api/v1/vendor/delivery/rider/missions/{missionId}/pickup-code',
+        pathParameters: {'missionId': id!},
+      );
+      final otp = r.object['otp'];
+      if (otp is String && otp.isNotEmpty) pickupCode = r.object;
+    } catch (_) {
+      pickupCodeError =
+          'Your pickup code could not be loaded. Pull to refresh at the branch.';
+    }
+  }
+
   Future<void> load() async {
     if (loading || busy || disposed) return;
     loading = true;
@@ -90,6 +118,7 @@ class RiderWorkspaceController extends ChangeNotifier {
         );
         validateRuntime(r.object);
         record = r.object;
+        await _loadPickupCode();
       } else {
         final r = await attempt.app.deliveryApi.request(
           'GET',

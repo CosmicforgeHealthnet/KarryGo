@@ -473,6 +473,38 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                       ),
                     ),
                   ),
+                if (c.pickupCode != null || c.pickupCodeError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SettingsCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SettingsHeading('Your pickup code'),
+                          if (c.pickupCode != null) ...[
+                            Text(
+                              c.pickupCode!['otp'].toString(),
+                              style: Theme.of(context).textTheme.headlineMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 6,
+                                  ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Show this code to branch staff. They check it before handing over the order.',
+                            ),
+                          ] else
+                            Text(
+                              c.pickupCodeError!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 for (final a in c.actions)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
