@@ -28,7 +28,7 @@ func TestSection58_ProviderActivationGatesAndRoute(t *testing.T) {
 	ctx := context.Background()
 	membership := f.createProvider(t, "s58.activate@example.com", "+2348031158001")
 	restriction := ids.New("rst")
-	if _, err := f.pool.Exec(ctx, `INSERT INTO fleet_partner_restrictions(id,organization_id,subject_type,subject_reference,reason_code,source_type,source_reference,severity)VALUES($1,$2,'PROVIDER',$3,'licence_expired','COMPLIANCE','chk-1','HIGH')`, restriction, f.org, membership); err != nil {
+	if _, err := f.pool.Exec(ctx, `INSERT INTO fleet_partner_restrictions(id,organization_id,subject_type,subject_reference,reason_code,source_type,source_reference,severity,created_by)VALUES($1,$2,'PROVIDER',$3,'licence_expired','COMPLIANCE','chk-1','HIGH','test')`, restriction, f.org, membership); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.service.RecordAssociationOutcome(ctx, f.org, membership, true, "corr-s58-consent"); err != nil {

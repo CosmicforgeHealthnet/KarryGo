@@ -46,13 +46,14 @@ func TestSection58_ReceiptHistoryAndDirectReceiptAggregate(t *testing.T) {
 		t.Fatal("receipt status history must be append-only")
 	}
 
-	// Legacy direct-stock receipt goes through the aggregate.
+	// Legacy direct-stock receipt goes through the aggregate. The handler
+	// uses the Idempotency-Key as the receipt correlation id.
 	h.must(owner, http.MethodPost, "/fleet-partner/v1/inventory/receipts", map[string]any{
 		"warehouseId": warehouseID, "locationId": recv, "ownerType": "ORGANIZATION", "ownerReference": org.ID,
-		"sku": "SKU-DIRECT", "unit": "EACH", "quantity": 4, "correlationId": "s58-direct-1"}, http.StatusCreated)
+		"sku": "SKU-DIRECT", "unit": "EACH", "quantity": 4}, http.StatusCreated)
 	var status string
 	var direct string
-	if err := pool.QueryRow(ctx, `SELECT id,status FROM fleet_partner_warehouse_receipts WHERE organization_id=$1 AND receipt_number='DIRECT-s58-direct-1'`, org.ID).Scan(&direct, &status); err != nil || status != "COMPLETED" {
+	if err := pool.QueryRow(ctx, `SELECT id,status FROM fleet_partner_warehouse_receipts WHERE organization_id=$1 AND receipt_number LIKE 'DIRECT-%'`, org.ID).Scan(&direct, &status); err != nil || status != "COMPLETED" {
 		t.Fatalf("direct receipt aggregate = %s %v", status, err)
 	}
 	if n := countWhere(t, pool, `SELECT count(*) FROM fleet_partner_warehouse_receipt_status_history WHERE receipt_id=$1`, direct); n != 4 {

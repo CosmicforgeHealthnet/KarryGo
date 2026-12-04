@@ -447,6 +447,32 @@ func (s *Service) ActivateContract(ctx context.Context, t tenant.Context, contra
 		}
 		return preflight, version, nil
 	}
+	// A contract still AWAITING_APPROVAL takes its approval decision first,
+	// in its own transaction so a denial (back to DRAFT) is kept even though
+	// activation is then refused.
+	if preflight.Status == models.ContractAwaitingApproval {
+		if preflight.Version != input.ExpectedVersion {
+			return models.Contract{}, models.ContractVersion{}, conflict(errorcodes.ContractVersionConflict,
+				"This contract changed. Reload and try again.")
+		}
+		var resolved models.Contract
+		if err := s.withTx(ctx, func(tx pgx.Tx) error {
+			locked, lockErr := s.opts.Repository.LockContract(ctx, tx, t.OrganizationID, contractID)
+			if lockErr != nil {
+				return translate(lockErr, "Contract", errorcodes.ContractNotFound, errorcodes.ContractVersionConflict)
+			}
+			var resolveErr error
+			resolved, resolveErr = s.resolveContractApprovalTx(ctx, tx, t, locked, input.CorrelationID)
+			return resolveErr
+		}); err != nil {
+			return models.Contract{}, models.ContractVersion{}, err
+		}
+		if resolved.Status != models.ContractApproved {
+			return models.Contract{}, models.ContractVersion{}, conflict(errorcodes.ContractApprovalRequired,
+				"This contract's approval has not been granted.")
+		}
+		input.ExpectedVersion = resolved.Version
+	}
 	// Re-read Media outside the transaction so a document revoked since approval
 	// blocks the activation.
 	if err := s.refreshContractDocuments(ctx, t, contractID); err != nil {
@@ -465,23 +491,6 @@ func (s *Service) ActivateContract(ctx context.Context, t tenant.Context, contra
 			return notFound("Contract")
 		}
 		expected := input.ExpectedVersion
-		// A contract still AWAITING_APPROVAL takes its approval decision
-		// first (Section 58 lifecycle): approved moves it to APPROVED in this
-		// transaction, so activation can follow; denied returns it to DRAFT.
-		if contract.Status == models.ContractAwaitingApproval {
-			if contract.Version != input.ExpectedVersion {
-				return conflict(errorcodes.ContractVersionConflict, "This contract changed. Reload and try again.")
-			}
-			resolved, resolveErr := s.resolveContractApprovalTx(ctx, tx, t, contract, input.CorrelationID)
-			if resolveErr != nil {
-				return resolveErr
-			}
-			if resolved.Status != models.ContractApproved {
-				return conflict(errorcodes.ContractApprovalRequired,
-					"This contract's approval has not been granted.")
-			}
-			contract, expected = resolved, resolved.Version
-		}
 		if contract.Status != models.ContractApproved {
 			return conflict(errorcodes.ContractApprovalRequired,
 				"Only an approved contract can be activated.")

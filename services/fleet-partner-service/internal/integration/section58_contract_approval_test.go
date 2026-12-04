@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
 	crmmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/crm/models"
 	crmusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/crm/usecases"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
@@ -37,7 +38,7 @@ func TestSection58_ContractApprovalDecisionMovesTheContract(t *testing.T) {
 	ctx := context.Background()
 	approvals := &s58ContractApprovals{decision: "PENDING"}
 	service := crmusecases.NewService(crmusecases.Options{Pool: f.pool, Repository: f.repo, Metrics: observability.NewMetrics(),
-		Flags: allCRMFlagsOn(), Approvals: approvals,
+		Flags: allCRMFlagsOn(), Approvals: approvals, Events: events.NewDomainPublisher(events.NewOutboxRepository(f.pool)),
 		TokenSecret: []byte("crm-token-secret-for-integration-tests"), ContactSecret: []byte("crm-contact-secret-for-integration-tests"), TokenTTL: 48 * time.Hour})
 	customer := f.activeCustomer(t, "Approval Contracting Ltd")
 	create := func(key string) crmmodels.Contract {
@@ -76,7 +77,7 @@ func TestSection58_ContractApprovalDecisionMovesTheContract(t *testing.T) {
 	// Rejection: the worker returns the contract to DRAFT.
 	rejected := create("s58-contract-b")
 	approvals.decision = "REJECTED"
-	if _, err := service.ResolveContractApprovals(ctx, crmusecases.WorkerConfig{}); err != nil {
+	if _, err := service.ResolveContractApprovals(ctx, crmusecases.WorkerConfig{BatchSize: 1000}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := service.GetContract(ctx, f.tenant, rejected.ID); got.Status != crmmodels.ContractDraft {
@@ -86,5 +87,15 @@ func TestSection58_ContractApprovalDecisionMovesTheContract(t *testing.T) {
 	_ = f.pool.QueryRow(ctx, `SELECT count(*) FROM fleet_partner_outbox WHERE aggregate_id=$1 AND event_type='organization.contract.approval_denied.v1'`, rejected.ID).Scan(&denied)
 	if denied != 1 {
 		t.Fatalf("approval_denied events = %d", denied)
+	}
+
+	// A denial found at activation is kept: the contract returns to DRAFT
+	// even though activation is refused.
+	third := create("s58-contract-c")
+	if _, _, err := service.ActivateContract(ctx, f.tenant, third.ID, crmusecases.ActivateContractInput{ExpectedVersion: third.Version, IdempotencyKey: "s58-act-c"}); err == nil {
+		t.Fatal("activation of a rejected contract must be refused")
+	}
+	if got, _ := service.GetContract(ctx, f.tenant, third.ID); got.Status != crmmodels.ContractDraft {
+		t.Fatalf("contract rejected at activation = %s, want DRAFT", got.Status)
 	}
 }
