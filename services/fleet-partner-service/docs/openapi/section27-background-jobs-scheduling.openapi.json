@@ -984,7 +984,20 @@
                 "JOB",
                 "OUTBOX",
                 "INBOX",
-                "WEBHOOK_DELIVERY"
+                "WEBHOOK_DELIVERY",
+                "CRM_NOTIFICATION",
+                "FINANCE_OPERATION",
+                "PROVIDER_ALLOCATION",
+                "PROVIDER_WITHDRAWAL",
+                "FINANCIAL_POSTING",
+                "EXPORT",
+                "IMPORT",
+                "DOCUMENT_RECONCILIATION",
+                "DOCUMENT_DELETION",
+                "SYNCHRONIZATION_CASE",
+                "SYNCHRONIZATION_PROJECTION",
+                "SYNCHRONIZATION_EVENT",
+                "EVENT_DELIVERY"
               ]
             }
           },
@@ -1013,10 +1026,13 @@
         ],
         "responses": {
           "200": {
-            "description": "Spec 57.7: dead-letter register entries (identifiers only), most recently failed first."
+            "description": "Spec 57.7: dead-letter register entries (identifiers only, with sourceType and sourceTable), most recently failed first. X2: feature operation terminal failures are included."
           },
           "403": {
             "description": "Caller not on the allowlist."
+          },
+          "422": {
+            "description": "Unknown sourceType."
           }
         }
       }

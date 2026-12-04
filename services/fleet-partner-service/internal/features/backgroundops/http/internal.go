@@ -109,8 +109,8 @@ func InternalRoutes() []Route {
 		{Method: "GET", Path: "/operations/job-types", OperationID: "listJobTypeControls"},
 		{Method: "POST", Path: "/operations/job-types/:jobType/pause", OperationID: "pauseJobType"},
 		{Method: "POST", Path: "/operations/job-types/:jobType/resume", OperationID: "resumeJobType"},
-		// Spec 57.7 dead-letter register: every dead-lettered job, outbox
-		// event, inbox event and webhook delivery, and audited resolution.
+		// Spec 57.7 dead-letter register: every dead-lettered job, outbox event,
+		// inbox event, webhook delivery and feature operation (X2), and audited resolution.
 		{Method: "GET", Path: "/operations/dead-letters", OperationID: "listDeadLetters"},
 		{Method: "POST", Path: "/operations/dead-letters/:deadLetterId/resolve", OperationID: "resolveDeadLetter"},
 	}
@@ -455,6 +455,11 @@ func (h *InternalHandler) listDeadLetters(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.Query("limit"))
 	items, err := h.deadLetters.List(c.Request.Context(), deadletters.Filter{SourceType: c.Query("sourceType"),
 		OrganizationID: c.Query("organizationId"), Resolved: strings.EqualFold(c.Query("resolved"), "true"), Limit: limit})
+	if errors.Is(err, deadletters.ErrUnknownSource) {
+		respond.Error(c, opError(http.StatusUnprocessableEntity, "unknown_source_type",
+			"sourceType must be one of: "+strings.Join(deadletters.SourceTypes(), ", ")+"."))
+		return
+	}
 	if err != nil {
 		respond.Error(c, apperrors.Internal("The worker operation failed.", err))
 		return
