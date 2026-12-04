@@ -252,3 +252,17 @@ func listVersions(dir fs.FS) ([]string, error) {
 	sort.Strings(versions)
 	return versions, nil
 }
+
+// CurrentSchemaVersion returns the highest applied migration version (for
+// GET /version). Versions are zero-padded NNNNNN_name slugs, so text order is
+// numeric order.
+func CurrentSchemaVersion(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+	var version string
+	err := pool.QueryRow(ctx,
+		`SELECT version FROM fleet_partner_schema_migrations ORDER BY version DESC LIMIT 1`,
+	).Scan(&version)
+	if err != nil {
+		return "", fmt.Errorf("read schema version: %w", err)
+	}
+	return version, nil
+}

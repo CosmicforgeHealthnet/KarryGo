@@ -189,6 +189,9 @@ type Client struct {
 	retryBackoffMax  time.Duration
 
 	breaker *circuitbreaker.Breaker
+	// dependency is this downstream service's shared status record, read by
+	// GET /internal/fleet-partner/v1/status/dependencies (Section 65.1).
+	dependency *dependencyRecord
 }
 
 // New builds a foundational client adapter.
@@ -235,6 +238,7 @@ func New(opts Options) *Client {
 			opts.OnBreakerTransition(tr)
 		}
 	})
+	client.dependency = registerDependency(client)
 	return client
 }
 
@@ -337,6 +341,7 @@ func (c *Client) Exchange(ctx context.Context, meta CallMeta, exchange Exchange)
 	if err := c.breaker.Allow(); err != nil {
 		c.observe(exchange.Method, operation, OutcomeUnknown, 0)
 		endSpan(err)
+		c.dependency.recordFailure("circuit_open")
 		return &Error{Service: c.service, Outcome: OutcomeUnknown, Message: "circuit breaker open"}
 	}
 
@@ -380,6 +385,7 @@ func (c *Client) Exchange(ctx context.Context, meta CallMeta, exchange Exchange)
 		lastOutcome = outcome
 		if outcome == OutcomeSuccess {
 			c.breaker.RecordSuccess()
+			c.dependency.recordSuccess()
 			endSpan(nil)
 			return nil
 		}
@@ -392,6 +398,13 @@ func (c *Client) Exchange(ctx context.Context, meta CallMeta, exchange Exchange)
 		c.breaker.RecordFailure()
 	} else {
 		c.breaker.RecordSuccess()
+	}
+	if lastOutcome.isBreakerFailure() {
+		c.dependency.recordFailure(string(lastOutcome))
+	} else {
+		// A validation, auth, not-found or conflict answer still proves the
+		// dependency is reachable and responding.
+		c.dependency.recordSuccess()
 	}
 	endSpan(lastErr)
 	return lastErr

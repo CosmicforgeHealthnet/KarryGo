@@ -23,6 +23,7 @@ type PoolOptions struct {
 	// StatementTimeout bounds every statement (DB_STATEMENT_TIMEOUT); zero
 	// leaves the server default.
 	StatementTimeout time.Duration
+	Tracer           pgx.QueryTracer
 }
 
 // scanTimestampsInUTC makes every timestamptz this connection scans arrive in
@@ -61,6 +62,9 @@ func NewPool(ctx context.Context, databaseURL string, opts PoolOptions) (*pgxpoo
 	// offset into every response on a host not running in UTC. Scanning in
 	// UTC keeps the instant and fixes the zone, independent of the host.
 	cfg.AfterConnect = scanTimestampsInUTC
+	if opts.Tracer != nil {
+		cfg.ConnConfig.Tracer = opts.Tracer
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

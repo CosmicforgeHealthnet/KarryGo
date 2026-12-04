@@ -88,7 +88,11 @@ const HeaderTraceState = "tracestate"
 func Tracing(sampleRate float64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tc, ok := tracing.ParseTraceParent(c.GetHeader(HeaderTraceParent))
-		if !ok {
+		if ok {
+			// This request is its own server span, a child of the caller's
+			// span, so an exported trace nests correctly (Section 65.4).
+			tc = tc.ChildSpan()
+		} else {
 			tc = tracing.New(tracing.ShouldSample(sampleRate))
 		}
 		if state := c.GetHeader(HeaderTraceState); state != "" {
@@ -96,7 +100,18 @@ func Tracing(sampleRate float64) gin.HandlerFunc {
 		}
 		c.Set(TraceContextKey, tc)
 		c.Request = c.Request.WithContext(tracing.WithContext(c.Request.Context(), tc))
+		start := time.Now()
 		c.Next()
+		route := c.FullPath()
+		if route == "" {
+			route = "unmatched"
+		}
+		status := c.Writer.Status()
+		tracing.Export(tc, c.Request.Method+" "+route, tracing.SpanKindServer, start, time.Now(), map[string]string{
+			"http.request.method":       c.Request.Method,
+			"http.route":                route,
+			"http.response.status_code": fmt.Sprintf("%d", status),
+		}, status >= 500)
 	}
 }
 
@@ -243,10 +258,24 @@ func RequestLogger(cfg config.Config, metrics *observability.Metrics) gin.Handle
 		if branchID := c.Param("branchId"); branchID != "" {
 			fields["branchId"] = branchID
 		}
+		if _, hasActor := fields["actorType"]; !hasActor {
+			fields["actorType"] = anonymousActorType(c, route)
+		}
+		if resourceType, resourceID := ResourceFromRoute(route, c.Param); resourceType != "" {
+			fields["resourceType"] = resourceType
+			fields["resourceId"] = resourceID
+		}
+		var errorCode string
 		if len(c.Errors) > 0 {
 			appErr := apperrors.From(c.Errors.Last().Err)
+			errorCode = string(appErr.Code)
 			fields["safeErrorClass"] = statusClass(status)
-			fields["safeErrorCode"] = string(appErr.Code)
+			fields["safeErrorCode"] = errorCode
+		}
+		if family := SecurityDenialFamily(route, status, errorCode); family != "" {
+			metrics.IncCounter("fleet_partner_security_denials_total", map[string]string{
+				"reason_family": family, "route_class": RouteClass(route),
+			}, 1)
 		}
 		observability.Log(config.ServiceName, cfg.AppEnv, levelFor(status), "http_request", fields)
 	}

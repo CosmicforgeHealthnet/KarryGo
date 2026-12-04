@@ -24,12 +24,22 @@ import (
 	platformserviceauth "cosmicforge/logistics/services/fleet-partner-service/internal/platform/serviceauth"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/stepup"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
 )
 
 // ReadyCheck is one named readiness dependency.
 type ReadyCheck struct {
 	Name  string
 	Check func(context.Context) error
+	// NonCritical marks a dependency whose failure leaves the core API
+	// serving (event transport, wallet and other downstream integrations,
+	// backlog thresholds): GET /readyz reports it as "degraded" with 200.
+	// The zero value is critical. GET /ready ignores this field and keeps
+	// failing closed on every check it evaluates.
+	NonCritical bool
+	// ReadyzOnly restricts the check to GET /readyz (for example a
+	// downstream circuit-breaker probe), leaving GET /ready unchanged.
+	ReadyzOnly bool
 }
 
 // RouteRegistrar mounts a feature's routes onto a route group.
@@ -84,6 +94,13 @@ type Options struct {
 	// "unavailable" instead of running unverified.
 	StepUp      stepup.Verifier
 	ReadyChecks []ReadyCheck
+	// Build is reported by GET /version. SchemaVersion returns the highest
+	// applied migration; nil reports "unknown".
+	Build         BuildInfo
+	SchemaVersion func(context.Context) (string, error)
+	// DependencyStatus backs GET /internal/fleet-partner/v1/status/dependencies;
+	// nil leaves the route unmounted.
+	DependencyStatus func() []platformclients.DependencyStatus
 	// WorkerReady reports in-process worker readiness (nil when the worker
 	// runs as a separate process).
 	WorkerReady func() bool
@@ -160,6 +177,9 @@ func BuildRouter(opts Options) *gin.Engine {
 		}
 		var failures []failure
 		for _, check := range opts.ReadyChecks {
+			if check.ReadyzOnly {
+				continue
+			}
 			checkCtx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 			err := check.Check(checkCtx)
 			cancel()
@@ -179,6 +199,16 @@ func BuildRouter(opts Options) *gin.Engine {
 		}
 		c.JSON(http.StatusOK, gin.H{"service": config.ServiceName, "status": "ready"})
 	})
+
+	// Section 65.1 platform probes. /healthz is liveness under the
+	// Kubernetes-style name (same handler as /health and /live: no
+	// dependency is touched). /readyz distinguishes a degraded service
+	// (a non-critical dependency is failing; 200) from an unready one (a
+	// critical dependency is failing; 503). /version reports build and
+	// schema identity.
+	router.GET("/healthz", liveness)
+	router.GET("/readyz", readyz(opts))
+	router.GET("/version", version(opts))
 
 	// Metrics: protected; never public.
 	if opts.Config.MetricsEnabled {
@@ -334,6 +364,14 @@ func BuildRouter(opts Options) *gin.Engine {
 				"correlationId": middleware.GetCorrelationID(c),
 			})
 		})
+		if opts.DependencyStatus != nil {
+			// Section 65.1: per-downstream configured flag, circuit state,
+			// last failure class and last success time. No URLs, secrets
+			// or error text are ever included.
+			internal.GET("/status/dependencies", func(c *gin.Context) {
+				respond.OK(c, gin.H{"service": config.ServiceName, "dependencies": opts.DependencyStatus()})
+			})
+		}
 		if opts.InternalRoutes != nil {
 			opts.InternalRoutes(internal)
 		}

@@ -88,6 +88,19 @@ jobs:
               exit 1
             fi
           fi
+      - name: Go formatting of the whole Fleet module (Section 71.8.2)
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l services/fleet-partner-service)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::Fleet Go source requires formatting:"
+            printf '%s\\n' "$unformatted"
+            exit 1
+          fi
+      - name: Fleet monitoring rules parse (promtool, Section 65.3)
+        run: |
+          docker run --rm -v "$PWD/deploy/monitoring/fleet:/rules:ro" --entrypoint promtool \
+            prom/prometheus:v2.53.2 check rules /rules/alerts.rules.yml
       - name: Section 31 contract coverage
         working-directory: services/fleet-partner-service
         run: go test ./internal/section31contract ./internal/section30contract ./internal/masterreleasecontract -count=1 -p 1 -timeout=600s
@@ -189,6 +202,47 @@ jobs:
         if: failure()
         run: docker ps --all --format 'table {{.Image}}\t{{.Status}}\t{{.Ports}}'
 
+  fleet-race:
+    # Section 71.8.2: the race detector over the Fleet packages that own
+    # concurrency (job leasing, outbox/inbox, metrics registry, tracing
+    # export, circuit breakers, client retry, middleware, scheduler).
+    # Needs cgo, so it runs only on Linux CI.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: karrygo_test
+          POSTGRES_PASSWORD: karrygo_test
+          POSTGRES_DB: fleet_partner_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U karrygo_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.26.11', cache: true}
+      - name: Apply Fleet migrations
+        working-directory: services/fleet-partner-service
+        run: go run ./cmd/test-migrate
+      - name: Race detector on critical Fleet packages
+        working-directory: services/fleet-partner-service
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          go test -race -count=1 -p 1 -timeout=900s \
+            ./internal/jobs ./internal/events ./internal/observability \
+            ./internal/platform/tracing ./internal/platform/circuitbreaker ./internal/platform/concurrency \
+            ./internal/platformclients ./internal/middleware ./internal/scheduler
+          (cd ../../shared/go && go test -race -count=1 ./observability)
+
   other-go-modules:
     runs-on: ubuntu-latest
     services:
@@ -274,6 +328,11 @@ jobs:
         shell: bash
         run: |
           if git grep -n -I -E -- '-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----|sk-proj-[A-Za-z0-9_-]{20,}' -- ':!**/*_test.go' ':!**/testdata/**'; then exit 1; fi
+      - name: Fleet secret scan (pinned gitleaks, Section 71.8.2)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.21.2 detect --no-git \
+            --source /repo/services/fleet-partner-service \
+            --config /repo/services/fleet-partner-service/.gitleaks.toml --redact --no-banner
       - name: untracked-env guard
         shell: bash
         run: |
@@ -294,7 +353,7 @@ jobs:
 
   acceptance:
     if: always()
-    needs: [static-and-contract, fleet-mandatory, other-go-modules, provider-apps, repository-security-scans]
+    needs: [static-and-contract, fleet-mandatory, fleet-race, other-go-modules, provider-apps, repository-security-scans]
     runs-on: ubuntu-latest
     steps:
       - name: Require every mandatory gate
@@ -302,6 +361,7 @@ jobs:
         run: |
           test '${{ needs.static-and-contract.result }}' = success
           test '${{ needs.fleet-mandatory.result }}' = success
+          test '${{ needs.fleet-race.result }}' = success
           test '${{ needs.other-go-modules.result }}' = success
           test '${{ needs.provider-apps.result }}' = success
           test '${{ needs.repository-security-scans.result }}' = success

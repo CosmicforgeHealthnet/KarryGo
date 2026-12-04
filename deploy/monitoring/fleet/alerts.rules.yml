@@ -1,0 +1,234 @@
+# Fleet partner (corporate logistics) service alert rules, Prometheus
+# rule-file format (Section 65.3 / 71.5.2).
+#
+# Series come from the protected scrape GET /metrics on fleet-partner-service
+# (FLEET_PARTNER_METRICS_ENABLED=true, Authorization: Bearer
+# FLEET_PARTNER_METRICS_AUTH_TOKEN). Durable families (outbox, inbox, jobs,
+# wallet reconciliation, projections, backlogs) are recomputed from
+# PostgreSQL every FLEET_PARTNER_DURABLE_METRICS_INTERVAL by the API process.
+#
+# SLO targets and the error-budget policy these rules implement are in
+# services/fleet-partner-service/docs/section65-slos.md. Every rule names its
+# runbook under services/fleet-partner-service/docs/runbooks/.
+#
+# Validated by internal/observability/monitoring_rules_test.go (YAML parses,
+# every metric referenced is emitted by the service source, every grouping
+# label is bounded) and in CI by `promtool check rules`.
+groups:
+  - name: fleet-availability
+    rules:
+      # Availability SLO 99.9% over 30 days => error budget 0.1%.
+      # Multi-window multi-burn-rate (Google SRE workbook): page at 14.4x
+      # (2% of the monthly budget in 1h), ticket at 6x (5% in 6h).
+      - alert: FleetHTTP5xxFastBurn
+        expr: |
+          (
+            (sum(rate(fleet_partner_http_requests_total{status="5xx"}[5m])) or vector(0))
+              / clamp_min(sum(rate(fleet_partner_http_requests_total[5m])), 0.001) > (14.4 * 0.001)
+          )
+          and
+          (
+            (sum(rate(fleet_partner_http_requests_total{status="5xx"}[1h])) or vector(0))
+              / clamp_min(sum(rate(fleet_partner_http_requests_total[1h])), 0.001) > (14.4 * 0.001)
+          )
+        for: 2m
+        labels: {severity: critical, component: http, slo: availability}
+        annotations:
+          summary: Fleet API is burning its 30-day error budget 14.4x too fast.
+          runbook: services/fleet-partner-service/docs/runbooks/bad-deployment-or-migration.md
+      - alert: FleetHTTP5xxSlowBurn
+        expr: |
+          (
+            (sum(rate(fleet_partner_http_requests_total{status="5xx"}[30m])) or vector(0))
+              / clamp_min(sum(rate(fleet_partner_http_requests_total[30m])), 0.001) > (6 * 0.001)
+          )
+          and
+          (
+            (sum(rate(fleet_partner_http_requests_total{status="5xx"}[6h])) or vector(0))
+              / clamp_min(sum(rate(fleet_partner_http_requests_total[6h])), 0.001) > (6 * 0.001)
+          )
+        for: 15m
+        labels: {severity: warning, component: http, slo: availability}
+        annotations:
+          summary: Fleet API is burning its 30-day error budget 6x too fast.
+          runbook: services/fleet-partner-service/docs/runbooks/bad-deployment-or-migration.md
+
+  - name: fleet-latency
+    rules:
+      - alert: FleetHTTPLatencyP95High
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(fleet_partner_http_request_duration_seconds_bucket[10m]))) > 0.5
+          and sum(rate(fleet_partner_http_requests_total[10m])) > 0.1
+        for: 15m
+        labels: {severity: warning, component: http, slo: latency}
+        annotations:
+          summary: Fleet API P95 latency is above the 500ms objective.
+          runbook: services/fleet-partner-service/docs/runbooks/database-unavailable.md
+      - alert: FleetHTTPLatencyP99High
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(fleet_partner_http_request_duration_seconds_bucket[10m]))) > 2
+          and sum(rate(fleet_partner_http_requests_total[10m])) > 0.1
+        for: 15m
+        labels: {severity: warning, component: http, slo: latency}
+        annotations:
+          summary: Fleet API P99 latency is above the 2s objective.
+          runbook: services/fleet-partner-service/docs/runbooks/database-unavailable.md
+      - alert: FleetDBQueryLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le, operation) (rate(fleet_partner_db_query_duration_seconds_bucket[10m]))) > 0.25
+        for: 15m
+        labels: {severity: warning, component: database}
+        annotations:
+          summary: Fleet database statement P95 latency is above 250ms for an operation.
+          runbook: services/fleet-partner-service/docs/runbooks/database-unavailable.md
+      - alert: FleetDBQueryErrors
+        expr: |
+          sum(rate(fleet_partner_db_query_errors_total[5m])) > 1
+        for: 5m
+        labels: {severity: critical, component: database}
+        annotations:
+          summary: Fleet database statements are failing at more than 1 per second.
+          runbook: services/fleet-partner-service/docs/runbooks/database-unavailable.md
+
+  - name: fleet-events
+    rules:
+      - alert: FleetOutboxOldestPendingWarning
+        expr: max(fleet_partner_outbox_oldest_pending_age_by_family_seconds) > 30
+        for: 5m
+        labels: {severity: warning, component: outbox}
+        annotations:
+          summary: An outbox event family has a pending event older than 30s.
+          runbook: services/fleet-partner-service/docs/runbooks/event-consumer-lag-or-gap.md
+      - alert: FleetOutboxOldestPendingCritical
+        expr: max(fleet_partner_outbox_oldest_pending_age_by_family_seconds) > 120
+        for: 5m
+        labels: {severity: critical, component: outbox}
+        annotations:
+          summary: An outbox event family has a pending event older than 2 minutes.
+          runbook: services/fleet-partner-service/docs/runbooks/event-consumer-lag-or-gap.md
+      - alert: FleetOutboxDeadLetters
+        expr: sum(fleet_partner_outbox_dead_lettered_by_family) > 0
+        for: 10m
+        labels: {severity: warning, component: outbox}
+        annotations:
+          summary: Outbox events are dead-lettered and will not be delivered without replay.
+          runbook: services/fleet-partner-service/docs/runbooks/worker-dead-letter-growth.md
+      - alert: FleetInboxGap
+        expr: |
+          (sum(fleet_partner_inbox_open_gaps) or vector(0))
+            + (sum(fleet_partner_sync_projection_gaps{state="GAP"}) or vector(0)) > 0
+        for: 10m
+        labels: {severity: warning, component: inbox}
+        annotations:
+          summary: A source-version gap is open on a consumed event stream.
+          runbook: services/fleet-partner-service/docs/runbooks/event-consumer-lag-or-gap.md
+      - alert: FleetInboxLag
+        expr: max(fleet_partner_inbox_oldest_unprocessed_age_seconds) > 300
+        for: 10m
+        labels: {severity: warning, component: inbox}
+        annotations:
+          summary: An inbox consumer has an unprocessed event older than 5 minutes.
+          runbook: services/fleet-partner-service/docs/runbooks/event-consumer-lag-or-gap.md
+      - alert: FleetInboxPayloadMismatch
+        expr: sum(increase(fleet_partner_inbox_deliveries_total{result="payload_mismatch"}[15m])) > 0
+        labels: {severity: critical, component: inbox}
+        annotations:
+          summary: An event id was redelivered with a different payload (contract or security failure).
+          runbook: services/fleet-partner-service/docs/runbooks/cross-tenant-suspicion.md
+
+  - name: fleet-workers
+    rules:
+      - alert: FleetJobLeasesExpired
+        expr: |
+          (sum(fleet_partner_jobs_expired_leases) or vector(0))
+            + (sum(fleet_partner_outbox_expired_leases) or vector(0)) > 0
+        for: 10m
+        labels: {severity: warning, component: jobs}
+        annotations:
+          summary: Durable jobs or outbox rows hold leases that expired without a heartbeat.
+          runbook: services/fleet-partner-service/docs/runbooks/worker-dead-letter-growth.md
+      - alert: FleetJobDeadLetterGrowth
+        expr: |
+          sum(fleet_partner_jobs_by_type{status="DEAD_LETTERED"})
+            - (sum(fleet_partner_jobs_by_type{status="DEAD_LETTERED"} offset 1h) or vector(0)) > 10
+        for: 5m
+        labels: {severity: warning, component: jobs}
+        annotations:
+          summary: More than 10 durable jobs were dead-lettered in the last hour.
+          runbook: services/fleet-partner-service/docs/runbooks/worker-dead-letter-growth.md
+      - alert: FleetJobBacklogOld
+        expr: max(fleet_partner_jobs_oldest_due_age_seconds) > 900
+        for: 10m
+        labels: {severity: warning, component: jobs}
+        annotations:
+          summary: A job type has due work waiting more than 15 minutes.
+          runbook: services/fleet-partner-service/docs/runbooks/worker-dead-letter-growth.md
+
+  - name: fleet-finance
+    rules:
+      - alert: FleetWalletDivergenceUnresolved
+        expr: |
+          (sum(fleet_partner_wallet_reconciliation{status=~"UNKNOWN|DEAD_LETTER"}) or vector(0))
+            + (sum(fleet_partner_wallet_reconciliation{freshness="GAP_DETECTED"}) or vector(0)) > 0
+        for: 15m
+        labels: {severity: critical, component: wallet}
+        annotations:
+          summary: Company wallet projections diverge from payment-wallet-service and are not reconciling.
+          runbook: services/fleet-partner-service/docs/runbooks/wallet-discrepancy.md
+      - alert: FleetSourceUnknownOutcomes
+        expr: sum(increase(fleet_partner_source_unknown_outcomes_total[15m])) > 0
+        for: 5m
+        labels: {severity: warning, component: execution}
+        annotations:
+          summary: A source execution command ended with an unknown outcome and needs read-back.
+          runbook: services/fleet-partner-service/docs/runbooks/source-execution-unknown.md
+
+  - name: fleet-notifications
+    rules:
+      - alert: FleetNotificationFailures
+        expr: |
+          (sum(fleet_partner_notification_intents{status=~"FAILED|DEAD_LETTERED|OUTCOME_UNKNOWN"}) or vector(0)) > 50
+        for: 15m
+        labels: {severity: warning, component: notifications}
+        annotations:
+          summary: More than 50 notification intents are failing, dead-lettered or of unknown outcome.
+          runbook: services/fleet-partner-service/docs/runbooks/mass-notification-failure.md
+
+  - name: fleet-projections
+    rules:
+      - alert: FleetProjectionStale
+        expr: max by (projection_type) (fleet_partner_projection_oldest_stale_age_seconds) > 900
+        for: 15m
+        labels: {severity: warning, component: projections}
+        annotations:
+          summary: A projection type has rows that have not been current for more than 15 minutes.
+          runbook: services/fleet-partner-service/docs/runbooks/event-consumer-lag-or-gap.md
+
+  - name: fleet-security
+    rules:
+      - alert: FleetSecurityDenialAnomaly
+        expr: |
+          sum(rate(fleet_partner_security_denials_total[10m]))
+            > 3 * clamp_min(sum(rate(fleet_partner_security_denials_total[6h] offset 10m)), 0.05)
+        for: 10m
+        labels: {severity: warning, component: security}
+        annotations:
+          summary: Security denials are running at more than 3x their 6-hour baseline.
+          runbook: services/fleet-partner-service/docs/runbooks/compromised-organization-user-or-api-key.md
+      - alert: FleetTenantScopeOrReplayDenials
+        expr: |
+          sum by (reason_family) (increase(fleet_partner_security_denials_total{reason_family=~"tenant_scope|replay|service_scope"}[15m])) > 20
+        labels: {severity: warning, component: security}
+        annotations:
+          summary: Repeated tenant-scope, replay or service-scope denials (possible cross-tenant probing).
+          runbook: services/fleet-partner-service/docs/runbooks/cross-tenant-suspicion.md
+
+  - name: fleet-dependencies
+    rules:
+      - alert: FleetDependencyCircuitOpen
+        expr: max by (dependency) (fleet_partner_circuit_breaker_state) >= 2
+        for: 5m
+        labels: {severity: warning, component: dependencies}
+        annotations:
+          summary: A downstream service circuit breaker is open; /readyz reports degraded.
+          runbook: services/fleet-partner-service/docs/runbooks/dependency-circuit-open.md

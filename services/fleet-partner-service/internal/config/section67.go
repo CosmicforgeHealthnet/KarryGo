@@ -7,7 +7,7 @@ import (
 )
 
 // Section 67 is the environment contract. The service predates it and uses
-// FLEET_PARTNER_* (and some unprefixed) names; the environment-naming ADR in docs/adr records why those
+// FLEET_PARTNER_* (and some unprefixed) names; ADR-008 records why those
 // names stay. Every Section 67 name is nevertheless accepted: an operator
 // following the specification can set the spec name and it takes effect.
 //

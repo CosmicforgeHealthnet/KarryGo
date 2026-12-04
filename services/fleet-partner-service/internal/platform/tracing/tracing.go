@@ -68,6 +68,10 @@ type Context struct {
 	// State is the raw "tracestate" value, forwarded opaquely (capped, see
 	// maxTraceStateLen) and never parsed or trusted for a business decision.
 	State string
+	// ParentSpanID is the span this one was derived from (empty for a root).
+	// It is never sent on the wire -- traceparent carries only this span's
+	// own id -- and exists so an exported span can name its parent.
+	ParentSpanID string
 }
 
 // IsZero reports an empty Context (no trace established).
@@ -85,7 +89,7 @@ func (c Context) ChildSpan() Context {
 	if c.IsZero() {
 		return New(false)
 	}
-	return Context{TraceID: c.TraceID, SpanID: randomHex(spanIDBytes), Sampled: c.Sampled, State: c.State}
+	return Context{TraceID: c.TraceID, SpanID: randomHex(spanIDBytes), Sampled: c.Sampled, State: c.State, ParentSpanID: c.SpanID}
 }
 
 // TraceParent renders the standard "traceparent" header value.
@@ -205,7 +209,19 @@ func StartSpan(ctx context.Context, metrics *observability.Metrics, service, env
 	start := time.Now()
 
 	return spanCtx, func(err error) {
-		duration := time.Since(start)
+		end := time.Now()
+		duration := end.Sub(start)
+		kind := SpanKindInternal
+		if strings.HasPrefix(spanName, "client.") {
+			kind = SpanKindClient
+		}
+		attributes := make(map[string]string, len(extra))
+		for k, v := range extra {
+			if s, ok := v.(string); ok {
+				attributes[k] = s
+			}
+		}
+		Export(child, spanName, kind, start, end, attributes, err != nil)
 		if metrics != nil {
 			metrics.ObserveDuration("fleet_partner_span_duration", map[string]string{"span": spanName}, duration)
 			if err != nil {

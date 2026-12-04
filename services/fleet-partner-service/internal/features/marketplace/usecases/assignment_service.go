@@ -350,6 +350,7 @@ func (s *Service) AcceptAssignment(ctx context.Context, input AcceptAssignmentIn
 
 	s.opts.Metrics.IncCounter("fleet_partner_assignment_accepts_total",
 		map[string]string{"source": result.Assignment.SourceService}, 1)
+	s.observeAssignmentResponse(result.Assignment, "accepted")
 
 	// Canonical execution is requested outside the transaction: an external
 	// call must never hold a database lock, and the acceptance is already
@@ -560,6 +561,7 @@ func (s *Service) DeclineAssignment(ctx context.Context, input DeclineAssignment
 
 	s.opts.Metrics.IncCounter("fleet_partner_assignment_declines_total",
 		map[string]string{"category": declineCategory(input.ReasonCode)}, 1)
+	s.observeAssignmentResponse(result.Assignment, "declined")
 	if safety {
 		s.opts.Metrics.IncCounter("fleet_partner_safety_declines_total", nil, 1)
 	}

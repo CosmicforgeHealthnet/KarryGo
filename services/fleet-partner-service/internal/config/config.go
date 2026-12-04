@@ -611,6 +611,25 @@ type Config struct {
 	// W1 (Sections 63, 67, 68): the Section 67 settings that had no
 	// equivalent; see section67.go.
 	Section67 Section67
+
+	// --- W6 (Section 65 observability) ---
+	// BuildVersion / BuildCommit / BuildTime are reported by GET /version.
+	// The Dockerfile bakes them into the image from build args; an empty
+	// value falls back to the linker-stamped shared/go/serviceapp build
+	// info, then to "unknown".
+	BuildVersion string
+	BuildCommit  string
+	BuildTime    string
+	// OTLPTracesEndpoint is the resolved OTLP/HTTP traces URL
+	// (OTEL_EXPORTER_OTLP_TRACES_ENDPOINT as-is, else
+	// OTEL_EXPORTER_OTLP_ENDPOINT + "/v1/traces"). Empty disables span export.
+	OTLPTracesEndpoint string
+	// OTLPHeaders is OTEL_EXPORTER_OTLP_HEADERS ("k=v,k2=v2"), sent on every
+	// export request; treat as a secret.
+	OTLPHeaders string
+	// DurableMetricsInterval is how often database-derived gauge families
+	// (backlogs, lags, freshness, reconciliation) are recomputed.
+	DurableMetricsInterval time.Duration
 }
 
 // Load reads, validates and returns the configuration. It returns an error
@@ -1005,6 +1024,14 @@ func Load() (Config, error) {
 		ReadinessOutboxBacklogCritical: int64(getEnvInt("FLEET_PARTNER_READINESS_OUTBOX_BACKLOG_CRITICAL", 5000)),
 		ReadinessJobDeadLetterCritical: int64(getEnvInt("FLEET_PARTNER_READINESS_JOB_DEAD_LETTER_CRITICAL", 500)),
 		ReadinessStaleLeaseThreshold:   getEnvDuration("FLEET_PARTNER_READINESS_STALE_LEASE_THRESHOLD", 10*time.Minute),
+
+		// --- W6 (Section 65 observability) ---
+		BuildVersion:           getEnv("BUILD_VERSION", ""),
+		BuildCommit:            getEnv("BUILD_COMMIT", ""),
+		BuildTime:              getEnv("BUILD_TIME", ""),
+		OTLPTracesEndpoint:     otlpTracesEndpoint(getEnv("OTEL_EXPORTER_OTLP_ENDPOINT", ""), getEnv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")),
+		OTLPHeaders:            getEnv("OTEL_EXPORTER_OTLP_HEADERS", ""),
+		DurableMetricsInterval: getEnvDuration("FLEET_PARTNER_DURABLE_METRICS_INTERVAL", 30*time.Second),
 	}
 
 	cfg.Clients = map[string]ClientConfig{
@@ -1382,10 +1409,33 @@ func (c Config) Validate() error {
 		}
 	}
 
+	// --- W6 (Section 65 observability) ---
+	if c.OTLPTracesEndpoint != "" {
+		parsed, err := url.Parse(c.OTLPTracesEndpoint)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			problems = append(problems, "OTEL_EXPORTER_OTLP_ENDPOINT / OTEL_EXPORTER_OTLP_TRACES_ENDPOINT must be an absolute http(s) URL")
+		}
+	}
+	if c.DurableMetricsInterval != 0 && c.DurableMetricsInterval < 5*time.Second {
+		problems = append(problems, "FLEET_PARTNER_DURABLE_METRICS_INTERVAL must be at least 5s")
+	}
+
 	if len(problems) > 0 {
 		return errors.New("configuration invalid: " + strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+// otlpTracesEndpoint applies the OpenTelemetry endpoint rules: the
+// signal-specific variable is used as-is; the generic one gets /v1/traces.
+func otlpTracesEndpoint(generic string, traces string) string {
+	if t := strings.TrimSpace(traces); t != "" {
+		return t
+	}
+	if g := strings.TrimSpace(generic); g != "" {
+		return strings.TrimRight(g, "/") + "/v1/traces"
+	}
+	return ""
 }
 
 func validateAddr(addr string) error {
