@@ -17,6 +17,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/accesscontrol"
 	authusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/auth/usecases"
 	companywallethttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/companywallet/http"
+	companywalletrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/companywallet/repositories"
 	companywalletusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/companywallet/usecases"
 	exportshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/http"
 	exportsmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/models"
@@ -342,7 +343,7 @@ func TestStepUp_FinancialActionsAndSensitiveExports(t *testing.T) {
 			Media:     newFakeExportMedia(), Metrics: observability.NewMetrics(),
 			Flags: exportsusecases.Flags{Enabled: true, WritesEnabled: true}, MaxRows: 10, RetentionTTL: time.Hour, Now: time.Now,
 		})
-		companywallethttp.NewHandler(companywalletusecases.NewService(companywalletusecases.Options{Pool: pool}), authorizer).RegisterTenantRoutes(g)
+		companywallethttp.NewHandler(companywalletusecases.NewService(companywalletusecases.Options{Pool: pool, Repository: companywalletrepos.NewRepository(pool)}), authorizer).RegisterTenantRoutes(g)
 		financeopshttp.NewHandler(financeopsusecases.NewService(financeopsusecases.Options{Store: financeopsrepos.NewRepository(pool), Flags: financeopsmodels.Flags{Payroll: true}}), authorizer, idempotency.NewStore(pool, 0)).RegisterTenantRoutes(g)
 		exportshttp.NewHandler(exportService, authorizer, idempotency.NewStore(pool, 0)).RegisterTenantRoutes(g)
 	})

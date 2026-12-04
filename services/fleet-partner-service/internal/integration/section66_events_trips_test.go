@@ -511,6 +511,11 @@ func TestSection66_EVT004_BackfilledEventUpdatesProjectionWithoutLiveAlert(t *te
 	// (2) An inbound backfilled platform event: applied once, replay duplicate.
 	sync := synchronization.New(pool, synchronization.Flags{Enabled: true})
 	subject := ids.New("prv")
+	// The subject must be a provider Fleet manages; unknown subjects are
+	// accepted and IGNORED (X4).
+	if _, err := pool.Exec(ctx, `INSERT INTO fleet_partner_organization_provider_memberships(id,organization_id,provider_service,service_category,provider_id,onboarding_source,status)VALUES($1,$2,'driver-hauling-service','HAULING',$3,'EXISTING_PROVIDER_LINKED','ACTIVE')`, "mem_"+subject, org.ID, subject); err != nil {
+		t.Fatal(err)
+	}
 	inbound := events.WireEnvelope{EventID: ids.New("evt"), EventType: "provider.availability.changed", SchemaVersion: 1,
 		OccurredAt: time.Now().Add(-48 * time.Hour).UTC(), Producer: "driver-hauling-service",
 		Aggregate:      events.WireAggregate{Type: "provider", ID: subject, Version: 1},

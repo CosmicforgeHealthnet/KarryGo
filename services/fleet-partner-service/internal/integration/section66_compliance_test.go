@@ -142,9 +142,11 @@ func TestSection66_COMP002_VerificationRevocationRestrictsAndWithdrawsWork(t *te
 			aggregate = "vehicle"
 		}
 		raw, _ := json.Marshal(events.WireEnvelope{EventID: eventID, EventType: eventType, SchemaVersion: 1, OccurredAt: time.Now().UTC(),
-			Producer: "driver-hauling-service", Aggregate: events.WireAggregate{Type: aggregate, ID: data["subjectReference"].(string), Version: 1},
+			Producer: "driver-dispatch-delivery-service", Aggregate: events.WireAggregate{Type: aggregate, ID: data["subjectReference"].(string), Version: 1},
 			OrganizationID: org, CorrelationID: eventID, Data: mustJSON(t, data)})
-		outcome, err := sync.IngestPlatformEvent(ctx, "driver-hauling-service", raw)
+		// The memberships are Dispatch riders, so Dispatch reports them (X4:
+		// a producer only speaks for its own providers).
+		outcome, err := sync.IngestPlatformEvent(ctx, "driver-dispatch-delivery-service", raw)
 		if err != nil {
 			t.Fatalf("ingest %s: %v", eventType, err)
 		}
