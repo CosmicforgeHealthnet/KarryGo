@@ -204,64 +204,66 @@ func (r *PostgresRepository) AdminUpdateBikeStatus(ctx context.Context, bikeID s
 }
 
 // SuspendAllBikesForProvider sets is_active=false and verification_status=suspended
-// for every bike owned by the given provider. It also inserts a bike_audit row per bike.
+// for every bike owned by the given provider. In one transaction it also
+// inserts a bike_audit row per bike and records vehicle.verification.changed
+// (SUSPENDED) for each bike it changed, for the rider's Fleet organizations
+// (X6, Fleet gap 60-2). Bikes already suspended are untouched and emit nothing.
 func (r *PostgresRepository) SuspendAllBikesForProvider(ctx context.Context, providerID string, reason string) error {
-	// Fetch all bikes so we can create audit rows per-bike.
-	rows, err := r.db.Query(ctx, `
-		SELECT id::text, verification_status
-		FROM bikes
-		WHERE provider_id = $1 AND verification_status != 'suspended'
-	`, providerID)
-	if err != nil {
-		return err
-	}
-	type bikeRow struct {
-		id     string
-		status VehicleStatus
-	}
-	var bikes []bikeRow
-	for rows.Next() {
-		var br bikeRow
-		if err := rows.Scan(&br.id, &br.status); err != nil {
-			rows.Close()
-			return err
-		}
-		bikes = append(bikes, br)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	if len(bikes) == 0 {
-		return nil
-	}
-
-	// Bulk update.
-	_, err = r.db.Exec(ctx, `
-		UPDATE bikes
-		SET verification_status = 'suspended',
-		    is_active           = false,
-		    updated_at          = now()
-		WHERE provider_id = $1 AND verification_status != 'suspended'
-	`, providerID)
-	if err != nil {
-		return err
-	}
-
-	// Insert audit rows.
 	notePtr := &reason
 	if reason == "" {
 		notePtr = nil
 	}
-	for _, br := range bikes {
-		_, _ = r.db.Exec(ctx, `
-			INSERT INTO bike_audit (
-				bike_id, provider_id, action, from_status, to_status, performed_by, notes
-			) VALUES ($1, $2, $3, $4, $5, NULL, $6)
-		`, br.id, providerID, AuditSuspended, br.status, VehicleSuspended, notePtr)
-	}
-	return nil
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			WITH prev AS (
+				SELECT id, verification_status
+				FROM bikes
+				WHERE provider_id = $1 AND verification_status != 'suspended'
+				FOR UPDATE
+			)
+			UPDATE bikes b
+			SET verification_status = 'suspended',
+			    is_active           = false,
+			    updated_at          = now()
+			FROM prev
+			WHERE b.id = prev.id
+			RETURNING b.id::text, prev.verification_status
+		`, providerID)
+		if err != nil {
+			return err
+		}
+		type bikeRow struct {
+			id     string
+			status VehicleStatus
+		}
+		var bikes []bikeRow
+		for rows.Next() {
+			var br bikeRow
+			if err := rows.Scan(&br.id, &br.status); err != nil {
+				rows.Close()
+				return err
+			}
+			bikes = append(bikes, br)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, br := range bikes {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO bike_audit (
+					bike_id, provider_id, action, from_status, to_status, performed_by, notes
+				) VALUES ($1, $2, $3, $4, $5, NULL, $6)
+			`, br.id, providerID, AuditSuspended, br.status, VehicleSuspended, notePtr); err != nil {
+				return err
+			}
+			if err := fleetplatform.EmitVehicle(ctx, r.platform, tx, providerID, br.id,
+				fleetevents.VerificationSuspended, "PROVIDER_SUSPENDED"); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (r *PostgresRepository) InsertAudit(ctx context.Context, input AuditInput) error {
