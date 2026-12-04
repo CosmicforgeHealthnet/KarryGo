@@ -88,6 +88,7 @@ func TestRegisterUpdateRemovePublish(t *testing.T) {
 	service := NewService(pool, hub)
 	key := "fleet-org-" + uuid.NewString()[:8] + "-operations"
 	caller := "fleet-partner-service"
+	run := uuid.NewString()[:8]
 	two := RegisterInput{AudienceType: "organization_staff", OrganizationID: "org_1",
 		Members: []Member{{"fleet_organization_user", "oru_1"}, {"fleet_organization_user", "oru_2"}}}
 
@@ -101,7 +102,7 @@ func TestRegisterUpdateRemovePublish(t *testing.T) {
 	if _, err := service.Get(ctx, "vendor-service", key); err == nil {
 		t.Fatal("another caller read the audience")
 	}
-	publish := PublishInput{IdempotencyKey: "evt_1", EventType: "assignment.created", Data: map[string]any{"eventId": "evt_1"}}
+	publish := PublishInput{IdempotencyKey: "evt_1" + run, EventType: "assignment.created", Data: map[string]any{"eventId": "evt_1"}}
 	result, err := service.Publish(ctx, caller, key, publish)
 	if err != nil || result.Duplicate || result.RecipientCount != 2 || hub.count() != 2 {
 		t.Fatalf("publish = %+v err=%v sent=%d", result, err, hub.count())
@@ -119,7 +120,7 @@ func TestRegisterUpdateRemovePublish(t *testing.T) {
 		Members: []Member{{"fleet_organization_user", "oru_3"}}}); err != nil || !changed || a.Version != 2 || a.MemberCount != 1 {
 		t.Fatalf("update = %+v changed=%v err=%v", a, changed, err)
 	}
-	if result, err = service.Publish(ctx, caller, key, PublishInput{IdempotencyKey: "evt_2", EventType: "assignment.accepted"}); err != nil || result.RecipientCount != 1 {
+	if result, err = service.Publish(ctx, caller, key, PublishInput{IdempotencyKey: "evt_2" + run, EventType: "assignment.accepted"}); err != nil || result.RecipientCount != 1 {
 		t.Fatalf("publish after update = %+v err=%v", result, err)
 	}
 	if hub.sent[len(hub.sent)-1].RecipientID != "oru_3" {
@@ -131,7 +132,7 @@ func TestRegisterUpdateRemovePublish(t *testing.T) {
 	if err := service.Remove(ctx, caller, key); err != nil {
 		t.Fatal("remove must be idempotent")
 	}
-	if _, err := service.Publish(ctx, caller, key, PublishInput{IdempotencyKey: "evt_3", EventType: "e"}); err == nil {
+	if _, err := service.Publish(ctx, caller, key, PublishInput{IdempotencyKey: "evt_3" + run, EventType: "e"}); err == nil {
 		t.Fatal("published to a removed audience")
 	}
 	if a, changed, err = service.Register(ctx, caller, key, two); err != nil || !changed || a.Status != "ACTIVE" || a.MemberCount != 2 {
@@ -164,7 +165,7 @@ func TestRoutesRequireAnAllowlistedSignedCaller(t *testing.T) {
 	if code := call("fleet-partner-service", http.MethodPut, path, register); code != http.StatusOK {
 		t.Fatalf("register = %d", code)
 	}
-	if code := call("fleet-partner-service", http.MethodPost, path+"/publish", map[string]any{"idempotency_key": "evt_9", "event_type": "assignment.created"}); code != http.StatusAccepted {
+	if code := call("fleet-partner-service", http.MethodPost, path+"/publish", map[string]any{"idempotency_key": "evt_9_" + uuid.NewString(), "event_type": "assignment.created"}); code != http.StatusAccepted {
 		t.Fatalf("publish = %d", code)
 	}
 	if code := call("fleet-partner-service", http.MethodPut, "/api/v1/notifications/realtime/audiences/BAD.KEY", register); code != http.StatusUnprocessableEntity && code != http.StatusBadRequest {
