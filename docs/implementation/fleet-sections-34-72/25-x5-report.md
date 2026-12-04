@@ -26,7 +26,7 @@ the product code where a test showed the behaviour was wrong.
 | ROUTE-002 | Publishing never compared the plan with its optimization input | Refused with `route_optimization_stale`. |
 | ORD-001/002 | An order could not be created with its stops, shipments and packages in one command | `POST /orders` accepts `stops` and `shipments` (with their packages). Everything is created in one transaction, field errors are reported together, and nothing is written on failure. The shipments are created as DRAFT on a DRAFT order. |
 | PROOF-001 | The purpose of the Media file was ignored | A PROOF purpose is required, or SIGNATURE for signature proofs. |
-| PROOF-002 / SAFE-001 | Proof records and incident evidence had no supersession | New column `supersedes_*`. A record can be superseded once; the original is unchanged. Migration 000142. |
+| PROOF-002 / SAFE-001 | Proof records and incident evidence had no supersession | New column `supersedes_*`. A record can be superseded once; the original is unchanged. Migration 000150. |
 | COMP-001 | Every active requirement for the subject type applied, whatever the service, jurisdiction or asset type | `Requirement.AppliesTo` filters on that context. An unknown context still applies the requirement (fails closed). |
 | COMP-002 | A verification revocation event only updated a projection | In the same transaction it now restricts the memberships and assets, cancels their open private assignments, cancels accepted work at the source, and emits reassignment events. |
 | ASSET-004 | The compliance sweep marked statuses EXPIRED but never applied a restriction | `RestrictExpiredStatuses` creates exactly one restriction for each expired blocking requirement (`SKIP LOCKED`). |
@@ -67,7 +67,7 @@ TEN-003: `internal/section66_tenant_scoping_test.go` finds the tenant tables fro
 
 ## Migrations, config, events, ADRs
 
-- Migration `000142_proof_evidence_supersession`: nullable self-referencing FKs, plus a partial unique index so a record is superseded at most once. Tip and marker updated in `section30contract/onboarding_migration_test.go`.
+- Migration `000150_proof_evidence_supersession`: nullable self-referencing FKs, plus a partial unique index so a record is superseded at most once. Tip and marker updated in `section30contract/onboarding_migration_test.go`.
 - No config fields and no new event names. The new metric names are counters only.
 - ADR-021 (`docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md`): the five infrastructure-bound IDs and the release evidence that closes each of them.
 - New error code constant in `internal/platform/errorcodes/errorcodes.go`: `provider_wallet_balance_unsettled`, which falls back to the catalogue code by HTTP status.
@@ -85,7 +85,7 @@ TEN-003: `internal/section66_tenant_scoping_test.go` finds the tenant tables fro
 ## For the coordinator at merge
 
 - Shared files touched: `internal/app/wiring.go`, `internal/app/section16_wiring.go`, `internal/app/exports_wiring.go`, `internal/events/{outbox.go,stream_consumer.go}`, `internal/jobs/{jobs.go,worker.go}`, `internal/middleware/ratelimit.go`, `internal/platform/{errorcodes,redact,respond,ratelimit,riskregistry}`, `internal/section30contract/onboarding_migration_test.go`, `docs/release1-master-spec-acceptance.json`, `internal/masterreleasecontract/coverage_contract_test.go`, and two existing integration tests (`rows_13_wallet_test.go` and `section58_memberships_test.go`, which now settle the sub-wallet before removal).
-- Renumber migration 000142 into the merged sequence and update the marker.
+- Renumber migration 000150 into the merged sequence and update the marker.
 - Fill the five X1 IDs in the traceability file with X1's tests, then empty `section66PendingOtherStream` in `section66_traceability_test.go`.
 - The TEN-003 allowlist matches statements exactly. If another stream adds an unscoped tenant query, or adds a filter to an allowlisted one, the test fails and the allowlist must be updated. That failure is intended.
 - `TestSection66_DR002_EventReplayAfterRestoreConverges` uses `pg_dump`/`pg_restore` (found via `FLEET_PARTNER_PG_BIN_DIR`, PATH or the default Windows install). It creates and drops a disposable database, skips without the binaries, and takes about 2 minutes.
