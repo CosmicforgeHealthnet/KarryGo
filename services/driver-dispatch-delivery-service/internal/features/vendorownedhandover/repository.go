@@ -129,6 +129,18 @@ func (r *Repository) Read(ctx context.Context, mission string, stage Stage) (Obs
 	return o, commitWith(tx, err)
 }
 
+// ActiveChallengeRef names the live challenge of a mission's stage.
+func (r *Repository) ActiveChallengeRef(ctx context.Context, mission string, stage Stage) (string, error) {
+	var ref string
+	err := r.db.QueryRow(ctx, `SELECT challenge_ref FROM dispatch_vendor_handover_challenges
+		WHERE mission_ref=$1 AND stage=$2 AND status='ACTIVE' AND expires_at > now()
+		ORDER BY version DESC LIMIT 1`, mission, stage).Scan(&ref)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return ref, err
+}
+
 // ReadCredential reconstructs only a live challenge for its current bound
 // holder. The stored keyed hashes also reject older random-format challenges
 // until they are rotated by the existing resend contract.

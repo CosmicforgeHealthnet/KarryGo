@@ -26,6 +26,26 @@ func RegisterReceiverCredentialRead(engine *gin.Engine, h *Handler, customerSign
 	if h == nil || h.service == nil || !h.service.Enabled() {
 		return
 	}
+	// The customer app's route: under /api/v1/customer/dispatch, which the API
+	// gateway forwards to Dispatch with a customer token. It needs only the
+	// mission (the order's own-rider delivery), not the challenge reference.
+	app := engine.Group("/api/v1/customer/dispatch/vendor-owned/missions")
+	app.Use(sharedauth.BearerMiddleware(customerSigner, "customer", "customer"))
+	app.GET("/:missionRef/delivery-code", func(c *gin.Context) {
+		claims, ok := sharedauth.ClaimsFromContext(c)
+		if !ok || claims.Subject == "" {
+			httpx.Abort(c, apperrors.Unauthorized("Receiver authentication is required.", nil))
+			return
+		}
+		result, err := h.service.ReadCurrentCredential(c, c.Param("missionRef"), Delivery, claims.Subject)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+	})
+
 	receiver := engine.Group("/api/v1/customer/vendor-owned/missions")
 	receiver.Use(sharedauth.BearerMiddleware(customerSigner, "customer", "customer"))
 	receiver.GET("/:missionRef/handover/delivery/:challengeRef/credential", func(c *gin.Context) {
