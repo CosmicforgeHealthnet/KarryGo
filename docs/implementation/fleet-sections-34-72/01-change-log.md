@@ -122,6 +122,34 @@ Partial (ADR-016): no asset draft/pending_verification (nothing creates unverifi
 
 Fixed at the merge: W7's daily overdue job bypassed the invoice transition (now uses it, with history; test added); events added by W2-W5 catalogued for Section 61.
 
+## Closing round X1-X5 (merged 2026-12-04)
+
+Five more streams closed what the W rounds left partial, plus Section 66, which the gap
+register had not tracked. Reports: `21-x1-report.md` ... `25-x5-report.md`. Migrations
+000142-000150 (X2 142-144, X4 145-146, X1 147-149, X5 150).
+
+| Stream | Gap | Change |
+|---|---|---|
+| X1 | 58.7 asset | DRAFT and PENDING_VERIFICATION; `draft:true` on create, submit-verification / verify / reject-verification (separation of duties); unverified assets cannot be reserved or matched (000147, ADR-017) |
+| X1 | 58.10 receipt | DRAFT receipts and `POST /warehouse-receipts/{id}/submit` with history, audit and outbox |
+| X1 | 58.2 membership | Provider self-service `/unavailable` and `/available` through the same transition as the company routes; a provider cannot clear a company-set unavailability |
+| X1 | 58.5 order | `spec_status` stored as a generated column, backfilled, filterable (000148) |
+| X1 | 57.5 parts | Work-order part reservations: reserve / issue / release, released on complete or cancel, `quantity_reserved` maintained under locks, 409 `inventory_insufficient` (000149) |
+| X2 | 64.6 | `AuditCapturePolicy=NONE` drops ip/ua hashes and network metadata before hashing |
+| X2 | 57.7 | 13 feature failure sources mirrored into the dead-letter register, list shows source (000142) |
+| X2 | 64.5 | Real tax-period record; close route (high risk, step-up, audited, `tax_period.closed`); postings into a closed period refused; retention holds read it (000143) |
+| X2 | 64.4 | Personal contact and capture-location columns sealed with envelope encryption; keyed blind indexes keep login lookups; in-service backfill (`cmd/fieldcrypto-backfill`); place coordinates and business contacts deliberately left plain (000144, ADR-014 update) |
+| X3 | 61 | 271 of 289 catalogue names produced under spec names: 30 new emitters, 33 ADR-013 renames, 43 payload-qualified names (ADR-019); geofence names on the existing evaluator; 15 names with no Fleet state change recorded in ADR-019. Fixed `expense.submitd`, `sla.created` on edit, untracked backtick names |
+| X4 | 60-2 | Availability / verification producers in hauling, dispatch, taxi and verification-compliance; Fleet ignores unknown subjects (202, inbox) and keeps a forward-only availability projection (000145, ADR-015 update) |
+| X4 | Hauling marketplace | Open-marketplace matcher and accept refuse providers whose Fleet organization or membership is restricted |
+| X4 | 60-8 | notification-service realtime audience API; Fleet registers each organization's active staff and publishes event references; `POST /realtime/token` (000146) |
+| X5 | 66 / 71.8.1 | `docs/section66-test-traceability.json` maps all 103 IDs (98 covered, 5 infrastructure-bound with ADR-021) with a contract test; about 90 new `TestSection66_*` tests |
+| X5 | Defects found by those tests | Route hard constraints evaluated separately (ROUTE-003) and stale plans refused; nested atomic order create; proof purpose check and one-time supersession (000150); compliance requirements by service/jurisdiction/asset and revocation consumer; dock overlap under lock; payroll allocation marks POSTED; ineligible-at-accept assignments reassigned; source cancellation cancels assignments; dispatcher/provider deadlock fixed; split identity returns 409 before any write; a membership with a sub-wallet balance stays ENDING; future schema versions quarantined; backfill events not sent live; job errors redacted (one redaction helper); separate safety-response rate-limit bucket; export worker re-checks the requester; import commit re-checks the file hash; expired provider invitations refused; static organization-scope test over every tenant table |
+
+Fixed at the merge: X3's tracking prior-state read opened no sealed location (X2) and
+lacked an organization filter; part-balance updates and the manifest package snapshot
+gained organization filters (TEN-003); X1's five tests traced in the Section 66 file.
+
 ## Changes outside fleet-partner-service
 
 Every change to another service, `shared/go` or deployment files, by stream.
@@ -143,6 +171,12 @@ Every change to another service, `shared/go` or deployment files, by stream.
 | W8 | payment-wallet-service | Organization-scoped ledger-entry read (org wallet and provider sub-wallet lines, paged, platform accounts refused); `wallet.entry.posted.v1` producer on the finance outbox | 60-5 | `PAYMENT_WALLET_WALLET_ENTRY_EVENTS_ENABLED` default false (keep off until Fleet maps the event, see open items) |
 | W8 | analytics-service (`012`) | Stores one curated row per Fleet event (payload removed for confidential/restricted/personal) | 60-1 / 24 | `ANALYTICS_FLEET_EVENTS_ENABLED` default false |
 | W8 | notification-service (`013`) | Audit inbox for Fleet events; sends nothing | 60-1 | `NOTIFICATION_FLEET_EVENTS_ENABLED` default false |
+| X4 | `shared/go/fleetevents/platform_producer.go` (new) | One platform-event producer: outbox append, contiguous versions, state de-dupe, linked-organization emit, signed relay | 60-2 | New file |
+| X4 | driver-hauling-service (`038`) | Availability and approval/truck verification events to Fleet; open-marketplace matcher and accept refuse org/membership-restricted providers | 60-2, marketplace restriction | `HAULING_FLEET_PLATFORM_EVENTS_ENABLED` default false; restriction check only applies to providers with an active org link and an applied Fleet restriction |
+| X4 | driver-dispatch-delivery-service (`000082`) | Availability, provider verification/suspension and bike decision events | 60-2 | `DISPATCH_FLEET_PLATFORM_EVENTS_ENABLED` default false; same statements without the producer |
+| X4 | driver-taxi-service (`033`) | Availability events from operational-state transitions and forced-offline | 60-2 | `TAXI_FLEET_PLATFORM_EVENTS_ENABLED` default false |
+| X4 | verification-compliance-service (`000007`) | Provider standing/expiry and vehicle document decisions/expiry events (owning service named, organization resolved by Fleet) | 60-2 | `VERIFICATION_COMPLIANCE_FLEET_PLATFORM_EVENTS_ENABLED` default false |
+| X4 | notification-service (`014`) | Internal realtime audience API (register/update/read/remove/publish) over the websocket hub | 60-8 | `NOTIFICATION_REALTIME_AUDIENCES_ENABLED` default false; routes absent while off |
 
 ## Handoffs (not backend; recorded for the owners)
 
@@ -154,6 +188,6 @@ Every change to another service, `shared/go` or deployment files, by stream.
 ## Open cross-service items (from W8)
 
 - CLOSED by W7: finance event mapping, platform vehicle reference on asset events, platform-events ingest route, support-dispute-service trusted on `/support/events` (deployment must still add its secret to `FLEET_PARTNER_SERVICE_SECRETS`).
-- Producers of provider.availability.changed / provider.verification.changed / vehicle.verification.changed in the provider and verification services (route now exists).
+- CLOSED by X4: producers of provider.availability.changed / provider.verification.changed / vehicle.verification.changed.
 - CLOSED: 60-7 admin emergency restriction / audit export (`62dd3bed`).
-- Hauling open-marketplace matching does not know a driver's organization, so an organization restriction applies at private execution only.
+- CLOSED by X4: Hauling open-marketplace matching now refuses providers whose organization or membership is restricted.
