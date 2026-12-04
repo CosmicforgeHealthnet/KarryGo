@@ -32,6 +32,21 @@ on explicitly and keeps Section 63 codes off until the web app keys on them.
 Notes: permission codes follow the service's existing names; event names keep `.v1` until W7's rename.
 Defect found and sent to W2: a contract in AWAITING_APPROVAL never reaches APPROVED.
 
+## W6 - observability, runbooks, ADRs, CI (merged `d16c5ae2`)
+
+| Gap | Change | Commit |
+|---|---|---|
+| 65.1 endpoints | `GET /healthz`; `GET /readyz` (200 `degraded` for non-critical failures: event transport, backlogs, open downstream circuits; 503 for critical); `GET /version` (build info + highest applied migration); `GET /internal/fleet-partner/v1/status/dependencies` behind service auth, no URLs or secrets. `/health`, `/live`, `/ready` unchanged. | `80c07164` |
+| 65.2 SLOs | `docs/section65-slos.md`: targets, measurement from emitted metrics, error-budget policy; real histogram buckets make P95 measurable | `5bb6d815`, `16e98b7b` |
+| 65.3 metrics | Every missing family with low-cardinality labels; DB-derived gauges (backlogs, lags, freshness, wallet reconciliation) recomputed on `FLEET_PARTNER_DURABLE_METRICS_INTERVAL` | `80c07164` |
+| 65.3 alerts | `deploy/monitoring/fleet/` alert rules + dashboard; test checks every referenced metric is emitted, histograms have buckets, labels low-cardinality, runbook links exist | `b46b9904` |
+| 65.4 logging/tracing | Logs carry actor type and resource type/id; pgx query tracer (duration + DB spans); server spans; stdlib OTLP/HTTP JSON exporter (`OTEL_EXPORTER_OTLP_*`) | `80c07164` |
+| 65.5 runbooks | 13 runbooks (5 missing, 7 dedicated, open dependency circuits), all named routes/flags/metrics verified | `5bb6d815` |
+| 72 deviations | ADR-007 IDs/archived_at, ADR-008 environment names, ADR-009 HS256 tokens vs JWKS, ADR-010 route-class paths, ADR-011 observability choices, ADR-012 no seeds/.air.toml | `c6b7351d` |
+| 71.8.2 CI | gofmt over the whole Fleet module, `promtool check rules`, gitleaks secret scan, Linux `fleet-race` job required by acceptance | `c846bd19` |
+
+Tests: full Fleet suite 99 packages ok; `internal/integration` needs more than the default 10-minute timeout (CI uses 1200s) and passed in 819s with a 45-minute timeout. `-race` runs only in CI (no C compiler here).
+
 ## Changes outside fleet-partner-service
 
 Every change to another service, `shared/go` or deployment files, by stream.
@@ -39,6 +54,9 @@ Every change to another service, `shared/go` or deployment files, by stream.
 | Stream | Service / path | Change | Why | Compatibility |
 |---|---|---|---|---|
 | W1 | `deploy/platform/fleet-staging-modules.txt` | Three explicit staging flags | New code defaults would otherwise change staging behaviour | Staging behaviour unchanged |
+| W6 | `shared/go/observability` | Opt-in histogram buckets | P95 measurement (65.2) | Services that register no buckets produce identical output; all users build |
+| W6 | `.github/workflows/section31-mandatory.yml` | Whole-module gofmt, promtool, gitleaks, required Linux race job | 71.8.2 | No gate weakened |
+| W6 | `deploy/monitoring/fleet/` (new) | Prometheus rules + dashboard | 65.3 | New files |
 | W8 | `shared/go/fleetevents` (new) | Receiver for `POST /internal/fleet-events/v1/events`: Section 61 envelope parsing, HMAC caller check (`fleet-partner-service`), inbox dedupe by eventId, payload redaction for sensitive classes, restriction helpers | One implementation of the Fleet event contract for every consumer | New package; nothing existing changed |
 | W8 | driver-dispatch-delivery-service (`000081`) | Consumes Fleet organization/membership/asset events into its existing authority-restriction table; eligibility also checks membership restrictions | 60-1: suspended organizations, inactive memberships and blocked vehicles stop being matched | `DISPATCH_FLEET_EVENTS_CONSUMER_ENABLED` default false; additive migration |
 | W8 | driver-taxi-service (`032`) | Same consumer into authority restrictions | 60-1 | `TAXI_FLEET_EVENTS_CONSUMER_ENABLED` default false |
