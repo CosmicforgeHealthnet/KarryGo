@@ -128,7 +128,17 @@ func (s *Service) IngestMediaEvent(ctx context.Context, raw []byte) (string, err
 	dedupePayload := append([]byte(fmt.Sprintf("%s\x00%d\x00%s\x00%s\x00%d\x00%s\x00",
 		envelope.EventType, envelope.SchemaVersion, envelope.AggregateType,
 		envelope.AggregateID, envelope.AggregateVersion, envelope.OrganizationID)), envelope.Payload...)
+	ctx = events.ContextForInbound(ctx, envelope)
 	inbox := events.NewInboxRepository(s.opts.Pool)
+	if events.IsFutureSchemaVersion(envelope.EventType, envelope.SchemaVersion) {
+		// Section 66 EVT-003: quarantined (FAILED inbox entry -> dead-letter
+		// register, redacted code) and rejected; no document changes. The
+		// dedupe payload is the one Begin uses, so a later supported delivery
+		// of the same event reclaims the entry.
+		_ = inbox.Quarantine(ctx, nil, ConsumerName, envelope.EventID,
+			envelope.EventType, envelope.SchemaVersion, dedupePayload, events.InboxErrorUnsupportedSchema)
+		return "", fmt.Errorf("%w: %s", ErrEventInvalid, events.InboxErrorUnsupportedSchema)
+	}
 	outcome := OutcomeProcessed
 
 	err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {

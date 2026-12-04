@@ -222,6 +222,27 @@ func (c *StreamConsumer) process(ctx context.Context, message redis.XMessage) {
 		observability.Log(config.ServiceName, c.environment, level, event, fields)
 	}
 
+	if envelope.EventID != "" && IsFutureSchemaVersion(envelope.EventType, envelope.SchemaVersion) {
+		// Section 66 EVT-003: a newer required schema is quarantined (FAILED
+		// inbox entry -> dead-letter register, redacted code), counted and
+		// acknowledged; no handler runs.
+		var q database.Querier = c.pool
+		if c.txPool != nil {
+			q = c.txPool
+		}
+		if q != nil {
+			_ = c.inbox.Quarantine(ctx, q, envelope.Producer+":"+c.consumerName, envelope.EventID,
+				envelope.EventType, envelope.SchemaVersion, envelope.Payload, InboxErrorUnsupportedSchema)
+		}
+		c.metrics.IncCounter("fleet_partner_stream_consumer_contract_errors_total", nil, 1)
+		finalErr = ErrUnsupportedSchemaVersion
+		logOutcome("stream_consumer_unsupported_schema", "error", map[string]any{"safeErrorClass": InboxErrorUnsupportedSchema})
+		_ = c.client.XAck(ctx, c.stream, c.group, message.ID).Err()
+		return
+	}
+	// Section 66 EVT-004: work done for a backfilled (replayed) event is
+	// itself marked backfill, so derived events never re-trigger live alerts.
+	ctx = ContextForInbound(ctx, envelope)
 	if envelope.EventType != eventType || ValidateEnvelope(envelope) != nil {
 		c.metrics.IncCounter("fleet_partner_stream_consumer_contract_errors_total", nil, 1)
 		finalErr = fmt.Errorf("contract violation")

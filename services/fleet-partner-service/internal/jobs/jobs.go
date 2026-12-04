@@ -18,6 +18,7 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	textredact "cosmicforge/logistics/services/fleet-partner-service/internal/platform/redact"
 )
 
 // Job statuses.
@@ -402,11 +403,20 @@ func (queue *Queue) RecordAttempt(ctx context.Context, job Job, owner, status st
 // leaves authoritative_readback_required set so a caller can require
 // read-back before any further state-changing retry.
 func (queue *Queue) Fail(ctx context.Context, owner string, jobID string, jobErr error) error {
+	_, err := queue.FailWithOutcome(ctx, owner, jobID, jobErr)
+	return err
+}
+
+// FailWithOutcome is Fail that also reports whether the failure moved the
+// job to DEAD_LETTERED, so the worker can raise the dead-letter alert signal
+// (Section 66 JOB-003) exactly when it happens.
+func (queue *Queue) FailWithOutcome(ctx context.Context, owner string, jobID string, jobErr error) (bool, error) {
 	class, code, message := Classify(jobErr)
 	noRetry := !class.Retryable()
 	readback := class.RequiresReadback()
 	retryAfterSeconds := int64(RetryDelay(jobErr).Seconds())
-	tag, err := queue.db.Exec(ctx, `
+	var status string
+	err := queue.db.QueryRow(ctx, `
 		UPDATE fleet_partner_jobs SET
 			last_error_redacted = $1,
 			last_error_class = $2,
@@ -423,17 +433,18 @@ func (queue *Queue) Fail(ctx context.Context, owner string, jobID string, jobErr
 			lease_owner = NULL,
 			lease_expires_at = NULL,
 			version = version + 1
-		WHERE id = $9 AND lease_owner = $10 AND status IN ($11, $12)`,
+		WHERE id = $9 AND lease_owner = $10 AND status IN ($11, $12)
+		RETURNING status`,
 		message, string(class), code, noRetry, StatusDeadLettered, StatusRetryScheduled, readback,
 		retryAfterSeconds, jobID, owner, StatusClaimed, StatusRunning,
-	)
+	).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrNotLeaseOwner
+	}
 	if err != nil {
-		return fmt.Errorf("jobs: fail: %w", err)
+		return false, fmt.Errorf("jobs: fail: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotLeaseOwner
-	}
-	return nil
+	return status == StatusDeadLettered, nil
 }
 
 // DeadLetter forces a job into DEAD_LETTERED with a security/error code.
@@ -443,7 +454,7 @@ func (queue *Queue) DeadLetter(ctx context.Context, owner string, jobID string, 
 			status = $1, last_error_redacted = $2, completed_at = NULL, dead_lettered_at = now(),
 			lease_owner = NULL, lease_expires_at = NULL, version = version + 1
 		WHERE id = $3 AND lease_owner = $4`,
-		StatusDeadLettered, reason, jobID, owner,
+		StatusDeadLettered, redactMessage(reason), jobID, owner,
 	)
 	if err != nil {
 		return fmt.Errorf("jobs: dead letter: %w", err)
@@ -701,9 +712,13 @@ func redact(err error) string {
 	if err == nil {
 		return ""
 	}
-	message := err.Error()
-	if len(message) > 300 {
-		message = message[:300]
-	}
-	return message
+	return redactMessage(err.Error())
+}
+
+// redactMessage scrubs credentials, one-time codes and full identifiers and
+// bounds the length before error text is stored on a job, an attempt or the
+// dead-letter register (Section 66 JOB-003). One implementation for the
+// service: redact.Text.
+func redactMessage(message string) string {
+	return textredact.Text(message)
 }

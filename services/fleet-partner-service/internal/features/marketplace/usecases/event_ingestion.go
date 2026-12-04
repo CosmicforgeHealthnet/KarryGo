@@ -114,10 +114,19 @@ func (e *InboundEvent) Validate() *IngestError {
 		return codedBadRequest("invalid_envelope", "eventId is required.")
 	case strings.TrimSpace(e.EventType) == "":
 		return codedBadRequest("invalid_envelope", "eventType is required.")
+	case !acceptedEventTypes[e.EventType] && events.IsFutureVersionName(e.EventType,
+		func(name string) bool { return acceptedEventTypes[name] }):
+		// A newer revision of a family this service knows ("trip.completed.v2"):
+		// quarantined as an unsupported schema, not lost as an unknown type.
+		return codedBadRequest(events.InboxErrorUnsupportedSchema, "This event's schema version is not supported.")
 	case !acceptedEventTypes[e.EventType]:
 		return codedBadRequest("unknown_event_type", "Event type is not supported.")
 	case e.SchemaVersion < 1:
 		return codedBadRequest("schema_version_invalid", "schemaVersion must be positive.")
+	case events.IsFutureSchemaVersion(e.EventType, e.SchemaVersion):
+		// Section 66 EVT-003: a required version newer than this service
+		// understands must never be applied with today's handler.
+		return codedBadRequest(events.InboxErrorUnsupportedSchema, "This event's schema version is not supported.")
 	case strings.TrimSpace(e.SourceService) == "":
 		return codedBadRequest("invalid_envelope", "sourceService is required.")
 	case strings.TrimSpace(e.AggregateID) == "":
@@ -156,6 +165,9 @@ func consumerName(sourceService string) string {
 // a permanent rejection, never a retry.
 func (s *Service) IngestEvent(ctx context.Context, raw []byte, event InboundEvent) (IngestResult, error) {
 	if appErr := event.Validate(); appErr != nil {
+		if appErr.Code == events.InboxErrorUnsupportedSchema {
+			s.quarantineUnsupported(ctx, event)
+		}
 		return IngestResult{}, appErr
 	}
 
@@ -252,6 +264,22 @@ func (s *Service) ApplyStreamEventTx(ctx context.Context, tx pgx.Tx, envelope ev
 		return nil
 	}
 	return err
+}
+
+// quarantineUnsupported records an unsupported-schema event in the inbox as a
+// FAILED entry (an open dead-letter register entry) with a redacted code. It
+// is best effort: the producer still receives the permanent rejection, so a
+// failure to record never turns the rejection into an acceptance.
+func (s *Service) quarantineUnsupported(ctx context.Context, event InboundEvent) {
+	if strings.TrimSpace(event.EventID) == "" || strings.TrimSpace(event.SourceService) == "" || s.opts.Pool == nil {
+		return
+	}
+	payloadBytes, err := json.Marshal(orEmptyPayload(event.Payload))
+	if err != nil {
+		payloadBytes = nil
+	}
+	_ = events.NewInboxRepository(s.opts.Pool).Quarantine(ctx, nil, consumerName(event.SourceService),
+		event.EventID, event.EventType, event.SchemaVersion, payloadBytes, events.InboxErrorUnsupportedSchema)
 }
 
 // orEmptyPayload normalises a nil payload so hashing is stable.
@@ -458,7 +486,8 @@ func (s *Service) cancelOpenWork(ctx context.Context, tx pgx.Tx,
 	offer, err := s.opts.Offers.GetLiveByProjection(ctx, tx, projection.OrganizationID, projection.ID)
 	switch {
 	case errors.Is(err, repositories.ErrNotFound):
-		return nil
+		// A dispatcher-created assignment may exist without a live offer.
+		return s.standDownAssignment(ctx, tx, projection, reasonCode)
 	case err != nil:
 		return err
 	}
@@ -481,6 +510,10 @@ func (s *Service) cancelOpenWork(ctx context.Context, tx pgx.Tx,
 	if err != nil {
 		return err
 	}
-	return s.recordOfferChange(ctx, tx, offer, target, "event-ingestion", reasonCode, event,
-		map[string]any{"recipientsClosed": closed})
+	if err := s.recordOfferChange(ctx, tx, offer, target, "event-ingestion", reasonCode, event,
+		map[string]any{"recipientsClosed": closed}); err != nil {
+		return err
+	}
+	// Section 66 ASN-012: the assignment converges with the offer.
+	return s.standDownAssignment(ctx, tx, projection, reasonCode)
 }

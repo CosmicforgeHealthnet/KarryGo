@@ -72,7 +72,7 @@ func (s *Service) FanoutOnce(ctx context.Context, limit int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	processed := 0
+	processed, backfillSuppressed := 0, 0
 	for _, item := range items {
 		var envelope events.Envelope
 		if err = json.Unmarshal(item.Raw, &envelope); err != nil {
@@ -88,6 +88,14 @@ func (s *Service) FanoutOnce(ctx context.Context, limit int) (int, error) {
 			claimed, claimErr := s.store.ClaimFanout(ctx, tx, envelope.EventID, envelope.OrganizationID, envelope.EventType)
 			if claimErr != nil || !claimed {
 				return claimErr
+			}
+			if envelope.Metadata.Backfill {
+				// Section 66 EVT-004 / consumer contract: a backfilled event
+				// (produced while replaying history) is claimed so it is never
+				// fanned out later, but no organization webhook is sent: the
+				// live notification already went out for the original event.
+				backfillSuppressed++
+				return nil
 			}
 			subscriptionIDs, queryErr := s.store.ActiveSubscriptionsFor(ctx, tx, envelope.OrganizationID, envelope.EventType)
 			if queryErr != nil {
@@ -121,6 +129,9 @@ func (s *Service) FanoutOnce(ctx context.Context, limit int) (int, error) {
 	}
 	if s.metrics != nil {
 		s.metrics.IncCounter("fleet_partner_webhook_fanout_events_total", nil, float64(processed))
+		if backfillSuppressed > 0 {
+			s.metrics.IncCounter("fleet_partner_webhook_fanout_backfill_suppressed_total", nil, float64(backfillSuppressed))
+		}
 		s.refreshWebhookMetrics(ctx)
 	}
 	return processed, nil

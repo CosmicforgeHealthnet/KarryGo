@@ -61,10 +61,18 @@ func (s *Service) IngestPlatformEvent(ctx context.Context, caller string, raw []
 	if envelope.EventID == "" || envelope.Producer != caller {
 		return "", fmt.Errorf("%w: event id required and producer must be the calling service", ErrPlatformEventRejected)
 	}
+	ctx = events.ContextForInbound(ctx, envelope)
+	inbox := events.NewInboxRepository(s.pool)
+	if events.IsFutureSchemaVersion(envelope.EventType, envelope.SchemaVersion) {
+		// Section 66 EVT-003: quarantined (FAILED inbox entry -> dead-letter
+		// register, redacted code) and rejected; no projection changes.
+		_ = inbox.Quarantine(ctx, nil, platformEventConsumer, envelope.EventID, envelope.EventType,
+			envelope.SchemaVersion, envelope.Payload, events.InboxErrorUnsupportedSchema)
+		return "", fmt.Errorf("%w: %s", ErrPlatformEventRejected, events.InboxErrorUnsupportedSchema)
+	}
 	if err := events.ValidateEnvelope(envelope); err != nil {
 		return "", fmt.Errorf("%w: %v", ErrPlatformEventRejected, err)
 	}
-	inbox := events.NewInboxRepository(s.pool)
 	outcome := "PROCESSED"
 	err := database.WithinTx(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := inbox.Begin(ctx, tx, platformEventConsumer, envelope.EventID, envelope.EventType, envelope.SchemaVersion, envelope.Payload); err != nil {
