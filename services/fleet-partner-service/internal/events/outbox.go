@@ -99,7 +99,7 @@ func (r *OutboxRepository) Append(ctx context.Context, q database.Querier, envel
 	if err != nil {
 		return fmt.Errorf("outbox: marshal envelope: %w", err)
 	}
-	wireName := Section61Name(envelope.EventType)
+	wireName := Section61NameFor(envelope.EventType, envelope.Payload)
 	_, err = q.Exec(ctx, `
 		WITH appended AS (
 			INSERT INTO fleet_partner_outbox
