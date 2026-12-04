@@ -22,6 +22,7 @@ import (
 	messagehttp "cosmicforge/logistics/services/notification-service/internal/features/messages/http"
 	messagerepositories "cosmicforge/logistics/services/notification-service/internal/features/messages/repositories"
 	messageusecases "cosmicforge/logistics/services/notification-service/internal/features/messages/usecases"
+	"cosmicforge/logistics/services/notification-service/internal/features/realtimeaudiences"
 	"cosmicforge/logistics/shared/go/adminevents"
 	"cosmicforge/logistics/shared/go/logging"
 	"cosmicforge/logistics/shared/go/serviceapp"
@@ -158,6 +159,9 @@ func main() {
 		Register: func(group *gin.RouterGroup) {
 			messagehttp.RegisterRoutes(group, notificationService, hub, serviceauth.Secrets(cfg.ServiceSecrets))
 			registerNotificationMetricsRoute(group, db, hub, serviceauth.Secrets(cfg.ServiceSecrets))
+			if cfg.RealtimeAudiencesEnabled {
+				realtimeaudiences.Register(group, realtimeaudiences.NewService(db, hub), serviceauth.Secrets(cfg.ServiceSecrets), cfg.RealtimeAudienceCallers)
+			}
 		},
 		RegisterRoot: func(engine *gin.Engine) {
 			notificationAdmin.RegisterOn(engine.Group(""))

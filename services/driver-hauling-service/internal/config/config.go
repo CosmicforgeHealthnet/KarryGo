@@ -235,6 +235,14 @@ type Config struct {
 	// CommerceQuoteTTL is how long an issued internal commerce delivery quote
 	// stands before a caller must re-ask.
 	CommerceQuoteTTL time.Duration
+
+	// X4 (Fleet gap 60-2): FleetPlatformEventsEnabled records
+	// provider.availability.changed / provider.verification.changed /
+	// vehicle.verification.changed for providers and trucks linked to a Fleet
+	// organization and relays them to Fleet's platform-events ingest over
+	// FLEET_PARTNER_SERVICE_URL, signed as FLEET_PARTNER_SERVICE_CALLER with
+	// FLEET_PARTNER_SERVICE_SECRET. Default false.
+	FleetPlatformEventsEnabled bool
 }
 
 func Load() Config {
@@ -343,6 +351,9 @@ func Load() Config {
 		AdminServiceCaller:            getEnv("HAULING_ADMIN_SERVICE_CALLER", "driver-hauling-service"),
 		AdminServiceSecret:            []byte(os.Getenv("HAULING_ADMIN_SERVICE_SECRET")),
 		AdminAllowedHosts:             os.Getenv("HAULING_ADMIN_ALLOWED_HOSTS"),
+
+		// X4 (Fleet gap 60-2).
+		FleetPlatformEventsEnabled: getEnvBool("HAULING_FLEET_PLATFORM_EVENTS_ENABLED", false),
 		PolicyReconcileInterval:       time.Duration(getEnvInt("HAULING_POLICY_RECONCILE_INTERVAL_SECONDS", 120)) * time.Second,
 		CapabilityMaintenanceInterval: time.Duration(getEnvInt("HAULING_CAPABILITY_MAINTENANCE_INTERVAL_SECONDS", 900)) * time.Second,
 		MatchDecisionRetention:        time.Duration(getEnvInt("HAULING_MATCH_DECISION_RETENTION_DAYS", 30)) * 24 * time.Hour,
@@ -375,6 +386,9 @@ func (c Config) Validate() error {
 	var problems []string
 	if c.FleetEventsConsumerEnabled && len(serviceauth.ParseSecrets(c.ServiceSecrets)["fleet-partner-service"]) == 0 {
 		problems = append(problems, "HAULING_FLEET_EVENTS_CONSUMER_ENABLED requires a fleet-partner-service entry in HAULING_SERVICE_SECRETS")
+	}
+	if c.FleetPlatformEventsEnabled && (c.FleetServiceURL == "" || len(c.FleetServiceSecret) == 0) {
+		problems = append(problems, "HAULING_FLEET_PLATFORM_EVENTS_ENABLED requires FLEET_PARTNER_SERVICE_URL and FLEET_PARTNER_SERVICE_SECRET")
 	}
 	if c.ReferralFeedEnabled && (c.ReferralServiceURL == "" || len(c.ReferralServiceSecret) == 0 || len(c.ReferralIdentityPepper) == 0) {
 		problems = append(problems, "HAULING_REFERRAL_FEED_ENABLED requires HAULING_REFERRAL_SERVICE_URL, HAULING_REFERRAL_SERVICE_SECRET and HAULING_REFERRAL_IDENTITY_PEPPER")

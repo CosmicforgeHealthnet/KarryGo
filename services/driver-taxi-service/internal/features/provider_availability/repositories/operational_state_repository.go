@@ -11,6 +11,7 @@ import (
 	"cosmicforge/logistics/services/taxi-service/internal/dbtx"
 	availabilitymodels "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/models"
 	"cosmicforge/logistics/shared/go/apperrors"
+	"cosmicforge/logistics/shared/go/fleetevents"
 )
 
 // OperationalStateRepository is the durable authority for a driver's
@@ -47,7 +48,36 @@ type OperationalStateRepository interface {
 type Executor = dbtx.Executor
 
 type PostgresOperationalStateRepository struct {
-	db *pgxpool.Pool
+	db       *pgxpool.Pool
+	platform *fleetevents.PlatformOutbox
+}
+
+// WithPlatformEvents makes every transition also record
+// provider.availability.changed for each Fleet organization the driver is
+// actively linked to, in the transition's transaction (X4, Fleet gap 60-2).
+// Only a change of the normalized state emits: moving between AVAILABLE and
+// the trip states is all ONLINE. nil keeps the repository silent.
+func (r *PostgresOperationalStateRepository) WithPlatformEvents(p *fleetevents.PlatformOutbox) *PostgresOperationalStateRepository {
+	r.platform = p
+	return r
+}
+
+// FleetLinkedOrganizationsSQL lists the Fleet organizations a taxi driver is
+// actively linked to, as one text[].
+const FleetLinkedOrganizationsSQL = `SELECT COALESCE(array_agg(DISTINCT organization_id ORDER BY organization_id), '{}'::text[])
+	FROM taxi_organization_provider_links WHERE provider_id = $1::uuid AND state = 'ACTIVE'`
+
+// PlatformAvailabilityState maps taxi's operational state onto the
+// normalized platform state.
+func PlatformAvailabilityState(state availabilitymodels.OperationalState) string {
+	switch state {
+	case availabilitymodels.StateOffline:
+		return fleetevents.AvailabilityOffline
+	case availabilitymodels.StatePaused, availabilitymodels.StateSafetyHold, availabilitymodels.StateComplianceHold:
+		return fleetevents.AvailabilityUnavailable
+	default:
+		return fleetevents.AvailabilityOnline
+	}
 }
 
 func NewPostgresOperationalStateRepository(db *pgxpool.Pool) *PostgresOperationalStateRepository {
@@ -82,6 +112,16 @@ func (r *PostgresOperationalStateRepository) Transition(
 	bookingID *string,
 	expectedVersion int64,
 ) (availabilitymodels.State, error) {
+	if executor == nil && r.platform != nil {
+		// The event must commit with the transition: run both in one tx.
+		var out availabilitymodels.State
+		err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+			var err error
+			out, err = r.Transition(ctx, tx, providerID, to, reason, bookingID, expectedVersion)
+			return err
+		})
+		return out, err
+	}
 	if executor == nil {
 		executor = r.db
 	}
@@ -138,9 +178,18 @@ func (r *PostgresOperationalStateRepository) Transition(
 		// the caller's transaction); a history-write failure must not undo a
 		// real state change, only lose one audit row. Logged by the caller's
 		// usual error handling, not treated as a transition failure here.
-		return s, nil
+		return s, r.emitPlatform(ctx, executor, providerID, to, reason)
 	}
-	return s, nil
+	return s, r.emitPlatform(ctx, executor, providerID, to, reason)
+}
+
+func (r *PostgresOperationalStateRepository) emitPlatform(ctx context.Context, executor Executor, providerID string, to availabilitymodels.OperationalState, reason string) error {
+	if r.platform == nil {
+		return nil
+	}
+	return r.platform.EmitForLinkedOrganizations(ctx, executor, FleetLinkedOrganizationsSQL, []any{providerID}, fleetevents.PlatformEvent{
+		EventType: fleetevents.EventProviderAvailabilityChanged, SubjectReference: providerID, ProviderID: providerID,
+		State: PlatformAvailabilityState(to), ReasonCode: reason})
 }
 
 // HistoryEntry is one provider_operational_state_history row's relevant

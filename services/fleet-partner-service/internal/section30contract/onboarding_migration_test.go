@@ -40,7 +40,7 @@ import (
 //     one; rolling it back keeps the branches (other records may reference
 //     them) and re-applying it never duplicates them.
 func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
-	if replayMigrationTip(t) != "000144_x2_sealed_contact_location" {
+	if replayMigrationTip(t) != "000146_realtime_audiences" {
 		t.Fatal("review latest migration retention assertions")
 	}
 	pool := isolatedTestDatabase(t, "fleet_partner_onboarding_tip")
@@ -54,6 +54,9 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	// role-permission table for the failure message).
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
+		// X4 markers, newest first.
+		{"000146", "fleet_partner_realtime_audiences", "", "", ""},
+		{"000145", "fleet_partner_provider_availability_projections", "", "", ""},
 		// X2 markers, newest first.
 		{"000144", "fleet_partner_corporate_identities", "email_bidx", "", ""},
 		{"000143", "fleet_partner_tax_periods", "", "", ""},

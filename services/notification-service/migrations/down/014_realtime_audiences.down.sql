@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS notification_realtime_audience_publications;
+DROP TABLE IF EXISTS notification_realtime_audience_members;
+DROP TABLE IF EXISTS notification_realtime_audiences;

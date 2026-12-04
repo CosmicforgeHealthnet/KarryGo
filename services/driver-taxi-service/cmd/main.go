@@ -13,6 +13,7 @@ import (
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"encoding/base64"
 	"errors"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cosmicforge/logistics/shared/go/pricingclient"
 	"cosmicforge/logistics/shared/go/pricingclient/fuelrelay"
@@ -292,7 +293,10 @@ func main() {
 	// of their availability.
 	onlineTTL := time.Duration(cfg.ProviderOnlineTTL) * time.Second
 	availabilityStore := availabilityrepositories.NewRedisAvailabilityStoreWithTTL(redisClient, onlineTTL)
-	operationalStateRepo := availabilityrepositories.NewPostgresOperationalStateRepository(db)
+	// X4 (Fleet gap 60-2): driver availability changes are recorded for
+	// linked Fleet organizations in the transition transaction and relayed.
+	platformEvents := startFleetPlatformEvents(ctx, cfg, db)
+	operationalStateRepo := availabilityrepositories.NewPostgresOperationalStateRepository(db).WithPlatformEvents(platformEvents)
 	marketRepo := marketrepositories.NewPostgresMarketRepository(db)
 	// Taxi-owned administrative interventions (Admin Section 8). The gate
 	// only reads Taxi's own overlay tables; with no recorded intervention it
@@ -687,7 +691,7 @@ func main() {
 	// TAXI_ADMIN_COMMAND_WRITES_ENABLED and TAXI_ADMIN_COMMAND_READBACK_ENABLED
 	// default false; with both off no key, policy or schema is touched.
 	taxiCommandSpec, _ := admincommand.ForOwner(adminresources.Owner)
-	ownerCommands, err := admincommand.Runtime(ownerAdmin, taxiCommandSpec, &admininterventions.Executor{Availability: availabilityStore}, "TAXI")
+	ownerCommands, err := admincommand.Runtime(ownerAdmin, taxiCommandSpec, &admininterventions.Executor{Availability: availabilityStore, Platform: platformEvents}, "TAXI")
 	if err != nil {
 		logging.Fatal("configuration", "Taxi owner command configuration invalid")
 	}
@@ -952,4 +956,26 @@ func registerFleetEventConsumer(root *gin.Engine, fleetSecret []byte, db fleetev
 		logging.Fatal("fleet events", "%v", err)
 	}
 	fleetevents.Register(root, serviceauth.Secrets{fleetevents.Producer: fleetSecret}, handler)
+}
+
+// startFleetPlatformEvents returns the platform-event producer and runs its
+// signed relay when TAXI_FLEET_PLATFORM_EVENTS_ENABLED is on; otherwise nil.
+func startFleetPlatformEvents(ctx context.Context, cfg config.Config, db *pgxpool.Pool) *fleetevents.PlatformOutbox {
+	if !cfg.TaxiFleetPlatformEventsEnabled {
+		logging.Notice("fleet-platform-events", "off (TAXI_FLEET_PLATFORM_EVENTS_ENABLED=false)")
+		return nil
+	}
+	producer, err := fleetevents.NewPlatformOutbox(cfg.FleetServiceCaller, "taxi_fleet_platform_outbox", "taxi_fleet_platform_event_versions")
+	if err != nil {
+		logging.Fatal("fleet-platform-events", "configure: %v", err)
+	}
+	relay, err := producer.Relay(db, cfg.FleetServiceURL, cfg.FleetServiceSecret, cfg.FleetServiceTimeout, func(err error) {
+		logging.Error("fleet-platform-events", "relay: %v", err)
+	})
+	if err != nil {
+		logging.Fatal("fleet-platform-events", "configure relay: %v", err)
+	}
+	go func() { _ = relay.Run(ctx) }()
+	logging.Success("fleet-platform-events", "relaying driver availability to %s", cfg.FleetServiceURL)
+	return producer
 }

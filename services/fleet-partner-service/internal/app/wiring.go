@@ -5,6 +5,7 @@ import (
 	specializedrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/specialized/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/securityevents"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -104,6 +105,7 @@ import (
 	providershttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/http"
 	providerrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/repositories"
 	providerusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/usecases"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/features/realtime"
 	recurringhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/recurringorders/http"
 	recurringusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/recurringorders/usecases"
 	retentionexecutionhttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/retentionexecution/http"
@@ -765,6 +767,11 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 	searchHandler := searchhttp.NewHandler(c.Search, c.Authorizer)
 	exportsHandler := exportshttp.NewHandler(c.Exports, c.Authorizer, c.Idempotency)
 	synchronizationHandler := synchronization.NewHandler(c.Synchronization, c.Authorizer)
+	// X4 (gap 60-8): realtime tokens for staff watching their organization's
+	// realtime audience in notification-service.
+	notificationClient := cfg.Clients["notification-service"]
+	realtimeHandler := realtime.NewHandler(&realtime.Notifier{BaseURL: notificationClient.BaseURL, Secret: notificationClient.Secret,
+		Client: &http.Client{Timeout: cfg.DownstreamWriteTimeout + time.Second}}, cfg.RealtimeAudiencesEnabled, c.Authorizer)
 	// Section 27 background-jobs/scheduled-tasks operator surface. Mounted
 	// whenever the pool exists, same rule as every other feature: a disabled
 	// worker still leaves its job/task rows readable, so an operator can
@@ -970,6 +977,7 @@ func (c *Components) Registrars(cfg config.Config) (public RouteRegistrar, ident
 		searchHandler.RegisterTenantRoutes(group)
 		exportsHandler.RegisterTenantRoutes(group)
 		synchronizationHandler.RegisterTenantRoutes(group)
+		realtimeHandler.RegisterTenantRoutes(group)
 		backgroundOpsHandler.RegisterTenantRoutes(group)
 		auditHandler.RegisterTenantRoutes(group)
 		legalHoldHandler.RegisterTenantRoutes(group)

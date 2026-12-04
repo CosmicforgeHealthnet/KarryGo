@@ -311,6 +311,14 @@ type Config struct {
 	OTPMaxAttempts     int
 	OTPLockoutTTL      time.Duration
 	OTPDebug           bool
+
+	// X4 (Fleet gap 60-2): FleetPlatformEventsEnabled records
+	// provider.availability.changed / provider.verification.changed /
+	// vehicle.verification.changed for riders linked to a Fleet organization
+	// and relays them to Fleet's platform-events ingest over
+	// FLEET_PARTNER_SERVICE_URL, signed as FLEET_PARTNER_SERVICE_CALLER with
+	// FLEET_PARTNER_SERVICE_SECRET. Default false.
+	FleetPlatformEventsEnabled bool
 }
 
 func Load() (Config, error) {
@@ -520,6 +528,12 @@ func Load() (Config, error) {
 		ServiceSecrets:        getEnv("DISPATCH_SERVICE_SECRETS", "support-dispute-service=development-support-dispute-service-secret"),
 		MediaFileBaseURL:      getEnv("MEDIA_FILE_BASE_URL", "http://localhost:8109"),
 		MediaFileServiceToken: getEnv("MEDIA_FILE_SERVICE_TOKEN", "development-media-token"),
+
+		// X4 (Fleet gap 60-2).
+		FleetPlatformEventsEnabled: getEnvBool("DISPATCH_FLEET_PLATFORM_EVENTS_ENABLED", false),
+	}
+	if cfg.FleetPlatformEventsEnabled && (strings.TrimSpace(cfg.FleetServiceURL) == "" || len(cfg.FleetServiceSecret) == 0) {
+		return Config{}, fmt.Errorf("FLEET_PARTNER_SERVICE_URL and FLEET_PARTNER_SERVICE_SECRET are required when DISPATCH_FLEET_PLATFORM_EVENTS_ENABLED is true")
 	}
 	if cfg.FleetEventsConsumerEnabled && len(cfg.FleetServiceSecret) == 0 {
 		return Config{}, fmt.Errorf("FLEET_PARTNER_SERVICE_SECRET is required when DISPATCH_FLEET_EVENTS_CONSUMER_ENABLED is true")

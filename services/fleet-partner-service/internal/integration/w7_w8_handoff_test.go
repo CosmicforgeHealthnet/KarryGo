@@ -112,6 +112,12 @@ func TestW7PlatformEventIngestAndSupportCallerAllowlist(t *testing.T) {
 		router.ServeHTTP(recorder, req)
 		return recorder
 	}
+	// X4: the ingest projects only subjects Fleet manages, so the provider
+	// must be a member of the organization.
+	if _, err := pool.Exec(ctx, `INSERT INTO fleet_partner_organization_provider_memberships(id,organization_id,provider_service,service_category,provider_id,onboarding_source,status)
+		VALUES($1,$2,'driver-hauling-service','HAULING','prv_1','EXISTING_PROVIDER_LINKED','ACTIVE')`, ids.New("opm"), org.ID); err != nil {
+		t.Fatal(err)
+	}
 	event := events.WireEnvelope{EventID: ids.New("evt"), EventType: "provider.availability.changed", SchemaVersion: 1,
 		OccurredAt: time.Now().UTC(), Producer: "driver-hauling-service",
 		Aggregate:      events.WireAggregate{Type: "provider", ID: "prv_1", Version: 1},

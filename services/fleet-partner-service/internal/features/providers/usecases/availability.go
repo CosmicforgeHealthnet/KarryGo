@@ -100,14 +100,27 @@ type TrackingInput struct {
 	SourceService   string     `json:"sourceService,omitempty"`
 }
 
+// ProviderStateInput is the provider's own online state as last reported by
+// its provider service (provider.availability.changed, spec 57.2). Absent
+// when the provider service has not reported one; the answer is then the
+// on-read derivation alone.
+type ProviderStateInput struct {
+	State         string    `json:"state"`
+	ReasonCode    string    `json:"reasonCode,omitempty"`
+	SourceService string    `json:"sourceService"`
+	SourceVersion int64     `json:"sourceVersion"`
+	ReportedAt    time.Time `json:"reportedAt"`
+}
+
 // AvailabilityInputs is every fact the answer was derived from.
 type AvailabilityInputs struct {
-	MembershipStatus string             `json:"membershipStatus"`
-	ApprovedLeave    *LeaveWindow       `json:"approvedLeave,omitempty"`
-	Shift            ShiftInput         `json:"shift"`
-	Qualifications   QualificationInput `json:"qualifications"`
-	ActiveWork       WorkInput          `json:"activeWork"`
-	Tracking         TrackingInput      `json:"tracking"`
+	MembershipStatus string              `json:"membershipStatus"`
+	ApprovedLeave    *LeaveWindow        `json:"approvedLeave,omitempty"`
+	Shift            ShiftInput          `json:"shift"`
+	Qualifications   QualificationInput  `json:"qualifications"`
+	ActiveWork       WorkInput           `json:"activeWork"`
+	Tracking         TrackingInput       `json:"tracking"`
+	ProviderState    *ProviderStateInput `json:"providerState,omitempty"`
 }
 
 // ProviderAvailability is the derived answer with its explanation.
@@ -121,7 +134,8 @@ type ProviderAvailability struct {
 }
 
 const availabilityDerivation = "UNAVAILABLE when any BLOCKING reason applies (membership not active, approved leave, " +
-	"off shift while a published schedule is in force, missing or expired mandatory qualification); otherwise BUSY " +
+	"off shift while a published schedule is in force, missing or expired mandatory qualification, provider service " +
+	"reports the provider OFFLINE or UNAVAILABLE); otherwise BUSY " +
 	"when the provider holds live company work; otherwise AVAILABLE. INFORMATIONAL reasons never change the outcome. " +
 	"Read-only: nothing is stored and no provider is penalised."
 
@@ -268,6 +282,27 @@ func (s *Service) Availability(ctx context.Context, tenantCtx tenant.Context, me
 	inputs.ActiveWork.Total = inputs.ActiveWork.Marketplace + inputs.ActiveWork.Private
 	if inputs.ActiveWork.Total > 0 {
 		add("ACTIVE_COMPANY_WORK", EffectBusy, "assignments", map[string]any{"count": inputs.ActiveWork.Total})
+	}
+
+	// The provider's own state, as its provider service last reported it.
+	// No row means no producer has reported yet: fall back to the derivation.
+	var reported ProviderStateInput
+	err = s.opts.Pool.QueryRow(ctx, `SELECT availability_state, reason_code, provider_service, source_version, reported_at
+		FROM fleet_partner_provider_availability_projections
+		WHERE organization_id = $1 AND membership_id = $2`, org, membershipID).
+		Scan(&reported.State, &reported.ReasonCode, &reported.SourceService, &reported.SourceVersion, &reported.ReportedAt)
+	switch {
+	case err == nil:
+		inputs.ProviderState = &reported
+		switch reported.State {
+		case "OFFLINE":
+			add("PROVIDER_OFFLINE", EffectBlocking, "provider_service", map[string]any{"sourceService": reported.SourceService, "reportedAt": reported.ReportedAt})
+		case "UNAVAILABLE":
+			add("PROVIDER_UNAVAILABLE", EffectBlocking, "provider_service", map[string]any{"sourceService": reported.SourceService,
+				"reasonCode": reported.ReasonCode, "reportedAt": reported.ReportedAt})
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return nil, err
 	}
 
 	// Tracking freshness of the provider's latest projection. Tracking is per

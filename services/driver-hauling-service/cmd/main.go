@@ -6,6 +6,7 @@ import (
 	haulingobservability "cosmicforge/logistics/services/hauling-service/internal/observability"
 	"cosmicforge/logistics/shared/go/fleetevents"
 	"cosmicforge/logistics/shared/go/journeyshare"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"strings"
 	"time"
@@ -284,7 +285,11 @@ func main() {
 	availabilityStore := availabilityrepositories.NewRedisAvailabilityStoreWithTTL(redisClient, onlineTTL)
 	shareService := &customershare.Service{DB: db, Points: journeyshare.BoundPointStore{Client: redisClient, Namespace: "HAULING"}}
 	restrictionService := restrictions.New(db)
-	availService := availabilityusecases.NewAvailabilityServiceWithAuthority(availabilityStore, truckRepo, onlineTTL, availabilityrepositories.NewPostgresAuthorityStore(db)).WithRestrictionGate(restrictionService)
+	// X4 (Fleet gap 60-2): availability and verification changes of providers
+	// linked to a Fleet organization are recorded in the changing transaction
+	// and relayed to Fleet's platform-events ingest.
+	platformEvents := startFleetPlatformEvents(ctx, cfg, db)
+	availService := availabilityusecases.NewAvailabilityServiceWithAuthority(availabilityStore, truckRepo, onlineTTL, availabilityrepositories.NewPostgresAuthorityStore(db).WithPlatformEvents(platformEvents)).WithRestrictionGate(restrictionService)
 	availService.WithJourneyRecorder(shareService.Record)
 
 	// ─── Booking service ───────────────────────────────────────────────────────
@@ -613,7 +618,7 @@ func main() {
 			if cfg.WaitingEnabled {
 				bookinghttp.RegisterWaitingAdminRoutes(group, bookingService, serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute))
 			}
-			providerapprovalhttp.RegisterRoutes(group, providerapprovalusecases.NewService(providerapprovalrepositories.NewPostgresRepository(db)), serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute))
+			providerapprovalhttp.RegisterRoutes(group, providerapprovalusecases.NewService(providerapprovalrepositories.NewPostgresRepository(db).WithPlatformEvents(platformEvents)), serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute))
 			if len(serviceauth.ParseSecrets(cfg.ServiceSecrets)) > 0 {
 				custodyops.RegisterInternal(group, custodyops.NewRepository(db, "HAULING"), inboundVerifier,
 					custodyops.MediaFileAuthorizer{Client: custodyMedia, AllowedOwners: map[string]struct{}{"driver-hauling-service": {}, "vendor-service": {}}},
@@ -811,4 +816,27 @@ func registerFleetEventConsumer(root *gin.Engine, fleetSecret []byte, db fleetev
 		logging.Fatal("fleet events", "%v", err)
 	}
 	fleetevents.Register(root, serviceauth.Secrets{fleetevents.Producer: fleetSecret}, handler)
+}
+
+// startFleetPlatformEvents returns the platform-event producer and runs its
+// relay when HAULING_FLEET_PLATFORM_EVENTS_ENABLED is on; otherwise nil (no
+// events are recorded).
+func startFleetPlatformEvents(ctx context.Context, cfg config.Config, db *pgxpool.Pool) *fleetevents.PlatformOutbox {
+	if !cfg.FleetPlatformEventsEnabled {
+		logging.Notice("fleet-platform-events", "off (HAULING_FLEET_PLATFORM_EVENTS_ENABLED=false)")
+		return nil
+	}
+	producer, err := fleetevents.NewPlatformOutbox(cfg.FleetServiceCaller, "hauling_fleet_platform_outbox", "hauling_fleet_platform_event_versions")
+	if err != nil {
+		logging.Fatal("fleet-platform-events", "configure: %v", err)
+	}
+	relay, err := producer.Relay(db, cfg.FleetServiceURL, cfg.FleetServiceSecret, cfg.FleetServiceTimeout, func(err error) {
+		logging.Error("fleet-platform-events", "relay: %v", err)
+	})
+	if err != nil {
+		logging.Fatal("fleet-platform-events", "configure relay: %v", err)
+	}
+	go func() { _ = relay.Run(ctx) }()
+	logging.Success("fleet-platform-events", "relaying provider availability/verification to %s", cfg.FleetServiceURL)
+	return producer
 }

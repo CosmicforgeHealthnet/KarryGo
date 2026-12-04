@@ -183,6 +183,23 @@ func (s *Service) Read(ctx context.Context, org, typ, ref string) (View, error) 
 	}
 	return v, err
 }
+// ProviderOrganizationRestricted reports whether an organization the
+// provider is actively linked to is restricted (subject ORGANIZATION), or the
+// provider's membership in it is (subject PROVIDER keyed by the membership
+// id, as Fleet's membership events are). The open marketplace matcher does
+// not know a provider's organization, so without this a Fleet organization
+// or membership restriction applied only at private execution (X4).
+func (s *Service) ProviderOrganizationRestricted(ctx context.Context, providerID string) (bool, error) {
+	var result bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS(
+		SELECT 1 FROM hauling_organization_provider_links l
+		JOIN hauling_authority_restrictions r ON r.organization_id = l.organization_id AND r.state = 'APPLIED'
+		 AND ((r.subject_type = 'ORGANIZATION' AND r.subject_reference = l.organization_id)
+		   OR (r.subject_type = 'PROVIDER' AND r.subject_reference = l.membership_id))
+		WHERE l.provider_id::text = $1 AND l.state = 'ACTIVE')`, providerID).Scan(&result)
+	return result, err
+}
+
 func (s *Service) Restricted(ctx context.Context, org, typ, ref string) (bool, error) {
 	var result bool
 	err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM hauling_authority_restrictions WHERE ($1='' OR organization_id=$1) AND subject_type=$2 AND subject_reference=$3 AND state='APPLIED')`, org, typ, ref).Scan(&result)

@@ -8,6 +8,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"cosmicforge/logistics/services/dispatch-delivery-service/internal/fleetplatform"
+	"cosmicforge/logistics/shared/go/fleetevents"
 )
 
 type Repository interface {
@@ -31,7 +34,39 @@ type Repository interface {
 }
 
 type PostgresRepository struct {
-	db *pgxpool.Pool
+	db       *pgxpool.Pool
+	platform *fleetevents.PlatformOutbox
+}
+
+// WithPlatformEvents makes every availability write also record
+// provider.availability.changed for each Fleet organization the rider is
+// actively linked to, in the same transaction (X4, Fleet gap 60-2). Only a
+// change of the normalized state (ONLINE / OFFLINE / UNAVAILABLE) emits.
+func (r *PostgresRepository) WithPlatformEvents(p *fleetevents.PlatformOutbox) *PostgresRepository {
+	r.platform = p
+	return r
+}
+
+type queryRower interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// write runs one availability write, inside a transaction with the platform
+// event when platform events are on.
+func (r *PostgresRepository) write(ctx context.Context, reason string, fn func(queryRower) (Availability, error)) (Availability, error) {
+	if r.platform == nil {
+		return fn(r.db)
+	}
+	var out Availability
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var err error
+		if out, err = fn(tx); err != nil {
+			return err
+		}
+		return fleetplatform.EmitProvider(ctx, r.platform, tx, fleetevents.EventProviderAvailabilityChanged, out.ProviderID,
+			fleetplatform.AvailabilityState(string(out.Status), out.VerifiedToGoOnline), reason)
+	})
+	return out, err
 }
 
 func NewPostgresRepository(db *pgxpool.Pool) *PostgresRepository {
@@ -75,55 +110,63 @@ func (r *PostgresRepository) GetAvailability(ctx context.Context, providerID str
 }
 
 func (r *PostgresRepository) SetVerifiedToGoOnline(ctx context.Context, providerID string, verified bool) (Availability, error) {
-	row := r.db.QueryRow(ctx, `
-		INSERT INTO provider_availability (provider_id, verified_to_go_online)
-		VALUES ($1, $2)
-		ON CONFLICT (provider_id)
-		DO UPDATE SET
-			verified_to_go_online = EXCLUDED.verified_to_go_online,
-			last_changed_at = now()
-		RETURNING id::text, provider_id::text, status, verified_to_go_online,
-			session_start, last_changed_at, created_at
-	`, providerID, verified)
-	return scanAvailability(row)
+	return r.write(ctx, "VERIFICATION_ELIGIBILITY_CHANGED", func(q queryRower) (Availability, error) {
+		row := q.QueryRow(ctx, `
+			INSERT INTO provider_availability (provider_id, verified_to_go_online)
+			VALUES ($1, $2)
+			ON CONFLICT (provider_id)
+			DO UPDATE SET
+				verified_to_go_online = EXCLUDED.verified_to_go_online,
+				last_changed_at = now()
+			RETURNING id::text, provider_id::text, status, verified_to_go_online,
+				session_start, last_changed_at, created_at
+		`, providerID, verified)
+		return scanAvailability(row)
+	})
 }
 
 func (r *PostgresRepository) SetOnline(ctx context.Context, providerID string, changedAt time.Time) (Availability, error) {
-	row := r.db.QueryRow(ctx, `
-		UPDATE provider_availability
-		SET status = 'online',
-			session_start = COALESCE(session_start, $2::timestamptz),
-			last_changed_at = $2::timestamptz
-		WHERE provider_id = $1
-		RETURNING id::text, provider_id::text, status, verified_to_go_online,
-			session_start, last_changed_at, created_at
-	`, providerID, changedAt)
-	return scanAvailability(row)
+	return r.write(ctx, "PROVIDER_ONLINE", func(q queryRower) (Availability, error) {
+		row := q.QueryRow(ctx, `
+			UPDATE provider_availability
+			SET status = 'online',
+				session_start = COALESCE(session_start, $2::timestamptz),
+				last_changed_at = $2::timestamptz
+			WHERE provider_id = $1
+			RETURNING id::text, provider_id::text, status, verified_to_go_online,
+				session_start, last_changed_at, created_at
+		`, providerID, changedAt)
+		return scanAvailability(row)
+	})
 }
 
 func (r *PostgresRepository) SetOffline(ctx context.Context, providerID string, changedAt time.Time) (Availability, error) {
-	row := r.db.QueryRow(ctx, `
-		UPDATE provider_availability
-		SET status = 'offline',
-			session_start = NULL,
-			last_changed_at = $2::timestamptz
-		WHERE provider_id = $1
-		RETURNING id::text, provider_id::text, status, verified_to_go_online,
-			session_start, last_changed_at, created_at
-	`, providerID, changedAt)
-	return scanAvailability(row)
+	return r.write(ctx, "PROVIDER_OFFLINE", func(q queryRower) (Availability, error) {
+		row := q.QueryRow(ctx, `
+			UPDATE provider_availability
+			SET status = 'offline',
+				session_start = NULL,
+				last_changed_at = $2::timestamptz
+			WHERE provider_id = $1
+			RETURNING id::text, provider_id::text, status, verified_to_go_online,
+				session_start, last_changed_at, created_at
+		`, providerID, changedAt)
+		return scanAvailability(row)
+	})
 }
 
 func (r *PostgresRepository) SetBusy(ctx context.Context, providerID string, changedAt time.Time) (Availability, error) {
-	row := r.db.QueryRow(ctx, `
-		UPDATE provider_availability
-		SET status = 'busy',
-			last_changed_at = $2::timestamptz
-		WHERE provider_id = $1
-		RETURNING id::text, provider_id::text, status, verified_to_go_online,
-			session_start, last_changed_at, created_at
-	`, providerID, changedAt)
-	return scanAvailability(row)
+	return r.write(ctx, "PROVIDER_BUSY", func(q queryRower) (Availability, error) {
+		row := q.QueryRow(ctx, `
+			UPDATE provider_availability
+			SET status = 'busy',
+				last_changed_at = $2::timestamptz
+			WHERE provider_id = $1
+			RETURNING id::text, provider_id::text, status, verified_to_go_online,
+				session_start, last_changed_at, created_at
+		`, providerID, changedAt)
+		return scanAvailability(row)
+	})
 }
 
 func (r *PostgresRepository) IncrementOpenSessionTrips(ctx context.Context, providerID string) error {
