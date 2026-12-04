@@ -1,4 +1,4 @@
-# ADR-007 (W2): Section 58 state vocabularies kept with a documented mapping
+# ADR-016 (W2): Section 58 state vocabularies kept with a documented mapping
 
 - Status: PROPOSED (work stream W2, 2026-12-04)
 - Affected specification: Sections 58.5, 58.7, 58.10, Appendix B

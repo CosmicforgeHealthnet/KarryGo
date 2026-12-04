@@ -91,6 +91,26 @@ Partial, recorded: plaintext contact and coordinate columns that features search
 
 Partial: feature-specific dead-letter states (CRM notifications, finance operations, exports) are not mirrored into the generic register; `quantity_reserved` stays 0 (parts have no reservation flow). Migrations 000120-000130.
 
+## W2 - state machines and lifecycle routes (merged `9553a398`)
+
+| Gap | Change |
+|---|---|
+| 58.1 organization | REJECTED, RESTRICTED, CLOSURE_PENDING with the full transition matrix; closure checkers read Fleet's own data (open work, pending wallet commands, open payroll, legal holds, open exports) so closure is possible when clear (000107) |
+| 58.2 membership | TEMPORARILY_UNAVAILABLE (`/unavailable`, `/available`), service-role and compliance activation gates, `POST /providers/{id}/activate` (idempotent), worker for invitation expiry and ENDING->REMOVED (000112) |
+| 58.3 offer | Guarded status writes; delegated acceptance RESERVED until the source confirms, released on refusal; source expiry -> EXPIRED; `cancelOpenWork` writes audit and outbox; unconfirmed reservations expire |
+| 58.5 order | EXECUTION_REQUESTED and `POST /orders/{id}/request-execution` (never a second request); SUBMITTED / READY_FOR_DISPATCH / IN_EXECUTION derived as `specStatus` (000113) |
+| 58.6 shipment | Full delivery matrix; DELIVERED requires the required proof, otherwise EXCEPTION; manifest close sets MANIFESTED (000114) |
+| 58.7 asset | Matrix enforced by trigger; retired asset can no longer be BLOCKED; retirement needs approval; `POST /assets/{id}/reserve` with reservation and INSPECTION_DUE sweep (000108) |
+| 58.8 work order | New states; approve only from PENDING_APPROVAL; requester cannot approve; cost-threshold approval (`FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR`, default NGN 500,000 — product owner to confirm) (000110) |
+| 58.9 invoice | Approve only from PENDING_APPROVAL; no self-approval; REJECTED (`POST /invoices/{id}/reject`); void needs approval and issues a reversal credit note; OVERDUE set on invoices; status history (000109) |
+| 58.10 receipt | Status history; legacy direct-stock receipt goes through the aggregate (000115) |
+| App B inspection | FAIL_NONCRITICAL / FAIL_CRITICAL, old values still read (000111) |
+| CRM contract (W4 finding) | Approval decision moves AWAITING_APPROVAL -> APPROVED (or DRAFT on rejection/expiry/invalidation) with history, audit and outbox |
+
+Partial (ADR-016): no asset draft/pending_verification (nothing creates unverified assets); receipts cannot start in DRAFT until a submit route exists; providers cannot set themselves unavailable (company routes only); three order statuses derived, not stored.
+
+Fixed at the merge: W7's daily overdue job bypassed the invoice transition (now uses it, with history; test added); events added by W2-W5 catalogued for Section 61.
+
 ## Changes outside fleet-partner-service
 
 Every change to another service, `shared/go` or deployment files, by stream.

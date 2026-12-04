@@ -148,7 +148,7 @@ envelope was not touched.
 
 ## ADRs
 
-- `services/fleet-partner-service/docs/adr/ADR-007-w2-section58-state-vocabulary.md`
+- `services/fleet-partner-service/docs/adr/ADR-016-w2-section58-state-vocabulary.md`
   (W2). Number may collide with other streams' ADRs at merge; renumber then.
 
 ## Changes outside fleet-partner-service
