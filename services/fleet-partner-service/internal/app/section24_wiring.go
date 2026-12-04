@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	exportsusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/usecases"
 	"encoding/json"
 	"sync"
 	"time"
@@ -87,15 +88,72 @@ func StartSection24Workers(ctx context.Context, cfg config.Config, c *Components
 	}()
 }
 
+// StartPrivacyExecutionWorker executes approved privacy exports and erasures
+// when PRIVACY_ERASURE_WORKER_ENABLED is set.
+func StartPrivacyExecutionWorker(ctx context.Context, cfg config.Config, c *Components, wg *sync.WaitGroup) {
+	if c == nil || c.Governance == nil || wg == nil || cfg.IntegrationsKillSwitch || !cfg.PrivacyErasureWorkerEnabled {
+		return
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			_, _ = c.Governance.RunPrivacyExecutionPass(ctx, cfg.PrivacyErasureBatchSize)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+}
+
+// StartProviderDepartureMinimisation runs the departed-provider data
+// minimisation sweep hourly when PROVIDER_DEPARTURE_MINIMISATION_ENABLED.
+func StartProviderDepartureMinimisation(ctx context.Context, cfg config.Config, c *Components, wg *sync.WaitGroup) {
+	if c == nil || c.Governance == nil || wg == nil || cfg.IntegrationsKillSwitch || !cfg.ProviderDepartureMinimisationEnabled {
+		return
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			_, _ = c.Governance.RunProviderDepartureMinimisation(ctx, 200)
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+}
+
 // NewGovernanceService wires the Section 28/56 privacy-request workflow and
 // the organization security-event read model.
 func NewGovernanceService(cfg config.Config, pool *pgxpool.Pool, publisher governanceusecases.Events, sessions *authrepos.SessionRepository) *governanceusecases.Service {
+	return NewGovernanceServiceWith(cfg, pool, publisher, sessions, nil, nil)
+}
+
+// NewGovernanceServiceWith also wires the W5 security-event store and the
+// export service privacy EXPORT requests are executed through.
+func NewGovernanceServiceWith(cfg config.Config, pool *pgxpool.Pool, publisher governanceusecases.Events, sessions *authrepos.SessionRepository,
+	security governanceusecases.SecurityEventWriter, exports *exportsusecases.Service) *governanceusecases.Service {
 	var authority governanceusecases.SessionAuthority
 	if sessions != nil {
 		authority = governanceSessions{sessions: sessions}
 	}
+	var requester governanceusecases.PrivacyExportRequester
+	if exports != nil {
+		requester = privacyExportRequester{exports: exports}
+	}
 	return governanceusecases.NewService(governanceusecases.Options{
 		Store: governancerepos.NewRepository(pool), Events: publisher, Sessions: authority,
-		Flags: governancemodels.Flags{PrivacyRequests: cfg.PrivacyRequestsEnabled, SecurityEvents: cfg.SecurityEventsEnabled, SecuritySessions: cfg.SecuritySessionsEnabled, PrivacySettings: cfg.PrivacySettingsEnabled, KillSwitch: cfg.IntegrationsKillSwitch},
+		SecurityEvents: security, PrivacyExports: requester,
+		Flags: governancemodels.Flags{PrivacyRequests: cfg.PrivacyRequestsEnabled, SecurityEvents: cfg.SecurityEventsEnabled, SecuritySessions: cfg.SecuritySessionsEnabled, PrivacySettings: cfg.PrivacySettingsEnabled, KillSwitch: cfg.IntegrationsKillSwitch,
+			PrivacyErasureWorker: cfg.PrivacyErasureWorkerEnabled},
 	})
 }

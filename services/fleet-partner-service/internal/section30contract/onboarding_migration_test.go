@@ -56,12 +56,17 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	// role-permission table for the failure message).
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
-		// W7 (000165-000169; 000107-000164 are reserved for other work streams).
+		// W1-W8 markers, newest first (000107-000139 belong to W2/W3).
 		{"000169", "fleet_partner_analytics_snapshots", "", "", ""},
 		{"000168", "fleet_partner_finance_projections", "", "WALLET_ENTRY", ""},
 		{"000167", "fleet_partner_fuel_anomaly_flags", "", "", ""},
 		{"000166", "fleet_partner_job_type_controls", "", "", ""},
 		{"000165", "fleet_partner_event_deliveries", "", "", ""},
+		{"000154", "fleet_partner_organization_provider_memberships", "personal_data_minimised_at", "", ""},
+		{"000153", "fleet_partner_workforce_restricted_notes", "", "", ""},
+		{"000152", "fleet_partner_security_events", "", "", ""},
+		{"000151", "fleet_partner_audit_records", "outcome", "", ""},
+		{"000150", "fleet_partner_idempotency_keys", "resource_type", "", ""},
 		{"000143", "fleet_partner_contract_amendments", "", "", ""},
 		{"000142", "fleet_partner_inventory_item_definitions", "", "", ""},
 		{"000141", "fleet_partner_inspection_item_records", "", "", ""},

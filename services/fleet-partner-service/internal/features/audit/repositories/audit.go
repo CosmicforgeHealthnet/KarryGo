@@ -42,6 +42,8 @@ type Record struct {
 	CorrelationID   string
 	NetworkMeta     map[string]string
 	OccurredAt      time.Time
+	// Outcome is SUCCESS, DENIED or FAILED (spec 64.6).
+	Outcome string
 }
 
 // highRiskActionPattern matches audit actions the spec calls out as
@@ -197,7 +199,7 @@ func (r *Repository) List(ctx context.Context, filter ListFilter) ([]Record, str
 	query := fmt.Sprintf(`
 		SELECT id, organization_id, COALESCE(branch_id, ''), actor_type, actor_id, action,
 		       resource_type, resource_id, previous_summary, new_summary, COALESCE(reason, ''),
-		       request_id, correlation_id, network_meta, occurred_at
+		       request_id, correlation_id, network_meta, occurred_at, outcome
 		FROM fleet_partner_audit_records
 		WHERE %s
 		ORDER BY occurred_at DESC, id DESC
@@ -247,7 +249,7 @@ func (r *Repository) Get(ctx context.Context, organizationID, id string) (Record
 	row := r.db.QueryRow(ctx, `
 		SELECT id, organization_id, COALESCE(branch_id, ''), actor_type, actor_id, action,
 		       resource_type, resource_id, previous_summary, new_summary, COALESCE(reason, ''),
-		       request_id, correlation_id, network_meta, occurred_at
+		       request_id, correlation_id, network_meta, occurred_at, outcome
 		FROM fleet_partner_audit_records
 		WHERE organization_id = $1 AND id = $2`, organizationID, id)
 	record, err := scanRecord(row)
@@ -271,7 +273,7 @@ func scanRecord(row scannable) (Record, error) {
 	if err := row.Scan(
 		&record.ID, &record.OrganizationID, &record.BranchID, &record.ActorType, &record.ActorID,
 		&record.Action, &record.ResourceType, &record.ResourceID, &previousSummary, &newSummary,
-		&record.Reason, &record.RequestID, &record.CorrelationID, &networkMeta, &record.OccurredAt,
+		&record.Reason, &record.RequestID, &record.CorrelationID, &networkMeta, &record.OccurredAt, &record.Outcome,
 	); err != nil {
 		return Record{}, err
 	}

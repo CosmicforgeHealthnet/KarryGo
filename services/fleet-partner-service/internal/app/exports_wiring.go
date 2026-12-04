@@ -502,6 +502,10 @@ func BuildExportsService(cfg config.Config, pool *pgxpool.Pool, publisher *event
 		exporters["SUPPORT_CASE_PROJECTIONS"] = supportCasesExporter{engagement: engagementService}
 	}
 
+	for exportType, exporter := range NewW5Exporters(pool) {
+		exporters[exportType] = exporter
+	}
+
 	return exportsusecases.NewService(exportsusecases.Options{
 		Pool:       pool,
 		Repository: exportsrepos.NewRepository(pool),

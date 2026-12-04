@@ -70,5 +70,7 @@ func (s *Service) bindProviderToAssignment(ctx context.Context, assignmentID str
 		ExecutingProviderID: assignment.ExecutingProviderID,
 		SourceService:       assignment.SourceService,
 		OrganizationID:      assignment.OrganizationID,
+		ProviderSessionID:   actor.ProviderSessionID,
+		DeviceID:            actor.DeviceID,
 	}, nil
 }

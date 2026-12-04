@@ -12,8 +12,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,7 +24,13 @@ import (
 	"cosmicforge/logistics/shared/go/apperrors"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 )
+
+// ResponseBodyLocation is the field-encryption location (AAD) of stored
+// replay bodies (spec 57.7: the response may carry personal data, so it is
+// sealed at rest whenever field encryption is configured).
+const ResponseBodyLocation = "fleet_partner_idempotency_keys.response_body"
 
 // Statuses of an idempotency record.
 const (
@@ -117,7 +125,8 @@ func (s *Store) Begin(ctx context.Context, organizationID string, endpoint strin
 		_, err = s.db.Exec(ctx, `
 			UPDATE fleet_partner_idempotency_keys SET
 				request_fingerprint = $1, status = $2, response_status = NULL,
-				response_body = NULL, created_at = now(), expires_at = now() + $3::interval
+				response_body = NULL, resource_type = NULL, resource_id = NULL,
+				created_at = now(), expires_at = now() + $3::interval
 			WHERE organization_id = $4 AND endpoint = $5 AND idempotency_key = $6`,
 			fingerprint, StatusInProgress,
 			fmt.Sprintf("%d seconds", int64(s.expiry.Seconds())),
@@ -135,6 +144,11 @@ func (s *Store) Begin(ctx context.Context, organizationID string, endpoint strin
 	if record.Status == StatusInProgress {
 		return nil, ErrInProgress
 	}
+	body, _, err := fieldcrypto.Default().Open(ctx, ResponseBodyLocation, record.ResponseBody)
+	if err != nil {
+		return nil, fmt.Errorf("idempotency: open stored response: %w", err)
+	}
+	record.ResponseBody = body
 	return &record, nil
 }
 
@@ -146,11 +160,21 @@ func (s *Store) Complete(ctx context.Context, organizationID string, endpoint st
 	if !cacheable(responseStatus) {
 		return s.Release(ctx, organizationID, endpoint, key)
 	}
+	resourceType, resourceID := ResourceOf(endpoint, responseBody)
+	stored := responseBody
+	if envelope := fieldcrypto.Default(); envelope != nil && len(responseBody) > 0 {
+		sealed, err := envelope.Seal(ctx, ResponseBodyLocation, responseBody)
+		if err != nil {
+			return fmt.Errorf("idempotency: seal response: %w", err)
+		}
+		stored = sealed
+	}
 	_, err := s.db.Exec(ctx, `
 		UPDATE fleet_partner_idempotency_keys SET
-			status = $1, response_status = $2, response_body = $3
+			status = $1, response_status = $2, response_body = $3,
+			resource_type = NULLIF($7, ''), resource_id = NULLIF($8, '')
 		WHERE organization_id = $4 AND endpoint = $5 AND idempotency_key = $6`,
-		StatusCompleted, responseStatus, responseBody, organizationID, endpoint, key,
+		StatusCompleted, responseStatus, stored, organizationID, endpoint, key, resourceType, resourceID,
 	)
 	if err != nil {
 		return fmt.Errorf("idempotency: complete: %w", err)
@@ -169,6 +193,45 @@ func (s *Store) Release(ctx context.Context, organizationID string, endpoint str
 		return fmt.Errorf("idempotency: release: %w", err)
 	}
 	return nil
+}
+
+// ResourceOf derives the resource a command touched (spec 57.7
+// resource_type/resource_id): the type is the first path segment after the
+// API base ("POST /fleet-partner/v1/exports" -> "exports"), the id is the
+// "id" of the response data object when there is one.
+func ResourceOf(endpoint string, responseBody []byte) (string, string) {
+	path := endpoint
+	if _, rest, ok := strings.Cut(endpoint, " "); ok {
+		path = rest
+	}
+	path = strings.TrimPrefix(path, "/fleet-partner/v1")
+	resourceType := ""
+	for _, segment := range strings.Split(path, "/") {
+		if segment != "" && !strings.HasPrefix(segment, ":") {
+			resourceType = segment
+			break
+		}
+	}
+	var envelope struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+		ID string `json:"id"`
+	}
+	resourceID := ""
+	if json.Unmarshal(responseBody, &envelope) == nil {
+		resourceID = envelope.Data.ID
+		if resourceID == "" {
+			resourceID = envelope.ID
+		}
+	}
+	if len(resourceType) > 120 {
+		resourceType = resourceType[:120]
+	}
+	if len(resourceID) > 200 {
+		resourceID = ""
+	}
+	return resourceType, resourceID
 }
 
 // AsAppError maps package errors onto public API errors.

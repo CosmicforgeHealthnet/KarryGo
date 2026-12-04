@@ -53,6 +53,15 @@ const (
 	VisibilityShowTips           = "showTips"
 	VisibilityShowAllowances     = "showAllowances"
 	VisibilityShowBonuses        = "showBonuses"
+	// VisibilityInternalPayoutVisible is the organization's internal provider
+	// payout visibility setting (spec 64.3), stored in the same settings map.
+	// Absent means "not chosen": the per-field policy above applies and the
+	// default policy keeps payouts hidden. Present, it decides whether the
+	// provider sees their own payout (earning and share, tips, allowances,
+	// bonuses), and in either case the customer fare and the commission rate
+	// are withheld: a provider never sees fare, commission, settlement or
+	// margin once the organization has made this choice.
+	VisibilityInternalPayoutVisible = "internalPayoutVisible"
 )
 
 var ErrValidation = errors.New("fleetpartner: validation failed")
@@ -411,4 +420,21 @@ func containsOrEmpty(list []string, value string) bool {
 		}
 	}
 	return false
+}
+
+// ApplyInternalPayoutVisibility applies the organization's internal payout
+// visibility setting (VisibilityInternalPayoutVisible) on top of a policy.
+func ApplyInternalPayoutVisibility(p ProviderFinancialVisibilityPolicy, values map[string]bool) ProviderFinancialVisibilityPolicy {
+	visible, chosen := values[VisibilityInternalPayoutVisible]
+	if !chosen {
+		return p
+	}
+	p.ShowCustomerFare = false
+	p.ShowCommissionRate = false
+	p.ShowOwnEarning = visible
+	p.ShowProviderShare = visible
+	p.ShowTips = visible
+	p.ShowAllowances = visible
+	p.ShowBonuses = visible
+	return p
 }

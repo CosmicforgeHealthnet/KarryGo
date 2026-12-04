@@ -22,8 +22,12 @@ package audit
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -63,6 +67,32 @@ type Entry struct {
 	ApprovalReference       string
 	IdempotencyKeyReference string
 	StepUpReference         string
+
+	// Outcome is SUCCESS (the default), DENIED (an attempt the authorization
+	// layer refused) or FAILED (an attempt that did not complete). IPHash and
+	// UAHash are keyed hashes of the caller's network address and user agent,
+	// never the raw values (spec 64.6). All three are part of the hash chain
+	// from hash_version 2.
+	Outcome string
+	IPHash  string
+	UAHash  string
+}
+
+// Audit outcomes.
+const (
+	OutcomeSuccess = "SUCCESS"
+	OutcomeDenied  = "DENIED"
+	OutcomeFailed  = "FAILED"
+)
+
+// PermissionSetHash is a stable fingerprint of a permission (or role-binding)
+// set, recorded before and after an access change so an auditor can prove
+// exactly which set was replaced without the audit row listing every grant.
+func PermissionSetHash(values []string) string {
+	sorted := append([]string(nil), values...)
+	sort.Strings(sorted)
+	sum := sha256.Sum256([]byte(strings.Join(sorted, "\n")))
+	return hex.EncodeToString(sum[:])
 }
 
 // Redact returns a copy of values with sensitive keys masked and everything
@@ -135,6 +165,18 @@ func (r *Recorder) record(ctx context.Context, q database.Querier, entry Entry) 
 	if entry.StepUpReference == "" {
 		entry.StepUpReference = stepup.VerifiedReference(ctx)
 	}
+	switch entry.Outcome {
+	case "":
+		entry.Outcome = OutcomeSuccess
+	case OutcomeSuccess, OutcomeDenied, OutcomeFailed:
+	default:
+		return fmt.Errorf("audit: outcome %q is not recognized", entry.Outcome)
+	}
+	if entry.IPHash == "" && entry.UAHash == "" {
+		if t, ok := tenant.From(ctx); ok {
+			entry.IPHash, entry.UAHash = t.IPHash, t.UAHash
+		}
+	}
 
 	previousValues := Redact(entry.PreviousValues)
 	newValues := Redact(entry.NewValues)
@@ -190,9 +232,9 @@ func (r *Recorder) record(ctx context.Context, q database.Querier, entry Entry) 
 		previousSummary: previous, newSummary: next, requestID: entry.RequestID, correlationID: entry.CorrelationID,
 		causationID: entry.CausationID, approvalReference: entry.ApprovalReference,
 		idempotencyKeyReference: entry.IdempotencyKeyReference, stepUpReference: entry.StepUpReference,
-		occurredAt: occurredAt,
+		occurredAt: occurredAt, outcome: entry.Outcome, ipHash: entry.IPHash, uaHash: entry.UAHash,
 	}
-	entryHash := computeEntryHash(chainKey(), partition, previousHash, chained)
+	entryHash := computeEntryHashVersion(currentHashVersion, chainKey(), partition, previousHash, chained)
 
 	_, err = q.Exec(ctx, `
 		INSERT INTO fleet_partner_audit_records
@@ -200,16 +242,18 @@ func (r *Recorder) record(ctx context.Context, q database.Querier, entry Entry) 
 			 resource_type, resource_id, previous_summary, new_summary, reason,
 			 request_id, correlation_id, network_meta, occurred_at,
 			 causation_id, approval_reference, idempotency_key_reference, step_up_reference,
-			 chain_partition, previous_entry_hash, entry_hash, hash_version)
+			 chain_partition, previous_entry_hash, entry_hash, hash_version,
+			 outcome, ip_hash, ua_hash)
 		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), $12, $13, $14, $15,
 			NULLIF($16, ''), NULLIF($17, ''), NULLIF($18, ''), NULLIF($19, ''),
-			$20, $21, $22, $23)`,
+			$20, $21, $22, $23, $24, NULLIF($25, ''), NULLIF($26, ''))`,
 		id, entry.OrganizationID, entry.BranchID,
 		entry.ActorType, entry.ActorID, entry.Action,
 		entry.ResourceType, entry.ResourceID, previous, next, entry.Reason,
 		entry.RequestID, entry.CorrelationID, network, occurredAt,
 		entry.CausationID, entry.ApprovalReference, entry.IdempotencyKeyReference, entry.StepUpReference,
 		partition, nullableString(previousHash), entryHash, currentHashVersion,
+		entry.Outcome, entry.IPHash, entry.UAHash,
 	)
 	if err != nil {
 		return fmt.Errorf("audit: append record: %w", err)
@@ -235,5 +279,7 @@ func EntryFromTenant(t tenant.Context, action string, resourceType string, resou
 		ResourceID:     resourceID,
 		RequestID:      t.RequestID,
 		CorrelationID:  t.CorrelationID,
+		IPHash:         t.IPHash,
+		UAHash:         t.UAHash,
 	}
 }

@@ -173,6 +173,10 @@ func (s *Service) RequestExport(ctx context.Context, in RequestExportInput) (mod
 	case key == "":
 		return models.Job{}, errorcodes.BadRequest(errorcodes.ValidationFailed, "An idempotency key is required.")
 	}
+	if models.SystemOnlyExportType(exportType) {
+		return models.Job{}, errorcodes.BadRequest(errorcodes.ExportTypeInvalid,
+			"This export type is produced only by its own workflow.")
+	}
 	if _, registered := s.opts.Exporters[exportType]; !registered {
 		return models.Job{}, errorcodes.Unavailable(errorcodes.ExportTypeInvalid,
 			"This export type is recognized but not yet available in this deployment.")
@@ -210,6 +214,38 @@ func (s *Service) RequestExport(ctx context.Context, in RequestExportInput) (mod
 	}
 	s.opts.Metrics.IncCounter("fleet_partner_exports_requested_total",
 		map[string]string{"exportType": exportType}, 1)
+	return created, nil
+}
+
+// RequestSystemExport queues an export on behalf of a workflow that has
+// already been approved by people (a privacy EXPORT request), so no step-up
+// is asked of the worker. The key makes it idempotent per workflow item.
+func (s *Service) RequestSystemExport(ctx context.Context, organizationID, exportType string, filters map[string]any, key, actor string) (models.Job, error) {
+	if err := s.writesAllowed(); err != nil {
+		return models.Job{}, err
+	}
+	if !models.ValidExportType(exportType) {
+		return models.Job{}, errorcodes.BadRequest(errorcodes.ExportTypeInvalid, "exportType is not supported.")
+	}
+	if _, registered := s.opts.Exporters[exportType]; !registered {
+		return models.Job{}, errorcodes.Unavailable(errorcodes.ExportTypeInvalid,
+			"This export type is recognized but not yet available in this deployment.")
+	}
+	fingerprint := exportFingerprint(organizationID, "", exportType, models.FormatCSV, filters, nil)
+	if replay, err := s.findReplay(ctx, organizationID, key, fingerprint); err != nil {
+		return models.Job{}, err
+	} else if replay != nil {
+		return *replay, nil
+	}
+	created, err := s.opts.Repository.Create(ctx, nil, models.Job{
+		OrganizationID: organizationID, ExportType: exportType, Format: models.FormatCSV,
+		FilterSnapshot: models.JSONMap(filters).Clone(), Status: models.StatusPending,
+		RequestFingerprint: fingerprint, IdempotencyKey: key, CreatedBy: actor,
+	})
+	if err != nil {
+		return models.Job{}, err
+	}
+	s.opts.Metrics.IncCounter("fleet_partner_exports_requested_total", map[string]string{"exportType": exportType}, 1)
 	return created, nil
 }
 

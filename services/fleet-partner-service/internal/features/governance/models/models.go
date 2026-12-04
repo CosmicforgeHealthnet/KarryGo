@@ -11,6 +11,19 @@ import (
 // Flags gate the governance capabilities; all default off.
 type Flags struct {
 	PrivacyRequests, PrivacySettings, SecurityEvents, SecuritySessions, KillSwitch bool
+	// PrivacyErasureWorker runs the privacy execution worker
+	// (PRIVACY_ERASURE_WORKER_ENABLED).
+	PrivacyErasureWorker bool
+}
+
+// SecurityEventFilter narrows GET /security-events. Limit is the page size
+// plus one (the extra row tells the caller whether a next page exists).
+type SecurityEventFilter struct {
+	EventType, Severity, ActorID, SessionID, Source string
+	From, To                                        time.Time
+	CursorAt                                        time.Time
+	CursorID                                        string
+	Limit                                           int
 }
 
 // OrganizationSession is one organization-scoped staff session as its

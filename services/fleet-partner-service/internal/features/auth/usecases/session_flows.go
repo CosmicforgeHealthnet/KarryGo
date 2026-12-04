@@ -198,6 +198,10 @@ func (s *Service) containRefreshReuse(ctx context.Context, session *models.Sessi
 		Detail:    map[string]any{"revokedSessions": count},
 		RequestID: input.RequestID, CorrelationID: input.CorrelationID,
 	})
+	if s.opts.SecurityRecorder != nil && session.OrganizationID != nil {
+		_ = s.opts.SecurityRecorder.RecordRefreshReuse(ctx, *session.OrganizationID, session.ID, session.IdentityID,
+			input.RequestID, input.CorrelationID, count)
+	}
 	s.opts.Metrics.IncCounter("fleet_partner_refresh_reuse_detected_total", nil, 1)
 }
 

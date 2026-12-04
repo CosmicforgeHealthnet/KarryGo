@@ -34,6 +34,13 @@ type Context struct {
 	PermittedBranchIDs []string
 	RequestID          string
 	CorrelationID      string
+	// SessionID, IPHash and UAHash describe the caller's session and network
+	// origin as keyed hashes (never raw values). They are filled by the HTTP
+	// layer for corporate requests and copied onto audit entries (spec 64.6);
+	// they are empty for system and worker actors.
+	SessionID string
+	IPHash    string
+	UAHash    string
 }
 
 // Validate ensures the context is usable for tenant-scoped work.

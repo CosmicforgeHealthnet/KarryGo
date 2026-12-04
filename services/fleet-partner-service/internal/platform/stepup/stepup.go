@@ -85,6 +85,12 @@ const (
 	// ActionApprovalDecide covers approving or rejecting an approval request
 	// (spec 64.1: step-up is mandatory for approval decisions).
 	ActionApprovalDecide = "approvals.decide"
+	// ActionSessionRisk is demanded on high-risk routes from a session the
+	// session-risk rules rate HIGH (when SESSION_RISK_STEP_UP_ENABLED).
+	ActionSessionRisk = "security.session_risk"
+	// ActionPrivacyExecute covers approving a privacy export or erasure
+	// (approval is what starts execution).
+	ActionPrivacyExecute = "privacy.execute"
 )
 
 // routes maps "METHOD <gin route template>" to the action class every request
@@ -122,6 +128,9 @@ var routes = map[string]string{
 	// Approval decisions.
 	"POST /fleet-partner/v1/approvals/requests/:approvalId/approve": ActionApprovalDecide,
 	"POST /fleet-partner/v1/approvals/requests/:approvalId/reject":  ActionApprovalDecide,
+
+	// Privacy decisions: approval starts an export or erasure (W5).
+	"POST /fleet-partner/v1/privacy-requests/:requestId/decisions": ActionPrivacyExecute,
 }
 
 // RouteActionClass reports the action class a route requires, if any.

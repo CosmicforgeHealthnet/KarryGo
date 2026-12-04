@@ -104,6 +104,7 @@ type SummaryView struct {
 	Reason       string    `json:"reason,omitempty"`
 	RequestID    string    `json:"requestId"`
 	HighRisk     bool      `json:"highRisk"`
+	Outcome      string    `json:"outcome"`
 	OccurredAt   time.Time `json:"occurredAt"`
 }
 
@@ -112,7 +113,7 @@ func newSummaryView(r repositories.Record) SummaryView {
 		ID: r.ID, BranchID: r.BranchID, ActorType: r.ActorType, ActorID: r.ActorID,
 		Action: r.Action, ResourceType: r.ResourceType, ResourceID: r.ResourceID,
 		Reason: r.Reason, RequestID: r.RequestID, HighRisk: repositories.IsHighRisk(r.Action),
-		OccurredAt: r.OccurredAt,
+		Outcome: r.Outcome, OccurredAt: r.OccurredAt,
 	}
 }
 
