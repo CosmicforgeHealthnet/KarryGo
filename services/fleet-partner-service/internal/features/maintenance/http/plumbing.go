@@ -56,7 +56,7 @@ func bind(c *gin.Context, v any) bool { return tenantcmd.Bind(c, v) }
 
 // createdOperation reports whether a command answers 201 on success.
 func createdOperation(op string) bool {
-	for _, prefix := range []string{"create", "add", "assign", "record", "report", "register"} {
+	for _, prefix := range []string{"create", "add", "assign", "record", "report", "register", "reserve"} {
 		if strings.HasPrefix(op, prefix) {
 			return true
 		}

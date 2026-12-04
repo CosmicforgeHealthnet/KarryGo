@@ -47,6 +47,8 @@ func operationsRoutes() []Route {
 		{"GET", "/warehouse-receipts/:receiptId", "getWarehouseReceipt", "warehouse_receipts.read", inv, "corporate", false, false},
 		// Section 58.10 (W2): receipt status history.
 		{"GET", "/warehouse-receipts/:receiptId/status-history", "getWarehouseReceiptHistory", "warehouse_receipts.read", inv, "corporate", false, false},
+		// Section 58.10 (X1): a draft receipt is submitted (DRAFT -> EXPECTED).
+		{"POST", "/warehouse-receipts/:receiptId/submit", "submitWarehouseReceipt", "warehouse_receipts.manage", inv, "corporate", true, true},
 		{"POST", "/warehouse-receipts/:receiptId/arrive", "arriveWarehouseReceipt", "warehouse_receipts.manage", inv, "corporate", true, true},
 		{"POST", "/warehouse-receipts/:receiptId/receive", "receiveWarehouseReceipt", "warehouse_receipts.manage", inv, "corporate", true, true},
 		{"POST", "/warehouse-receipts/:receiptId/resolve-discrepancy", "resolveWarehouseReceiptDiscrepancy", "warehouse_receipts.manage", inv, "corporate", true, true},
@@ -72,7 +74,7 @@ func operationsRoutes() []Route {
 }
 
 var receiptCommands = map[string]string{
-	"arriveWarehouseReceipt": "ARRIVE", "receiveWarehouseReceipt": "RECEIVE", "resolveWarehouseReceiptDiscrepancy": "RESOLVE",
+	"submitWarehouseReceipt": "SUBMIT", "arriveWarehouseReceipt": "ARRIVE", "receiveWarehouseReceipt": "RECEIVE", "resolveWarehouseReceiptDiscrepancy": "RESOLVE",
 	"completeWarehouseReceipt": "COMPLETE", "cancelWarehouseReceipt": "CANCEL",
 }
 
@@ -103,7 +105,7 @@ func (h *Handler) operations(c *gin.Context, t tenant.Context, r Route) (out any
 		out, err = s.GetWarehouseReceipt(c, t, c.Param("receiptId"))
 	case "getWarehouseReceiptHistory":
 		out, err = s.WarehouseReceiptHistory(c, t, c.Param("receiptId"))
-	case "arriveWarehouseReceipt", "receiveWarehouseReceipt", "resolveWarehouseReceiptDiscrepancy", "completeWarehouseReceipt", "cancelWarehouseReceipt":
+	case "submitWarehouseReceipt", "arriveWarehouseReceipt", "receiveWarehouseReceipt", "resolveWarehouseReceiptDiscrepancy", "completeWarehouseReceipt", "cancelWarehouseReceipt":
 		var b models.ReceiptCommandInput
 		if !bound(&b) {
 			return nil, errBound, true

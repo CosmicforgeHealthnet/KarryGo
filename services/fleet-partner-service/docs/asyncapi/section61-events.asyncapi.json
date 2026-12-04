@@ -79,6 +79,9 @@
               "$ref": "#/components/messages/asset.inspection_due"
             },
             {
+              "$ref": "#/components/messages/asset.pending_verification"
+            },
+            {
               "$ref": "#/components/messages/asset.reservation_expired"
             },
             {
@@ -98,6 +101,9 @@
             },
             {
               "$ref": "#/components/messages/asset.updated"
+            },
+            {
+              "$ref": "#/components/messages/asset.verification_rejected"
             },
             {
               "$ref": "#/components/messages/asset_cost.recorded"
@@ -1576,6 +1582,9 @@
               "$ref": "#/components/messages/warehouse_receipt.completed"
             },
             {
+              "$ref": "#/components/messages/warehouse_receipt.created"
+            },
+            {
               "$ref": "#/components/messages/warehouse_receipt.discrepancy_resolved"
             },
             {
@@ -1628,6 +1637,15 @@
             },
             {
               "$ref": "#/components/messages/work_order.created"
+            },
+            {
+              "$ref": "#/components/messages/work_order.part_issued"
+            },
+            {
+              "$ref": "#/components/messages/work_order.part_released"
+            },
+            {
+              "$ref": "#/components/messages/work_order.part_reserved"
             },
             {
               "$ref": "#/components/messages/work_order.returned_to_service"
@@ -2017,6 +2035,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "asset.pending_verification": {
+        "contentType": "application/json",
+        "name": "asset.pending_verification",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "asset.pending_verification",
+        "x-classification": "internal",
+        "x-event-type": "asset.pending_verification",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "asset.reservation_expired": {
         "contentType": "application/json",
         "name": "asset.reservation_expired",
@@ -2098,6 +2128,18 @@
         "title": "asset.updated",
         "x-classification": "internal",
         "x-event-type": "asset.updated",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "asset.verification_rejected": {
+        "contentType": "application/json",
+        "name": "asset.verification_rejected",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "asset.verification_rejected",
+        "x-classification": "internal",
+        "x-event-type": "asset.verification_rejected",
         "x-family": false,
         "x-retention-class": "operational"
       },
@@ -8257,6 +8299,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "warehouse_receipt.created": {
+        "contentType": "application/json",
+        "name": "warehouse_receipt.created",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "warehouse_receipt.created",
+        "x-classification": "internal",
+        "x-event-type": "warehouse_receipt.created",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "warehouse_receipt.discrepancy_resolved": {
         "contentType": "application/json",
         "name": "warehouse_receipt.discrepancy_resolved",
@@ -8482,6 +8536,42 @@
         "title": "work_order.created",
         "x-classification": "internal",
         "x-event-type": "work_order.created",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "work_order.part_issued": {
+        "contentType": "application/json",
+        "name": "work_order.part_issued",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "work_order.part_issued",
+        "x-classification": "internal",
+        "x-event-type": "work_order.part_issued",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "work_order.part_released": {
+        "contentType": "application/json",
+        "name": "work_order.part_released",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "work_order.part_released",
+        "x-classification": "internal",
+        "x-event-type": "work_order.part_released",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "work_order.part_reserved": {
+        "contentType": "application/json",
+        "name": "work_order.part_reserved",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "work_order.part_reserved",
+        "x-classification": "internal",
+        "x-event-type": "work_order.part_reserved",
         "x-family": false,
         "x-retention-class": "operational"
       },

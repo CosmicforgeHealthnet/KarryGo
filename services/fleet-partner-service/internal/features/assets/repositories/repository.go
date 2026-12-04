@@ -43,17 +43,27 @@ func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 // Assets
 // ---------------------------------------------------------------------------
 
-const assetCols = `id,organization_id,branch_id,asset_code,asset_type,platform_vehicle_id,ownership_type,registration_reference,manufacturer,model,year,capacity,capacity_unit,odometer,operating_hours,operational_status,lifecycle_status,version,created_at,updated_at,archived_at,retired_at`
+const assetCols = `id,organization_id,branch_id,asset_code,asset_type,platform_vehicle_id,ownership_type,registration_reference,manufacturer,model,year,capacity,capacity_unit,odometer,operating_hours,operational_status,lifecycle_status,version,created_at,updated_at,archived_at,retired_at,verification_submitted_by,verification_submitted_at,verified_by,verified_at,verification_rejection_reason`
 
 func scanAsset(row pgx.Row) (models.Asset, error) {
 	var v models.Asset
-	e := row.Scan(&v.ID, &v.OrganizationID, &v.BranchID, &v.AssetCode, &v.AssetType, &v.PlatformVehicleID, &v.OwnershipType, &v.RegistrationReference, &v.Manufacturer, &v.Model, &v.Year, &v.Capacity, &v.CapacityUnit, &v.Odometer, &v.OperatingHours, &v.OperationalStatus, &v.LifecycleStatus, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.ArchivedAt, &v.RetiredAt)
+	e := row.Scan(&v.ID, &v.OrganizationID, &v.BranchID, &v.AssetCode, &v.AssetType, &v.PlatformVehicleID, &v.OwnershipType, &v.RegistrationReference, &v.Manufacturer, &v.Model, &v.Year, &v.Capacity, &v.CapacityUnit, &v.Odometer, &v.OperatingHours, &v.OperationalStatus, &v.LifecycleStatus, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.ArchivedAt, &v.RetiredAt, &v.VerificationSubmittedBy, &v.VerificationSubmittedAt, &v.VerifiedBy, &v.VerifiedAt, &v.VerificationRejectionReason)
 	v.State = models.SpecState(v.OperationalStatus, v.LifecycleStatus)
 	return v, e
 }
 
+// initialOperationalStatus is the status a new asset is written with: DRAFT
+// when the use case registers a draft (Section 58.7, X1), otherwise the
+// released default AVAILABLE. No other value from the caller is honoured.
+func initialOperationalStatus(status string) string {
+	if status == models.OpDraft {
+		return models.OpDraft
+	}
+	return models.OpAvailable
+}
+
 func (r *Repository) InsertAsset(ctx context.Context, q database.Querier, org string, v models.Asset) (models.Asset, error) {
-	return scanAsset(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_assets(id,organization_id,branch_id,asset_code,asset_type,platform_vehicle_id,ownership_type,registration_reference,manufacturer,model,year,capacity,capacity_unit,odometer,operating_hours)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)RETURNING `+assetCols, v.ID, org, v.BranchID, v.AssetCode, strings.ToUpper(v.AssetType), v.PlatformVehicleID, v.OwnershipType, v.RegistrationReference, v.Manufacturer, v.Model, v.Year, v.Capacity, v.CapacityUnit, v.Odometer, v.OperatingHours))
+	return scanAsset(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_assets(id,organization_id,branch_id,asset_code,asset_type,platform_vehicle_id,ownership_type,registration_reference,manufacturer,model,year,capacity,capacity_unit,odometer,operating_hours,operational_status)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)RETURNING `+assetCols, v.ID, org, v.BranchID, v.AssetCode, strings.ToUpper(v.AssetType), v.PlatformVehicleID, v.OwnershipType, v.RegistrationReference, v.Manufacturer, v.Model, v.Year, v.Capacity, v.CapacityUnit, v.Odometer, v.OperatingHours, initialOperationalStatus(v.OperationalStatus)))
 }
 
 func (r *Repository) GetAsset(ctx context.Context, org, id string) (models.Asset, error) {
@@ -149,7 +159,7 @@ func (r *Repository) MarkAssigned(ctx context.Context, q database.Querier, asset
 func (r *Repository) MarkOutOfService(ctx context.Context, q database.Querier, org, id string) error {
 	// A safety block outranks a breakdown hold, and an inactive asset never
 	// changes operational status (Section 58.7 matrix).
-	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='OUT_OF_SERVICE',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND lifecycle_status='ACTIVE' AND operational_status NOT IN('OUT_OF_SERVICE','BLOCKED')`, org, id)
+	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='OUT_OF_SERVICE',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND lifecycle_status='ACTIVE' AND operational_status NOT IN('OUT_OF_SERVICE','BLOCKED','DRAFT','PENDING_VERIFICATION')`, org, id)
 	return e
 }
 

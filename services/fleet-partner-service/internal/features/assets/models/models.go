@@ -44,6 +44,13 @@ type Asset struct {
 	UpdatedAt      time.Time  `json:"updatedAt"`
 	ArchivedAt     *time.Time `json:"archivedAt"`
 	RetiredAt      *time.Time `json:"retiredAt"`
+	// Verification (Section 58.7, X1): who submitted the asset for
+	// verification and who verified it; the last rejection reason.
+	VerificationSubmittedBy     *string    `json:"verificationSubmittedBy,omitempty"`
+	VerificationSubmittedAt     *time.Time `json:"verificationSubmittedAt,omitempty"`
+	VerifiedBy                  *string    `json:"verifiedBy,omitempty"`
+	VerifiedAt                  *time.Time `json:"verifiedAt,omitempty"`
+	VerificationRejectionReason *string    `json:"verificationRejectionReason,omitempty"`
 }
 type Assignment struct {
 	ID                   string     `json:"id"`

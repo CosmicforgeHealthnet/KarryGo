@@ -111,7 +111,7 @@ const orderColumns = `id, organization_id, COALESCE(branch_id, ''), order_number
 	COALESCE(quotation_version_id, ''), COALESCE(conversion_intent_id, ''), requested_schedule_start,
 	requested_schedule_end, timezone, priority, special_instructions, status, confirmation_snapshot,
 	COALESCE(approval_request_id, ''), cancel_reason_code, version, created_by, updated_by,
-	created_at, updated_at, confirmed_at, cancelled_at, completed_at`
+	created_at, updated_at, confirmed_at, cancelled_at, completed_at, spec_status`
 
 func scanOrder(row pgx.Row) (models.Order, error) {
 	var o models.Order
@@ -123,7 +123,7 @@ func scanOrder(row pgx.Row) (models.Order, error) {
 		&o.RequestedScheduleEnd, &o.Timezone, &o.Priority, &o.SpecialInstructions, &o.Status,
 		&confirmationSnapshotRaw, &o.ApprovalRequestID, &o.CancelReasonCode, &o.Version,
 		&o.CreatedBy, &o.UpdatedBy, &o.CreatedAt, &o.UpdatedAt, &o.ConfirmedAt, &o.CancelledAt,
-		&o.CompletedAt)
+		&o.CompletedAt, &o.SpecStatus)
 	if err != nil {
 		return o, scanErr(err)
 	}
@@ -215,7 +215,9 @@ func (r *Repository) GetByConversionIntent(ctx context.Context, q database.Queri
 
 // Filter is the allowlisted order list query.
 type Filter struct {
-	Status     string
+	Status string
+	// SpecStatus filters on the stored Section 58.5 state (X1).
+	SpecStatus string
 	CustomerID string
 	BranchID   string
 	Cursor     cursor.Cursor
@@ -225,11 +227,12 @@ type Filter struct {
 
 // List returns a tenant-scoped page, newest first.
 func (r *Repository) List(ctx context.Context, organizationID string, filter Filter) ([]models.Order, error) {
-	args := []any{organizationID, filter.Status, filter.CustomerID, filter.BranchID}
+	args := []any{organizationID, filter.Status, filter.CustomerID, filter.BranchID, filter.SpecStatus}
 	where := `organization_id = $1
 		AND ($2 = '' OR status = $2)
 		AND ($3 = '' OR customer_id = $3)
-		AND ($4 = '' OR branch_id = $4)`
+		AND ($4 = '' OR branch_id = $4)
+		AND ($5 = '' OR spec_status = $5)`
 
 	if filter.HasCursor {
 		args = append(args, filter.Cursor.SortTime(), filter.Cursor.LastID)

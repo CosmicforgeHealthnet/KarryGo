@@ -20,6 +20,7 @@ type Store interface {
 	ConfirmInvitationResend(ctx context.Context, tx pgx.Tx, invitationID string, reference string) error
 	CountLiveMemberships(ctx context.Context, organizationID string) (int, error)
 	SetUnavailability(ctx context.Context, q database.Querier, organizationID, membershipID, reason string, until *time.Time, setBy string) error
+	UnavailabilitySetBy(ctx context.Context, organizationID, membershipID string) (string, error)
 	ActivationReadiness(ctx context.Context, organizationID, membershipID, providerID string) (bool, bool, error)
 	DueUnavailabilityEnds(ctx context.Context, now time.Time, limit int) ([]models.MembershipRef, error)
 	DueExpiredInvitations(ctx context.Context, now time.Time, limit int) ([]models.MembershipRef, error)

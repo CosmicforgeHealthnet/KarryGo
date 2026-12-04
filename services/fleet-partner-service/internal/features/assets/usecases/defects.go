@@ -51,7 +51,9 @@ func (s *Service) blockAssetForDefectTx(ctx context.Context, tx pgx.Tx, t tenant
 	if x != nil {
 		return x
 	}
-	if lifecycle != "ACTIVE" || previous == "BLOCKED" {
+	// An unverified asset (X1) is not in operation: the safety block record
+	// above stops its verification instead of a status change.
+	if lifecycle != "ACTIVE" || previous == "BLOCKED" || models.Unverified(previous) {
 		return nil
 	}
 	assetVersion, x := s.repo.BlockAsset(ctx, tx, t.OrganizationID, d.AssetID)

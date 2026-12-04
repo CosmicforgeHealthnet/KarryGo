@@ -221,7 +221,7 @@ var declared = map[string][]string{
 
 	// Orders, shipments, packages, manifests.
 	"/service-catalog":                     {limitOnly, "status", "category", "branchId", "cursor"},
-	"/orders":                              {limitOnly, "status", "customerId", "branchId", "cursor"},
+	"/orders":                              {limitOnly, "status", "specStatus", "customerId", "branchId", "cursor"},
 	"/orders/:orderId/history":             {},
 	"/orders/:orderId/specialized-data":    {},
 	"/orders/:orderId/stops":               {},
@@ -286,6 +286,7 @@ var declared = map[string][]string{
 	"/maintenance/schedules":                      {cursorPage},
 	"/maintenance/work-orders":                    {},
 	"/maintenance/work-orders/:workOrderId/tasks": {},
+	"/maintenance/work-orders/:workOrderId/parts": {},
 	"/inventory/parts":                            {},
 	"/inventory/stock-movements":                  {},
 

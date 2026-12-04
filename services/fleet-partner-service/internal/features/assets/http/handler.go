@@ -25,6 +25,10 @@ func TenantRoutes() []Route {
 		// Section 18.12 lifecycle gaps (spec 47.3, 48.3).
 		{"POST", "/assets/:assetId/unassign-provider", "unassignAssetProvider", "assets.assign", "ASSET_ASSIGNMENTS_ENABLED", "corporate", true, true},
 		{"POST", "/assets/:assetId/reserve", "reserveAsset", "assets.assign", "ASSET_ASSIGNMENTS_ENABLED", "corporate", true, false},
+		// Section 58.7 (X1): draft -> pending_verification -> available.
+		{"POST", "/assets/:assetId/submit-verification", "submitAssetVerification", "assets.manage", "ASSETS_ENABLED", "corporate", true, true},
+		{"POST", "/assets/:assetId/verify", "verifyAsset", "compliance.manage", "ASSETS_ENABLED", "corporate", true, true},
+		{"POST", "/assets/:assetId/reject-verification", "rejectAssetVerification", "compliance.manage", "ASSETS_ENABLED", "corporate", true, true},
 		{"GET", "/assets/:assetId/history", "getAssetHistory", "assets.read", "ASSETS_ENABLED", "corporate", false, false},
 		{"GET", "/assets/:assetId/costs", "listAssetCosts", "assets.costs.read", "ASSETS_ENABLED", "corporate", false, false}, {"POST", "/assets/:assetId/costs", "recordAssetCost", "assets.costs.manage", "ASSETS_ENABLED", "corporate", true, false},
 		{"GET", "/assets/:assetId/meter-readings", "listMeterReadings", "assets.read", "ASSETS_ENABLED", "corporate", false, false}, {"POST", "/meter-readings", "recordMeterReading", "assets.manage", "ASSETS_ENABLED", "corporate", true, false},
@@ -99,11 +103,32 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 		case "getAsset":
 			return h.s.GetAsset(c, t, id)
 		case "createAsset":
-			var b models.Asset
+			// draft:true registers the asset in DRAFT (Section 58.7, X1);
+			// without it the asset is created AVAILABLE as before.
+			var b struct {
+				models.Asset
+				Draft bool `json:"draft"`
+			}
 			if !bind(c, &b) {
 				return nil, errBound
 			}
-			return h.s.CreateAsset(c, t, b)
+			if b.Draft {
+				return h.s.CreateDraftAsset(c, t, b.Asset)
+			}
+			return h.s.CreateAsset(c, t, b.Asset)
+		case "submitAssetVerification", "verifyAsset", "rejectAssetVerification":
+			var b models.VerificationInput
+			if !bind(c, &b) {
+				return nil, errBound
+			}
+			b.ExpectedVersion = ver(c, b.ExpectedVersion)
+			switch r.OperationID {
+			case "submitAssetVerification":
+				return h.s.SubmitAssetVerification(c, t, id, b)
+			case "verifyAsset":
+				return h.s.VerifyAsset(c, t, id, b)
+			}
+			return h.s.RejectAssetVerification(c, t, id, b)
 		case "updateAsset":
 			var b models.Asset
 			if !bind(c, &b) {

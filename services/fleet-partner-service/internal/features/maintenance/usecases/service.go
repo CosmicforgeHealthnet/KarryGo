@@ -49,6 +49,12 @@ type Assets interface {
 	ResolveRepairedCriticalDefectsTx(ctx context.Context, tx pgx.Tx, t tenant.Context, assetID, workOrderID string) error
 	ReleaseSafetyBlockTx(ctx context.Context, tx pgx.Tx, t tenant.Context, assetID, workOrderID, reason string) (int64, error)
 	BlockActiveAssetTx(ctx context.Context, tx pgx.Tx, org, assetID, sourceType, sourceRef, reason, createdBy string) (int64, error)
+	// Spec 57.5 (X1) part reservations, inside the caller's transaction.
+	ReservePartTx(ctx context.Context, tx pgx.Tx, t tenant.Context, workOrderID string, in assetmodels.ReservePartInput) (assetmodels.PartReservation, error)
+	IssueReservedPartTx(ctx context.Context, tx pgx.Tx, t tenant.Context, workOrderID, reservationID string, in assetmodels.PartReservationAction) (assetmodels.PartReservation, error)
+	ReleasePartReservationTx(ctx context.Context, tx pgx.Tx, t tenant.Context, workOrderID, reservationID string, in assetmodels.PartReservationAction) (assetmodels.PartReservation, error)
+	ReleaseWorkOrderPartsTx(ctx context.Context, tx pgx.Tx, t tenant.Context, workOrderID, reason string) (int, error)
+	ListWorkOrderPartReservations(ctx context.Context, t tenant.Context, workOrderID string) ([]assetmodels.PartReservation, error)
 }
 
 // InspectionChecks are the inspection facts return to service depends on.
@@ -398,6 +404,13 @@ func (s *Service) UpdateWorkOrder(ctx context.Context, t tenant.Context, id, act
 		}
 		if x = s.repo.InsertWorkOrderHistory(ctx, tx, t.OrganizationID, id, old.Status, to, t.ActorID, in.Reason, v.Version); x != nil {
 			return x
+		}
+		// Spec 57.5 (X1): a finished or cancelled work order holds no
+		// parts; whatever is still reserved goes back to free stock.
+		if to == "COMPLETED" || to == "CANCELLED" {
+			if _, x = s.o.Assets.ReleaseWorkOrderPartsTx(ctx, tx, t, id, "work order "+strings.ToLower(to)); x != nil {
+				return x
+			}
 		}
 		if in.ApprovalRequestID != "" {
 			entry := audit.EntryFromTenant(t, "work_order.threshold_approval_used", "work_order", id)

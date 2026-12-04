@@ -383,6 +383,7 @@ func manifestlessRoutes() []liveRoute {
 		internalRoute("POST", "/providers/:providerId/sub-wallet/withdrawals"),
 		internalRoute("GET", "/providers/:providerId/schedule"), internalRoute("GET", "/providers/:providerId/qualifications"),
 		internalRoute("GET", "/providers/:providerId/training"), internalRoute("GET", "/providers/:providerId/performance"),
+		internalRoute("POST", "/providers/:providerId/unavailable"), internalRoute("POST", "/providers/:providerId/available"),
 		tenant("GET", "/providers/:membershipId/sub-wallet"), tenant("GET", "/providers/:membershipId/sub-wallet/allocations"),
 		tenant("GET", "/providers/:membershipId/sub-wallet/statement"), tenant("GET", "/providers/:membershipId/sub-wallet/withdrawals"),
 		tenant("GET", "/wallet"), tenant("GET", "/wallet/policy"), tenant("GET", "/wallet/transactions"),

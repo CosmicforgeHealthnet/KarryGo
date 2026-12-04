@@ -404,6 +404,7 @@ func validTimezone(tz string) bool {
 // ListInput is the allowlisted order list query.
 type ListInput struct {
 	Status     string
+	SpecStatus string
 	CustomerID string
 	BranchID   string
 	Cursor     string
@@ -420,7 +421,7 @@ func (s *Service) List(ctx context.Context, t tenant.Context, in ListInput) ([]m
 		return nil, "", apperrors.BadRequest("cursor is malformed.", err)
 	}
 	orders, err := s.opts.Repository.List(ctx, t.OrganizationID, repositories.Filter{
-		Status: in.Status, CustomerID: in.CustomerID, BranchID: in.BranchID,
+		Status: in.Status, SpecStatus: in.SpecStatus, CustomerID: in.CustomerID, BranchID: in.BranchID,
 		Cursor: decoded, HasCursor: hasCursor, Limit: in.Limit,
 	})
 	if err != nil {

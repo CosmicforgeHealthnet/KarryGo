@@ -1122,6 +1122,10 @@ func (c *Components) InternalProviderSelfServiceRoutes(cfg config.Config) RouteR
 		if c.Workforce != nil {
 			workforcehttp.RegisterInternalProviderRoutes(group, workforcehttp.NewInternalProviderHandler(c.Workforce, resolver))
 		}
+		// Section 58.2 (X1): the provider marks themselves temporarily
+		// unavailable / available, through the same membership transition
+		// as the company routes.
+		providershttp.RegisterSelfAvailabilityRoutes(group, providershttp.NewSelfAvailabilityHandler(c.Providers, resolver))
 	}
 }
 

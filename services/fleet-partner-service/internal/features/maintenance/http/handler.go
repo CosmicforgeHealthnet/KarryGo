@@ -5,6 +5,7 @@ package http
 import (
 	"github.com/gin-gonic/gin"
 
+	assetmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/maintenance/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/cursor"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/pagination"
@@ -16,6 +17,11 @@ func TenantRoutes() []Route {
 	return []Route{
 		{"GET", "/maintenance/schedules", "listMaintenanceSchedules", "maintenance.read", "MAINTENANCE_ENABLED", "corporate", false, false}, {"POST", "/maintenance/schedules", "createMaintenanceSchedule", "maintenance.manage", "MAINTENANCE_ENABLED", "corporate", true, false}, {"GET", "/maintenance/schedules/:scheduleId", "getMaintenanceSchedule", "maintenance.read", "MAINTENANCE_ENABLED", "corporate", false, false}, {"PATCH", "/maintenance/schedules/:scheduleId", "updateMaintenanceSchedule", "maintenance.manage", "MAINTENANCE_ENABLED", "corporate", false, true},
 		{"GET", "/maintenance/work-orders", "listWorkOrders", "maintenance.read", "MAINTENANCE_ENABLED", "corporate", false, false}, {"POST", "/maintenance/work-orders", "createWorkOrder", "maintenance.manage", "MAINTENANCE_ENABLED", "corporate", true, false}, {"GET", "/maintenance/work-orders/:workOrderId", "getWorkOrder", "maintenance.read", "MAINTENANCE_ENABLED", "corporate", false, false}, {"PATCH", "/maintenance/work-orders/:workOrderId", "updateWorkOrder", "maintenance.manage", "MAINTENANCE_ENABLED", "corporate", false, true}, {"POST", "/maintenance/work-orders/:workOrderId/approve", "approveWorkOrder", "maintenance.approve", "MAINTENANCE_ENABLED", "corporate", true, true}, {"POST", "/maintenance/work-orders/:workOrderId/complete", "completeWorkOrder", "maintenance.complete", "MAINTENANCE_ENABLED", "corporate", true, true}, {"POST", "/maintenance/work-orders/:workOrderId/return-to-service", "returnToService", "maintenance.return_to_service", "MAINTENANCE_ENABLED", "corporate", true, true},
+		// X1 / spec 57.5 work-order part reservations.
+		{"GET", "/maintenance/work-orders/:workOrderId/parts", "listWorkOrderParts", "maintenance.read", "MAINTENANCE_ENABLED", "corporate", false, false},
+		{"POST", "/maintenance/work-orders/:workOrderId/parts", "reserveWorkOrderPart", "maintenance.manage", "MAINTENANCE_ENABLED", "corporate", true, false},
+		{"POST", "/maintenance/work-orders/:workOrderId/parts/:reservationId/issue", "issueWorkOrderPart", "maintenance.manage", "MAINTENANCE_ENABLED", "corporate", true, false},
+		{"POST", "/maintenance/work-orders/:workOrderId/parts/:reservationId/release", "releaseWorkOrderPart", "maintenance.manage", "MAINTENANCE_ENABLED", "corporate", true, false},
 		// W3 / spec 57.5 work order tasks.
 		{"GET", "/maintenance/work-orders/:workOrderId/tasks", "listWorkOrderTasks", "maintenance.read", "MAINTENANCE_ENABLED", "corporate", false, false}, {"POST", "/maintenance/work-orders/:workOrderId/tasks", "addWorkOrderTask", "maintenance.manage", "MAINTENANCE_ENABLED", "corporate", true, false}, {"POST", "/maintenance/work-orders/:workOrderId/tasks/:taskId/complete", "completeWorkOrderTask", "maintenance.complete", "MAINTENANCE_ENABLED", "corporate", true, false}}
 }
@@ -84,6 +90,24 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 				return h.s.AddTask(c, t, c.Param("workOrderId"), b)
 			}
 			return h.s.CompleteTask(c, t, c.Param("workOrderId"), c.Param("taskId"), b)
+		case "listWorkOrderParts":
+			return h.s.ListWorkOrderParts(c, t, c.Param("workOrderId"))
+		case "reserveWorkOrderPart":
+			var b assetmodels.ReservePartInput
+			if !bind(c, &b) {
+				return nil, errBound
+			}
+			return h.s.ReserveWorkOrderPart(c, t, c.Param("workOrderId"), b)
+		case "issueWorkOrderPart", "releaseWorkOrderPart":
+			var b assetmodels.PartReservationAction
+			if !bind(c, &b) {
+				return nil, errBound
+			}
+			b.ExpectedVersion = ver(c, b.ExpectedVersion)
+			if r.OperationID == "issueWorkOrderPart" {
+				return h.s.IssueWorkOrderPart(c, t, c.Param("workOrderId"), c.Param("reservationId"), b)
+			}
+			return h.s.ReleaseWorkOrderPart(c, t, c.Param("workOrderId"), c.Param("reservationId"), b)
 		case "listWorkOrders":
 			return h.s.ListWorkOrders(c, t)
 		case "getWorkOrder":

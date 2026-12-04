@@ -252,7 +252,7 @@ func NewOrderView(o models.Order) OrderView {
 		Priority:               o.Priority,
 		SpecialInstructions:    o.SpecialInstructions,
 		Status:                 o.Status,
-		SpecStatus:             models.SpecStatus(o.Status),
+		SpecStatus:             orderSpecStatus(o),
 		ApprovalRequestID:      o.ApprovalRequestID,
 		Version:                o.Version,
 		CreatedAt:              formatTime(o.CreatedAt),
@@ -330,7 +330,7 @@ func (h *Handler) list(c *gin.Context) {
 		limit = parsed
 	}
 	orders, next, err := h.service.List(c.Request.Context(), t, usecases.ListInput{
-		Status: c.Query("status"), CustomerID: c.Query("customerId"), BranchID: c.Query("branchId"),
+		Status: c.Query("status"), SpecStatus: strings.ToUpper(strings.TrimSpace(c.Query("specStatus"))), CustomerID: c.Query("customerId"), BranchID: c.Query("branchId"),
 		Cursor: c.Query("cursor"), Limit: cursor.ClampLimit(limit),
 	})
 	if err != nil {
@@ -707,4 +707,14 @@ func (h *Handler) reject(c *gin.Context) {
 		return
 	}
 	respond.OK(c, NewOrderView(order))
+}
+
+// orderSpecStatus is the order's stored Section 58.5 state (X1). An order
+// value built without the stored column (a test double, an older read path)
+// falls back to the same mapping, so the response never changes.
+func orderSpecStatus(o models.Order) string {
+	if o.SpecStatus != "" {
+		return o.SpecStatus
+	}
+	return models.SpecStatus(o.Status)
 }

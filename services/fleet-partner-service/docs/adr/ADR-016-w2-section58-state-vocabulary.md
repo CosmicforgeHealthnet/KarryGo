@@ -53,3 +53,18 @@ trigger), added the states that carry new behaviour, and mapped the rest.
   and for assets also by the database trigger).
 - Rollback: the W2 migrations are reversible and fold new states back to
   their nearest earlier meaning.
+
+## Update (X1, 2026-12-04)
+
+The partials this ADR recorded are now closed; details and the decisions
+taken are in ADR-017 (X1).
+
+| Partial (this ADR) | Closed by |
+|---|---|
+| 58.7 asset `draft` / `pending_verification` not added | Added (000142): draft creation (`draft:true`), `submit-verification`, `verify`, `reject-verification`; trigger matrix extended. A remediable issue returns the asset to DRAFT rather than BLOCKED (ADR-017 decision 1). |
+| 58.10 receipts cannot start in DRAFT (no submit route) | `draft:true` on create and `POST /warehouse-receipts/{id}/submit` (DRAFT -> EXPECTED) with history, audit and outbox. |
+| 58.2 providers cannot set themselves unavailable | `POST /internal/fleet-partner/v1/providers/{providerId}/unavailable` / `/available` on the provider self-service surface, same transition as the company routes. |
+| 58.5 SUBMITTED / READY_FOR_DISPATCH / IN_EXECUTION derived | Stored as the generated column `spec_status` (000143); `specStatus` output unchanged; `?specStatus=` filter. |
+| (W3, 57.5) `quantity_reserved` always 0 | Work-order part reservations (000144). |
+
+The stored vocabularies themselves (decision 1-3 above) are unchanged.

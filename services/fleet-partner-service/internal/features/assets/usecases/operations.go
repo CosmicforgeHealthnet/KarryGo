@@ -217,7 +217,9 @@ func (s *Service) CreateMovement(ctx context.Context, t tenant.Context, v models
 		}
 		if _, x = s.repo.ApplyLocationBalance(ctx, tx, t.OrganizationID, part.BranchID, v.PartID, v.LocationReference, sign*v.Quantity); x != nil {
 			if errors.Is(x, models.ErrNegativeBalance) {
-				return apperrors.Conflict("Stock cannot become negative at this location.", nil)
+				// The balance CHECK also keeps on hand >= reserved, so free
+				// stock that work orders reserved (X1) cannot be issued here.
+				return apperrors.Conflict("Stock cannot become negative at this location, nor fall below what work orders have reserved.", nil)
 			}
 			return x
 		}

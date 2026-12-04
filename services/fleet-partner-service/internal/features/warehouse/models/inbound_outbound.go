@@ -73,6 +73,11 @@ type ReceiptCreateInput struct {
 	QuarantineLocationID string                   `json:"quarantineLocationId"`
 	ExpectedAt           *time.Time               `json:"expectedAt"`
 	Lines                []ReceiptLineCreateInput `json:"lines"`
+	// Draft (Section 58.10, X1) creates the receipt in DRAFT: recorded but
+	// not yet expected at the warehouse, so it cannot arrive until
+	// POST /warehouse-receipts/{id}/submit moves it to EXPECTED. Omitted or
+	// false keeps the released behaviour: the receipt starts EXPECTED.
+	Draft bool `json:"draft"`
 }
 
 // ReceiptLineCreateInput is one expected line.
@@ -89,7 +94,8 @@ type ReceiptLineCreateInput struct {
 	ExpiryAt *time.Time `json:"expiryAt"`
 }
 
-// ReceiptCommandInput drives arrive, receive, resolve, complete and cancel.
+// ReceiptCommandInput drives submit, arrive, receive, resolve, complete and
+// cancel.
 type ReceiptCommandInput struct {
 	ExpectedVersion int64              `json:"expectedVersion"`
 	YardVisitID     string             `json:"yardVisitId"`

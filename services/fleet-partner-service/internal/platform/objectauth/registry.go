@@ -263,6 +263,8 @@ var manifestlessPermissions = map[string]string{
 	"GET /internal/fleet-partner/v1/providers/:providerId/qualifications":            internalCallerAllowlistSentinel,
 	"GET /internal/fleet-partner/v1/providers/:providerId/training":                  internalCallerAllowlistSentinel,
 	"GET /internal/fleet-partner/v1/providers/:providerId/performance":               internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/providers/:providerId/unavailable":              internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/providers/:providerId/available":                internalCallerAllowlistSentinel,
 	"POST /internal/fleet-partner/v1/assignments/:assignmentId/provider-accept":      internalCallerAllowlistSentinel,
 	"POST /internal/fleet-partner/v1/assignments/:assignmentId/provider-acknowledge": internalCallerAllowlistSentinel,
 	"POST /internal/fleet-partner/v1/assignments/:assignmentId/provider-decline":     internalCallerAllowlistSentinel,

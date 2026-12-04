@@ -21,6 +21,18 @@ func (r *Repository) SetUnavailability(ctx context.Context, q database.Querier, 
 	return nil
 }
 
+// UnavailabilitySetBy returns who marked the membership temporarily
+// unavailable ("" when it is not marked).
+func (r *Repository) UnavailabilitySetBy(ctx context.Context, organizationID, membershipID string) (string, error) {
+	var setBy string
+	err := r.db.QueryRow(ctx, `SELECT unavailable_set_by FROM fleet_partner_organization_provider_memberships
+		WHERE organization_id = $1 AND id = $2`, organizationID, membershipID).Scan(&setBy)
+	if err != nil {
+		return "", fmt.Errorf("providers: unavailability set by: %w", err)
+	}
+	return setBy, nil
+}
+
 // ActivationReadiness reports the Section 58.2 service-role and compliance
 // gates. The service role holds when the membership has a supported service
 // category and, if the organization recorded capabilities for it, at least

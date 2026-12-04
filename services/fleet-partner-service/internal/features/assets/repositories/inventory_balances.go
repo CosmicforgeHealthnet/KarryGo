@@ -3,7 +3,6 @@ package repositories
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,13 +13,9 @@ import (
 )
 
 // InventoryLocationCode normalizes a movement's location reference into the
-// inventory location code (spec 57.5 inventory_locations).
-func InventoryLocationCode(reference string) string {
-	if code := strings.TrimSpace(reference); code != "" {
-		return code
-	}
-	return "DEFAULT"
-}
+// inventory location code (spec 57.5 inventory_locations). One rule:
+// models.InventoryLocationCode.
+func InventoryLocationCode(reference string) string { return models.InventoryLocationCode(reference) }
 
 // ApplyLocationBalance applies delta to the (location, part) balance inside
 // the caller's transaction, creating the location and the balance on first
