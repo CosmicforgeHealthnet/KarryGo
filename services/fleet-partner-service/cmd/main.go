@@ -182,6 +182,8 @@ func main() {
 			components.Integrations.RegisterWorker(jobWorker)
 		}
 		app.StartDataRetentionWorker(ctx, cfg, pool, jobQueue, jobWorker, metrics, &workers)
+		// X6: read-back of marketplace inline calls with unknown outcomes.
+		app.StartMarketplaceCommandReconciliation(ctx, cfg, pool, jobQueue, jobWorker, metrics, &workers)
 		// A configured Redis client makes the outbox worker deliver to a real
 		// stream; without one every event stays durably PENDING in the
 		// outbox and is never lost, but also never delivered — the same

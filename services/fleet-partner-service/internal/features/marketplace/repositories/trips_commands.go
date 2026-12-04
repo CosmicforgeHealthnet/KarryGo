@@ -538,14 +538,29 @@ func (r *CommandRepository) SetStatus(ctx context.Context, q database.Querier, o
 }
 
 // ClaimDue leases operations needing a retry or read-back.
-func (r *CommandRepository) ClaimDue(ctx context.Context, q database.Querier, limit int) ([]models.CommandOperation, error) {
-	rows, err := q.Query(ctx, `SELECT `+commandColumns+`
-		FROM fleet_partner_marketplace_command_operations
-		WHERE status IN ('PENDING', 'SUBMITTED', 'UNKNOWN_OUTCOME', 'RECONCILIATION_REQUIRED')
-		  AND (next_attempt_at IS NULL OR next_attempt_at <= now())
-		ORDER BY updated_at
-		LIMIT $1
-		FOR UPDATE SKIP LOCKED`, limit)
+//
+// The claim pushes next_attempt_at forward by lease, so a second reconciler
+// (another process, or the next pass) cannot read back the same operation
+// while this one is working on it; every outcome recorded afterwards replaces
+// that lease. A PENDING or SUBMITTED operation is left alone until it is older
+// than lease: those are inline calls that may still be in flight, and only a
+// caller that crashed mid-call leaves one behind.
+func (r *CommandRepository) ClaimDue(ctx context.Context, q database.Querier, limit int, lease time.Duration) ([]models.CommandOperation, error) {
+	if lease <= 0 {
+		lease = 2 * time.Minute
+	}
+	rows, err := q.Query(ctx, `UPDATE fleet_partner_marketplace_command_operations
+		SET next_attempt_at = now() + make_interval(secs => $2::double precision)
+		WHERE id IN (
+			SELECT id FROM fleet_partner_marketplace_command_operations
+			WHERE status IN ('PENDING', 'SUBMITTED', 'UNKNOWN_OUTCOME', 'RECONCILIATION_REQUIRED')
+			  AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+			  AND (status NOT IN ('PENDING', 'SUBMITTED')
+			       OR updated_at <= now() - make_interval(secs => $2::double precision))
+			ORDER BY updated_at
+			LIMIT $1
+			FOR UPDATE SKIP LOCKED)
+		RETURNING `+commandColumns, limit, lease.Seconds())
 	if err != nil {
 		return nil, fmt.Errorf("marketplace: claim due commands: %w", err)
 	}

@@ -147,3 +147,72 @@ func TestX4DispatchEmitsPlatformEvents(t *testing.T) {
 		t.Fatalf("bike states = %v", got)
 	}
 }
+
+// TestX6BulkBikeSuspensionEmitsPerBike proves the bulk suspension that
+// follows a provider suspension records vehicle.verification.changed
+// (SUSPENDED) once per bike it changed, in its own transaction; a bike that
+// was already suspended, and a repeat of the call, record nothing.
+func TestX6BulkBikeSuspensionEmitsPerBike(t *testing.T) {
+	dsn := os.Getenv("DISPATCH_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DISPATCH_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	producer, err := fleetplatform.Producer("driver-dispatch-delivery-service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rider := uuid.NewString()
+	org := "org_x6d_" + uuid.NewString()[:8]
+	if _, err := pool.Exec(ctx, `INSERT INTO providers(id,phone,full_name) VALUES($1,$2,'Rider')`, rider, "+234809"+uuid.NewString()[:7]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO dispatch_organization_provider_links(organization_id,provider_id,membership_id,state,idempotency_key,request_fingerprint)
+		VALUES($1,$2,$3,'ACTIVE',$4,'fp')`, org, rider, "opm_"+uuid.NewString(), "idem-"+uuid.NewString()); err != nil {
+		t.Fatal(err)
+	}
+	insertBike := func(status string, primary bool) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO bikes (provider_id, bike_type, brand, model, year, color, plate_number, chassis_number, verification_status, is_active, is_primary)
+			VALUES ($1::uuid, 'dispatch_bike', 'Honda', 'CG125', 2021, 'red', $2, $3, $4, $4 <> 'suspended', $5) RETURNING id::text`,
+			rider, "X6-"+uuid.NewString()[:6], "CH-"+uuid.NewString()[:8], status, primary).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	verified, pending, already := insertBike("verified", true), insertBike("pending", false), insertBike("suspended", false)
+
+	bikes := vehicle.NewPostgresRepository(pool).WithPlatformEvents(producer)
+	for i := 0; i < 2; i++ {
+		if err := bikes.SuspendAllBikesForProvider(ctx, rider, "provider suspended"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(bikeID string) (events, audits int) {
+		t.Helper()
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM dispatch_fleet_platform_outbox WHERE aggregate_id=$1 AND event_type=$2
+			AND payload->'data'->>'verificationState'='SUSPENDED' AND payload->>'organizationId'=$3`,
+			bikeID, fleetevents.EventVehicleVerificationChanged, org).Scan(&events)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM bike_audit WHERE bike_id=$1::uuid AND to_status='suspended'`, bikeID).Scan(&audits)
+		return events, audits
+	}
+	for _, id := range []string{verified, pending} {
+		if events, audits := count(id); events != 1 || audits != 1 {
+			t.Fatalf("bike %s: events=%d audits=%d, want 1/1", id, events, audits)
+		}
+	}
+	if events, audits := count(already); events != 0 || audits != 0 {
+		t.Fatalf("already-suspended bike: events=%d audits=%d", events, audits)
+	}
+	var active int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM bikes WHERE provider_id=$1::uuid AND (is_active OR verification_status<>'suspended')`, rider).Scan(&active)
+	if active != 0 {
+		t.Fatalf("%d bikes still active", active)
+	}
+}

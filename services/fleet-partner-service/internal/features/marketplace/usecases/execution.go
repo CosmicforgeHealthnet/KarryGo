@@ -257,9 +257,17 @@ func (s *Service) recordCommand(ctx context.Context, operation *models.CommandOp
 // call: it asks the source service what happened using the original
 // idempotency key rather than repeating the write.
 func (s *Service) ReconcileCommands(ctx context.Context, limit int) (int, error) {
+	return s.ReconcileCommandsLeased(ctx, limit, 0)
+}
+
+// ReconcileCommandsLeased is ReconcileCommands with an explicit claim lease
+// (0 = the repository default). Each claimed operation is unavailable to any
+// other reconciler for lease, so one stuck command is read back once per pass
+// even with several processes running the reconciler.
+func (s *Service) ReconcileCommandsLeased(ctx context.Context, limit int, lease time.Duration) (int, error) {
 	var operations []models.CommandOperation
 	if err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
-		claimed, err := s.opts.Commands.ClaimDue(ctx, tx, limit)
+		claimed, err := s.opts.Commands.ClaimDue(ctx, tx, limit, lease)
 		operations = claimed
 		return err
 	}); err != nil {

@@ -14,6 +14,7 @@ import (
 
 	"cosmicforge/logistics/services/taxi-service/internal/dbtx"
 	bookingmodels "cosmicforge/logistics/services/taxi-service/internal/features/booking/models"
+	availabilityrepositories "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/repositories"
 	"cosmicforge/logistics/services/taxi-service/internal/outbox"
 	"cosmicforge/logistics/shared/go/apperrors"
 )
@@ -207,8 +208,17 @@ type BookingRepository interface {
 }
 
 type PostgresBookingRepository struct {
-	db       *pgxpool.Pool
-	movement *movement.Writer
+	db               *pgxpool.Pool
+	movement         *movement.Writer
+	operationalState *availabilityrepositories.PostgresOperationalStateRepository
+}
+
+// WithOperationalStates routes the provider state changes this repository
+// makes itself (scheduled-risk recovery) through the given operational-state
+// repository, so they emit Fleet platform events like every other transition.
+func (r *PostgresBookingRepository) WithOperationalStates(repo *availabilityrepositories.PostgresOperationalStateRepository) *PostgresBookingRepository {
+	r.operationalState = repo
+	return r
 }
 
 // WithMovementEvents makes Create also publish the initial customer movement

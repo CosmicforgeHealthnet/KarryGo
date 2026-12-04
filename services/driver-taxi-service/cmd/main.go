@@ -352,7 +352,7 @@ func main() {
 		ServiceProductsEnabled:    cfg.ServiceProductsEnabled,
 		CapabilityMatchingEnabled: cfg.CapabilityMatchingEnabled,
 	}, metrics)
-	bookingRepo := bookingrepositories.NewPostgresBookingRepository(db).WithMovementEvents(movementWriter)
+	bookingRepo := bookingrepositories.NewPostgresBookingRepository(db).WithMovementEvents(movementWriter).WithOperationalStates(operationalStateRepo)
 	var riskStore bookingusecases.ScheduledRiskStore
 	if cfg.ScheduledRiskMonitorEnabled {
 		riskStore = bookingRepo

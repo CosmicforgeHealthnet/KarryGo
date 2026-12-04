@@ -50,7 +50,7 @@ type AssignmentStore interface {
 // type satisfies it implicitly and is wired in internal/app.
 type CommandStore interface {
 	Begin(ctx context.Context, q database.Querier, operation *models.CommandOperation) (*models.CommandOperation, bool, error)
-	ClaimDue(ctx context.Context, q database.Querier, limit int) ([]models.CommandOperation, error)
+	ClaimDue(ctx context.Context, q database.Querier, limit int, lease time.Duration) ([]models.CommandOperation, error)
 	SetStatus(ctx context.Context, q database.Querier, operationID string, status string, externalReference string, errorCode string, nextAttempt *time.Time) error
 }
 

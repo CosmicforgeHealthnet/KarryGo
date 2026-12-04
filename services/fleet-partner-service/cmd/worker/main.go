@@ -141,6 +141,10 @@ func main() {
 	}
 
 	var workers sync.WaitGroup
+	// X6: read-back of marketplace inline calls with unknown outcomes. Same
+	// gates as the API binary's in-process option; registered before the job
+	// worker starts claiming.
+	app.StartMarketplaceCommandReconciliation(ctx, cfg, pool, jobQueue, jobWorker, metrics, &workers)
 	workers.Add(1)
 	go func() { defer workers.Done(); jobWorker.Run(ctx) }()
 	if !cfg.IntegrationsKillSwitch {

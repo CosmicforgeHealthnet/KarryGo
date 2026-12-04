@@ -11,6 +11,7 @@ import (
 	providerauthrepositories "cosmicforge/logistics/services/hauling-service/internal/features/provider_auth/repositories"
 	providerprofilemodels "cosmicforge/logistics/services/hauling-service/internal/features/provider_profile/models"
 	"cosmicforge/logistics/shared/go/apperrors"
+	"cosmicforge/logistics/shared/go/fleetevents"
 )
 
 // ─── Profile repo (extends auth repo with write methods) ─────────────────────
@@ -49,8 +50,22 @@ type ProfileRepository interface {
 }
 
 type PostgresProfileRepository struct {
-	db *pgxpool.Pool
+	db       *pgxpool.Pool
+	platform *fleetevents.PlatformOutbox
 }
+
+// WithPlatformEvents makes a profile submission that moves the provider to
+// pending verification also record provider.verification.changed (PENDING)
+// for every Fleet organization actively linked to the provider, in the same
+// transaction (X6, Fleet gap 60-2). nil keeps the repository silent.
+func (r *PostgresProfileRepository) WithPlatformEvents(p *fleetevents.PlatformOutbox) *PostgresProfileRepository {
+	r.platform = p
+	return r
+}
+
+// linkedOrganizationsSQL lists the provider's ACTIVE Fleet organizations as one text[].
+const linkedOrganizationsSQL = `SELECT COALESCE(array_agg(DISTINCT organization_id::text ORDER BY organization_id::text), '{}'::text[])
+	FROM hauling_organization_provider_links WHERE provider_id::text = $1 AND state = 'ACTIVE'`
 
 func NewPostgresProfileRepository(db *pgxpool.Pool) *PostgresProfileRepository {
 	return &PostgresProfileRepository{db: db}
@@ -89,7 +104,35 @@ func (r *PostgresProfileRepository) ContactTaken(ctx context.Context, excludeID,
 }
 
 func (r *PostgresProfileRepository) UpdateProfile(ctx context.Context, params UpdateProfileParams) (providerauthmodels.Provider, error) {
-	row := r.db.QueryRow(ctx, `
+	if r.platform == nil || !params.SubmitForVerification {
+		return r.updateProfile(ctx, r.db, params)
+	}
+	var p providerauthmodels.Provider
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var prior string
+		err := tx.QueryRow(ctx, `SELECT COALESCE(onboarding_status, '') FROM truck_providers WHERE id = $1 FOR UPDATE`, params.ProviderID).Scan(&prior)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if p, err = r.updateProfile(ctx, tx, params); err != nil {
+			return err
+		}
+		if prior == providerauthmodels.OnboardingProfileNeeded && p.OnboardingStatus == providerauthmodels.OnboardingPendingVerification {
+			return r.platform.EmitForLinkedOrganizations(ctx, tx, linkedOrganizationsSQL, []any{params.ProviderID}, fleetevents.PlatformEvent{
+				EventType: fleetevents.EventProviderVerificationChanged, SubjectReference: params.ProviderID, ProviderID: params.ProviderID,
+				State: fleetevents.VerificationPending, ReasonCode: "PROFILE_SUBMITTED"})
+		}
+		return nil
+	})
+	return p, err
+}
+
+type profileQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func (r *PostgresProfileRepository) updateProfile(ctx context.Context, q profileQuerier, params UpdateProfileParams) (providerauthmodels.Provider, error) {
+	row := q.QueryRow(ctx, `
 		UPDATE truck_providers
 		SET first_name                    = $2,
 		    last_name                     = $3,
