@@ -141,6 +141,22 @@ func (r *Repository) ActiveChallengeRef(ctx context.Context, mission string, sta
 	return ref, err
 }
 
+// ExpiredChallenge names the latest challenge of a stage when it is past its
+// expiry and still renewable, with the mission's provider, for the stage's
+// bound holder only.
+func (r *Repository) ExpiredChallenge(ctx context.Context, mission string, stage Stage, holder string) (string, string, error) {
+	var ref, provider string
+	err := r.db.QueryRow(ctx, `SELECT h.challenge_ref,m.provider_ref FROM dispatch_vendor_handover_challenges h
+		JOIN dispatch_vendor_delivery_missions m ON m.mission_ref=h.mission_ref
+		WHERE h.mission_ref=$1 AND h.stage=$2 AND h.status IN ('ACTIVE','EXPIRED') AND h.expires_at<=now()
+		  AND h.version=(SELECT max(version) FROM dispatch_vendor_handover_challenges WHERE mission_ref=$1 AND stage=$2)
+		  AND CASE WHEN $2='DELIVERY' THEN m.receiver_ref ELSE m.provider_ref END=$3`, mission, stage, holder).Scan(&ref, &provider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrNotFound
+	}
+	return ref, provider, err
+}
+
 // ReadCredential reconstructs only a live challenge for its current bound
 // holder. The stored keyed hashes also reject older random-format challenges
 // until they are rotated by the existing resend contract.

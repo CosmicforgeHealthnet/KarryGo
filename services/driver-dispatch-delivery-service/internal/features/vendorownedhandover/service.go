@@ -94,6 +94,16 @@ func (s *Service) ReadCurrentCredential(ctx context.Context, mission string, sta
 		return CredentialView{}, ErrDisabled
 	}
 	ref, err := s.repo.ActiveChallengeRef(ctx, mission, stage)
+	if errors.Is(err, ErrNotFound) {
+		// Codes outlive their challenge lifetime in transit; the bound holder
+		// renews an expired one once, through the ordinary resend limits.
+		var old, provider string
+		if old, provider, err = s.repo.ExpiredChallenge(ctx, mission, stage, holder); err == nil {
+			if _, err = s.Resend(ctx, mission, stage, provider, "holder-renew:"+old, "holder", ""); err == nil {
+				ref, err = s.repo.ActiveChallengeRef(ctx, mission, stage)
+			}
+		}
+	}
 	if err != nil {
 		return CredentialView{}, err
 	}
