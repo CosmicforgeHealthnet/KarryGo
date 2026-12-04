@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,12 +28,17 @@ func TestStreamValuesCarriesFullEnvelope(t *testing.T) {
 		"event_id": "evt_1", "event_type": "organization.document.registered.v1",
 		"schema_version": 1, "aggregate_type": "document", "aggregate_id": "doc_1",
 		"organization_id": "org_1", "envelope": string(record.Payload),
+		"section61_event_type": "document.registered",
 	}
 	for key, wantValue := range want {
 		if values[key] != wantValue {
 			t.Errorf("streamValues[%s] = %v, want %v", key, values[key], wantValue)
 		}
 	}
+	if wire, _ := values["section61_envelope"].(string); !strings.Contains(wire, `"eventType":"document.registered"`) || !strings.Contains(wire, `"aggregate"`) {
+		t.Errorf("section61_envelope = %v", values["section61_envelope"])
+	}
+	delete(values, "section61_envelope")
 	if len(values) != len(want) {
 		t.Errorf("streamValues has %d fields, want %d: %+v", len(values), len(want), values)
 	}
