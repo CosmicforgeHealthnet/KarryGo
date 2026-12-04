@@ -151,7 +151,7 @@ func OrderProjectionPath(from, outcome string) []string {
 		return nil
 	}
 	if target == orders.StatusCancelled {
-		if orders.CanTransition(from, target) || from == orders.StatusAssigned || from == orders.StatusInProgress {
+		if orders.CanTransition(from, target) || from == orders.StatusAssigned || from == orders.StatusExecutionRequested || from == orders.StatusInProgress {
 			return []string{target}
 		}
 		return nil

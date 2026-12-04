@@ -73,6 +73,7 @@ func (h *Handler) RegisterTenantRoutes(group *gin.RouterGroup) {
 		"submitOrder":             h.submit,
 		"approveOrder":            h.approve,
 		"rejectOrder":             h.reject,
+		"requestOrderExecution":   h.requestExecution,
 		"confirmOrder":            h.confirm,
 		"cancelOrder":             h.cancel,
 		"listOrderHistory":        h.history,
@@ -226,6 +227,7 @@ type OrderView struct {
 	Priority               string         `json:"priority"`
 	SpecialInstructions    string         `json:"specialInstructions,omitempty"`
 	Status                 string         `json:"status"`
+	SpecStatus             string         `json:"specStatus"`
 	ApprovalRequestID      string         `json:"approvalRequestId,omitempty"`
 	Version                int64          `json:"version"`
 	CreatedAt              string         `json:"createdAt"`
@@ -250,6 +252,7 @@ func NewOrderView(o models.Order) OrderView {
 		Priority:               o.Priority,
 		SpecialInstructions:    o.SpecialInstructions,
 		Status:                 o.Status,
+		SpecStatus:             models.SpecStatus(o.Status),
 		ApprovalRequestID:      o.ApprovalRequestID,
 		Version:                o.Version,
 		CreatedAt:              formatTime(o.CreatedAt),
@@ -659,6 +662,32 @@ func (h *Handler) approve(c *gin.Context) {
 type rejectOrderRequest struct {
 	ReasonCode      string `json:"reasonCode"`
 	ExpectedVersion int64  `json:"expectedVersion"`
+}
+
+type requestExecutionRequest struct {
+	ExpectedVersion int64 `json:"expectedVersion"`
+}
+
+// requestExecution moves an ASSIGNED order to EXECUTION_REQUESTED.
+func (h *Handler) requestExecution(c *gin.Context) {
+	t, ok := requireTenant(c)
+	if !ok || !h.authorize(c, &t, PermissionOrdersManage) {
+		return
+	}
+	var body requestExecutionRequest
+	if !bindJSON(c, &body) {
+		return
+	}
+	result, err := h.service.RequestExecution(c.Request.Context(), t, c.Param("orderId"), expectedVersion(c, body.ExpectedVersion))
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
+	executions := result.Executions
+	if executions == nil {
+		executions = []usecases.ExecutionStatus{}
+	}
+	respond.OK(c, gin.H{"order": NewOrderView(result.Order), "executions": executions})
 }
 
 // reject returns an order under review to DRAFT.

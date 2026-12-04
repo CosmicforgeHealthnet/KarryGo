@@ -34,6 +34,9 @@ func (h *Handler) TenantRoutes() []Route {
 			Permission: PermissionOrdersConfirm, IdempotencyRequired: true, ExpectedVersionRequired: true},
 		{Method: "POST", Path: "/orders/:orderId/confirm", OperationID: "confirmOrder",
 			Permission: PermissionOrdersConfirm, IdempotencyRequired: true, ExpectedVersionRequired: true},
+		// Section 58.5 (W2): ASSIGNED -> EXECUTION_REQUESTED.
+		{Method: "POST", Path: "/orders/:orderId/request-execution", OperationID: "requestOrderExecution",
+			Permission: PermissionOrdersManage, IdempotencyRequired: true, ExpectedVersionRequired: true},
 		{Method: "POST", Path: "/orders/:orderId/cancel", OperationID: "cancelOrder",
 			Permission: PermissionOrdersCancel, IdempotencyRequired: true, ExpectedVersionRequired: true},
 		{Method: "GET", Path: "/orders/:orderId/history", OperationID: "listOrderHistory",

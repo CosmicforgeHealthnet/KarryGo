@@ -23,5 +23,7 @@ type Store interface {
 	Lock(ctx context.Context, q database.Querier, organizationID string, orderID string) (models.Order, error)
 	MarkAwaitingApproval(ctx context.Context, q database.Querier, organizationID string, orderID string, expectedVersion int64, approvalRequestID string, actorID string) (models.Order, error)
 	ReturnToDraft(ctx context.Context, q database.Querier, organizationID string, orderID string, expectedVersion int64, actorID string) (models.Order, error)
+	SetStatus(ctx context.Context, q database.Querier, organizationID, orderID string, expectedVersion int64, status, actorID string) (models.Order, error)
+	ExecutionsForOrder(ctx context.Context, q database.Querier, organizationID, orderID string) ([]repositories.OrderExecution, error)
 	UpdateFields(ctx context.Context, q database.Querier, organizationID string, orderID string, expectedVersion int64, o models.Order, returnToDraft bool) (models.Order, error)
 }

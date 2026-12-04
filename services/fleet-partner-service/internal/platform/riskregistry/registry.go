@@ -392,6 +392,8 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/orders/:orderId/submit", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/orders/:orderId/approve", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/orders/:orderId/reject", RiskClass: ratelimit.RiskSensitive},
+	// Section 58.5 (W2): request execution of an assigned order.
+	{Method: "POST", Path: "/fleet-partner/v1/orders/:orderId/request-execution", RiskClass: ratelimit.RiskSensitive},
 	// Shipment lifecycle commands (Sections 15, 58.6).
 	{Method: "POST", Path: "/fleet-partner/v1/shipments/:shipmentId/ready", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/shipments/:shipmentId/cancel", RiskClass: ratelimit.RiskSensitive},
