@@ -4,6 +4,7 @@ import (
 	"cosmicforge/logistics/shared/go/redisx"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -43,6 +44,14 @@ type Config struct {
 	// Section 22 owner admin-event snapshot (backfill). Default off.
 	AdminEventsSnapshotEnabled    bool
 	AdminEventsSnapshotSecretFile string
+
+	// X4 (Fleet gap 60-8): RealtimeAudiencesEnabled mounts the internal
+	// realtime-audience API (register/update/remove/publish over the
+	// websocket hub) for RealtimeAudienceCallers (default
+	// fleet-partner-service), authenticated with NOTIFICATION_SERVICE_SECRETS.
+	// Default false.
+	RealtimeAudiencesEnabled bool
+	RealtimeAudienceCallers  []string
 }
 
 type SMTPConfig struct {
@@ -99,6 +108,10 @@ func Load() Config {
 
 		AdminEventsSnapshotEnabled:    getEnvBool("NOTIFICATION_ADMIN_EVENTS_SNAPSHOT_ENABLED", false),
 		AdminEventsSnapshotSecretFile: os.Getenv("NOTIFICATION_ADMIN_EVENTS_SNAPSHOT_SECRET_FILE"),
+
+		// X4 (Fleet gap 60-8).
+		RealtimeAudiencesEnabled: getEnvBool("NOTIFICATION_REALTIME_AUDIENCES_ENABLED", false),
+		RealtimeAudienceCallers:  strings.Split(getEnv("NOTIFICATION_REALTIME_AUDIENCE_CALLERS", "fleet-partner-service"), ","),
 	}
 }
 
