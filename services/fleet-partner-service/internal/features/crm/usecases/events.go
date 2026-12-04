@@ -50,7 +50,10 @@ const (
 	// W4: an amendment proposing the next immutable version was recorded.
 	EventContractAmendmentCreated = "organization.contract.amendment_created.v1"
 
-	EventSLACreated             = "organization.sla.created.v1"
+	EventSLACreated = "organization.sla.created.v1"
+	// EventSLAUpdated (X3, Section 61.4 sla.updated): an edit of an existing
+	// SLA. UpdateSLA used to announce sla.created for an edit.
+	EventSLAUpdated             = "organization.sla.updated.v1"
 	EventSLAActivated           = "organization.sla.activated.v1"
 	EventSLASuspended           = "organization.sla.suspended.v1"
 	EventSLAOutcomeRecorded     = "organization.sla.outcome_recorded.v1"
@@ -317,6 +320,9 @@ func creditEventPayload(profile models.CreditProfile) map[string]any {
 func creditHoldEventPayload(profile models.CreditProfile, previous, reason string) map[string]any {
 	payload := creditEventPayload(profile)
 	payload["previousHoldStatus"] = previous
+	// X3: whether the previous hold blocked lets the wire name say
+	// credit_hold_created or credit_hold_lifted (ADR-019).
+	payload["previousBlocking"] = models.BlockingHold(previous)
 	payload["reasonCode"] = reason
 	return payload
 }

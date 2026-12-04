@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/bulkimports/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/bulkimports/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
@@ -71,14 +72,18 @@ func (s *Service) RunWorkerPass(ctx context.Context, cfg WorkerConfig) (WorkerRe
 				continue
 			}
 			if file.SizeBytes > s.opts.MaxBytes || strings.ToUpper(file.Format) != imp.FileFormat {
-				_ = s.opts.Repository.SetValidated(ctx, nil, imp.ID, 0, 0, 0, models.StatusValidationFailed)
+				_ = s.settleImport(ctx, imp, models.StatusValidationFailed, func(q database.Querier) error {
+					return s.opts.Repository.SetValidated(ctx, q, imp.ID, 0, 0, 0, models.StatusValidationFailed)
+				})
 				_ = s.opts.Repository.Attempt(ctx, imp.OrganizationID, imp.ID, "FAILED", "bulk_import_invalid_file", imp.Attempts)
 				result.Failed++
 				continue
 			}
 			rows, parseErr := parse(file.Content, imp.FileFormat)
 			if parseErr != nil || len(rows) > s.opts.MaxRows {
-				_ = s.opts.Repository.SetValidated(ctx, nil, imp.ID, len(rows), 0, len(rows), models.StatusValidationFailed)
+				_ = s.settleImport(ctx, imp, models.StatusValidationFailed, func(q database.Querier) error {
+					return s.opts.Repository.SetValidated(ctx, q, imp.ID, len(rows), 0, len(rows), models.StatusValidationFailed)
+				})
 				result.Failed++
 				continue
 			}
@@ -107,7 +112,9 @@ func (s *Service) RunWorkerPass(ctx context.Context, cfg WorkerConfig) (WorkerRe
 			if valid == 0 {
 				next = models.StatusValidationFailed
 			}
-			if err = s.opts.Repository.SetValidated(ctx, nil, imp.ID, len(rows), valid, invalid, next); err != nil {
+			if err = s.settleImport(ctx, imp, next, func(q database.Querier) error {
+				return s.opts.Repository.SetValidated(ctx, q, imp.ID, len(rows), valid, invalid, next)
+			}); err != nil {
 				return result, err
 			}
 			result.Validated++
@@ -157,7 +164,9 @@ func (s *Service) RunWorkerPass(ctx context.Context, cfg WorkerConfig) (WorkerRe
 					reportID, _ = s.opts.Media.WriteErrorReport(ctx, tc, imp.ID, raw)
 				}
 			}
-			if err = s.opts.Repository.Finalize(ctx, nil, imp.ID, status, reportID, imported, failed); err != nil {
+			if err = s.settleImport(ctx, imp, status, func(q database.Querier) error {
+				return s.opts.Repository.Finalize(ctx, q, imp.ID, status, reportID, imported, failed)
+			}); err != nil {
 				return result, err
 			}
 			_ = s.opts.Repository.Attempt(ctx, imp.OrganizationID, imp.ID, "COMPLETED", "", imp.Attempts)

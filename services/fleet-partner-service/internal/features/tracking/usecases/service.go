@@ -32,6 +32,7 @@ type Repository interface {
 	RecordInbound(ctx context.Context, q database.Querier, e models.TrackingEvent, payloadHash string) (bool, error)
 	LockProjection(ctx context.Context, q database.Querier, sourceService, trip string) (int64, string, string, error)
 	RecordConflict(ctx context.Context, q database.Querier, e models.TrackingEvent, existingHash, receivedHash string) error
+	PriorState(ctx context.Context, q database.Querier, sourceService, trip string) (string, *float64, *float64, error)
 	UpsertProjection(ctx context.Context, q database.Querier, e models.TrackingEvent, receivedAt time.Time, payloadHash, freshness, gapStatus string, reconciledAt *time.Time, retentionExpiresAt time.Time) error
 	Get(ctx context.Context, org, trip string) (models.TrackingProjection, error)
 	List(ctx context.Context, org string, f dispatchmodels.PageFilter, limit int) ([]models.TrackingProjection, error)
@@ -168,6 +169,14 @@ func (s *Service) IngestTracking(ctx context.Context, e models.TrackingEvent) (m
 			gapState = "GAP_DETECTED"
 			disposition = "GAP_DETECTED"
 		}
+		change := "CREATED"
+		if x == nil {
+			priorStatus, priorLat, priorLng, px := s.repo.PriorState(ctx, tx, e.SourceService, e.CanonicalTripReference)
+			if px != nil {
+				return px
+			}
+			change = models.ProjectionChange(priorStatus, priorLat, priorLng, e)
+		}
 		if x = s.repo.UpsertProjection(ctx, tx, e, now, sum, fresh, gapState, nullableReconciledAt(reconciled, now), now.Add(s.o.TrackingRetention)); x != nil {
 			return x
 		}
@@ -203,7 +212,7 @@ func (s *Service) IngestTracking(ctx context.Context, e models.TrackingEvent) (m
 			} else if reconciled {
 				eventType = "tracking_projection.reconciled.v1"
 			}
-			if x = s.o.Events.Publish(ctx, tx, eventType, "tracking_projection", e.CanonicalTripReference, e.SourceVersion, e.OrganizationID, "", map[string]any{"canonicalTripReference": e.CanonicalTripReference, "sourceService": e.SourceService, "sourceVersion": e.SourceVersion, "freshnessStatus": fresh, "gapStatus": gapState}); x != nil {
+			if x = s.o.Events.Publish(ctx, tx, eventType, "tracking_projection", e.CanonicalTripReference, e.SourceVersion, e.OrganizationID, "", map[string]any{"canonicalTripReference": e.CanonicalTripReference, "sourceService": e.SourceService, "sourceVersion": e.SourceVersion, "freshnessStatus": fresh, "gapStatus": gapState, "change": change, "operationalStatus": e.OperationalStatus}); x != nil {
 				return x
 			}
 		}

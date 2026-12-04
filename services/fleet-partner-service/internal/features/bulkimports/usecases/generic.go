@@ -22,6 +22,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
+	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/bulkimports/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/bulkimports/repositories"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
@@ -168,7 +171,22 @@ func (s *Service) CreateGeneric(ctx context.Context, t tenant.Context, in Create
 		RequestFingerprint: genericFingerprint(t.OrganizationID, in.BranchID, importType, in.MediaFileID, format,
 			mode, schemaVersion),
 	}
-	created, err := s.opts.Repository.CreateGeneric(ctx, nil, job)
+	// Section 61.8 (X3): a generic import is requested exactly like a legacy
+	// one (bulk_import.created on storage, import.requested on the wire).
+	var created models.Import
+	err := s.settleImport(ctx, job, "", func(q database.Querier) error {
+		var createErr error
+		created, createErr = s.opts.Repository.CreateGeneric(ctx, q, job)
+		if createErr != nil || s.opts.Events == nil || q == nil {
+			return createErr
+		}
+		tx, _ := q.(pgx.Tx)
+		if tx == nil {
+			return nil
+		}
+		return s.opts.Events.Publish(ctx, tx, "bulk_import.created.v1", "bulk_import", created.ID, created.Version,
+			t.OrganizationID, t.CorrelationID, map[string]any{"importId": created.ID, "mediaFileId": created.MediaFileID, "importType": created.ImportType})
+	})
 	if err != nil {
 		if errors.Is(err, repositories.ErrConflict) {
 			return models.Import{}, errorcodes.Conflict("import_conflict", "This import already exists.")

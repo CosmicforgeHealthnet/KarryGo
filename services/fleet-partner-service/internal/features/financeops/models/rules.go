@@ -190,7 +190,7 @@ type OverdueReceivable struct{ OrganizationID, InvoiceID string }
 // InvoiceStatusChange is one row of the invoice status history.
 type InvoiceStatusChange struct {
 	PreviousStatus, NewStatus, Command, ActorType, ActorID, Reason, ApprovalReference string
-	Version                                                                          int64
+	Version                                                                           int64
 }
 
 // ReceivableState is the locked state of an invoice's receivable.
@@ -218,6 +218,21 @@ func ReceivableStatusAfterCredit(outstanding, paid int64) string {
 type ExpenseState struct {
 	Status, Branch, Submitter, Currency string
 	Version, Amount                     int64
+}
+
+// ExpenseCommandEvent is the outbox event of a successful expense command
+// (X3). The event used to be built as "expense."+command+"d", which named a
+// submission "expense.submitd" and a rejection "expense.rejectd".
+func ExpenseCommandEvent(command string) string {
+	switch command {
+	case "submit":
+		return "expense.submitted.v1"
+	case "approve":
+		return "expense.approved.v1"
+	case "reject":
+		return "expense.rejected.v1"
+	}
+	return "expense.updated.v1"
 }
 
 // NextExpenseStatus validates submit, approve and reject.

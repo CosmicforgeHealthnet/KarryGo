@@ -5,6 +5,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
@@ -109,7 +112,15 @@ func (s *Service) generateOne(ctx context.Context, cfg WorkerConfig, job models.
 		ttl = short
 	}
 	expiresAt := s.opts.Now().UTC().Add(ttl)
-	if err := s.opts.Repository.Complete(ctx, nil, job.ID, mediaFileID, len(rows), &expiresAt); err != nil {
+	if err := s.withinTx(ctx, func(q database.Querier, tx pgx.Tx) error {
+		version, err := s.opts.Repository.Complete(ctx, q, job.ID, mediaFileID, len(rows), &expiresAt)
+		if err != nil {
+			return err
+		}
+		done := job
+		done.Status, done.Version = models.StatusReady, version
+		return s.publish(ctx, tx, "export.completed.v1", done, map[string]any{"fileId": mediaFileID, "rowCount": len(rows), "expiresAt": expiresAt})
+	}); err != nil {
 		return s.failAttempt(ctx, cfg, job, "persist_failed")
 	}
 	_ = s.opts.Repository.Attempt(ctx, job.OrganizationID, job.ID, "COMPLETED", "", job.Attempts)
@@ -139,7 +150,21 @@ func (s *Service) RunExpiryPass(ctx context.Context, batch int) (int64, error) {
 	if batch <= 0 {
 		batch = 200
 	}
-	return s.opts.Repository.ExpireReady(ctx, batch)
+	var expired int64
+	err := s.withinTx(ctx, func(q database.Querier, tx pgx.Tx) error {
+		jobs, err := s.opts.Repository.ExpireReady(ctx, q, batch)
+		if err != nil {
+			return err
+		}
+		expired = int64(len(jobs))
+		for _, job := range jobs {
+			if err := s.publish(ctx, tx, "export.expired.v1", job, map[string]any{}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return expired, err
 }
 
 func withDefaults(cfg WorkerConfig) WorkerConfig {

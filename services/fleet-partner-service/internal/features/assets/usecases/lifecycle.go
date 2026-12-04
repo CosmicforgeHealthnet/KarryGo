@@ -80,7 +80,10 @@ func (s *Service) UnassignProvider(ctx context.Context, t tenant.Context, assetI
 		if x = s.assetHistory(ctx, tx, t, assetID, lock.OperationalStatus, next, lock.LifecycleStatus, "UNASSIGN_PROVIDER", assetVersion, map[string]any{"assignmentId": out.ID, "previousAssignmentStatus": previous, "reason": in.Reason}); x != nil {
 			return x
 		}
-		return s.record(ctx, tx, t, "asset.unassigned.v1", "asset", assetID, assetVersion, map[string]any{"assetId": assetID, "assignmentId": out.ID, "providerMembershipId": out.ProviderMembershipID, "assignmentStatus": out.Status, "operationalStatus": next})
+		if x = s.record(ctx, tx, t, "asset.unassigned.v1", "asset", assetID, assetVersion, map[string]any{"assetId": assetID, "assignmentId": out.ID, "providerMembershipId": out.ProviderMembershipID, "assignmentStatus": out.Status, "operationalStatus": next}); x != nil {
+			return x
+		}
+		return s.providerAssetChanged(ctx, tx, t, out)
 	})
 	return out, e
 }

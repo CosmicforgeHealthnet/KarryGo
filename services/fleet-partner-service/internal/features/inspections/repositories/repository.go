@@ -90,8 +90,8 @@ func scanInspection(row pgx.Row) (models.Inspection, error) {
 	return v, e
 }
 
-func (r *Repository) InsertInspection(ctx context.Context, v *models.Inspection) error {
-	return r.db.QueryRow(ctx, `INSERT INTO fleet_partner_inspections(id,organization_id,asset_id,template_id,inspector_membership_id,assignment_id,trip_reference,status,started_at)VALUES($1,$2,$3,$4,$5,$6,$7,'IN_PROGRESS',$8)RETURNING version,created_at,updated_at`, v.ID, v.OrganizationID, v.AssetID, v.TemplateID, v.InspectorMembershipID, v.AssignmentID, v.TripReference, v.StartedAt).Scan(&v.Version, &v.CreatedAt, &v.UpdatedAt)
+func (r *Repository) InsertInspection(ctx context.Context, q database.Querier, v *models.Inspection) error {
+	return r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_inspections(id,organization_id,asset_id,template_id,inspector_membership_id,assignment_id,trip_reference,status,started_at)VALUES($1,$2,$3,$4,$5,$6,$7,'IN_PROGRESS',$8)RETURNING version,created_at,updated_at`, v.ID, v.OrganizationID, v.AssetID, v.TemplateID, v.InspectorMembershipID, v.AssignmentID, v.TripReference, v.StartedAt).Scan(&v.Version, &v.CreatedAt, &v.UpdatedAt)
 }
 
 func (r *Repository) GetInspection(ctx context.Context, org, id string) (models.Inspection, error) {

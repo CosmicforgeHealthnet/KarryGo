@@ -351,9 +351,31 @@ func (s *Service) Assign(ctx context.Context, t tenant.Context, assetID string, 
 		if e := s.repo.MarkAssigned(ctx, tx, assetID); e != nil {
 			return e
 		}
-		return s.record(ctx, tx, t, "asset.assigned.v1", "asset_assignment", v.ID, v.Version, v)
+		if e := s.record(ctx, tx, t, "asset.assigned.v1", "asset_assignment", v.ID, v.Version, v); e != nil {
+			return e
+		}
+		return s.providerAssetChanged(ctx, tx, t, v)
 	})
 	return v, e
+}
+
+// providerAssetChanged announces the Section 61.2 provider_asset.changed
+// event (X3) on the provider membership whose asset allocation changed, in
+// the transaction of the change. The asset itself announces asset.assigned
+// or asset.unassigned; this is the provider-side fact. The payload carries
+// assignmentStatus, never "status", so eligibility receivers do not read an
+// allocation as an asset restriction state.
+func (s *Service) providerAssetChanged(ctx context.Context, tx pgx.Tx, t tenant.Context, v models.Assignment) error {
+	if s.o.Events == nil || v.ProviderMembershipID == "" {
+		return nil
+	}
+	period := map[string]any{"startAt": v.StartAt}
+	if v.EndAt != nil {
+		period["endAt"] = v.EndAt
+	}
+	return s.o.Events.Publish(ctx, tx, "provider_asset.changed.v1", "provider_membership", v.ProviderMembershipID, v.Version,
+		t.OrganizationID, t.CorrelationID, map[string]any{"membershipId": v.ProviderMembershipID, "assetId": v.AssetID,
+			"assignmentId": v.ID, "assignmentStatus": v.Status, "period": period})
 }
 func (s *Service) AddDocument(ctx context.Context, t tenant.Context, assetID string, v models.Document) (models.Document, error) {
 	if e := s.gate(s.o.Flags.Assets, true); e != nil {

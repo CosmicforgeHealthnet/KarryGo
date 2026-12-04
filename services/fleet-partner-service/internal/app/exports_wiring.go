@@ -509,6 +509,7 @@ func BuildExportsService(cfg config.Config, pool *pgxpool.Pool, publisher *event
 	return exportsusecases.NewService(exportsusecases.Options{
 		Pool:       pool,
 		Repository: exportsrepos.NewRepository(pool),
+		Events:     publisher,
 		Exporters:  exporters,
 		Media:      media,
 		Metrics:    metrics,

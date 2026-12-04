@@ -413,7 +413,19 @@ func (s *Service) queueScheduledReports(ctx context.Context, now time.Time) erro
 // generateRun produces a queued run from its own snapshots: the permitted
 // branches captured at request time, never the requester's current access.
 func (s *Service) generateRun(ctx context.Context, organizationID, runID string) error {
-	reportType, rawFilters, rawPerms, ok, err := s.o.Store.ClaimRun(ctx, organizationID, runID)
+	var reportType string
+	var rawFilters, rawPerms []byte
+	ok := false
+	err := s.o.Store.WithinTx(ctx, func(tx pgx.Tx) error {
+		var started bool
+		var claimErr error
+		reportType, rawFilters, rawPerms, started, ok, claimErr = s.o.Store.ClaimRun(ctx, tx, organizationID, runID)
+		if claimErr != nil || !started {
+			return claimErr
+		}
+		// Section 61.8 (X3): the run leaves the queue.
+		return s.record(ctx, tx, reportGeneratorTenant(organizationID, runID), "report_run.started.v1", "report_run", runID, 2, map[string]any{"reportRunId": runID, "reportType": reportType, "status": "RUNNING"})
+	})
 	if err != nil || !ok {
 		return err
 	}
@@ -440,7 +452,7 @@ func (s *Service) generateRun(ctx context.Context, organizationID, runID string)
 		if err != nil || !changed {
 			return err
 		}
-		return s.record(ctx, tx, t, "report_run.ready.v1", "report_run", runID, 2, map[string]any{"reportRunId": runID, "reportType": reportType, "rowCount": result.RowCount()})
+		return s.record(ctx, tx, t, "report_run.ready.v1", "report_run", runID, 3, map[string]any{"reportRunId": runID, "reportType": reportType, "rowCount": result.RowCount()})
 	})
 }
 
@@ -453,7 +465,7 @@ func (s *Service) failRun(ctx context.Context, organizationID, runID, reportType
 		if err != nil || !changed {
 			return err
 		}
-		return s.record(ctx, tx, t, "report_run.failed.v1", "report_run", runID, 2, map[string]any{"reportRunId": runID, "reportType": reportType, "errorCode": code})
+		return s.record(ctx, tx, t, "report_run.failed.v1", "report_run", runID, 3, map[string]any{"reportRunId": runID, "reportType": reportType, "errorCode": code})
 	})
 }
 

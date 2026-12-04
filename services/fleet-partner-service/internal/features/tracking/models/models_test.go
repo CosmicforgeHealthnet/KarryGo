@@ -30,3 +30,27 @@ func TestProjectionKeyRoundTrips(t *testing.T) {
 		t.Fatalf("split = %q %q %v", source, trip, ok)
 	}
 }
+
+// TestProjectionChange names the kind of change an event applies (X3,
+// Section 61.3 trip_projection.*).
+func TestProjectionChange(t *testing.T) {
+	lat, lon, lat2 := 6.5, 3.3, 6.6
+	cases := []struct {
+		priorStatus string
+		priorLat    *float64
+		event       TrackingEvent
+		want        string
+	}{
+		{"IN_PROGRESS", &lat, TrackingEvent{OperationalStatus: "IN_PROGRESS", Latitude: &lat, Longitude: &lon}, ""},
+		{"IN_PROGRESS", &lat, TrackingEvent{OperationalStatus: "IN_PROGRESS", Latitude: &lat2, Longitude: &lon}, "LOCATION_UPDATED"},
+		{"IN_PROGRESS", &lat, TrackingEvent{OperationalStatus: "AT_PICKUP", Latitude: &lat, Longitude: &lon}, "STATE_CHANGED"},
+		{"IN_PROGRESS", &lat, TrackingEvent{OperationalStatus: "DELIVERED"}, "COMPLETED"},
+		{"IN_PROGRESS", &lat, TrackingEvent{OperationalStatus: "CANCELLED"}, "CANCELLED"},
+		{"COMPLETED", &lat, TrackingEvent{OperationalStatus: "COMPLETED", Latitude: &lat, Longitude: &lon}, ""},
+	}
+	for i, c := range cases {
+		if got := ProjectionChange(c.priorStatus, c.priorLat, &lon, c.event); got != c.want {
+			t.Errorf("case %d = %q, want %q", i, got, c.want)
+		}
+	}
+}

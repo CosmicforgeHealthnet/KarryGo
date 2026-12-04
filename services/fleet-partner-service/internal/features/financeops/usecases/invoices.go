@@ -408,6 +408,13 @@ func (s *Service) CreditInvoice(ctx context.Context, t tenant.Context, id string
 		if err != nil {
 			return err
 		}
+		// Section 61.8 (X3): a credit note that clears the balance credits the
+		// invoice.
+		if newStatus == "CREDITED" && state.Status != "CREDITED" {
+			if err := s.record(ctx, tx, t, "invoice.credited.v1", "invoice", id, nv, map[string]any{"invoiceId": id, "status": newStatus, "previousStatus": state.Status, "currency": state.Currency, "creditNoteId": noteID}); err != nil {
+				return err
+			}
+		}
 		if err := s.record(ctx, tx, t, "receivable.adjusted.v1", "receivable", receivable.ID, nv, map[string]any{"receivableId": receivable.ID, "invoiceId": id, "currency": state.Currency, "creditAmountMinor": in.AmountMinor, "outstandingAmountMinor": newOutstanding}); err != nil {
 			return err
 		}
@@ -486,8 +493,15 @@ func (s *Service) ApplyPayment(ctx context.Context, in models.PaymentEvent) erro
 				return err
 			}
 		}
-		if err := s.o.Store.SetInvoicePaymentStatus(ctx, tx, in.OrganizationID, in.InvoiceID, status); err != nil {
+		previousInvoiceStatus, invoiceVersion, err := s.o.Store.SetInvoicePaymentStatus(ctx, tx, in.OrganizationID, in.InvoiceID, status)
+		if err != nil {
 			return err
+		}
+		// Section 61.8 (X3): the invoice's own payment state, once per move.
+		if invoiceVersion > 0 && previousInvoiceStatus != status {
+			if err := s.record(ctx, tx, t, "invoice."+strings.ToLower(status)+".v1", "invoice", in.InvoiceID, invoiceVersion, map[string]any{"invoiceId": in.InvoiceID, "status": status, "previousStatus": previousInvoiceStatus, "currency": currency, "paidMinor": newPaid, "outstandingMinor": newOutstanding}); err != nil {
+				return err
+			}
 		}
 		return s.record(ctx, tx, t, "receivable.payment_applied.v1", "receivable", receivable.ID, in.SourceVersion, map[string]any{"receivableId": receivable.ID, "invoiceId": in.InvoiceID, "currency": currency, "amountMinor": amount, "status": status, "sourceVersion": in.SourceVersion})
 	})

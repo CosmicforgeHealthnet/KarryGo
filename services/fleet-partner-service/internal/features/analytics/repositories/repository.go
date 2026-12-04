@@ -207,13 +207,17 @@ func (r *Repository) ListRuns(ctx context.Context, organizationID, requester str
 	return jsonList(r.pool.Query(ctx, `SELECT row_to_json(x) FROM (SELECT id,organization_id,definition_id,report_type,status,row_count,error_code,requested_by,created_at,completed_at,expires_at FROM fleet_partner_report_runs WHERE organization_id=$1 ORDER BY created_at DESC,id LIMIT 500) x`, organizationID))
 }
 
-// ClaimRun moves a queued run to RUNNING and returns its snapshot.
-func (r *Repository) ClaimRun(ctx context.Context, organizationID, id string) (reportType string, filters, permissions []byte, ok bool, err error) {
-	err = r.pool.QueryRow(ctx, `UPDATE fleet_partner_report_runs SET status='RUNNING',started_at=now() WHERE organization_id=$1 AND id=$2 AND status IN('QUEUED','RUNNING') RETURNING report_type,filter_snapshot,permission_snapshot`, organizationID, id).Scan(&reportType, &filters, &permissions)
+// ClaimRun moves a queued run to RUNNING and returns its snapshot. started
+// reports whether this call moved it out of QUEUED (a retried job reclaims a
+// RUNNING run), so report_run.started is announced once (X3).
+func (r *Repository) ClaimRun(ctx context.Context, q database.Querier, organizationID, id string) (reportType string, filters, permissions []byte, started, ok bool, err error) {
+	var prior string
+	err = r.q(q).QueryRow(ctx, `WITH prior AS (SELECT status FROM fleet_partner_report_runs WHERE organization_id=$1 AND id=$2 FOR UPDATE)
+UPDATE fleet_partner_report_runs r SET status='RUNNING',started_at=now() FROM prior WHERE r.organization_id=$1 AND r.id=$2 AND prior.status IN('QUEUED','RUNNING') RETURNING r.report_type,r.filter_snapshot,r.permission_snapshot,prior.status`, organizationID, id).Scan(&reportType, &filters, &permissions, &prior)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil, nil, false, nil
+		return "", nil, nil, false, false, nil
 	}
-	return reportType, filters, permissions, err == nil, err
+	return reportType, filters, permissions, prior == "QUEUED", err == nil, err
 }
 
 // CompleteRun stores a running run's result. It reports whether this call

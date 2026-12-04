@@ -39,7 +39,7 @@ func (s *Service) SaveNotificationRule(ctx context.Context, t tenant.Context, in
 	}
 	id := ids.New("ntr")
 	err := s.o.Store.WithinTx(ctx, func(tx pgx.Tx) error {
-		existingID, version, err := s.o.Store.LockRule(ctx, tx, t.OrganizationID, in.EventType, in.RecipientScope)
+		existingID, version, wasEnabled, err := s.o.Store.LockRule(ctx, tx, t.OrganizationID, in.EventType, in.RecipientScope)
 		if err == nil {
 			if in.ExpectedVersion <= 0 || version != in.ExpectedVersion {
 				return apperrors.Conflict("Notification rule version changed.", nil)
@@ -49,7 +49,7 @@ func (s *Service) SaveNotificationRule(ctx context.Context, t tenant.Context, in
 				return err
 			}
 			version++
-			return s.record(ctx, tx, t, "notification_rule.updated.v1", "notification_rule", id, version, map[string]any{"notificationRuleId": id, "eventType": in.EventType, "enabled": enabled})
+			return s.record(ctx, tx, t, "notification_rule.updated.v1", "notification_rule", id, version, map[string]any{"notificationRuleId": id, "eventType": in.EventType, "enabled": enabled, "previousEnabled": wasEnabled})
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err

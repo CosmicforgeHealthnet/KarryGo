@@ -20,6 +20,7 @@ type Store interface {
 	GetSupportCase(ctx context.Context, organizationID, caseID string) (map[string]any, error)
 	ListSupportCases(ctx context.Context, organizationID string) ([]map[string]any, error)
 	LockSupportCase(ctx context.Context, q database.Querier, organizationID, caseID string) (string, int64, error)
+	SupportCaseStatus(ctx context.Context, q database.Querier, organizationID, caseID string) (string, error)
 	InsertEventSupportCase(ctx context.Context, q database.Querier, id string, in models.SupportEvent) error
 	InsertSupportInbox(ctx context.Context, q database.Querier, in models.SupportEvent, result string) error
 	ApplySupportEvent(ctx context.Context, q database.Querier, in models.SupportEvent, gap string) error

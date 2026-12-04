@@ -34,7 +34,7 @@ type Store interface {
 	MarkInvoiceVoided(ctx context.Context, q database.Querier, organizationID, invoiceID, creditNoteID string) error
 	InsertInvoiceSnapshot(ctx context.Context, q database.Querier, organizationID, invoiceID string, version int64, snapshot []byte, actorID string) error
 	CreditInvoiceTotals(ctx context.Context, q database.Querier, organizationID, id string, amount int64, status string) (int64, error)
-	SetInvoicePaymentStatus(ctx context.Context, q database.Querier, organizationID, invoiceID, status string) error
+	SetInvoicePaymentStatus(ctx context.Context, q database.Querier, organizationID, invoiceID, status string) (string, int64, error)
 	InsertCreditNote(ctx context.Context, q database.Querier, id, organizationID, invoiceID, currency string, amount int64, affectedLines json.RawMessage, reason, actorID string) error
 	GetCreditNote(ctx context.Context, organizationID, id string) (map[string]any, error)
 
@@ -70,7 +70,7 @@ type Store interface {
 	UpdateExpense(ctx context.Context, q database.Querier, organizationID, id string, in models.ExpenseInput, currency string) (int64, error)
 	SetExpenseStatus(ctx context.Context, q database.Querier, organizationID, id, status, actorID string) (int64, error)
 	MarkExpenseReversed(ctx context.Context, q database.Querier, organizationID, id string) (int64, error)
-	MarkExpensePosted(ctx context.Context, organizationID, id, operationID string) error
+	MarkExpensePosted(ctx context.Context, q database.Querier, organizationID, id, operationID string) (int64, bool, error)
 	InsertExpenseHistory(ctx context.Context, q database.Querier, organizationID, id, previous, next string, snapshot []byte, actorID, reason string, version int64) error
 	InsertExpenseReversal(ctx context.Context, q database.Querier, organizationID, id string, amount int64, currency, reason, postingOperationID, actorID string) error
 

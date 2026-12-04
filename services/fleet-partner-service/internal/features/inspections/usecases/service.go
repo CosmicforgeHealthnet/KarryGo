@@ -162,7 +162,14 @@ func (s *Service) CreateInspection(ctx context.Context, t tenant.Context, v mode
 	v.Status = "IN_PROGRESS"
 	now := s.o.Now()
 	v.StartedAt = &now
-	e := s.repo.InsertInspection(ctx, &v)
+	// Section 61.5 (X3): an inspection is created IN_PROGRESS, so its
+	// creation is the inspection starting.
+	e := s.tx(ctx, func(tx pgx.Tx) error {
+		if x := s.repo.InsertInspection(ctx, tx, &v); x != nil {
+			return x
+		}
+		return s.record(ctx, tx, t, "inspection.started.v1", "inspection", v.ID, v.Version, map[string]any{"inspectionId": v.ID, "assetId": v.AssetID, "templateId": v.TemplateID, "inspectorMembershipId": v.InspectorMembershipID, "status": v.Status})
+	})
 	return v, e
 }
 func (s *Service) GetInspection(ctx context.Context, t tenant.Context, id string) (models.Inspection, error) {

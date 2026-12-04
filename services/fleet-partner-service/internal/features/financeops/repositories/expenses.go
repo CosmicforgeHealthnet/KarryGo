@@ -70,9 +70,16 @@ func (r *Repository) MarkExpenseReversed(ctx context.Context, q database.Querier
 }
 
 // MarkExpensePosted records the confirmed posting of an approved expense.
-func (r *Repository) MarkExpensePosted(ctx context.Context, organizationID, id, operationID string) error {
-	_, err := r.pool.Exec(ctx, `UPDATE fleet_partner_expenses SET status='POSTED',posting_reference=(SELECT external_operation_reference FROM fleet_partner_financial_posting_operations WHERE id=$3),version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND status IN('APPROVED','POSTING')`, organizationID, id, operationID)
-	return err
+//
+// X3: it joins the caller's transaction and reports the new version and
+// whether the expense moved, so expense.paid is announced exactly once.
+func (r *Repository) MarkExpensePosted(ctx context.Context, q database.Querier, organizationID, id, operationID string) (int64, bool, error) {
+	var version int64
+	err := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_expenses SET status='POSTED',posting_reference=(SELECT external_operation_reference FROM fleet_partner_financial_posting_operations WHERE id=$3),version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND status IN('APPROVED','POSTING') RETURNING version`, organizationID, id, operationID).Scan(&version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	return version, err == nil, err
 }
 
 // InsertExpenseHistory appends an expense transition.

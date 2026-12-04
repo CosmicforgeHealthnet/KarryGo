@@ -202,7 +202,14 @@ func (s *Service) handleExpensePosting(ctx context.Context, job jobs.Job) error 
 			return err
 		}
 	}
-	return s.o.Store.MarkExpensePosted(ctx, org, id, opID)
+	// Section 61.8 (X3): the confirmed posting is the expense being paid.
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		nv, posted, err := s.o.Store.MarkExpensePosted(ctx, tx, org, id, opID)
+		if err != nil || !posted {
+			return err
+		}
+		return s.record(ctx, tx, t, "expense.paid.v1", "expense", id, nv, map[string]any{"expenseId": id, "status": "POSTED", "currency": currency, "amountMinor": amount, "postingOperationId": opID})
+	})
 }
 func (s *Service) handlePostingReconcile(ctx context.Context, job jobs.Job) error {
 	v, err := financeJobPayload(job)

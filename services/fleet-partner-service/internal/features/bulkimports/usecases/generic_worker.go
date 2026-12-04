@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/bulkimports/models"
 	"cosmicforge/logistics/shared/go/apperrors"
 )
@@ -179,7 +180,9 @@ func (s *Service) runValidation(ctx context.Context, cfg GenericWorkerConfig, jo
 		return
 	}
 	if file.SizeBytes > s.opts.MaxBytes || strings.ToUpper(file.Format) != "CSV" {
-		_ = s.opts.Repository.SetValidationOutcome(ctx, nil, job.ID, 0, 0, 0, models.StatusValidationFailed)
+		_ = s.settleImport(ctx, job, models.StatusValidationFailed, func(q database.Querier) error {
+			return s.opts.Repository.SetValidationOutcome(ctx, q, job.ID, 0, 0, 0, models.StatusValidationFailed)
+		})
 		_ = s.opts.Repository.Attempt(ctx, job.OrganizationID, job.ID, "FAILED", "import_invalid_file", job.Attempts)
 		result.Failed++
 		return
@@ -198,13 +201,17 @@ func (s *Service) runValidation(ctx context.Context, cfg GenericWorkerConfig, jo
 
 	header, err := readHeader(file.Content)
 	if err != nil {
-		_ = s.opts.Repository.SetValidationOutcome(ctx, nil, job.ID, 0, 0, 0, models.StatusValidationFailed)
+		_ = s.settleImport(ctx, job, models.StatusValidationFailed, func(q database.Querier) error {
+			return s.opts.Repository.SetValidationOutcome(ctx, q, job.ID, 0, 0, 0, models.StatusValidationFailed)
+		})
 		_ = s.opts.Repository.Attempt(ctx, job.OrganizationID, job.ID, "FAILED", "import_unreadable", job.Attempts)
 		result.Failed++
 		return
 	}
 	if missing := missingColumns(header, adapter.RequiredColumns()); len(missing) > 0 {
-		_ = s.opts.Repository.SetValidationOutcome(ctx, nil, job.ID, 0, 0, 0, models.StatusValidationFailed)
+		_ = s.settleImport(ctx, job, models.StatusValidationFailed, func(q database.Querier) error {
+			return s.opts.Repository.SetValidationOutcome(ctx, q, job.ID, 0, 0, 0, models.StatusValidationFailed)
+		})
 		_ = s.opts.Repository.Attempt(ctx, job.OrganizationID, job.ID, "FAILED", "import_missing_columns", job.Attempts)
 		result.Failed++
 		return
@@ -212,7 +219,9 @@ func (s *Service) runValidation(ctx context.Context, cfg GenericWorkerConfig, jo
 
 	rawRows, err := parseGenericCSV(file.Content)
 	if err != nil || len(rawRows) > s.opts.MaxRows {
-		_ = s.opts.Repository.SetValidationOutcome(ctx, nil, job.ID, len(rawRows), 0, len(rawRows), models.StatusValidationFailed)
+		_ = s.settleImport(ctx, job, models.StatusValidationFailed, func(q database.Querier) error {
+			return s.opts.Repository.SetValidationOutcome(ctx, q, job.ID, len(rawRows), 0, len(rawRows), models.StatusValidationFailed)
+		})
 		_ = s.opts.Repository.Attempt(ctx, job.OrganizationID, job.ID, "FAILED", "import_row_limit_exceeded", job.Attempts)
 		result.Failed++
 		return
@@ -251,7 +260,9 @@ func (s *Service) runValidation(ctx context.Context, cfg GenericWorkerConfig, jo
 	if valid == 0 {
 		status = models.StatusValidationFailed
 	}
-	if err = s.opts.Repository.SetValidationOutcome(ctx, nil, job.ID, len(rawRows), valid, invalid, status); err != nil {
+	if err = s.settleImport(ctx, job, status, func(q database.Querier) error {
+		return s.opts.Repository.SetValidationOutcome(ctx, q, job.ID, len(rawRows), valid, invalid, status)
+	}); err != nil {
 		s.failGenericAttempt(ctx, cfg, job, "validation_persist_failed", result)
 		return
 	}
@@ -320,7 +331,9 @@ func (s *Service) runCommit(ctx context.Context, cfg GenericWorkerConfig, job mo
 		raw, _ := json.Marshal(map[string]any{"importId": job.ID, "errors": errorRows})
 		reportID, _ = s.opts.Media.WriteErrorReport(ctx, t, job.ID, raw)
 	}
-	if err = s.opts.Repository.FinalizeCommit(ctx, nil, job.ID, status, reportID, committed, failed); err != nil {
+	if err = s.settleImport(ctx, job, status, func(q database.Querier) error {
+		return s.opts.Repository.FinalizeCommit(ctx, q, job.ID, status, reportID, committed, failed)
+	}); err != nil {
 		s.failGenericAttempt(ctx, cfg, job, "commit_finalize_failed", result)
 		return
 	}

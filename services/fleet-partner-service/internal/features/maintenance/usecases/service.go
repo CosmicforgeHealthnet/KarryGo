@@ -484,6 +484,11 @@ func (s *Service) ReturnToService(ctx context.Context, t tenant.Context, id stri
 		if x != nil {
 			return x
 		}
+		// Section 61.5 (X3): the work order's own lifecycle fact, next to the
+		// asset's.
+		if x = s.record(ctx, tx, t, "work_order.returned_to_service.v1", "work_order", id, v.Version, map[string]any{"workOrderId": id, "assetId": old.AssetID, "status": v.Status, "previousStatus": old.Status}); x != nil {
+			return x
+		}
 		return s.record(ctx, tx, t, "asset.returned_to_service.v1", "asset", old.AssetID, assetVersion, map[string]any{"assetId": old.AssetID, "workOrderId": id, "returnToServiceStatus": "APPROVED"})
 	})
 	return v, e
