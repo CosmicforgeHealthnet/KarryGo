@@ -61,6 +61,22 @@ Tests: full Fleet suite 99 packages ok; `internal/integration` needs more than t
 
 Still open after W7: events that depend on W2/W3 transitions (organization.restricted/submitted, manifest and shipment lifecycle, invoice paid/voided, claim states, provider branch/service-role/asset changes, offer reserved, dock/yard/packing/pick); events with no producer yet (geofence entered/exited/dwell, branch activate/deactivate, user_roles.changed, approval.step_completed, verification.*, wallet_projection.reconciliation_failed, export.*, webhook_delivery.dead_lettered); 60-8 realtime audience (notification-service has no API).
 
+## W5 - security, privacy, audit (merged `81a52087`)
+
+| Gap | Change | Commit |
+|---|---|---|
+| 56 privacy requests / 71.6.5 | Approved EXPORT/ERASURE requests run in a crash-safe worker (`PRIVACY_ERASURE_WORKER_ENABLED`, default false): export = 24h PRIVACY_SUBJECT file; erasure re-checks legal holds, refuses live relationships, anonymizes organization-held fields in batches, never touches safety/financial/payroll/audit records, writes its own completion report; events on completion/failure; approval needs step-up | `622e11be` |
+| 56 /security-events | New security-event store (authz denials on sensitive/high-risk routes, step-up failures, rate-limit denials, cross-tenant attempts, session revocations, refresh reuse) merged with auth events, cursor paging and filters | `46a0536b` |
+| 56 session risk | Four explainable rules -> risk record + `security.risk_detected`; HIGH risk may require step-up (`SESSION_RISK_STEP_UP_ENABLED`); never suspends | `46a0536b` |
+| 64.6 audit | outcome, ip_hash, ua_hash (existing rows SUCCESS); hash chain v2 with v1 still verifying; denied high-risk attempts audited at the authorization layer; before/after permission hashes; assignment responses record session and device | `46a0536b` |
+| 64.4 / 57.7 | Envelope encryption with key ids behind a KMS interface (`FIELD_ENCRYPTION_KEY_ID`, `FIELD_ENCRYPTION_KEYS`); idempotency response bodies, webhook secrets and restricted notes sealed; `cmd/fieldcrypto-backfill` (idempotent); idempotency records gain resource_type/resource_id. ADR-014 (no cloud KMS). | `98a72f74` |
+| 64.1 / 71.6.1 | Optional iss/aud/nbf, strict HS256 header; Fleet tests reject wrong audience/issuer, alg none, wrong algorithm, expired, not-yet-valid, revoked session | `29b79467` |
+| 56.4 / 64.5 retention | `retention_action.completed/failed`; retention holds for open claims, unsettled invoices and invoices issued in the current month | `622e11be` |
+| 56 provider departure | Minimises invitation contacts, leave reasons and medical notes of ended memberships once retention allows and no legal hold (`PROVIDER_DEPARTURE_MINIMISATION_ENABLED`) | `622e11be` |
+| 64.3 visibility | `internalPayoutVisible` organization setting (fare and commission always hidden); encrypted MEDICAL/SAFETY restricted notes with their own permission and audited reads; AUDIT_EVENTS export (audit.read + step-up, 24h) | `622e11be` |
+
+Partial, recorded: plaintext contact and coordinate columns that features search on are not yet encrypted (need blind indexes, ADR-014); "open tax period" approximated as the current calendar month; `AuditCapturePolicy=NONE` does not yet suppress ip/ua hashes. Migrations 000150-000154.
+
 ## Changes outside fleet-partner-service
 
 Every change to another service, `shared/go` or deployment files, by stream.
@@ -68,6 +84,7 @@ Every change to another service, `shared/go` or deployment files, by stream.
 | Stream | Service / path | Change | Why | Compatibility |
 |---|---|---|---|---|
 | W1 | `deploy/platform/fleet-staging-modules.txt` | Three explicit staging flags | New code defaults would otherwise change staging behaviour | Staging behaviour unchanged |
+| W5 | `shared/go/auth/token.go` | Optional iss/aud/nbf claims (`WithIssuerAudience`), nbf checked when present, non-HS256 headers refused | 64.1 | Default signers unchanged; every producer already signs HS256; shared tests pass and every importer builds |
 | W6 | `shared/go/observability` | Opt-in histogram buckets | P95 measurement (65.2) | Services that register no buckets produce identical output; all users build |
 | W6 | `.github/workflows/section31-mandatory.yml` | Whole-module gofmt, promtool, gitleaks, required Linux race job | 71.8.2 | No gate weakened |
 | W6 | `deploy/monitoring/fleet/` (new) | Prometheus rules + dashboard | 65.3 | New files |
