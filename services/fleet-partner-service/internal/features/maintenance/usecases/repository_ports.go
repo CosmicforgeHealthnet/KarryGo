@@ -23,6 +23,7 @@ type Repository interface {
 	ListWorkOrders(ctx context.Context, org string) ([]models.WorkOrder, error)
 	UpdateWorkOrder(ctx context.Context, q database.Querier, org, id string, expected int64, in models.WorkAction, from, to, actor string, evidence []byte) (models.WorkOrder, error)
 	InsertWorkOrderHistory(ctx context.Context, q database.Querier, org, id, previous, next, actor, reason string, version int64) error
+	WorkOrderCompletedBy(ctx context.Context, q database.Querier, org, id string) (string, error)
 	ApproveReturnToService(ctx context.Context, q database.Querier, org, id string, expected int64) (models.WorkOrder, error)
 	InsertReturnToServiceDecision(ctx context.Context, q database.Querier, org, workOrderID, assetID, reason string, evidence []byte, actor string) error
 
