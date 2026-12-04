@@ -971,8 +971,30 @@ func (s *Service) History(ctx context.Context, organizationID string,
 }
 
 // ExpireOverdue sweeps requests whose window has closed.
+//
+// Section 61.1 (W7): each expired request announces approval.expired in the
+// same transaction (stored as organization.approval.expired.v1).
 func (s *Service) ExpireOverdue(ctx context.Context, limit int) (int64, error) {
-	return s.opts.Approvals.ExpireOverdue(ctx, nil, limit)
+	var count int64
+	err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		expired, err := s.opts.Approvals.ExpireOverdueRequests(ctx, tx, limit)
+		if err != nil {
+			return err
+		}
+		count = int64(len(expired))
+		if s.opts.Events == nil {
+			return nil
+		}
+		for _, request := range expired {
+			if err := s.opts.Events.Publish(ctx, tx, "organization.approval.expired.v1", "approval_request", request.ID,
+				request.Version, request.OrganizationID, "", map[string]any{"approvalRequestId": request.ID,
+					"action": request.ActionType, "status": "EXPIRED"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return count, err
 }
 
 // RequireApproved is the enforcement helper a protected use case calls when it

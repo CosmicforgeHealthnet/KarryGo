@@ -253,7 +253,13 @@ const (
 // reconcileCase repairs one aggregate from authoritative source state.
 func (s *Service) reconcileCase(ctx context.Context, item repositories.ReconciliationCase,
 	config ReconciliationConfig) (reconcileOutcome, error) {
-	client, ok := s.opts.Executions.For(platformclients.CategoryDispatch)
+	// Section 62 rows 3-4: read back from the service that owns the
+	// aggregate (Dispatch, Hauling or Taxi), never from Dispatch alone.
+	category := strings.ToUpper(strings.TrimSpace(item.SourceService))
+	if category == "" {
+		category = platformclients.CategoryDispatch
+	}
+	client, ok := s.opts.Executions.For(category)
 	if !ok || client == nil || !client.Configured() {
 		// Fail closed. An unconfigured source client cannot answer, and
 		// guessing the aggregate's state is precisely what reconciliation

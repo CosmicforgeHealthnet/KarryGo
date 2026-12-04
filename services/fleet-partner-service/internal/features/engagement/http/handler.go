@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/engagement/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/middleware"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/idempotency"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenantcmd"
@@ -146,7 +147,24 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 }
 
 // InternalHandler serves the internal support-event and SLA ingress.
-type InternalHandler struct{ s IngressService }
+type InternalHandler struct {
+	s IngressService
+	// supportCallers, when non-empty, is the allowlist of callers that may
+	// post support events (W7). Empty keeps the historical behaviour.
+	supportCallers map[string]bool
+}
+
+// WithSupportEventCallers restricts POST /support/events to the listed
+// authenticated service callers.
+func (h *InternalHandler) WithSupportEventCallers(callers []string) *InternalHandler {
+	h.supportCallers = map[string]bool{}
+	for _, caller := range callers {
+		if name := strings.TrimSpace(caller); name != "" {
+			h.supportCallers[name] = true
+		}
+	}
+	return h
+}
 
 // NewInternalHandler builds the internal handler.
 func NewInternalHandler(s IngressService) *InternalHandler { return &InternalHandler{s: s} }
@@ -158,6 +176,10 @@ func (h *InternalHandler) RegisterInternalRoutes(g *gin.RouterGroup) {
 }
 
 func (h *InternalHandler) supportEvent(c *gin.Context) {
+	if len(h.supportCallers) > 0 && !h.supportCallers[c.GetString(middleware.ServiceCallerKey)] {
+		respond.Error(c, apperrors.Forbidden("Service is not allowed to call this endpoint.", nil))
+		return
+	}
 	var in models.SupportEvent
 	if !tenantcmd.Bind(c, &in) {
 		return

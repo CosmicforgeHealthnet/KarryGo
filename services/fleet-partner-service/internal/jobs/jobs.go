@@ -186,8 +186,16 @@ func (queue *Queue) Enqueue(ctx context.Context, q database.Querier, request Enq
 }
 
 // ClaimBatch leases up to limit due jobs using FOR UPDATE SKIP LOCKED.
-// Expired leases (crashed workers) are reclaimed automatically.
+//
+// Section 62.13: expired leases (crashed workers) are first recovered by
+// RecoverExpiredLeases in its own short statement, never folded into the
+// claim; the claim itself only takes PENDING/RETRY_SCHEDULED jobs that are
+// due, still have attempts left (attempts < max_attempts) and whose job
+// type is not paused by an operator.
 func (queue *Queue) ClaimBatch(ctx context.Context, owner string, leaseFor time.Duration, limit int) ([]Job, error) {
+	if _, err := queue.RecoverExpiredLeases(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := queue.db.Query(ctx, `
 		UPDATE fleet_partner_jobs SET
 			status = $1,
@@ -198,18 +206,18 @@ func (queue *Queue) ClaimBatch(ctx context.Context, owner string, leaseFor time.
 			started_at = COALESCE(started_at, now()),
 			version = version + 1
 		WHERE id IN (
-			SELECT id FROM fleet_partner_jobs
-			WHERE (
-				(status IN ($4, $5) AND scheduled_at <= now())
-				OR (status IN ($6, $7) AND lease_expires_at < now())
-			)
-			ORDER BY priority DESC, scheduled_at
-			LIMIT $8
-			FOR UPDATE SKIP LOCKED
+			SELECT j.id FROM fleet_partner_jobs j
+			WHERE j.status IN ($4, $5) AND j.scheduled_at <= now()
+			  AND j.attempts < j.max_attempts
+			  AND NOT EXISTS (SELECT 1 FROM fleet_partner_job_type_controls c
+				WHERE c.job_type = j.job_type AND c.paused)
+			ORDER BY j.priority DESC, j.scheduled_at
+			LIMIT $6
+			FOR UPDATE OF j SKIP LOCKED
 		)
 		RETURNING `+jobColumns,
 		StatusClaimed, owner, int64(leaseFor.Seconds()),
-		StatusPending, StatusRetryScheduled, StatusClaimed, StatusRunning, limit,
+		StatusPending, StatusRetryScheduled, limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("jobs: claim batch: %w", err)
@@ -225,6 +233,89 @@ func (queue *Queue) ClaimBatch(ctx context.Context, owner string, leaseFor time.
 		claimed = append(claimed, job)
 	}
 	return claimed, rows.Err()
+}
+
+// RecoverExpiredLeases returns CLAIMED/RUNNING jobs whose lease expired to
+// RETRY_SCHEDULED (due now), or dead-letters them when no attempt is left.
+// It runs as its own short statement so recovery never holds claim locks.
+func (queue *Queue) RecoverExpiredLeases(ctx context.Context) (int64, error) {
+	tag, err := queue.db.Exec(ctx, `
+		UPDATE fleet_partner_jobs SET
+			status = CASE WHEN attempts >= max_attempts THEN $1 ELSE $2 END,
+			dead_lettered_at = CASE WHEN attempts >= max_attempts THEN now() ELSE dead_lettered_at END,
+			last_error_redacted = CASE WHEN attempts >= max_attempts THEN 'lease expired with no attempts left' ELSE last_error_redacted END,
+			scheduled_at = CASE WHEN attempts >= max_attempts THEN scheduled_at ELSE now() END,
+			lease_owner = NULL, lease_expires_at = NULL, version = version + 1
+		WHERE status IN ($3, $4) AND lease_expires_at < now()`,
+		StatusDeadLettered, StatusRetryScheduled, StatusClaimed, StatusRunning)
+	if err != nil {
+		return 0, fmt.Errorf("jobs: recover expired leases: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// JobTypeControl is the operator pause state of one job type.
+type JobTypeControl struct {
+	JobType   string    `json:"jobType"`
+	Paused    bool      `json:"paused"`
+	Reason    string    `json:"reason,omitempty"`
+	UpdatedBy string    `json:"updatedBy,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// SetJobTypePaused pauses or resumes claiming of one job type. Jobs keep
+// queueing while paused; nothing is lost. auditFn records the operator audit
+// row inside the same transaction.
+func (queue *Queue) SetJobTypePaused(ctx context.Context, jobType string, paused bool, reason, operator string,
+	auditFn func(ctx context.Context, q database.Querier) error) error {
+	if jobType == "" {
+		return fmt.Errorf("jobs: job type is required")
+	}
+	run := func(q database.Querier) error {
+		if _, err := q.Exec(ctx, `INSERT INTO fleet_partner_job_type_controls (job_type, paused, reason, updated_by, updated_at)
+			VALUES ($1, $2, $3, $4, now())
+			ON CONFLICT (job_type) DO UPDATE SET paused = excluded.paused, reason = excluded.reason,
+				updated_by = excluded.updated_by, updated_at = now()`, jobType, paused, reason, operator); err != nil {
+			return fmt.Errorf("jobs: set job type control: %w", err)
+		}
+		if auditFn != nil {
+			return auditFn(ctx, q)
+		}
+		return nil
+	}
+	if beginner, ok := queue.db.(interface {
+		Begin(context.Context) (pgx.Tx, error)
+	}); ok {
+		tx, err := beginner.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx)
+		if err := run(tx); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}
+	return run(queue.db)
+}
+
+// JobTypeControls lists every job type an operator has touched.
+func (queue *Queue) JobTypeControls(ctx context.Context) ([]JobTypeControl, error) {
+	rows, err := queue.db.Query(ctx, `SELECT job_type, paused, reason, updated_by, updated_at
+		FROM fleet_partner_job_type_controls ORDER BY job_type`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []JobTypeControl{}
+	for rows.Next() {
+		var c JobTypeControl
+		if err := rows.Scan(&c.JobType, &c.Paused, &c.Reason, &c.UpdatedBy, &c.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 const jobColumns = `id, COALESCE(organization_id, ''), COALESCE(branch_id, ''), job_type,

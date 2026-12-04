@@ -630,6 +630,59 @@ type Config struct {
 	// DurableMetricsInterval is how often database-derived gauge families
 	// (backlogs, lags, freshness, reconciliation) are recomputed.
 	DurableMetricsInterval time.Duration
+
+	// --- W7 (Sections 60-62): Section 61 event delivery, job runtime,
+	// downstream timeouts ---
+
+	// EventDeliveryEnabled turns on signed HTTP delivery of Section 61
+	// events to the consumers in EventConsumers (ADR-005). Default false.
+	EventDeliveryEnabled bool
+	// EventTransport (EVENT_TRANSPORT, Section 67) selects the primary outbox
+	// transport: "http_outbox" (signed HTTP delivery; implies
+	// EventDeliveryEnabled) or "redis_stream" (Redis stream; HTTP delivery
+	// only when FLEET_EVENT_DELIVERY_ENABLED is also set). Empty keeps the
+	// historical choice: Redis when configured, else HTTP fan-out when
+	// delivery is enabled, else the disabled adapter.
+	EventTransport string
+	// EventConsumers is "name|http://origin|pattern,pattern;name2|...".
+	EventConsumers string
+	// EventConsumerSecrets is "name=secret,..." (the value each consumer
+	// lists for fleet-partner-service in its own service-secrets variable).
+	EventConsumerSecrets      map[string][]byte
+	EventDeliveryMaxAttempts  int
+	EventDeliveryBatchSize    int
+	EventDeliveryPollInterval time.Duration
+	// DownstreamReadTimeout / DownstreamWriteTimeout bound one HTTP attempt
+	// to another platform service (Section 60.9): reads (GET/HEAD) and
+	// writes get separate budgets. DownstreamTimeoutOverrides holds the
+	// per-service DOWNSTREAM_{READ,WRITE}_TIMEOUT_<SERVICE> values.
+	DownstreamReadTimeout      time.Duration
+	DownstreamWriteTimeout     time.Duration
+	DownstreamTimeoutOverrides map[string]DownstreamTimeouts
+	// AnalyticsCuratedEventsEnabled forwards the curated analytics event set
+	// to analytics-service over the event delivery contract when the
+	// analytics client (ANALYTICS_SERVICE_URL or the FLEET_PARTNER variant)
+	// is configured. Default true: configuring the URL is the opt-in.
+	AnalyticsCuratedEventsEnabled bool
+	// FuelAnomalyWorkerEnabled runs the Section 62 fuel-anomaly sweep.
+	FuelAnomalyWorkerEnabled bool
+	FuelAnomalyInterval      time.Duration
+	// InvoiceOverdueLocalHour is the organization-local hour (0-23) at which
+	// the daily invoice-overdue job runs for each organization.
+	InvoiceOverdueLocalHour int
+	// AnalyticsSnapshotWorkerEnabled schedules hourly/daily/monthly
+	// analytics snapshot jobs.
+	AnalyticsSnapshotWorkerEnabled bool
+	// SupportEventsAllowedCallers may post /support/events (default
+	// support-dispute-service). PlatformEventsAllowedCallers may post
+	// /platform-events (provider/vehicle availability and verification).
+	SupportEventsAllowedCallers  []string
+	PlatformEventsAllowedCallers []string
+}
+
+// DownstreamTimeouts is one service's read/write timeout override.
+type DownstreamTimeouts struct {
+	Read, Write time.Duration
 }
 
 // Load reads, validates and returns the configuration. It returns an error
@@ -1032,6 +1085,25 @@ func Load() (Config, error) {
 		OTLPTracesEndpoint:     otlpTracesEndpoint(getEnv("OTEL_EXPORTER_OTLP_ENDPOINT", ""), getEnv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")),
 		OTLPHeaders:            getEnv("OTEL_EXPORTER_OTLP_HEADERS", ""),
 		DurableMetricsInterval: getEnvDuration("FLEET_PARTNER_DURABLE_METRICS_INTERVAL", 30*time.Second),
+
+		// W7 (Sections 60-62)
+		EventDeliveryEnabled:           getEnvBool("FLEET_EVENT_DELIVERY_ENABLED", false),
+		EventTransport:                 strings.ToLower(strings.TrimSpace(getEnv("EVENT_TRANSPORT", ""))),
+		EventConsumers:                 getEnv("FLEET_EVENT_CONSUMERS", ""),
+		EventConsumerSecrets:           parseNamedSecrets(getEnv("FLEET_EVENT_CONSUMER_SECRETS", "")),
+		EventDeliveryMaxAttempts:       getEnvInt("FLEET_EVENT_DELIVERY_MAX_ATTEMPTS", 12),
+		EventDeliveryBatchSize:         getEnvInt("FLEET_EVENT_DELIVERY_BATCH_SIZE", 50),
+		EventDeliveryPollInterval:      getEnvDuration("FLEET_EVENT_DELIVERY_POLL_INTERVAL", 2*time.Second),
+		DownstreamReadTimeout:          getEnvDuration("DOWNSTREAM_READ_TIMEOUT", 1500*time.Millisecond),
+		DownstreamWriteTimeout:         getEnvDuration("DOWNSTREAM_WRITE_TIMEOUT", 4*time.Second),
+		AnalyticsCuratedEventsEnabled:  getEnvBool("ANALYTICS_CURATED_EVENTS_ENABLED", true),
+		FuelAnomalyWorkerEnabled:       getEnvBool("FUEL_ANOMALY_WORKER_ENABLED", false),
+		FuelAnomalyInterval:            getEnvDuration("FUEL_ANOMALY_INTERVAL", 15*time.Minute),
+		InvoiceOverdueLocalHour:        getEnvInt("INVOICE_OVERDUE_LOCAL_HOUR", 1),
+		AnalyticsSnapshotWorkerEnabled: getEnvBool("ANALYTICS_SNAPSHOT_WORKER_ENABLED", false),
+		SupportEventsAllowedCallers:    parseCallerList(getEnv("FLEET_SUPPORT_EVENTS_ALLOWED_CALLERS", "support-dispute-service")),
+		PlatformEventsAllowedCallers: parseCallerList(getEnv("FLEET_PLATFORM_EVENTS_ALLOWED_CALLERS",
+			"driver-dispatch-delivery-service,driver-hauling-service,driver-taxi-service,verification-compliance-service")),
 	}
 
 	cfg.Clients = map[string]ClientConfig{
@@ -1048,6 +1120,28 @@ func Load() (Config, error) {
 		"analytics-service":                {BaseURL: getEnv("FLEET_PARTNER_ANALYTICS_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ANALYTICS_SERVICE_SECRET")},
 		"admin-backoffice-service":         {BaseURL: getEnv("FLEET_PARTNER_ADMIN_BACKOFFICE_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ADMIN_BACKOFFICE_SERVICE_SECRET")},
 		"route-optimization-service":       {BaseURL: getEnv("FLEET_PARTNER_ROUTE_OPTIMIZATION_SERVICE_BASE_URL", ""), Secret: secret("FLEET_PARTNER_ROUTE_OPTIMIZATION_SERVICE_SECRET")},
+	}
+
+	// W7: EVENT_TRANSPORT=http_outbox means signed HTTP delivery is on.
+	if cfg.EventTransport == "http_outbox" {
+		cfg.EventDeliveryEnabled = true
+	}
+	// W7: ANALYTICS_SERVICE_URL is the Section 67 name for the analytics
+	// base URL; it fills the client when the FLEET_PARTNER variant is unset.
+	if analytics := cfg.Clients["analytics-service"]; analytics.BaseURL == "" {
+		analytics.BaseURL = getEnv("ANALYTICS_SERVICE_URL", "")
+		cfg.Clients["analytics-service"] = analytics
+	}
+	cfg.DownstreamTimeoutOverrides = map[string]DownstreamTimeouts{}
+	for name := range cfg.Clients {
+		suffix := strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+		override := DownstreamTimeouts{
+			Read:  getEnvDuration("DOWNSTREAM_READ_TIMEOUT_"+suffix, 0),
+			Write: getEnvDuration("DOWNSTREAM_WRITE_TIMEOUT_"+suffix, 0),
+		}
+		if override.Read > 0 || override.Write > 0 {
+			cfg.DownstreamTimeoutOverrides[name] = override
+		}
 	}
 
 	browserPolicy, err := browserauth.Load("FLEET_PARTNER_AUTH", cfg.AppEnv, "karrygo_fleet_refresh", "/fleet-partner/v1/auth")
@@ -1420,6 +1514,47 @@ func (c Config) Validate() error {
 		problems = append(problems, "FLEET_PARTNER_DURABLE_METRICS_INTERVAL must be at least 5s")
 	}
 
+	// W7 (Sections 60-62)
+	switch c.EventTransport {
+	case "", "http_outbox", "redis_stream":
+	default:
+		problems = append(problems, "EVENT_TRANSPORT must be http_outbox or redis_stream")
+	}
+	if c.EventTransport == "redis_stream" && strings.TrimSpace(c.Redis.Addr) == "" {
+		problems = append(problems, "EVENT_TRANSPORT=redis_stream requires a Redis address")
+	}
+	if c.EventDeliveryEnabled {
+		if strings.TrimSpace(c.EventConsumers) == "" {
+			problems = append(problems, "FLEET_EVENT_CONSUMERS is required when FLEET_EVENT_DELIVERY_ENABLED is set")
+		}
+		for _, entry := range strings.Split(c.EventConsumers, ";") {
+			entry = strings.TrimSpace(entry)
+			if entry == "" {
+				continue
+			}
+			parts := strings.Split(entry, "|")
+			if len(parts) != 3 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" || strings.TrimSpace(parts[2]) == "" {
+				problems = append(problems, "each FLEET_EVENT_CONSUMERS entry must be name|baseURL|patterns")
+				continue
+			}
+			if len(c.EventConsumerSecrets[strings.TrimSpace(parts[0])]) == 0 {
+				problems = append(problems, "FLEET_EVENT_CONSUMER_SECRETS has no secret for event consumer "+strings.TrimSpace(parts[0]))
+			}
+		}
+		if c.EventDeliveryMaxAttempts < 1 || c.EventDeliveryBatchSize < 1 || c.EventDeliveryPollInterval <= 0 {
+			problems = append(problems, "FLEET_EVENT_DELIVERY_MAX_ATTEMPTS, _BATCH_SIZE and _POLL_INTERVAL must be positive")
+		}
+	}
+	if c.DownstreamReadTimeout < 0 || c.DownstreamWriteTimeout < 0 {
+		problems = append(problems, "DOWNSTREAM_READ_TIMEOUT and DOWNSTREAM_WRITE_TIMEOUT must not be negative")
+	}
+	if c.InvoiceOverdueLocalHour < 0 || c.InvoiceOverdueLocalHour > 23 {
+		problems = append(problems, "INVOICE_OVERDUE_LOCAL_HOUR must be between 0 and 23")
+	}
+	if c.FuelAnomalyWorkerEnabled && c.FuelAnomalyInterval <= 0 {
+		problems = append(problems, "FUEL_ANOMALY_INTERVAL must be positive")
+	}
+
 	if len(problems) > 0 {
 		return errors.New("configuration invalid: " + strings.Join(problems, "; "))
 	}
@@ -1449,6 +1584,51 @@ func validateAddr(addr string) error {
 		return fmt.Errorf("port must be between 1 and 65535")
 	}
 	return nil
+}
+
+// parseCallerList splits a comma-separated caller allowlist (W7).
+func parseCallerList(value string) []string {
+	var out []string
+	for _, part := range strings.Split(value, ",") {
+		if name := strings.TrimSpace(part); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// parseNamedSecrets parses "name=secret,name2=secret2" (W7).
+func parseNamedSecrets(value string) map[string][]byte {
+	out := map[string][]byte{}
+	for _, part := range strings.Split(value, ",") {
+		name, secretValue, ok := strings.Cut(strings.TrimSpace(part), "=")
+		name, secretValue = strings.TrimSpace(name), strings.TrimSpace(secretValue)
+		if ok && name != "" && secretValue != "" {
+			out[name] = []byte(secretValue)
+		}
+	}
+	return out
+}
+
+// DownstreamTimeoutsFor returns the effective read/write timeouts for one
+// downstream service (W7, Section 60.9).
+func (c Config) DownstreamTimeoutsFor(service string) DownstreamTimeouts {
+	out := DownstreamTimeouts{Read: c.DownstreamReadTimeout, Write: c.DownstreamWriteTimeout}
+	if out.Read <= 0 {
+		out.Read = 1500 * time.Millisecond
+	}
+	if out.Write <= 0 {
+		out.Write = 4 * time.Second
+	}
+	if override, ok := c.DownstreamTimeoutOverrides[service]; ok {
+		if override.Read > 0 {
+			out.Read = override.Read
+		}
+		if override.Write > 0 {
+			out.Write = override.Write
+		}
+	}
+	return out
 }
 
 func secret(name string) []byte {

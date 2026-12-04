@@ -150,6 +150,13 @@ func ProjectionTypeForEvent(t string) string {
 	// names begin with "wallet.", so a generic wallet prefix would also match
 	// wallet.invoice and wallet.refund and make routing depend on map iteration.
 	for _, route := range []struct{ needle, value string }{
+		// W7 (60-5): Wallet's ledger-entry, provider allocation, sub-wallet
+		// and withdrawal events. Matched first: they are entity-specific and
+		// none of the older needles may claim them.
+		{"wallet.entry.", "WALLET_ENTRY"},
+		{"wallet.provider_allocation.", "PROVIDER_ALLOCATION"},
+		{"wallet.provider_subwallet.", "PROVIDER_SUBWALLET"},
+		{"wallet.withdrawal.", "PROVIDER_WITHDRAWAL"},
 		{"earning_account.", "EARNING_ACCOUNT"},
 		{"subscription.", "SUBSCRIPTION"}, {"invoice.", "INVOICE"},
 		{"hold.", "HOLD"}, {"commission.", "COMMISSION"},

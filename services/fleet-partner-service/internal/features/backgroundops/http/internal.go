@@ -37,6 +37,10 @@ type InternalHandler struct {
 	scheduler ScheduledTasks
 	outbox    Outbox
 	allowed   map[string]bool
+	// W7: optional Section 61 delivery and job-type controls. Nil leaves the
+	// routes answering 503 (not configured), never panicking.
+	deliveries  EventDeliveries
+	jobControls JobTypeControls
 }
 
 // NewInternalHandler builds the handler with a caller allowlist. outbox may
@@ -76,6 +80,18 @@ func InternalRoutes() []Route {
 		// bulk/blind replay-everything operation).
 		{Method: "GET", Path: "/operations/backlogs", OperationID: "getPlatformBacklogs"},
 		{Method: "POST", Path: "/operations/outbox/replay", OperationID: "replayOutboxRecord"},
+
+		// W7 (Sections 61.9, 62): per-consumer event delivery and per-job-
+		// type controls. Every mutation needs a reason and is audited.
+		{Method: "GET", Path: "/operations/event-consumers", OperationID: "listEventConsumers"},
+		{Method: "POST", Path: "/operations/event-consumers/:consumer/pause", OperationID: "pauseEventConsumer"},
+		{Method: "POST", Path: "/operations/event-consumers/:consumer/resume", OperationID: "resumeEventConsumer"},
+		{Method: "GET", Path: "/operations/event-consumers/:consumer/dead-letters", OperationID: "listEventConsumerDeadLetters"},
+		{Method: "POST", Path: "/operations/event-consumers/:consumer/replay", OperationID: "replayEventRange"},
+		{Method: "POST", Path: "/operations/event-deliveries/:deliveryId/replay", OperationID: "replayEventDelivery"},
+		{Method: "GET", Path: "/operations/job-types", OperationID: "listJobTypeControls"},
+		{Method: "POST", Path: "/operations/job-types/:jobType/pause", OperationID: "pauseJobType"},
+		{Method: "POST", Path: "/operations/job-types/:jobType/resume", OperationID: "resumeJobType"},
 	}
 }
 
@@ -101,6 +117,15 @@ func (h *InternalHandler) dispatch(operationID string) gin.HandlerFunc {
 		"runPlatformScheduledTaskNow":   h.runScheduledTaskNow,
 		"getPlatformBacklogs":           h.getBacklogs,
 		"replayOutboxRecord":            h.replayOutboxRecord,
+		"listEventConsumers":            h.listEventConsumers,
+		"pauseEventConsumer":            h.pauseEventConsumer,
+		"resumeEventConsumer":           h.resumeEventConsumer,
+		"listEventConsumerDeadLetters":  h.listEventConsumerDeadLetters,
+		"replayEventRange":              h.replayEventRange,
+		"replayEventDelivery":           h.replayEventDelivery,
+		"listJobTypeControls":           h.listJobTypeControls,
+		"pauseJobType":                  h.pauseJobType,
+		"resumeJobType":                 h.resumeJobType,
 	}
 	handler, ok := handlers[operationID]
 	if !ok {

@@ -43,6 +43,9 @@ type Store interface {
 	ListReceivables(ctx context.Context, organizationID string) ([]map[string]any, error)
 	GetReceivable(ctx context.Context, organizationID, id string) (map[string]any, error)
 	SweepOverdue(ctx context.Context, limit int) (int64, error)
+	// W7 Section 62.10: organization-scoped daily overdue pass.
+	OrganizationTimezone(ctx context.Context, organizationID string) (string, error)
+	MarkOrganizationOverdue(ctx context.Context, q database.Querier, organizationID string, localDate time.Time, limit int) ([]models.OverdueInvoice, error)
 
 	InsertExpense(ctx context.Context, q database.Querier, id, organizationID, actorID string, in models.ExpenseInput, currency string) error
 	GetExpense(ctx context.Context, organizationID, id string) (map[string]any, error)
@@ -95,6 +98,7 @@ type Store interface {
 	ApprovePayrollPeriod(ctx context.Context, q database.Querier, organizationID, id, actorID string) (int64, error)
 	ApproveCompensationItems(ctx context.Context, q database.Querier, organizationID, periodID string, calculationVersion int64) error
 	PayrollItems(ctx context.Context, organizationID, periodID string, statuses []string) ([]models.PayrollItem, error)
+	PayrollPeriodsByStatus(ctx context.Context, organizationID string, statuses []string) ([]string, error)
 	CompensationItemStatus(ctx context.Context, organizationID, id string) (string, error)
 	MarkCompensationItemPosted(ctx context.Context, organizationID, id string) error
 	MarkPayrollPartiallyPosted(ctx context.Context, organizationID, id string) error

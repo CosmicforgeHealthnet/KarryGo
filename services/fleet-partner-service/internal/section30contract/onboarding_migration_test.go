@@ -26,6 +26,8 @@ import (
 //   - 000097 payment source reference on completed work and settlement
 //     instructions
 //   - 000096 managed settlement delivery columns, per-record temperature replay
+//   - 000165-000169 (W7) Section 61 delivery, job-type controls, fuel
+//     anomaly flags, wallet projection types, analytics snapshots
 //   - 000095 provider association read-back columns on provisioning sagas
 //   - 000094 provider invitation resend counters
 //   - 000093 custody subjects, incident investigations, compliance checks
@@ -40,7 +42,7 @@ import (
 //     one; rolling it back keeps the branches (other records may reference
 //     them) and re-applying it never duplicates them.
 func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
-	if replayMigrationTip(t) != "000143_contract_amendments" {
+	if replayMigrationTip(t) != "000169_analytics_snapshots" {
 		t.Fatal("review latest migration retention assertions")
 	}
 	pool := isolatedTestDatabase(t, "fleet_partner_onboarding_tip")
@@ -54,6 +56,12 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	// role-permission table for the failure message).
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
+		// W7 (000165-000169; 000107-000164 are reserved for other work streams).
+		{"000169", "fleet_partner_analytics_snapshots", "", "", ""},
+		{"000168", "fleet_partner_finance_projections", "", "WALLET_ENTRY", ""},
+		{"000167", "fleet_partner_fuel_anomaly_flags", "", "", ""},
+		{"000166", "fleet_partner_job_type_controls", "", "", ""},
+		{"000165", "fleet_partner_event_deliveries", "", "", ""},
 		{"000143", "fleet_partner_contract_amendments", "", "", ""},
 		{"000142", "fleet_partner_inventory_item_definitions", "", "", ""},
 		{"000141", "fleet_partner_inspection_item_records", "", "", ""},

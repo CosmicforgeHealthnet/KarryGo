@@ -314,6 +314,7 @@ var generated = []Entry{
 	// route_coverage_test.go's manifestless-package list either. Found and
 	// fixed while building Section 28's service-auth route-scoping registry.
 	{Method: "POST", Path: "/internal/fleet-partner/v1/finance/events", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/platform-events", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/finance/operations/:id/replay", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/finance/projections/:id/replay", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/marketplace-offers/:offerId/provider-accept", RiskClass: ratelimit.RiskInternalService},
@@ -642,6 +643,15 @@ var overrides = []Entry{
 	// allowlisted class as the worker-operations routes directly above.
 	{Method: "GET", Path: "/internal/fleet-partner/v1/operations/backlogs", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/outbox/replay", RiskClass: ratelimit.RiskInternalService},
+	{Method: "GET", Path: "/internal/fleet-partner/v1/operations/event-consumers", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/event-consumers/:consumer/pause", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/event-consumers/:consumer/resume", RiskClass: ratelimit.RiskInternalService},
+	{Method: "GET", Path: "/internal/fleet-partner/v1/operations/event-consumers/:consumer/dead-letters", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/event-consumers/:consumer/replay", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/event-deliveries/:deliveryId/replay", RiskClass: ratelimit.RiskInternalService},
+	{Method: "GET", Path: "/internal/fleet-partner/v1/operations/job-types", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/job-types/:jobType/pause", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/job-types/:jobType/resume", RiskClass: ratelimit.RiskInternalService},
 
 	// Static platform routes app.go mounts directly (no feature manifest).
 	{Method: "GET", Path: "/internal/fleet-partner/v1/meta", RiskClass: ratelimit.RiskLow},

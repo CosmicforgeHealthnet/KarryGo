@@ -808,7 +808,7 @@
         "x-producers": [
           "driver-dispatch-delivery-service",
           "driver-hauling-service",
-          "taxi-service"
+          "driver-taxi-service"
         ],
         "x-schema-version": 1,
         "x-tenant-required": true
@@ -837,7 +837,7 @@
         "x-producers": [
           "driver-dispatch-delivery-service",
           "driver-hauling-service",
-          "taxi-service"
+          "driver-taxi-service"
         ],
         "x-schema-version": 1,
         "x-tenant-required": true
@@ -866,7 +866,7 @@
         "x-producers": [
           "driver-dispatch-delivery-service",
           "driver-hauling-service",
-          "taxi-service"
+          "driver-taxi-service"
         ],
         "x-schema-version": 1,
         "x-tenant-required": true
@@ -1005,7 +1005,7 @@
         "x-producers": [
           "driver-dispatch-delivery-service",
           "driver-hauling-service",
-          "taxi-service"
+          "driver-taxi-service"
         ],
         "x-schema-version": 1,
         "x-tenant-required": true
@@ -1034,7 +1034,7 @@
         "x-producers": [
           "driver-dispatch-delivery-service",
           "driver-hauling-service",
-          "taxi-service"
+          "driver-taxi-service"
         ],
         "x-schema-version": 1,
         "x-tenant-required": true
@@ -1063,7 +1063,7 @@
         "x-producers": [
           "driver-dispatch-delivery-service",
           "driver-hauling-service",
-          "taxi-service"
+          "driver-taxi-service"
         ],
         "x-schema-version": 1,
         "x-tenant-required": true
@@ -1325,6 +1325,17 @@
       "Envelope": {
         "additionalProperties": false,
         "properties": {
+          "actor": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "aggregateId": {
             "type": "string"
           },
@@ -1334,6 +1345,9 @@
           "aggregateVersion": {
             "type": "integer"
           },
+          "causationId": {
+            "type": "string"
+          },
           "correlationId": {
             "type": "string"
           },
@@ -1342,6 +1356,20 @@
           },
           "eventType": {
             "type": "string"
+          },
+          "metadata": {
+            "properties": {
+              "backfill": {
+                "type": "boolean"
+              },
+              "classification": {
+                "type": "string"
+              },
+              "retentionClass": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "occurredAt": {
             "format": "date-time",
@@ -1356,8 +1384,14 @@
           "producer": {
             "type": "string"
           },
+          "requestId": {
+            "type": "string"
+          },
           "schemaVersion": {
             "type": "integer"
+          },
+          "traceparent": {
+            "type": "string"
           }
         },
         "required": [

@@ -280,6 +280,9 @@ type Components struct {
 // no-op sender is selectable from configuration, so OTP delivery can never
 // falsely succeed in production. Tests inject a fake sender directly.
 func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client, metrics *observability.Metrics) *Components {
+	// W7 (Section 60.9): every client built below gets per-service
+	// read/write timeouts unless its options set them explicitly.
+	platformclients.ConfigureDownstreamTimeouts(cfg)
 	outbox := events.NewOutboxRepository(pool)
 	publisher := events.NewDomainPublisher(outbox)
 
@@ -511,7 +514,7 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 	notificationHTTP := platformclients.New(platformclients.Options{ServiceName: "notification-service", BaseURL: notificationCfg.BaseURL, Secret: notificationCfg.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}})
 	supportHTTP := platformclients.New(platformclients.Options{ServiceName: "support-dispute-service", BaseURL: supportCfg.BaseURL, Secret: supportCfg.Secret, Timeout: cfg.HTTPClientTimeout, Metrics: metrics, Environment: cfg.AppEnv, MaxRetries: cfg.ExternalClientMaxRetries, RetryBackoffBase: cfg.ExternalClientRetryBackoffBase, RetryBackoffMax: cfg.ExternalClientRetryBackoffMax, Breaker: circuitbreaker.Config{FailureThreshold: cfg.CircuitBreakerFailureThreshold, ObservationWindow: cfg.CircuitBreakerObservationWindow, OpenDuration: cfg.CircuitBreakerOpenDuration, HalfOpenProbes: cfg.CircuitBreakerHalfOpenProbes, SuccessThreshold: cfg.CircuitBreakerSuccessThreshold}})
 	financePosting := financialPostingAdapter{wallet: walletPostingAdapter{client: walletHTTP}, accounting: accountingPostingAdapter{client: accountingHTTP}}
-	financeOperations := financeopsusecases.NewService(financeopsusecases.Options{Store: financeopsrepos.NewRepository(pool), Events: publisher, Media: contracts.Media, Wallet: financePosting, Flags: financeopsmodels.Flags{Invoices: cfg.InvoicesEnabled, Receivables: cfg.ReceivablesEnabled, Expenses: cfg.ExpensesEnabled, Budgets: cfg.BudgetsEnabled, Compensation: cfg.CompensationEnabled, Payroll: cfg.PayrollEnabled, Settlements: cfg.SubcontractorSettlementsEnabled, Claims: cfg.ClaimsEnabled, Posting: cfg.FinancePostingEnabled, Workers: cfg.Section22WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}})
+	financeOperations := financeopsusecases.NewService(financeopsusecases.Options{Store: financeopsrepos.NewRepository(pool), Events: publisher, Media: contracts.Media, Wallet: financePosting, Flags: financeopsmodels.Flags{Invoices: cfg.InvoicesEnabled, Receivables: cfg.ReceivablesEnabled, Expenses: cfg.ExpensesEnabled, Budgets: cfg.BudgetsEnabled, Compensation: cfg.CompensationEnabled, Payroll: cfg.PayrollEnabled, Settlements: cfg.SubcontractorSettlementsEnabled, Claims: cfg.ClaimsEnabled, Posting: cfg.FinancePostingEnabled, Workers: cfg.Section22WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}, InvoiceOverdueLocalHour: cfg.InvoiceOverdueLocalHour})
 	communicationsService, engagementService := newSection23Services(cfg, pool, publisher, contracts.Media, supportCaseAdapter{client: supportHTTP}, notificationDeliveryAdapter{client: notificationHTTP})
 	authorizer := accesscontrol.NewAuthorizer(roles, entryCache, cfg.AuthorizationCacheTTL)
 	searchService := BuildSearchService(cfg, pool, authorizer, metrics)
@@ -1070,9 +1073,12 @@ func (c *Components) InternalSection16Routes() RouteRegistrar {
 
 // InternalSection22To23Routes mounts payment, support-event and SLA ingestion
 // only on the HMAC-authenticated service surface.
-func (c *Components) InternalSection22To23Routes() RouteRegistrar {
+func (c *Components) InternalSection22To23Routes(cfg config.Config) RouteRegistrar {
 	financeHandler := financeopshttp.NewInternalHandler(c.FinanceOperations)
-	engagementHandler := engagementhttp.NewInternalHandler(c.Engagement)
+	// W7: support.case.changed arrives from support-dispute-service; the
+	// route now refuses any other authenticated caller.
+	engagementHandler := engagementhttp.NewInternalHandler(c.Engagement).
+		WithSupportEventCallers(cfg.SupportEventsAllowedCallers)
 	return func(group *gin.RouterGroup) {
 		financeHandler.RegisterInternalRoutes(group)
 		engagementHandler.RegisterInternalRoutes(group)
@@ -1136,4 +1142,15 @@ func (r redisCounter) Incr(ctx context.Context, key string, window time.Duration
 		return 0, err
 	}
 	return incr.Val(), nil
+}
+
+// InternalPlatformEventRoutes mounts POST /platform-events (W7, gap 60-2):
+// provider.availability.changed, provider.verification.changed and
+// vehicle.verification.changed from the owning services.
+func (c *Components) InternalPlatformEventRoutes(cfg config.Config) RouteRegistrar {
+	if c.Synchronization == nil || len(cfg.PlatformEventsAllowedCallers) == 0 {
+		return func(*gin.RouterGroup) {}
+	}
+	handler := synchronization.NewPlatformEventHandler(c.Synchronization, cfg.PlatformEventsAllowedCallers)
+	return handler.RegisterInternalRoutes
 }

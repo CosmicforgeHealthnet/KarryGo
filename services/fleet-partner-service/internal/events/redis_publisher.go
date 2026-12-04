@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/redis/go-redis/v9"
@@ -61,7 +62,7 @@ func NewRedisStreamPublisher(client *redis.Client, stream string) *RedisStreamPu
 // specifically so it stays unit-testable in an environment with no Redis
 // reachable.
 func streamValues(record OutboxRecord) map[string]any {
-	return map[string]any{
+	values := map[string]any{
 		"event_id":        record.ID,
 		"event_type":      record.EventType,
 		"schema_version":  record.SchemaVersion,
@@ -70,6 +71,16 @@ func streamValues(record OutboxRecord) map[string]any {
 		"organization_id": record.OrganizationID,
 		"envelope":        string(record.Payload),
 	}
+	// W7 (ADR-005/ADR-007): the Section 61 wire envelope rides alongside the
+	// stored one, so stream consumers can migrate field by field.
+	var stored Envelope
+	if err := json.Unmarshal(record.Payload, &stored); err == nil && stored.EventType != "" {
+		if wire, err := json.Marshal(stored.Wire()); err == nil {
+			values["section61_envelope"] = string(wire)
+			values["section61_event_type"] = Section61Name(stored.EventType)
+		}
+	}
+	return values
 }
 
 // Publish implements the Publisher port.

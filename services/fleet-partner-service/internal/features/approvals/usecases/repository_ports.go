@@ -28,6 +28,7 @@ type Store interface {
 	CurrentStep(ctx context.Context, q database.Querier, organizationID string, requestID string, stepNumber int) (*models.Step, error)
 	EnsurePolicy(ctx context.Context, q database.Querier, organizationID string, resourceType string, action string, template repositories.PolicyTemplate) (string, int64, error)
 	ExpireOverdue(ctx context.Context, q database.Querier, limit int) (int64, error)
+	ExpireOverdueRequests(ctx context.Context, q database.Querier, limit int) ([]repositories.ExpiredRequest, error)
 	FindByIdempotencyKey(ctx context.Context, q database.Querier, organizationID string, idempotencyKey string) (*models.Request, error)
 	FindDecisionByApprover(ctx context.Context, q database.Querier, requestID string, approverID string) (*models.Decision, error)
 	FindDecisionByClientID(ctx context.Context, q database.Querier, requestID string, clientDecisionID string) (*models.Decision, error)

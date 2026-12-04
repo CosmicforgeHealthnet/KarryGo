@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -224,7 +225,9 @@ func TestAnalyticsDegradedMode_CoreCommitsBacklogGrowsNoEventLoss(t *testing.T) 
 	for i := 0; i < 3; i++ {
 		if err := repo.Append(ctx, pool, events.Envelope{
 			EventID: ids.New("evt"), EventType: "organization.analytics_degraded_probe.v1", SchemaVersion: 1,
-			AggregateType: "organization", AggregateID: org.ID, OrganizationID: org.ID,
+			// Distinct aggregates: Section 61 ordering (W7) claims only the
+			// oldest pending event of one aggregate per pass.
+			AggregateType: "organization", AggregateID: fmt.Sprintf("%s-probe-%d", org.ID, i), OrganizationID: org.ID,
 			CorrelationID: "cor_analytics_degraded", Producer: "fleet-partner-service", Payload: []byte(`{}`),
 		}); err != nil {
 			t.Fatalf("append event %d: %v", i, err)
