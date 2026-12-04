@@ -156,7 +156,7 @@ fleet-partner-service (`internal/features/realtime`, migration `000143`):
 
 - `synchronization/platform_events.go`: subject resolution, IGNORED outcome, availability projection upsert.
 - `providers/usecases/availability.go`: `inputs.providerState`, `PROVIDER_OFFLINE` / `PROVIDER_UNAVAILABLE`.
-- `migrations/000142_provider_availability_projections`, `000143_realtime_audiences`; tip test markers.
+- `migrations/000145_provider_availability_projections`, `000146_realtime_audiences`; tip test markers.
 - `events/delivery_worker.go`: `RoutingDeliverer`. `app/event_delivery.go`: realtime subscription and deliverer routing.
 - `features/realtime/`: deliverer, notifier, token handler; `app/wiring.go`: token route.
 - `config`: X4 block `FLEET_REALTIME_AUDIENCES_ENABLED`, `FLEET_REALTIME_EVENT_PATTERNS` (+validation, test); `.env.example`.
