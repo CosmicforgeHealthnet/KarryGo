@@ -163,6 +163,11 @@ func (s *Service) invoiceCommandWith(ctx context.Context, t tenant.Context, id, 
 		if state.Version != expected {
 			return apperrors.Conflict("Invoice version changed.", nil)
 		}
+		if command == "issue" {
+			if err := s.ensurePostingPeriodOpen(ctx, tx, t.OrganizationID, s.o.Now()); err != nil {
+				return err
+			}
+		}
 		if command == "cancel" && models.InvoiceRequiresVoid(state.Status) {
 			return errorcodes.Conflict(errorcodes.ApprovalRequired, "An issued invoice is voided with an approved INVOICE_VOID request.")
 		}
@@ -265,6 +270,12 @@ func (s *Service) voidInvoice(ctx context.Context, t tenant.Context, id string, 
 	if s.o.Approvals == nil {
 		return nil, errorcodes.Conflict(errorcodes.ApprovalRequired, "Voiding an issued invoice requires approval, and no approval framework is configured.")
 	}
+	// A void rewrites revenue of the issue period: refuse it up front when
+	// that period is closed rather than raising an approval that can never
+	// execute (spec 64.5, X2).
+	if err := s.ensureInvoicePeriodOpen(ctx, nil, t.OrganizationID, id); err != nil {
+		return nil, err
+	}
 	payload := map[string]any{"invoiceId": id, "action": "VOID", "reason": in.Reason}
 	if strings.TrimSpace(in.ApprovalRequestID) == "" {
 		requestID, err := s.o.Approvals.Request(ctx, approvalgate.RequestInput{
@@ -295,6 +306,12 @@ func (s *Service) voidInvoice(ctx context.Context, t tenant.Context, id string, 
 		}
 		if state.Version != in.ExpectedVersion {
 			return apperrors.Conflict("Invoice version changed.", nil)
+		}
+		if err := s.ensureInvoicePeriodOpen(ctx, tx, t.OrganizationID, id); err != nil {
+			return err
+		}
+		if err := s.ensurePostingPeriodOpen(ctx, tx, t.OrganizationID, s.o.Now()); err != nil {
+			return err
 		}
 		newStatus, err := models.NextInvoiceStatus(state.Status, "void")
 		if err != nil {
@@ -373,6 +390,9 @@ func (s *Service) CreditInvoice(ctx context.Context, t tenant.Context, id string
 		}
 		if state.Version != in.ExpectedVersion {
 			return apperrors.Conflict("Invoice version changed.", nil)
+		}
+		if err := s.ensurePostingPeriodOpen(ctx, tx, t.OrganizationID, s.o.Now()); err != nil {
+			return err
 		}
 		if state.Status != "ISSUED" && state.Status != "PARTIALLY_PAID" && state.Status != "PAID" {
 			return apperrors.Conflict("Only an issued invoice may be credited.", nil)
@@ -555,6 +575,9 @@ func (s *Service) WriteOffReceivable(ctx context.Context, t tenant.Context, id, 
 		}
 		if receivable.Outstanding <= 0 || status == "WRITTEN_OFF" || status == "REVERSED" || status == "DISPUTED" {
 			return apperrors.New(http.StatusConflict, "state_transition_invalid", "Only an open receivable with an unpaid balance can be written off.", nil)
+		}
+		if err := s.ensurePostingPeriodOpen(ctx, tx, t.OrganizationID, s.o.Now()); err != nil {
+			return err
 		}
 		if err := s.o.Store.WriteOffReceivable(ctx, tx, t.OrganizationID, id); err != nil {
 			return err

@@ -23,7 +23,7 @@ type Route struct {
 }
 
 func TenantRoutes() []Route {
-	return append(coreRoutes(), analysisRoutes()...)
+	return append(append(coreRoutes(), analysisRoutes()...), taxPeriodRoutes()...)
 }
 
 func coreRoutes() []Route {
@@ -72,6 +72,9 @@ func (h *Handler) handle(c *gin.Context, r Route) {
 	}
 	run := func(key string) (any, error) {
 		if v, err, handled := h.analysis(c, t, r); handled {
+			return v, err
+		}
+		if v, err, handled := h.taxPeriods(c, t, r); handled {
 			return v, err
 		}
 		switch r.OperationID {

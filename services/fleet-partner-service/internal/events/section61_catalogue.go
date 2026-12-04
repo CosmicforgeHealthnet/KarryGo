@@ -35,6 +35,7 @@ var section61Produced = map[string]bool{
 	"route_assignment.created":                          true,
 	"route_assignment.status_changed":                   true,
 	"security.risk_detected":                            true,
+	"tax_period.closed":                                 true,
 	"work_order_task.added":                             true,
 	"work_order_task.completed":                         true,
 	"workforce.restricted_note.recorded":                true,
