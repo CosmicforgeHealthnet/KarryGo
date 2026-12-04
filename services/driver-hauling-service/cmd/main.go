@@ -289,6 +289,7 @@ func main() {
 	// linked to a Fleet organization are recorded in the changing transaction
 	// and relayed to Fleet's platform-events ingest.
 	platformEvents := startFleetPlatformEvents(ctx, cfg, db)
+	profileRepo.WithPlatformEvents(platformEvents)
 	availService := availabilityusecases.NewAvailabilityServiceWithAuthority(availabilityStore, truckRepo, onlineTTL, availabilityrepositories.NewPostgresAuthorityStore(db).WithPlatformEvents(platformEvents)).WithRestrictionGate(restrictionService)
 	availService.WithJourneyRecorder(shareService.Record)
 
