@@ -464,6 +464,24 @@ func (s *Service) ActivateContract(ctx context.Context, t tenant.Context, contra
 		if !t.BranchPermitted(contract.BranchID) {
 			return notFound("Contract")
 		}
+		expected := input.ExpectedVersion
+		// A contract still AWAITING_APPROVAL takes its approval decision
+		// first (Section 58 lifecycle): approved moves it to APPROVED in this
+		// transaction, so activation can follow; denied returns it to DRAFT.
+		if contract.Status == models.ContractAwaitingApproval {
+			if contract.Version != input.ExpectedVersion {
+				return conflict(errorcodes.ContractVersionConflict, "This contract changed. Reload and try again.")
+			}
+			resolved, resolveErr := s.resolveContractApprovalTx(ctx, tx, t, contract, input.CorrelationID)
+			if resolveErr != nil {
+				return resolveErr
+			}
+			if resolved.Status != models.ContractApproved {
+				return conflict(errorcodes.ContractApprovalRequired,
+					"This contract's approval has not been granted.")
+			}
+			contract, expected = resolved, resolved.Version
+		}
 		if contract.Status != models.ContractApproved {
 			return conflict(errorcodes.ContractApprovalRequired,
 				"Only an approved contract can be activated.")
@@ -547,7 +565,7 @@ func (s *Service) ActivateContract(ctx context.Context, t tenant.Context, contra
 		}
 
 		activated, txErr = s.opts.Repository.TransitionContract(ctx, tx, t.OrganizationID,
-			contractID, input.ExpectedVersion, repositories.ContractTransition{
+			contractID, expected, repositories.ContractTransition{
 				FromStatus: models.ContractApproved, ToStatus: models.ContractActive,
 				ActiveVersionID: activeVersion.ID, MarkActivated: true,
 				Actor: t.OrganizationUserID,

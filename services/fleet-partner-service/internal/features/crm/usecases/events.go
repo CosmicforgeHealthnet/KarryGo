@@ -40,6 +40,7 @@ const (
 
 	EventContractCreated        = "organization.contract.created.v1"
 	EventContractApproved       = "organization.contract.approved.v1"
+	EventContractApprovalDenied = "organization.contract.approval_denied.v1"
 	EventContractActivated      = "organization.contract.activated.v1"
 	EventContractSuspended      = "organization.contract.suspended.v1"
 	EventContractTerminated     = "organization.contract.terminated.v1"

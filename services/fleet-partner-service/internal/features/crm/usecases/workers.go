@@ -85,6 +85,11 @@ func (s *Service) RunPass(ctx context.Context, config WorkerConfig) {
 	if s.workerEnabled(s.opts.Flags.ContractExpiryWorker) {
 		_, _ = s.ExpireContracts(ctx, config)
 	}
+	// Approval decisions move AWAITING_APPROVAL contracts on; it runs with
+	// the contract lifecycle workers.
+	if s.workerEnabled(s.opts.Flags.ContractExpiryWorker) {
+		_, _ = s.ResolveContractApprovals(ctx, config)
+	}
 	if s.workerEnabled(s.opts.Flags.ContractRenewalWorker) {
 		_, _ = s.SweepContractRenewals(ctx, config)
 	}
