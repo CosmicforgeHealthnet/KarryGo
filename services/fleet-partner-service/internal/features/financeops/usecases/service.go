@@ -16,6 +16,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/approvalgate"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
@@ -57,6 +58,8 @@ type Options struct {
 	// InvoiceOverdueLocalHour is the organization-local hour from which the
 	// daily invoice-overdue job runs (W7, Section 62.10). Default 1.
 	InvoiceOverdueLocalHour int
+	// Approvals decides invoice voids (Section 58.9).
+	Approvals approvalgate.Port
 }
 
 // Service implements the finance-operations workflows.

@@ -20,28 +20,30 @@ import (
 type Flags struct{ Assets, Assignments, Inspections, Maintenance, Breakdowns, Inventory, Fuel, Workers, KillSwitch bool }
 
 type Asset struct {
-	ID                    string     `json:"id"`
-	OrganizationID        string     `json:"organizationId"`
-	BranchID              string     `json:"branchId"`
-	AssetCode             string     `json:"assetCode"`
-	AssetType             string     `json:"assetType"`
-	PlatformVehicleID     string     `json:"platformVehicleId"`
-	OwnershipType         string     `json:"ownershipType"`
-	RegistrationReference string     `json:"registrationReference"`
-	Manufacturer          string     `json:"manufacturer"`
-	Model                 string     `json:"model"`
-	CapacityUnit          string     `json:"capacityUnit"`
-	OperationalStatus     string     `json:"operationalStatus"`
-	LifecycleStatus       string     `json:"lifecycleStatus"`
-	Year                  *int       `json:"year"`
-	Capacity              float64    `json:"capacity"`
-	Odometer              float64    `json:"odometer"`
-	OperatingHours        float64    `json:"operatingHours"`
-	Version               int64      `json:"version"`
-	CreatedAt             time.Time  `json:"createdAt"`
-	UpdatedAt             time.Time  `json:"updatedAt"`
-	ArchivedAt            *time.Time `json:"archivedAt"`
-	RetiredAt             *time.Time `json:"retiredAt"`
+	ID                    string `json:"id"`
+	OrganizationID        string `json:"organizationId"`
+	BranchID              string `json:"branchId"`
+	AssetCode             string `json:"assetCode"`
+	AssetType             string `json:"assetType"`
+	PlatformVehicleID     string `json:"platformVehicleId"`
+	OwnershipType         string `json:"ownershipType"`
+	RegistrationReference string `json:"registrationReference"`
+	Manufacturer          string `json:"manufacturer"`
+	Model                 string `json:"model"`
+	CapacityUnit          string `json:"capacityUnit"`
+	OperationalStatus     string `json:"operationalStatus"`
+	LifecycleStatus       string `json:"lifecycleStatus"`
+	// State is the Section 58.7 state name derived from the two columns.
+	State          string     `json:"state"`
+	Year           *int       `json:"year"`
+	Capacity       float64    `json:"capacity"`
+	Odometer       float64    `json:"odometer"`
+	OperatingHours float64    `json:"operatingHours"`
+	Version        int64      `json:"version"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	UpdatedAt      time.Time  `json:"updatedAt"`
+	ArchivedAt     *time.Time `json:"archivedAt"`
+	RetiredAt      *time.Time `json:"retiredAt"`
 }
 type Assignment struct {
 	ID                   string     `json:"id"`

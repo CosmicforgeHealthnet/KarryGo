@@ -98,19 +98,31 @@ type InvoiceState struct {
 	Branch, Status, Currency string
 	Version, Total           int64
 	Due                      time.Time
+	CreatedBy, SubmittedBy   string
 }
 
-// NextInvoiceStatus validates an approve, issue or cancel command.
+// NextInvoiceStatus validates an invoice command against the Section 58.9
+// state machine:
+//
+//	DRAFT | REJECTED -> PENDING_APPROVAL (submit)
+//	PENDING_APPROVAL -> APPROVED (approve) | REJECTED (reject)
+//	APPROVED -> ISSUED (issue)
+//	DRAFT | PENDING_APPROVAL | APPROVED | REJECTED -> CANCELLED (cancel)
+//	ISSUED | OVERDUE -> VOIDED (void: approval + reversal credit note)
+//	ISSUED | PARTIALLY_PAID -> OVERDUE (overdue sweep)
 func NextInvoiceStatus(status, command string) (string, error) {
 	switch command {
 	case "submit":
-		if status != "DRAFT" {
-			return "", apperrors.Conflict("Only a draft invoice can be submitted for approval.", nil)
+		if status != "DRAFT" && status != "REJECTED" {
+			return "", apperrors.Conflict("Only a draft or rejected invoice can be submitted for approval.", nil)
 		}
 		return "PENDING_APPROVAL", nil
-	case "approve":
-		if status != "DRAFT" && status != "PENDING_APPROVAL" {
-			return "", apperrors.Conflict("Invoice cannot be approved from its current state.", nil)
+	case "approve", "reject":
+		if status != "PENDING_APPROVAL" {
+			return "", apperrors.Conflict("Only an invoice pending approval can be approved or rejected.", nil)
+		}
+		if command == "reject" {
+			return "REJECTED", nil
 		}
 		return "APPROVED", nil
 	case "issue":
@@ -119,13 +131,28 @@ func NextInvoiceStatus(status, command string) (string, error) {
 		}
 		return "ISSUED", nil
 	case "cancel":
-		if status == "PAID" || status == "CREDITED" || status == "CANCELLED" {
-			return "", apperrors.Conflict("Invoice cannot be cancelled from its current state.", nil)
+		switch status {
+		case "DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED":
+			return "CANCELLED", nil
 		}
-		return "CANCELLED", nil
+		return "", apperrors.Conflict("Invoice cannot be cancelled from its current state.", nil)
+	case "void":
+		if status != "ISSUED" && status != "OVERDUE" {
+			return "", apperrors.Conflict("Only an unpaid issued or overdue invoice can be voided.", nil)
+		}
+		return "VOIDED", nil
+	case "overdue":
+		if status != "ISSUED" && status != "PARTIALLY_PAID" {
+			return "", apperrors.Conflict("Only an issued invoice can become overdue.", nil)
+		}
+		return "OVERDUE", nil
 	}
 	return "", apperrors.Validation("Unsupported invoice command.", nil)
 }
+
+// InvoiceRequiresVoid reports whether cancelling an invoice in status is a
+// void (approval plus reversal) rather than a plain cancellation.
+func InvoiceRequiresVoid(status string) bool { return status == "ISSUED" || status == "OVERDUE" }
 
 // InvoiceCommandEvent is the outbox event a successful invoice command
 // emits (Section 61.8 vocabulary).
@@ -135,12 +162,35 @@ func InvoiceCommandEvent(command string) string {
 		return "invoice.pending_approval.v1"
 	case "approve":
 		return "invoice.approved.v1"
+	case "reject":
+		return "invoice.rejected.v1"
 	case "issue":
 		return "invoice.issued.v1"
 	case "cancel":
 		return "invoice.cancelled.v1"
+	case "void":
+		return "invoice.voided.v1"
+	case "overdue":
+		return "invoice.overdue.v1"
 	}
 	return "invoice." + command + ".v1"
+}
+
+// InvoiceCancelInput is POST /invoices/{id}/cancel. Voiding an issued or
+// overdue invoice needs an approved INVOICE_VOID request.
+type InvoiceCancelInput struct {
+	ExpectedVersion   int64  `json:"expectedVersion"`
+	Reason            string `json:"reason"`
+	ApprovalRequestID string `json:"approvalRequestId"`
+}
+
+// OverdueReceivable is one receivable the overdue sweep moved.
+type OverdueReceivable struct{ OrganizationID, InvoiceID string }
+
+// InvoiceStatusChange is one row of the invoice status history.
+type InvoiceStatusChange struct {
+	PreviousStatus, NewStatus, Command, ActorType, ActorID, Reason, ApprovalReference string
+	Version                                                                          int64
 }
 
 // ReceivableState is the locked state of an invoice's receivable.

@@ -396,11 +396,13 @@ func TestStatusHistoryAppendOnly(t *testing.T) {
 
 	err := database.WithinTx(ctx, pool, func(tx pgx.Tx) error {
 		return repo.UpdateStatus(ctx, tx, org.ID, 1, models.StatusChange{
+			// Section 58.1: the repository enforces the matrix, so the
+			// history row is written for a legal move.
 			PreviousStatus: models.OrganizationStatusPendingReview,
-			NewStatus:      models.OrganizationStatusActive,
+			NewStatus:      models.OrganizationStatusBusinessSubmitted,
 			ActorType:      "platform_service",
 			ActorID:        "admin-backoffice-service",
-			ReasonCode:     "review_approved",
+			ReasonCode:     "submitted_for_verification",
 			RequestID:      "req_1",
 			CorrelationID:  "cor_1",
 		})

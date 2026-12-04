@@ -1060,10 +1060,10 @@ func (h *Handler) closureStatus(c *gin.Context) {
 
 // assessClosure re-evaluates every closure blocker and records the outcome,
 // moving the request to APPROVAL_REQUIRED when clear or back to BLOCKED
-// otherwise. Uses orgusecases.DefaultClosureCheckers() -- the fail-closed
-// UNKNOWN checker set for obligations whose authoritative service contract
-// does not exist yet -- plus a real, DB-backed provider-membership count via
-// h.providers, exactly the same checkers a future scheduled re-assessment
+// otherwise. Uses the Section 58.1 checker set read from Fleet's own records
+// (open assignments and trips, offers, pending wallet commands and
+// withdrawals, open payroll, legal holds, open exports, claims, incidents)
+// plus a real, DB-backed provider-membership count via h.providers, exactly the same checkers a future scheduled re-assessment
 // job would use, so a caller-triggered assessment and a scheduled one can
 // never disagree about what counts as a blocker.
 func (h *Handler) assessClosure(c *gin.Context) {
@@ -1075,7 +1075,7 @@ func (h *Handler) assessClosure(c *gin.Context) {
 		return
 	}
 	closure, blockers, err := h.organizations.AssessClosure(c.Request.Context(), tenantCtx.OrganizationID,
-		orgusecases.DefaultClosureCheckers(), h.providers)
+		h.organizations.ClosureCheckers(), h.providers)
 	if err != nil {
 		respond.Error(c, err)
 		return

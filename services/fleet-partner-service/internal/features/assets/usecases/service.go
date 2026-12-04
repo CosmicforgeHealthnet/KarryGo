@@ -19,7 +19,9 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/jobs"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/approvalgate"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/pagination"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
@@ -76,6 +78,8 @@ type Options struct {
 	Queue        *jobs.Queue
 	Flags        models.Flags
 	Now          func() time.Time
+	// Approvals decides asset retirement (Section 58.7).
+	Approvals approvalgate.Port
 }
 type Service struct {
 	o    Options
@@ -227,7 +231,22 @@ func (s *Service) ListAssetsPage(ctx context.Context, t tenant.Context, f models
 	}
 	return out, more, nil
 }
+
+// UpdateAsset edits an asset's fields, or archives it (action ARCHIVE).
+// Retirement needs an approval and goes through RetireAsset.
 func (s *Service) UpdateAsset(ctx context.Context, t tenant.Context, id string, expected int64, v models.Asset, action string) (models.Asset, error) {
+	if action == "RETIRE" {
+		return v, errorcodes.Conflict(errorcodes.ApprovalRequired, "Asset retirement requires an approved retirement request.")
+	}
+	return s.applyUpdate(ctx, t, id, expected, v, action, "")
+}
+
+func (s *Service) updateLifecycle(ctx context.Context, t tenant.Context, id string, expected int64, action, approvalRequestID string) (models.Asset, error) {
+	v := models.Asset{Capacity: -1, Odometer: -1, OperatingHours: -1}
+	return s.applyUpdate(ctx, t, id, expected, v, action, approvalRequestID)
+}
+
+func (s *Service) applyUpdate(ctx context.Context, t tenant.Context, id string, expected int64, v models.Asset, action, approvalRequestID string) (models.Asset, error) {
 	old, e := s.GetAsset(ctx, t, id)
 	if e != nil {
 		return v, e
@@ -245,6 +264,9 @@ func (s *Service) UpdateAsset(ctx context.Context, t tenant.Context, id string, 
 	case "RETIRE":
 		life = "RETIRED"
 		ev = "asset.retired.v1"
+	}
+	if action != "" && !models.CanTransitionLifecycle(old.LifecycleStatus, life) {
+		return v, apperrors.Conflict("This asset cannot move to that lifecycle state.", nil)
 	}
 	if action != "" {
 		if active, _ := s.repo.ActiveAssignmentExists(ctx, nil, t.OrganizationID, id); active {
@@ -275,6 +297,13 @@ func (s *Service) UpdateAsset(ctx context.Context, t tenant.Context, id string, 
 		}
 		if x = s.repo.InsertAssetHistory(ctx, tx, t.OrganizationID, id, op, v.OperationalStatus, old.LifecycleStatus, v.LifecycleStatus, action, t.ActorID, v.Version, v); x != nil {
 			return x
+		}
+		if approvalRequestID != "" {
+			entry := audit.EntryFromTenant(t, "asset.retirement_approved", "asset", id)
+			entry.ApprovalReference = approvalRequestID
+			if x = s.o.Audit.Record(ctx, tx, entry); x != nil {
+				return x
+			}
 		}
 		return s.record(ctx, tx, t, ev, "asset", id, v.Version, v)
 	})
@@ -307,11 +336,17 @@ func (s *Service) Assign(ctx context.Context, t tenant.Context, assetID string, 
 		if x != nil {
 			return x
 		}
-		if lock.LifecycleStatus != "ACTIVE" || lock.OperationalStatus != "AVAILABLE" {
+		if lock.LifecycleStatus != "ACTIVE" || (lock.OperationalStatus != models.OpAvailable && lock.OperationalStatus != models.OpReserved) {
 			return apperrors.Conflict("Asset is no longer available for assignment.", nil)
 		}
 		if e := s.repo.InsertAssignment(ctx, tx, &v); e != nil {
 			return apperrors.Conflict("Asset assignment conflict.", e)
+		}
+		// Assigning a reserved asset fulfils its reservation (Section 58.7).
+		if lock.OperationalStatus == models.OpReserved {
+			if e := s.consumeReservation(ctx, tx, t.OrganizationID, assetID); e != nil {
+				return e
+			}
 		}
 		if e := s.repo.MarkAssigned(ctx, tx, assetID); e != nil {
 			return e

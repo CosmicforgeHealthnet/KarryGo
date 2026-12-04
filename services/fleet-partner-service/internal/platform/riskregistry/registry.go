@@ -363,6 +363,8 @@ var overrides = []Entry{
 	// history, operating costs, meter readings, defects and tyres. Cost
 	// reads are organization financial data, hence SENSITIVE.
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/unassign-provider", RiskClass: ratelimit.RiskSensitive},
+	// Section 58.7 (W2): time-bounded asset reservation.
+	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/reserve", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/assets/:assetId/history", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/assets/:assetId/costs", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/costs", RiskClass: ratelimit.RiskSensitive},
@@ -395,6 +397,8 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/orders/:orderId/submit", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/orders/:orderId/approve", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/orders/:orderId/reject", RiskClass: ratelimit.RiskSensitive},
+	// Section 58.5 (W2): request execution of an assigned order.
+	{Method: "POST", Path: "/fleet-partner/v1/orders/:orderId/request-execution", RiskClass: ratelimit.RiskSensitive},
 	// Shipment lifecycle commands (Sections 15, 58.6).
 	{Method: "POST", Path: "/fleet-partner/v1/shipments/:shipmentId/ready", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/shipments/:shipmentId/cancel", RiskClass: ratelimit.RiskSensitive},
@@ -487,6 +491,10 @@ var overrides = []Entry{
 	{Method: "PATCH", Path: "/fleet-partner/v1/providers/:membershipId", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/reactivate", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/remove", RiskClass: ratelimit.RiskHighRisk},
+	// Section 58.2 (W2): gated activation and temporary unavailability.
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/activate", RiskClass: ratelimit.RiskHighRisk},
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/unavailable", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/providers/:membershipId/available", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/capabilities", RiskClass: ratelimit.RiskStandard},
 	{Method: "PUT", Path: "/fleet-partner/v1/providers/:membershipId/capabilities", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/providers/:membershipId/policies", RiskClass: ratelimit.RiskStandard},
@@ -1169,6 +1177,9 @@ var overrides = []Entry{
 	{Method: "PATCH", Path: "/fleet-partner/v1/notification-preferences/organization", RiskClass: ratelimit.RiskSensitive},
 	// Section 22/52 invoice submission, receivables ageing, profitability and cost allocation.
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/submit", RiskClass: ratelimit.RiskSensitive},
+	// Section 58.9 (W2): invoice rejection and status history.
+	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/reject", RiskClass: ratelimit.RiskSensitive},
+	{Method: "GET", Path: "/fleet-partner/v1/invoices/:invoiceId/status-history", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/receivables/ageing", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/profitability", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/profitability/snapshots", RiskClass: ratelimit.RiskStandard},
@@ -1179,6 +1190,7 @@ var overrides = []Entry{
 	{Method: "GET", Path: "/fleet-partner/v1/warehouse-receipts", RiskClass: ratelimit.RiskStandard},
 	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId", RiskClass: ratelimit.RiskStandard},
+	{Method: "GET", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/status-history", RiskClass: ratelimit.RiskStandard},
 	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/arrive", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/receive", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/resolve-discrepancy", RiskClass: ratelimit.RiskSensitive},

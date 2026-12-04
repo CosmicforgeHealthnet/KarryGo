@@ -22,6 +22,7 @@ type UseCases interface {
 	List(ctx context.Context, t tenant.Context, in usecases.ListInput) ([]models.Order, string, error)
 	ListStops(ctx context.Context, t tenant.Context, orderID string) ([]models.OrderStop, error)
 	Reject(ctx context.Context, t tenant.Context, orderID string, expectedVersion int64, reasonCode string) (models.Order, error)
+	RequestExecution(ctx context.Context, t tenant.Context, orderID string, expectedVersion int64) (usecases.RequestExecutionResult, error)
 	Submit(ctx context.Context, t tenant.Context, orderID string, expectedVersion int64, idempotencyKey string) (models.Order, error)
 	Update(ctx context.Context, t tenant.Context, orderID string, in usecases.UpdateInput) (models.Order, error)
 }

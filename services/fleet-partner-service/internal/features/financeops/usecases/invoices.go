@@ -2,13 +2,18 @@ package usecases
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/financeops/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/approvalgate"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 	"cosmicforge/logistics/shared/go/apperrors"
@@ -134,11 +139,21 @@ func (s *Service) UpdateInvoice(ctx context.Context, t tenant.Context, id string
 }
 
 func (s *Service) invoiceCommand(ctx context.Context, t tenant.Context, id, command string, expected int64) (map[string]any, error) {
+	return s.invoiceCommandWith(ctx, t, id, command, expected, "")
+}
+
+// invoiceCommandWith applies one Section 58.9 command inside one
+// transaction: row lock, version check, state check, self-approval rule,
+// status history, audit and outbox event.
+func (s *Service) invoiceCommandWith(ctx context.Context, t tenant.Context, id, command string, expected int64, reason string) (map[string]any, error) {
 	if err := s.gate(s.o.Flags.Invoices, true); err != nil {
 		return nil, err
 	}
 	if err := expectedRequired(expected); err != nil {
 		return nil, err
+	}
+	if command == "reject" && strings.TrimSpace(reason) == "" {
+		return nil, apperrors.Validation("A rejection reason is required.", nil)
 	}
 	err := s.tx(ctx, func(tx pgx.Tx) error {
 		state, err := s.o.Store.LockInvoice(ctx, tx, t.OrganizationID, id)
@@ -148,11 +163,22 @@ func (s *Service) invoiceCommand(ctx context.Context, t tenant.Context, id, comm
 		if state.Version != expected {
 			return apperrors.Conflict("Invoice version changed.", nil)
 		}
+		if command == "cancel" && models.InvoiceRequiresVoid(state.Status) {
+			return errorcodes.Conflict(errorcodes.ApprovalRequired, "An issued invoice is voided with an approved INVOICE_VOID request.")
+		}
 		newStatus, err := models.NextInvoiceStatus(state.Status, command)
 		if err != nil {
 			return err
 		}
-		newVersion, err := s.o.Store.SetInvoiceStatus(ctx, tx, t.OrganizationID, id, newStatus)
+		// Section 58.9: the person who raised or submitted an invoice never
+		// approves or rejects it.
+		if (command == "approve" || command == "reject") && (t.ActorID == state.SubmittedBy || t.ActorID == state.CreatedBy) {
+			return errorcodes.Forbidden(errorcodes.ApprovalSelfDecisionForbidden, "You cannot approve or reject an invoice you raised or submitted.")
+		}
+		newVersion, err := s.o.Store.SetInvoiceStatus(ctx, tx, t.OrganizationID, id, models.InvoiceStatusChange{
+			PreviousStatus: state.Status, NewStatus: newStatus, Command: command,
+			ActorType: string(t.ActorType), ActorID: t.ActorID, Reason: reason,
+		})
 		if err != nil {
 			return err
 		}
@@ -171,7 +197,7 @@ func (s *Service) invoiceCommand(ctx context.Context, t tenant.Context, id, comm
 				return err
 			}
 		}
-		return s.record(ctx, tx, t, models.InvoiceCommandEvent(command), "invoice", id, newVersion, map[string]any{"invoiceId": id, "status": newStatus, "currency": state.Currency, "totalMinor": state.Total})
+		return s.record(ctx, tx, t, models.InvoiceCommandEvent(command), "invoice", id, newVersion, map[string]any{"invoiceId": id, "status": newStatus, "previousStatus": state.Status, "currency": state.Currency, "totalMinor": state.Total, "reason": reason})
 	})
 	if err != nil {
 		return nil, err
@@ -179,14 +205,22 @@ func (s *Service) invoiceCommand(ctx context.Context, t tenant.Context, id, comm
 	return s.GetInvoice(ctx, t, id)
 }
 
-// SubmitInvoice moves a draft invoice to PENDING_APPROVAL (spec 58.9).
+// SubmitInvoice moves a draft or rejected invoice to PENDING_APPROVAL
+// (spec 58.9).
 func (s *Service) SubmitInvoice(ctx context.Context, t tenant.Context, id string, v int64) (map[string]any, error) {
 	return s.invoiceCommand(ctx, t, id, "submit", v)
 }
 
-// ApproveInvoice approves a draft invoice.
+// ApproveInvoice approves an invoice pending approval. The approver must not
+// be the person who raised or submitted it.
 func (s *Service) ApproveInvoice(ctx context.Context, t tenant.Context, id string, v int64) (map[string]any, error) {
 	return s.invoiceCommand(ctx, t, id, "approve", v)
+}
+
+// RejectInvoice rejects an invoice pending approval; it may be corrected and
+// resubmitted.
+func (s *Service) RejectInvoice(ctx context.Context, t tenant.Context, id string, v int64, reason string) (map[string]any, error) {
+	return s.invoiceCommandWith(ctx, t, id, "reject", v, strings.TrimSpace(reason))
 }
 
 // IssueInvoice issues an approved invoice and opens its receivable.
@@ -194,9 +228,128 @@ func (s *Service) IssueInvoice(ctx context.Context, t tenant.Context, id string,
 	return s.invoiceCommand(ctx, t, id, "issue", v)
 }
 
-// CancelInvoice cancels an unpaid invoice.
-func (s *Service) CancelInvoice(ctx context.Context, t tenant.Context, id string, v int64) (map[string]any, error) {
-	return s.invoiceCommand(ctx, t, id, "cancel", v)
+// InvoiceVoidOperationType names the approval policy for voiding an invoice.
+const InvoiceVoidOperationType = "INVOICE_VOID"
+
+// SetApprovals binds the approval framework used to void invoices.
+func (s *Service) SetApprovals(p approvalgate.Port) { s.o.Approvals = p }
+
+// CancelInvoice cancels an invoice that is not yet issued. Cancelling an
+// issued or overdue invoice is a void (Section 58.9): without an approval it
+// raises an INVOICE_VOID approval request; with an approved request it moves
+// the invoice to VOIDED, issues a reversal credit note for the outstanding
+// amount and reverses the receivable. A part-paid invoice cannot be voided.
+func (s *Service) CancelInvoice(ctx context.Context, t tenant.Context, id string, in models.InvoiceCancelInput) (map[string]any, error) {
+	if err := s.gate(s.o.Flags.Invoices, true); err != nil {
+		return nil, err
+	}
+	current, err := s.GetInvoice(ctx, t, id)
+	if err != nil {
+		return nil, err
+	}
+	status, _ := current["status"].(string)
+	if !models.InvoiceRequiresVoid(status) {
+		return s.invoiceCommandWith(ctx, t, id, "cancel", in.ExpectedVersion, strings.TrimSpace(in.Reason))
+	}
+	return s.voidInvoice(ctx, t, id, in)
+}
+
+func (s *Service) voidInvoice(ctx context.Context, t tenant.Context, id string, in models.InvoiceCancelInput) (map[string]any, error) {
+	if err := expectedRequired(in.ExpectedVersion); err != nil {
+		return nil, err
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	if in.Reason == "" {
+		return nil, apperrors.Validation("A reason is required to void an invoice.", nil)
+	}
+	if s.o.Approvals == nil {
+		return nil, errorcodes.Conflict(errorcodes.ApprovalRequired, "Voiding an issued invoice requires approval, and no approval framework is configured.")
+	}
+	payload := map[string]any{"invoiceId": id, "action": "VOID", "reason": in.Reason}
+	if strings.TrimSpace(in.ApprovalRequestID) == "" {
+		requestID, err := s.o.Approvals.Request(ctx, approvalgate.RequestInput{
+			OrganizationID: t.OrganizationID, OrganizationUserID: t.OrganizationUserID,
+			ResourceType: "invoice", ResourceID: id, Action: "VOID", OperationType: InvoiceVoidOperationType,
+			Payload: payload, ExpectedSubjectVersion: in.ExpectedVersion,
+			IdempotencyKey: fmt.Sprintf("invoice-void:%s:%d", id, in.ExpectedVersion), CorrelationID: t.CorrelationID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out, err := s.GetInvoice(ctx, t, id)
+		if err != nil {
+			return nil, err
+		}
+		out["approvalRequestId"] = requestID
+		out["approvalStatus"] = "PENDING"
+		return out, nil
+	}
+	if err := s.o.Approvals.RequireApproved(ctx, t.OrganizationID, in.ApprovalRequestID, payload); err != nil {
+		return nil, err
+	}
+	noteID := ids.New("crn")
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		state, err := s.o.Store.LockInvoice(ctx, tx, t.OrganizationID, id)
+		if err != nil {
+			return err
+		}
+		if state.Version != in.ExpectedVersion {
+			return apperrors.Conflict("Invoice version changed.", nil)
+		}
+		newStatus, err := models.NextInvoiceStatus(state.Status, "void")
+		if err != nil {
+			return err
+		}
+		receivable, err := s.o.Store.LockReceivable(ctx, tx, t.OrganizationID, id)
+		if err != nil {
+			return err
+		}
+		if receivable.Paid > 0 {
+			return apperrors.Conflict("A part-paid invoice cannot be voided; paid value requires an authoritative refund workflow.", nil)
+		}
+		if receivable.Outstanding > 0 {
+			if err := s.o.Store.InsertCreditNote(ctx, tx, noteID, t.OrganizationID, id, state.Currency, receivable.Outstanding, json.RawMessage("[]"), "VOID: "+in.Reason, t.ActorID); err != nil {
+				return err
+			}
+		}
+		if err := s.o.Store.AdjustReceivable(ctx, tx, t.OrganizationID, receivable.ID, receivable.Original-receivable.Outstanding, 0, "REVERSED"); err != nil {
+			return err
+		}
+		newVersion, err := s.o.Store.SetInvoiceStatus(ctx, tx, t.OrganizationID, id, models.InvoiceStatusChange{
+			PreviousStatus: state.Status, NewStatus: newStatus, Command: "void",
+			ActorType: string(t.ActorType), ActorID: t.ActorID, Reason: in.Reason, ApprovalReference: in.ApprovalRequestID,
+		})
+		if err != nil {
+			return err
+		}
+		if receivable.Outstanding > 0 {
+			if err := s.o.Store.MarkInvoiceVoided(ctx, tx, t.OrganizationID, id, noteID); err != nil {
+				return err
+			}
+			if err := s.record(ctx, tx, t, "credit_note.issued.v1", "credit_note", noteID, 1, map[string]any{"creditNoteId": noteID, "invoiceId": id, "currency": state.Currency, "amountMinor": receivable.Outstanding, "reversal": true}); err != nil {
+				return err
+			}
+		}
+		entry := audit.EntryFromTenant(t, "invoice.void_approved", "invoice", id)
+		entry.ApprovalReference = in.ApprovalRequestID
+		entry.Reason = in.Reason
+		if err := s.o.Audit.Record(ctx, tx, entry); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, t, "invoice.voided.v1", "invoice", id, newVersion, map[string]any{"invoiceId": id, "status": newStatus, "previousStatus": state.Status, "currency": state.Currency, "reversalCreditNoteId": noteID, "reversedAmountMinor": receivable.Outstanding})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.GetInvoice(ctx, t, id)
+}
+
+// InvoiceStatusHistory returns an invoice's status changes.
+func (s *Service) InvoiceStatusHistory(ctx context.Context, t tenant.Context, id string) ([]map[string]any, error) {
+	if _, err := s.GetInvoice(ctx, t, id); err != nil {
+		return nil, err
+	}
+	return s.o.Store.ListInvoiceStatusHistory(ctx, t.OrganizationID, id)
 }
 
 // CreditInvoice issues a credit note against the unpaid part of an issued
@@ -340,7 +493,9 @@ func (s *Service) ApplyPayment(ctx context.Context, in models.PaymentEvent) erro
 	})
 }
 
-// SweepOverdue marks receivables past due as overdue.
+// SweepOverdue marks receivables past due as OVERDUE and moves their issued
+// or part-paid invoices to OVERDUE too, with status history, audit and an
+// invoice.overdue event per invoice (Section 58.9).
 func (s *Service) SweepOverdue(ctx context.Context, limit int) (int64, error) {
 	if !s.o.Flags.Workers || s.o.Flags.KillSwitch {
 		return 0, nil
@@ -348,7 +503,36 @@ func (s *Service) SweepOverdue(ctx context.Context, limit int) (int64, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	return s.o.Store.SweepOverdue(ctx, limit)
+	var moved int64
+	err := s.tx(ctx, func(tx pgx.Tx) error {
+		due, err := s.o.Store.SweepOverdue(ctx, tx, limit)
+		if err != nil {
+			return err
+		}
+		moved = int64(len(due))
+		for _, r := range due {
+			t := tenant.Context{OrganizationID: r.OrganizationID, ActorType: tenant.ActorTypeSystem, ActorID: "invoice-overdue-worker"}
+			state, err := s.o.Store.LockInvoice(ctx, tx, r.OrganizationID, r.InvoiceID)
+			if err != nil {
+				return err
+			}
+			next, err := models.NextInvoiceStatus(state.Status, "overdue")
+			if err != nil {
+				continue // e.g. already OVERDUE, paid, credited or voided
+			}
+			version, err := s.o.Store.SetInvoiceStatus(ctx, tx, r.OrganizationID, r.InvoiceID, models.InvoiceStatusChange{
+				PreviousStatus: state.Status, NewStatus: next, Command: "overdue", ActorType: string(t.ActorType), ActorID: t.ActorID,
+			})
+			if err != nil {
+				return err
+			}
+			if err := s.record(ctx, tx, t, "invoice.overdue.v1", "invoice", r.InvoiceID, version, map[string]any{"invoiceId": r.InvoiceID, "status": next, "previousStatus": state.Status, "currency": state.Currency, "totalMinor": state.Total, "dueDate": state.Due.Format("2006-01-02")}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return moved, err
 }
 
 // WriteOffReceivable writes off a receivable's unpaid remainder (spec 57.6:

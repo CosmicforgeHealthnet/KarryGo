@@ -35,6 +35,7 @@ type AssignmentStore interface {
 	ListStaleOpenReassignmentCases(ctx context.Context, olderThan time.Duration, limit int) ([]models.ReassignmentCase, error)
 	LockByID(ctx context.Context, q database.Querier, assignmentID string) (*models.Assignment, error)
 	LockForProvider(ctx context.Context, q database.Querier, assignmentID string, membershipID string) (*models.Assignment, error)
+	LockLiveForOffer(ctx context.Context, q database.Querier, organizationID string, offerID string) (*models.Assignment, error)
 	MembershipHomeBranch(ctx context.Context, organizationID string, membershipID string) (*string, error)
 	ReleaseReservations(ctx context.Context, q database.Querier, assignmentID string) error
 	RequiresAcknowledgement(ctx context.Context, q database.Querier, organizationID string) (bool, error)
@@ -82,6 +83,7 @@ type OfferStore interface {
 	LockByID(ctx context.Context, q database.Querier, organizationID string, offerID string) (*models.Offer, error)
 	LockRecipientForProvider(ctx context.Context, q database.Querier, offerID string, executingProviderID string, sourceService string) (*models.OfferRecipient, error)
 	MarkLosersOfRace(ctx context.Context, q database.Querier, offerID string, winnerRecipientID string) error
+	ReopenLostRaceRecipients(ctx context.Context, q database.Querier, offerID string) (int64, error)
 	SetRecipientStatus(ctx context.Context, q database.Querier, recipientID string, status string, expectedVersion int64, clientResponseID string, reasonCode string, reasonText string) error
 	SetSourceReservation(ctx context.Context, q database.Querier, offerID string, reservationID string) error
 	SetStatus(ctx context.Context, q database.Querier, organizationID string, offerID string, status string, expectedVersion int64, actorType string, actorID string, reasonCode string, reasonText string) error

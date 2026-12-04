@@ -6,6 +6,38 @@ package events
 // listed here (directly or through a dynamic family), and the AsyncAPI
 // document is regenerated from it (docs/asyncapi/generate61.go).
 var section61Produced = map[string]bool{
+	// Added at the Sections 34-72 merge (W2-W5 transitions).
+	"asset.available":                                   true,
+	"asset.inspection_due":                              true,
+	"asset.reservation_expired":                         true,
+	"asset.reserved":                                    true,
+	"inspection.item_recorded":                          true,
+	"inventory_item.created":                            true,
+	"organization.closure_pending":                      true,
+	"organization.closure_rejected":                     true,
+	"contract.amendment_created":                        true,
+	"contract.approval_denied":                          true,
+	"organization_offer.accepted":                       true,
+	"organization_offer.cancelled":                      true,
+	"transport_order.execution_requested":               true,
+	"provider_membership.expired":                       true,
+	"provider_membership.unavailable":                   true,
+	"wallet_allocation.cancelled":                       true,
+	"organization.rejected":                             true,
+	"organization.restricted":                           true,
+	"organization_offer.released":                       true,
+	"organization_offer.reserved":                       true,
+	"provider.departure_data_minimised":                 true,
+	"provider_branch.changed":                           true,
+	"receivable.written_off":                            true,
+	"retention_action.completed":                        true,
+	"retention_action.failed":                           true,
+	"route_assignment.created":                          true,
+	"route_assignment.status_changed":                   true,
+	"security.risk_detected":                            true,
+	"work_order_task.added":                             true,
+	"work_order_task.completed":                         true,
+	"workforce.restricted_note.recorded":                true,
 	"api_client.created":                                true,
 	"api_client.revoked":                                true,
 	"api_client.rotated":                                true,
@@ -453,6 +485,7 @@ var section61Produced = map[string]bool{
 // section61DynamicFamilies are event-name prefixes whose final segment is a
 // state computed at runtime (for example "route_plan." + status).
 var section61DynamicFamilies = []string{
+	"work_order.",
 	"automation_execution.",
 	"corrective_action.",
 	"dispatch_plan.",

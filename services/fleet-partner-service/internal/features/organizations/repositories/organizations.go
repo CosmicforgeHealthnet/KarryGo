@@ -180,13 +180,20 @@ func (r *OrganizationRepository) GetByID(ctx context.Context, organizationID str
 
 // UpdateStatus performs a compare-and-swap status transition and appends the
 // status-history record in the same transaction.
+//
+// The Section 58.1 transition matrix is enforced here as well as in the use
+// cases, and the row must still hold PreviousStatus, so a direct status write
+// that skips the state machine is impossible.
 func (r *OrganizationRepository) UpdateStatus(ctx context.Context, q database.Querier, organizationID string, expectedVersion int64, change models.StatusChange) error {
+	if err := models.RequireOrganizationTransition(change.PreviousStatus, change.NewStatus); err != nil {
+		return apperrors.Conflict("This organization cannot move to that state right now.", err)
+	}
 	tag, err := q.Exec(ctx, `
 		UPDATE fleet_partner_organizations SET
 			status = $1, version = version + 1, updated_at = now(),
 			archived_at = CASE WHEN $1 = 'ARCHIVED' THEN now() ELSE archived_at END
-		WHERE id = $2 AND version = $3`,
-		change.NewStatus, organizationID, expectedVersion,
+		WHERE id = $2 AND version = $3 AND status = $4`,
+		change.NewStatus, organizationID, expectedVersion, change.PreviousStatus,
 	)
 	if err != nil {
 		return fmt.Errorf("organizations: update status: %w", err)

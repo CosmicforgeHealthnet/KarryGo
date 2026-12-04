@@ -83,6 +83,11 @@ func RunProviderReconciler(ctx context.Context, components *Components, interval
 			return
 		case <-ticker.C:
 			_, _ = components.Providers.Reconcile(ctx, 25)
+			// Section 58.2: invitation expiry, end of temporary
+			// unavailability, and ENDING -> REMOVED once no work remains.
+			if _, err := components.Providers.RunMembershipLifecycle(ctx, 100); err != nil {
+				logging.Notice(config.ServiceName, "membership lifecycle pass error: %v", err)
+			}
 		}
 	}
 }

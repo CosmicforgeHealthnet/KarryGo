@@ -13,6 +13,8 @@ type UseCases interface {
 	GetAsset(ctx context.Context, t tenant.Context, id string) (models.Asset, error)
 	CreateAsset(ctx context.Context, t tenant.Context, v models.Asset) (models.Asset, error)
 	UpdateAsset(ctx context.Context, t tenant.Context, id string, expected int64, v models.Asset, action string) (models.Asset, error)
+	RetireAsset(ctx context.Context, t tenant.Context, id string, expected int64, approvalRequestID string) (models.RetireResult, error)
+	Reserve(ctx context.Context, t tenant.Context, assetID string, in models.ReserveInput) (models.Reservation, error)
 	Assign(ctx context.Context, t tenant.Context, assetID string, v models.Assignment) (models.Assignment, error)
 	ListDocuments(ctx context.Context, t tenant.Context, assetID string) ([]models.Document, error)
 	AddDocument(ctx context.Context, t tenant.Context, assetID string, v models.Document) (models.Document, error)

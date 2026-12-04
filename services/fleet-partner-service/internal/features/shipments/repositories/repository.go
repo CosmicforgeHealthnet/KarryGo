@@ -176,9 +176,9 @@ func (r *Repository) SetStatus(ctx context.Context, q database.Querier, organiza
 			version=version+1, updated_at=now(),
 			completed_at=CASE WHEN $1='COMPLETED' THEN now() ELSE completed_at END,
 			cancelled_at=CASE WHEN $1='CANCELLED' THEN now() ELSE cancelled_at END
-		WHERE organization_id=$3 AND id=$4 AND version=$5
+		WHERE organization_id=$3 AND id=$4 AND version=$5 AND status = ANY($6::text[])
 		RETURNING `+shipmentColumns,
-		status, actorID, organizationID, shipmentID, expectedVersion)
+		status, actorID, organizationID, shipmentID, expectedVersion, models.ShipmentPredecessors(status))
 	updated, err := scanShipment(row)
 	if errors.Is(err, ErrNotFound) {
 		return updated, ErrVersionConflict
@@ -379,4 +379,28 @@ func (r *Repository) UpdateCargoItem(ctx context.Context, q database.Querier, or
 		return updated, classify(err, "update cargo item")
 	}
 	return updated, nil
+}
+
+// RequiredProofSatisfied reports whether the proof a published BLOCK proof
+// policy requires for this shipment (organization, order or shipment scope)
+// has been captured and not rejected. With no such policy nothing is
+// required (Section 58.6: delivered requires the required proof).
+func (r *Repository) RequiredProofSatisfied(ctx context.Context, q database.Querier, organizationID, shipmentID, orderID string) (bool, error) {
+	var missing bool
+	err := r.q(q).QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM fleet_partner_proof_policies p
+			WHERE p.organization_id = $1 AND p.status = 'PUBLISHED' AND p.failure_policy = 'BLOCK'
+			  AND (p.policy_scope = 'ORGANIZATION'
+			       OR (p.policy_scope = 'SHIPMENT' AND p.scope_reference = $2)
+			       OR (p.policy_scope = 'ORDER' AND p.scope_reference = $3))
+			  AND (SELECT count(*) FROM fleet_partner_proof_records r
+			       WHERE r.organization_id = $1 AND r.shipment_id = $2
+			         AND r.verification_status <> 'REJECTED'
+			         AND r.proof_type IN (SELECT jsonb_array_elements_text(p.required_proof_types))) < p.minimum_count)`,
+		organizationID, shipmentID, orderID).Scan(&missing)
+	if err != nil {
+		return false, classify(err, "required proof")
+	}
+	return !missing, nil
 }

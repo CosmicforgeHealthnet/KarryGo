@@ -26,3 +26,18 @@ func TestEvaluateInspectionResults(t *testing.T) {
 		}
 	}
 }
+
+// TestNormalizeResultAcceptsLegacyValues: Appendix B values are written;
+// FAIL and CRITICAL_FAIL stored before migration 000111 read as their new
+// names.
+func TestNormalizeResultAcceptsLegacyValues(t *testing.T) {
+	cases := map[string]string{"FAIL": ResultFail, "CRITICAL_FAIL": ResultCriticalFail, "FAIL_NONCRITICAL": ResultFail, "FAIL_CRITICAL": ResultCriticalFail, "PASS": ResultPass}
+	for in, want := range cases {
+		if got := NormalizeResult(in); got != want {
+			t.Errorf("NormalizeResult(%s) = %s, want %s", in, got, want)
+		}
+	}
+	if ResultFail != "FAIL_NONCRITICAL" || ResultCriticalFail != "FAIL_CRITICAL" {
+		t.Fatal("new inspections must be written with the Appendix B vocabulary")
+	}
+}

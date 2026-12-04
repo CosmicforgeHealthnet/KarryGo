@@ -91,6 +91,7 @@ func closedOrgWithRepresentative(t *testing.T, pool *pgxpool.Pool, name, registr
 		Events:        events.NewDomainPublisher(events.NewOutboxRepository(pool)),
 	})
 	actorTenant := tenant.Context{OrganizationID: org.ID, OrganizationUserID: "test_owner", ActorType: tenant.ActorTypeOrganizationUser, ActorID: "test_owner"}
+	forceOrganizationStatus(t, pool, org.ID, orgmodels.OrganizationStatusActive) // Section 58.1: only operating companies close.
 	if _, err := orgSvc.RequestClosure(t.Context(), orgusecases.RequestClosureInput{Tenant: actorTenant, ReasonCode: "test_retention_setup"}); err != nil {
 		t.Fatalf("request closure: %v", err)
 	}

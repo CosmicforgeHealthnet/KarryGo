@@ -181,8 +181,9 @@ func (r *Repository) Lock(ctx context.Context, q database.Querier, organizationI
 		FOR UPDATE`, organizationID, orderID))
 }
 
-// SetStatus applies one version-checked lifecycle transition. Callers must
-// validate the transition with the order state machine before invoking it.
+// SetStatus applies one version-checked lifecycle transition. The row must
+// hold one of the target's Section 58.5 predecessors, so a status write can
+// never skip the order state machine.
 func (r *Repository) SetStatus(ctx context.Context, q database.Querier, organizationID,
 	orderID string, expectedVersion int64, status, actorID string) (models.Order, error) {
 	row := r.q(q).QueryRow(ctx, `
@@ -190,9 +191,9 @@ func (r *Repository) SetStatus(ctx context.Context, q database.Querier, organiza
 			version=version+1, updated_at=now(),
 			completed_at=CASE WHEN $1='COMPLETED' THEN now() ELSE completed_at END,
 			cancelled_at=CASE WHEN $1='CANCELLED' THEN now() ELSE cancelled_at END
-		WHERE organization_id=$3 AND id=$4 AND version=$5
+		WHERE organization_id=$3 AND id=$4 AND version=$5 AND status = ANY($6::text[])
 		RETURNING `+orderColumns,
-		status, actorID, organizationID, orderID, expectedVersion)
+		status, actorID, organizationID, orderID, expectedVersion, models.OrderPredecessors(status))
 	updated, err := scanOrder(row)
 	if errors.Is(err, ErrNotFound) {
 		return updated, ErrVersionConflict
@@ -498,4 +499,30 @@ func (r *Repository) ListStops(ctx context.Context, q database.Querier, organiza
 		stops = append(stops, stop)
 	}
 	return stops, rows.Err()
+}
+
+// OrderExecution is one private execution operation behind an order.
+type OrderExecution struct {
+	ID, AssignmentID, ExecutionService, Status string
+}
+
+// ExecutionsForOrder lists the private execution operations created for an
+// order's accepted assignments (one per assignment, idempotency-keyed).
+func (r *Repository) ExecutionsForOrder(ctx context.Context, q database.Querier, organizationID, orderID string) ([]OrderExecution, error) {
+	rows, err := r.q(q).Query(ctx, `SELECT id, assignment_id, execution_service, status
+		FROM fleet_partner_private_execution_operations
+		WHERE organization_id = $1 AND private_order_id = $2 ORDER BY created_at, id`, organizationID, orderID)
+	if err != nil {
+		return nil, classify(err, "order executions")
+	}
+	defer rows.Close()
+	var out []OrderExecution
+	for rows.Next() {
+		var v OrderExecution
+		if err := rows.Scan(&v.ID, &v.AssignmentID, &v.ExecutionService, &v.Status); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }

@@ -116,6 +116,7 @@ func getClosureStatus(t *testing.T, router http.Handler, path string) *httptest.
 func TestOrganizationClosure_FullLifecycleReachesCompleted(t *testing.T) {
 	pool := testPool(t)
 	org := createOrganization(t, pool, "Closure Lifecycle Co", "RC-CLOSE-1")
+	forceOrganizationStatus(t, pool, org.ID, orgmodels.OrganizationStatusActive)
 	userID := seedAuditRouteUser(t, pool, org.ID, "rol_system_owner")
 	router := closureRouter(t, pool, org.ID, userID)
 
@@ -127,30 +128,46 @@ func TestOrganizationClosure_FullLifecycleReachesCompleted(t *testing.T) {
 		t.Fatalf("close-request status = %d, body = %s", resp.Code, resp.Body.String())
 	}
 
-	// 2. Assess -- DefaultClosureCheckers() are all UNKNOWN-by-default
-	// (fail-closed) except the real provider-membership count, which is
-	// zero for a brand-new organization with no providers, so this
-	// organization has real, expected blockers from every service-owned
-	// checker whose contract does not exist yet. That is fine: this test
-	// proves the STATE MACHINE now reaches COMPLETED, not that a real
-	// organization can always close immediately -- assert on the shape of
-	// the response, then drive past BLOCKED using a second, purpose-built
-	// assessment (see below) so the test does not depend on those external
-	// contracts ever existing.
+	// The organization is now CLOSURE_PENDING (Section 58.1).
+	if stored, err := orgrepos.NewOrganizationRepository(pool).GetByID(context.Background(), org.ID); err != nil {
+		t.Fatal(err)
+	} else if stored.Status != orgmodels.OrganizationStatusClosurePending {
+		t.Fatalf("organization status after request = %q, want CLOSURE_PENDING", stored.Status)
+	}
+
+	// 2. Assess with a live legal hold: the Section 58.1 checkers read
+	// Fleet's own records, so the hold blocks closure.
+	holdID := "lgh_closure_" + org.ID
+	if _, err := pool.Exec(context.Background(), `INSERT INTO fleet_partner_legal_holds(id,organization_id,scope_type,scope_reference,reason,created_by_actor_type,created_by_actor_id)VALUES($1,$2,'ORGANIZATION',$2,'audit','ORGANIZATION_USER','legal')`, holdID, org.ID); err != nil {
+		t.Fatal(err)
+	}
 	resp = postClosureStep(t, router, base+"/closure/assess", map[string]any{})
 	if resp.Code != http.StatusOK {
 		t.Fatalf("assess status = %d, body = %s", resp.Code, resp.Body.String())
 	}
 	var assessed struct {
 		Data struct {
-			Status string `json:"status"`
+			Status   string `json:"status"`
+			Blockers []struct {
+				BlockerCode string `json:"blockerCode"`
+				State       string `json:"state"`
+			} `json:"blockers"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(resp.Body.Bytes(), &assessed); err != nil {
 		t.Fatalf("decode assess: %v", err)
 	}
 	if assessed.Data.Status != orgmodels.ClosureStatusBlocked {
-		t.Fatalf("status after assess = %q, want BLOCKED (DefaultClosureCheckers are UNKNOWN by default)", assessed.Data.Status)
+		t.Fatalf("status after assess = %q, want BLOCKED (active legal hold)", assessed.Data.Status)
+	}
+	for _, blocker := range assessed.Data.Blockers {
+		want := orgmodels.BlockerStateCleared
+		if blocker.BlockerCode == orgusecases.BlockerLegalHold {
+			want = orgmodels.BlockerStateBlocking
+		}
+		if blocker.State != want {
+			t.Fatalf("blocker %s = %s, want %s", blocker.BlockerCode, blocker.State, want)
+		}
 	}
 
 	// Approve must be refused while BLOCKED -- approval can never itself
@@ -160,23 +177,14 @@ func TestOrganizationClosure_FullLifecycleReachesCompleted(t *testing.T) {
 		t.Fatalf("approve-while-blocked status = %d, want 409, body = %s", resp.Code, resp.Body.String())
 	}
 
-	// Directly re-run assessment with an empty checker set (simulating every
-	// external obligation having cleared) to reach APPROVAL_REQUIRED, the
-	// state ApproveClosure actually requires. This exercises the usecase
-	// layer directly rather than fabricating a second HTTP route only for
-	// the test.
-	organizations := orgusecases.NewService(orgusecases.Options{
-		Pool:          pool,
-		Organizations: orgrepos.NewOrganizationRepository(pool),
-		Onboarding:    orgrepos.NewOnboardingRepository(pool),
-		Branches:      orgrepos.NewBranchRepository(pool),
-		Settings:      orgrepos.NewSettingsRepository(pool),
-		Events:        events.NewDomainPublisher(events.NewOutboxRepository(pool)),
-	})
-	if _, blockers, err := organizations.AssessClosure(context.Background(), org.ID, nil, nil); err != nil {
-		t.Fatalf("re-assess with no checkers: %v", err)
-	} else if len(blockers) != 0 {
-		t.Fatalf("expected zero blockers with an empty checker set, got %+v", blockers)
+	// Releasing the hold clears the last obligation; the same route now
+	// reaches APPROVAL_REQUIRED.
+	if _, err := pool.Exec(context.Background(), `UPDATE fleet_partner_legal_holds SET status='RELEASED',released_at=now() WHERE id=$1`, holdID); err != nil {
+		t.Fatal(err)
+	}
+	resp = postClosureStep(t, router, base+"/closure/assess", map[string]any{})
+	if resp.Code != http.StatusOK {
+		t.Fatalf("re-assess status = %d, body = %s", resp.Code, resp.Body.String())
 	}
 
 	resp = getClosureStatus(t, router, base+"/closure-status")
@@ -248,6 +256,7 @@ func TestOrganizationClosure_FullLifecycleReachesCompleted(t *testing.T) {
 func TestOrganizationClosure_RejectStopsAnInFlightRequest(t *testing.T) {
 	pool := testPool(t)
 	org := createOrganization(t, pool, "Closure Reject Co", "RC-CLOSE-2")
+	forceOrganizationStatus(t, pool, org.ID, orgmodels.OrganizationStatusRestricted)
 	userID := seedAuditRouteUser(t, pool, org.ID, "rol_system_owner")
 	router := closureRouter(t, pool, org.ID, userID)
 	base := "/fleet-partner/v1/organizations/" + org.ID
@@ -278,6 +287,13 @@ func TestOrganizationClosure_RejectStopsAnInFlightRequest(t *testing.T) {
 	resp = getClosureStatus(t, router, base+"/closure-status")
 	if resp.Code == http.StatusOK {
 		t.Fatalf("closure-status after reject = 200, want an error (no open request), body = %s", resp.Body.String())
+	}
+
+	// Rejection restores the state held before closure began.
+	if stored, err := orgrepos.NewOrganizationRepository(pool).GetByID(context.Background(), org.ID); err != nil {
+		t.Fatal(err)
+	} else if stored.Status != orgmodels.OrganizationStatusRestricted {
+		t.Fatalf("organization status after reject = %q, want RESTRICTED", stored.Status)
 	}
 
 	// A fresh request can be filed.

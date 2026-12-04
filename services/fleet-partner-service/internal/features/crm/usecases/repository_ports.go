@@ -33,6 +33,7 @@ type Store interface {
 	BindQuotationDocumentsToVersion(ctx context.Context, q database.Querier, organizationID string, quotationID string, versionID string) error
 	ClaimExpiredQuotations(ctx context.Context, limit int) ([]models.Quotation, error)
 	ClaimExpiringContracts(ctx context.Context, limit int) ([]models.Contract, error)
+	ClaimAwaitingApprovalContracts(ctx context.Context, limit int) ([]models.Contract, error)
 	ClaimMissedObservations(ctx context.Context, since time.Time, limit int) ([]models.SLAObservation, error)
 	ClaimNotifications(ctx context.Context, owner string, leaseFor time.Duration, limit int) ([]models.NotificationOperation, error)
 	ClaimRenewalDueContracts(ctx context.Context, window time.Duration, limit int) ([]models.Contract, error)

@@ -279,6 +279,11 @@ func (s *Service) confirmExecutionStart(ctx context.Context, operation models.Ex
 		if err := s.opts.ExecutionStarts.Confirm(ctx, tx, operation.ID, outcome.TripID, outcome); err != nil {
 			return err
 		}
+		// A confirmed execution start is the source's confirmation of the
+		// offer's reservation (Section 58.3).
+		if err := s.confirmReservedOffer(ctx, tx, operation.OrganizationID, operation.RequestProjectionID, "execution-start"); err != nil {
+			return err
+		}
 
 		entry := audit.Entry{
 			OrganizationID: operation.OrganizationID,

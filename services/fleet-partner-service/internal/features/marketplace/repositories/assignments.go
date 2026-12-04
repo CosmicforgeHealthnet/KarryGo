@@ -730,3 +730,16 @@ func (r *AssignmentRepository) CountHeldExcluding(ctx context.Context, resourceT
 	}
 	return count, nil
 }
+
+// LockLiveForOffer locks the assignment created from an offer that has not
+// yet reached execution (Section 58.3 release of a refused reservation).
+// pgx.ErrNoRows-backed ErrNotFound means there is none.
+func (r *AssignmentRepository) LockLiveForOffer(ctx context.Context, q database.Querier, organizationID string, offerID string) (*models.Assignment, error) {
+	row := q.QueryRow(ctx, `SELECT `+assignmentColumns+`
+		FROM fleet_partner_provider_assignments
+		WHERE organization_id = $1 AND offer_id = $2
+		  AND status IN ('CREATED','PENDING_PROVIDER_RESPONSE','ACCEPTED','READY_FOR_EXECUTION')
+		  AND execution_start_status <> 'CONFIRMED'
+		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, organizationID, offerID)
+	return scanAssignment(row)
+}

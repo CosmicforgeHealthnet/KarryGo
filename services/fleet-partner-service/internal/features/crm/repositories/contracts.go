@@ -680,3 +680,26 @@ func (r *Repository) CountContractsByStatus(ctx context.Context) (map[string]int
 	}
 	return out, rows.Err()
 }
+
+// ClaimAwaitingApprovalContracts lists contracts waiting on their approval
+// decision, oldest first, for the approval-resolution worker.
+func (r *Repository) ClaimAwaitingApprovalContracts(ctx context.Context,
+	limit int) ([]models.Contract, error) {
+	rows, err := r.db.Query(ctx, `SELECT `+contractColumns+`
+		FROM fleet_partner_contracts
+		WHERE status = 'AWAITING_APPROVAL' AND approval_request_id <> ''
+		ORDER BY updated_at ASC, id ASC LIMIT $1`, cursor.ClampLimit(limit))
+	if err != nil {
+		return nil, classify(err, "claim contracts awaiting approval")
+	}
+	defer rows.Close()
+	out := make([]models.Contract, 0)
+	for rows.Next() {
+		value, scanError := scanContract(rows)
+		if scanError != nil {
+			return nil, scanError
+		}
+		out = append(out, value)
+	}
+	return out, rows.Err()
+}

@@ -236,7 +236,9 @@ func TestSection17And18Concurrency(t *testing.T) {
 	}
 	_, workOrderErrs := concurrentResults(
 		func() (maintenancemodels.WorkOrder, error) {
-			return a.UpdateWorkOrder(ctx, scope, workOrder.ID, "APPROVE", maintenancemodels.WorkAction{ExpectedVersion: workOrder.Version})
+			approver := scope // Section 58.8: the submitter never approves.
+			approver.ActorID, approver.OrganizationUserID = "work-order-approver", "work-order-approver"
+			return a.UpdateWorkOrder(ctx, approver, workOrder.ID, "APPROVE", maintenancemodels.WorkAction{ExpectedVersion: workOrder.Version})
 		},
 		func() (maintenancemodels.WorkOrder, error) {
 			return a.UpdateWorkOrder(ctx, scope, workOrder.ID, "", maintenancemodels.WorkAction{ExpectedVersion: workOrder.Version, Status: "CANCELLED"})
@@ -254,6 +256,7 @@ func TestSection17And18Concurrency(t *testing.T) {
 	)
 	requireSuccesses(t, 1, fuelErrs)
 
+	a.SetApprovals(stubApprovals{})
 	archiveAsset, err := a.CreateAsset(ctx, scope, assetsmodels.Asset{BranchID: branch, AssetCode: "CONCURRENT-LIFECYCLE", AssetType: "TRUCK", OwnershipType: "OWNED"})
 	if err != nil {
 		t.Fatal(err)
@@ -264,7 +267,8 @@ func TestSection17And18Concurrency(t *testing.T) {
 			return a.UpdateAsset(ctx, scope, archiveAsset.ID, archiveAsset.Version, patch, "ARCHIVE")
 		},
 		func() (assetsmodels.Asset, error) {
-			return a.UpdateAsset(ctx, scope, archiveAsset.ID, archiveAsset.Version, patch, "RETIRE")
+			retired, err := a.RetireAsset(ctx, scope, archiveAsset.ID, archiveAsset.Version, stubApprovalID)
+			return retired.Asset, err
 		},
 	)
 	requireSuccesses(t, 1, lifecycleErrs)

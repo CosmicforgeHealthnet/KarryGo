@@ -56,7 +56,7 @@ func bind(c *gin.Context, v any) bool { return tenantcmd.Bind(c, v) }
 
 // createdOperation reports whether a command answers 201 on success.
 func createdOperation(op string) bool {
-	for _, prefix := range []string{"create", "add", "assign", "record", "report", "register"} {
+	for _, prefix := range []string{"create", "add", "assign", "record", "report", "register", "reserve"} {
 		if strings.HasPrefix(op, prefix) {
 			return true
 		}
@@ -82,8 +82,9 @@ func (h *Handler) serve(c *gin.Context, t tenant.Context, r Route, run func() (a
 func ver(c *gin.Context, v int64) int64 { return tenantcmd.ExpectedVersion(c, v) }
 
 type vb struct {
-	ExpectedVersion int64  `json:"expectedVersion"`
-	Reason          string `json:"reason"`
+	ExpectedVersion   int64  `json:"expectedVersion"`
+	Reason            string `json:"reason"`
+	ApprovalRequestID string `json:"approvalRequestId"`
 }
 
 func keyset(c *gin.Context) (*time.Time, string, error) { return tenantcmd.Keyset(c) }

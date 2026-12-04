@@ -702,6 +702,11 @@ type Config struct {
 	// organization-held personal fields of ended provider memberships once
 	// their retention period allows. Default false.
 	ProviderDepartureMinimisationEnabled bool
+	// W2 (Section 58.8): a work order whose estimated cost is at or above
+	// this many minor units needs an approved WORK_ORDER_APPROVAL request in
+	// addition to an approver who is not the requester. Zero means every
+	// costed work order needs one.
+	WorkOrderApprovalThresholdMinor int64
 }
 
 // DownstreamTimeouts is one service's read/write timeout override.
@@ -1138,6 +1143,9 @@ func Load() (Config, error) {
 		PrivacyErasureBatchSize:              getEnvInt("PRIVACY_ERASURE_BATCH_SIZE", 200),
 		SessionRiskStepUpEnabled:             getEnvBool("SESSION_RISK_STEP_UP_ENABLED", false),
 		ProviderDepartureMinimisationEnabled: getEnvBool("PROVIDER_DEPARTURE_MINIMISATION_ENABLED", false),
+
+		// W2 (Section 58.8).
+		WorkOrderApprovalThresholdMinor: int64(getEnvInt("FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR", 50000000)),
 	}
 
 	cfg.Clients = map[string]ClientConfig{
@@ -1199,6 +1207,9 @@ func (c Config) Validate() error {
 
 	if c.DatabaseURL == "" {
 		problems = append(problems, "FLEET_PARTNER_DATABASE_URL is required")
+	}
+	if c.WorkOrderApprovalThresholdMinor < 0 {
+		problems = append(problems, "FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR must not be negative")
 	}
 	if len(c.AccessTokenSecret) == 0 {
 		problems = append(problems, "FLEET_PARTNER_ACCESS_TOKEN_SECRET is required")

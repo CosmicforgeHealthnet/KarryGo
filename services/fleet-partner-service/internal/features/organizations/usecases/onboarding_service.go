@@ -58,6 +58,9 @@ type Options struct {
 	Audit            *audit.Recorder
 	Metrics          *observability.Metrics
 	Now              func() time.Time
+	// ClosureObligations counts live closure obligations in Fleet's own
+	// records (Section 58.1). Defaults to the Pool-backed repository.
+	ClosureObligations ClosureObligationCounter
 	// OnboardingAllowed is the Section 68 R2 pilot gate. It is called with
 	// "" before an organization exists (draft creation) and with the
 	// organization ID at submission. nil admits everyone.
@@ -88,6 +91,9 @@ func NewService(opts Options) *Service {
 	}
 	if opts.Audit == nil {
 		opts.Audit = audit.NewRecorder()
+	}
+	if opts.ClosureObligations == nil && opts.Pool != nil {
+		opts.ClosureObligations = orgrepos.NewClosureObligationRepository(opts.Pool)
 	}
 	return &Service{opts: opts}
 }
@@ -517,9 +523,10 @@ func allowedActions(organizationStatus string, stages []models.OnboardingStage) 
 			actions = append(actions, "SUBMIT_FOR_VERIFICATION")
 		}
 	}
-	switch organizationStatus {
-	case models.OrganizationStatusActive:
+	if models.ClosableOrganizationStatus(organizationStatus) {
 		actions = append(actions, "REQUEST_CLOSURE")
+	}
+	switch organizationStatus {
 	case models.OrganizationStatusUnderReview, models.OrganizationStatusBusinessSubmitted:
 		actions = append(actions, "AWAIT_VERIFICATION")
 	}
@@ -642,6 +649,12 @@ func eventForStatus(status string) string {
 		return "organization.activated.v1"
 	case models.OrganizationStatusSuspended:
 		return "organization.suspended.v1"
+	case models.OrganizationStatusRejected:
+		return "organization.rejected.v1"
+	case models.OrganizationStatusRestricted:
+		return "organization.restricted.v1"
+	case models.OrganizationStatusClosurePending:
+		return "organization.closure_pending.v1"
 	case models.OrganizationStatusClosed:
 		return "organization.closed.v1"
 	default:

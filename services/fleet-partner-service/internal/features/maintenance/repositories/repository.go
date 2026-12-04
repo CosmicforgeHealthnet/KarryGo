@@ -82,16 +82,16 @@ func (r *Repository) ListDueSchedules(ctx context.Context, org string) ([]models
 	})
 }
 
-const workCols = `id,organization_id,asset_id,source_type,source_reference,priority,diagnosis,required_work,status,approved_by,approved_at,started_at,completed_at,downtime_start,downtime_end,evidence_media_ids,return_to_service_status,version,created_at,updated_at`
+const workCols = `id,organization_id,asset_id,source_type,source_reference,priority,diagnosis,required_work,status,approved_by,approved_at,started_at,completed_at,downtime_start,downtime_end,evidence_media_ids,return_to_service_status,version,created_at,updated_at,estimated_cost_minor,cost_currency,requested_by,submitted_by,approval_request_id`
 
 func scanWork(row pgx.Row) (models.WorkOrder, error) {
 	var v models.WorkOrder
-	e := row.Scan(&v.ID, &v.OrganizationID, &v.AssetID, &v.SourceType, &v.SourceReference, &v.Priority, &v.Diagnosis, &v.RequiredWork, &v.Status, &v.ApprovedBy, &v.ApprovedAt, &v.StartedAt, &v.CompletedAt, &v.DowntimeStart, &v.DowntimeEnd, &v.EvidenceMediaIDs, &v.ReturnToServiceStatus, &v.Version, &v.CreatedAt, &v.UpdatedAt)
+	e := row.Scan(&v.ID, &v.OrganizationID, &v.AssetID, &v.SourceType, &v.SourceReference, &v.Priority, &v.Diagnosis, &v.RequiredWork, &v.Status, &v.ApprovedBy, &v.ApprovedAt, &v.StartedAt, &v.CompletedAt, &v.DowntimeStart, &v.DowntimeEnd, &v.EvidenceMediaIDs, &v.ReturnToServiceStatus, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.EstimatedCostMinor, &v.CostCurrency, &v.RequestedBy, &v.SubmittedBy, &v.ApprovalRequestID)
 	return v, e
 }
 
 func (r *Repository) InsertWorkOrder(ctx context.Context, q database.Querier, v models.WorkOrder) (models.WorkOrder, error) {
-	return scanWork(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_work_orders(id,organization_id,asset_id,source_type,source_reference,priority,diagnosis,required_work,status)VALUES($1,$2,$3,$4,$5,$6,$7,$8,'DRAFT')RETURNING `+workCols, v.ID, v.OrganizationID, v.AssetID, v.SourceType, v.SourceReference, v.Priority, v.Diagnosis, v.RequiredWork))
+	return scanWork(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_work_orders(id,organization_id,asset_id,source_type,source_reference,priority,diagnosis,required_work,status,estimated_cost_minor,cost_currency,requested_by)VALUES($1,$2,$3,$4,$5,$6,$7,$8,'DRAFT',$9,$10,$11)RETURNING `+workCols, v.ID, v.OrganizationID, v.AssetID, v.SourceType, v.SourceReference, v.Priority, v.Diagnosis, v.RequiredWork, v.EstimatedCostMinor, v.CostCurrency, v.RequestedBy))
 }
 
 // InsertSystemWorkOrder raises a work order on behalf of a safety source
@@ -129,8 +129,11 @@ func (r *Repository) ListWorkOrders(ctx context.Context, org string) ([]models.W
 	return collect(rows, scanWork)
 }
 
-func (r *Repository) UpdateWorkOrder(ctx context.Context, q database.Querier, org, id string, expected int64, in models.WorkAction, to, approver string, evidence []byte) (models.WorkOrder, error) {
-	return scanWork(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_work_orders SET diagnosis=COALESCE(NULLIF($4,''),diagnosis),required_work=COALESCE(NULLIF($5,''),required_work),status=$6,approved_by=CASE WHEN $6='APPROVED' THEN $7 ELSE approved_by END,approved_at=CASE WHEN $6='APPROVED' THEN now() ELSE approved_at END,completed_at=CASE WHEN $6='COMPLETED' THEN now() ELSE completed_at END,evidence_media_ids=CASE WHEN $8::jsonb<>'[]' THEN $8 ELSE evidence_media_ids END,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$3 RETURNING `+workCols, org, id, expected, in.Diagnosis, in.RequiredWork, to, approver, evidence))
+// UpdateWorkOrder applies one work-order move. The row must still hold
+// from at the expected version, so a status write cannot skip the use
+// case's Section 58.8 check.
+func (r *Repository) UpdateWorkOrder(ctx context.Context, q database.Querier, org, id string, expected int64, in models.WorkAction, from, to, actor string, evidence []byte) (models.WorkOrder, error) {
+	return scanWork(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_work_orders SET diagnosis=COALESCE(NULLIF($4,''),diagnosis),required_work=COALESCE(NULLIF($5,''),required_work),status=$6,approved_by=CASE WHEN $6='APPROVED' THEN $7 ELSE approved_by END,approved_at=CASE WHEN $6='APPROVED' THEN now() ELSE approved_at END,submitted_by=CASE WHEN $6='PENDING_APPROVAL' THEN $7 ELSE submitted_by END,approval_request_id=CASE WHEN $6='APPROVED' THEN $10 ELSE approval_request_id END,started_at=CASE WHEN $6='IN_PROGRESS' AND started_at IS NULL THEN now() ELSE started_at END,completed_at=CASE WHEN $6='COMPLETED' THEN now() ELSE completed_at END,evidence_media_ids=CASE WHEN $8::jsonb<>'[]' THEN $8 ELSE evidence_media_ids END,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$3 AND status=$9 RETURNING `+workCols, org, id, expected, in.Diagnosis, in.RequiredWork, to, actor, evidence, from, in.ApprovalRequestID))
 }
 
 func (r *Repository) InsertWorkOrderHistory(ctx context.Context, q database.Querier, org, id, previous, next, actor, reason string, version int64) error {
@@ -139,7 +142,7 @@ func (r *Repository) InsertWorkOrderHistory(ctx context.Context, q database.Quer
 }
 
 func (r *Repository) ApproveReturnToService(ctx context.Context, q database.Querier, org, id string, expected int64) (models.WorkOrder, error) {
-	return scanWork(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_work_orders SET return_to_service_status='APPROVED',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$3 RETURNING `+workCols, org, id, expected))
+	return scanWork(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_work_orders SET return_to_service_status='APPROVED',status='RETURNED_TO_SERVICE',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$3 AND status='COMPLETED' RETURNING `+workCols, org, id, expected))
 }
 
 func (r *Repository) InsertReturnToServiceDecision(ctx context.Context, q database.Querier, org, workOrderID, assetID, reason string, evidence []byte, actor string) error {

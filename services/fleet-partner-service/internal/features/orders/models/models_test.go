@@ -164,3 +164,32 @@ func TestValidateServiceFields(t *testing.T) {
 		}
 	})
 }
+
+// TestOrderExecutionRequestedEdges pins the Section 58.5 EXECUTION_REQUESTED
+// edges and the repository-guard predecessors.
+func TestOrderExecutionRequestedEdges(t *testing.T) {
+	if !CanTransition(StatusAssigned, StatusExecutionRequested) || !CanTransition(StatusExecutionRequested, StatusInProgress) ||
+		CanTransition(StatusConfirmed, StatusExecutionRequested) || CanTransition(StatusExecutionRequested, StatusCancelled) {
+		t.Fatal("EXECUTION_REQUESTED edges are wrong")
+	}
+	contains := func(list []string, v string) bool {
+		for _, x := range list {
+			if x == v {
+				return true
+			}
+		}
+		return false
+	}
+	if p := OrderPredecessors(StatusExecutionRequested); len(p) != 1 || p[0] != StatusAssigned {
+		t.Fatalf("predecessors of EXECUTION_REQUESTED = %v", p)
+	}
+	cancel := OrderPredecessors(StatusCancelled)
+	for _, from := range []string{StatusDraft, StatusAwaitingApproval, StatusConfirmed, StatusPlanned, StatusAssigned, StatusExecutionRequested, StatusInProgress} {
+		if !contains(cancel, from) {
+			t.Fatalf("CANCELLED predecessors %v lack %s", cancel, from)
+		}
+	}
+	if contains(cancel, StatusCompleted) {
+		t.Fatal("a completed order cannot be cancelled")
+	}
+}

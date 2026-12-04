@@ -129,16 +129,43 @@ func (s *Service) handleInvoiceOverdue(ctx context.Context, job jobs.Job) error 
 	if err != nil {
 		localDate, _ = time.Parse("2006-01-02", s.localNow(ctx, org).Format("2006-01-02"))
 	}
+	return s.RunOrganizationOverdue(ctx, org, localDate, job.CorrelationID)
+}
+
+// RunOrganizationOverdue is the daily overdue pass for one organization
+// (Section 62.10): receivables past the organization's local date become
+// OVERDUE, and each issued or part-paid invoice among them moves through the
+// Section 58.9 transition with status history, audit and invoice.overdue.
+func (s *Service) RunOrganizationOverdue(ctx context.Context, org string, localDate time.Time, correlationID string) error {
+	if !s.o.Flags.Workers || s.o.Flags.KillSwitch {
+		return nil
+	}
 	t := tenant.Context{OrganizationID: org, ActorType: tenant.ActorTypeSystem, ActorID: "section22-invoice-overdue-worker",
-		CorrelationID: job.CorrelationID}
+		CorrelationID: correlationID}
 	return s.tx(ctx, func(tx pgx.Tx) error {
 		changed, err := s.o.Store.MarkOrganizationOverdue(ctx, tx, org, localDate, 500)
 		if err != nil {
 			return err
 		}
 		for _, invoice := range changed {
-			if err := s.record(ctx, tx, t, "invoice.overdue.v1", "invoice", invoice.InvoiceID, invoice.Version,
-				map[string]any{"invoiceId": invoice.InvoiceID, "status": "OVERDUE", "dueDate": invoice.DueDate.Format("2006-01-02"),
+			state, err := s.o.Store.LockInvoice(ctx, tx, org, invoice.InvoiceID)
+			if err != nil {
+				return err
+			}
+			next, err := models.NextInvoiceStatus(state.Status, "overdue")
+			if err != nil {
+				continue // moved on since it was selected
+			}
+			// Section 58.9: the same transition, status history and audit as
+			// every other invoice status change.
+			version, err := s.o.Store.SetInvoiceStatus(ctx, tx, org, invoice.InvoiceID, models.InvoiceStatusChange{
+				PreviousStatus: state.Status, NewStatus: next, Command: "overdue", ActorType: string(t.ActorType), ActorID: t.ActorID,
+			})
+			if err != nil {
+				return err
+			}
+			if err := s.record(ctx, tx, t, "invoice.overdue.v1", "invoice", invoice.InvoiceID, version,
+				map[string]any{"invoiceId": invoice.InvoiceID, "status": next, "previousStatus": state.Status, "dueDate": invoice.DueDate.Format("2006-01-02"),
 					"currency": invoice.Currency, "totalMinor": invoice.Total, "localDate": localDate.Format("2006-01-02")}); err != nil {
 				return err
 			}

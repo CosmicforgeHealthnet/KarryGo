@@ -62,6 +62,9 @@ var exactRenames = map[string]string{
 	"tracking_projection.reconciled":   "projection.reconciled",
 	"webhook.secret_rotated":           "webhook_subscription.secret_rotated",
 	"webhook.disabled":                 "webhook_subscription.disabled",
+	// Section 61.2 membership states.
+	"organization.provider.membership_expired":      "provider_membership.expired",
+	"organization.provider.temporarily_unavailable": "provider_membership.unavailable",
 }
 
 // Section61Name returns the Section 61 wire name for a stored event type.

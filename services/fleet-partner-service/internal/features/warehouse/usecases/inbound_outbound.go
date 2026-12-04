@@ -33,7 +33,9 @@ type OperationsRepository interface {
 	ReceiptLines(ctx context.Context, q database.Querier, org, receiptID string, lock bool) ([]models.ReceiptLine, error)
 	RecordLineReceipt(ctx context.Context, q database.Querier, org, lineID string, in models.ReceiveLineInput, accepted float64, discrepancy, itemID, quarantineItemID, actor string, at time.Time) error
 	ResolveLineDiscrepancy(ctx context.Context, q database.Querier, org, lineID, resolution, note string) (int64, error)
-	TransitionReceipt(ctx context.Context, q database.Querier, org, id string, expected int64, next, yardVisitID string) (models.WarehouseReceipt, error)
+	TransitionReceipt(ctx context.Context, q database.Querier, org, id string, expected int64, from, next, yardVisitID, command, actor, reason string) (models.WarehouseReceipt, error)
+	InsertReceiptHistory(ctx context.Context, q database.Querier, org, receiptID, from, to, command, actor, reason string, version int64) error
+	ReceiptHistory(ctx context.Context, org, receiptID string) ([]models.ReceiptStatusChange, error)
 
 	InsertPutawayTask(ctx context.Context, q database.Querier, v models.PutawayTask) error
 	GetPutawayTask(ctx context.Context, org, id string) (models.PutawayTask, error)
@@ -183,6 +185,9 @@ func (s *Service) CreateWarehouseReceipt(ctx context.Context, t tenant.Context, 
 		if v, x = s.ops().InsertReceipt(ctx, tx, v, t.ActorID); x != nil {
 			return x
 		}
+		if x = s.ops().InsertReceiptHistory(ctx, tx, t.OrganizationID, v.ID, "", v.Status, "CREATE", t.ActorID, "", v.Version); x != nil {
+			return x
+		}
 		for i, l := range in.Lines {
 			if strings.TrimSpace(l.SKU) == "" || l.OwnerType == "" || l.OwnerReference == "" || l.Unit == "" || l.ExpectedQuantity <= 0 {
 				return apperrors.Validation("Every line needs sku, owner, unit and a positive expected quantity.", nil)
@@ -227,6 +232,14 @@ func (s *Service) GetWarehouseReceipt(ctx context.Context, t tenant.Context, id 
 	}
 	v.Lines, e = s.ops().ReceiptLines(ctx, nil, t.OrganizationID, id, false)
 	return v, e
+}
+
+// WarehouseReceiptHistory returns a receipt's status history (Section 58.10).
+func (s *Service) WarehouseReceiptHistory(ctx context.Context, t tenant.Context, id string) ([]models.ReceiptStatusChange, error) {
+	if _, e := s.GetWarehouseReceipt(ctx, t, id); e != nil {
+		return nil, e
+	}
+	return s.ops().ReceiptHistory(ctx, t.OrganizationID, id)
 }
 
 // ListWarehouseReceipts lists receipts in the caller's permitted branches.
@@ -361,7 +374,11 @@ func (s *Service) ReceiptCommand(ctx context.Context, t tenant.Context, id, comm
 		default:
 			return apperrors.BadRequest("Unsupported receipt command.", nil)
 		}
-		if out, x = s.ops().TransitionReceipt(ctx, tx, org, id, in.ExpectedVersion, next, in.YardVisitID); x != nil {
+		reason := strings.TrimSpace(in.Reason)
+		if reason == "" {
+			reason = in.Resolution
+		}
+		if out, x = s.ops().TransitionReceipt(ctx, tx, org, id, in.ExpectedVersion, r.Status, next, in.YardVisitID, command, t.ActorID, reason); x != nil {
 			if errors.Is(x, pgx.ErrNoRows) {
 				return errVersion
 			}
@@ -701,7 +718,7 @@ func (s *Service) CompletePutawayTask(ctx context.Context, t tenant.Context, id 
 		if r.Status != "PUTAWAY_IN_PROGRESS" {
 			return nil
 		}
-		done, x := s.ops().TransitionReceipt(ctx, tx, org, r.ID, r.Version, "COMPLETED", "")
+		done, x := s.ops().TransitionReceipt(ctx, tx, org, r.ID, r.Version, r.Status, "COMPLETED", "", "PUTAWAY_COMPLETE", t.ActorID, "")
 		if x != nil {
 			return x
 		}

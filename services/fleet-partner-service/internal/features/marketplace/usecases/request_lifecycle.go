@@ -63,6 +63,11 @@ func (s *Service) applyRequestReserved(ctx context.Context, tx pgx.Tx,
 	projection *models.RequestProjection, event InboundEvent) error {
 	winner := payloadString(event.Payload, "organizationId")
 	if winner == "" || winner == projection.OrganizationID {
+		// Section 58.3: the source confirming this organization's
+		// reservation turns a RESERVED offer into ACCEPTED.
+		if err := s.confirmReservedOffer(ctx, tx, projection.OrganizationID, projection.ID, "event-ingestion"); err != nil {
+			return err
+		}
 		if projection.ProjectionStatus != models.ProjectionOffered {
 			return nil
 		}

@@ -25,6 +25,7 @@ type OrganizationUseCases interface {
 	ArchiveDepartment(ctx context.Context, tenantCtx tenant.Context, departmentID string, expectedVersion int64) error
 	ArchiveLocation(ctx context.Context, tenantCtx tenant.Context, id string, expectedVersion int64) error
 	ArchiveTeam(ctx context.Context, tenantCtx tenant.Context, id string, expectedVersion int64) error
+	ClosureCheckers() []usecases.ClosureBlockerChecker
 	AssessClosure(ctx context.Context, organizationID string, checkers []usecases.ClosureBlockerChecker, providers usecases.ProviderMembershipCounter) (*models.ClosureRequest, []models.ClosureBlocker, error)
 	AttachDocument(ctx context.Context, input usecases.AttachDocumentInput) (*models.Document, error)
 	CompleteDocumentUpload(ctx context.Context, input usecases.CompleteDocumentUploadInput) (*platformclients.MediaObjectState, error)
@@ -96,6 +97,9 @@ type ProviderUseCases interface {
 	ProviderVehicles(ctx context.Context, tenantCtx tenant.Context, membershipID string, includeHistory bool) ([]providerusecases.ProviderVehicle, error)
 	ProvisioningStatus(ctx context.Context, tenantCtx tenant.Context, membershipID string) (*providermodels.ProvisioningSaga, error)
 	Reactivate(ctx context.Context, tenantCtx tenant.Context, membershipID string, expectedVersion int64) error
+	Activate(ctx context.Context, tenantCtx tenant.Context, membershipID string) (string, error)
+	SetTemporarilyUnavailable(ctx context.Context, tenantCtx tenant.Context, membershipID, reason string, until *time.Time, expectedVersion int64) error
+	ClearTemporaryUnavailability(ctx context.Context, tenantCtx tenant.Context, membershipID string, expectedVersion int64) error
 	Remove(ctx context.Context, tenantCtx tenant.Context, membershipID string, reasonCode string, expectedVersion int64) error
 	ReplaceCapabilities(ctx context.Context, tenantCtx tenant.Context, membershipID string, capabilities []providermodels.Capability) ([]providermodels.Capability, error)
 	ReplacePolicy(ctx context.Context, tenantCtx tenant.Context, policy providermodels.Policy, declineRequiredSet bool) (*providermodels.Policy, error)

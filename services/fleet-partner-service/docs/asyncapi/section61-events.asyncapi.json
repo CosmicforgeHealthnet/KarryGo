@@ -58,6 +58,9 @@
               "$ref": "#/components/messages/asset.assigned"
             },
             {
+              "$ref": "#/components/messages/asset.available"
+            },
+            {
               "$ref": "#/components/messages/asset.blocked"
             },
             {
@@ -65,6 +68,15 @@
             },
             {
               "$ref": "#/components/messages/asset.document_added"
+            },
+            {
+              "$ref": "#/components/messages/asset.inspection_due"
+            },
+            {
+              "$ref": "#/components/messages/asset.reservation_expired"
+            },
+            {
+              "$ref": "#/components/messages/asset.reserved"
             },
             {
               "$ref": "#/components/messages/asset.retired"
@@ -236,6 +248,12 @@
             },
             {
               "$ref": "#/components/messages/contract.activated"
+            },
+            {
+              "$ref": "#/components/messages/contract.amendment_created"
+            },
+            {
+              "$ref": "#/components/messages/contract.approval_denied"
             },
             {
               "$ref": "#/components/messages/contract.approved"
@@ -508,10 +526,16 @@
               "$ref": "#/components/messages/inspection.critical_failure"
             },
             {
+              "$ref": "#/components/messages/inspection.item_recorded"
+            },
+            {
               "$ref": "#/components/messages/inventory.moved"
             },
             {
               "$ref": "#/components/messages/inventory.received"
+            },
+            {
+              "$ref": "#/components/messages/inventory_item.created"
             },
             {
               "$ref": "#/components/messages/invoice.approved"
@@ -658,6 +682,12 @@
               "$ref": "#/components/messages/organization.closed"
             },
             {
+              "$ref": "#/components/messages/organization.closure_pending"
+            },
+            {
+              "$ref": "#/components/messages/organization.closure_rejected"
+            },
+            {
               "$ref": "#/components/messages/organization.closure_requested"
             },
             {
@@ -676,10 +706,16 @@
               "$ref": "#/components/messages/organization.provider.provisioned"
             },
             {
+              "$ref": "#/components/messages/organization.rejected"
+            },
+            {
               "$ref": "#/components/messages/organization.request.accepted"
             },
             {
               "$ref": "#/components/messages/organization.request.declined"
+            },
+            {
+              "$ref": "#/components/messages/organization.restricted"
             },
             {
               "$ref": "#/components/messages/organization.safety_reference.recorded"
@@ -709,6 +745,12 @@
               "$ref": "#/components/messages/organization.wallet.policy_changed"
             },
             {
+              "$ref": "#/components/messages/organization_offer.accepted"
+            },
+            {
+              "$ref": "#/components/messages/organization_offer.cancelled"
+            },
+            {
               "$ref": "#/components/messages/organization_offer.expired"
             },
             {
@@ -719,6 +761,12 @@
             },
             {
               "$ref": "#/components/messages/organization_offer.received"
+            },
+            {
+              "$ref": "#/components/messages/organization_offer.released"
+            },
+            {
+              "$ref": "#/components/messages/organization_offer.reserved"
             },
             {
               "$ref": "#/components/messages/organization_user.activated"
@@ -853,6 +901,12 @@
               "$ref": "#/components/messages/proof_record.created"
             },
             {
+              "$ref": "#/components/messages/provider.departure_data_minimised"
+            },
+            {
+              "$ref": "#/components/messages/provider_branch.changed"
+            },
+            {
               "$ref": "#/components/messages/provider_membership.activated"
             },
             {
@@ -866,6 +920,9 @@
             },
             {
               "$ref": "#/components/messages/provider_membership.ending"
+            },
+            {
+              "$ref": "#/components/messages/provider_membership.expired"
             },
             {
               "$ref": "#/components/messages/provider_membership.invited"
@@ -884,6 +941,9 @@
             },
             {
               "$ref": "#/components/messages/provider_membership.suspended"
+            },
+            {
+              "$ref": "#/components/messages/provider_membership.unavailable"
             },
             {
               "$ref": "#/components/messages/provider_membership.updated"
@@ -964,6 +1024,9 @@
               "$ref": "#/components/messages/receivable.payment_applied"
             },
             {
+              "$ref": "#/components/messages/receivable.written_off"
+            },
+            {
               "$ref": "#/components/messages/recommendation.accepted"
             },
             {
@@ -1012,6 +1075,12 @@
               "$ref": "#/components/messages/rescue_case.resolved"
             },
             {
+              "$ref": "#/components/messages/retention_action.completed"
+            },
+            {
+              "$ref": "#/components/messages/retention_action.failed"
+            },
+            {
               "$ref": "#/components/messages/return.created"
             },
             {
@@ -1025,6 +1094,12 @@
             },
             {
               "$ref": "#/components/messages/role_binding.created"
+            },
+            {
+              "$ref": "#/components/messages/route_assignment.created"
+            },
+            {
+              "$ref": "#/components/messages/route_assignment.status_changed"
             },
             {
               "$ref": "#/components/messages/route_plan.created"
@@ -1064,6 +1139,9 @@
             },
             {
               "$ref": "#/components/messages/section16_job.replayed"
+            },
+            {
+              "$ref": "#/components/messages/security.risk_detected"
             },
             {
               "$ref": "#/components/messages/security.session_revoked"
@@ -1201,6 +1279,9 @@
               "$ref": "#/components/messages/transport_order.created"
             },
             {
+              "$ref": "#/components/messages/transport_order.execution_requested"
+            },
+            {
               "$ref": "#/components/messages/transport_order.planned"
             },
             {
@@ -1235,6 +1316,9 @@
             },
             {
               "$ref": "#/components/messages/tyre.tread_recorded"
+            },
+            {
+              "$ref": "#/components/messages/wallet_allocation.cancelled"
             },
             {
               "$ref": "#/components/messages/wallet_allocation.confirmed"
@@ -1324,6 +1408,15 @@
               "$ref": "#/components/messages/work_order.updated"
             },
             {
+              "$ref": "#/components/messages/work_order_task.added"
+            },
+            {
+              "$ref": "#/components/messages/work_order_task.completed"
+            },
+            {
+              "$ref": "#/components/messages/workforce.restricted_note.recorded"
+            },
+            {
               "$ref": "#/components/messages/workforce_profile.created"
             },
             {
@@ -1400,6 +1493,9 @@
             },
             {
               "$ref": "#/components/messages/terminal_transfer.*"
+            },
+            {
+              "$ref": "#/components/messages/work_order.*"
             },
             {
               "$ref": "#/components/messages/yard_visit.*"
@@ -1591,6 +1687,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "asset.available": {
+        "contentType": "application/json",
+        "name": "asset.available",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "asset.available",
+        "x-classification": "internal",
+        "x-event-type": "asset.available",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "asset.blocked": {
         "contentType": "application/json",
         "name": "asset.blocked",
@@ -1624,6 +1732,42 @@
         "title": "asset.document_added",
         "x-classification": "internal",
         "x-event-type": "asset.document_added",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "asset.inspection_due": {
+        "contentType": "application/json",
+        "name": "asset.inspection_due",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "asset.inspection_due",
+        "x-classification": "internal",
+        "x-event-type": "asset.inspection_due",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "asset.reservation_expired": {
+        "contentType": "application/json",
+        "name": "asset.reservation_expired",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "asset.reservation_expired",
+        "x-classification": "internal",
+        "x-event-type": "asset.reservation_expired",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "asset.reserved": {
+        "contentType": "application/json",
+        "name": "asset.reserved",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "asset.reserved",
+        "x-classification": "internal",
+        "x-event-type": "asset.reserved",
         "x-family": false,
         "x-retention-class": "operational"
       },
@@ -2320,6 +2464,30 @@
         "title": "contract.activated",
         "x-classification": "internal",
         "x-event-type": "contract.activated",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "contract.amendment_created": {
+        "contentType": "application/json",
+        "name": "contract.amendment_created",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "contract.amendment_created",
+        "x-classification": "internal",
+        "x-event-type": "contract.amendment_created",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "contract.approval_denied": {
+        "contentType": "application/json",
+        "name": "contract.approval_denied",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "contract.approval_denied",
+        "x-classification": "internal",
+        "x-event-type": "contract.approval_denied",
         "x-family": false,
         "x-retention-class": "operational"
       },
@@ -3487,6 +3655,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "inspection.item_recorded": {
+        "contentType": "application/json",
+        "name": "inspection.item_recorded",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "inspection.item_recorded",
+        "x-classification": "internal",
+        "x-event-type": "inspection.item_recorded",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "inventory.moved": {
         "contentType": "application/json",
         "name": "inventory.moved",
@@ -3508,6 +3688,18 @@
         "title": "inventory.received",
         "x-classification": "internal",
         "x-event-type": "inventory.received",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "inventory_item.created": {
+        "contentType": "application/json",
+        "name": "inventory_item.created",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "inventory_item.created",
+        "x-classification": "internal",
+        "x-event-type": "inventory_item.created",
         "x-family": false,
         "x-retention-class": "operational"
       },
@@ -4123,6 +4315,30 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "organization.closure_pending": {
+        "contentType": "application/json",
+        "name": "organization.closure_pending",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "organization.closure_pending",
+        "x-classification": "internal",
+        "x-event-type": "organization.closure_pending",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "organization.closure_rejected": {
+        "contentType": "application/json",
+        "name": "organization.closure_rejected",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "organization.closure_rejected",
+        "x-classification": "internal",
+        "x-event-type": "organization.closure_rejected",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "organization.closure_requested": {
         "contentType": "application/json",
         "name": "organization.closure_requested",
@@ -4195,6 +4411,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "organization.rejected": {
+        "contentType": "application/json",
+        "name": "organization.rejected",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "organization.rejected",
+        "x-classification": "internal",
+        "x-event-type": "organization.rejected",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "organization.request.accepted": {
         "contentType": "application/json",
         "name": "organization.request.accepted",
@@ -4216,6 +4444,18 @@
         "title": "organization.request.declined",
         "x-classification": "internal",
         "x-event-type": "organization.request.declined",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "organization.restricted": {
+        "contentType": "application/json",
+        "name": "organization.restricted",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "organization.restricted",
+        "x-classification": "internal",
+        "x-event-type": "organization.restricted",
         "x-family": false,
         "x-retention-class": "operational"
       },
@@ -4327,6 +4567,30 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "organization_offer.accepted": {
+        "contentType": "application/json",
+        "name": "organization_offer.accepted",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "organization_offer.accepted",
+        "x-classification": "internal",
+        "x-event-type": "organization_offer.accepted",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "organization_offer.cancelled": {
+        "contentType": "application/json",
+        "name": "organization_offer.cancelled",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "organization_offer.cancelled",
+        "x-classification": "internal",
+        "x-event-type": "organization_offer.cancelled",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "organization_offer.expired": {
         "contentType": "application/json",
         "name": "organization_offer.expired",
@@ -4372,6 +4636,30 @@
         "title": "organization_offer.received",
         "x-classification": "internal",
         "x-event-type": "organization_offer.received",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "organization_offer.released": {
+        "contentType": "application/json",
+        "name": "organization_offer.released",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "organization_offer.released",
+        "x-classification": "internal",
+        "x-event-type": "organization_offer.released",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "organization_offer.reserved": {
+        "contentType": "application/json",
+        "name": "organization_offer.reserved",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "organization_offer.reserved",
+        "x-classification": "internal",
+        "x-event-type": "organization_offer.reserved",
         "x-family": false,
         "x-retention-class": "operational"
       },
@@ -4927,6 +5215,30 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "provider.departure_data_minimised": {
+        "contentType": "application/json",
+        "name": "provider.departure_data_minimised",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "provider.departure_data_minimised",
+        "x-classification": "internal",
+        "x-event-type": "provider.departure_data_minimised",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "provider_branch.changed": {
+        "contentType": "application/json",
+        "name": "provider_branch.changed",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "provider_branch.changed",
+        "x-classification": "internal",
+        "x-event-type": "provider_branch.changed",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "provider_membership.activated": {
         "contentType": "application/json",
         "name": "provider_membership.activated",
@@ -4984,6 +5296,18 @@
         "title": "provider_membership.ending",
         "x-classification": "confidential",
         "x-event-type": "provider_membership.ending",
+        "x-family": false,
+        "x-retention-class": "personal"
+      },
+      "provider_membership.expired": {
+        "contentType": "application/json",
+        "name": "provider_membership.expired",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "provider_membership.expired",
+        "x-classification": "confidential",
+        "x-event-type": "provider_membership.expired",
         "x-family": false,
         "x-retention-class": "personal"
       },
@@ -5056,6 +5380,18 @@
         "title": "provider_membership.suspended",
         "x-classification": "confidential",
         "x-event-type": "provider_membership.suspended",
+        "x-family": false,
+        "x-retention-class": "personal"
+      },
+      "provider_membership.unavailable": {
+        "contentType": "application/json",
+        "name": "provider_membership.unavailable",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "provider_membership.unavailable",
+        "x-classification": "confidential",
+        "x-event-type": "provider_membership.unavailable",
         "x-family": false,
         "x-retention-class": "personal"
       },
@@ -5383,6 +5719,18 @@
         "x-family": false,
         "x-retention-class": "financial"
       },
+      "receivable.written_off": {
+        "contentType": "application/json",
+        "name": "receivable.written_off",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "receivable.written_off",
+        "x-classification": "confidential",
+        "x-event-type": "receivable.written_off",
+        "x-family": false,
+        "x-retention-class": "financial"
+      },
       "recommendation.accepted": {
         "contentType": "application/json",
         "name": "recommendation.accepted",
@@ -5575,6 +5923,30 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "retention_action.completed": {
+        "contentType": "application/json",
+        "name": "retention_action.completed",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "retention_action.completed",
+        "x-classification": "confidential",
+        "x-event-type": "retention_action.completed",
+        "x-family": false,
+        "x-retention-class": "audit"
+      },
+      "retention_action.failed": {
+        "contentType": "application/json",
+        "name": "retention_action.failed",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "retention_action.failed",
+        "x-classification": "confidential",
+        "x-event-type": "retention_action.failed",
+        "x-family": false,
+        "x-retention-class": "audit"
+      },
       "return.*": {
         "contentType": "application/json",
         "name": "return.*",
@@ -5646,6 +6018,30 @@
         "x-event-type": "role_binding.created",
         "x-family": false,
         "x-retention-class": "audit"
+      },
+      "route_assignment.created": {
+        "contentType": "application/json",
+        "name": "route_assignment.created",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "route_assignment.created",
+        "x-classification": "internal",
+        "x-event-type": "route_assignment.created",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "route_assignment.status_changed": {
+        "contentType": "application/json",
+        "name": "route_assignment.status_changed",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "route_assignment.status_changed",
+        "x-classification": "internal",
+        "x-event-type": "route_assignment.status_changed",
+        "x-family": false,
+        "x-retention-class": "operational"
       },
       "route_plan.*": {
         "contentType": "application/json",
@@ -5814,6 +6210,18 @@
         "x-event-type": "section16_job.replayed",
         "x-family": false,
         "x-retention-class": "operational"
+      },
+      "security.risk_detected": {
+        "contentType": "application/json",
+        "name": "security.risk_detected",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "security.risk_detected",
+        "x-classification": "confidential",
+        "x-event-type": "security.risk_detected",
+        "x-family": false,
+        "x-retention-class": "audit"
       },
       "security.session_revoked": {
         "contentType": "application/json",
@@ -6415,6 +6823,18 @@
         "x-family": false,
         "x-retention-class": "operational"
       },
+      "transport_order.execution_requested": {
+        "contentType": "application/json",
+        "name": "transport_order.execution_requested",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "transport_order.execution_requested",
+        "x-classification": "internal",
+        "x-event-type": "transport_order.execution_requested",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
       "transport_order.planned": {
         "contentType": "application/json",
         "name": "transport_order.planned",
@@ -6558,6 +6978,18 @@
         "x-event-type": "tyre.tread_recorded",
         "x-family": false,
         "x-retention-class": "operational"
+      },
+      "wallet_allocation.cancelled": {
+        "contentType": "application/json",
+        "name": "wallet_allocation.cancelled",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "wallet_allocation.cancelled",
+        "x-classification": "confidential",
+        "x-event-type": "wallet_allocation.cancelled",
+        "x-family": false,
+        "x-retention-class": "financial"
       },
       "wallet_allocation.confirmed": {
         "contentType": "application/json",
@@ -6859,6 +7291,18 @@
         "x-family": false,
         "x-retention-class": "audit"
       },
+      "work_order.*": {
+        "contentType": "application/json",
+        "name": "work_order.*",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "work_order.*",
+        "x-classification": "internal",
+        "x-event-type": "work_order.*",
+        "x-family": true,
+        "x-retention-class": "operational"
+      },
       "work_order.approved": {
         "contentType": "application/json",
         "name": "work_order.approved",
@@ -6904,6 +7348,42 @@
         "title": "work_order.updated",
         "x-classification": "internal",
         "x-event-type": "work_order.updated",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "work_order_task.added": {
+        "contentType": "application/json",
+        "name": "work_order_task.added",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "work_order_task.added",
+        "x-classification": "internal",
+        "x-event-type": "work_order_task.added",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "work_order_task.completed": {
+        "contentType": "application/json",
+        "name": "work_order_task.completed",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "work_order_task.completed",
+        "x-classification": "internal",
+        "x-event-type": "work_order_task.completed",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "workforce.restricted_note.recorded": {
+        "contentType": "application/json",
+        "name": "workforce.restricted_note.recorded",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "workforce.restricted_note.recorded",
+        "x-classification": "internal",
+        "x-event-type": "workforce.restricted_note.recorded",
         "x-family": false,
         "x-retention-class": "operational"
       },

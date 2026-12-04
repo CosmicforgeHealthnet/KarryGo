@@ -67,13 +67,29 @@ type ChecklistItem struct {
 	Required, EvidenceRequired, Critical bool
 }
 
-// Overall results of a completed inspection.
+// Overall results of a completed inspection, in the Appendix B vocabulary.
 const (
 	ResultPass             = "PASS"
 	ResultPassWithAdvisory = "PASS_WITH_ADVISORY"
-	ResultFail             = "FAIL"
-	ResultCriticalFail     = "CRITICAL_FAIL"
+	ResultFail             = "FAIL_NONCRITICAL"
+	ResultCriticalFail     = "FAIL_CRITICAL"
+
+	// Legacy values written before Appendix B; accepted on read only.
+	LegacyResultFail         = "FAIL"
+	LegacyResultCriticalFail = "CRITICAL_FAIL"
 )
+
+// NormalizeResult maps a stored result to the Appendix B vocabulary, so rows
+// written before migration 000111 read the same as new ones.
+func NormalizeResult(result string) string {
+	switch result {
+	case LegacyResultFail:
+		return ResultFail
+	case LegacyResultCriticalFail:
+		return ResultCriticalFail
+	}
+	return result
+}
 
 var (
 	// ErrMandatoryAnswerMissing: a required checklist item has no answer.

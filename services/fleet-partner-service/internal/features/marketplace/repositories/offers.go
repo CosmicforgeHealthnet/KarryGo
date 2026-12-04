@@ -84,7 +84,9 @@ func (r *OfferRepository) GetLiveByProjection(ctx context.Context, q database.Qu
 	return scanOffer(row)
 }
 
-// SetStatus performs a compare-and-swap offer status change.
+// SetStatus performs a compare-and-swap offer status change. The row must
+// hold one of the Section 58.3 predecessors of the target status, so a
+// status write can never skip the offer state machine.
 func (r *OfferRepository) SetStatus(ctx context.Context, q database.Querier, organizationID string, offerID string, status string, expectedVersion int64, actorType string, actorID string, reasonCode string, reasonText string) error {
 	var actorTypePtr, actorIDPtr, reasonCodePtr, reasonTextPtr *string
 	if actorType != "" {
@@ -112,9 +114,9 @@ func (r *OfferRepository) SetStatus(ctx context.Context, q database.Querier, org
 			reason_code = COALESCE($7, reason_code),
 			reason_text = COALESCE($8, reason_text),
 			version = version + 1, updated_at = now()
-		WHERE organization_id = $1 AND id = $2 AND version = $4`,
+		WHERE organization_id = $1 AND id = $2 AND version = $4 AND status = ANY($9::text[])`,
 		organizationID, offerID, status, expectedVersion,
-		actorTypePtr, actorIDPtr, reasonCodePtr, reasonTextPtr)
+		actorTypePtr, actorIDPtr, reasonCodePtr, reasonTextPtr, models.OfferPredecessors(status))
 	if err != nil {
 		return fmt.Errorf("marketplace: set offer status: %w", err)
 	}
@@ -475,3 +477,16 @@ func scanRecipientRows(rows pgx.Rows) (*models.OfferRecipient, error) {
 }
 
 var _ = time.Now
+
+// ReopenLostRaceRecipients reopens the recipients that lost a race to an
+// acceptance the source then refused, while their own deadline still runs.
+func (r *OfferRepository) ReopenLostRaceRecipients(ctx context.Context, q database.Querier, offerID string) (int64, error) {
+	tag, err := q.Exec(ctx, `
+		UPDATE fleet_partner_provider_offer_recipients SET
+			status = 'PENDING', version = version + 1, updated_at = now()
+		WHERE offer_id = $1 AND status = 'LOST_RACE' AND expires_at > now()`, offerID)
+	if err != nil {
+		return 0, fmt.Errorf("marketplace: reopen recipients: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}

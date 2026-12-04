@@ -28,7 +28,10 @@ type Store interface {
 	ListInvoices(ctx context.Context, organizationID string, branchIDs []string) ([]map[string]any, error)
 	LockInvoice(ctx context.Context, q database.Querier, organizationID, id string) (models.InvoiceState, error)
 	UpdateInvoiceTotals(ctx context.Context, q database.Querier, organizationID, id string, totals models.InvoiceTotals, due time.Time) (int64, error)
-	SetInvoiceStatus(ctx context.Context, q database.Querier, organizationID, id, status string) (int64, error)
+	SetInvoiceStatus(ctx context.Context, q database.Querier, organizationID, id string, change models.InvoiceStatusChange) (int64, error)
+	InsertInvoiceStatusHistory(ctx context.Context, q database.Querier, organizationID, invoiceID string, change models.InvoiceStatusChange) error
+	ListInvoiceStatusHistory(ctx context.Context, organizationID, invoiceID string) ([]map[string]any, error)
+	MarkInvoiceVoided(ctx context.Context, q database.Querier, organizationID, invoiceID, creditNoteID string) error
 	InsertInvoiceSnapshot(ctx context.Context, q database.Querier, organizationID, invoiceID string, version int64, snapshot []byte, actorID string) error
 	CreditInvoiceTotals(ctx context.Context, q database.Querier, organizationID, id string, amount int64, status string) (int64, error)
 	SetInvoicePaymentStatus(ctx context.Context, q database.Querier, organizationID, invoiceID, status string) error
@@ -55,7 +58,7 @@ type Store interface {
 	StoredProviderStatements(ctx context.Context, organizationID, membershipID string) ([]models.ProviderStatement, error)
 	ListReceivables(ctx context.Context, organizationID string) ([]map[string]any, error)
 	GetReceivable(ctx context.Context, organizationID, id string) (map[string]any, error)
-	SweepOverdue(ctx context.Context, limit int) (int64, error)
+	SweepOverdue(ctx context.Context, q database.Querier, limit int) ([]models.OverdueReceivable, error)
 	// W7 Section 62.10: organization-scoped daily overdue pass.
 	OrganizationTimezone(ctx context.Context, organizationID string) (string, error)
 	MarkOrganizationOverdue(ctx context.Context, q database.Querier, organizationID string, localDate time.Time, limit int) ([]models.OverdueInvoice, error)

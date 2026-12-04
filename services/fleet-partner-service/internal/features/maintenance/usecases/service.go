@@ -9,6 +9,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	assetmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/assets/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/maintenance/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/approvalgate"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/audit"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
@@ -65,6 +68,10 @@ type Options struct {
 	Restrictions RestrictionGate
 	Flags        assetmodels.Flags
 	Now          func() time.Time
+	// Approvals and ApprovalThresholdMinor implement the Section 58.8
+	// cost-threshold approval of work orders.
+	Approvals              approvalgate.Port
+	ApprovalThresholdMinor int64
 }
 type Service struct {
 	o    Options
@@ -205,8 +212,12 @@ func (s *Service) CreateWorkOrder(ctx context.Context, t tenant.Context, v model
 	if _, e := s.o.Assets.GetAsset(ctx, t, v.AssetID); e != nil {
 		return v, e
 	}
+	if (v.EstimatedCostMinor == nil) != (v.CostCurrency == nil) || (v.EstimatedCostMinor != nil && (*v.EstimatedCostMinor < 0 || !currencyCode.MatchString(*v.CostCurrency))) {
+		return v, apperrors.BadRequest("estimatedCostMinor must be a non-negative integer given with an ISO 4217 costCurrency.", nil)
+	}
 	v.ID = ids.New("wor")
 	v.OrganizationID = t.OrganizationID
+	v.RequestedBy = t.ActorID
 	if v.Priority == "" {
 		v.Priority = "MEDIUM"
 	}
@@ -279,6 +290,24 @@ func (s *Service) SystemWorkOrderIDTx(ctx context.Context, tx pgx.Tx, org, sourc
 	return s.repo.SystemWorkOrderID(ctx, tx, org, sourceType, sourceRef)
 }
 
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// WorkOrderApprovalOperationType names the approval policy for high-cost
+// work orders.
+const WorkOrderApprovalOperationType = "WORK_ORDER_APPROVAL"
+
+// SetWorkOrderApprovals binds the approval framework and the cost threshold used for
+// high-cost work orders (Section 58.8).
+func (s *Service) SetWorkOrderApprovals(p approvalgate.Port, thresholdMinor int64) {
+	s.o.Approvals, s.o.ApprovalThresholdMinor = p, thresholdMinor
+}
+
+// UpdateWorkOrder applies a manual move (action ""), approval or completion
+// (Section 58.8). Approval runs only from PENDING_APPROVAL, never by the
+// person who requested or submitted the work order, and a work order
+// estimated at or above the cost threshold also needs an approved
+// WORK_ORDER_APPROVAL request: without approvalRequestId the request is
+// raised and returned on the unchanged work order.
 func (s *Service) UpdateWorkOrder(ctx context.Context, t tenant.Context, id, action string, in models.WorkAction) (models.WorkOrder, error) {
 	old, e := s.GetWorkOrder(ctx, t, id)
 	if e != nil {
@@ -296,15 +325,43 @@ func (s *Service) UpdateWorkOrder(ctx context.Context, t tenant.Context, id, act
 				return old, apperrors.Conflict("Invalid work-order transition.", nil)
 			}
 			to = in.Status
+			ev = "work_order." + strings.ToLower(in.Status) + ".v1"
 		}
 	case "APPROVE":
-		if old.Status != "DRAFT" && old.Status != "PENDING_APPROVAL" {
-			return old, apperrors.Conflict("Work order is not approvable.", nil)
+		if !models.WorkOrderCommandAllowed(action, old.Status) {
+			return old, apperrors.Conflict("Only a submitted work order can be approved.", nil)
+		}
+		if t.ActorID == old.RequestedBy || t.ActorID == old.SubmittedBy {
+			return old, errorcodes.Forbidden(errorcodes.ApprovalSelfDecisionForbidden, "You cannot approve a work order you requested or submitted.")
+		}
+		if models.WorkOrderNeedsThresholdApproval(old.EstimatedCostMinor, s.o.ApprovalThresholdMinor) {
+			if s.o.Approvals == nil {
+				return old, errorcodes.Conflict(errorcodes.ApprovalRequired, "This work order is above the cost threshold and no approval framework is configured.")
+			}
+			payload := map[string]any{"workOrderId": id, "action": "APPROVE", "estimatedCostMinor": *old.EstimatedCostMinor, "currency": *old.CostCurrency}
+			if strings.TrimSpace(in.ApprovalRequestID) == "" {
+				requestID, err := s.o.Approvals.Request(ctx, approvalgate.RequestInput{
+					OrganizationID: t.OrganizationID, OrganizationUserID: t.OrganizationUserID,
+					ResourceType: "work_order", ResourceID: id, Action: "APPROVE", OperationType: WorkOrderApprovalOperationType,
+					Payload: payload, ExpectedSubjectVersion: old.Version,
+					IdempotencyKey: fmt.Sprintf("work-order-approve:%s:%d", id, old.Version), CorrelationID: t.CorrelationID,
+				})
+				if err != nil {
+					return old, err
+				}
+				old.ApprovalRequestID = requestID
+				return old, nil
+			}
+			if err := s.o.Approvals.RequireApproved(ctx, t.OrganizationID, in.ApprovalRequestID, payload); err != nil {
+				return old, err
+			}
+		} else {
+			in.ApprovalRequestID = ""
 		}
 		to = "APPROVED"
 		ev = "work_order.approved.v1"
 	case "COMPLETE":
-		if old.Status != "APPROVED" && old.Status != "IN_PROGRESS" {
+		if !models.WorkOrderCommandAllowed(action, old.Status) {
 			return old, apperrors.Conflict("Work order is not completable.", nil)
 		}
 		if in.RequiredWork == "" && old.RequiredWork == "" {
@@ -335,12 +392,19 @@ func (s *Service) UpdateWorkOrder(ctx context.Context, t tenant.Context, id, act
 				return errorcodes.Conflict("work_order_tasks_incomplete", "Every work order task must be done or skipped before completion.")
 			}
 		}
-		v, x = s.repo.UpdateWorkOrder(ctx, tx, t.OrganizationID, id, in.ExpectedVersion, in, to, t.OrganizationUserID, raw)
+		v, x = s.repo.UpdateWorkOrder(ctx, tx, t.OrganizationID, id, in.ExpectedVersion, in, old.Status, to, t.ActorID, raw)
 		if x != nil {
 			return apperrors.Conflict("Work order version conflict.", x)
 		}
 		if x = s.repo.InsertWorkOrderHistory(ctx, tx, t.OrganizationID, id, old.Status, to, t.ActorID, in.Reason, v.Version); x != nil {
 			return x
+		}
+		if in.ApprovalRequestID != "" {
+			entry := audit.EntryFromTenant(t, "work_order.threshold_approval_used", "work_order", id)
+			entry.ApprovalReference = in.ApprovalRequestID
+			if x = s.o.Audit.Record(ctx, tx, entry); x != nil {
+				return x
+			}
 		}
 		return s.record(ctx, tx, t, ev, "work_order", id, v.Version, v)
 	})
@@ -351,7 +415,7 @@ func (s *Service) ReturnToService(ctx context.Context, t tenant.Context, id stri
 	if e != nil {
 		return old, e
 	}
-	if old.Status != "COMPLETED" || in.ExpectedVersion <= 0 {
+	if !models.WorkOrderCommandAllowed("RETURN_TO_SERVICE", old.Status) || in.ExpectedVersion <= 0 {
 		return old, apperrors.Conflict("Completed work order and expected version are required.", nil)
 	}
 	if s.o.Restrictions != nil {
@@ -409,6 +473,9 @@ func (s *Service) ReturnToService(ctx context.Context, t tenant.Context, id stri
 		v, x = s.repo.ApproveReturnToService(ctx, tx, t.OrganizationID, id, in.ExpectedVersion)
 		if x != nil {
 			return apperrors.Conflict("Return-to-service conflict.", x)
+		}
+		if x = s.repo.InsertWorkOrderHistory(ctx, tx, t.OrganizationID, id, old.Status, v.Status, t.ActorID, in.Reason, v.Version); x != nil {
+			return x
 		}
 		if x = s.repo.InsertReturnToServiceDecision(ctx, tx, t.OrganizationID, id, old.AssetID, in.Reason, raw, t.ActorID); x != nil {
 			return x

@@ -152,8 +152,13 @@ func (s *Service) ApplyVerificationOutcome(ctx context.Context, input Verificati
 		case models.VerificationStatusChangesRequired, models.VerificationStatusRejected:
 			switch organization.Status {
 			case models.OrganizationStatusBusinessSubmitted, models.OrganizationStatusUnderReview:
+				// Section 58.1: a final rejection is REJECTED (the company may
+				// resubmit); a remediable finding is CHANGES_REQUIRED.
 				target = models.OrganizationStatusChangesRequired
-			case models.OrganizationStatusActive:
+				if mapped == models.VerificationStatusRejected {
+					target = models.OrganizationStatusRejected
+				}
+			case models.OrganizationStatusActive, models.OrganizationStatusRestricted:
 				if strings.EqualFold(strings.TrimSpace(input.Status), "SUSPENDED") {
 					target = models.OrganizationStatusSuspended
 				}

@@ -81,6 +81,9 @@ const (
 	StatusCancelled          = "CANCELLED"
 	StatusFailed             = "FAILED"
 	StatusPartiallyCompleted = "PARTIALLY_COMPLETED"
+	// StatusExecutionRequested (Section 58.5): the company asked the
+	// execution service to start the assigned work; trip events move it on.
+	StatusExecutionRequested = "EXECUTION_REQUESTED"
 )
 
 // orderTransitions is the whole order status matrix.
@@ -106,7 +109,8 @@ var orderTransitions = map[string]map[string]bool{
 	StatusAwaitingApproval:   {StatusConfirmed: true, StatusCancelled: true, StatusDraft: true},
 	StatusConfirmed:          {StatusPlanned: true, StatusCancelled: true},
 	StatusPlanned:            {StatusAssigned: true, StatusCancelled: true},
-	StatusAssigned:           {StatusInProgress: true, StatusFailed: true, StatusPartiallyCompleted: true},
+	StatusAssigned:           {StatusExecutionRequested: true, StatusInProgress: true, StatusFailed: true, StatusPartiallyCompleted: true},
+	StatusExecutionRequested: {StatusInProgress: true, StatusFailed: true, StatusPartiallyCompleted: true},
 	StatusInProgress:         {StatusCompleted: true, StatusFailed: true, StatusPartiallyCompleted: true},
 	StatusCompleted:          {},
 	StatusCancelled:          {},
@@ -116,6 +120,45 @@ var orderTransitions = map[string]map[string]bool{
 
 // CanTransition reports whether an order status change is permitted.
 func CanTransition(from, to string) bool { return orderTransitions[from][to] }
+
+// projectionOnlyCancellation are the states an order leaves for CANCELLED
+// only when the execution service's cancellation is projected back (see the
+// matrix comment); no user command takes these edges.
+var projectionOnlyCancellation = []string{StatusAssigned, StatusExecutionRequested, StatusInProgress}
+
+// OrderPredecessors returns every status an order may move to target from:
+// the matrix plus the projection-only cancellation edges. The repository's
+// SetStatus refuses any other from-state.
+func OrderPredecessors(target string) []string {
+	out := []string{}
+	for from, next := range orderTransitions {
+		if next[target] {
+			out = append(out, from)
+		}
+	}
+	if target == StatusCancelled {
+		out = append(out, projectionOnlyCancellation...)
+	}
+	return out
+}
+
+// SpecStatus is the Section 58.5 / Appendix B name of an order status. The
+// stored vocabulary predates the spec; it is kept for compatibility and
+// mapped here (ADR-007, W2): AWAITING_APPROVAL is SUBMITTED, CONFIRMED and
+// PLANNED are READY_FOR_DISPATCH, IN_PROGRESS is IN_EXECUTION, and a
+// rejection returns the order to DRAFT for resubmission (recorded in its
+// history), which is the spec's REJECTED -> SUBMITTED path.
+func SpecStatus(status string) string {
+	switch status {
+	case StatusAwaitingApproval:
+		return "SUBMITTED"
+	case StatusConfirmed, StatusPlanned:
+		return "READY_FOR_DISPATCH"
+	case StatusInProgress:
+		return "IN_EXECUTION"
+	}
+	return status
+}
 
 // Terminal reports whether the status admits no further movement.
 func Terminal(status string) bool {

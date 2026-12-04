@@ -306,7 +306,23 @@ func (p *privateExecutionEventProjector) applyDerivedOutcome(ctx context.Context
 	if err != nil {
 		return err
 	}
-	for _, next := range privatemodels.ShipmentProjectionPath(shipment.Status, outcome) {
+	path := privatemodels.ShipmentProjectionPath(shipment.Status, outcome)
+	// Section 58.6: a delivery milestone the execution service reports is
+	// projected as such; DELIVERED needs the required proof, without which
+	// the shipment is held in EXCEPTION for resolution.
+	if milestone := privatemodels.ShipmentMilestone(shipment.Status, payloadString(event.Payload, "status")); milestone != "" {
+		if milestone == shipmentmodels.ShipmentDelivered {
+			ok, proofErr := p.shipments.RequiredProofSatisfied(ctx, tx, op.OrganizationID, shipment.ID, shipment.OrderID)
+			if proofErr != nil {
+				return proofErr
+			}
+			if !ok {
+				milestone = shipmentmodels.ShipmentException
+			}
+		}
+		path = []string{milestone}
+	}
+	for _, next := range path {
 		previous := shipment.Status
 		shipment, err = p.shipments.SetStatus(ctx, tx, op.OrganizationID, shipment.ID,
 			shipment.Version, next, "private-execution-projector")

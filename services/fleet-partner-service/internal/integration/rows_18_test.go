@@ -46,8 +46,9 @@ func newRows18(t *testing.T) *rows18 {
 	}}
 	svc := newSection18(app.Section18Options{
 		Pool: orgs.pool, Events: events.NewDomainPublisher(events.NewOutboxRepository(orgs.pool)), Media: media,
-		Flags: assetsmodels.Flags{Assets: true, Assignments: true, Inspections: true, Maintenance: true, Breakdowns: true, Inventory: true, Fuel: true},
-		Now:   func() time.Time { return now },
+		Flags:     assetsmodels.Flags{Assets: true, Assignments: true, Inspections: true, Maintenance: true, Breakdowns: true, Inventory: true, Fuel: true},
+		Now:       func() time.Time { return now },
+		Approvals: stubApprovals{},
 	})
 	f := &rows18{rowsOrgs: orgs, svc: svc, now: now}
 	f.NoPermission = rowsActor{Org: orgs.A.Org, Member: seedApprovalMember(t, orgs.pool, orgs.A.Org, "", "no-role")}
@@ -150,7 +151,13 @@ func TestRow18_2_AssetArchiveRetire(t *testing.T) {
 	if archived["lifecycleStatus"] != "ARCHIVED" || archived["archivedAt"] == nil || archived["version"] != float64(2) {
 		t.Fatalf("archive result: %v", archived)
 	}
-	retired := rowsExpect(t, rowsDo(t, f.router, f.A, "POST", "/fleet-partner/v1/assets/"+toRetire.ID+"/retire", map[string]any{"expectedVersion": 1}, nil), 200, "retire").Object(t)
+	// Section 58.7: the first call raises the retirement approval; the asset
+	// is retired only when the approved request is presented.
+	pending := rowsExpect(t, rowsDo(t, f.router, f.A, "POST", "/fleet-partner/v1/assets/"+toRetire.ID+"/retire", map[string]any{"expectedVersion": 1}, nil), 200, "retire approval").Object(t)
+	if pending["lifecycleStatus"] != "ACTIVE" || pending["approvalRequestId"] != stubApprovalID {
+		t.Fatalf("retire without approval: %v", pending)
+	}
+	retired := rowsExpect(t, rowsDo(t, f.router, f.A, "POST", "/fleet-partner/v1/assets/"+toRetire.ID+"/retire", map[string]any{"expectedVersion": 1, "approvalRequestId": stubApprovalID}, nil), 200, "retire").Object(t)
 	if retired["lifecycleStatus"] != "RETIRED" || retired["retiredAt"] == nil {
 		t.Fatalf("retire result: %v", retired)
 	}

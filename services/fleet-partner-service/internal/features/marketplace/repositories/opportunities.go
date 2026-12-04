@@ -217,10 +217,11 @@ func (r *OfferRepository) ClaimDueOffers(ctx context.Context, q database.Querier
 	}
 	rows, err := q.Query(ctx, `SELECT `+offerColumns+`
 		FROM fleet_partner_organization_request_offers
-		WHERE status = 'OFFERED' AND expires_at <= $1
+		WHERE (status = 'OFFERED' AND expires_at <= $1)
+		   OR (status = 'RESERVED' AND expires_at <= $3)
 		ORDER BY expires_at, id
 		LIMIT $2
-		FOR UPDATE SKIP LOCKED`, now, limit)
+		FOR UPDATE SKIP LOCKED`, now, limit, now.Add(-models.ReservedOfferGrace))
 	if err != nil {
 		return nil, fmt.Errorf("marketplace: claim due offers: %w", err)
 	}

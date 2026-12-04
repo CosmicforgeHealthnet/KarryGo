@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -86,8 +87,21 @@ func (s *Service) RequestClosure(ctx context.Context, input RequestClosureInput)
 		request.ReasonText = &input.ReasonText
 	}
 
+	// Section 58.1: only ACTIVE, RESTRICTED or SUSPENDED organizations may
+	// enter closure; the organization moves to CLOSURE_PENDING atomically
+	// with the request.
+	if !models.ClosableOrganizationStatus(organization.Status) {
+		return nil, errorcodes.Conflict(errorcodes.OrganizationClosureBlocked,
+			"This organization cannot be closed in its current state.")
+	}
+
 	err = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
 		if err := s.opts.Onboarding.CreateClosureRequest(ctx, tx, input.Tenant.OrganizationID, request); err != nil {
+			return err
+		}
+		if err := s.moveOrganizationTx(ctx, tx, organization, models.OrganizationStatusClosurePending,
+			string(input.Tenant.ActorType), input.Tenant.ActorID, input.ReasonCode, input.Tenant.RequestID,
+			input.Tenant.CorrelationID); err != nil {
 			return err
 		}
 		entry := audit.EntryFromTenant(input.Tenant, "organization.closure_requested", "closure_request", request.ID)
@@ -224,9 +238,31 @@ func (s *Service) RejectClosure(ctx context.Context, t tenant.Context, reasonTex
 			models.ClosureStatusRejected, request.Version); err != nil {
 			return err
 		}
+		// Restore the state the organization held before closure began.
+		organization, err := orgrepos.NewOrganizationRepository(tx).GetByID(ctx, t.OrganizationID)
+		if err != nil {
+			return err
+		}
+		if organization.Status == models.OrganizationStatusClosurePending {
+			restore, err := statusBeforeClosure(ctx, tx, t.OrganizationID)
+			if err != nil {
+				return err
+			}
+			if err := s.moveOrganizationTx(ctx, tx, organization, restore, string(t.ActorType), t.ActorID,
+				"closure_rejected", t.RequestID, t.CorrelationID); err != nil {
+				return err
+			}
+		}
 		entry := audit.EntryFromTenant(t, "organization.closure_rejected", "closure_request", request.ID)
 		entry.Reason = reasonText
-		return s.opts.Audit.Record(ctx, tx, entry)
+		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
+			return err
+		}
+		return s.opts.Events.Publish(ctx, tx, "organization.closure_rejected.v1", "closure_request",
+			request.ID, request.Version+1, t.OrganizationID, t.CorrelationID, map[string]any{
+				"closureRequestId": request.ID,
+				"organizationId":   t.OrganizationID,
+			})
 	})
 	if err != nil {
 		return nil, err
@@ -271,8 +307,27 @@ func (s *Service) ExecuteClosure(ctx context.Context, organizationID string, ses
 				return err
 			}
 		}
-		if err := s.opts.Organizations.UpdateStatus(ctx, tx, organizationID, organization.Version, models.StatusChange{
-			PreviousStatus: organization.Status,
+		// A request opened before Section 58.1 left the organization in its
+		// operating state; it passes through CLOSURE_PENDING first so the
+		// state machine (enforced again by the repository) is never skipped.
+		current := organization
+		if current.Status != models.OrganizationStatusClosurePending {
+			if err := s.moveOrganizationTx(ctx, tx, current, models.OrganizationStatusClosurePending,
+				string(tenant.ActorTypeSystem), "closure-executor", request.ReasonCode, request.RequestID,
+				correlationID); err != nil {
+				return err
+			}
+			moved := *current
+			moved.Status = models.OrganizationStatusClosurePending
+			moved.Version++
+			current = &moved
+		}
+		if err := RequireTransition(current.Status, models.OrganizationStatusClosed); err != nil {
+			return errorcodes.Conflict(errorcodes.OrganizationClosureBlocked,
+				"This organization cannot be closed in its current state.")
+		}
+		if err := s.opts.Organizations.UpdateStatus(ctx, tx, organizationID, current.Version, models.StatusChange{
+			PreviousStatus: current.Status,
 			NewStatus:      models.OrganizationStatusClosed,
 			ActorType:      string(tenant.ActorTypeSystem),
 			ActorID:        "closure-executor",
@@ -282,6 +337,7 @@ func (s *Service) ExecuteClosure(ctx context.Context, organizationID string, ses
 		}); err != nil {
 			return err
 		}
+		organization = current
 		if err := s.opts.Onboarding.UpdateClosureStatus(ctx, tx, organizationID, request.ID,
 			models.ClosureStatusCompleted, request.Version+1); err != nil {
 			return err
@@ -311,33 +367,101 @@ func (s *Service) GetClosureStatus(ctx context.Context, organizationID string) (
 	return request, blockers, nil
 }
 
-// UnknownBlockerChecker is the default checker for a capability whose
-// authoritative service contract does not exist yet. It always reports
-// UNKNOWN, which blocks closure until a real checker is wired.
-type UnknownBlockerChecker struct {
-	Code          string
-	OwningService string
+// ClosureObligationCounter counts live obligations of one kind in Fleet's
+// own records.
+type ClosureObligationCounter interface {
+	CountObligation(ctx context.Context, code string, organizationID string) (int, error)
 }
 
-// Check always returns an UNKNOWN blocker.
-func (c UnknownBlockerChecker) Check(context.Context, string) models.ClosureBlocker {
-	return models.ClosureBlocker{
+// ObligationChecker is a closure blocker evaluated against Fleet's own data.
+// A query failure reports UNKNOWN, which keeps closure blocked: uncertainty
+// never reads as permission to close.
+type ObligationChecker struct {
+	Code    string
+	Counter ClosureObligationCounter
+}
+
+// Check counts the obligation and reports BLOCKING, CLEARED or UNKNOWN.
+func (c ObligationChecker) Check(ctx context.Context, organizationID string) models.ClosureBlocker {
+	blocker := models.ClosureBlocker{
 		BlockerCode:   c.Code,
-		OwningService: c.OwningService,
-		State:         models.BlockerStateUnknown,
-		Detail:        "authoritative service contract is not configured",
+		OwningService: "fleet-partner-service",
+		State:         models.BlockerStateCleared,
 	}
+	if c.Counter == nil {
+		blocker.State = models.BlockerStateUnknown
+		blocker.Detail = "obligation counter is not configured"
+		return blocker
+	}
+	count, err := c.Counter.CountObligation(ctx, c.Code, organizationID)
+	switch {
+	case err != nil:
+		blocker.State = models.BlockerStateUnknown
+		blocker.Detail = "could not evaluate obligation"
+	case count > 0:
+		blocker.State = models.BlockerStateBlocking
+		blocker.Detail = fmt.Sprintf("%d open item(s) must be resolved first", count)
+	}
+	return blocker
 }
 
-// DefaultClosureCheckers returns the fail-closed checker set used until the
-// authoritative closure contracts exist.
-func DefaultClosureCheckers() []ClosureBlockerChecker {
-	return []ClosureBlockerChecker{
-		UnknownBlockerChecker{Code: BlockerActiveMarketplaceRequests, OwningService: "driver-dispatch-delivery-service"},
-		UnknownBlockerChecker{Code: BlockerActiveTrips, OwningService: "driver-dispatch-delivery-service"},
-		UnknownBlockerChecker{Code: BlockerUnsettledWallet, OwningService: "payment-wallet-service"},
-		UnknownBlockerChecker{Code: BlockerPendingWithdrawals, OwningService: "payment-wallet-service"},
-		UnknownBlockerChecker{Code: BlockerOpenClaims, OwningService: "support-dispute-service"},
-		UnknownBlockerChecker{Code: BlockerComplianceObligations, OwningService: "verification-compliance-service"},
+// ClosureCheckers returns the Section 58.1 checker set: open assignments and
+// trips, open marketplace offers, pending wallet commands and withdrawals,
+// open payroll periods, active legal holds, open exports, open claims and
+// open incidents, each read from Fleet's own records.
+func (s *Service) ClosureCheckers() []ClosureBlockerChecker {
+	codes := orgrepos.ClosureObligationCodes()
+	checkers := make([]ClosureBlockerChecker, 0, len(codes))
+	for _, code := range codes {
+		checkers = append(checkers, ObligationChecker{Code: code, Counter: s.opts.ClosureObligations})
 	}
+	return checkers
+}
+
+// moveOrganizationTx applies one organization transition with status history,
+// audit and outbox event inside the caller's transaction.
+func (s *Service) moveOrganizationTx(ctx context.Context, tx pgx.Tx, organization *models.Organization, target string, actorType, actorID, reasonCode, requestID, correlationID string) error {
+	if err := RequireTransition(organization.Status, target); err != nil {
+		return apperrors.Conflict("This organization cannot move to that state right now.", err)
+	}
+	if err := orgrepos.NewOrganizationRepository(tx).UpdateStatus(ctx, tx, organization.ID, organization.Version, models.StatusChange{
+		PreviousStatus: organization.Status,
+		NewStatus:      target,
+		ActorType:      actorType,
+		ActorID:        actorID,
+		ReasonCode:     reasonCode,
+		RequestID:      requestID,
+		CorrelationID:  correlationID,
+	}); err != nil {
+		return err
+	}
+	entry := audit.Entry{
+		OrganizationID: organization.ID, ActorType: actorType, ActorID: actorID,
+		Action: "organization.status_changed", ResourceType: "organization", ResourceID: organization.ID,
+		PreviousValues: map[string]any{"status": organization.Status}, NewValues: map[string]any{"status": target},
+		Reason: reasonCode, RequestID: requestID, CorrelationID: correlationID,
+	}
+	if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+	return s.opts.Events.Publish(ctx, tx, eventForStatus(target), "organization", organization.ID,
+		organization.Version+1, organization.ID, correlationID, map[string]any{
+			"organizationId": organization.ID,
+			"previousStatus": organization.Status,
+			"status":         target,
+			"reasonCode":     reasonCode,
+		})
+}
+
+// statusBeforeClosure returns the operating state recorded immediately before
+// the latest move into CLOSURE_PENDING.
+func statusBeforeClosure(ctx context.Context, tx pgx.Tx, organizationID string) (string, error) {
+	var previous string
+	err := tx.QueryRow(ctx, `SELECT previous_status FROM fleet_partner_organization_status_history
+		WHERE organization_id=$1 AND new_status=$2 ORDER BY occurred_at DESC, id DESC LIMIT 1`,
+		organizationID, models.OrganizationStatusClosurePending).Scan(&previous)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return models.OrganizationStatusActive, nil
+	}
+	return previous, err
 }

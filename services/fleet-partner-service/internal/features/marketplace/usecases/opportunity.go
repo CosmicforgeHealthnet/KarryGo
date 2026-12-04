@@ -407,7 +407,9 @@ func mergeMaps(maps ...map[string]any) map[string]any {
 // Offer expiry (Section 27 required worker "offer-expiry", spec 62)
 // ---------------------------------------------------------------------------
 
-// ExpireOffers expires OFFERED organization offers whose deadline passed.
+// ExpireOffers expires OFFERED organization offers whose deadline passed and
+// RESERVED offers the source has not confirmed within ReservedOfferGrace of
+// the deadline (Section 58.3).
 //
 // Each claimed offer is re-checked under its row lock (an acceptance holds the
 // same lock and changes the status first), closes its still-pending provider
@@ -426,7 +428,16 @@ func (s *Service) ExpireOffers(ctx context.Context, limit int) (int, error) {
 		}
 		for index := range due {
 			offer := due[index]
-			if offer.Status != models.OfferOffered || now.Before(offer.ExpiresAt) {
+			wasReserved := offer.Status == models.OfferReserved
+			switch {
+			case offer.Status == models.OfferOffered && !now.Before(offer.ExpiresAt):
+			case wasReserved && !now.Before(offer.ExpiresAt.Add(models.ReservedOfferGrace)):
+				// Section 58.3: a reservation the source never confirmed
+				// expires; the acceptance it carried does not stand.
+				if _, err := s.cancelAssignmentForOffer(ctx, tx, offer.OrganizationID, offer.ID, "offer_reservation_expired"); err != nil {
+					return err
+				}
+			default:
 				continue
 			}
 			if err := s.opts.Offers.SetStatus(ctx, tx, offer.OrganizationID, offer.ID,
@@ -448,7 +459,9 @@ func (s *Service) ExpireOffers(ctx context.Context, limit int) (int, error) {
 			if err != nil && !errors.Is(err, repositories.ErrNotFound) {
 				return err
 			}
-			if projection != nil && projection.ProjectionStatus == models.ProjectionOffered {
+			if projection != nil && (projection.ProjectionStatus == models.ProjectionOffered ||
+				(wasReserved && (projection.ProjectionStatus == models.ProjectionReservationPending ||
+					projection.ProjectionStatus == models.ProjectionProviderAccepted))) {
 				if err := s.opts.Projections.SetStatus(ctx, tx, offer.OrganizationID, projection.ID,
 					models.ProjectionExpired, projection.Version); err != nil {
 					return err
@@ -461,7 +474,7 @@ func (s *Service) ExpireOffers(ctx context.Context, limit int) (int, error) {
 				Action:         "marketplace.offer_expired",
 				ResourceType:   "marketplace_offer",
 				ResourceID:     offer.ID,
-				PreviousValues: map[string]any{"status": models.OfferOffered},
+				PreviousValues: map[string]any{"status": offer.Status},
 				NewValues: map[string]any{"status": models.OfferExpired,
 					"recipientsExpired": closed, "expiresAt": offer.ExpiresAt},
 			}); err != nil {

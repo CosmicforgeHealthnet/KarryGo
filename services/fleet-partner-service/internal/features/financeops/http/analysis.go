@@ -15,6 +15,8 @@ import (
 // finance use cases.
 type AnalysisService interface {
 	SubmitInvoice(ctx context.Context, t tenant.Context, id string, v int64) (map[string]any, error)
+	RejectInvoice(ctx context.Context, t tenant.Context, id string, v int64, reason string) (map[string]any, error)
+	InvoiceStatusHistory(ctx context.Context, t tenant.Context, id string) ([]map[string]any, error)
 	ReceivablesAgeing(ctx context.Context, t tenant.Context) (models.ReceivablesAgeing, error)
 	Profitability(ctx context.Context, t tenant.Context, in models.ProfitabilityInput) (models.ProfitabilityReport, error)
 	SnapshotProfitability(ctx context.Context, t tenant.Context, in models.ProfitabilityInput) (models.ProfitabilityReport, error)
@@ -28,6 +30,9 @@ type AnalysisService interface {
 func analysisRoutes() []Route {
 	return []Route{
 		{"POST", "/invoices/:invoiceId/submit", "submitInvoice", "invoices.manage", "INVOICES_ENABLED", "corporate", true, true},
+		// Section 58.9 (W2): rejection and the invoice status history.
+		{"POST", "/invoices/:invoiceId/reject", "rejectInvoice", "invoices.approve", "INVOICES_ENABLED", "corporate", true, true},
+		{"GET", "/invoices/:invoiceId/status-history", "getInvoiceStatusHistory", "invoices.read", "INVOICES_ENABLED", "corporate", false, false},
 		{"GET", "/receivables/ageing", "getReceivablesAgeing", "receivables.read", "RECEIVABLES_ENABLED", "corporate", false, false},
 		{"GET", "/profitability", "getProfitability", "profitability.read", "EXPENSES_ENABLED", "corporate", false, false},
 		{"GET", "/profitability/snapshots", "listProfitabilitySnapshots", "profitability.read", "EXPENSES_ENABLED", "corporate", false, false},
@@ -54,6 +59,16 @@ func (h *Handler) analysis(c *gin.Context, t tenant.Context, r Route) (any, erro
 			return nil, tenantcmd.ErrBound, true
 		}
 		v, err := s.SubmitInvoice(c, t, c.Param("invoiceId"), tenantcmd.ExpectedVersion(c, b.ExpectedVersion))
+		return v, err, true
+	case "rejectInvoice":
+		var b commandBody
+		if !tenantcmd.Bind(c, &b) {
+			return nil, tenantcmd.ErrBound, true
+		}
+		v, err := s.RejectInvoice(c, t, c.Param("invoiceId"), tenantcmd.ExpectedVersion(c, b.ExpectedVersion), b.Reason)
+		return v, err, true
+	case "getInvoiceStatusHistory":
+		v, err := s.InvoiceStatusHistory(c, t, c.Param("invoiceId"))
 		return v, err, true
 	case "getReceivablesAgeing":
 		v, err := s.ReceivablesAgeing(c, t)

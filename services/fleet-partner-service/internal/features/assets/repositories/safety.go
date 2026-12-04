@@ -15,10 +15,12 @@ import (
 // Safety blocks
 // ---------------------------------------------------------------------------
 
-// BlockAsset sets an asset BLOCKED unconditionally and returns its version.
+// BlockAsset sets an active asset BLOCKED and returns its version. A retired
+// or archived asset keeps its status (Section 58.7: it never re-enters
+// operation), and the version is still returned.
 func (r *Repository) BlockAsset(ctx context.Context, q database.Querier, org, id string) (int64, error) {
 	var version int64
-	e := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_assets SET operational_status='BLOCKED',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 RETURNING version`, org, id).Scan(&version)
+	e := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_assets SET operational_status=CASE WHEN lifecycle_status='ACTIVE' THEN 'BLOCKED' ELSE operational_status END,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 RETURNING version`, org, id).Scan(&version)
 	return version, e
 }
 
@@ -31,9 +33,11 @@ func (r *Repository) BlockActiveAsset(ctx context.Context, q database.Querier, o
 }
 
 // BlockAssetForDecline blocks an asset reported unsafe unless it is already
-// blocked or out of use.
+// blocked or no longer active. (The retired/archived guard reads
+// lifecycle_status: before Section 58 it compared those lifecycle values
+// against operational_status, so a retired asset could be BLOCKED.)
 func (r *Repository) BlockAssetForDecline(ctx context.Context, q database.Querier, org, id string) error {
-	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='BLOCKED',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND operational_status NOT IN('BLOCKED','RETIRED','ARCHIVED')`, org, id)
+	_, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_assets SET operational_status='BLOCKED',version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND lifecycle_status='ACTIVE' AND operational_status<>'BLOCKED'`, org, id)
 	return e
 }
 
@@ -55,7 +59,7 @@ func (r *Repository) UncoveredSafetyBlocks(ctx context.Context, q database.Queri
 	e := r.q(q).QueryRow(ctx, `SELECT count(*) FROM fleet_partner_asset_safety_blocks b
 WHERE b.organization_id=$1 AND b.asset_id=$2 AND b.status='ACTIVE'
 AND b.created_at>COALESCE((SELECT max(c.created_at) FROM fleet_partner_asset_safety_blocks c WHERE c.organization_id=$1 AND c.asset_id=$2 AND c.status='CLEARED'),'-infinity'::timestamptz)
-AND NOT EXISTS(SELECT 1 FROM fleet_partner_work_orders w WHERE w.organization_id=b.organization_id AND w.asset_id=b.asset_id AND w.source_type=b.source_type AND w.source_reference=b.source_reference AND w.status='COMPLETED')`, org, assetID).Scan(&uncovered)
+AND NOT EXISTS(SELECT 1 FROM fleet_partner_work_orders w WHERE w.organization_id=b.organization_id AND w.asset_id=b.asset_id AND w.source_type=b.source_type AND w.source_reference=b.source_reference AND w.status IN('COMPLETED','RETURNED_TO_SERVICE'))`, org, assetID).Scan(&uncovered)
 	return uncovered, e
 }
 
@@ -226,7 +230,7 @@ func (r *Repository) WorkOrderUsable(ctx context.Context, q database.Querier, or
 }
 
 func (r *Repository) WorkOrderCompleted(ctx context.Context, q database.Querier, org, workOrderID string) (bool, error) {
-	return r.exists(ctx, q, `SELECT EXISTS(SELECT 1 FROM fleet_partner_work_orders WHERE organization_id=$1 AND id=$2 AND status='COMPLETED')`, org, workOrderID)
+	return r.exists(ctx, q, `SELECT EXISTS(SELECT 1 FROM fleet_partner_work_orders WHERE organization_id=$1 AND id=$2 AND status IN('COMPLETED','RETURNED_TO_SERVICE'))`, org, workOrderID)
 }
 
 func (r *Repository) TransitionDefect(ctx context.Context, q database.Querier, org, id string, version int64, to, workOrderID string, d models.DefectAction, reason, actor string) (models.Defect, error) {
@@ -237,7 +241,7 @@ func (r *Repository) TransitionDefect(ctx context.Context, q database.Querier, o
 // work order is not completed.
 func (r *Repository) UnrepairedCriticalDefects(ctx context.Context, q database.Querier, org, assetID string) (int, error) {
 	var n int
-	e := r.q(q).QueryRow(ctx, `SELECT count(*) FROM fleet_partner_asset_defects d WHERE d.organization_id=$1 AND d.asset_id=$2 AND d.critical AND d.status<>'RESOLVED' AND NOT EXISTS(SELECT 1 FROM fleet_partner_work_orders w WHERE w.organization_id=d.organization_id AND w.id=d.work_order_id AND w.status='COMPLETED')`, org, assetID).Scan(&n)
+	e := r.q(q).QueryRow(ctx, `SELECT count(*) FROM fleet_partner_asset_defects d WHERE d.organization_id=$1 AND d.asset_id=$2 AND d.critical AND d.status<>'RESOLVED' AND NOT EXISTS(SELECT 1 FROM fleet_partner_work_orders w WHERE w.organization_id=d.organization_id AND w.id=d.work_order_id AND w.status IN('COMPLETED','RETURNED_TO_SERVICE'))`, org, assetID).Scan(&n)
 	return n, e
 }
 

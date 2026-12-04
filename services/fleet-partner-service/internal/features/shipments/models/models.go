@@ -44,6 +44,17 @@ const (
 	ShipmentFailed             = "FAILED"
 	ShipmentPartiallyCompleted = "PARTIALLY_COMPLETED"
 	ShipmentCancelled          = "CANCELLED"
+
+	// Section 58.6 delivery milestones (migration 000114).
+	ShipmentManifested     = "MANIFESTED"
+	ShipmentPickedUp       = "PICKED_UP"
+	ShipmentAtHub          = "AT_HUB"
+	ShipmentOutForDelivery = "OUT_FOR_DELIVERY"
+	ShipmentDelivered      = "DELIVERED"
+	ShipmentDeliveryFailed = "DELIVERY_FAILED"
+	ShipmentReturning      = "RETURNING"
+	ShipmentReturned       = "RETURNED"
+	ShipmentException      = "EXCEPTION"
 )
 
 // shipmentTransitions is the whole shipment status matrix.
@@ -53,16 +64,34 @@ const (
 // the owning execution service — not a local status write — is authoritative
 // for stopping it. That path belongs to the private-assignment/execution
 // orchestration slice, not this one.
+//
+// Section 58.6 adds the delivery milestones the authoritative execution
+// events report (manifest close sets MANIFESTED):
+//
+//	READY | PLANNED | ASSIGNED -> MANIFESTED -> PICKED_UP -> IN_TRANSIT
+//	IN_TRANSIT <-> AT_HUB; IN_TRANSIT | AT_HUB -> OUT_FOR_DELIVERY
+//	OUT_FOR_DELIVERY -> DELIVERED (required proof present) | DELIVERY_FAILED
+//	DELIVERY_FAILED -> OUT_FOR_DELIVERY | RETURNING; RETURNING -> RETURNED
+//	any live milestone -> EXCEPTION; EXCEPTION -> resumed milestone | FAILED
 var shipmentTransitions = map[string]map[string]bool{
 	ShipmentDraft:              {ShipmentReady: true, ShipmentCancelled: true},
-	ShipmentReady:              {ShipmentPlanned: true, ShipmentCancelled: true},
-	ShipmentPlanned:            {ShipmentAssigned: true, ShipmentCancelled: true},
-	ShipmentAssigned:           {ShipmentInTransit: true, ShipmentFailed: true, ShipmentPartiallyCompleted: true},
-	ShipmentInTransit:          {ShipmentCompleted: true, ShipmentFailed: true, ShipmentPartiallyCompleted: true},
+	ShipmentReady:              {ShipmentPlanned: true, ShipmentManifested: true, ShipmentCancelled: true, ShipmentException: true},
+	ShipmentPlanned:            {ShipmentAssigned: true, ShipmentManifested: true, ShipmentCancelled: true, ShipmentException: true},
+	ShipmentAssigned:           {ShipmentInTransit: true, ShipmentFailed: true, ShipmentPartiallyCompleted: true, ShipmentManifested: true, ShipmentPickedUp: true, ShipmentException: true},
+	ShipmentManifested:         {ShipmentPickedUp: true, ShipmentInTransit: true, ShipmentException: true},
+	ShipmentPickedUp:           {ShipmentInTransit: true, ShipmentException: true},
+	ShipmentInTransit:          {ShipmentCompleted: true, ShipmentFailed: true, ShipmentPartiallyCompleted: true, ShipmentAtHub: true, ShipmentOutForDelivery: true, ShipmentException: true},
+	ShipmentAtHub:              {ShipmentInTransit: true, ShipmentOutForDelivery: true, ShipmentException: true},
+	ShipmentOutForDelivery:     {ShipmentDelivered: true, ShipmentDeliveryFailed: true, ShipmentException: true},
+	ShipmentDeliveryFailed:     {ShipmentOutForDelivery: true, ShipmentReturning: true, ShipmentException: true},
+	ShipmentReturning:          {ShipmentReturned: true, ShipmentException: true},
+	ShipmentException:          {ShipmentInTransit: true, ShipmentAtHub: true, ShipmentOutForDelivery: true, ShipmentReturning: true, ShipmentFailed: true},
 	ShipmentCompleted:          {},
 	ShipmentFailed:             {},
 	ShipmentPartiallyCompleted: {},
 	ShipmentCancelled:          {},
+	ShipmentDelivered:          {},
+	ShipmentReturned:           {},
 }
 
 // CanTransitionShipment reports whether a shipment status change is permitted.
@@ -71,10 +100,36 @@ func CanTransitionShipment(from, to string) bool { return shipmentTransitions[fr
 // TerminalShipment reports whether the status admits no further movement.
 func TerminalShipment(status string) bool {
 	switch status {
-	case ShipmentCompleted, ShipmentFailed, ShipmentPartiallyCompleted, ShipmentCancelled:
+	case ShipmentCompleted, ShipmentFailed, ShipmentPartiallyCompleted, ShipmentCancelled,
+		ShipmentDelivered, ShipmentReturned:
 		return true
 	}
 	return false
+}
+
+// ShipmentStatuses lists every shipment status.
+func ShipmentStatuses() []string {
+	return []string{ShipmentDraft, ShipmentReady, ShipmentPlanned, ShipmentAssigned, ShipmentManifested,
+		ShipmentPickedUp, ShipmentInTransit, ShipmentAtHub, ShipmentOutForDelivery, ShipmentDelivered,
+		ShipmentDeliveryFailed, ShipmentReturning, ShipmentReturned, ShipmentException, ShipmentCompleted,
+		ShipmentFailed, ShipmentPartiallyCompleted, ShipmentCancelled}
+}
+
+// ShipmentPredecessors returns every status a shipment may move to target
+// from: the matrix plus the projection-only cancellation of work an
+// execution service stopped. The repository's SetStatus refuses any other.
+func ShipmentPredecessors(target string) []string {
+	out := []string{}
+	for from, next := range shipmentTransitions {
+		if next[target] {
+			out = append(out, from)
+		}
+	}
+	if target == ShipmentCancelled {
+		out = append(out, ShipmentAssigned, ShipmentManifested, ShipmentPickedUp, ShipmentInTransit,
+			ShipmentAtHub, ShipmentOutForDelivery, ShipmentDeliveryFailed, ShipmentReturning, ShipmentException)
+	}
+	return out
 }
 
 // ShipmentLocked reports whether a shipment's core fields (route, cargo,
