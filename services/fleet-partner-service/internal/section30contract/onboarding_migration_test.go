@@ -40,7 +40,7 @@ import (
 //     one; rolling it back keeps the branches (other records may reference
 //     them) and re-applying it never duplicates them.
 func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
-	if replayMigrationTip(t) != "000169_analytics_snapshots" {
+	if replayMigrationTip(t) != "000141_admin_platform_commands" {
 		t.Fatal("review latest migration retention assertions")
 	}
 	pool := isolatedTestDatabase(t, "fleet_partner_onboarding_tip")
@@ -55,31 +55,32 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
 		// W1-W8 markers, newest first.
-		{"000169", "fleet_partner_analytics_snapshots", "", "", ""},
-		{"000168", "fleet_partner_finance_projections", "", "WALLET_ENTRY", ""},
-		{"000167", "fleet_partner_fuel_anomaly_flags", "", "", ""},
-		{"000166", "fleet_partner_job_type_controls", "", "", ""},
-		{"000165", "fleet_partner_event_deliveries", "", "", ""},
-		{"000154", "fleet_partner_organization_provider_memberships", "personal_data_minimised_at", "", ""},
-		{"000153", "fleet_partner_workforce_restricted_notes", "", "", ""},
-		{"000152", "fleet_partner_security_events", "", "", ""},
-		{"000151", "fleet_partner_audit_records", "outcome", "", ""},
-		{"000150", "fleet_partner_idempotency_keys", "resource_type", "", ""},
-		{"000143", "fleet_partner_contract_amendments", "", "", ""},
-		{"000142", "fleet_partner_inventory_item_definitions", "", "", ""},
-		{"000141", "fleet_partner_inspection_item_records", "", "", ""},
-		{"000140", "fleet_partner_provider_allocation_instructions", "cancelled_by", "", ""},
-		{"000130", "fleet_partner_dead_letter_messages", "", "", ""},
-		{"000129", "fleet_partner_provider_subwallet_projections", "", "", ""},
-		{"000128", "fleet_partner_budget_lines", "", "", ""},
-		{"000127", "fleet_partner_provider_statements", "", "", ""},
-		{"000126", "fleet_partner_payroll_entries", "", "", ""},
-		{"000125", "fleet_partner_receivable_ledger_entries", "", "", ""},
-		{"000124", "fleet_partner_inventory_lots", "", "", ""},
-		{"000123", "fleet_partner_work_order_tasks", "", "", ""},
-		{"000122", "fleet_partner_route_assignments", "", "", ""},
-		{"000121", "fleet_partner_provider_decline_events", "", "", ""},
-		{"000120", "fleet_partner_provider_branch_assignments", "", "", ""},
+		{"000141", "fleet_partner_admin_investigation_history", "", "RESTRICT_ORGANIZATION", ""},
+		{"000140", "fleet_partner_analytics_snapshots", "", "", ""},
+		{"000139", "fleet_partner_finance_projections", "", "WALLET_ENTRY", ""},
+		{"000138", "fleet_partner_fuel_anomaly_flags", "", "", ""},
+		{"000137", "fleet_partner_job_type_controls", "", "", ""},
+		{"000136", "fleet_partner_event_deliveries", "", "", ""},
+		{"000135", "fleet_partner_organization_provider_memberships", "personal_data_minimised_at", "", ""},
+		{"000134", "fleet_partner_workforce_restricted_notes", "", "", ""},
+		{"000133", "fleet_partner_security_events", "", "", ""},
+		{"000132", "fleet_partner_audit_records", "outcome", "", ""},
+		{"000131", "fleet_partner_idempotency_keys", "resource_type", "", ""},
+		{"000130", "fleet_partner_contract_amendments", "", "", ""},
+		{"000129", "fleet_partner_inventory_item_definitions", "", "", ""},
+		{"000128", "fleet_partner_inspection_item_records", "", "", ""},
+		{"000127", "fleet_partner_provider_allocation_instructions", "cancelled_by", "", ""},
+		{"000126", "fleet_partner_dead_letter_messages", "", "", ""},
+		{"000125", "fleet_partner_provider_subwallet_projections", "", "", ""},
+		{"000124", "fleet_partner_budget_lines", "", "", ""},
+		{"000123", "fleet_partner_provider_statements", "", "", ""},
+		{"000122", "fleet_partner_payroll_entries", "", "", ""},
+		{"000121", "fleet_partner_receivable_ledger_entries", "", "", ""},
+		{"000120", "fleet_partner_inventory_lots", "", "", ""},
+		{"000119", "fleet_partner_work_order_tasks", "", "", ""},
+		{"000118", "fleet_partner_route_assignments", "", "", ""},
+		{"000117", "fleet_partner_provider_decline_events", "", "", ""},
+		{"000116", "fleet_partner_provider_branch_assignments", "", "", ""},
 		{"000115", "fleet_partner_warehouse_receipt_status_history", "", "", ""},
 		{"000114", "fleet_partner_shipments", "", "RETURNED", ""},
 		{"000113", "fleet_partner_private_orders", "", "EXECUTION_REQUESTED", ""},

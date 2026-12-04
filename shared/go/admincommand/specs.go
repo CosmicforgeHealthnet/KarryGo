@@ -162,6 +162,14 @@ func Specs() []Spec {
 				"OPEN_INVESTIGATION":  {SubjectKinds: kinds("shipments", "private-assignments", "execution-links", "organizations", "assets", "contracts", "incidents", "route-plans", "route-optimizations", "sla-measurements"), RequiresCase: true, Params: map[string]ParamSpec{"category": enum(true, "CARGO_DAMAGE", "CARGO_LOSS", "SAFETY", "CONDUCT", "SERVICE_FAILURE", "ONBOARDING", "ASSET_COMPLIANCE", "CONTRACT_EXPIRY", "CORPORATE_INCIDENT", "ROUTE_PLANNING", "SLA_BREACH"), "severity": severity, "occurred_on": dateReq}, VersionOf: VersionCase},
 				"RECORD_FINDING":      {SubjectKinds: kinds("shipments", "private-assignments", "execution-links", "organizations", "assets", "contracts", "incidents", "route-plans", "route-optimizations", "sla-measurements"), RequiresCase: true, Params: map[string]ParamSpec{"finding": enum(true, "SUBSTANTIATED", "UNSUBSTANTIATED", "INCONCLUSIVE"), "note": noteOpt}, VersionOf: VersionCase},
 				"CLOSE_INVESTIGATION": {SubjectKinds: kinds("shipments", "private-assignments", "execution-links", "organizations", "assets", "contracts", "incidents", "route-plans", "route-optimizations", "sla-measurements"), RequiresCase: true, Params: map[string]ParamSpec{"closure": enum(true, "RESOLVED", "REFERRED_TO_OWNER", "NO_FURTHER_ACTION")}, RequiresApproval: true, VersionOf: VersionCase},
+				// Corporate Logistics spec 60.7: platform emergency restriction of
+				// a company, its lift, and an audit export, each recorded on the
+				// investigation case that justifies it and approved by a second
+				// person. The restriction blocks new work only; it never removes a
+				// provider's response to work already presented.
+				"RESTRICT_ORGANIZATION":         {SubjectKinds: kinds("organizations"), RequiresCase: true, Params: map[string]ParamSpec{"reason": enum(true, "SAFETY_CONCERN", "COMPLIANCE_LAPSE", "FRAUD_SIGNAL", "REGULATORY_ORDER")}, RequiresApproval: true, VersionOf: VersionCase},
+				"LIFT_ORGANIZATION_RESTRICTION": {SubjectKinds: kinds("organizations"), RequiresCase: true, RequiresApproval: true, VersionOf: VersionCase},
+				"REQUEST_AUDIT_EXPORT":          {SubjectKinds: kinds("organizations"), RequiresCase: true, Params: map[string]ParamSpec{"period_start": dateReq, "period_end": dateReq}, RequiresApproval: true, VersionOf: VersionCase},
 			},
 		},
 	}, VendorSpec(), WalletSpec(), ReferralSpec(), SupportSpec(), VerificationSpec())

@@ -15,12 +15,12 @@ Branch `fleet-s34-w5`, base `cac3d38b`. Commits:
 
 | Gap | Commit | Main files | Tests |
 |---|---|---|---|
-| 57.7 idempotency_records (encrypted body, resource_type/id) | `98a72f74` | `internal/platform/idempotency/idempotency.go`, `migrations/000150_w5_idempotency_resource.*` | `TestW5IdempotencyEncryptionAndBackfill`, `TestResourceOf` |
+| 57.7 idempotency_records (encrypted body, resource_type/id) | `98a72f74` | `internal/platform/idempotency/idempotency.go`, `migrations/000131_w5_idempotency_resource.*` | `TestW5IdempotencyEncryptionAndBackfill`, `TestResourceOf` |
 | 64.4 KMS/envelope encryption, key id | `98a72f74` | `internal/platform/fieldcrypto/envelope.go`, `backfill.go`, `cmd/fieldcrypto-backfill`, `internal/features/integrations/models/security.go`, ADR-007 | `TestEnvelope*`, `TestParseLocalKMSRejectsBadConfiguration`, `TestW5IdempotencyEncryptionAndBackfill` |
 | 64.1 / 71.6.1 JWT iss/aud/nbf/alg tests | `29b79467` | `shared/go/auth/token.go`, `internal/app/w5_wiring.go` (`AccessSigner`) | `shared/go/auth/token_claims_test.go`, `internal/middleware/jwt_claims_test.go` |
 | 56 /security-events (store, paging, filters) | `46a0536b` | `internal/platform/securityevents`, `internal/middleware/security_observer.go`, `migrations/000152_*`, governance `SecurityEvents` | `TestW5SecurityObserverEventsRiskAndAudit` |
 | 56 session_risk_records + security.risk_detected | `46a0536b` | `internal/platform/securityevents/securityevents.go`, `RequireRiskStepUp`, auth `containRefreshReuse` | `TestW5SecurityObserverEventsRiskAndAudit`, `TestLevelIsExplainable` |
-| 64.6 audit minimums | `46a0536b` | `migrations/000151_w5_audit_minimums.*`, `internal/platform/audit` (hash v2), staff role/binding hashes, marketplace assignment responses | `TestW5SecurityObserverEventsRiskAndAudit`, `TestHashVersion2CoversOutcomeAndNetworkHashes`, `TestPermissionSetHashIsOrderIndependent` |
+| 64.6 audit minimums | `46a0536b` | `migrations/000132_w5_audit_minimums.*`, `internal/platform/audit` (hash v2), staff role/binding hashes, marketplace assignment responses | `TestW5SecurityObserverEventsRiskAndAudit`, `TestHashVersion2CoversOutcomeAndNetworkHashes`, `TestPermissionSetHashIsOrderIndependent` |
 | 56 privacy requests execute (export, erasure, worker, events) / 71.6.5 | `622e11be` | `internal/features/governance/{models/privacy_targets.go,repositories/privacy_execution.go,usecases/privacy_execution.go}`, `internal/app/w5_exports.go`, `migrations/000153_*` | `TestW5PrivacyRequestsExecute` |
 | 56.4 retention_action.completed / failed | `622e11be` | `internal/platform/retentionexec/runner.go` | `TestW5RetentionEventsObligationsAndDeparture` |
 | 64.5 retention vs disputes/claims/tax periods | `622e11be` | `internal/platform/retentionexec/obligations.go` | `TestW5RetentionEventsObligationsAndDeparture` |
@@ -110,11 +110,11 @@ Branch `fleet-s34-w5`, base `cac3d38b`. Commits:
 
 ## Migrations added
 
-- `000150_w5_idempotency_resource` - resource_type / resource_id
-- `000151_w5_audit_minimums` - outcome (default SUCCESS backfills every row), ip_hash, ua_hash
-- `000152_w5_security_events_session_risk` - security events, session risk records (append-only)
-- `000153_w5_privacy_execution` - execution columns, erasure actions, restricted notes, export types, permissions
-- `000154_w5_provider_departure_minimisation` - personal_data_minimised_at
+- `000131_w5_idempotency_resource` - resource_type / resource_id
+- `000132_w5_audit_minimums` - outcome (default SUCCESS backfills every row), ip_hash, ua_hash
+- `000133_w5_security_events_session_risk` - security events, session risk records (append-only)
+- `000134_w5_privacy_execution` - execution columns, erasure actions, restricted notes, export types, permissions
+- `000135_w5_provider_departure_minimisation` - personal_data_minimised_at
 
 ## Events added
 

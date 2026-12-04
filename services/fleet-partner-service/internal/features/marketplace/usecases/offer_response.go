@@ -76,10 +76,8 @@ func (s *Service) AcceptOffer(ctx context.Context, input OfferResponseInput) (*O
 		if err != nil {
 			return err
 		}
-		if !s.opts.Flags.ProviderDirectAcceptEnabled {
-			return errorcodes.Unavailable(errorcodes.SourceServiceUnavailable,
-				"Provider-direct offer acceptance is not enabled.")
-		}
+		// The rollout gate (FEATURE_CORPORATE_MARKETPLACE + allowlist) is
+		// OrganizationAllowed: off, it refuses every organization.
 		if err := s.opts.Flags.organizationWritesAllowed(offer.OrganizationID); err != nil {
 			return err
 		}

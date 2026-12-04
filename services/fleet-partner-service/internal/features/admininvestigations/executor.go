@@ -46,7 +46,38 @@ var subjectTables = map[string]struct{ table, column, organizationColumn string 
 }
 
 // Executor implements admincommand.Executor for Fleet.
-type Executor struct{}
+//
+// Organizations and Exports serve the spec 60.7 platform commands
+// (RESTRICT_ORGANIZATION, LIFT_ORGANIZATION_RESTRICTION,
+// REQUEST_AUDIT_EXPORT). Unconfigured, those commands are rejected; the
+// investigation commands need neither.
+type Executor struct {
+	Organizations OrganizationLifecycle
+	Exports       AuditExporter
+}
+
+// OrganizationLifecycle moves an organization's status inside the command's
+// transaction, through the organization feature's own Section 58.1
+// transition (status history, audit, outbox). ErrTransitionRefused means the
+// organization is not in a state the move is allowed from.
+type OrganizationLifecycle interface {
+	TransitionTx(ctx context.Context, tx pgx.Tx, organizationID, targetStatus, reasonCode, staffRef, decisionID string) error
+}
+
+// AuditExporter queues an AUDIT_EVENTS export for the organization. It is
+// idempotent per key, so a retried command finds the same export.
+type AuditExporter interface {
+	RequestAuditExport(ctx context.Context, organizationID, periodStart, periodEnd, key, staffRef string) (string, error)
+}
+
+// ErrTransitionRefused is returned by an OrganizationLifecycle when the
+// requested status move is not allowed from the current status.
+var ErrTransitionRefused = errors.New("admininvestigations: organization transition refused")
+
+const (
+	statusActive     = "ACTIVE"
+	statusRestricted = "RESTRICTED"
+)
 
 func Spec() admincommand.Spec {
 	spec, _ := admincommand.ForOwner(Owner)
@@ -73,7 +104,7 @@ type caseRow struct {
 	version                   int64
 }
 
-func (Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
+func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
 	var none admincommand.Transition
 	if in.CaseRef == "" {
 		return none, admincommand.ErrRejected
@@ -168,8 +199,79 @@ func (Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution)
 			return none, mapConstraint(err)
 		}
 		return admincommand.Transition{PriorVersion: current.version, PriorState: current.state, ResultingState: next, Outcome: outcome}, nil
+	case "RESTRICT_ORGANIZATION", "LIFT_ORGANIZATION_RESTRICTION", "REQUEST_AUDIT_EXPORT":
+		return e.applyPlatformCommand(ctx, tx, in, org, exists, current, history)
 	}
 	return none, admincommand.ErrRejected
+}
+
+// applyPlatformCommand executes a spec 60.7 platform command. Each is
+// recorded on its justifying investigation case: the case keeps its state
+// and gains one version, so the command ledger and the case history line up.
+func (e Executor) applyPlatformCommand(ctx context.Context, tx pgx.Tx, in admincommand.Execution, org string, exists bool, current caseRow, history func(prior, next string, version int64) error) (admincommand.Transition, error) {
+	var none admincommand.Transition
+	if in.SubjectKind != "organizations" {
+		return none, admincommand.ErrRejected
+	}
+	if !exists {
+		return none, admincommand.ErrNotFound
+	}
+	if current.version != in.ExpectedVersion {
+		return none, admincommand.ErrConflict
+	}
+	open := current.state == StateOpen || current.state == StateFindingRecorded
+	var outcome string
+	switch in.Action {
+	case "RESTRICT_ORGANIZATION":
+		if !open || e.Organizations == nil {
+			return none, admincommand.ErrRejected
+		}
+		if err := e.Organizations.TransitionTx(ctx, tx, org, statusRestricted, in.Params["reason"], in.Staff, in.DecisionID); err != nil {
+			return none, refused(err)
+		}
+		outcome = "ORGANIZATION_RESTRICTED_" + in.Params["reason"]
+	case "LIFT_ORGANIZATION_RESTRICTION":
+		// A lift is allowed after the case closes: the restriction must
+		// never outlive the investigation that justified it for want of a
+		// command.
+		if e.Organizations == nil {
+			return none, admincommand.ErrRejected
+		}
+		if err := e.Organizations.TransitionTx(ctx, tx, org, statusActive, "PLATFORM_RESTRICTION_LIFTED", in.Staff, in.DecisionID); err != nil {
+			return none, refused(err)
+		}
+		outcome = "ORGANIZATION_RESTRICTION_LIFTED"
+	case "REQUEST_AUDIT_EXPORT":
+		if !open || e.Exports == nil {
+			return none, admincommand.ErrRejected
+		}
+		start, end := in.Params["period_start"], in.Params["period_end"]
+		if start > end { // both validated as ISO dates by the spec
+			return none, admincommand.ErrRejected
+		}
+		if _, err := e.Exports.RequestAuditExport(ctx, org, start, end, "admin-audit-export:"+in.IdempotencyKey, in.Staff); err != nil {
+			return none, err
+		}
+		outcome = "AUDIT_EXPORT_REQUESTED"
+	}
+	tag, err := tx.Exec(ctx, `UPDATE fleet_partner_admin_investigations SET version=version+1,updated_at=$2 WHERE case_ref=$1 AND version=$3`, in.CaseRef, in.Now, in.ExpectedVersion)
+	if err != nil {
+		return none, mapConstraint(err)
+	}
+	if tag.RowsAffected() != 1 {
+		return none, admincommand.ErrConflict
+	}
+	if err := history(current.state, current.state, in.ExpectedVersion+1); err != nil {
+		return none, mapConstraint(err)
+	}
+	return admincommand.Transition{PriorVersion: current.version, PriorState: current.state, ResultingState: current.state, Outcome: outcome}, nil
+}
+
+func refused(err error) error {
+	if errors.Is(err, ErrTransitionRefused) {
+		return admincommand.ErrRejected
+	}
+	return err
 }
 
 // Current reports the subject's most recently changed investigation. A

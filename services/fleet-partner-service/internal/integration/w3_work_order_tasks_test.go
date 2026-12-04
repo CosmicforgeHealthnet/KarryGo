@@ -32,7 +32,13 @@ func TestW3WorkOrderTasksGateCompletion(t *testing.T) {
 	if code, _ := section18Call(t, router, "POST", base, f.org, owner, map[string]any{"description": ""}, 0); code != 422 {
 		t.Fatalf("empty task = %d", code)
 	}
-	wo, e = f.svc.UpdateWorkOrder(ctx, f.t, wo.ID, "APPROVE", maintenancemodels.WorkAction{ExpectedVersion: wo.Version})
+	// Section 58.8 (W2): submit, then a different person approves.
+	if wo, e = f.svc.UpdateWorkOrder(ctx, f.t, wo.ID, "", maintenancemodels.WorkAction{ExpectedVersion: wo.Version, Status: "PENDING_APPROVAL"}); e != nil {
+		t.Fatal(e)
+	}
+	approver := f.t
+	approver.ActorID, approver.OrganizationUserID = "w3-approver", "w3-approver"
+	wo, e = f.svc.UpdateWorkOrder(ctx, approver, wo.ID, "APPROVE", maintenancemodels.WorkAction{ExpectedVersion: wo.Version})
 	if e != nil {
 		t.Fatal(e)
 	}

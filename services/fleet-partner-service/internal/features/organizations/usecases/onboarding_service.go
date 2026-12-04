@@ -587,6 +587,15 @@ type TransitionInput struct {
 // is the only path that changes organizations.status.
 func (s *Service) Transition(ctx context.Context, input TransitionInput) error {
 	return database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		return s.TransitionTx(ctx, tx, input)
+	})
+}
+
+// TransitionTx is Transition inside the caller's transaction, for a command
+// whose own record must commit together with the status change (the
+// platform admin command executor, spec 60.7).
+func (s *Service) TransitionTx(ctx context.Context, tx pgx.Tx, input TransitionInput) error {
+	{
 		organization, err := s.opts.Organizations.GetByID(ctx, input.OrganizationID)
 		if err != nil {
 			return err
@@ -632,7 +641,7 @@ func (s *Service) Transition(ctx context.Context, input TransitionInput) error {
 				"status":         input.TargetStatus,
 				"reasonCode":     input.ReasonCode,
 			})
-	})
+	}
 }
 
 func eventForStatus(status string) string {
