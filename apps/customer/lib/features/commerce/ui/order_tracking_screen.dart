@@ -11,6 +11,7 @@ import '../models/storefront.dart';
 import '../state/commerce_order_controller.dart';
 import '../../chat/ui/order_chat_actions.dart';
 import 'cart_screen.dart';
+import 'own_rider_delivery_code.dart';
 import 'commerce_scope.dart';
 import 'delivery_change_sheet.dart';
 import 'report_problem_screen.dart';
@@ -225,6 +226,15 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         ),
         if (order.activeRider case final rider?)
           _riderCard(rider, order.activeDelivery?.chatReference),
+        // The vendor's own rider checks this code at the door.
+        if (order.activeDelivery case final delivery?
+            when delivery.status == OrderDelivery.pickedUp &&
+                (delivery.chatReference ?? '').startsWith('cvm_'))
+          OwnRiderDeliveryCode(
+            key: ValueKey(delivery.chatReference),
+            missionRef: delivery.chatReference!,
+            accessToken: widget.scope.controller.accessToken,
+          ),
         if (eta != null && eta.available && !order.isTerminal)
           _Banner(
             icon: Icons.schedule,
