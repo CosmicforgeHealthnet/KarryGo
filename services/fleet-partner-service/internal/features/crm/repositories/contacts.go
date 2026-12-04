@@ -8,7 +8,9 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/crm/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/cursor"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 const contactColumns = `id, organization_id, customer_id, full_name, role_title,
@@ -17,7 +19,7 @@ const contactColumns = `id, organization_id, customer_id, full_name, role_title,
 	consent_recorded_at, status, version, created_by, updated_by, created_at, updated_at,
 	archived_at`
 
-func scanContact(row pgx.Row) (models.Contact, error) {
+func scanContact(ctx context.Context, row pgx.Row) (models.Contact, error) {
 	var c models.Contact
 	var preferences []byte
 	err := row.Scan(&c.ID, &c.OrganizationID, &c.CustomerID, &c.FullName, &c.RoleTitle,
@@ -29,6 +31,10 @@ func scanContact(row pgx.Row) (models.Contact, error) {
 		return c, scanErr(err)
 	}
 	c.NotificationPreferences = decodeJSONMap(preferences)
+	if err := fieldcrypto.OpenTextInto(ctx, map[string]*string{sealedcolumns.CustomerContactName: &c.FullName,
+		sealedcolumns.CustomerContactEmail: &c.NormalizedEmail, sealedcolumns.CustomerContactPhone: &c.NormalizedPhone}); err != nil {
+		return c, err
+	}
 	return c, nil
 }
 
@@ -37,6 +43,9 @@ func (r *Repository) CreateContact(ctx context.Context, q database.Querier,
 	c models.Contact) (models.Contact, error) {
 	preferences, err := encodeJSON(c.NotificationPreferences)
 	if err != nil {
+		return models.Contact{}, err
+	}
+	if err := sealContact(ctx, &c.FullName, &c.NormalizedEmail, &c.NormalizedPhone); err != nil {
 		return models.Contact{}, err
 	}
 	row := r.q(q).QueryRow(ctx, `
@@ -51,7 +60,7 @@ func (r *Repository) CreateContact(ctx context.Context, q database.Querier,
 		nullable(c.NormalizedEmail), nullable(c.NormalizedPhone), c.PreferredChannel,
 		c.ContactPurpose, c.IsPrimary, preferences, c.ConsentStatus, c.ConsentSource,
 		c.ConsentRecordedAt, c.Status, c.CreatedBy)
-	created, err := scanContact(row)
+	created, err := scanContact(ctx, row)
 	if err != nil {
 		return created, classify(err, "create contact")
 	}
@@ -65,7 +74,7 @@ func (r *Repository) CreateContact(ctx context.Context, q database.Querier,
 // exist.
 func (r *Repository) GetContact(ctx context.Context, q database.Querier,
 	organizationID, customerID, contactID string) (models.Contact, error) {
-	return scanContact(r.q(q).QueryRow(ctx, `SELECT `+contactColumns+`
+	return scanContact(ctx, r.q(q).QueryRow(ctx, `SELECT `+contactColumns+`
 		FROM fleet_partner_customer_contacts
 		WHERE organization_id = $1 AND customer_id = $2 AND id = $3`,
 		organizationID, customerID, contactID))
@@ -74,7 +83,7 @@ func (r *Repository) GetContact(ctx context.Context, q database.Querier,
 // LockContact reads one contact FOR UPDATE.
 func (r *Repository) LockContact(ctx context.Context, q database.Querier,
 	organizationID, customerID, contactID string) (models.Contact, error) {
-	return scanContact(r.q(q).QueryRow(ctx, `SELECT `+contactColumns+`
+	return scanContact(ctx, r.q(q).QueryRow(ctx, `SELECT `+contactColumns+`
 		FROM fleet_partner_customer_contacts
 		WHERE organization_id = $1 AND customer_id = $2 AND id = $3 FOR UPDATE`,
 		organizationID, customerID, contactID))
@@ -107,7 +116,7 @@ func (r *Repository) ListContacts(ctx context.Context, organizationID, customerI
 	defer rows.Close()
 	out := make([]models.Contact, 0)
 	for rows.Next() {
-		value, scanError := scanContact(rows)
+		value, scanError := scanContact(ctx, rows)
 		if scanError != nil {
 			return nil, scanError
 		}
@@ -119,7 +128,7 @@ func (r *Repository) ListContacts(ctx context.Context, organizationID, customerI
 // PrimaryContact reads the primary contact for a purpose, if one exists.
 func (r *Repository) PrimaryContact(ctx context.Context, q database.Querier,
 	organizationID, customerID, purpose string) (models.Contact, error) {
-	return scanContact(r.q(q).QueryRow(ctx, `SELECT `+contactColumns+`
+	return scanContact(ctx, r.q(q).QueryRow(ctx, `SELECT `+contactColumns+`
 		FROM fleet_partner_customer_contacts
 		WHERE organization_id = $1 AND customer_id = $2 AND contact_purpose = $3
 		  AND is_primary AND archived_at IS NULL`,
@@ -153,6 +162,17 @@ func (r *Repository) UpdateContact(ctx context.Context, q database.Querier,
 		}
 		preferences = encoded
 	}
+	for _, f := range []struct {
+		location string
+		value    **string
+	}{{sealedcolumns.CustomerContactName, &update.FullName}, {sealedcolumns.CustomerContactEmail, &update.NormalizedEmail},
+		{sealedcolumns.CustomerContactPhone, &update.NormalizedPhone}} {
+		sealed, err := fieldcrypto.SealOptionalText(ctx, f.location, *f.value)
+		if err != nil {
+			return models.Contact{}, err
+		}
+		*f.value = sealed
+	}
 	row := r.q(q).QueryRow(ctx, `
 		UPDATE fleet_partner_customer_contacts SET
 			full_name = COALESCE($5, full_name),
@@ -175,7 +195,7 @@ func (r *Repository) UpdateContact(ctx context.Context, q database.Querier,
 		update.FullName, update.RoleTitle, update.NormalizedEmail, update.NormalizedPhone,
 		update.PreferredChannel, update.ContactPurpose, preferences, update.ConsentStatus,
 		update.ConsentSource, update.Status, update.UpdatedBy)
-	updated, err := scanContact(row)
+	updated, err := scanContact(ctx, row)
 	if err != nil {
 		return updated, r.classifyContactWrite(ctx, q, organizationID, customerID, contactID,
 			err, "update contact")
@@ -200,7 +220,7 @@ func (r *Repository) ArchiveContact(ctx context.Context, q database.Querier,
 		  AND archived_at IS NULL
 		RETURNING `+contactColumns,
 		organizationID, customerID, contactID, expectedVersion, actor)
-	updated, err := scanContact(row)
+	updated, err := scanContact(ctx, row)
 	if err != nil {
 		return updated, r.classifyContactWrite(ctx, q, organizationID, customerID, contactID,
 			err, "archive contact")
@@ -236,7 +256,7 @@ func (r *Repository) PromoteContact(ctx context.Context, q database.Querier,
 		  AND archived_at IS NULL AND status = 'ACTIVE'
 		RETURNING `+contactColumns,
 		organizationID, customerID, contactID, expectedVersion, actor)
-	updated, err := scanContact(row)
+	updated, err := scanContact(ctx, row)
 	if err != nil {
 		return updated, r.classifyContactWrite(ctx, q, organizationID, customerID, contactID,
 			err, "promote contact")
@@ -293,7 +313,23 @@ func (r *Repository) CountContacts(ctx context.Context) (int64, error) {
 // a worker draining a queue is not exempt from tenant scoping.
 func (r *Repository) GetContactByID(ctx context.Context, q database.Querier,
 	organizationID, contactID string) (models.Contact, error) {
-	return scanContact(r.q(q).QueryRow(ctx, `SELECT `+contactColumns+`
+	return scanContact(ctx, r.q(q).QueryRow(ctx, `SELECT `+contactColumns+`
 		FROM fleet_partner_customer_contacts
 		WHERE organization_id = $1 AND id = $2`, organizationID, contactID))
+}
+
+// sealContact seals a contact's name, email and phone for storage (spec
+// 64.4, X2).
+func sealContact(ctx context.Context, name, email, phone *string) error {
+	for _, f := range []struct {
+		location string
+		value    *string
+	}{{sealedcolumns.CustomerContactName, name}, {sealedcolumns.CustomerContactEmail, email}, {sealedcolumns.CustomerContactPhone, phone}} {
+		sealed, err := fieldcrypto.SealText(ctx, f.location, *f.value)
+		if err != nil {
+			return err
+		}
+		*f.value = sealed
+	}
+	return nil
 }

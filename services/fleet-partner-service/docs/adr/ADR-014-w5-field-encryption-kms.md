@@ -49,3 +49,58 @@ sealed by the backfill.
   phones, coordinates) are equality-searched, deduplicated or indexed by the
   features that own them; sealing them needs blind-index columns and
   repository changes in those features and is left to a follow-up.
+
+## Update (X2, 2026-12-04): personal contact and location columns
+
+The "remaining plaintext personal columns" consequence above is closed for
+the columns that hold a natural person's contact details or precise
+location. The single list is `internal/platform/sealedcolumns`:
+
+- sealed in place (same column, text type, `fce1.` envelope with the column
+  as AAD): corporate identity email/phone and their display copies, OTP
+  challenge email/phone, staff invitation name/email/phone, organization
+  user name, provider invitation email/phone, customer contact
+  name/email/phone, authorized representative name/email/phone;
+- sealed as one `latitude,longitude` value in a new `location_sealed`
+  column, numeric columns NULL: tracking projections (live provider
+  position) and proof records (where proof was captured).
+
+Searching. Columns searched by equality get a deterministic keyed blind
+index next to them (`email_bidx`, `phone_bidx`): HMAC-SHA256 under
+`FIELD_BLIND_INDEX_KEY` (default: derived from the contact-hash secret)
+over `fleet-bidx:v1:<kind>:<normalized value>`; email is trimmed and
+lowered first, so the case-insensitive login lookup keeps working. The
+uniqueness rules that sat on the plaintext (one live identity per email and
+per phone, one pending staff invitation per email) are repeated as partial
+unique indexes on the blind index. A search is `bidx = $index OR (bidx IS
+NULL AND <legacy plaintext predicate>)`, so rows the backfill has not yet
+reached are still found. Blind indexes reveal equality between rows to a
+database reader (by design: that is what makes the search possible); they
+are kind-separated and keyed, so they cannot be reversed or precomputed
+without the key.
+
+Backfill. A migration cannot reach the key service, so migration 000144
+only adds columns and indexes. The service seals existing rows itself:
+`StartFieldEncryptionBackfill` (once at start, then every
+`FIELD_ENCRYPTION_BACKFILL_INTERVAL`, on by default, a no-op without a
+field-encryption key) and the same code in `cmd/fieldcrypto-backfill`. Each
+row is rewritten only if it still holds what was read, so concurrent
+writers and replicas are safe, and the backfill also fills missing blind
+indexes and reseals values under a retired key. Readers accept legacy
+plaintext (`fieldcrypto.OpenText` returns a value that is not sealed as
+is), so nothing depends on the backfill having finished. Proof records stay
+append-only: their trigger now allows exactly the sealing rewrite and
+nothing else.
+
+Without a configured key (development) values are stored as before and the
+blind index is still filled when a key for it exists; configuring the key
+later lets the backfill seal everything.
+
+Kept in plaintext, with the reason recorded in
+`docs/section28-sensitive-column-inventory.json`: coordinates of places
+(branches, operating locations, customer sites, planned order and route
+stops), which spec 64.5 classifies as operational data, not a person's
+location trace, and which routing needs in clear; the company's own
+business email/phone/addresses in the organization profile; and contact
+timestamps (`email_verified_at`, `phone_bound_at`). Privacy exports open
+sealed values; privacy erasure also clears the staff invitation blind index.

@@ -16,8 +16,10 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	dispatchmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/dispatch/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/tracking/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/pagination"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 // Repository is the PostgreSQL tracking-projection store.
@@ -26,13 +28,17 @@ type Repository struct{ pool *pgxpool.Pool }
 // NewRepository builds the repository.
 func NewRepository(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
-const projectionColumns = `organization_id,source_service,canonical_trip_reference,assignment_id,COALESCE(route_plan_id,''),provider_id,vehicle_or_truck_reference,latitude,longitude,heading,speed,accuracy,operational_status,source_timestamp,received_at,source_version,freshness_status,gap_status,last_reconciled_at`
+const projectionColumns = `organization_id,source_service,canonical_trip_reference,assignment_id,COALESCE(route_plan_id,''),provider_id,vehicle_or_truck_reference,latitude,longitude,heading,speed,accuracy,operational_status,source_timestamp,received_at,source_version,freshness_status,gap_status,last_reconciled_at,COALESCE(location_sealed,'')`
 
-func scanProjection(row pgx.Row) (models.TrackingProjection, error) {
+func scanProjection(ctx context.Context, row pgx.Row) (models.TrackingProjection, error) {
 	var v models.TrackingProjection
-	err := row.Scan(&v.OrganizationID, &v.SourceService, &v.CanonicalTripReference, &v.AssignmentID, &v.RoutePlanID, &v.ProviderID, &v.VehicleOrTruckReference, &v.Latitude, &v.Longitude, &v.Heading, &v.Speed, &v.Accuracy, &v.OperationalStatus, &v.SourceTimestamp, &v.ReceivedAt, &v.SourceVersion, &v.FreshnessStatus, &v.GapStatus, &v.LastReconciledAt)
+	var sealed string
+	err := row.Scan(&v.OrganizationID, &v.SourceService, &v.CanonicalTripReference, &v.AssignmentID, &v.RoutePlanID, &v.ProviderID, &v.VehicleOrTruckReference, &v.Latitude, &v.Longitude, &v.Heading, &v.Speed, &v.Accuracy, &v.OperationalStatus, &v.SourceTimestamp, &v.ReceivedAt, &v.SourceVersion, &v.FreshnessStatus, &v.GapStatus, &v.LastReconciledAt, &sealed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = dispatchmodels.ErrNotFound
+	}
+	if err == nil {
+		err = fieldcrypto.OpenCoordinates(ctx, sealedcolumns.TrackingLocation, sealed, &v.Latitude, &v.Longitude)
 	}
 	return v, err
 }
@@ -67,13 +73,19 @@ func (r *Repository) RecordConflict(ctx context.Context, q database.Querier, e m
 
 // UpsertProjection stores the projection for the event.
 func (r *Repository) UpsertProjection(ctx context.Context, q database.Querier, e models.TrackingEvent, receivedAt time.Time, payloadHash, freshness, gapStatus string, reconciledAt *time.Time, retentionExpiresAt time.Time) error {
-	_, x := q.Exec(ctx, `INSERT INTO fleet_partner_tracking_projections(organization_id,source_service,canonical_trip_reference,assignment_id,route_plan_id,provider_id,vehicle_or_truck_reference,latitude,longitude,heading,speed,accuracy,operational_status,source_timestamp,received_at,source_version,payload_hash,freshness_status,gap_status,last_reconciled_at,retention_expires_at) VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) ON CONFLICT(source_service,canonical_trip_reference) DO UPDATE SET organization_id=EXCLUDED.organization_id,assignment_id=EXCLUDED.assignment_id,route_plan_id=EXCLUDED.route_plan_id,provider_id=EXCLUDED.provider_id,vehicle_or_truck_reference=EXCLUDED.vehicle_or_truck_reference,latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,heading=EXCLUDED.heading,speed=EXCLUDED.speed,accuracy=EXCLUDED.accuracy,operational_status=EXCLUDED.operational_status,source_timestamp=EXCLUDED.source_timestamp,received_at=EXCLUDED.received_at,source_version=EXCLUDED.source_version,payload_hash=EXCLUDED.payload_hash,freshness_status=EXCLUDED.freshness_status,gap_status=EXCLUDED.gap_status,last_reconciled_at=COALESCE(EXCLUDED.last_reconciled_at,fleet_partner_tracking_projections.last_reconciled_at),retention_expires_at=EXCLUDED.retention_expires_at`, e.OrganizationID, e.SourceService, e.CanonicalTripReference, e.AssignmentID, e.RoutePlanID, e.ProviderID, e.VehicleOrTruckReference, e.Latitude, e.Longitude, e.Heading, e.Speed, e.Accuracy, e.OperationalStatus, e.SourceTimestamp, receivedAt, e.SourceVersion, payloadHash, freshness, gapStatus, reconciledAt, retentionExpiresAt)
+	// A person's precise location is sealed (spec 64.4/64.5, X2).
+	sealed, lat, lng, x := fieldcrypto.SealCoordinates(ctx, sealedcolumns.TrackingLocation, e.Latitude, e.Longitude)
+	if x != nil {
+		return x
+	}
+	e.Latitude, e.Longitude = lat, lng
+	_, x = q.Exec(ctx, `INSERT INTO fleet_partner_tracking_projections(organization_id,source_service,canonical_trip_reference,assignment_id,route_plan_id,provider_id,vehicle_or_truck_reference,latitude,longitude,heading,speed,accuracy,operational_status,source_timestamp,received_at,source_version,payload_hash,freshness_status,gap_status,last_reconciled_at,retention_expires_at,location_sealed) VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) ON CONFLICT(source_service,canonical_trip_reference) DO UPDATE SET organization_id=EXCLUDED.organization_id,assignment_id=EXCLUDED.assignment_id,route_plan_id=EXCLUDED.route_plan_id,provider_id=EXCLUDED.provider_id,vehicle_or_truck_reference=EXCLUDED.vehicle_or_truck_reference,latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,location_sealed=EXCLUDED.location_sealed,heading=EXCLUDED.heading,speed=EXCLUDED.speed,accuracy=EXCLUDED.accuracy,operational_status=EXCLUDED.operational_status,source_timestamp=EXCLUDED.source_timestamp,received_at=EXCLUDED.received_at,source_version=EXCLUDED.source_version,payload_hash=EXCLUDED.payload_hash,freshness_status=EXCLUDED.freshness_status,gap_status=EXCLUDED.gap_status,last_reconciled_at=COALESCE(EXCLUDED.last_reconciled_at,fleet_partner_tracking_projections.last_reconciled_at),retention_expires_at=EXCLUDED.retention_expires_at`, e.OrganizationID, e.SourceService, e.CanonicalTripReference, e.AssignmentID, e.RoutePlanID, e.ProviderID, e.VehicleOrTruckReference, e.Latitude, e.Longitude, e.Heading, e.Speed, e.Accuracy, e.OperationalStatus, e.SourceTimestamp, receivedAt, e.SourceVersion, payloadHash, freshness, gapStatus, reconciledAt, retentionExpiresAt, sealed)
 	return x
 }
 
 // Get reads the organization's projection of one canonical trip.
 func (r *Repository) Get(ctx context.Context, org, trip string) (models.TrackingProjection, error) {
-	return scanProjection(r.pool.QueryRow(ctx, `SELECT `+projectionColumns+` FROM fleet_partner_tracking_projections WHERE organization_id=$1 AND canonical_trip_reference=$2`, org, trip))
+	return scanProjection(ctx, r.pool.QueryRow(ctx, `SELECT `+projectionColumns+` FROM fleet_partner_tracking_projections WHERE organization_id=$1 AND canonical_trip_reference=$2`, org, trip))
 }
 
 // List reads up to limit projections, newest received first with the
@@ -105,7 +117,7 @@ func (r *Repository) List(ctx context.Context, org string, f dispatchmodels.Page
 	defer rows.Close()
 	out := []models.TrackingProjection{}
 	for rows.Next() {
-		v, e := scanProjection(rows)
+		v, e := scanProjection(ctx, rows)
 		if e != nil {
 			return nil, e
 		}

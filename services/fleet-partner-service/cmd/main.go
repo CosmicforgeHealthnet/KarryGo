@@ -136,6 +136,8 @@ func main() {
 	if _, err := fieldcrypto.Configure(cfg.FieldEncryptionKeyID, cfg.FieldEncryptionKeys); err != nil {
 		logging.Fatal("configuration", "field encryption configuration invalid")
 	}
+	// X2: blind indexes of sealed searchable contact columns.
+	fieldcrypto.SetBlindIndexKey(cfg.BlindIndexKey())
 	components := app.BuildComponents(cfg, pool, redisClient, metrics)
 	publicRoutes, identityRoutes, tenantRoutes := components.Registrars(cfg)
 
@@ -230,6 +232,7 @@ func main() {
 		app.StartSections22And23Workers(ctx, cfg, components, &workers)
 		app.StartSection24Workers(ctx, cfg, components, &workers)
 		app.StartPrivacyExecutionWorker(ctx, cfg, components, &workers)
+		app.StartFieldEncryptionBackfill(ctx, cfg, pool, &workers)
 		app.StartProviderDepartureMinimisation(ctx, cfg, components, &workers)
 		app.StartManagedSettlementSweep(ctx, cfg, components, &workers)
 		if !cfg.IntegrationsKillSwitch {

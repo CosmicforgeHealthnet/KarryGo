@@ -14,7 +14,9 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/staff/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
 )
 
@@ -64,13 +66,17 @@ func (r *MemberRepository) Create(ctx context.Context, q database.Querier, organ
 		return fmt.Errorf("staff: marshal departments: %w", err)
 	}
 
+	sealedName, err := fieldcrypto.SealText(ctx, sealedcolumns.OrganizationUserName, member.FullName)
+	if err != nil {
+		return fmt.Errorf("staff: seal member name: %w", err)
+	}
 	_, err = q.Exec(ctx, `
 		INSERT INTO fleet_partner_organization_users
 			(id, organization_id, identity_id, full_name, job_title, status, is_owner,
 			 permitted_branch_ids, permitted_department_ids, role_version, invited_by, invited_at,
 			 activated_at, version, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 1, now(), now())`,
-		member.ID, organizationID, member.IdentityID, member.FullName, member.JobTitle,
+		member.ID, organizationID, member.IdentityID, sealedName, member.JobTitle,
 		member.Status, member.IsOwner, branches, departments, member.RoleVersion,
 		member.InvitedBy, member.InvitedAt, member.ActivatedAt,
 	)
@@ -85,7 +91,7 @@ func (r *MemberRepository) GetByID(ctx context.Context, organizationID string, m
 	row := r.db.QueryRow(ctx, `SELECT `+memberColumns+`
 		FROM fleet_partner_organization_users
 		WHERE organization_id = $1 AND id = $2`, organizationID, memberID)
-	return scanMember(row)
+	return scanMember(ctx, row)
 }
 
 // GetByIdentity loads the membership of an identity in one organization.
@@ -94,7 +100,7 @@ func (r *MemberRepository) GetByIdentity(ctx context.Context, organizationID str
 		FROM fleet_partner_organization_users
 		WHERE organization_id = $1 AND identity_id = $2
 		  AND status IN ('INVITED', 'ACTIVE', 'SUSPENDED')`, organizationID, identityID)
-	return scanMember(row)
+	return scanMember(ctx, row)
 }
 
 // ListForIdentity returns every live membership of an identity across
@@ -112,7 +118,7 @@ func (r *MemberRepository) ListForIdentity(ctx context.Context, identityID strin
 
 	var members []models.OrganizationUser
 	for rows.Next() {
-		member, err := scanMemberRows(rows)
+		member, err := scanMemberRows(ctx, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -142,7 +148,7 @@ func (r *MemberRepository) List(ctx context.Context, query tenant.Query) ([]mode
 
 	var members []models.OrganizationUser
 	for rows.Next() {
-		member, err := scanMemberRows(rows)
+		member, err := scanMemberRows(ctx, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -217,12 +223,16 @@ func (r *MemberRepository) UpdateProfile(ctx context.Context, q database.Querier
 	if err != nil {
 		return fmt.Errorf("staff: marshal departments: %w", err)
 	}
+	sealedName, err := fieldcrypto.SealText(ctx, sealedcolumns.OrganizationUserName, fullName)
+	if err != nil {
+		return fmt.Errorf("staff: seal member name: %w", err)
+	}
 	tag, err := q.Exec(ctx, `
 		UPDATE fleet_partner_organization_users SET
 			full_name = $3, job_title = $4, permitted_branch_ids = $5,
 			permitted_department_ids = $6, version = version + 1, updated_at = now()
 		WHERE organization_id = $1 AND id = $2 AND version = $7`,
-		organizationID, memberID, fullName, jobTitle, branchJSON, departmentJSON, expectedVersion)
+		organizationID, memberID, sealedName, jobTitle, branchJSON, departmentJSON, expectedVersion)
 	if err != nil {
 		return fmt.Errorf("staff: update member: %w", err)
 	}
@@ -266,7 +276,7 @@ func (r *MemberRepository) exists(ctx context.Context, q database.Querier, organ
 	return exists, nil
 }
 
-func scanMember(row pgx.Row) (*models.OrganizationUser, error) {
+func scanMember(ctx context.Context, row pgx.Row) (*models.OrganizationUser, error) {
 	var member models.OrganizationUser
 	var branches, departments []byte
 	err := row.Scan(
@@ -283,10 +293,13 @@ func scanMember(row pgx.Row) (*models.OrganizationUser, error) {
 	}
 	_ = json.Unmarshal(branches, &member.PermittedBranchIDs)
 	_ = json.Unmarshal(departments, &member.PermittedDepartmentIDs)
+	if member.FullName, err = fieldcrypto.OpenText(ctx, sealedcolumns.OrganizationUserName, member.FullName); err != nil {
+		return nil, fmt.Errorf("staff: open member name: %w", err)
+	}
 	return &member, nil
 }
 
-func scanMemberRows(rows pgx.Rows) (*models.OrganizationUser, error) {
+func scanMemberRows(ctx context.Context, rows pgx.Rows) (*models.OrganizationUser, error) {
 	var member models.OrganizationUser
 	var branches, departments []byte
 	err := rows.Scan(
@@ -300,6 +313,9 @@ func scanMemberRows(rows pgx.Rows) (*models.OrganizationUser, error) {
 	}
 	_ = json.Unmarshal(branches, &member.PermittedBranchIDs)
 	_ = json.Unmarshal(departments, &member.PermittedDepartmentIDs)
+	if member.FullName, err = fieldcrypto.OpenText(ctx, sealedcolumns.OrganizationUserName, member.FullName); err != nil {
+		return nil, fmt.Errorf("staff: open member name: %w", err)
+	}
 	return &member, nil
 }
 
@@ -363,6 +379,10 @@ func (r *MemberRepository) directory(ctx context.Context, organizationID string,
 		if err := rows.Scan(&e.ID, &e.FullName, &e.JobTitle, &e.Email, &e.Phone, &e.Status, &e.IsOwner,
 			&e.PermittedBranchIDs, &e.PermittedDepartmentIDs, &e.Version, &e.InvitedAt, &e.ActivatedAt, &e.SuspendedAt, &e.CreatedAt, &roles); err != nil {
 			return nil, fmt.Errorf("staff: scan directory: %w", err)
+		}
+		if err := fieldcrypto.OpenTextInto(ctx, map[string]*string{sealedcolumns.OrganizationUserName: &e.FullName,
+			sealedcolumns.IdentityEmailDisplay: &e.Email, sealedcolumns.IdentityPhoneDisplay: &e.Phone}); err != nil {
+			return nil, fmt.Errorf("staff: open directory entry: %w", err)
 		}
 		if err := json.Unmarshal(roles, &e.Roles); err != nil {
 			return nil, fmt.Errorf("staff: decode roles: %w", err)

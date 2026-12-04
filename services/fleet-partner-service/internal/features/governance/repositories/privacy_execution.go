@@ -11,6 +11,7 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/governance/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 )
 
@@ -87,7 +88,14 @@ func (r *Repository) CollectSubjectData(ctx context.Context, organizationID, sub
 			_ = json.Unmarshal(raw, &fields)
 			for _, column := range t.ExportColumns {
 				if v, ok := fields[column]; ok && v != nil {
-					out = append(out, models.SubjectDataRow{Category: t.Category, RecordID: id, Field: column, Value: fmt.Sprint(v)})
+					// Sealed personal columns (spec 64.4, X2) are opened for the
+					// subject's own export; legacy plaintext passes through.
+					value, err := fieldcrypto.OpenText(ctx, t.Table+"."+column, fmt.Sprint(v))
+					if err != nil {
+						rows.Close()
+						return nil, fmt.Errorf("governance: open %s.%s: %w", t.Table, column, err)
+					}
+					out = append(out, models.SubjectDataRow{Category: t.Category, RecordID: id, Field: column, Value: value})
 				}
 			}
 		}

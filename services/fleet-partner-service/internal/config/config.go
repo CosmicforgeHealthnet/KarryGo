@@ -707,6 +707,18 @@ type Config struct {
 	// addition to an approver who is not the requester. Zero means every
 	// costed work order needs one.
 	WorkOrderApprovalThresholdMinor int64
+
+	// X2 (spec 64.4): blind indexes and the sealing backfill.
+	//
+	// FieldBlindIndexKey keys the deterministic HMAC blind indexes of sealed
+	// searchable contact columns. Empty means the contact-hash secret,
+	// domain-separated (changing it requires re-running the backfill).
+	FieldBlindIndexKey []byte
+	// FieldEncryptionBackfillEnabled runs the in-service worker that seals
+	// legacy plaintext rows of every field-encrypted column (it does nothing
+	// until FIELD_ENCRYPTION_KEY_ID/KEYS are configured). Default true.
+	FieldEncryptionBackfillEnabled  bool
+	FieldEncryptionBackfillInterval time.Duration
 }
 
 // DownstreamTimeouts is one service's read/write timeout override.
@@ -1146,6 +1158,11 @@ func Load() (Config, error) {
 
 		// W2 (Section 58.8).
 		WorkOrderApprovalThresholdMinor: int64(getEnvInt("FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR", 50000000)),
+
+		// X2 (spec 64.4).
+		FieldBlindIndexKey:              secret("FIELD_BLIND_INDEX_KEY"),
+		FieldEncryptionBackfillEnabled:  getEnvBool("FIELD_ENCRYPTION_BACKFILL_ENABLED", true),
+		FieldEncryptionBackfillInterval: getEnvDuration("FIELD_ENCRYPTION_BACKFILL_INTERVAL", 10*time.Minute),
 	}
 
 	cfg.Clients = map[string]ClientConfig{
@@ -1605,10 +1622,26 @@ func (c Config) Validate() error {
 	if (c.FieldEncryptionKeyID == "") != (len(c.FieldEncryptionKeys) == 0) {
 		problems = append(problems, "FIELD_ENCRYPTION_KEY_ID and FIELD_ENCRYPTION_KEYS must be set together")
 	}
+	// X2: the sealing backfill needs a positive interval.
+	if c.FieldEncryptionBackfillEnabled && c.FieldEncryptionBackfillInterval <= 0 {
+		problems = append(problems, "FIELD_ENCRYPTION_BACKFILL_INTERVAL must be positive")
+	}
 	if len(problems) > 0 {
 		return errors.New("configuration invalid: " + strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+// BlindIndexKey is the key for sealed-column blind indexes: the configured
+// FIELD_BLIND_INDEX_KEY, or a key derived from the contact-hash secret.
+func (c Config) BlindIndexKey() []byte {
+	if len(c.FieldBlindIndexKey) > 0 {
+		return c.FieldBlindIndexKey
+	}
+	if len(c.ContactSecret) == 0 {
+		return nil
+	}
+	return append([]byte("fleet-bidx-from-contact-secret:"), c.ContactSecret...)
 }
 
 // otlpTracesEndpoint applies the OpenTelemetry endpoint rules: the

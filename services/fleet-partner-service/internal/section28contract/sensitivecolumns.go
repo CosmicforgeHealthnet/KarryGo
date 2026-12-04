@@ -31,6 +31,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 // Category is a sensitivity classification. Ordered most- to
@@ -139,6 +141,22 @@ func ClassifyDisposition(table, column, category string) (disposition, justifica
 		return DispositionHashed,
 			"already stored as a one-way hash (HMAC or equivalent); the plaintext value is never persisted, so there is nothing to encrypt or tokenize -- only equality comparison is ever needed."
 	}
+	if strings.HasSuffix(lower, "_bidx") {
+		return DispositionHashed,
+			"a deterministic keyed blind index (HMAC-SHA256 under FIELD_BLIND_INDEX_KEY, kind-separated) of a sealed searchable contact column (X2, spec 64.4): equality search and uniqueness run on it so the sealed value never has to be opened to find a row."
+	}
+	if c, ok := sealedColumn(table, column); ok {
+		if c.Coordinates {
+			return DispositionEncrypted,
+				"a person's precise location (spec 64.5 Location/telemetry), sealed as one envelope-encrypted latitude,longitude value (X2, ADR-014 update); the numeric columns stay NULL for sealed rows and the in-service backfill moves legacy pairs."
+		}
+		return DispositionEncrypted,
+			"envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them." + blindIndexNote(c) + representativeNote(table)
+	}
+	if category == CategoryLocation && coordinatesSealedElsewhere(table) {
+		return DispositionEncrypted,
+			"legacy numeric half of a sealed coordinate pair (X2): new rows store NULL here and the pair in location_sealed; the backfill moves existing pairs, so the column holds plaintext only until the backfill reaches the row."
+	}
 
 	switch category {
 	case CategoryCredential:
@@ -169,15 +187,23 @@ func ClassifyDisposition(table, column, category string) (disposition, justifica
 
 	case CategoryLocation:
 		return DispositionApprovedPlaintext,
-			"GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+			"the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
 
 	case CategoryContactPII:
 		if table == "fleet_partner_organization_authorized_representatives" {
 			return DispositionApprovedPlaintext,
 				"operationally required in plaintext while the organization is open (email/phone used to actually contact the representative; full_name displayed on documents). Unlike every other CONTACT_PII column in this inventory, this one already has a REAL, IMPLEMENTED AND TESTED post-closure remediation path: internal/platform/retentionexec's OrgContactExecutor anonymizes exactly these fields once the organization is CLOSED and its effective OPERATIONAL retention window has elapsed (TestRetentionExecution_ExecuteAnonymizesThroughJobHandler) -- this is not a bare policy statement."
 		}
+		if table == "fleet_partner_organization_profiles" {
+			return DispositionApprovedPlaintext,
+				"the company's own published business email and phone (shown on invoices and documents), not a natural person's contact details; not personal data in the 64.4 sense."
+		}
+		if strings.HasSuffix(lower, "_at") {
+			return DispositionApprovedPlaintext,
+				"a timestamp (when a contact was verified or bound), not a contact value; holds no personal contact data."
+		}
 		return DispositionApprovedPlaintext,
-			"operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+			"no executable sealing path yet for this column; disclosed remaining work (see the ADR-014 X2 update)."
 
 	default:
 		return DispositionApprovedPlaintext,
@@ -485,4 +511,39 @@ func BuildSensitiveColumnInventory(migrationsDir string) ([]ColumnEntry, error) 
 		return entries[i].Column < entries[j].Column
 	})
 	return entries, nil
+}
+
+// sealedColumn reports whether table.column is in the X2 sealed-column list.
+func sealedColumn(table, column string) (sealedcolumns.Column, bool) {
+	for _, c := range sealedcolumns.Columns {
+		if c.Table == table && c.Column == column {
+			return c, true
+		}
+	}
+	return sealedcolumns.Column{}, false
+}
+
+// coordinatesSealedElsewhere reports whether table seals its coordinates
+// into a separate location_sealed column.
+func coordinatesSealedElsewhere(table string) bool {
+	for _, c := range sealedcolumns.Columns {
+		if c.Table == table && c.Coordinates {
+			return true
+		}
+	}
+	return false
+}
+
+func blindIndexNote(c sealedcolumns.Column) string {
+	if c.IndexColumn == "" {
+		return ""
+	}
+	return " Equality search uses the blind index " + c.IndexColumn + "."
+}
+
+func representativeNote(table string) string {
+	if table != "fleet_partner_organization_authorized_representatives" {
+		return ""
+	}
+	return " After organization closure, internal/platform/retentionexec's OrgContactExecutor also anonymizes these fields (TestRetentionExecution_ExecuteAnonymizesThroughJobHandler)."
 }
