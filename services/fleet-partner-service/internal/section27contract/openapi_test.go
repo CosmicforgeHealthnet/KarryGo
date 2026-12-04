@@ -19,6 +19,7 @@ import (
 func braces(path string) string {
 	path = strings.ReplaceAll(path, ":jobId", "{jobId}")
 	path = strings.ReplaceAll(path, ":taskId", "{taskId}")
+	path = strings.ReplaceAll(path, ":deadLetterId", "{deadLetterId}")
 	return path
 }
 

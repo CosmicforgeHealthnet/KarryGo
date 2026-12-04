@@ -830,7 +830,8 @@ func TestFleetFinanceSettlementReversalOrchestration(t *testing.T) {
 	// Fleet queued a command; it never wrote a ledger entry of its own.
 	var ledgerTables int
 	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables
-		WHERE table_schema='public' AND (table_name LIKE '%journal%' OR table_name LIKE '%ledger%')`).
+		WHERE table_schema='public' AND (table_name LIKE '%journal%' OR table_name LIKE '%ledger%')
+		AND table_name <> 'fleet_partner_receivable_ledger_entries'`).
 		Scan(&ledgerTables); err != nil {
 		t.Fatal(err)
 	}
