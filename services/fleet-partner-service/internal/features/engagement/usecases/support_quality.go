@@ -88,6 +88,12 @@ func (s *Service) ApplySupportEventTx(ctx context.Context, tx pgx.Tx, in models.
 	in.SafePayload = models.RawOr(in.SafePayload, "{}")
 	t := tenant.Context{OrganizationID: in.OrganizationID, ActorType: tenant.ActorTypeSystem, ActorID: "support-dispute-service"}
 	id, current, err := s.o.Store.LockSupportCase(ctx, tx, in.OrganizationID, in.CaseID)
+	previousStatus := ""
+	if err == nil {
+		if previousStatus, err = s.o.Store.SupportCaseStatus(ctx, tx, in.OrganizationID, in.CaseID); err != nil {
+			return err
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		id = ids.New("scp")
 		if err := s.o.Store.InsertEventSupportCase(ctx, tx, id, in); err != nil {
@@ -107,7 +113,7 @@ func (s *Service) ApplySupportEventTx(ctx context.Context, tx pgx.Tx, in models.
 	if err := s.o.Store.ApplySupportEvent(ctx, tx, in, gap); err != nil {
 		return err
 	}
-	return s.record(ctx, tx, t, "support_case_projection.updated.v1", "support_case_projection", id, in.SourceVersion, map[string]any{"projectionId": id, "supportCaseId": in.CaseID, "status": in.Status, "sourceVersion": in.SourceVersion, "gapStatus": gap})
+	return s.record(ctx, tx, t, "support_case_projection.updated.v1", "support_case_projection", id, in.SourceVersion, map[string]any{"projectionId": id, "supportCaseId": in.CaseID, "status": in.Status, "previousStatus": previousStatus, "sourceVersion": in.SourceVersion, "gapStatus": gap})
 }
 
 // CreateQualityCase opens an internal quality case.

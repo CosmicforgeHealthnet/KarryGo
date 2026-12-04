@@ -25,7 +25,7 @@ type Repository interface {
 	InsertRun(ctx context.Context, q database.Querier, id, organizationID, definitionID, reportType string, filters, permissions []byte, trigger, actor string, expires time.Time) (string, bool, error)
 	GetRun(ctx context.Context, organizationID, id string) (map[string]any, error)
 	ListRuns(ctx context.Context, organizationID, requester string) ([]map[string]any, error)
-	ClaimRun(ctx context.Context, organizationID, id string) (reportType string, filters, permissions []byte, ok bool, err error)
+	ClaimRun(ctx context.Context, q database.Querier, organizationID, id string) (reportType string, filters, permissions []byte, started, ok bool, err error)
 	CompleteRun(ctx context.Context, q database.Querier, organizationID, id string, result []byte, rows int) (bool, error)
 	FailRun(ctx context.Context, q database.Querier, organizationID, id, code string) (bool, error)
 	ExpireRuns(ctx context.Context, organizationID string, now time.Time) (int64, error)

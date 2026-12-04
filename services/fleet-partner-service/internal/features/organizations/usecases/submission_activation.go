@@ -236,6 +236,16 @@ func (s *Service) dispatchVerification(ctx context.Context, tenantCtx tenant.Con
 			models.VerificationStatusSubmitted, outcome.ExternalReference, outcome.SourceVersion, ""); err != nil {
 			return err
 		}
+		// Section 61.6 (X3): verification-compliance-service accepted the
+		// submission.
+		if s.opts.Events != nil {
+			if err := s.opts.Events.Publish(ctx, tx, "verification.submitted.v1", "verification_request", request.ID,
+				outcome.SourceVersion, tenantCtx.OrganizationID, tenantCtx.CorrelationID,
+				verificationEventPayload(tenantCtx.OrganizationID, request.ID, models.VerificationStatusSubmitted,
+					outcome.ExternalReference, false)); err != nil {
+				return err
+			}
+		}
 		// Confirmed acceptance moves the organization to UNDER_REVIEW.
 		organization, err := s.opts.Organizations.GetByID(ctx, tenantCtx.OrganizationID)
 		if err != nil {

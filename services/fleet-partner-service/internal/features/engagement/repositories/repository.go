@@ -125,6 +125,17 @@ func (r *Repository) LockSupportCase(ctx context.Context, q database.Querier, or
 	return id, sourceVersion, err
 }
 
+// SupportCaseStatus reads a projection's current status (X3: the previous
+// status a support event moves away from). A missing projection is "".
+func (r *Repository) SupportCaseStatus(ctx context.Context, q database.Querier, organizationID, caseID string) (string, error) {
+	var status string
+	err := r.q(q).QueryRow(ctx, `SELECT status FROM fleet_partner_support_case_projections WHERE organization_id=$1 AND support_service_case_id=$2`, organizationID, caseID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return status, err
+}
+
 // InsertEventSupportCase projects a platform case first seen through an event.
 func (r *Repository) InsertEventSupportCase(ctx context.Context, q database.Querier, id string, in models.SupportEvent) error {
 	_, err := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_support_case_projections(id,organization_id,support_service_case_id,case_type,status,priority,source_version,last_synced_at,gap_status) VALUES($1,$2,$3,'PLATFORM',$4,$5,$6::bigint,now(),CASE WHEN $6::bigint=1 THEN 'CURRENT' ELSE 'GAP_DETECTED' END)`, id, in.OrganizationID, in.CaseID, in.Status, in.Priority, in.SourceVersion)

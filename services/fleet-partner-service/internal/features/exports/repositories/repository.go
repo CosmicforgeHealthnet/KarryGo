@@ -222,13 +222,14 @@ func (r *Repository) Heartbeat(ctx context.Context, owner, id string, lease time
 
 // Complete marks a job READY with its produced file.
 func (r *Repository) Complete(ctx context.Context, q database.Querier, id, mediaFileID string,
-	rowCount int, expiresAt *time.Time) error {
-	_, err := r.q(q).Exec(ctx, `
+	rowCount int, expiresAt *time.Time) (int64, error) {
+	var version int64
+	err := r.q(q).QueryRow(ctx, `
 		UPDATE fleet_partner_export_jobs SET
 			status='READY', media_file_id=$1, row_count=$2, expires_at=$3,
 			completed_at=now(), lease_owner=NULL, lease_expires_at=NULL, updated_at=now(), version=version+1
-		WHERE id=$4`, mediaFileID, rowCount, expiresAt, id)
-	return err
+		WHERE id=$4 RETURNING version`, mediaFileID, rowCount, expiresAt, id).Scan(&version)
+	return version, err
 }
 
 // Fail records a failed attempt. Below the attempt ceiling the job goes back
@@ -260,18 +261,27 @@ func (r *Repository) Replay(ctx context.Context, organizationID, id string) erro
 
 // ExpireReady marks READY jobs whose expiry has passed. Returns the count
 // affected so the worker pass can report it.
-func (r *Repository) ExpireReady(ctx context.Context, batch int) (int64, error) {
-	tag, err := r.db.Exec(ctx, `
+func (r *Repository) ExpireReady(ctx context.Context, q database.Querier, batch int) ([]models.Job, error) {
+	rows, err := r.q(q).Query(ctx, `
 		UPDATE fleet_partner_export_jobs SET status='EXPIRED', updated_at=now(), version=version+1
 		WHERE id IN (
 			SELECT id FROM fleet_partner_export_jobs
 			WHERE status='READY' AND expires_at IS NOT NULL AND expires_at < now()
-			ORDER BY expires_at LIMIT $1
-		)`, batch)
+			ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED
+		) RETURNING `+cols, batch)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return tag.RowsAffected(), nil
+	defer rows.Close()
+	var out []models.Job
+	for rows.Next() {
+		job, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, job)
+	}
+	return out, rows.Err()
 }
 
 // Attempt appends one immutable attempt record.

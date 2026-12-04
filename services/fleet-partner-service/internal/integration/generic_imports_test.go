@@ -106,7 +106,7 @@ func newGenericImportsFixture(t *testing.T, name, registration string) *genericI
 	}
 	repo := bulkrepos.NewRepository(pool)
 	service := bulkusecases.NewService(bulkusecases.Options{
-		Pool: pool, Repository: repo, Media: media, Orders: orders, Flags: bulkusecases.Flags{Enabled: true, WritesEnabled: true, WorkerEnabled: true},
+		Pool: pool, Repository: repo, Media: media, Orders: orders, Events: publisher, Flags: bulkusecases.Flags{Enabled: true, WritesEnabled: true, WorkerEnabled: true},
 		MaxBytes: 1 << 20, MaxRows: 100,
 		Adapters:     adapters,
 		GenericFlags: bulkusecases.GenericFlags{Enabled: true, WritesEnabled: true, ValidationWorker: true, CommitWorker: true, RetryWorker: true},

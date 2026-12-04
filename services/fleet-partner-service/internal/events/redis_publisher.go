@@ -77,7 +77,7 @@ func streamValues(record OutboxRecord) map[string]any {
 	if err := json.Unmarshal(record.Payload, &stored); err == nil && stored.EventType != "" {
 		if wire, err := json.Marshal(stored.Wire()); err == nil {
 			values["section61_envelope"] = string(wire)
-			values["section61_event_type"] = Section61Name(stored.EventType)
+			values["section61_event_type"] = Section61NameFor(stored.EventType, stored.Payload)
 		}
 	}
 	return values

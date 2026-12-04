@@ -21,7 +21,7 @@ func TestSection61NameRenamesAndStripsVersion(t *testing.T) {
 		"tracking_projection.gap_detected.v1":         "projection.gap_detected",
 		"webhook.delivery_failed.v1":                  "webhook_delivery.failed",
 		"fuel_transaction.anomaly_detected":           "fuel_transaction.anomaly_detected",
-		"fuel_record.created.v1":                      "fuel_transaction.created",
+		"fuel_record.created.v1":                      "fuel_transaction.recorded",
 	}
 	for in, want := range cases {
 		if got := Section61Name(in); got != want {

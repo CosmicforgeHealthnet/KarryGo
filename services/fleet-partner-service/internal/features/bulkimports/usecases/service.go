@@ -103,6 +103,42 @@ func (s *Service) tx(ctx context.Context, fn func(pgx.Tx) error) error {
 	return database.WithinTx(ctx, s.opts.Pool, fn)
 }
 
+// importStatusEvent maps a settled import status onto its Section 61.8
+// event (X3); "" for a status that announces nothing.
+func importStatusEvent(status string) string {
+	switch status {
+	case models.StatusValidated, models.StatusReady:
+		return "import.validated.v1"
+	case models.StatusCommitted, models.StatusPartiallyCommitted:
+		return "import.committed.v1"
+	case models.StatusCompleted, models.StatusPartiallyCompleted:
+		return "import.completed.v1"
+	case models.StatusValidationFailed, models.StatusFailed:
+		return "import.failed.v1"
+	}
+	return ""
+}
+
+// settleImport applies a worker's outcome for an import and announces it in
+// the same transaction (Section 61.8 import.*, X3). Without a pool (unit
+// tests with an in-memory store) the outcome is applied with no event.
+func (s *Service) settleImport(ctx context.Context, imp models.Import, status string, apply func(q database.Querier) error) error {
+	if s.opts.Pool == nil {
+		return apply(nil)
+	}
+	return s.tx(ctx, func(tx pgx.Tx) error {
+		if err := apply(tx); err != nil {
+			return err
+		}
+		event := importStatusEvent(status)
+		if event == "" || s.opts.Events == nil {
+			return nil
+		}
+		return s.opts.Events.Publish(ctx, tx, event, "bulk_import", imp.ID, imp.Version+1, imp.OrganizationID, imp.ID,
+			map[string]any{"importId": imp.ID, "importType": imp.ImportType, "status": status})
+	})
+}
+
 type CreateInput struct{ BranchID, MediaFileID, FileFormat string }
 
 func fingerprint(org, branch, media, format string) string {

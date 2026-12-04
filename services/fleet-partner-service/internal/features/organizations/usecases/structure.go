@@ -220,14 +220,39 @@ func (s *Service) UpdateBranch(ctx context.Context, input BranchInput) (*models.
 		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
 			return err
 		}
-		return s.opts.Events.Publish(ctx, tx, "branch.updated.v1", "branch", before.ID, expected+1,
+		if err := s.opts.Events.Publish(ctx, tx, "branch.updated.v1", "branch", before.ID, expected+1,
 			input.Tenant.OrganizationID, input.Tenant.CorrelationID,
-			map[string]any{"branchId": before.ID, "status": updated.Status})
+			map[string]any{"branchId": before.ID, "status": updated.Status}); err != nil {
+			return err
+		}
+		// Section 61.1 (X3): a status move is its own lifecycle fact.
+		if lifecycle := branchLifecycleEvent(before.Status, updated.Status); lifecycle != "" {
+			return s.opts.Events.Publish(ctx, tx, lifecycle, "branch", before.ID, expected+1,
+				input.Tenant.OrganizationID, input.Tenant.CorrelationID,
+				map[string]any{"branchId": before.ID, "status": updated.Status, "previousStatus": before.Status,
+					"timezone": updated.Timezone})
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return s.opts.Branches.GetByID(ctx, input.Tenant.OrganizationID, before.ID)
+}
+
+// branchLifecycleEvent names the Section 61.1 branch.activated/deactivated
+// event for a status move, or "" when the status did not move between ACTIVE
+// and INACTIVE.
+func branchLifecycleEvent(previous, next string) string {
+	switch {
+	case previous == next:
+		return ""
+	case next == models.BranchStatusActive:
+		return "branch.activated.v1"
+	case previous == models.BranchStatusActive && next == models.BranchStatusInactive:
+		return "branch.deactivated.v1"
+	}
+	return ""
 }
 
 func (s *Service) requireAnotherActiveBranch(ctx context.Context, tx pgx.Tx, organizationID string, branchID string) error {

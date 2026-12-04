@@ -87,3 +87,28 @@ func SplitProjectionKey(key string) (sourceService, canonicalTripReference strin
 	}
 	return key[:i], key[i+1:], true
 }
+
+// ProjectionChange names the kind of change an applied event makes to an
+// existing projection (Section 61.3 trip_projection.*, X3): a move into a
+// terminal operational status is COMPLETED or CANCELLED, any other status
+// move is STATE_CHANGED, a new position is LOCATION_UPDATED, and anything
+// else ("") stays a plain update. A new projection is CREATED (decided by
+// the caller, which knows the row did not exist).
+func ProjectionChange(priorStatus string, priorLat, priorLng *float64, e TrackingEvent) string {
+	prior := strings.ToUpper(strings.TrimSpace(priorStatus))
+	next := strings.ToUpper(strings.TrimSpace(e.OperationalStatus))
+	if next != "" && next != prior {
+		switch next {
+		case "COMPLETED", "DELIVERED":
+			return "COMPLETED"
+		case "CANCELLED", "CANCELED", "FAILED":
+			return "CANCELLED"
+		}
+		return "STATE_CHANGED"
+	}
+	if e.Latitude != nil && e.Longitude != nil &&
+		(priorLat == nil || priorLng == nil || *priorLat != *e.Latitude || *priorLng != *e.Longitude) {
+		return "LOCATION_UPDATED"
+	}
+	return ""
+}

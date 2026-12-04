@@ -20,7 +20,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/exports/repositories"
@@ -73,10 +76,19 @@ type Flags struct {
 	KillSwitch    bool
 }
 
+// EventPublisher appends a domain event inside the caller's transaction
+// (events.DomainPublisher). Nil publishes nothing.
+type EventPublisher interface {
+	Publish(ctx context.Context, tx pgx.Tx, eventType, aggregateType, aggregateID string, aggregateVersion int64, organizationID, correlationID string, payload any) error
+}
+
 // Options configure the export service.
 type Options struct {
 	Pool       *pgxpool.Pool
 	Repository Store
+	// Events announces export.requested/completed/expired (Section 61.8,
+	// X3) in the transaction of each change.
+	Events EventPublisher
 	// Exporters is keyed by export type. A type recognized by
 	// models.ValidExportType with no registered adapter here still refuses
 	// at request time — recognizing the type and having wired an adapter for
@@ -115,6 +127,39 @@ func NewService(opts Options) *Service {
 		opts.Exporters = map[string]Exporter{}
 	}
 	return &Service{opts: opts}
+}
+
+// withinTx runs fn in a transaction when a pool is wired, otherwise with no
+// transaction (unit tests with an in-memory store).
+func (s *Service) withinTx(ctx context.Context, fn func(q database.Querier, tx pgx.Tx) error) error {
+	if s.opts.Pool == nil {
+		return fn(nil, nil)
+	}
+	return database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error { return fn(tx, tx) })
+}
+
+func (s *Service) publish(ctx context.Context, tx pgx.Tx, eventType string, job models.Job, payload map[string]any) error {
+	if s.opts.Events == nil || tx == nil {
+		return nil
+	}
+	payload["exportId"] = job.ID
+	payload["exportType"] = job.ExportType
+	payload["status"] = job.Status
+	return s.opts.Events.Publish(ctx, tx, eventType, "export", job.ID, job.Version, job.OrganizationID, job.ID, payload)
+}
+
+// createWithEvent stores a new export job and announces export.requested in
+// the same transaction.
+func (s *Service) createWithEvent(ctx context.Context, job models.Job) (models.Job, error) {
+	var created models.Job
+	err := s.withinTx(ctx, func(q database.Querier, tx pgx.Tx) error {
+		var err error
+		if created, err = s.opts.Repository.Create(ctx, q, job); err != nil {
+			return err
+		}
+		return s.publish(ctx, tx, "export.requested.v1", created, map[string]any{"format": created.Format})
+	})
+	return created, err
 }
 
 func (s *Service) requireEnabled() error {
@@ -204,7 +249,7 @@ func (s *Service) RequestExport(ctx context.Context, in RequestExportInput) (mod
 		IdempotencyKey:     key,
 		CreatedBy:          in.Actor.ActorID,
 	}
-	created, err := s.opts.Repository.Create(ctx, nil, job)
+	created, err := s.createWithEvent(ctx, job)
 	if err != nil {
 		if errors.Is(err, repositories.ErrConflict) {
 			return models.Job{}, errorcodes.Conflict(errorcodes.IdempotencyConflictCode,
@@ -237,7 +282,7 @@ func (s *Service) RequestSystemExport(ctx context.Context, organizationID, expor
 	} else if replay != nil {
 		return *replay, nil
 	}
-	created, err := s.opts.Repository.Create(ctx, nil, models.Job{
+	created, err := s.createWithEvent(ctx, models.Job{
 		OrganizationID: organizationID, ExportType: exportType, Format: models.FormatCSV,
 		FilterSnapshot: models.JSONMap(filters).Clone(), Status: models.StatusPending,
 		RequestFingerprint: fingerprint, IdempotencyKey: key, CreatedBy: actor,

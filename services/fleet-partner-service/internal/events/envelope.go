@@ -116,7 +116,7 @@ func (e Envelope) Wire() WireEnvelope {
 		schemaVersion = 1
 	}
 	return WireEnvelope{
-		EventID: e.EventID, EventType: Section61Name(e.EventType), SchemaVersion: schemaVersion,
+		EventID: e.EventID, EventType: Section61NameFor(e.EventType, e.Payload), SchemaVersion: schemaVersion,
 		OccurredAt: e.OccurredAt.UTC(), Producer: e.Producer,
 		Aggregate:      WireAggregate{Type: e.AggregateType, ID: e.AggregateID, Version: e.AggregateVersion},
 		OrganizationID: e.OrganizationID, Actor: actor, RequestID: e.RequestID,

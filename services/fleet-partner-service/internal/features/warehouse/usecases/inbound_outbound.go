@@ -357,6 +357,10 @@ func (s *Service) ReceiptCommand(ctx context.Context, t tenant.Context, id, comm
 				if x = s.ops().InsertPutawayTask(ctx, tx, task); x != nil {
 					return x
 				}
+				// Section 61.7 (X3): each put-away task is announced when it exists.
+				if x = s.record(ctx, tx, t, "putaway_task.created.v1", "putaway_task", task.ID, 1, map[string]any{"taskId": task.ID, "receiptId": r.ID, "warehouseId": r.WarehouseID, "inventoryItemId": task.InventoryItemID, "quantity": task.Quantity, "suggestedLocationId": task.SuggestedLocationID}); x != nil {
+					return x
+				}
 				created++
 			}
 			next, event = "PUTAWAY_IN_PROGRESS", "warehouse_receipt.putaway_started.v1"
@@ -763,6 +767,10 @@ func (s *Service) CreatePickWave(ctx context.Context, t tenant.Context, in model
 		if wave, x = s.ops().InsertWave(ctx, tx, wave, t.ActorID); x != nil {
 			return x
 		}
+		// Section 61.7 (X3): the wave exists before it is released.
+		if x = s.record(ctx, tx, t, "pick_wave.created.v1", "pick_wave", wave.ID, wave.Version, map[string]any{"pickWaveId": wave.ID, "warehouseId": wave.WarehouseID, "waveNumber": wave.WaveNumber}); x != nil {
+			return x
+		}
 		for _, orderID := range in.FulfilmentOrderIDs {
 			if seen[orderID] {
 				continue
@@ -782,6 +790,9 @@ func (s *Service) CreatePickWave(ctx context.Context, t tenant.Context, in model
 			for _, l := range lines {
 				l.ID, l.OrganizationID, l.PickWaveID = ids.New("pkt"), org, wave.ID
 				if x = s.ops().InsertPickTask(ctx, tx, l); x != nil {
+					return x
+				}
+				if x = s.record(ctx, tx, t, "pick_task.created.v1", "pick_task", l.ID, 1, map[string]any{"taskId": l.ID, "pickWaveId": wave.ID, "fulfilmentOrderId": l.FulfilmentOrderID, "inventoryItemId": l.InventoryItemID, "quantity": l.Quantity}); x != nil {
 					return x
 				}
 			}
@@ -1081,7 +1092,15 @@ func (s *Service) CreatePackingUnit(ctx context.Context, t tenant.Context, in mo
 				return x
 			}
 		}
-		return s.record(ctx, tx, t, "packing_unit.created.v1", "packing_unit", out.ID, out.Version, map[string]any{"packingUnitId": out.ID, "fulfilmentOrderId": out.FulfilmentOrderID, "status": out.Status})
+		if x = s.record(ctx, tx, t, "packing_unit.created.v1", "packing_unit", out.ID, out.Version, map[string]any{"packingUnitId": out.ID, "fulfilmentOrderId": out.FulfilmentOrderID, "status": out.Status}); x != nil {
+			return x
+		}
+		// Section 61.7 (X3): a unit packed with a seal number is sealed at
+		// creation; that is its own lifecycle fact.
+		if out.Status == "SEALED" {
+			return s.record(ctx, tx, t, "packing_unit.sealed.v1", "packing_unit", out.ID, out.Version, map[string]any{"packingUnitId": out.ID, "fulfilmentOrderId": out.FulfilmentOrderID, "status": out.Status, "seal": in.SealNumber})
+		}
+		return nil
 	})
 	return out, e
 }

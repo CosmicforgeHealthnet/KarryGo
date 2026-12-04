@@ -600,9 +600,15 @@ func (s *Service) Decide(ctx context.Context, input DecideInput) (*models.Reques
 		if s.opts.Events == nil {
 			return nil
 		}
+		// Section 61.1 (X3): the decision, the step it applied to and whether
+		// it completed that step let the wire name say step_completed,
+		// approved or rejected (ADR-019) without a second stored event.
+		payload := s.eventPayload(request)
+		payload["decision"] = decision
+		payload["step"] = step.StepNumber
+		payload["stepCompleted"] = advancedTo > 0
 		return s.opts.Events.Publish(ctx, tx, EventApprovalDecided, "approval_request",
-			request.ID, request.Version, request.OrganizationID, input.CorrelationID,
-			s.eventPayload(request))
+			request.ID, request.Version, request.OrganizationID, input.CorrelationID, payload)
 	})
 	if err != nil {
 		return nil, err

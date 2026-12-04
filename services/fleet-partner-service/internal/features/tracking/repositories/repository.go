@@ -65,6 +65,19 @@ func (r *Repository) LockProjection(ctx context.Context, q database.Querier, sou
 	return version, hash, gap, x
 }
 
+// PriorState reads the projection's current operational status and position
+// (inside the caller's transaction, after LockProjection) so the event can
+// name the kind of change applied (Section 61.3 trip_projection.*, X3).
+func (r *Repository) PriorState(ctx context.Context, q database.Querier, sourceService, trip string) (string, *float64, *float64, error) {
+	var status string
+	var lat, lng *float64
+	x := q.QueryRow(ctx, `SELECT operational_status,latitude,longitude FROM fleet_partner_tracking_projections WHERE source_service=$1 AND canonical_trip_reference=$2`, sourceService, trip).Scan(&status, &lat, &lng)
+	if errors.Is(x, pgx.ErrNoRows) {
+		x = dispatchmodels.ErrNotFound
+	}
+	return status, lat, lng, x
+}
+
 // RecordConflict stores a same-version event with a different payload.
 func (r *Repository) RecordConflict(ctx context.Context, q database.Querier, e models.TrackingEvent, existingHash, receivedHash string) error {
 	_, x := q.Exec(ctx, `INSERT INTO fleet_partner_tracking_projection_conflicts(id,organization_id,source_service,canonical_trip_reference,source_version,existing_payload_hash,received_payload_hash) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, ids.New("tpc"), e.OrganizationID, e.SourceService, e.CanonicalTripReference, e.SourceVersion, existingHash, receivedHash)

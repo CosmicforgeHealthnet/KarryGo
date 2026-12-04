@@ -214,9 +214,19 @@ func (s *Service) markAllocationSubmissionPending(ctx context.Context, config Wo
 			config.Owner); writeErr != nil {
 			return writeErr
 		}
-		return s.opts.Repository.AppendAllocationHistory(ctx, tx, instruction.OrganizationID,
+		if writeErr := s.opts.Repository.AppendAllocationHistory(ctx, tx, instruction.OrganizationID,
 			instruction.ID, instruction.Status, models.AllocationSubmissionPending, "",
-			"SYSTEM", config.Owner, instruction.CorrelationID)
+			"SYSTEM", config.Owner, instruction.CorrelationID); writeErr != nil {
+			return writeErr
+		}
+		// Section 61.8 (X3): the instruction is claimed for submission to
+		// Wallet; from here on it can no longer be cancelled.
+		t := tenant.Context{OrganizationID: instruction.OrganizationID, ActorType: tenant.ActorTypeSystem,
+			ActorID: config.Owner, CorrelationID: instruction.CorrelationID}
+		return s.publish(ctx, tx, "organization.provider_allocation.submitted.v1", "PROVIDER_ALLOCATION",
+			instruction.ID, instruction.Version+1, t, map[string]any{"allocationId": instruction.ID,
+				"membershipId": instruction.ProviderMembershipID, "status": models.AllocationSubmissionPending,
+				"amountMinor": instruction.AmountMinor, "currency": instruction.Currency})
 	})
 	if errors.Is(err, repositories.ErrVersionConflict) {
 		return false, nil

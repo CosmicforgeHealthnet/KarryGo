@@ -227,7 +227,7 @@ func (s *Service) UpdateSLA(ctx context.Context, t tenant.Context, slaID string,
 			slaAuditValues(existing), slaAuditValues(updated), ""); txErr != nil {
 			return txErr
 		}
-		return s.publish(ctx, tx, EventSLACreated, "service_level_agreement", slaID,
+		return s.publish(ctx, tx, EventSLAUpdated, "service_level_agreement", slaID,
 			updated.Version, t.OrganizationID, input.CorrelationID, slaEventPayload(updated))
 	})
 	if err != nil {

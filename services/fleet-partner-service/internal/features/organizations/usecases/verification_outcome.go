@@ -38,6 +38,33 @@ func MapVerificationStatus(status string) string {
 }
 
 // VerificationOutcomeInput is one authoritative decision about a submission.
+// VerificationEventType names the Section 61.6 verification.* event Fleet
+// relays for a verification-compliance-service decision (X3, ADR-019): a
+// suspension or revocation of an approved organization is verification.revoked;
+// a review in progress is processing; a remediable finding and a final
+// rejection are both verification.rejected (data.remediable tells them apart).
+func VerificationEventType(mapped, raw string) string {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "SUSPENDED", "REVOKED":
+		return "verification.revoked.v1"
+	}
+	switch mapped {
+	case models.VerificationStatusUnderReview:
+		return "verification.processing.v1"
+	case models.VerificationStatusApproved:
+		return "verification.approved.v1"
+	case models.VerificationStatusChangesRequired, models.VerificationStatusRejected:
+		return "verification.rejected.v1"
+	}
+	return ""
+}
+
+func verificationEventPayload(organizationID, requestID, status, externalReference string, remediable bool) map[string]any {
+	return map[string]any{"subjectType": "ORGANIZATION", "subjectId": organizationID,
+		"requirement": "ORGANIZATION_VERIFICATION", "verificationRequestId": requestID, "status": status,
+		"externalReference": externalReference, "remediable": remediable}
+}
+
 type VerificationOutcomeInput struct {
 	OrganizationID string
 	// SubmissionID is Fleet's verification request id, which Fleet sends to
@@ -109,6 +136,16 @@ func (s *Service) ApplyVerificationOutcome(ctx context.Context, input Verificati
 				})
 			}
 			if err := onboarding.AppendVerificationIssues(ctx, tx, input.OrganizationID, request.ID, issues); err != nil {
+				return err
+			}
+		}
+		// Section 61.6 (X3): Fleet relays the decision verification-compliance-
+		// service made about the organization, in the transaction that
+		// records it.
+		if event := VerificationEventType(mapped, input.Status); event != "" && s.opts.Events != nil {
+			if err := s.opts.Events.Publish(ctx, tx, event, "verification_request", request.ID, input.SourceVersion,
+				input.OrganizationID, input.CorrelationID, verificationEventPayload(input.OrganizationID, request.ID,
+					mapped, input.ExternalReference, mapped == models.VerificationStatusChangesRequired)); err != nil {
 				return err
 			}
 		}

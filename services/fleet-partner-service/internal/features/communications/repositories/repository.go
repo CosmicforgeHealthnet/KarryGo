@@ -211,9 +211,9 @@ func (r *Repository) ListMessages(ctx context.Context, organizationID, threadID 
 // ---------------------------------------------------------------------------
 
 // LockRule reads a rule by event and recipient scope FOR UPDATE.
-func (r *Repository) LockRule(ctx context.Context, q database.Querier, organizationID, eventType, recipientScope string) (id string, version int64, err error) {
-	err = r.q(q).QueryRow(ctx, `SELECT id,version FROM fleet_partner_notification_rules WHERE organization_id=$1 AND event_type=$2 AND recipient_scope=$3 FOR UPDATE`, organizationID, eventType, recipientScope).Scan(&id, &version)
-	return id, version, err
+func (r *Repository) LockRule(ctx context.Context, q database.Querier, organizationID, eventType, recipientScope string) (id string, version int64, enabled bool, err error) {
+	err = r.q(q).QueryRow(ctx, `SELECT id,version,enabled FROM fleet_partner_notification_rules WHERE organization_id=$1 AND event_type=$2 AND recipient_scope=$3 FOR UPDATE`, organizationID, eventType, recipientScope).Scan(&id, &version, &enabled)
+	return id, version, enabled, err
 }
 
 // UpdateRule rewrites a rule's delivery settings.

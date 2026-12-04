@@ -34,7 +34,7 @@ type Store interface {
 	InsertMessage(ctx context.Context, q database.Querier, id, organizationID, threadID, actorID string, in models.MessageInput, media []byte, deliveryStatus, key string) error
 	ListMessages(ctx context.Context, organizationID, threadID string) ([]map[string]any, error)
 
-	LockRule(ctx context.Context, q database.Querier, organizationID, eventType, recipientScope string) (string, int64, error)
+	LockRule(ctx context.Context, q database.Querier, organizationID, eventType, recipientScope string) (string, int64, bool, error)
 	UpdateRule(ctx context.Context, q database.Querier, organizationID, id string, channels, quiet json.RawMessage, timezone, severity string, escalation json.RawMessage, enabled bool) error
 	InsertRule(ctx context.Context, q database.Querier, id, organizationID, eventType, recipientScope string, channels, quiet json.RawMessage, timezone, severity string, escalation json.RawMessage, enabled bool) error
 	GetRule(ctx context.Context, organizationID, id string) (map[string]any, error)

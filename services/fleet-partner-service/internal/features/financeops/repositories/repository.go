@@ -217,8 +217,6 @@ func (r *Repository) MarkInvoiceVoided(ctx context.Context, q database.Querier, 
 	return err
 }
 
-
-
 // InsertInvoiceSnapshot stores the issued invoice snapshot.
 func (r *Repository) InsertInvoiceSnapshot(ctx context.Context, q database.Querier, organizationID, invoiceID string, version int64, snapshot []byte, actorID string) error {
 	_, err := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_invoice_snapshots(id,organization_id,invoice_id,invoice_version,snapshot,issued_by) VALUES($1,$2,$3,$4,$5,$6)`, ids.New("isn"), organizationID, invoiceID, version, snapshot, actorID)
@@ -237,18 +235,22 @@ func (r *Repository) CreditInvoiceTotals(ctx context.Context, q database.Querier
 //
 // Only an issued, partially paid or overdue invoice takes a payment status;
 // the change is appended to the status history.
-func (r *Repository) SetInvoicePaymentStatus(ctx context.Context, q database.Querier, organizationID, invoiceID, status string) error {
+//
+// X3: it returns the previous status and the new version so the caller can
+// announce invoice.partially_paid/paid; an invoice that took no payment
+// status returns ("", 0).
+func (r *Repository) SetInvoicePaymentStatus(ctx context.Context, q database.Querier, organizationID, invoiceID, status string) (string, int64, error) {
 	var previous string
 	var nv int64
 	err := r.q(q).QueryRow(ctx, `WITH prior AS (SELECT status FROM fleet_partner_invoices WHERE organization_id=$1 AND id=$2 FOR UPDATE)
 UPDATE fleet_partner_invoices i SET status=$3,paid_at=CASE WHEN $3='PAID' THEN now() ELSE paid_at END,version=version+1,updated_at=now() FROM prior WHERE i.organization_id=$1 AND i.id=$2 AND prior.status IN('ISSUED','PARTIALLY_PAID','OVERDUE') RETURNING prior.status,i.version`, organizationID, invoiceID, status).Scan(&previous, &nv)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return "", 0, nil
 	}
 	if err != nil || previous == status {
-		return err
+		return previous, nv, err
 	}
-	return r.InsertInvoiceStatusHistory(ctx, q, organizationID, invoiceID, models.InvoiceStatusChange{PreviousStatus: previous, NewStatus: status, Command: "payment", ActorType: "SYSTEM", ActorID: "payment-wallet-service", Version: nv})
+	return previous, nv, r.InsertInvoiceStatusHistory(ctx, q, organizationID, invoiceID, models.InvoiceStatusChange{PreviousStatus: previous, NewStatus: status, Command: "payment", ActorType: "SYSTEM", ActorID: "payment-wallet-service", Version: nv})
 }
 
 // InsertCreditNote stores a credit note.

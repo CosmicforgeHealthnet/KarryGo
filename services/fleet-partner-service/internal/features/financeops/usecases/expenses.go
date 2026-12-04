@@ -151,7 +151,7 @@ func (s *Service) ExpenseCommand(ctx context.Context, t tenant.Context, id, comm
 				return err
 			}
 		}
-		return s.record(ctx, tx, t, "expense."+command+"d.v1", "expense", id, nv, map[string]any{"expenseId": id, "status": next, "currency": state.Currency, "amountMinor": state.Amount})
+		return s.record(ctx, tx, t, models.ExpenseCommandEvent(command), "expense", id, nv, map[string]any{"expenseId": id, "status": next, "currency": state.Currency, "amountMinor": state.Amount})
 	})
 	if err != nil {
 		return nil, err
@@ -416,7 +416,7 @@ func (s *Service) UpdateClaim(ctx context.Context, t tenant.Context, id string, 
 		if err := s.o.Store.InsertClaimHistory(ctx, tx, t.OrganizationID, id, old, status, snapshot, t.ActorID); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, t, "claim.updated.v1", "claim", id, nv, map[string]any{"claimId": id, "status": status, "externalClaimReference": in.ExternalClaimReference})
+		return s.record(ctx, tx, t, "claim.updated.v1", "claim", id, nv, map[string]any{"claimId": id, "status": status, "previousStatus": old, "externalClaimReference": in.ExternalClaimReference})
 	})
 	if err != nil {
 		return nil, err

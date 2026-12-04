@@ -407,6 +407,15 @@ func TestUnknownOutcomeIsResolvedByReadBackNotResubmission(t *testing.T) {
 	if resolved.Status != walletmodels.AllocationCompleted {
 		t.Fatalf("status after read-back = %q, want COMPLETED", resolved.Status)
 	}
+	// Section 61.8 (X3): the claim for submission is announced once (the
+	// read-back never re-claims), and the confirmed allocation travels as
+	// wallet_allocation.succeeded.
+	if n := x3WireCount(t, f.pool, instruction.ID, "wallet_allocation.submitted"); n != 1 {
+		t.Fatalf("wallet_allocation.submitted events = %d, want 1", n)
+	}
+	if n := x3WireCount(t, f.pool, instruction.ID, "wallet_allocation.succeeded"); n != 1 {
+		t.Fatalf("wallet_allocation.succeeded events = %d, want 1", n)
+	}
 }
 
 // A stale local projection must fail a sensitive operation closed rather than

@@ -25,7 +25,9 @@ func moduleRoot(t *testing.T) string {
 }
 
 var (
-	literalEvent = regexp.MustCompile(`"((?:[a-z][a-z0-9_]*\.)+[a-z0-9_]+)\.v1"`)
+	// X3: raw-string (backtick) literals count too; training.expired and
+	// shift_assignment.no_show were emitted from a backtick table and missed.
+	literalEvent = regexp.MustCompile("[`\"]((?:[a-z][a-z0-9_]*\\.)+[a-z0-9_]+)\\.v1[`\"]")
 	dynamicEvent = regexp.MustCompile(`"((?:[a-z][a-z0-9_]*\.)+)" ?\+`)
 )
 
@@ -90,6 +92,35 @@ func TestEveryEmittedEventTypeIsCatalogued(t *testing.T) {
 	sort.Strings(missing)
 	for _, m := range missing {
 		t.Errorf("emitted event not in the Section 61 catalogue: %s", m)
+	}
+}
+
+// TestPayloadQualifiedNamesAreCatalogued proves every Section 61 name a
+// payload-qualified rule (ADR-019) can produce is catalogued and in Section
+// 61 form, and that each rule's source is a stored name Fleet emits.
+func TestPayloadQualifiedNamesAreCatalogued(t *testing.T) {
+	for _, name := range events.Section61QualifiedNames() {
+		if !events.InSection61Catalogue(name) {
+			t.Errorf("payload-qualified name %q is not catalogued", name)
+		}
+		if events.Section61Name(name) != name {
+			t.Errorf("payload-qualified name %q is not in Section 61 form", name)
+		}
+	}
+	root := moduleRoot(t)
+	var source strings.Builder
+	_ = filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") &&
+			!strings.Contains(path, "section61_qualified.go") {
+			raw, _ := os.ReadFile(path)
+			source.Write(raw)
+		}
+		return nil
+	})
+	for _, stored := range events.Section61QualifiedSources() {
+		if !strings.Contains(source.String(), stored+".v1") && !strings.Contains(source.String(), stored+"\"") {
+			t.Errorf("payload-qualified rule source %q is not emitted anywhere", stored)
+		}
 	}
 }
 
