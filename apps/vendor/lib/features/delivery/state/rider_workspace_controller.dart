@@ -202,7 +202,7 @@ class RiderWorkspaceController extends ChangeNotifier {
     if (attempt.pending == null && !actions.contains(action)) return false;
     if (attempt.pending == null &&
         ['complete-delivery', 'return'].contains(action) &&
-        (evidence?.trim().isNotEmpty != true ||
+        ((action == 'return' && evidence?.trim().isNotEmpty != true) ||
             !['OTP', 'QR'].contains(method) ||
             credential?.isNotEmpty != true)) {
       return false;

@@ -61,6 +61,9 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
 
   Future<void> action(String action) async {
     final secure = ['complete-delivery', 'return'].contains(action);
+    // Delivery uses the customer's code alone; the server resolves the live
+    // handover. Returns still name the handover the branch issued.
+    final needsReference = action == 'return';
     final pending = c.attempt.pending;
     final saved = pending == null
         ? <String, dynamic>{}
@@ -96,15 +99,17 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
               ),
               const SizedBox(height: 20),
               if (secure) ...[
-                TextField(
-                  controller: evidence,
-                  readOnly: pending != null,
-                  decoration: const InputDecoration(
-                    labelText: 'Handover reference',
+                if (needsReference) ...[
+                  TextField(
+                    controller: evidence,
+                    readOnly: pending != null,
+                    decoration: const InputDecoration(
+                      labelText: 'Handover reference',
+                    ),
+                    onChanged: (_) => set(() {}),
                   ),
-                  onChanged: (_) => set(() {}),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
+                ],
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(
@@ -152,7 +157,8 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
               SettingsAction(
                 'Review verification',
                 onPressed: secure
-                    ? (evidence.text.trim().isEmpty || credential.text.isEmpty
+                    ? ((needsReference && evidence.text.trim().isEmpty) ||
+                              credential.text.isEmpty
                           ? null
                           : () => Navigator.pop(context, {
                               'evidence': evidence.text.trim(),
