@@ -15,7 +15,9 @@ package respond
 import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/redact"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"sync/atomic"
@@ -116,7 +118,9 @@ func errorBody(c *gin.Context, err error) (int, ErrorBody) {
 	c.Set(ErrorCodeContextKey, string(appErr.Code))
 	requestID := httpx.GetRequestID(c)
 	if appErr.Status >= http.StatusInternalServerError {
-		log.Printf("request_id=%s status=%d code=%s error=%v", requestID, appErr.Status, appErr.Code, err)
+		// The cause is scrubbed: a downstream error can carry a token, a
+		// one-time code or a full identifier (Section 66 SEC-004).
+		log.Printf("request_id=%s status=%d code=%s error=%s", requestID, appErr.Status, appErr.Code, redact.Text(fmt.Sprint(err)))
 	}
 	details := appErr.Fields
 	if details == nil {

@@ -78,6 +78,24 @@ func (s *Service) generateOne(ctx context.Context, cfg WorkerConfig, job models.
 	if !registered {
 		return s.failAttempt(ctx, cfg, job, "exporter_not_registered")
 	}
+	// Section 66 EXP-001: the file is generated for a person, so the person
+	// must still hold the export and dataset permissions at the job's branch
+	// when it is generated. A requester who lost them gets no file: the job
+	// is dead-lettered at once (no retry), and an operator replay re-checks.
+	if s.opts.Requesters != nil {
+		decision, err := s.opts.Requesters.RequesterStillAuthorized(ctx, job.OrganizationID, job.CreatedBy,
+			job.BranchID, models.RequiredPermissions(job.ExportType))
+		if err != nil {
+			return s.failAttempt(ctx, cfg, job, "requester_check_failed")
+		}
+		if decision == RequesterRevoked {
+			_ = s.opts.Repository.Attempt(ctx, job.OrganizationID, job.ID, "FAILED", "requester_not_authorized", job.Attempts)
+			_ = s.opts.Repository.Fail(ctx, cfg.Owner, job.ID, "requester_not_authorized", 0)
+			s.opts.Metrics.IncCounter("fleet_partner_exports_failed_total",
+				map[string]string{"exportType": job.ExportType, "reason": "requester_not_authorized"}, 1)
+			return outcomeDeadLettered
+		}
+	}
 	if s.opts.Media == nil {
 		return s.failAttempt(ctx, cfg, job, "media_unavailable")
 	}

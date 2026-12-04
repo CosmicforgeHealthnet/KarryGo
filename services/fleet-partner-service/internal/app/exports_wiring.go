@@ -519,6 +519,7 @@ func BuildExportsService(cfg config.Config, pool *pgxpool.Pool, publisher *event
 		},
 		MaxRows:      cfg.ExportsMaxRows,
 		RetentionTTL: time.Duration(cfg.ExportsRetentionHours) * time.Hour,
+		Requesters:   NewExportRequesterAuthority(pool),
 	})
 }
 

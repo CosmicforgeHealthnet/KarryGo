@@ -270,13 +270,26 @@ func (s *Service) runCommit(ctx context.Context, cfg GenericWorkerConfig, job mo
 		return
 	}
 
+	t := tenantFor(job)
+	// Section 66 IMP-001: re-check the file between the commit command and
+	// this pass too; a changed file commits nothing.
+	if err := s.requireValidatedFile(ctx, t, job); err != nil {
+		code := "media_unavailable"
+		if apperrors.From(err).Code == "import_file_changed" {
+			code = "file_fingerprint_changed"
+		}
+		s.failGenericAttempt(ctx, cfg, job, code, result)
+		return
+	}
+
+	// Only rows still VALID are committed: a row an earlier, interrupted pass
+	// already committed is COMMITTED and is not offered again (Section 66
+	// IMP-002), so a resumed pass continues where the crash left off.
 	rows, err := s.opts.Repository.ListLatestGenericRows(ctx, nil, job.OrganizationID, job.ID, models.RowStatusValid)
 	if err != nil {
 		s.failGenericAttempt(ctx, cfg, job, "rows_unavailable", result)
 		return
 	}
-
-	t := tenantFor(job)
 	committed, failed := 0, 0
 	var errorRows []map[string]any
 	cancelled := false
@@ -305,6 +318,19 @@ func (s *Service) runCommit(ctx context.Context, cfg GenericWorkerConfig, job mo
 	}
 	if cancelled {
 		return
+	}
+	// The job's totals cover every pass, not just this one: after a crash and
+	// resume, rows committed before the crash still count.
+	if latest, listErr := s.opts.Repository.ListLatestGenericRows(ctx, nil, job.OrganizationID, job.ID, ""); listErr == nil {
+		committed, failed = 0, 0
+		for _, row := range latest {
+			switch row.Status {
+			case models.RowStatusCommitted:
+				committed++
+			case models.RowStatusFailed:
+				failed++
+			}
+		}
 	}
 
 	status := models.StatusCommitted

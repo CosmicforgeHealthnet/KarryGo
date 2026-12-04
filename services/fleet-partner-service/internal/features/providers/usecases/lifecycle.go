@@ -46,6 +46,17 @@ func (s *Service) RecordAssociationOutcome(ctx context.Context, organizationID s
 		return errorcodes.Conflict(errorcodes.ProviderMembershipNotActive,
 			"The provider's decision no longer applies to this membership.")
 	}
+	// Section 66 IAM-007: an expired invitation cannot be accepted, even in
+	// the window before the lifecycle worker marks it EXPIRED. A decline is
+	// still recorded.
+	if accepted {
+		if invitation, err := s.opts.Providers.GetInvitationByMembership(ctx, organizationID, membershipID); err == nil &&
+			(invitation.Status == models.InvitationExpired ||
+				(invitation.Status == models.InvitationPending && !invitation.ExpiresAt.After(s.opts.Now()))) {
+			return errorcodes.Conflict("provider_invitation_expired",
+				"This invitation has expired. Ask the organization to send a new one.")
+		}
+	}
 
 	err = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
 		if invitation, err := s.opts.Providers.GetInvitationByMembership(ctx, organizationID, membershipID); err == nil {
