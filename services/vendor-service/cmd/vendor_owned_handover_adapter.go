@@ -46,6 +46,7 @@ func (a *vendorOwnedRuntimeHandover) binding(ctx context.Context, r fulfilmentgr
 	b.Authority = "VENDOR_OWN_DELIVERY"
 	return b, nil
 }
+
 // PickupCode reads the bound rider's live pickup code from Dispatch.
 func (a *vendorOwnedRuntimeHandover) PickupCode(ctx context.Context, r fulfilmentgroup.VendorHandoverRequest) (fulfilmentgroup.RiderPickupCode, error) {
 	b, err := a.binding(ctx, r)

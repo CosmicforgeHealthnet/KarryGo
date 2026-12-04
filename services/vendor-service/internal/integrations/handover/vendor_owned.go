@@ -69,6 +69,7 @@ func (a *VendorOwned) Read(ctx context.Context, b Binding, stage, correlation st
 	}
 	return data.toVendor(b)
 }
+
 // ProviderCredential is a live pickup or return code for the mission's bound
 // rider, read from Dispatch so the rider's app can show it to branch staff.
 // It is passed straight through and never stored.
