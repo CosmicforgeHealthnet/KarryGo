@@ -10,10 +10,8 @@
 #                                       rotated or printed
 # No secret is ever written here.
 
-# Private media objects (Fleet exports, documents, proof files) are encrypted
-# at rest (FLEET-7h.c). Media refuses to boot in staging without this key once
-# its private API is on, so this runs before (or with) that media deploy.
-KEYGEN media-file-service MEDIA_FILE_PRIVATE_ENCRYPTION_KEYS 32
+# media-file-service is retired (served by CF Media since 2026-12-04), so its
+# MEDIA_FILE_PRIVATE_ENCRYPTION_KEYS is no longer generated here.
 
 # Company activation (Fleet ADR-006): Fleet submits companies to Verification
 # and reads decisions back; Verification delivers decisions to Fleet.
