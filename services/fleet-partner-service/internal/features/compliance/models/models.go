@@ -79,6 +79,14 @@ type Status struct {
 	UpdatedAt            time.Time       `json:"updatedAt"`
 }
 
+// ExpiredBlockingStatus is an EXPIRED status of an active requirement that
+// blocks operation, with what a restriction for it needs.
+type ExpiredBlockingStatus struct {
+	Status
+	RequirementCode string
+	Severity        string
+}
+
 type Restriction struct {
 	ID                  string          `json:"id"`
 	OrganizationID      string          `json:"organizationId"`
@@ -208,6 +216,29 @@ type CheckInput struct {
 	SourceType       string `json:"sourceType"`
 	SourceReference  string `json:"sourceReference"`
 	SourceVersion    int64  `json:"sourceVersion"`
+	// The operating context the subject is checked for (Section 66
+	// COMP-001). A requirement scoped to a service, asset type, jurisdiction
+	// or location applies only where the context matches it. An empty
+	// context field cannot rule a scoped requirement out, so it still applies
+	// (fail closed).
+	ServiceType           string `json:"serviceType,omitempty"`
+	AssetType             string `json:"assetType,omitempty"`
+	JurisdictionReference string `json:"jurisdictionReference,omitempty"`
+	LocationReference     string `json:"locationReference,omitempty"`
+}
+
+// AppliesTo reports whether the requirement governs a subject checked in the
+// given operating context: every scope the requirement declares must either
+// match the context or be unknown in it.
+func (r Requirement) AppliesTo(in CheckInput) bool {
+	for _, scope := range [][2]string{{r.ServiceType, in.ServiceType}, {r.AssetType, in.AssetType},
+		{r.JurisdictionReference, in.JurisdictionReference}, {r.LocationReference, in.LocationReference}} {
+		required, actual := strings.TrimSpace(scope[0]), strings.TrimSpace(scope[1])
+		if required != "" && actual != "" && !strings.EqualFold(required, actual) {
+			return false
+		}
+	}
+	return true
 }
 
 // StateRank orders evaluation states from least to most restrictive, so the

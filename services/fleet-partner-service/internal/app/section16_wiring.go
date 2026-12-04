@@ -7,6 +7,7 @@ import (
 	routeshttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/routes/http"
 	trackinghttp "cosmicforge/logistics/services/fleet-partner-service/internal/features/tracking/http"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/idempotency"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	eligibilityusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/eligibility/usecases"
 	privateusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/usecases"
 	routesclients "cosmicforge/logistics/services/fleet-partner-service/internal/features/routes/clients"
+	routesmodels "cosmicforge/logistics/services/fleet-partner-service/internal/features/routes/models"
 	routesrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/routes/repositories"
 	routesusecases "cosmicforge/logistics/services/fleet-partner-service/internal/features/routes/usecases"
 	trackingrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/tracking/repositories"
@@ -51,10 +53,27 @@ func (a section16CandidateSource) Facts(ctx context.Context, org, branch, source
 		return nil, errors.New("eligibility service unavailable")
 	}
 	service, vehicle := "DISPATCH", ""
+	// Section 66 ROUTE-003: the route's own load and cargo are hard
+	// constraints of their own, never inferred from provider eligibility.
+	var load float64
+	cargoAllowed := true
 	if sourceType == "ROUTE" {
-		if e := a.pool.QueryRow(ctx, `SELECT execution_service,vehicle_or_truck_reference FROM fleet_partner_route_plans WHERE organization_id=$1 AND id=$2 AND branch_id=$3`, org, sourceID, branch).Scan(&service, &vehicle); e != nil {
+		var snapshot json.RawMessage
+		if e := a.pool.QueryRow(ctx, `SELECT execution_service,vehicle_or_truck_reference,constraint_snapshot FROM fleet_partner_route_plans WHERE organization_id=$1 AND id=$2 AND branch_id=$3`, org, sourceID, branch).Scan(&service, &vehicle, &snapshot); e != nil {
 			return nil, e
 		}
+		constraints, e := routesmodels.ParseRouteConstraints(snapshot)
+		if e != nil {
+			return nil, e
+		}
+		load = constraints.PlannedLoad
+		// A cargo item that is neither cleared nor approved blocks the route,
+		// exactly as it blocks its shipment (shipments.RestrictionBlocksShipment).
+		var restricted bool
+		if e = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM fleet_partner_route_stops rs JOIN fleet_partner_cargo_items ci ON ci.organization_id=rs.organization_id AND ci.shipment_id=rs.shipment_id WHERE rs.organization_id=$1 AND rs.route_plan_id=$2 AND ci.restricted_item_status NOT IN('NOT_RESTRICTED','COMPLIANCE_APPROVED'))`, org, sourceID).Scan(&restricted); e != nil {
+			return nil, e
+		}
+		cargoAllowed = !restricted
 	}
 	rows, e := a.pool.Query(ctx, `SELECT m.id,COALESCE(m.provider_id,''),m.service_category,m.status,COALESCE(m.home_branch_id,''),m.version,EXISTS(SELECT 1 FROM fleet_partner_provider_capabilities c WHERE c.organization_id=m.organization_id AND c.membership_id=m.id AND c.status='ACTIVE' AND (c.valid_until IS NULL OR c.valid_until>now())),NOT EXISTS(SELECT 1 FROM fleet_partner_private_assignments pa WHERE pa.organization_id=m.organization_id AND pa.provider_membership_id=m.id AND pa.status IN('ACCEPTED','READY_FOR_EXECUTION','IN_PROGRESS')) FROM fleet_partner_organization_provider_memberships m WHERE m.organization_id=$1 AND m.service_category=$2 AND m.status IN('ACTIVE','SUSPENDED') ORDER BY m.id`, org, service)
 	if e != nil {
@@ -70,38 +89,72 @@ func (a section16CandidateSource) Facts(ctx context.Context, org, branch, source
 			return nil, e
 		}
 		decision, x := a.eligibility.Evaluate(ctx, eligibilityusecases.EvaluateInput{Actor: eligibilityusecases.Actor{OrganizationID: org, ActorType: eligibilitymodels.ActorSystem, ActorID: "section16-candidate-gate"}, OperationType: eligibilitymodels.OperationAssignment, SubjectType: eligibilitymodels.SubjectProvider, SubjectID: membership, MembershipID: membership, ServiceCategory: service, AssetReference: vehicle, CorrelationID: sourceID})
-		eligible := x == nil && decision != nil && decision.Status == eligibilitymodels.StatusEligible
-		if eligible {
-			if a.restrictions == nil {
-				eligible = false
-			} else {
-				for _, subject := range [][2]string{{"ORGANIZATION", org}, {"PROVIDER", membership}, {"ASSET", vehicle}} {
-					if subject[1] == "" {
-						continue
-					}
-					restricted, gateErr := a.restrictions.Restricted(ctx, org, subject[0], subject[1])
-					if gateErr != nil || restricted {
-						eligible = false
-						break
-					}
+		facts := section16Verdicts{eligibility: x == nil && decision != nil && decision.Status == eligibilitymodels.StatusEligible, safety: a.restrictions != nil, workforce: true, vehicle: vehicle != "", capacity: true, cargo: cargoAllowed}
+		if a.restrictions != nil {
+			for _, subject := range [][2]string{{"ORGANIZATION", org}, {"PROVIDER", membership}, {"ASSET", vehicle}} {
+				if subject[1] == "" {
+					continue
+				}
+				restricted, gateErr := a.restrictions.Restricted(ctx, org, subject[0], subject[1])
+				if gateErr != nil || restricted {
+					facts.safety = false
+					break
 				}
 			}
 		}
-		if eligible && a.workforce != nil {
+		if a.workforce != nil {
 			v, gateErr := a.workforce.Evaluate(ctx, org, membership, service, "", time.Now())
-			eligible = gateErr == nil && v.Eligible
+			facts.workforce = gateErr == nil && v.Eligible
 		}
-		if eligible && vehicle != "" && a.assets != nil {
-			v, gateErr := a.assets.Evaluate(ctx, org, vehicle, membership, "", 0, service, time.Now())
-			eligible = gateErr == nil && v.Eligible
+		if vehicle != "" && a.assets != nil {
+			v, gateErr := a.assets.Evaluate(ctx, org, vehicle, membership, "", load, service, time.Now())
+			facts.vehicle, facts.capacity = section16AssetVerdict(v.HardBlocks, gateErr == nil && v.Eligible)
 		}
-		fresh := "UNKNOWN"
-		if eligible {
-			fresh = "FRESH"
-		}
-		out = append(out, dispatchmodels.CandidateFact{ProviderID: provider, ProviderMembershipID: membership, VehicleReference: vehicle, ExecutionService: category, MembershipActive: status == "ACTIVE", ProviderActive: status == "ACTIVE", CapabilityMatch: capability, Available: eligible, VehicleEligible: eligible && vehicle != "", CapacityOK: eligible, BranchAllowed: home == "" || home == branch, CargoAllowed: eligible, SafetyAllowed: eligible, ReservationFree: eligible, ActiveWorkFree: free, TrackingFreshness: fresh, SourceVersions: map[string]int64{"membership": version}})
+		out = append(out, facts.candidate(dispatchmodels.CandidateFact{ProviderID: provider, ProviderMembershipID: membership, VehicleReference: vehicle, ExecutionService: category, MembershipActive: status == "ACTIVE", ProviderActive: status == "ACTIVE", CapabilityMatch: capability, BranchAllowed: home == "" || home == branch, ActiveWorkFree: free, SourceVersions: map[string]int64{"membership": version}}))
 	}
 	return out, rows.Err()
+}
+
+// section16Verdicts are the independent gate results behind one candidate.
+// Section 66 ROUTE-003: each hard constraint keeps its own verdict, so a
+// capacity shortfall reports CAPACITY_EXCEEDED and a restricted cargo
+// CARGO_RESTRICTED instead of every check collapsing into one eligibility
+// bit that blocked or passed everything together.
+type section16Verdicts struct {
+	eligibility, safety, workforce, vehicle, capacity, cargo bool
+}
+
+// candidate fills the gate-derived facts of base.
+func (v section16Verdicts) candidate(base dispatchmodels.CandidateFact) dispatchmodels.CandidateFact {
+	base.Available = v.eligibility && v.workforce
+	base.SafetyAllowed = v.safety
+	base.VehicleEligible = v.vehicle
+	base.CapacityOK = v.capacity
+	base.CargoAllowed = v.cargo
+	base.ReservationFree = v.vehicle || base.VehicleReference == ""
+	base.TrackingFreshness = "UNKNOWN"
+	if base.Available && base.SafetyAllowed {
+		base.TrackingFreshness = "FRESH"
+	}
+	return base
+}
+
+// section16AssetVerdict splits the asset gate into vehicle eligibility and
+// capacity: an asset whose only block is insufficient capacity is an
+// eligible vehicle that cannot carry this load.
+func section16AssetVerdict(blocks []string, eligible bool) (vehicleOK, capacityOK bool) {
+	if eligible {
+		return true, true
+	}
+	capacityOK, vehicleOK = true, len(blocks) > 0
+	for _, b := range blocks {
+		if b == "ASSET_CAPACITY_INSUFFICIENT" {
+			capacityOK = false
+		} else {
+			vehicleOK = false
+		}
+	}
+	return vehicleOK, capacityOK
 }
 
 // Section16 is the Section 16 composition: dispatch planning, route

@@ -135,10 +135,11 @@ type recordView struct {
 	Source                  string `json:"source"`
 	VerificationStatus      string `json:"verificationStatus"`
 	Version                 int64  `json:"version"`
+	SupersedesProofRecordID string `json:"supersedesProofRecordId,omitempty"`
 }
 
 func view(r models.Record) recordView {
-	return recordView{r.ID, r.PolicySnapshotReference, r.ProofType, r.OrderID, r.ShipmentID, r.PackageID, r.RouteStopID, r.AssignmentID, r.CanonicalTripReference, r.ActorType, r.ActorReference, r.MediaFileID, r.SafeValueMetadata, r.SourceTimestamp, r.ReceivedAt, r.Source, r.VerificationStatus, r.Version}
+	return recordView{r.ID, r.PolicySnapshotReference, r.ProofType, r.OrderID, r.ShipmentID, r.PackageID, r.RouteStopID, r.AssignmentID, r.CanonicalTripReference, r.ActorType, r.ActorReference, r.MediaFileID, r.SafeValueMetadata, r.SourceTimestamp, r.ReceivedAt, r.Source, r.VerificationStatus, r.Version, r.SupersedesProofRecordID}
 }
 func (h *Handler) createRecord(c *gin.Context) {
 	t, ok := h.gate(c, "proof.record")

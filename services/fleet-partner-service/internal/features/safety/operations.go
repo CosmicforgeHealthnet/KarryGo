@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
@@ -333,12 +334,26 @@ func (s *OperationsService) AddEvidence(ctx context.Context, t tenant.Context, i
 	v.CapturedBy = t.ActorID
 	v.HashMetadata = safeJSON(v.HashMetadata, "{}")
 	v.SafeMetadata = safeJSON(v.SafeMetadata, "{}")
+	v.SupersedesEvidenceID = strings.TrimSpace(v.SupersedesEvidenceID)
 	e := s.tx(ctx, func(tx pgx.Tx) error {
-		e := tx.QueryRow(ctx, `INSERT INTO fleet_partner_incident_evidence(id,organization_id,incident_id,media_file_id,hash_metadata,captured_by,captured_at,source_time,safe_metadata)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING created_at`, v.ID, v.OrganizationID, v.IncidentID, v.MediaFileID, v.HashMetadata, v.CapturedBy, v.CapturedAt, v.SourceTime, v.SafeMetadata).Scan(&v.CreatedAt)
+		if v.SupersedesEvidenceID != "" {
+			var found bool
+			if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM fleet_partner_incident_evidence WHERE organization_id=$1 AND incident_id=$2 AND id=$3)`, v.OrganizationID, v.IncidentID, v.SupersedesEvidenceID).Scan(&found); e != nil {
+				return e
+			}
+			if !found {
+				return apperrors.NotFound("Incident evidence not found.", nil)
+			}
+		}
+		e := tx.QueryRow(ctx, `INSERT INTO fleet_partner_incident_evidence(id,organization_id,incident_id,media_file_id,hash_metadata,captured_by,captured_at,source_time,safe_metadata,supersedes_evidence_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,'')) RETURNING created_at`, v.ID, v.OrganizationID, v.IncidentID, v.MediaFileID, v.HashMetadata, v.CapturedBy, v.CapturedAt, v.SourceTime, v.SafeMetadata, v.SupersedesEvidenceID).Scan(&v.CreatedAt)
+		var pgErr *pgconn.PgError
+		if errors.As(e, &pgErr) && pgErr.Code == "23505" && strings.Contains(pgErr.ConstraintName, "supersedes") {
+			return apperrors.Conflict("The incident evidence has already been superseded.", nil)
+		}
 		if e != nil {
 			return e
 		}
-		return s.record(ctx, tx, t, "incident.evidence_attached.v1", "incident", incidentID, 1, map[string]any{"incidentId": incidentID, "evidenceId": v.ID, "mediaFileId": v.MediaFileID})
+		return s.record(ctx, tx, t, "incident.evidence_attached.v1", "incident", incidentID, 1, map[string]any{"incidentId": incidentID, "evidenceId": v.ID, "mediaFileId": v.MediaFileID, "supersedesEvidenceId": v.SupersedesEvidenceID})
 	})
 	return v, e
 }

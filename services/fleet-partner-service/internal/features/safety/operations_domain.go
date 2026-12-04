@@ -118,6 +118,10 @@ type Evidence struct {
 	SourceTime     *time.Time      `json:"sourceTime"`
 	SafeMetadata   json.RawMessage `json:"safeMetadata"`
 	CreatedAt      time.Time       `json:"createdAt"`
+	// SupersedesEvidenceID names the evidence this record corrects (Section
+	// 66 SAFE-001). Captured evidence is append-only: a correction is a new
+	// record and the original stays exactly as captured.
+	SupersedesEvidenceID string `json:"supersedesEvidenceId,omitempty"`
 }
 type CorrectiveAction struct {
 	ID                       string          `json:"id"`

@@ -95,23 +95,49 @@ func (s *Service) Create(ctx context.Context, t tenant.Context, in CreateInput) 
 	if err := s.enabled(true); err != nil {
 		return models.Package{}, err
 	}
+	var created models.Package
+	err := s.withTx(ctx, func(tx pgx.Tx) error {
+		var e error
+		created, e = s.CreateTx(ctx, tx, t, in)
+		return e
+	})
+	return created, err
+}
+
+// ValidateCreate applies the package input rules without writing anything
+// (Section 66 ORD-001: a nested order is validated whole before any write).
+func ValidateCreate(in CreateInput) error {
 	if !models.ValidPositiveDecimal(in.Length) || !models.ValidPositiveDecimal(in.Width) || !models.ValidPositiveDecimal(in.Height) || !models.ValidPositiveDecimal(in.Weight) {
-		return models.Package{}, apperrors.BadRequest("Dimensions and weight must be positive decimal values with at most three decimal places.", nil)
+		return apperrors.BadRequest("Dimensions and weight must be positive decimal values with at most three decimal places.", nil)
 	}
-	dim := strings.ToUpper(strings.TrimSpace(in.DimensionUnit))
-	weightUnit := strings.ToUpper(strings.TrimSpace(in.WeightUnit))
+	dim, weightUnit := strings.ToUpper(strings.TrimSpace(in.DimensionUnit)), strings.ToUpper(strings.TrimSpace(in.WeightUnit))
 	if dim != "CM" && dim != "M" && dim != "IN" {
-		return models.Package{}, apperrors.BadRequest("dimensionUnit must be CM, M or IN.", nil)
+		return apperrors.BadRequest("dimensionUnit must be CM, M or IN.", nil)
 	}
 	if weightUnit != "KG" && weightUnit != "G" && weightUnit != "LB" {
-		return models.Package{}, apperrors.BadRequest("weightUnit must be KG, G or LB.", nil)
+		return apperrors.BadRequest("weightUnit must be KG, G or LB.", nil)
 	}
 	currency := strings.ToUpper(strings.TrimSpace(in.DeclaredValueCurrency))
 	if len(currency) != 3 || in.DeclaredValueAmountMinor < 0 {
-		return models.Package{}, apperrors.BadRequest("Declared value is invalid.", nil)
+		return apperrors.BadRequest("Declared value is invalid.", nil)
 	}
+	return nil
+}
+
+// CreateTx adds a package inside the caller's transaction, so a package
+// created with its order and shipment commits with them or not at all.
+func (s *Service) CreateTx(ctx context.Context, tx pgx.Tx, t tenant.Context, in CreateInput) (models.Package, error) {
+	if err := s.enabled(true); err != nil {
+		return models.Package{}, err
+	}
+	if err := ValidateCreate(in); err != nil {
+		return models.Package{}, err
+	}
+	dim := strings.ToUpper(strings.TrimSpace(in.DimensionUnit))
+	weightUnit := strings.ToUpper(strings.TrimSpace(in.WeightUnit))
+	currency := strings.ToUpper(strings.TrimSpace(in.DeclaredValueCurrency))
 	var created models.Package
-	err := s.withTx(ctx, func(tx pgx.Tx) error {
+	err := func() error {
 		shipment, e := s.opts.Shipments.GetShipment(ctx, tx, t.OrganizationID, strings.TrimSpace(in.ShipmentID))
 		if e != nil {
 			return notFound()
@@ -149,7 +175,7 @@ func (s *Service) Create(ctx context.Context, t tenant.Context, in CreateInput) 
 			return s.opts.Events.Publish(ctx, tx, "package.created.v1", "package", created.ID, created.Version, t.OrganizationID, t.CorrelationID, map[string]any{"packageId": created.ID, "shipmentId": created.ShipmentID, "status": created.Status})
 		}
 		return nil
-	})
+	}()
 	return created, err
 }
 func (s *Service) Get(ctx context.Context, t tenant.Context, id string) (models.Package, error) {

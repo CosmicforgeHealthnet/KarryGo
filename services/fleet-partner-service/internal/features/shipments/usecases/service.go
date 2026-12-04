@@ -414,6 +414,53 @@ type AddCargoItemInput struct {
 	DeclaredValueCurrency    string
 }
 
+// validateCargoItem applies the cargo-item rules shared by AddCargoItem and
+// the nested order creation (Section 66 ORD-001/ORD-002). It returns the
+// trimmed description, the effective handling category and the
+// server-computed restricted-item status.
+func validateCargoItem(in AddCargoItemInput) (description, category, restrictedStatus string, err error) {
+	description = strings.TrimSpace(in.Description)
+	if description == "" {
+		return "", "", "", apperrors.Validation("description is required.",
+			[]apperrors.FieldViolation{{Field: "description", Message: "required"}})
+	}
+	if err := models.ValidateQuantity(in.Quantity); err != nil {
+		return "", "", "", apperrors.Validation("quantity must be a positive decimal.",
+			[]apperrors.FieldViolation{{Field: "quantity", Message: "invalid"}})
+	}
+	if strings.TrimSpace(in.Unit) == "" {
+		return "", "", "", apperrors.Validation("unit is required.",
+			[]apperrors.FieldViolation{{Field: "unit", Message: "required"}})
+	}
+	category = in.HandlingCategory
+	if category == "" {
+		category = models.HandlingGeneral
+	}
+	if !models.ValidHandlingCategory(category) {
+		return "", "", "", apperrors.Validation("handlingCategory is not recognized.",
+			[]apperrors.FieldViolation{{Field: "handlingCategory", Message: "unsupported"}})
+	}
+	if in.TemperatureMin != nil && in.TemperatureMax != nil && *in.TemperatureMax < *in.TemperatureMin {
+		return "", "", "", apperrors.Validation("temperatureMax must not be below temperatureMin.",
+			[]apperrors.FieldViolation{{Field: "temperatureMax", Message: "below_min"}})
+	}
+	if in.DeclaredValueAmountMinor < 0 {
+		return "", "", "", apperrors.Validation("declaredValueAmountMinor must not be negative.",
+			[]apperrors.FieldViolation{{Field: "declaredValueAmountMinor", Message: "negative"}})
+	}
+	if !models.ValidateCurrency(in.DeclaredValueCurrency) {
+		return "", "", "", apperrors.Validation("declaredValueCurrency must be a three-letter ISO 4217 code.",
+			[]apperrors.FieldViolation{{Field: "declaredValueCurrency", Message: "invalid"}})
+	}
+
+	restrictedStatus = models.RestrictionNotRestricted
+	if models.RequiresComplianceReview(category) {
+		restrictedStatus = models.RestrictionRequiresReview
+	}
+
+	return description, category, restrictedStatus, nil
+}
+
 // AddCargoItem attaches a cargo item to a still-editable shipment.
 //
 // The restricted-item status is never caller-settable: it is computed
@@ -424,43 +471,9 @@ func (s *Service) AddCargoItem(ctx context.Context, t tenant.Context, shipmentID
 	if err := s.requireWritable(); err != nil {
 		return models.CargoItem{}, err
 	}
-	description := strings.TrimSpace(in.Description)
-	if description == "" {
-		return models.CargoItem{}, apperrors.Validation("description is required.",
-			[]apperrors.FieldViolation{{Field: "description", Message: "required"}})
-	}
-	if err := models.ValidateQuantity(in.Quantity); err != nil {
-		return models.CargoItem{}, apperrors.Validation("quantity must be a positive decimal.",
-			[]apperrors.FieldViolation{{Field: "quantity", Message: "invalid"}})
-	}
-	if strings.TrimSpace(in.Unit) == "" {
-		return models.CargoItem{}, apperrors.Validation("unit is required.",
-			[]apperrors.FieldViolation{{Field: "unit", Message: "required"}})
-	}
-	category := in.HandlingCategory
-	if category == "" {
-		category = models.HandlingGeneral
-	}
-	if !models.ValidHandlingCategory(category) {
-		return models.CargoItem{}, apperrors.Validation("handlingCategory is not recognized.",
-			[]apperrors.FieldViolation{{Field: "handlingCategory", Message: "unsupported"}})
-	}
-	if in.TemperatureMin != nil && in.TemperatureMax != nil && *in.TemperatureMax < *in.TemperatureMin {
-		return models.CargoItem{}, apperrors.Validation("temperatureMax must not be below temperatureMin.",
-			[]apperrors.FieldViolation{{Field: "temperatureMax", Message: "below_min"}})
-	}
-	if in.DeclaredValueAmountMinor < 0 {
-		return models.CargoItem{}, apperrors.Validation("declaredValueAmountMinor must not be negative.",
-			[]apperrors.FieldViolation{{Field: "declaredValueAmountMinor", Message: "negative"}})
-	}
-	if !models.ValidateCurrency(in.DeclaredValueCurrency) {
-		return models.CargoItem{}, apperrors.Validation("declaredValueCurrency must be a three-letter ISO 4217 code.",
-			[]apperrors.FieldViolation{{Field: "declaredValueCurrency", Message: "invalid"}})
-	}
-
-	restrictedStatus := models.RestrictionNotRestricted
-	if models.RequiresComplianceReview(category) {
-		restrictedStatus = models.RestrictionRequiresReview
+	description, category, restrictedStatus, verr := validateCargoItem(in)
+	if verr != nil {
+		return models.CargoItem{}, verr
 	}
 
 	var created models.CargoItem

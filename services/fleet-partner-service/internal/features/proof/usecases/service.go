@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
@@ -178,7 +179,7 @@ func (s *Service) snapshot(ctx context.Context, org, id string) (models.PolicySn
 	}
 	return snap, p, nil
 }
-func (s *Service) media(ctx context.Context, t tenant.Context, id string) error {
+func (s *Service) media(ctx context.Context, t tenant.Context, id, proofType string) error {
 	if s.o.Media == nil || !s.o.Media.Configured() {
 		return apperrors.Unavailable("Media authority is unavailable.", nil)
 	}
@@ -189,7 +190,22 @@ func (s *Service) media(ctx context.Context, t tenant.Context, id string) error 
 	if !m.Ready() || m.OwnerID != t.OrganizationID {
 		return apperrors.Forbidden("Media ownership or safety validation failed.", nil)
 	}
+	if !proofMediaPurpose(proofType, m.Purpose) {
+		return apperrors.Forbidden("Media was not uploaded for proof capture.", nil)
+	}
 	return nil
+}
+
+// proofMediaPurpose reports whether a Media file uploaded for purpose may
+// back a proof of proofType (Section 66 PROOF-001). A file uploaded for any
+// other purpose -- a profile photo, an import, a company document -- is never
+// attached as delivery proof, even when the organization owns it.
+func proofMediaPurpose(proofType, purpose string) bool {
+	purpose = strings.ToUpper(strings.TrimSpace(purpose))
+	if strings.Contains(purpose, "PROOF") {
+		return true
+	}
+	return proofType == "SIGNATURE" && strings.Contains(purpose, "SIGNATURE")
 }
 func (s *Service) hash(org, policy, typ, value string) (string, error) {
 	if len(s.o.HashSecret) < 32 {
@@ -250,7 +266,7 @@ func (s *Service) CreateRecord(ctx context.Context, t tenant.Context, in models.
 		return models.Record{}, apperrors.BadRequest("Coordinates are required for location proof.", nil)
 	}
 	if in.MediaFileID != "" {
-		if e = s.media(ctx, t, in.MediaFileID); e != nil {
+		if e = s.media(ctx, t, in.MediaFileID, in.ProofType); e != nil {
 			return models.Record{}, e
 		}
 		verified = "VERIFIED"
@@ -267,10 +283,19 @@ func (s *Service) CreateRecord(ctx context.Context, t tenant.Context, in models.
 	if in.ActorReference == "" {
 		in.ActorReference = t.ActorID
 	}
-	v := models.Record{ID: ids.New("prfrec"), OrganizationID: t.OrganizationID, PolicySnapshotReference: in.PolicySnapshotReference, ProofType: in.ProofType, OrderID: in.OrderID, ShipmentID: in.ShipmentID, PackageID: in.PackageID, RouteStopID: in.RouteStopID, AssignmentID: in.AssignmentID, CanonicalTripReference: in.CanonicalTripReference, ActorType: in.ActorType, ActorReference: in.ActorReference, MediaFileID: in.MediaFileID, ValueHash: valueHash, SafeValueMetadata: models.Raw(in.SafeValueMetadata, "{}"), Latitude: in.Latitude, Longitude: in.Longitude, Accuracy: in.Accuracy, SourceTimestamp: in.SourceTimestamp, Source: in.Source, VerificationStatus: verified, SourceVersion: in.SourceVersion, IdempotencyKey: in.IdempotencyKey}
+	v := models.Record{ID: ids.New("prfrec"), OrganizationID: t.OrganizationID, PolicySnapshotReference: in.PolicySnapshotReference, ProofType: in.ProofType, OrderID: in.OrderID, ShipmentID: in.ShipmentID, PackageID: in.PackageID, RouteStopID: in.RouteStopID, AssignmentID: in.AssignmentID, CanonicalTripReference: in.CanonicalTripReference, ActorType: in.ActorType, ActorReference: in.ActorReference, MediaFileID: in.MediaFileID, ValueHash: valueHash, SafeValueMetadata: models.Raw(in.SafeValueMetadata, "{}"), Latitude: in.Latitude, Longitude: in.Longitude, Accuracy: in.Accuracy, SourceTimestamp: in.SourceTimestamp, Source: in.Source, VerificationStatus: verified, SourceVersion: in.SourceVersion, IdempotencyKey: in.IdempotencyKey, SupersedesProofRecordID: strings.TrimSpace(in.SupersedesProofRecordID)}
 	e = s.tx(ctx, func(tx pgx.Tx) error {
 		var x error
+		if v.SupersedesProofRecordID != "" {
+			if x = s.supersedable(ctx, tx, v); x != nil {
+				return x
+			}
+		}
+		correction := v.SupersedesProofRecordID != ""
 		v, x = s.repo.InsertRecord(ctx, tx, v)
+		if correction && isUniqueViolation(x) {
+			return apperrors.Conflict("The proof record has already been superseded.", nil)
+		}
 		if x != nil {
 			return x
 		}
@@ -279,7 +304,7 @@ func (s *Service) CreateRecord(ctx context.Context, t tenant.Context, in models.
 				return x
 			}
 		}
-		return s.record(ctx, tx, t, "proof_record.created.v1", "proof_record", v.ID, v.Version, map[string]any{"proofRecordId": v.ID, "proofType": v.ProofType, "policySnapshotReference": v.PolicySnapshotReference, "verificationStatus": v.VerificationStatus})
+		return s.record(ctx, tx, t, "proof_record.created.v1", "proof_record", v.ID, v.Version, map[string]any{"proofRecordId": v.ID, "proofType": v.ProofType, "policySnapshotReference": v.PolicySnapshotReference, "verificationStatus": v.VerificationStatus, "supersedesProofRecordId": v.SupersedesProofRecordID})
 	})
 	return v, e
 }
@@ -306,4 +331,28 @@ func (s *Service) MandatorySatisfied(ctx context.Context, org, snapshot, order, 
 		}
 	}
 	return true, nil
+}
+
+// supersedable checks a correction against the record it supersedes: the
+// original must belong to the organization (another tenant's record is a
+// safe 404) and describe the same operation subject. The original is only
+// read, never written -- proof records are append-only.
+func (s *Service) supersedable(ctx context.Context, tx pgx.Tx, v models.Record) error {
+	original, e := s.repo.GetRecord(ctx, tx, v.OrganizationID, v.SupersedesProofRecordID, true)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return apperrors.NotFound("Proof record not found.", nil)
+	}
+	if e != nil {
+		return e
+	}
+	if original.OrderID != v.OrderID || original.ShipmentID != v.ShipmentID || original.PackageID != v.PackageID ||
+		original.RouteStopID != v.RouteStopID || original.AssignmentID != v.AssignmentID || original.CanonicalTripReference != v.CanonicalTripReference {
+		return apperrors.Conflict("A correction must reference the same operation subject as the proof it supersedes.", nil)
+	}
+	return nil
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

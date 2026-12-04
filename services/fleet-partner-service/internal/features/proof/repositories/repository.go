@@ -74,11 +74,11 @@ func (r *Repository) GetSnapshot(ctx context.Context, org, id string) (models.Po
 	return snap, e
 }
 
-const recordCols = `id,organization_id,policy_snapshot_reference,proof_type,order_id,shipment_id,COALESCE(package_id,''),route_stop_id,assignment_id,canonical_trip_reference,actor_type,actor_reference,media_file_id,value_hash,safe_value_metadata,latitude,longitude,accuracy,source_timestamp,received_at,source,verification_status,source_version,idempotency_key,version,created_at`
+const recordCols = `id,organization_id,policy_snapshot_reference,proof_type,order_id,shipment_id,COALESCE(package_id,''),route_stop_id,assignment_id,canonical_trip_reference,actor_type,actor_reference,media_file_id,value_hash,safe_value_metadata,latitude,longitude,accuracy,source_timestamp,received_at,source,verification_status,source_version,idempotency_key,version,created_at,COALESCE(supersedes_proof_record_id,'')`
 
 func scanRecord(row pgx.Row) (models.Record, error) {
 	var v models.Record
-	e := row.Scan(&v.ID, &v.OrganizationID, &v.PolicySnapshotReference, &v.ProofType, &v.OrderID, &v.ShipmentID, &v.PackageID, &v.RouteStopID, &v.AssignmentID, &v.CanonicalTripReference, &v.ActorType, &v.ActorReference, &v.MediaFileID, &v.ValueHash, &v.SafeValueMetadata, &v.Latitude, &v.Longitude, &v.Accuracy, &v.SourceTimestamp, &v.ReceivedAt, &v.Source, &v.VerificationStatus, &v.SourceVersion, &v.IdempotencyKey, &v.Version, &v.CreatedAt)
+	e := row.Scan(&v.ID, &v.OrganizationID, &v.PolicySnapshotReference, &v.ProofType, &v.OrderID, &v.ShipmentID, &v.PackageID, &v.RouteStopID, &v.AssignmentID, &v.CanonicalTripReference, &v.ActorType, &v.ActorReference, &v.MediaFileID, &v.ValueHash, &v.SafeValueMetadata, &v.Latitude, &v.Longitude, &v.Accuracy, &v.SourceTimestamp, &v.ReceivedAt, &v.Source, &v.VerificationStatus, &v.SourceVersion, &v.IdempotencyKey, &v.Version, &v.CreatedAt, &v.SupersedesProofRecordID)
 	return v, e
 }
 
@@ -96,7 +96,7 @@ func (r *Repository) GetRecord(ctx context.Context, q database.Querier, org, id 
 }
 
 func (r *Repository) InsertRecord(ctx context.Context, q database.Querier, v models.Record) (models.Record, error) {
-	return scanRecord(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_proof_records(id,organization_id,policy_snapshot_reference,proof_type,order_id,shipment_id,package_id,route_stop_id,assignment_id,canonical_trip_reference,actor_type,actor_reference,media_file_id,value_hash,safe_value_metadata,latitude,longitude,accuracy,source_timestamp,source,verification_status,source_version,idempotency_key)VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING `+recordCols, v.ID, v.OrganizationID, v.PolicySnapshotReference, v.ProofType, v.OrderID, v.ShipmentID, v.PackageID, v.RouteStopID, v.AssignmentID, v.CanonicalTripReference, v.ActorType, v.ActorReference, v.MediaFileID, v.ValueHash, v.SafeValueMetadata, v.Latitude, v.Longitude, v.Accuracy, v.SourceTimestamp, v.Source, v.VerificationStatus, v.SourceVersion, v.IdempotencyKey))
+	return scanRecord(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_proof_records(id,organization_id,policy_snapshot_reference,proof_type,order_id,shipment_id,package_id,route_stop_id,assignment_id,canonical_trip_reference,actor_type,actor_reference,media_file_id,value_hash,safe_value_metadata,latitude,longitude,accuracy,source_timestamp,source,verification_status,source_version,idempotency_key,supersedes_proof_record_id)VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NULLIF($24,'')) RETURNING `+recordCols, v.ID, v.OrganizationID, v.PolicySnapshotReference, v.ProofType, v.OrderID, v.ShipmentID, v.PackageID, v.RouteStopID, v.AssignmentID, v.CanonicalTripReference, v.ActorType, v.ActorReference, v.MediaFileID, v.ValueHash, v.SafeValueMetadata, v.Latitude, v.Longitude, v.Accuracy, v.SourceTimestamp, v.Source, v.VerificationStatus, v.SourceVersion, v.IdempotencyKey, v.SupersedesProofRecordID))
 }
 
 // InsertMediaVerified records the media-safety verification taken at

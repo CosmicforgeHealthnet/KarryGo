@@ -178,6 +178,31 @@ func (r *Repository) SweepStatuses(ctx context.Context, org string) error {
 	return e
 }
 
+// LockExpiredBlockingStatuses locks (skipping rows another sweep holds) the
+// EXPIRED statuses of active requirements that block operation, together
+// with the requirement code and severity a restriction needs. Only subject
+// types a restriction can name are returned. A status leaves this set as
+// soon as it is moved to RESTRICTED, which is what makes the restriction a
+// one-off per expiry.
+func (r *Repository) LockExpiredBlockingStatuses(ctx context.Context, q database.Querier, org string, limit int) ([]models.ExpiredBlockingStatus, error) {
+	rows, e := q.Query(ctx, `SELECT `+prefixedStatusColumns+`,q.code,q.severity FROM fleet_partner_compliance_statuses s JOIN fleet_partner_compliance_requirements q ON q.id=s.requirement_id AND q.organization_id=s.organization_id WHERE s.organization_id=$1 AND s.state='EXPIRED' AND q.blocks_operation AND q.status='ACTIVE' AND s.subject_type IN('ORGANIZATION','PROVIDER','ASSET','SHIPMENT','CARGO') ORDER BY s.expires_at,s.id LIMIT $2 FOR UPDATE OF s SKIP LOCKED`, org, limit)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	out := []models.ExpiredBlockingStatus{}
+	for rows.Next() {
+		var v models.ExpiredBlockingStatus
+		if e = rows.Scan(&v.ID, &v.OrganizationID, &v.SubjectType, &v.SubjectReference, &v.RequirementID, &v.State, &v.DueAt, &v.ExpiresAt, &v.SourceType, &v.SourceReference, &v.SourceVersion, &v.EvaluatedAt, &v.ReasonCodes, &v.RestrictionReference, &v.Version, &v.CreatedAt, &v.UpdatedAt, &v.RequirementCode, &v.Severity); e != nil {
+			return nil, e
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+const prefixedStatusColumns = `s.id,s.organization_id,s.subject_type,s.subject_reference,s.requirement_id,s.state,s.due_at,s.expires_at,s.source_type,s.source_reference,s.source_version,s.evaluated_at,s.reason_codes,s.restriction_reference,s.version,s.created_at,s.updated_at`
+
 const restrictionColumns = `id,organization_id,subject_type,subject_reference,reason_code,source_type,source_reference,severity,state,required_authorities,effective_at,cleared_at,version,created_by,cleared_by,clearance_reason,created_at,updated_at`
 
 func scanRestriction(row pgx.Row) (models.Restriction, error) {

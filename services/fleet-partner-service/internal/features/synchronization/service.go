@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,6 +30,53 @@ type Service struct {
 	flags       Flags
 	now         func() time.Time
 	authorities map[string]Authority
+	revocations RevocationHandler
+}
+
+// VerificationRevocation is a provider or vehicle verification the platform
+// withdrew (Section 66 COMP-002), as carried by an applied
+// provider.verification.changed or vehicle.verification.changed event.
+type VerificationRevocation struct {
+	OrganizationID, EventType, Producer, EventID string
+	// SubjectType is PROVIDER or VEHICLE.
+	SubjectType, SubjectReference, ProviderID, VehicleID, State, ReasonCode string
+	SourceVersion                                                           int64
+}
+
+// RevocationHandler restricts the revoked subject and handles its pending
+// work inside the transaction that applies the event, so the projection, the
+// restriction and the assignment changes commit together or not at all.
+type RevocationHandler interface {
+	HandleVerificationRevocation(ctx context.Context, tx pgx.Tx, r VerificationRevocation) error
+}
+
+// WithRevocationHandler installs the verification revocation handler.
+func (s *Service) WithRevocationHandler(h RevocationHandler) *Service {
+	s.revocations = h
+	return s
+}
+
+// revokedVerificationStates are the verification states that withdraw a
+// provider's or vehicle's right to operate.
+var revokedVerificationStates = map[string]bool{"REVOKED": true, "SUSPENDED": true, "EXPIRED": true, "REJECTED": true, "BLOCKED": true, "DEACTIVATED": true}
+
+// afterApply runs the side effects of an event that moved its projection
+// forward. A lower or same version changes nothing and reaches no handler.
+func (s *Service) afterApply(ctx context.Context, tx pgx.Tx, envelope events.Envelope, payload events.ContractPayload) error {
+	if s.revocations == nil {
+		return nil
+	}
+	subject := map[string]string{"provider.verification.changed.v1": "PROVIDER", "vehicle.verification.changed.v1": "VEHICLE"}[envelope.EventType]
+	state := strings.ToUpper(strings.TrimSpace(payload.VerificationState))
+	if state == "" {
+		state = strings.ToUpper(strings.TrimSpace(payload.Status))
+	}
+	if subject == "" || !revokedVerificationStates[state] {
+		return nil
+	}
+	return s.revocations.HandleVerificationRevocation(ctx, tx, VerificationRevocation{OrganizationID: envelope.OrganizationID, EventType: envelope.EventType,
+		Producer: envelope.Producer, EventID: envelope.EventID, SubjectType: subject, SubjectReference: payload.SubjectReference,
+		ProviderID: payload.ProviderID, VehicleID: payload.VehicleID, State: state, ReasonCode: payload.ReasonCode, SourceVersion: payload.SourceVersion})
 }
 
 func New(pool *pgxpool.Pool, flags Flags) *Service {
@@ -99,9 +147,11 @@ func (s *Service) ApplyTx(ctx context.Context, tx pgx.Tx, envelope events.Envelo
 			return err
 		}
 		if gap == "GAP" {
-			return s.openCase(ctx, tx, envelope.OrganizationID, id, "VERSION_GAP")
+			if err = s.openCase(ctx, tx, envelope.OrganizationID, id, "VERSION_GAP"); err != nil {
+				return err
+			}
 		}
-		return nil
+		return s.afterApply(ctx, tx, envelope, payload)
 	}
 	if err != nil {
 		return err
@@ -134,9 +184,11 @@ func (s *Service) ApplyTx(ctx context.Context, tx pgx.Tx, envelope events.Envelo
 		return err
 	}
 	if gap {
-		return s.openCase(ctx, tx, envelope.OrganizationID, id, "VERSION_GAP")
+		if err = s.openCase(ctx, tx, envelope.OrganizationID, id, "VERSION_GAP"); err != nil {
+			return err
+		}
 	}
-	return nil
+	return s.afterApply(ctx, tx, envelope, payload)
 }
 func (s *Service) openCase(ctx context.Context, tx pgx.Tx, org, id, reason string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO fleet_partner_synchronization_cases(id,organization_id,projection_id,reason) SELECT $1,$2,$3,$4 WHERE NOT EXISTS(SELECT 1 FROM fleet_partner_synchronization_cases WHERE projection_id=$3 AND status IN('OPEN','LEASED'))`, ids.New("syc"), org, id, reason)

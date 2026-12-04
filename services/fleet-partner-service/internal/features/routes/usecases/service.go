@@ -418,6 +418,24 @@ func (s *Service) PublishRoute(ctx context.Context, t tenant.Context, id string,
 				return x
 			}
 		}
+		// Section 66 ROUTE-002: a plan optimized for other stops or other
+		// constraints than it now has is stale; publishing it would hand the
+		// provider a sequence nobody computed.
+		if route.OptimizationReference != "" {
+			request, x := s.repo.GetOptimization(ctx, tx, t.OrganizationID, route.OptimizationReference)
+			if x != nil {
+				return x
+			}
+			current := models.OptimizationFingerprint(models.OptimizationInput{RouteID: id, RouteVersion: request.RouteVersion, Stops: stops, Constraints: constraintMap(route.ConstraintSnapshot)})
+			if current != request.InputFingerprint {
+				return conflict("route_optimization_stale", "The route changed after it was optimized; optimize it again before publishing.")
+			}
+		}
+		// Section 66 ROUTE-003: every hard constraint is evaluated on its own
+		// and a plan breaking any of them is not publishable.
+		if violations := models.HardConstraintViolations(route.ConstraintSnapshot, stops, s.o.Now()); len(violations) > 0 {
+			return conflict("route_hard_constraint_violated", "The route plan violates hard constraints: "+strings.Join(violations, ", ")+".")
+		}
 		if s.o.Candidates == nil {
 			return unavailable("candidate_authority_unavailable", "Provider eligibility is unavailable.")
 		}
@@ -430,7 +448,7 @@ func (s *Service) PublishRoute(ctx context.Context, t tenant.Context, id string,
 			if f.ProviderMembershipID == route.ProviderMembershipID && f.ProviderID == route.ProviderID && f.VehicleReference == route.VehicleOrTruckReference {
 				c := dispatchmodels.ScoreCandidate(t.OrganizationID, route.BranchID, "ROUTE", route.ID, f, s.o.Now(), s.o.CandidateTTL)
 				if len(c.HardBlocks) > 0 {
-					return conflict("route_hard_block", "Provider or vehicle has a hard eligibility block.")
+					return conflict("route_hard_block", "Provider or vehicle has a hard eligibility block: "+strings.Join(c.HardBlocks, ", ")+".")
 				}
 				if len(c.Warnings) > 0 && strings.TrimSpace(in.OverrideReason) == "" {
 					return conflict("route_warning_override_required", "An explicit override reason is required.")
@@ -531,4 +549,18 @@ func (s *Service) Replan(ctx context.Context, t tenant.Context, id string, expec
 		return s.record(ctx, tx, t, "route_plan.replanned.v1", "route_plan", out.ID, out.Version, map[string]any{"replacementForRouteId": id, "reason": reason})
 	})
 	return out, e
+}
+
+// constraintMap decodes a route's constraint snapshot for the optimization
+// input, so the optimization fingerprint covers the constraints as well as
+// the stops (an edited constraint makes an earlier optimization stale).
+func constraintMap(snapshot json.RawMessage) map[string]any {
+	out := map[string]any{}
+	if len(snapshot) > 0 {
+		_ = json.Unmarshal(snapshot, &out)
+	}
+	if out == nil {
+		out = map[string]any{}
+	}
+	return out
 }

@@ -529,7 +529,10 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 	ordersService := BuildOrdersService(cfg, pool, metrics, publisher, searchService).
 		WithApprovals(NewOrdersApprovalAdapter(approvalService, eligibilityService)).
 		WithDependentWork(NewOrdersDependentWorkAdapter(ordersrepos.NewRepository(pool),
-			shipmentsrepos.NewRepository(pool), privaterepos.NewRepository(pool), publisher))
+			shipmentsrepos.NewRepository(pool), privaterepos.NewRepository(pool), publisher)).
+		// Section 66 ORD-001: an order may be created with its stops,
+		// shipments, cargo and packages in one transaction.
+		WithNestedShipments(NewOrdersNestedShipmentsAdapter(shipmentsService, BuildPackagesService(cfg, pool, publisher, contracts.Media)))
 	exportsService := BuildExportsService(cfg, pool, publisher, metrics, searchService,
 		shipmentsService, workforceService, assetsService, warehouseService,
 		safetyOperations, financeOperations, engagementService)
@@ -538,6 +541,9 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 		KillSwitch: cfg.SynchronizationKillSwitch || cfg.IntegrationsKillSwitch,
 	})
 	registerSection26Authorities(cfg, metrics, synchronizationService, supportCaseAdapter{client: supportHTTP})
+	// Section 66 COMP-002: a consumed verification revocation restricts the
+	// provider or asset and withdraws its open private assignments.
+	synchronizationService.WithRevocationHandler(NewVerificationRevocationAdapter(complianceService, privateOperations))
 	fleetPartnerService := fleetpartnerusecases.NewService(pool,
 		fleetpartnerrepositories.NewRepository(pool),
 		fleetPartnerMembershipReader{repo: providerrepos.NewRepository(pool)},

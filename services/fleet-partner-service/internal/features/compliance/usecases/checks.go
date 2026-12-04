@@ -61,7 +61,7 @@ func (s *Service) RunCheck(ctx context.Context, t tenant.Context, in models.Chec
 		}
 		var reqs []models.Requirement
 		for _, r := range all {
-			if r.ActiveAt(now) {
+			if r.ActiveAt(now) && r.AppliesTo(in) {
 				reqs = append(reqs, r)
 			}
 		}
