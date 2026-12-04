@@ -37,10 +37,19 @@ type Options struct {
 	Authority  AuthorityPort
 	Events     EventPublisher
 	Audit      *audit.Recorder
-	Flags      Flags
+	// Shipments moves the shipments a closed manifest carries to MANIFESTED
+	// (Section 58.6). Optional: without it closing changes no shipment.
+	Shipments ShipmentManifestPort
+	Flags     Flags
 	Now        func() time.Time
 }
 type Service struct{ opts Options }
+
+// ShipmentManifestPort records that a shipment was manifested, inside the
+// manifest close transaction.
+type ShipmentManifestPort interface {
+	MarkManifested(ctx context.Context, tx pgx.Tx, organizationID, shipmentID, manifestID, actorType, actorID, correlationID string) error
+}
 
 func NewService(o Options) *Service {
 	if o.Audit == nil {
@@ -290,6 +299,18 @@ func (s *Service) Close(ctx context.Context, t tenant.Context, id string, in Clo
 		}
 		if x = s.opts.Audit.Record(ctx, tx, audit.EntryFromTenant(t, "manifests.closed", "manifest", id)); x != nil {
 			return x
+		}
+		if s.opts.Shipments != nil {
+			seen := map[string]bool{}
+			for _, i := range items {
+				if i.ShipmentID == "" || seen[i.ShipmentID] {
+					continue
+				}
+				seen[i.ShipmentID] = true
+				if x = s.opts.Shipments.MarkManifested(ctx, tx, t.OrganizationID, i.ShipmentID, id, string(t.ActorType), t.ActorID, t.CorrelationID); x != nil {
+					return x
+				}
+			}
 		}
 		if s.opts.Events != nil {
 			return s.opts.Events.Publish(ctx, tx, "manifest.closed.v1", "manifest", id, out.Version, t.OrganizationID, t.CorrelationID, map[string]any{"manifestId": id, "snapshotId": snap.ID})

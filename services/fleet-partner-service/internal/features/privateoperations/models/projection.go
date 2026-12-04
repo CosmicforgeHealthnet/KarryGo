@@ -31,6 +31,12 @@ func NormalizeExecutionStatus(eventType, status string) string {
 		return OutcomeFailed
 	case "CANCELLED":
 		return OutcomeCancelled
+	// Section 58.6 delivery milestones: the trip is still live, except a
+	// completed return, where the delivery did not happen.
+	case "PICKED_UP", "AT_HUB", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "RETURNING", "EXCEPTION":
+		return OutcomeActive
+	case "RETURNED":
+		return OutcomeFailed
 	}
 	switch eventType {
 	case "trip.created.v1":
@@ -41,6 +47,39 @@ func NormalizeExecutionStatus(eventType, status string) string {
 		return OutcomeCancelled
 	}
 	return ""
+}
+
+// ShipmentMilestone returns the Section 58.6 shipment milestone a raw
+// execution status names, when the shipment may take it from its current
+// status; "" means the coarse outcome path applies. DELIVERED is a milestone
+// only from OUT_FOR_DELIVERY (earlier, a delivery completes the shipment
+// through the outcome path as before).
+func ShipmentMilestone(from, status string) string {
+	var milestone string
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "PICKED_UP":
+		milestone = shipments.ShipmentPickedUp
+	case "AT_HUB":
+		milestone = shipments.ShipmentAtHub
+	case "OUT_FOR_DELIVERY":
+		milestone = shipments.ShipmentOutForDelivery
+	case "DELIVERED", "COMPLETED":
+		milestone = shipments.ShipmentDelivered
+	case "DELIVERY_FAILED":
+		milestone = shipments.ShipmentDeliveryFailed
+	case "RETURNING":
+		milestone = shipments.ShipmentReturning
+	case "RETURNED":
+		milestone = shipments.ShipmentReturned
+	case "EXCEPTION":
+		milestone = shipments.ShipmentException
+	case "IN_TRANSIT":
+		milestone = shipments.ShipmentInTransit
+	}
+	if milestone == "" || !shipments.CanTransitionShipment(from, milestone) {
+		return ""
+	}
+	return milestone
 }
 
 func ShipmentProjectionPath(from, outcome string) []string {
@@ -63,7 +102,7 @@ func ShipmentProjectionPath(from, outcome string) []string {
 		return nil
 	}
 	if outcome == OutcomeCancelled {
-		if shipments.CanTransitionShipment(from, target) || from == shipments.ShipmentAssigned || from == shipments.ShipmentInTransit {
+		if shipments.CanTransitionShipment(from, target) || shipments.CanTransitionShipment(from, shipments.ShipmentException) {
 			return []string{target}
 		}
 		return nil
@@ -93,15 +132,17 @@ func AggregateOrderOutcome(statuses []string) string {
 	completed, partial, failed, cancelled, assigned, active := 0, 0, 0, 0, 0, 0
 	for _, status := range statuses {
 		switch status {
-		case shipments.ShipmentCompleted:
+		case shipments.ShipmentCompleted, shipments.ShipmentDelivered:
 			completed++
 		case shipments.ShipmentPartiallyCompleted:
 			partial++
-		case shipments.ShipmentFailed:
+		case shipments.ShipmentFailed, shipments.ShipmentReturned:
 			failed++
 		case shipments.ShipmentCancelled:
 			cancelled++
-		case shipments.ShipmentInTransit:
+		case shipments.ShipmentInTransit, shipments.ShipmentPickedUp, shipments.ShipmentAtHub,
+			shipments.ShipmentOutForDelivery, shipments.ShipmentDeliveryFailed, shipments.ShipmentReturning,
+			shipments.ShipmentException:
 			active++
 		default:
 			assigned++
