@@ -13,6 +13,7 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/config"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/events"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/features/realtime"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/observability"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 )
@@ -64,6 +65,13 @@ func EventSubscriptions(cfg config.Config) ([]events.Subscription, error) {
 				Patterns: append([]string(nil), AnalyticsCuratedPatterns...), Secret: analytics.Secret})
 		}
 	}
+	// X4 (gap 60-8): realtime publication to each organization's staff
+	// audience rides the same delivery machinery as an in-process consumer.
+	notification := cfg.Clients["notification-service"]
+	if cfg.RealtimeAudiencesEnabled && notification.Configured() && len(cfg.RealtimeEventPatterns) > 0 {
+		subs = append(subs, events.Subscription{Name: realtime.ConsumerName, BaseURL: notification.BaseURL,
+			Patterns: append([]string(nil), cfg.RealtimeEventPatterns...), Secret: notification.Secret})
+	}
 	return subs, nil
 }
 
@@ -114,9 +122,8 @@ func StartEventDelivery(ctx context.Context, cfg config.Config, pool *pgxpool.Po
 		consumers[sub.Name] = sub
 	}
 	worker := &events.DeliveryWorker{
-		Repository: events.NewDeliveryRepository(pool),
-		Deliverer: &events.HTTPDeliverer{Client: &http.Client{Timeout: cfg.DownstreamWriteTimeout + time.Second},
-			Timeout: cfg.DownstreamWriteTimeout, Consumers: consumers},
+		Repository:   events.NewDeliveryRepository(pool),
+		Deliverer:    eventDeliverer(cfg, pool, consumers),
 		Metrics:      metrics,
 		Owner:        ids.New("dlv"),
 		PollInterval: cfg.EventDeliveryPollInterval,
@@ -128,4 +135,19 @@ func StartEventDelivery(ctx context.Context, cfg config.Config, pool *pgxpool.Po
 	workers.Add(1)
 	go func() { defer workers.Done(); worker.Run(ctx) }()
 	logging.Notice(config.ServiceName, "signed event delivery worker started for %d consumer(s)", len(subs))
+}
+
+// eventDeliverer is the signed HTTP deliverer, with the realtime consumer
+// routed to the notification-service audience publisher when enabled (X4).
+func eventDeliverer(cfg config.Config, pool *pgxpool.Pool, consumers map[string]events.Subscription) events.Deliverer {
+	httpDeliverer := &events.HTTPDeliverer{Client: &http.Client{Timeout: cfg.DownstreamWriteTimeout + time.Second},
+		Timeout: cfg.DownstreamWriteTimeout, Consumers: consumers}
+	sub, ok := consumers[realtime.ConsumerName]
+	if !ok {
+		return httpDeliverer
+	}
+	return events.RoutingDeliverer{Default: httpDeliverer, Routes: map[string]events.Deliverer{
+		realtime.ConsumerName: &realtime.Deliverer{Pool: pool, Notifier: &realtime.Notifier{BaseURL: sub.BaseURL, Secret: sub.Secret,
+			Client: &http.Client{Timeout: cfg.DownstreamWriteTimeout + time.Second}}},
+	}}
 }

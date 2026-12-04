@@ -707,6 +707,16 @@ type Config struct {
 	// addition to an approver who is not the requester. Zero means every
 	// costed work order needs one.
 	WorkOrderApprovalThresholdMinor int64
+
+	// X4 (Section 60 "register realtime audience", gap 60-8): with
+	// RealtimeAudiencesEnabled, Fleet registers each organization's active
+	// staff as a realtime audience in notification-service and publishes the
+	// RealtimeEventPatterns event families to it (references only), through
+	// the signed event-delivery worker as the "notification-realtime"
+	// consumer. Needs FLEET_EVENT_DELIVERY_ENABLED and the notification-service
+	// client. Default false.
+	RealtimeAudiencesEnabled bool
+	RealtimeEventPatterns    []string
 }
 
 // DownstreamTimeouts is one service's read/write timeout override.
@@ -1146,6 +1156,11 @@ func Load() (Config, error) {
 
 		// W2 (Section 58.8).
 		WorkOrderApprovalThresholdMinor: int64(getEnvInt("FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR", 50000000)),
+
+		// X4 (gap 60-8).
+		RealtimeAudiencesEnabled: getEnvBool("FLEET_REALTIME_AUDIENCES_ENABLED", false),
+		RealtimeEventPatterns: parseCallerList(getEnv("FLEET_REALTIME_EVENT_PATTERNS",
+			"assignment.*,organization_offer.*,trip_projection.*,shipment.*,manifest.*,sla.*,support_case.*")),
 	}
 
 	cfg.Clients = map[string]ClientConfig{
@@ -1210,6 +1225,9 @@ func (c Config) Validate() error {
 	}
 	if c.WorkOrderApprovalThresholdMinor < 0 {
 		problems = append(problems, "FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR must not be negative")
+	}
+	if c.RealtimeAudiencesEnabled && (!c.EventDeliveryEnabled || !c.Clients["notification-service"].Configured() || len(c.RealtimeEventPatterns) == 0) {
+		problems = append(problems, "FLEET_REALTIME_AUDIENCES_ENABLED requires FLEET_EVENT_DELIVERY_ENABLED, the notification-service base URL and secret, and FLEET_REALTIME_EVENT_PATTERNS")
 	}
 	if len(c.AccessTokenSecret) == 0 {
 		problems = append(problems, "FLEET_PARTNER_ACCESS_TOKEN_SECRET is required")

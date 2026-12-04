@@ -1,6 +1,6 @@
 # ADR-015 (W3): Provider availability is derived on read, not stored in provider_availability_projections
 
-- Status: PROPOSED (work stream W3, 2026-12-04)
+- Status: PROPOSED (work stream W3, 2026-12-04); AMENDED by X4 (2026-12-04): the projection table now exists
 - Affected specification: Sections 39.3, 57.2 (provider_availability_projections), 60, 61.2
 
 ## Context
@@ -47,3 +47,34 @@ Fleet keeps availability as an on-read derivation and does not add
   availability_state, location, last_event_id, source_version, guarded by
   source_version) and the derivation reads it as one more input, so the
   provider's own state joins the existing reasons without replacing them.
+
+## Amendment (X4, 2026-12-04): producers exist, the table is added
+
+The condition above is now met. `driver-dispatch-delivery-service`,
+`driver-taxi-service` and `driver-hauling-service` emit
+`provider.availability.changed` for providers linked to a Fleet organization
+(shared `fleetevents.PlatformOutbox`, transactional outbox + signed relay to
+`POST /internal/fleet-partner/v1/platform-events`, each behind a default-off
+flag), with states normalized to ONLINE / OFFLINE / UNAVAILABLE and source
+versions contiguous per (organization, subject).
+
+- Migration `000142` adds `fleet_partner_provider_availability_projections`
+  (membership_id primary key, organization, provider service/id,
+  availability_state, reason_code, location (reserved, not yet reported),
+  last_event_id, source_version, reported_at). The ingest upserts it in the
+  same transaction as the inbox row and the synchronization projection, only
+  when the incoming source version is higher.
+- The ingest resolves the subject against Fleet's own live memberships. An
+  event for a provider Fleet does not manage (unknown provider, unknown
+  organization, membership of another service) is accepted (202,
+  `ignored: true`) and recorded in the inbox, never rejected or retried, so a
+  producer cannot loop on it.
+- `GET /providers/{id}/availability` keeps the on-read derivation and reads
+  the row as one more input (`inputs.providerState`): OFFLINE adds the
+  BLOCKING reason `PROVIDER_OFFLINE`, UNAVAILABLE adds `PROVIDER_UNAVAILABLE`,
+  ONLINE adds nothing. With no row (no producer enabled, or the provider never
+  reported) the answer is exactly the previous derivation, so this is the
+  fallback the amendment requires.
+- The derivation's own facts (membership, leave, shift, qualifications, work,
+  tracking) are still read from their source tables; the projection never
+  copies them.

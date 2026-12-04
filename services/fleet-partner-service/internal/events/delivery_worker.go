@@ -213,3 +213,21 @@ type FanoutPublisher struct{}
 
 // Publish always succeeds.
 func (FanoutPublisher) Publish(context.Context, OutboxRecord) error { return nil }
+
+// RoutingDeliverer hands each consumer's deliveries to the deliverer
+// registered for it, and every other consumer's to Default. It lets an
+// in-process consumer (X4: "notification-realtime", which publishes to a
+// notification-service realtime audience instead of posting the envelope)
+// share the worker's ordering, retry, dead-letter and replay.
+type RoutingDeliverer struct {
+	Default Deliverer
+	Routes  map[string]Deliverer
+}
+
+// Deliver routes one delivery.
+func (r RoutingDeliverer) Deliver(ctx context.Context, d Delivery) DeliveryResult {
+	if deliverer, ok := r.Routes[d.Consumer]; ok && deliverer != nil {
+		return deliverer.Deliver(ctx, d)
+	}
+	return r.Default.Deliver(ctx, d)
+}
