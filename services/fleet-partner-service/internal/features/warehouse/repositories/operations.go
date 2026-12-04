@@ -146,9 +146,9 @@ func (r *Repository) InsertDiscrepancy(ctx context.Context, q database.Querier, 
 	_, _ = r.q(q).Exec(ctx, `INSERT INTO fleet_partner_terminal_discrepancies(id,organization_id,transfer_id,discrepancy_type,expected_snapshot,actual_snapshot)VALUES($1,$2,$3,'PACKAGE_SNAPSHOT',$4,$5)`, ids.New("tds"), org, transferID, expected, actual)
 }
 
-func (r *Repository) ManifestPackageSnapshot(ctx context.Context, q database.Querier, manifestID string) (json.RawMessage, error) {
+func (r *Repository) ManifestPackageSnapshot(ctx context.Context, q database.Querier, org, manifestID string) (json.RawMessage, error) {
 	var pkg json.RawMessage
-	e := r.q(q).QueryRow(ctx, `SELECT COALESCE(jsonb_agg(jsonb_build_object('packageId',p.id,'status',p.status) ORDER BY p.id),'[]') FROM fleet_partner_manifest_items mi JOIN fleet_partner_packages p ON p.id=mi.item_id WHERE mi.manifest_id=$1 AND mi.item_type='PACKAGE'`, manifestID).Scan(&pkg)
+	e := r.q(q).QueryRow(ctx, `SELECT COALESCE(jsonb_agg(jsonb_build_object('packageId',p.id,'status',p.status) ORDER BY p.id),'[]') FROM fleet_partner_manifest_items mi JOIN fleet_partner_packages p ON p.id=mi.item_id AND p.organization_id=mi.organization_id WHERE mi.organization_id=$1 AND mi.manifest_id=$2 AND mi.item_type='PACKAGE'`, org, manifestID).Scan(&pkg)
 	return pkg, e
 }
 

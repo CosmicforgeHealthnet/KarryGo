@@ -978,9 +978,14 @@
     "id": "ASSET-001",
     "scenario": "Asset reservation race: Two assignments reserve same asset",
     "requiredResult": "One success",
-    "tests": [],
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestX1_ASSET001_AssetReservationRace"
+      }
+    ],
     "status": "COVERED",
-    "note": "owner X1"
+    "note": "Concurrent reservations of one asset: exactly one succeeds, the other gets a conflict (X1)."
   },
   {
     "id": "ASSET-002",
@@ -1058,9 +1063,18 @@
     "id": "MNT-002",
     "scenario": "Parts stock concurrency: Two work orders consume final stock",
     "requiredResult": "No negative stock; one conflict/backorder",
-    "tests": [],
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestX1_MNT002_PartsStockConcurrency"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestX1_WorkOrderPartReservationLifecycle"
+      }
+    ],
     "status": "COVERED",
-    "note": "owner X1"
+    "note": "Two work orders reserving/issuing the final part stock: no negative stock, one success, the other 409 inventory_insufficient; reserved units cannot be issued elsewhere (X1, 57.5 reservations)."
   },
   {
     "id": "FUEL-001",
@@ -1165,25 +1179,40 @@
     "id": "WH-001",
     "scenario": "Receipt partial/damage: Receive shortage/damaged goods",
     "requiredResult": "Exception state, stock only for accepted quantity",
-    "tests": [],
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestX1_WH001_ReceiptShortageAndDamage"
+      }
+    ],
     "status": "COVERED",
-    "note": "owner X1"
+    "note": "Receiving a shortage or damaged goods puts the receipt into an exception state; stock is booked only for the accepted quantity (X1)."
   },
   {
     "id": "WH-002",
     "scenario": "Put-away concurrency: Two workers claim same task",
     "requiredResult": "One lease/claim",
-    "tests": [],
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestX1_WH002_PutawayClaimConcurrency"
+      }
+    ],
     "status": "COVERED",
-    "note": "owner X1"
+    "note": "Two workers claim the same put-away task: one lease wins (X1)."
   },
   {
     "id": "WH-003",
     "scenario": "Pick reservation: Concurrent orders reserve same stock",
     "requiredResult": "No over-reservation",
-    "tests": [],
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestX1_WH003_PickReservationConcurrency"
+      }
+    ],
     "status": "COVERED",
-    "note": "owner X1"
+    "note": "Concurrent orders reserving the same stock never over-reserve (X1)."
   },
   {
     "id": "WH-004",

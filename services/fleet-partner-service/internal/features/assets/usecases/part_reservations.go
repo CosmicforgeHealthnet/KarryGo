@@ -26,9 +26,9 @@ import (
 // repositories.Repository satisfies it.
 type PartReservationRepository interface {
 	EnsureInventoryLocation(ctx context.Context, q database.Querier, org, branchID, locationReference string) (string, error)
-	ReserveBalance(ctx context.Context, q database.Querier, locationID, partID string, qty float64) error
-	ReleaseBalance(ctx context.Context, q database.Querier, locationID, partID string, qty float64) error
-	ConsumeReservedBalance(ctx context.Context, q database.Querier, locationID, partID string, qty float64) error
+	ReserveBalance(ctx context.Context, q database.Querier, org, locationID, partID string, qty float64) error
+	ReleaseBalance(ctx context.Context, q database.Querier, org, locationID, partID string, qty float64) error
+	ConsumeReservedBalance(ctx context.Context, q database.Querier, org, locationID, partID string, qty float64) error
 	InsertPartReservation(ctx context.Context, q database.Querier, v *models.PartReservation) error
 	LockPartReservation(ctx context.Context, q database.Querier, org, workOrderID, id string) (models.PartReservation, error)
 	UpdatePartReservationQuantities(ctx context.Context, q database.Querier, org, id string, expected int64, issued, released float64, status string) (int64, error)
@@ -75,7 +75,7 @@ func (s *Service) ReservePartTx(ctx context.Context, tx pgx.Tx, t tenant.Context
 	if e != nil {
 		return models.PartReservation{}, e
 	}
-	if e = repo.ReserveBalance(ctx, tx, locationID, in.PartID, in.Quantity); errors.Is(e, models.ErrInsufficientFreeStock) {
+	if e = repo.ReserveBalance(ctx, tx, t.OrganizationID, locationID, in.PartID, in.Quantity); errors.Is(e, models.ErrInsufficientFreeStock) {
 		return models.PartReservation{}, errFreeStock
 	} else if e != nil {
 		return models.PartReservation{}, e
@@ -124,7 +124,7 @@ func (s *Service) IssueReservedPartTx(ctx context.Context, tx pgx.Tx, t tenant.C
 	if e != nil {
 		return v, e
 	}
-	if e = repo.ConsumeReservedBalance(ctx, tx, v.InventoryLocationID, v.PartID, qty); e != nil {
+	if e = repo.ConsumeReservedBalance(ctx, tx, t.OrganizationID, v.InventoryLocationID, v.PartID, qty); e != nil {
 		return v, e
 	}
 	projected := onHand - qty
@@ -197,7 +197,7 @@ func (s *Service) ReleasePartReservationTx(ctx context.Context, tx pgx.Tx, t ten
 }
 
 func (s *Service) releaseReservation(ctx context.Context, tx pgx.Tx, t tenant.Context, repo PartReservationRepository, v models.PartReservation, qty float64, reason string) (models.PartReservation, error) {
-	if e := repo.ReleaseBalance(ctx, tx, v.InventoryLocationID, v.PartID, qty); e != nil {
+	if e := repo.ReleaseBalance(ctx, tx, t.OrganizationID, v.InventoryLocationID, v.PartID, qty); e != nil {
 		return v, e
 	}
 	released := v.QuantityReleased + qty

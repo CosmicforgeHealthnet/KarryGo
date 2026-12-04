@@ -32,7 +32,7 @@ type Repository interface {
 	RecordInbound(ctx context.Context, q database.Querier, e models.TrackingEvent, payloadHash string) (bool, error)
 	LockProjection(ctx context.Context, q database.Querier, sourceService, trip string) (int64, string, string, error)
 	RecordConflict(ctx context.Context, q database.Querier, e models.TrackingEvent, existingHash, receivedHash string) error
-	PriorState(ctx context.Context, q database.Querier, sourceService, trip string) (string, *float64, *float64, error)
+	PriorState(ctx context.Context, q database.Querier, org, sourceService, trip string) (string, *float64, *float64, error)
 	UpsertProjection(ctx context.Context, q database.Querier, e models.TrackingEvent, receivedAt time.Time, payloadHash, freshness, gapStatus string, reconciledAt *time.Time, retentionExpiresAt time.Time) error
 	Get(ctx context.Context, org, trip string) (models.TrackingProjection, error)
 	List(ctx context.Context, org string, f dispatchmodels.PageFilter, limit int) ([]models.TrackingProjection, error)
@@ -171,7 +171,7 @@ func (s *Service) IngestTracking(ctx context.Context, e models.TrackingEvent) (m
 		}
 		change := "CREATED"
 		if x == nil {
-			priorStatus, priorLat, priorLng, px := s.repo.PriorState(ctx, tx, e.SourceService, e.CanonicalTripReference)
+			priorStatus, priorLat, priorLng, px := s.repo.PriorState(ctx, tx, e.OrganizationID, e.SourceService, e.CanonicalTripReference)
 			if px != nil {
 				return px
 			}

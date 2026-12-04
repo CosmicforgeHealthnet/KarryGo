@@ -87,7 +87,7 @@ type Repository interface {
 	ListTransfers(ctx context.Context, org string, branches []string) ([]models.TerminalTransfer, error)
 	TransferSnapshot(ctx context.Context, q database.Querier, transferID, snapshotType string) ([]byte, error)
 	InsertDiscrepancy(ctx context.Context, q database.Querier, org, transferID string, expected, actual []byte)
-	ManifestPackageSnapshot(ctx context.Context, q database.Querier, manifestID string) (json.RawMessage, error)
+	ManifestPackageSnapshot(ctx context.Context, q database.Querier, org, manifestID string) (json.RawMessage, error)
 	InsertTransferSnapshot(ctx context.Context, q database.Querier, id, org, transferID, snapshotType string, pkg json.RawMessage, actor string) error
 	UpdateTransfer(ctx context.Context, q database.Querier, org, id string, expected int64, next, snapshotType, snapRef string) (models.TerminalTransfer, error)
 	InsertReturn(ctx context.Context, q database.Querier, v models.Return) (models.Return, error)

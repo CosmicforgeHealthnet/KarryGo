@@ -482,7 +482,6 @@ const (
 	reasonChildOfScopedParent = "child row addressed through its parent's globally unique id (approval request/step, decision, document, assignment, offer, SLA, subscription, inventory location, investigation case); callers load the parent with organization_id first"
 	reasonPrimaryKeyStep      = "state-transition step addressing a row by its globally unique primary key (ids.New), called only after the same flow resolved or locked the row with an organization_id (or provider/worker) scope; static heuristic, reviewed per entry in Section 66 X5"
 	reasonCorrelatedFragment  = "correlated subquery fragment joined on the outer row's organization_id; the composed statement filters organization_id=$1"
-	reasonManifestSnapshot    = "manifest package snapshot addressed by manifest id inside a transfer command that already loaded the transfer and manifest with organization_id; adding the predicate is a follow-up (the warehouse files were being edited concurrently)"
 )
 
 // tenantScopingAllowlist: "file:function:table" -> why the statement is
@@ -764,9 +763,6 @@ var tenantScopingAllowlist = map[string]string{
 	"internal/features/staff/repositories/invitations.go:InvitationRepository.RecordDelivery:fleet_partner_organization_staff_invitations":                        reasonPrimaryKeyStep,
 	"internal/features/staff/repositories/roles.go:RoleRepository.classifyRoleFailure:fleet_partner_roles":                                                        reasonPrimaryKeyStep,
 
-	// reasonManifestSnapshot
-	"internal/features/warehouse/repositories/operations.go:Repository.ManifestPackageSnapshot:fleet_partner_manifest_items": reasonManifestSnapshot,
-	"internal/features/warehouse/repositories/operations.go:Repository.ManifestPackageSnapshot:fleet_partner_packages":       reasonManifestSnapshot,
 }
 
 // repositorySignatureAllowlist: "file:Receiver.Method" -> why the method

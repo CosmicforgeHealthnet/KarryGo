@@ -42,12 +42,9 @@ var section66IDs = []string{
 	"DR-001", "DR-002",
 }
 
-// section66PendingOtherStream lists the IDs whose tests are written by work
-// stream X1 in parallel; the coordinator fills their tests at merge and then
-// empties this set.
-var section66PendingOtherStream = map[string]bool{
-	"WH-001": true, "WH-002": true, "WH-003": true, "MNT-002": true, "ASSET-001": true,
-}
+// section66PendingOtherStream lists IDs whose tests another work stream still
+// owes. It is empty: every ID cites its tests.
+var section66PendingOtherStream = map[string]bool{}
 
 type section66Test struct {
 	Package string `json:"package"`

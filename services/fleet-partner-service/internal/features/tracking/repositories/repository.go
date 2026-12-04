@@ -68,12 +68,16 @@ func (r *Repository) LockProjection(ctx context.Context, q database.Querier, sou
 // PriorState reads the projection's current operational status and position
 // (inside the caller's transaction, after LockProjection) so the event can
 // name the kind of change applied (Section 61.3 trip_projection.*, X3).
-func (r *Repository) PriorState(ctx context.Context, q database.Querier, sourceService, trip string) (string, *float64, *float64, error) {
-	var status string
+func (r *Repository) PriorState(ctx context.Context, q database.Querier, org, sourceService, trip string) (string, *float64, *float64, error) {
+	var status, sealed string
 	var lat, lng *float64
-	x := q.QueryRow(ctx, `SELECT operational_status,latitude,longitude FROM fleet_partner_tracking_projections WHERE source_service=$1 AND canonical_trip_reference=$2`, sourceService, trip).Scan(&status, &lat, &lng)
+	x := q.QueryRow(ctx, `SELECT operational_status,latitude,longitude,COALESCE(location_sealed,'') FROM fleet_partner_tracking_projections WHERE organization_id=$1 AND source_service=$2 AND canonical_trip_reference=$3`, org, sourceService, trip).Scan(&status, &lat, &lng, &sealed)
 	if errors.Is(x, pgx.ErrNoRows) {
-		x = dispatchmodels.ErrNotFound
+		return status, lat, lng, dispatchmodels.ErrNotFound
+	}
+	if x == nil {
+		// The position is sealed (spec 64.4); open it like every other read.
+		x = fieldcrypto.OpenCoordinates(ctx, sealedcolumns.TrackingLocation, sealed, &lat, &lng)
 	}
 	return status, lat, lng, x
 }

@@ -40,12 +40,12 @@ func (r *Repository) EnsureInventoryLocation(ctx context.Context, q database.Que
 
 // ReserveBalance adds qty to the balance's reserved quantity only while the
 // free stock (on hand - reserved) covers it.
-func (r *Repository) ReserveBalance(ctx context.Context, q database.Querier, locationID, partID string, qty float64) error {
+func (r *Repository) ReserveBalance(ctx context.Context, q database.Querier, org, locationID, partID string, qty float64) error {
 	var reserved float64
 	e := r.q(q).QueryRow(ctx, `UPDATE fleet_partner_inventory_balances SET quantity_reserved=quantity_reserved+$3,
 		version=version+1, updated_at=now()
-		WHERE inventory_location_id=$1 AND part_id=$2 AND quantity_on_hand-quantity_reserved >= $3
-		RETURNING quantity_reserved::float8`, locationID, partID, qty).Scan(&reserved)
+		WHERE inventory_location_id=$1 AND part_id=$2 AND quantity_on_hand-quantity_reserved >= $3 AND organization_id=$4
+		RETURNING quantity_reserved::float8`, locationID, partID, qty, org).Scan(&reserved)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return models.ErrInsufficientFreeStock
 	}
@@ -53,10 +53,10 @@ func (r *Repository) ReserveBalance(ctx context.Context, q database.Querier, loc
 }
 
 // ReleaseBalance returns qty of reserved stock to free stock.
-func (r *Repository) ReleaseBalance(ctx context.Context, q database.Querier, locationID, partID string, qty float64) error {
+func (r *Repository) ReleaseBalance(ctx context.Context, q database.Querier, org, locationID, partID string, qty float64) error {
 	tag, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_inventory_balances SET quantity_reserved=quantity_reserved-$3,
 		version=version+1, updated_at=now()
-		WHERE inventory_location_id=$1 AND part_id=$2 AND quantity_reserved >= $3`, locationID, partID, qty)
+		WHERE inventory_location_id=$1 AND part_id=$2 AND quantity_reserved >= $3 AND organization_id=$4`, locationID, partID, qty, org)
 	if e == nil && tag.RowsAffected() == 0 {
 		return errors.New("assets: reserved balance is smaller than the reservation released")
 	}
@@ -65,10 +65,10 @@ func (r *Repository) ReleaseBalance(ctx context.Context, q database.Querier, loc
 
 // ConsumeReservedBalance moves qty of reserved stock out of the location:
 // on hand and reserved both fall by qty.
-func (r *Repository) ConsumeReservedBalance(ctx context.Context, q database.Querier, locationID, partID string, qty float64) error {
+func (r *Repository) ConsumeReservedBalance(ctx context.Context, q database.Querier, org, locationID, partID string, qty float64) error {
 	tag, e := r.q(q).Exec(ctx, `UPDATE fleet_partner_inventory_balances SET quantity_on_hand=quantity_on_hand-$3,
 		quantity_reserved=quantity_reserved-$3, version=version+1, updated_at=now()
-		WHERE inventory_location_id=$1 AND part_id=$2 AND quantity_reserved >= $3 AND quantity_on_hand >= $3`, locationID, partID, qty)
+		WHERE inventory_location_id=$1 AND part_id=$2 AND quantity_reserved >= $3 AND quantity_on_hand >= $3 AND organization_id=$4`, locationID, partID, qty, org)
 	if e == nil && tag.RowsAffected() == 0 {
 		return errors.New("assets: reserved balance is smaller than the quantity issued")
 	}

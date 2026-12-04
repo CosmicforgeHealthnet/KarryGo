@@ -331,7 +331,7 @@ func (s *Service) TransferCommand(ctx context.Context, t tenant.Context, id, com
 			pkg := actual
 			if len(pkg) == 0 {
 				var x error
-				if pkg, x = s.repo.ManifestPackageSnapshot(ctx, tx, old.ManifestID); x != nil {
+				if pkg, x = s.repo.ManifestPackageSnapshot(ctx, tx, t.OrganizationID, old.ManifestID); x != nil {
 					return x
 				}
 			}
