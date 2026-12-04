@@ -10,9 +10,9 @@ import (
 // reverse order and must remove exactly what its up file added; re-applying
 // must restore it:
 // W1-W8 and X1 markers, newest first.
-//   - 000144 (X1) work-order part reservations (spec 57.5)
-//   - 000143 (X1) stored order spec_status (spec 58.5)
-//   - 000142 (X1) asset DRAFT / PENDING_VERIFICATION (spec 58.7)
+//   - 000149 (X1) work-order part reservations (spec 57.5)
+//   - 000148 (X1) stored order spec_status (spec 58.5)
+//   - 000147 (X1) asset DRAFT / PENDING_VERIFICATION (spec 58.7)
 
 //   - 000106 support-case message submission ledger and support.manage
 //   - 000105 security.manage for organization staff-session management
@@ -43,7 +43,7 @@ import (
 //     one; rolling it back keeps the branches (other records may reference
 //     them) and re-applying it never duplicates them.
 func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
-	if replayMigrationTip(t) != "000144_work_order_part_reservations" {
+	if replayMigrationTip(t) != "000149_work_order_part_reservations" {
 		t.Fatal("review latest migration retention assertions")
 	}
 	pool := isolatedTestDatabase(t, "fleet_partner_onboarding_tip")
@@ -58,9 +58,9 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
 		// W1-W8 and X1 markers, newest first.
-		{"000144", "fleet_partner_work_order_part_reservations", "", "", ""},
-		{"000143", "fleet_partner_private_orders", "spec_status", "", ""},
-		{"000142", "fleet_partner_assets", "", "PENDING_VERIFICATION", ""},
+		{"000149", "fleet_partner_work_order_part_reservations", "", "", ""},
+		{"000148", "fleet_partner_private_orders", "spec_status", "", ""},
+		{"000147", "fleet_partner_assets", "", "PENDING_VERIFICATION", ""},
 		{"000141", "fleet_partner_admin_investigation_history", "", "RESTRICT_ORGANIZATION", ""},
 		{"000140", "fleet_partner_analytics_snapshots", "", "", ""},
 		{"000139", "fleet_partner_finance_projections", "", "WALLET_ENTRY", ""},

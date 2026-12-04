@@ -1,18 +1,18 @@
 # X1 report: Section 57.5 / 58 partials and Section 66 tests
 
-Branch `fleet-close-x1`, based on staging `3c966170`. Migrations 000142-000144
-(contiguous from 000142 as the closing brief asks; the coordinator renumbers
+Branch `fleet-close-x1`, based on staging `3c966170`. Migrations 000147-000149
+(contiguous from 000147 as the closing brief asks; the coordinator renumbers
 at merge). ADR-017 (new), ADR-016 (appended "Update (X1)").
 
 ## Rows closed
 
 | Row | Commit | Main files | Tests |
 |---|---|---|---|
-| 58.7 asset DRAFT / PENDING_VERIFICATION | a699c015 | migration 000142; `assets/models/state.go`, `assets/usecases/verification.go`, `assets/repositories/verification.go`, `assets/repositories/safety.go`, `assets/usecases/{service,reservations,defects}.go`, `assets/http/handler.go` | `TestX1_AssetDraftVerificationLifecycle`, `TestX1_UnverifiedAssetSafetyBlock`, `TestSection58_AssetMatrixEnforcedByDatabase` (now covers the new states pair by pair) |
+| 58.7 asset DRAFT / PENDING_VERIFICATION | a699c015 | migration 000147; `assets/models/state.go`, `assets/usecases/verification.go`, `assets/repositories/verification.go`, `assets/repositories/safety.go`, `assets/usecases/{service,reservations,defects}.go`, `assets/http/handler.go` | `TestX1_AssetDraftVerificationLifecycle`, `TestX1_UnverifiedAssetSafetyBlock`, `TestSection58_AssetMatrixEnforcedByDatabase` (now covers the new states pair by pair) |
 | 58.10 receipt DRAFT + submit route | a699c015 | `warehouse/models/inbound_outbound.go`, `warehouse/repositories/inbound_outbound.go`, `warehouse/usecases/inbound_outbound.go`, `warehouse/http/operations.go` | `TestX1_ReceiptDraftSubmit`, `TestSection58_ReceiptHistoryAndDirectReceiptAggregate` (legacy direct path unchanged) |
 | 58.2 provider self-service TEMPORARILY_UNAVAILABLE | eb440b87 | `providers/http/self_availability.go`, `providers/usecases/provider_self_availability.go`, `providers/repositories/membership_lifecycle.go`, `app/wiring.go` | `TestX1_ProviderSelfTemporaryUnavailability`, `TestSection58_ProviderTemporaryUnavailability` |
-| 58.5 SUBMITTED / READY_FOR_DISPATCH / IN_EXECUTION stored | c29b3ab9 | migration 000143; `orders/{models,repositories,usecases,http}` | `TestX1_OrderSpecStatusStored`, `TestSection58_OrderRequestExecution` |
-| 57.5 parts reservation (`quantity_reserved`) | e3e3a7bd | migration 000144; `assets/models/part_reservations.go`, `assets/repositories/part_reservations.go`, `assets/usecases/part_reservations.go`, `maintenance/usecases/parts.go`, `maintenance/usecases/service.go`, `maintenance/http/handler.go` | `TestX1_WorkOrderPartReservationLifecycle`, `TestX1_WorkOrderCompletionReleasesParts`, `TestX1_MNT002_PartsStockConcurrency` |
+| 58.5 SUBMITTED / READY_FOR_DISPATCH / IN_EXECUTION stored | c29b3ab9 | migration 000148; `orders/{models,repositories,usecases,http}` | `TestX1_OrderSpecStatusStored`, `TestSection58_OrderRequestExecution` |
+| 57.5 parts reservation (`quantity_reserved`) | e3e3a7bd | migration 000149; `assets/models/part_reservations.go`, `assets/repositories/part_reservations.go`, `assets/usecases/part_reservations.go`, `maintenance/usecases/parts.go`, `maintenance/usecases/service.go`, `maintenance/http/handler.go` | `TestX1_WorkOrderPartReservationLifecycle`, `TestX1_WorkOrderCompletionReleasesParts`, `TestX1_MNT002_PartsStockConcurrency` |
 | ADR-016 update, ADR-017, AsyncAPI, migration tip | 76a235f7 | `docs/adr/ADR-016-*.md`, `docs/adr/ADR-017-x1-section57-58-closure.md`, `docs/asyncapi/section61-events.asyncapi.json`, `section30contract/onboarding_migration_test.go` | `TestAsyncAPIMatchesCatalogue`, `TestMigrationReplay_LatestMigrationRollbackAndReapply` |
 
 ### What each row now does
@@ -28,7 +28,7 @@ at merge). ADR-017 (new), ADR-016 (appended "Update (X1)").
   submitter, with an expired/revoked/rejected document or an uncovered
   safety block. `POST /assets/{id}/reject-verification` (compliance.manage,
   reason) -> DRAFT (`asset.verification_rejected.v1`). Every step writes
-  asset history and audit. The trigger matrix (000142) allows only
+  asset history and audit. The trigger matrix (000147) allows only
   DRAFT -> PENDING_VERIFICATION -> AVAILABLE | DRAFT. Unverified assets are
   refused by reservation and hard-blocked by eligibility; safety blocks on
   them are recorded without moving them into BLOCKED. Remediable issue goes
@@ -50,7 +50,7 @@ at merge). ADR-017 (new), ADR-016 (appended "Update (X1)").
   history, audit, outbox). Actor: `platform_service` / `provider:<id>`. A
   provider may not clear an unavailability their company set.
 - **58.5** `spec_status` is a STORED generated column over `status`
-  (000143): backfilled by the migration, impossible to drift, same mapping
+  (000148): backfilled by the migration, impossible to drift, same mapping
   as the released `specStatus` (proved for every stored status). Reads
   return the stored value; `GET /orders?specStatus=` filters on it
   (queryallow updated). Chosen over an ADR proving derivation suffices
@@ -119,9 +119,9 @@ None.
 
 ## Migrations added
 
-- 000142_asset_verification_states (CHECK widening, guard function, 5 nullable columns, partial index; down folds unverified assets to OUT_OF_SERVICE)
-- 000143_order_spec_status (generated column + index)
-- 000144_work_order_part_reservations (table; down resets quantity_reserved to 0)
+- 000147_asset_verification_states (CHECK widening, guard function, 5 nullable columns, partial index; down folds unverified assets to OUT_OF_SERVICE)
+- 000148_order_spec_status (generated column + index)
+- 000149_work_order_part_reservations (table; down resets quantity_reserved to 0)
 
 ## Shared files touched (merge attention)
 
@@ -133,7 +133,7 @@ None.
 `internal/section28contract/route_coverage_test.go`,
 `internal/section18contract/openapi_test.go` (route count 67 -> 74),
 `docs/openapi/section18-assets-maintenance.openapi.json` (7 operations),
-`internal/section30contract/onboarding_migration_test.go` (tip 000144, three markers),
+`internal/section30contract/onboarding_migration_test.go` (tip 000149, three markers),
 `internal/app/wiring.go` (`InternalProviderSelfServiceRoutes`),
 `/docs/openapi/section21-warehouse-fulfilment.openapi.json` (repo root, regenerated: submit route),
 `internal/platform/queryallow/registry.go` also gains `/maintenance/work-orders/:workOrderId/parts`.
@@ -152,6 +152,6 @@ Against real PostgreSQL (`fleet_test_x1` on 127.0.0.1:55432), after `go run ./cm
   timing failures that passed on re-run in isolation and in the final full run
   (`TestSection24AnalyticsRecommendationsAutomationAndGovernance` job drain,
   `TestDeparturePolicyBlocksUnacknowledgedExecutionStart` "connect test database: context deadline exceeded").
-- Migration replay (000142-000144 up, down, up) passes in `TestMigrationReplay_LatestMigrationRollbackAndReapply`.
+- Migration replay (000147-000149 up, down, up) passes in `TestMigrationReplay_LatestMigrationRollbackAndReapply`.
 - `-race` not run: no C compiler on this host.
 - Other modules: none touched.
