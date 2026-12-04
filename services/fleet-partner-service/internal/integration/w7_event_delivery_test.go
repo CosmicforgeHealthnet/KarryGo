@@ -165,3 +165,32 @@ func TestW7SignedDeliveryOrderingDeadLetterReplayAndPause(t *testing.T) {
 		t.Fatal("a reason is required")
 	}
 }
+
+// TestW7OutboxClaimKeepsAggregateOrder proves Section 61 ordering on the
+// outbox path: a later event of an aggregate is not claimed while an earlier
+// one is still pending, and becomes claimable once it is published.
+func TestW7OutboxClaimKeepsAggregateOrder(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	org := createOrganization(t, pool, "W7 Order Co", "RC-W7-ORDER")
+	repo := events.NewOutboxRepository(pool)
+	var ids []string
+	for v := int64(1); v <= 2; v++ {
+		env, _ := events.NewEnvelope("organization.orders.order.updated.v1", 1, "order", "ord_order", v, org.ID, "c", map[string]any{}, false)
+		if err := repo.Append(ctx, pool, env); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, env.EventID)
+	}
+	first, err := repo.ClaimBatch(ctx, "o1", time.Minute, 10)
+	if err != nil || len(first) != 1 || first[0].ID != ids[0] {
+		t.Fatalf("first claim = %+v %v, want only the oldest event", first, err)
+	}
+	if err := repo.MarkPublished(ctx, "o1", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	second, err := repo.ClaimBatch(ctx, "o2", time.Minute, 10)
+	if err != nil || len(second) != 1 || second[0].ID != ids[1] {
+		t.Fatalf("second claim = %+v %v, want the next event", second, err)
+	}
+}

@@ -1,3 +1,4 @@
+-- SECTION30-CLEANUP-RELEASE: CHECK widening only (projection_type gains WALLET_ENTRY, PROVIDER_ALLOCATION, PROVIDER_SUBWALLET, PROVIDER_WITHDRAWAL); no rows or tables dropped. Rollback deletes only rows of the four new types before restoring the original CHECK.
 -- W7 (60-5, 60-2): Fleet projects Wallet's ledger-entry, provider allocation,
 -- provider sub-wallet and withdrawal events, accepts platform availability /
 -- verification events, and accepts support-dispute-service's case events.
