@@ -285,6 +285,7 @@ var declared = map[string][]string{
 	"/maintenance/schedules":                      {cursorPage},
 	"/maintenance/work-orders":                    {},
 	"/maintenance/work-orders/:workOrderId/tasks": {},
+	"/maintenance/work-orders/:workOrderId/parts": {},
 	"/inventory/parts":                            {},
 	"/inventory/stock-movements":                  {},
 
