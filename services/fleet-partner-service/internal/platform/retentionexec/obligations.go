@@ -12,8 +12,9 @@ import (
 //
 //   - CUSTOMER scope: an invoice of the customer that is not settled
 //     (anything other than PAID, CANCELLED, CREDITED or WRITTEN_OFF) or that
-//     was issued in the current calendar month, i.e. in a tax period that is
-//     still open;
+//     was issued in a tax period that is still open. The period record is
+//     fleet_partner_tax_periods (X2): an issue date with no CLOSED period
+//     around it is in an open period;
 //   - ORGANIZATION scope: an open claim or dispute (not SETTLED, CLOSED,
 //     CANCELLED or REJECTED). Invoices are deliberately not an org-wide
 //     blocker: an active organization issues invoices every month, which
@@ -23,7 +24,9 @@ import (
 // returns a human-readable blocker, or "" when retention may proceed.
 
 const openInvoicePredicate = `(status NOT IN ('PAID','CANCELLED','CREDITED','WRITTEN_OFF')
-	OR (issued_at IS NOT NULL AND issued_at >= date_trunc('month', now())))`
+	OR (issued_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM fleet_partner_tax_periods tp
+		WHERE tp.organization_id = fleet_partner_invoices.organization_id AND tp.status = 'CLOSED'
+		  AND tp.starts_at <= fleet_partner_invoices.issued_at AND tp.ends_at > fleet_partner_invoices.issued_at)))`
 
 // OpenObligation reports what, if anything, keeps the scope's records.
 func OpenObligation(ctx context.Context, q database.Querier, organizationID, scopeType, scopeReference string) (string, error) {
@@ -35,7 +38,7 @@ func OpenObligation(ctx context.Context, q database.Querier, organizationID, sco
 			return "", fmt.Errorf("retentionexec: open invoices: %w", err)
 		}
 		if n > 0 {
-			return fmt.Sprintf("%d invoice(s) of this customer are unsettled or in the open tax period", n), nil
+			return fmt.Sprintf("%d invoice(s) of this customer are unsettled or in an open tax period", n), nil
 		}
 	case "ORGANIZATION":
 		var claims int

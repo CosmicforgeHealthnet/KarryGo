@@ -786,6 +786,10 @@ var overrides = []Entry{
 	{Method: "GET", Path: "/fleet-partner/v1/receivables/:receivableId/ledger", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/receivables/:receivableId/write-off", RiskClass: ratelimit.RiskHighRisk},
 	{Method: "POST", Path: "/fleet-partner/v1/invoices/:invoiceId/issue", RiskClass: ratelimit.RiskHighRisk},
+	// X2 tax periods (spec 64.5): closing is final and stops postings into
+	// the period, so it is HIGH_RISK with step-up; the list is a finance read.
+	{Method: "GET", Path: "/fleet-partner/v1/tax-periods", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/tax-periods/:periodKey/close", RiskClass: ratelimit.RiskHighRisk},
 
 	// receivables: financial ledger-adjacent read content, same tier as
 	// wallet/invoices reads (no mutation routes are mounted for this

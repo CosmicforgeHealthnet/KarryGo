@@ -12,7 +12,9 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/organizations/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 // OnboardingRepository stores every onboarding-related table. Every method is
@@ -111,13 +113,17 @@ func (r *OnboardingRepository) CreateRepresentative(ctx context.Context, q datab
 	}
 	rep.OrganizationID = organizationID
 	rep.Version = 1
-	_, err := q.Exec(ctx, `
+	sealed, err := sealRepresentative(ctx, rep)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `
 		INSERT INTO fleet_partner_organization_authorized_representatives
 			(id, organization_id, full_name, role_title, email, phone, authority_type,
 			 authority_document_file_id, identity_reference, is_onboarding_owner, status,
 			 effective_from, version, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'ACTIVE', now(), 1, now(), now())`,
-		rep.ID, organizationID, rep.FullName, rep.RoleTitle, rep.Email, rep.Phone,
+		rep.ID, organizationID, sealed[0], rep.RoleTitle, sealed[1], sealed[2],
 		rep.AuthorityType, rep.AuthorityDocumentFileID, rep.IdentityReference, rep.IsOnboardingOwner)
 	if err != nil {
 		return fmt.Errorf("organizations: create representative: %w", err)
@@ -147,6 +153,10 @@ func (r *OnboardingRepository) ListRepresentatives(ctx context.Context, organiza
 			&rep.EffectiveTo, &rep.Version, &rep.CreatedAt, &rep.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("organizations: scan representative: %w", err)
 		}
+		if err := fieldcrypto.OpenTextInto(ctx, map[string]*string{sealedcolumns.RepresentativeName: &rep.FullName,
+			sealedcolumns.RepresentativeEmail: &rep.Email, sealedcolumns.RepresentativePhone: &rep.Phone}); err != nil {
+			return nil, fmt.Errorf("organizations: open representative: %w", err)
+		}
 		reps = append(reps, rep)
 	}
 	return reps, rows.Err()
@@ -154,13 +164,17 @@ func (r *OnboardingRepository) ListRepresentatives(ctx context.Context, organiza
 
 // UpdateRepresentative applies a compare-and-swap update.
 func (r *OnboardingRepository) UpdateRepresentative(ctx context.Context, q database.Querier, organizationID string, repID string, rep *models.Representative, expectedVersion int64) error {
+	sealed, err := sealRepresentative(ctx, rep)
+	if err != nil {
+		return err
+	}
 	tag, err := q.Exec(ctx, `
 		UPDATE fleet_partner_organization_authorized_representatives SET
 			full_name = $3, role_title = $4, email = $5, phone = $6, authority_type = $7,
 			authority_document_file_id = $8, status = $9, effective_to = $10, identity_reference = $12, is_onboarding_owner = $13,
 			version = version + 1, updated_at = now()
 		WHERE organization_id = $1 AND id = $2 AND version = $11`,
-		organizationID, repID, rep.FullName, rep.RoleTitle, rep.Email, rep.Phone,
+		organizationID, repID, sealed[0], rep.RoleTitle, sealed[1], sealed[2],
 		rep.AuthorityType, rep.AuthorityDocumentFileID, rep.Status, rep.EffectiveTo, expectedVersion, rep.IdentityReference, rep.IsOnboardingOwner)
 	if err != nil {
 		return fmt.Errorf("organizations: update representative: %w", err)
@@ -456,4 +470,19 @@ func orEmptySlice(value []string) []string {
 func nowPtr() *time.Time {
 	now := time.Now().UTC()
 	return &now
+}
+
+// sealRepresentative seals a representative's name, email and phone, in that
+// order (spec 64.4, X2).
+func sealRepresentative(ctx context.Context, rep *models.Representative) ([3]string, error) {
+	var out [3]string
+	for i, f := range []struct{ location, value string }{{sealedcolumns.RepresentativeName, rep.FullName},
+		{sealedcolumns.RepresentativeEmail, rep.Email}, {sealedcolumns.RepresentativePhone, rep.Phone}} {
+		sealed, err := fieldcrypto.SealText(ctx, f.location, f.value)
+		if err != nil {
+			return out, fmt.Errorf("organizations: seal representative: %w", err)
+		}
+		out[i] = sealed
+	}
+	return out, nil
 }

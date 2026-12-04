@@ -50,8 +50,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000003_corporate_authentication.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_auth_otp_challenges",
@@ -59,8 +59,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000003_corporate_authentication.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_auth_otp_challenges",
@@ -96,7 +96,7 @@
     "sourceFile": "000002_organizations_foundation.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_branches",
@@ -105,7 +105,7 @@
     "sourceFile": "000002_organizations_foundation.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_budgets",
@@ -190,12 +190,21 @@
   },
   {
     "table": "fleet_partner_corporate_identities",
+    "column": "email_bidx",
+    "category": "CONTACT_PII",
+    "sourceFile": "000144_x2_sealed_contact_location.up.sql",
+    "auditRedacted": false,
+    "disposition": "HASHED",
+    "justification": "a deterministic keyed blind index (HMAC-SHA256 under FIELD_BLIND_INDEX_KEY, kind-separated) of a sealed searchable contact column (X2, spec 64.4): equality search and uniqueness run on it so the sealed value never has to be opened to find a row."
+  },
+  {
+    "table": "fleet_partner_corporate_identities",
     "column": "email_display",
     "category": "CONTACT_PII",
     "sourceFile": "000003_corporate_authentication.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_corporate_identities",
@@ -203,8 +212,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000003_corporate_authentication.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them. Equality search uses the blind index email_bidx."
   },
   {
     "table": "fleet_partner_corporate_identities",
@@ -213,7 +222,16 @@
     "sourceFile": "000003_corporate_authentication.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "justification": "a timestamp (when a contact was verified or bound), not a contact value; holds no personal contact data."
+  },
+  {
+    "table": "fleet_partner_corporate_identities",
+    "column": "phone_bidx",
+    "category": "CONTACT_PII",
+    "sourceFile": "000144_x2_sealed_contact_location.up.sql",
+    "auditRedacted": false,
+    "disposition": "HASHED",
+    "justification": "a deterministic keyed blind index (HMAC-SHA256 under FIELD_BLIND_INDEX_KEY, kind-separated) of a sealed searchable contact column (X2, spec 64.4): equality search and uniqueness run on it so the sealed value never has to be opened to find a row."
   },
   {
     "table": "fleet_partner_corporate_identities",
@@ -222,7 +240,7 @@
     "sourceFile": "000003_corporate_authentication.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "justification": "a timestamp (when a contact was verified or bound), not a contact value; holds no personal contact data."
   },
   {
     "table": "fleet_partner_corporate_identities",
@@ -230,8 +248,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000003_corporate_authentication.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_corporate_identities",
@@ -239,8 +257,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000003_corporate_authentication.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them. Equality search uses the blind index phone_bidx."
   },
   {
     "table": "fleet_partner_corporate_sessions",
@@ -275,8 +293,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000023_company_crm.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_customer_contacts",
@@ -284,8 +302,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000023_company_crm.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_customer_contacts",
@@ -293,8 +311,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000023_company_crm.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_customer_credit_profiles",
@@ -312,7 +330,7 @@
     "sourceFile": "000023_company_crm.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_customer_locations",
@@ -321,7 +339,7 @@
     "sourceFile": "000023_company_crm.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_expense_reversals",
@@ -402,7 +420,7 @@
     "sourceFile": "000090_approval_policies_delegations_structure.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_operating_locations",
@@ -411,7 +429,7 @@
     "sourceFile": "000090_approval_policies_delegations_structure.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_order_stops",
@@ -420,7 +438,7 @@
     "sourceFile": "000026_private_orders_and_stops.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_order_stops",
@@ -429,7 +447,7 @@
     "sourceFile": "000026_private_orders_and_stops.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_organization_api_clients",
@@ -482,8 +500,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000004_organization_onboarding.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext while the organization is open (email/phone used to actually contact the representative; full_name displayed on documents). Unlike every other CONTACT_PII column in this inventory, this one already has a REAL, IMPLEMENTED AND TESTED post-closure remediation path: internal/platform/retentionexec's OrgContactExecutor anonymizes exactly these fields once the organization is CLOSED and its effective OPERATIONAL retention window has elapsed (TestRetentionExecution_ExecuteAnonymizesThroughJobHandler) -- this is not a bare policy statement."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them. After organization closure, internal/platform/retentionexec's OrgContactExecutor also anonymizes these fields (TestRetentionExecution_ExecuteAnonymizesThroughJobHandler)."
   },
   {
     "table": "fleet_partner_organization_authorized_representatives",
@@ -491,8 +509,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000004_organization_onboarding.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext while the organization is open (email/phone used to actually contact the representative; full_name displayed on documents). Unlike every other CONTACT_PII column in this inventory, this one already has a REAL, IMPLEMENTED AND TESTED post-closure remediation path: internal/platform/retentionexec's OrgContactExecutor anonymizes exactly these fields once the organization is CLOSED and its effective OPERATIONAL retention window has elapsed (TestRetentionExecution_ExecuteAnonymizesThroughJobHandler) -- this is not a bare policy statement."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them. After organization closure, internal/platform/retentionexec's OrgContactExecutor also anonymizes these fields (TestRetentionExecution_ExecuteAnonymizesThroughJobHandler)."
   },
   {
     "table": "fleet_partner_organization_authorized_representatives",
@@ -500,8 +518,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000004_organization_onboarding.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext while the organization is open (email/phone used to actually contact the representative; full_name displayed on documents). Unlike every other CONTACT_PII column in this inventory, this one already has a REAL, IMPLEMENTED AND TESTED post-closure remediation path: internal/platform/retentionexec's OrgContactExecutor anonymizes exactly these fields once the organization is CLOSED and its effective OPERATIONAL retention window has elapsed (TestRetentionExecution_ExecuteAnonymizesThroughJobHandler) -- this is not a bare policy statement."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them. After organization closure, internal/platform/retentionexec's OrgContactExecutor also anonymizes these fields (TestRetentionExecution_ExecuteAnonymizesThroughJobHandler)."
   },
   {
     "table": "fleet_partner_organization_profiles",
@@ -510,7 +528,7 @@
     "sourceFile": "000004_organization_onboarding.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "justification": "the company's own published business email and phone (shown on invoices and documents), not a natural person's contact details; not personal data in the 64.4 sense."
   },
   {
     "table": "fleet_partner_organization_profiles",
@@ -519,7 +537,7 @@
     "sourceFile": "000004_organization_onboarding.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "justification": "the company's own published business email and phone (shown on invoices and documents), not a natural person's contact details; not personal data in the 64.4 sense."
   },
   {
     "table": "fleet_partner_organization_profiles",
@@ -528,7 +546,7 @@
     "sourceFile": "000004_organization_onboarding.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "justification": "the company's own published business email and phone (shown on invoices and documents), not a natural person's contact details; not personal data in the 64.4 sense."
   },
   {
     "table": "fleet_partner_organization_profiles",
@@ -537,7 +555,16 @@
     "sourceFile": "000004_organization_onboarding.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "justification": "the company's own published business email and phone (shown on invoices and documents), not a natural person's contact details; not personal data in the 64.4 sense."
+  },
+  {
+    "table": "fleet_partner_organization_staff_invitations",
+    "column": "email_bidx",
+    "category": "CONTACT_PII",
+    "sourceFile": "000144_x2_sealed_contact_location.up.sql",
+    "auditRedacted": false,
+    "disposition": "HASHED",
+    "justification": "a deterministic keyed blind index (HMAC-SHA256 under FIELD_BLIND_INDEX_KEY, kind-separated) of a sealed searchable contact column (X2, spec 64.4): equality search and uniqueness run on it so the sealed value never has to be opened to find a row."
   },
   {
     "table": "fleet_partner_organization_staff_invitations",
@@ -545,8 +572,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000005_staff_and_iam.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them. Equality search uses the blind index email_bidx."
   },
   {
     "table": "fleet_partner_organization_staff_invitations",
@@ -554,8 +581,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000005_staff_and_iam.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_organization_staff_invitations",
@@ -572,8 +599,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000005_staff_and_iam.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_organization_users",
@@ -581,8 +608,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000005_staff_and_iam.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_organization_withdrawal_policies",
@@ -617,8 +644,8 @@
     "category": "LOCATION",
     "sourceFile": "000044_safety_incidents_proof.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "disposition": "ENCRYPTED",
+    "justification": "legacy numeric half of a sealed coordinate pair (X2): new rows store NULL here and the pair in location_sealed; the backfill moves existing pairs, so the column holds plaintext only until the backfill reaches the row."
   },
   {
     "table": "fleet_partner_proof_records",
@@ -626,8 +653,8 @@
     "category": "LOCATION",
     "sourceFile": "000044_safety_incidents_proof.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "disposition": "ENCRYPTED",
+    "justification": "legacy numeric half of a sealed coordinate pair (X2): new rows store NULL here and the pair in location_sealed; the backfill moves existing pairs, so the column holds plaintext only until the backfill reaches the row."
   },
   {
     "table": "fleet_partner_provider_allocation_instructions",
@@ -653,8 +680,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000007_managed_providers.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_provider_invitations",
@@ -671,8 +698,8 @@
     "category": "CONTACT_PII",
     "sourceFile": "000007_managed_providers.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "operationally required in plaintext to actually contact the customer/staff member or display their name on documents/UI -- encrypting it would make every read path (search, display, outbound email/SMS) a decryption client. No executable anonymization path exists yet for this specific table (unlike the organization-representative case above); real, disclosed remaining work, not silently accepted as permanent plaintext with no plan."
+    "disposition": "ENCRYPTED",
+    "justification": "envelope-encrypted in place (X2, spec 64.4, ADR-014 update): sealed with the column as additional authenticated data, opened by the owning repository on read; legacy plaintext rows stay readable until the in-service backfill seals them."
   },
   {
     "table": "fleet_partner_provider_withdrawal_requests",
@@ -798,7 +825,7 @@
     "sourceFile": "000034_dispatch_routes_candidates.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_route_stops",
@@ -807,7 +834,7 @@
     "sourceFile": "000034_dispatch_routes_candidates.up.sql",
     "auditRedacted": false,
     "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "justification": "the fixed coordinates of a place (a branch, operating location, customer site or planned order/route stop), not a person's live or historical location (spec 64.5 classifies those as Operational, not Location/telemetry): needed in plaintext by routing and dispatch, and not personal data in themselves. A person's precise location (tracking projections, proof capture) is sealed (X2)."
   },
   {
     "table": "fleet_partner_sales_opportunities",
@@ -860,8 +887,8 @@
     "category": "LOCATION",
     "sourceFile": "000035_tracking_projections.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "disposition": "ENCRYPTED",
+    "justification": "legacy numeric half of a sealed coordinate pair (X2): new rows store NULL here and the pair in location_sealed; the backfill moves existing pairs, so the column holds plaintext only until the backfill reaches the row."
   },
   {
     "table": "fleet_partner_tracking_projections",
@@ -869,8 +896,8 @@
     "category": "LOCATION",
     "sourceFile": "000035_tracking_projections.up.sql",
     "auditRedacted": false,
-    "disposition": "APPROVED_PLAINTEXT",
-    "justification": "GPS coordinates required in plaintext for real-time routing, dispatch and proof-of-delivery -- encrypting a value every routing query must read would make the routing engine itself a decryption client for every request. Transactional/operational data retained under the OPERATIONAL or TRIP_EXECUTION retention class, not a standing personal-location profile."
+    "disposition": "ENCRYPTED",
+    "justification": "legacy numeric half of a sealed coordinate pair (X2): new rows store NULL here and the pair in location_sealed; the backfill moves existing pairs, so the column holds plaintext only until the backfill reaches the row."
   },
   {
     "table": "fleet_partner_wallet_transaction_projections",

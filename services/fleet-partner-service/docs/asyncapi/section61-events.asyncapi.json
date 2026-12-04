@@ -1246,6 +1246,9 @@
               "$ref": "#/components/messages/support_message.created"
             },
             {
+              "$ref": "#/components/messages/tax_period.closed"
+            },
+            {
               "$ref": "#/components/messages/terminal_transfer.created"
             },
             {
@@ -6676,6 +6679,18 @@
         "title": "support_message.created",
         "x-classification": "internal",
         "x-event-type": "support_message.created",
+        "x-family": false,
+        "x-retention-class": "operational"
+      },
+      "tax_period.closed": {
+        "contentType": "application/json",
+        "name": "tax_period.closed",
+        "payload": {
+          "$ref": "#/components/schemas/Section61Envelope"
+        },
+        "title": "tax_period.closed",
+        "x-classification": "internal",
+        "x-event-type": "tax_period.closed",
         "x-family": false,
         "x-retention-class": "operational"
       },

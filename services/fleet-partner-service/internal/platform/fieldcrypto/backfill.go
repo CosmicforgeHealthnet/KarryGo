@@ -24,12 +24,22 @@ type Target struct {
 	// Legacy turns a stored value that is not in envelope format into
 	// plaintext: nil means the stored value already is the plaintext.
 	Legacy func([]byte) ([]byte, error)
+	// IndexColumn, when set, is the column holding the value's blind index
+	// (X2): the backfill also fills it, and selects rows whose index is
+	// missing even when the value is already sealed. IndexKind is the
+	// BlindIndex kind.
+	IndexColumn string
+	IndexKind   string
+	// SkipEmpty leaves empty strings alone (Text targets): an empty contact
+	// field carries no personal data and several features test for it.
+	SkipEmpty bool
 }
 
 var identPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 
 func (t Target) validate() error {
-	if !identPattern.MatchString(t.Table) || !identPattern.MatchString(t.Column) || len(t.KeyColumns) == 0 || t.Location == "" {
+	if !identPattern.MatchString(t.Table) || !identPattern.MatchString(t.Column) || len(t.KeyColumns) == 0 || t.Location == "" ||
+		(t.IndexColumn != "" && (!identPattern.MatchString(t.IndexColumn) || t.IndexKind == "")) {
 		return errors.New("fieldcrypto: invalid backfill target")
 	}
 	for _, k := range t.KeyColumns {
@@ -64,8 +74,15 @@ func Backfill(ctx context.Context, pool *pgxpool.Pool, e *Envelope, target Targe
 		marker = "convert_to(" + marker + ", 'UTF8')"
 	}
 	keys := strings.Join(target.KeyColumns, ",")
-	query := fmt.Sprintf(`SELECT %s, %s FROM %s WHERE %s IS NOT NULL AND position(%s in %s) <> 1 LIMIT $2`,
-		keys, target.Column, target.Table, target.Column, marker, target.Column)
+	pending := fmt.Sprintf("position(%s in %s) <> 1", marker, target.Column)
+	if target.IndexColumn != "" && blindIndexKey.Load() != nil {
+		pending = "(" + pending + " OR " + target.IndexColumn + " IS NULL)"
+	}
+	if target.SkipEmpty {
+		pending += " AND " + target.Column + " <> ''"
+	}
+	query := fmt.Sprintf(`SELECT %s, %s FROM %s WHERE %s IS NOT NULL AND %s LIMIT $2`,
+		keys, target.Column, target.Table, target.Column, pending)
 	rows, err := pool.Query(ctx, query, e.CurrentKeyID(), batch)
 	if err != nil {
 		return result, fmt.Errorf("fieldcrypto: backfill select %s.%s: %w", target.Table, target.Column, err)
@@ -110,7 +127,11 @@ func Backfill(ctx context.Context, pool *pgxpool.Pool, e *Envelope, target Targe
 	for i, k := range target.KeyColumns {
 		where[i] = fmt.Sprintf("%s = $%d", k, i+3)
 	}
-	update := fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE %s = $2 AND %s`, target.Table, target.Column, target.Column, strings.Join(where, " AND "))
+	set := fmt.Sprintf("%s = $1", target.Column)
+	if target.IndexColumn != "" {
+		set += fmt.Sprintf(", %s = $%d", target.IndexColumn, len(target.KeyColumns)+3)
+	}
+	update := fmt.Sprintf(`UPDATE %s SET %s WHERE %s = $2 AND %s`, target.Table, set, target.Column, strings.Join(where, " AND "))
 	for _, c := range candidates {
 		result.Scanned++
 		plaintext, err := e.plaintextOf(ctx, target, c.value)
@@ -124,6 +145,9 @@ func Backfill(ctx context.Context, pool *pgxpool.Pool, e *Envelope, target Targe
 		}
 		args := []any{storeValue(target, sealed), storeValue(target, c.value)}
 		args = append(args, c.keys...)
+		if target.IndexColumn != "" {
+			args = append(args, BlindIndex(target.IndexKind, string(plaintext)))
+		}
 		tag, err := pool.Exec(ctx, update, args...)
 		if err != nil {
 			return result, fmt.Errorf("fieldcrypto: backfill update %s.%s: %w", target.Table, target.Column, err)

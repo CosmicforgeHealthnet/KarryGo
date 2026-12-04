@@ -4,6 +4,8 @@ import (
 	"context"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/auth/models"
 	authrepos "cosmicforge/logistics/services/fleet-partner-service/internal/features/auth/repositories"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 	"cosmicforge/logistics/shared/go/apperrors"
 	"errors"
 	"github.com/jackc/pgx/v5"
@@ -59,6 +61,9 @@ func (s *Service) CurrentProfile(ctx context.Context, id, sessionID, requestID s
 	if orgID != "" {
 		err = s.opts.Pool.QueryRow(ctx, `SELECT full_name,is_owner FROM fleet_partner_organization_users WHERE identity_id=$1 AND organization_id=$2 AND status='ACTIVE'`, id, orgID).Scan(&result.FullName, &result.IsOrganizationOwner)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		if result.FullName, err = fieldcrypto.OpenText(ctx, sealedcolumns.OrganizationUserName, result.FullName); err != nil {
 			return nil, err
 		}
 	}

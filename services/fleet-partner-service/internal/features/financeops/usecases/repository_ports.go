@@ -14,6 +14,7 @@ import (
 // Store is the persistence the finance-operations workflows need.
 // repositories.Repository satisfies it; a nil Querier means the pool.
 type Store interface {
+	TaxPeriodStore
 	WithinTx(ctx context.Context, f func(pgx.Tx) error) error
 	ActiveOrganizations(ctx context.Context) ([]string, error)
 
@@ -143,4 +144,12 @@ type Store interface {
 	MarkPostingFailed(ctx context.Context, organizationID, operationID, code string) error
 	DuePostingOperations(ctx context.Context, organizationID, excludeType string) ([]models.DuePosting, error)
 	ConfirmPostingOperation(ctx context.Context, organizationID, id, reference string, sourceVersion int64) error
+}
+
+// TaxPeriodStore is the X2 tax-period persistence (spec 64.5).
+type TaxPeriodStore interface {
+	ListTaxPeriods(ctx context.Context, organizationID string) ([]models.TaxPeriod, error)
+	CloseTaxPeriod(ctx context.Context, q database.Querier, organizationID, key string, starts, ends time.Time, actorID, reason, stepUpReference string) (models.TaxPeriod, error)
+	ClosedTaxPeriodAt(ctx context.Context, q database.Querier, organizationID string, at time.Time) (string, error)
+	InvoiceIssuedAt(ctx context.Context, q database.Querier, organizationID, id string) (*time.Time, error)
 }

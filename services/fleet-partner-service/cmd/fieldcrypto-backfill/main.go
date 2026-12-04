@@ -36,7 +36,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	results, err := fieldcrypto.BackfillAll(ctx, pool, envelope, app.FieldEncryptionTargets(cfg), 200)
+	fieldcrypto.SetBlindIndexKey(cfg.BlindIndexKey())
+	results, err := app.RunFieldEncryptionBackfill(ctx, pool, envelope, cfg, 200)
 	for target, r := range results {
 		fmt.Printf("%s: scanned=%d sealed=%d skipped=%d\n", target, r.Scanned, r.Sealed, r.Skipped)
 	}

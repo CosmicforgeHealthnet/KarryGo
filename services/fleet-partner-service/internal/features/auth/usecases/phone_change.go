@@ -52,7 +52,11 @@ func (s *Service) ChangePhone(ctx context.Context, identityID, sessionID, organi
 		if existing != nil && existing.ID != identityID {
 			return errorcodes.Conflict(errorcodes.PhoneAlreadyAssociated, "This phone number is already associated with a Karryam Fleet account. Use another number or contact support.")
 		}
-		tag, err := tx.Exec(ctx, `UPDATE fleet_partner_corporate_identities SET phone_e164=$2,phone_display=$2,phone_bound_at=now(),version=version+1,updated_at=now() WHERE id=$1 AND version=$3`, identityID, normalized, identity.Version)
+		sealedPhone, sealedDisplay, phoneIndex, err := authrepos.SealIdentityPhone(ctx, normalized)
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE fleet_partner_corporate_identities SET phone_e164=$2,phone_display=$4,phone_bidx=$5,phone_bound_at=now(),version=version+1,updated_at=now() WHERE id=$1 AND version=$3`, identityID, sealedPhone, identity.Version, sealedDisplay, phoneIndex)
 		if err != nil {
 			return err
 		}

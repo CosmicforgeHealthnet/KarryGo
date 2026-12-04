@@ -10,7 +10,9 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/providers/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 // ---- Invitations ----
@@ -28,14 +30,22 @@ func (r *Repository) CreateInvitation(ctx context.Context, q database.Querier, o
 	invitation.OrganizationID = organizationID
 	invitation.Status = models.InvitationPending
 	invitation.Version = 1
-	_, err := q.Exec(ctx, `
+	sealedEmail, err := fieldcrypto.SealText(ctx, sealedcolumns.ProviderInvitationEmail, invitation.EmailNormalized)
+	if err != nil {
+		return fmt.Errorf("providers: seal invitation email: %w", err)
+	}
+	sealedPhone, err := fieldcrypto.SealText(ctx, sealedcolumns.ProviderInvitationPhone, invitation.PhoneE164)
+	if err != nil {
+		return fmt.Errorf("providers: seal invitation phone: %w", err)
+	}
+	_, err = q.Exec(ctx, `
 		INSERT INTO fleet_partner_provider_invitations
 			(id, organization_id, membership_id, provider_service, legal_name, email_normalized,
 			 phone_e164, existing_provider_id, invitation_token_hash, status, expires_at,
 			 delivery_status, attempts, created_by, version, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING', $10, 'PENDING', 0, $11, 1, now(), now())`,
 		invitation.ID, organizationID, invitation.MembershipID, invitation.ProviderService,
-		invitation.LegalName, invitation.EmailNormalized, invitation.PhoneE164,
+		invitation.LegalName, sealedEmail, sealedPhone,
 		invitation.ExistingProviderID, invitation.InvitationTokenHash, invitation.ExpiresAt,
 		invitation.CreatedBy)
 	if err != nil {
@@ -50,7 +60,7 @@ func (r *Repository) GetInvitationByMembership(ctx context.Context, organization
 		FROM fleet_partner_provider_invitations
 		WHERE organization_id = $1 AND membership_id = $2
 		ORDER BY created_at DESC LIMIT 1`, organizationID, membershipID)
-	return scanInvitation(row)
+	return scanInvitation(ctx, row)
 }
 
 // CancelInvitation retires an unsent reconciliation anchor before the real
@@ -121,7 +131,7 @@ func (r *Repository) LockLatestInvitation(ctx context.Context, tx pgx.Tx, organi
 		WHERE organization_id = $1 AND membership_id = $2
 		ORDER BY created_at DESC, id DESC LIMIT 1
 		FOR UPDATE`, organizationID, membershipID)
-	return scanInvitation(row)
+	return scanInvitation(ctx, row)
 }
 
 // ExpireInvitation marks one lapsed PENDING invitation expired (the worker
@@ -205,7 +215,7 @@ func (r *Repository) ExpireDueInvitations(ctx context.Context, limit int) (int64
 	return tag.RowsAffected(), nil
 }
 
-func scanInvitation(row pgx.Row) (*models.Invitation, error) {
+func scanInvitation(ctx context.Context, row pgx.Row) (*models.Invitation, error) {
 	var invitation models.Invitation
 	err := row.Scan(&invitation.ID, &invitation.OrganizationID, &invitation.MembershipID,
 		&invitation.ProviderService, &invitation.LegalName, &invitation.EmailNormalized,
@@ -219,6 +229,10 @@ func scanInvitation(row pgx.Row) (*models.Invitation, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("providers: scan invitation: %w", err)
+	}
+	if err := fieldcrypto.OpenTextInto(ctx, map[string]*string{sealedcolumns.ProviderInvitationEmail: &invitation.EmailNormalized,
+		sealedcolumns.ProviderInvitationPhone: &invitation.PhoneE164}); err != nil {
+		return nil, fmt.Errorf("providers: open invitation: %w", err)
 	}
 	return &invitation, nil
 }

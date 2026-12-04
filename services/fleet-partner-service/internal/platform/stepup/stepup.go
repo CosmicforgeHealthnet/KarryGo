@@ -91,6 +91,9 @@ const (
 	// ActionPrivacyExecute covers approving a privacy export or erasure
 	// (approval is what starts execution).
 	ActionPrivacyExecute = "privacy.execute"
+	// ActionTaxPeriodClose covers closing a tax period (X2, spec 64.5):
+	// final, and nothing can be posted into the period afterwards.
+	ActionTaxPeriodClose = "finance.tax_period.close"
 )
 
 // routes maps "METHOD <gin route template>" to the action class every request
@@ -131,6 +134,9 @@ var routes = map[string]string{
 
 	// Privacy decisions: approval starts an export or erasure (W5).
 	"POST /fleet-partner/v1/privacy-requests/:requestId/decisions": ActionPrivacyExecute,
+
+	// Tax period close (X2).
+	"POST /fleet-partner/v1/tax-periods/:periodKey/close": ActionTaxPeriodClose,
 }
 
 // RouteActionClass reports the action class a route requires, if any.

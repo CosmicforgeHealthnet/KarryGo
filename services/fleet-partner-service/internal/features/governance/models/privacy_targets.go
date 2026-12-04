@@ -70,7 +70,7 @@ var PrivacyTargets = []PrivacyTarget{
 	{SubjectType: "ORGANIZATION_USER", Table: "fleet_partner_organization_staff_invitations", Category: "staff_invitation", SubjectColumn: "organization_user_id",
 		ExportColumns: []string{"full_name", "email_normalized", "phone_e164", "status", "created_at"},
 		Erase: []ErasureField{{"full_name", "'Erased user'"}, {"email_normalized", "'erased-' || id || '@erased.invalid'"},
-			{"phone_e164", "''"}}, RetentionClass: "OPERATIONAL"},
+			{"phone_e164", "''"}, {"email_bidx", "NULL"}}, RetentionClass: "OPERATIONAL"},
 }
 
 // TargetsFor returns the targets of one subject type.

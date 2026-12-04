@@ -10,6 +10,8 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/auth/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 // ChallengeRepository stores durable OTP challenges. Challenge status lives
@@ -40,7 +42,15 @@ func (r *ChallengeRepository) Create(ctx context.Context, q database.Querier, ch
 		return fmt.Errorf("auth: supersede challenges: %w", err)
 	}
 
-	_, err := q.Exec(ctx, `
+	sealedEmail, err := fieldcrypto.SealText(ctx, sealedcolumns.ChallengeEmail, challenge.EmailNormalized)
+	if err != nil {
+		return fmt.Errorf("auth: seal challenge email: %w", err)
+	}
+	sealedPhone, err := fieldcrypto.SealText(ctx, sealedcolumns.ChallengePhone, challenge.PhoneE164)
+	if err != nil {
+		return fmt.Errorf("auth: seal challenge phone: %w", err)
+	}
+	_, err = q.Exec(ctx, `
 		INSERT INTO fleet_partner_auth_otp_challenges
 			(id, identity_id, email_normalized, email_hash, phone_e164, phone_hash, purpose, status,
 			 code_digest, expires_at, resend_available_at, failed_attempts, maximum_attempts,
@@ -49,8 +59,8 @@ func (r *ChallengeRepository) Create(ctx context.Context, q database.Querier, ch
 			 created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8, $9, $10, 0, $11, 0, 'PENDING',
 			$12, $13, $14, $15, $16, $17, $18, $19, now(), now())`,
-		challenge.ID, challenge.IdentityID, challenge.EmailNormalized, challenge.EmailHash,
-		challenge.PhoneE164, challenge.PhoneHash, challenge.Purpose, challenge.CodeDigest,
+		challenge.ID, challenge.IdentityID, sealedEmail, challenge.EmailHash,
+		sealedPhone, challenge.PhoneHash, challenge.Purpose, challenge.CodeDigest,
 		challenge.ExpiresAt, challenge.ResendAvailableAt, challenge.MaximumAttempts,
 		challenge.SessionID, challenge.OrganizationID, challenge.ActionClass, challenge.InvitationID,
 		challenge.RequestedIPHash, challenge.UserAgentHash, challenge.RequestID, challenge.CorrelationID,
@@ -63,7 +73,7 @@ func (r *ChallengeRepository) Create(ctx context.Context, q database.Querier, ch
 
 // Latest is read under the caller's per-contact advisory transaction locks.
 func (r *ChallengeRepository) Latest(ctx context.Context, q database.Querier, emailHash, phoneHash, purpose, sessionID, actionClass string) (*models.Challenge, error) {
-	return scanChallenge(q.QueryRow(ctx, `SELECT `+challengeColumns+` FROM fleet_partner_auth_otp_challenges
+	return scanChallenge(ctx, q.QueryRow(ctx, `SELECT `+challengeColumns+` FROM fleet_partner_auth_otp_challenges
  WHERE email_hash=$1 AND phone_hash=$2 AND purpose=$3 AND COALESCE(session_id,'')=$4 AND COALESCE(action_class,'')=$5 ORDER BY created_at DESC LIMIT 1`, emailHash, phoneHash, purpose, sessionID, actionClass))
 }
 
@@ -71,7 +81,7 @@ func (r *ChallengeRepository) Latest(ctx context.Context, q database.Querier, em
 func (r *ChallengeRepository) GetByID(ctx context.Context, challengeID string) (*models.Challenge, error) {
 	row := r.db.QueryRow(ctx, `SELECT `+challengeColumns+`
 		FROM fleet_partner_auth_otp_challenges WHERE id = $1`, challengeID)
-	return scanChallenge(row)
+	return scanChallenge(ctx, row)
 }
 
 // LockForVerification loads the challenge FOR UPDATE inside the caller's
@@ -80,7 +90,7 @@ func (r *ChallengeRepository) GetByID(ctx context.Context, challengeID string) (
 func (r *ChallengeRepository) LockForVerification(ctx context.Context, q database.Querier, challengeID string) (*models.Challenge, error) {
 	row := q.QueryRow(ctx, `SELECT `+challengeColumns+`
 		FROM fleet_partner_auth_otp_challenges WHERE id = $1 FOR UPDATE`, challengeID)
-	return scanChallenge(row)
+	return scanChallenge(ctx, row)
 }
 
 // RecordFailedAttempt increments the attempt counter and locks the challenge
@@ -172,7 +182,7 @@ func (r *ChallengeRepository) ExpireDue(ctx context.Context, limit int) (int64, 
 	return tag.RowsAffected(), nil
 }
 
-func scanChallenge(row pgx.Row) (*models.Challenge, error) {
+func scanChallenge(ctx context.Context, row pgx.Row) (*models.Challenge, error) {
 	var challenge models.Challenge
 	err := row.Scan(
 		&challenge.ID, &challenge.IdentityID, &challenge.EmailNormalized, &challenge.EmailHash,
@@ -190,6 +200,10 @@ func scanChallenge(row pgx.Row) (*models.Challenge, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("auth: scan challenge: %w", err)
+	}
+	if err := fieldcrypto.OpenTextInto(ctx, map[string]*string{sealedcolumns.ChallengeEmail: &challenge.EmailNormalized,
+		sealedcolumns.ChallengePhone: &challenge.PhoneE164}); err != nil {
+		return nil, fmt.Errorf("auth: open challenge: %w", err)
 	}
 	return &challenge, nil
 }

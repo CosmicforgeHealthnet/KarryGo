@@ -10,7 +10,9 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/staff/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 // InvitationRepository stores staff invitations. Only the hash of the
@@ -51,15 +53,23 @@ func (r *InvitationRepository) Create(ctx context.Context, q database.Querier, o
 		return fmt.Errorf("staff: marshal departments: %w", err)
 	}
 
+	var sealed [3]string
+	for i, f := range []struct{ location, value string }{{sealedcolumns.StaffInvitationName, invitation.FullName},
+		{sealedcolumns.StaffInvitationEmail, invitation.EmailNormalized}, {sealedcolumns.StaffInvitationPhone, invitation.PhoneE164}} {
+		if sealed[i], err = fieldcrypto.SealText(ctx, f.location, f.value); err != nil {
+			return fmt.Errorf("staff: seal invitation: %w", err)
+		}
+	}
 	_, err = q.Exec(ctx, `
 		INSERT INTO fleet_partner_organization_staff_invitations
 			(id, organization_id, organization_user_id, full_name, email_normalized, phone_e164,
 			 invitation_token_hash, role_ids, permitted_branch_ids, permitted_department_ids,
-			 status, expires_at, delivery_status, attempts, created_by, version, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'PENDING', $11, 'PENDING', 0, $12, 1, now(), now())`,
-		invitation.ID, organizationID, invitation.OrganizationUserID, invitation.FullName,
-		invitation.EmailNormalized, invitation.PhoneE164, invitation.InvitationTokenHash,
-		roleIDs, branches, departments, invitation.ExpiresAt, invitation.CreatedBy)
+			 status, expires_at, delivery_status, attempts, created_by, version, created_at, updated_at, email_bidx)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'PENDING', $11, 'PENDING', 0, $12, 1, now(), now(), $13)`,
+		invitation.ID, organizationID, invitation.OrganizationUserID, sealed[0],
+		sealed[1], sealed[2], invitation.InvitationTokenHash,
+		roleIDs, branches, departments, invitation.ExpiresAt, invitation.CreatedBy,
+		fieldcrypto.BlindIndex(fieldcrypto.BlindIndexEmail, invitation.EmailNormalized))
 	if err != nil {
 		return fmt.Errorf("staff: create invitation: %w", err)
 	}
@@ -71,7 +81,7 @@ func (r *InvitationRepository) GetByID(ctx context.Context, organizationID strin
 	row := r.db.QueryRow(ctx, `SELECT `+invitationColumns+`
 		FROM fleet_partner_organization_staff_invitations
 		WHERE organization_id = $1 AND id = $2`, organizationID, invitationID)
-	return scanInvitation(row)
+	return scanInvitation(ctx, row)
 }
 
 // LockByTokenHash loads an invitation by token hash FOR UPDATE. Acceptance is
@@ -81,7 +91,7 @@ func (r *InvitationRepository) LockByTokenHash(ctx context.Context, q database.Q
 	row := q.QueryRow(ctx, `SELECT `+invitationColumns+`
 		FROM fleet_partner_organization_staff_invitations
 		WHERE invitation_token_hash = $1 FOR UPDATE`, tokenHash)
-	return scanInvitation(row)
+	return scanInvitation(ctx, row)
 }
 
 // MarkAccepted consumes the invitation. Conditional on PENDING so a replayed
@@ -185,7 +195,7 @@ func (r *InvitationRepository) List(ctx context.Context, organizationID string, 
 
 	var invitations []models.StaffInvitation
 	for rows.Next() {
-		invitation, err := scanInvitationRows(rows)
+		invitation, err := scanInvitationRows(ctx, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -194,7 +204,7 @@ func (r *InvitationRepository) List(ctx context.Context, organizationID string, 
 	return invitations, rows.Err()
 }
 
-func scanInvitation(row pgx.Row) (*models.StaffInvitation, error) {
+func scanInvitation(ctx context.Context, row pgx.Row) (*models.StaffInvitation, error) {
 	var invitation models.StaffInvitation
 	var roleIDs, branches, departments []byte
 	err := row.Scan(
@@ -211,13 +221,17 @@ func scanInvitation(row pgx.Row) (*models.StaffInvitation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("staff: scan invitation: %w", err)
 	}
+	if err := fieldcrypto.OpenTextInto(ctx, map[string]*string{sealedcolumns.StaffInvitationName: &invitation.FullName,
+		sealedcolumns.StaffInvitationEmail: &invitation.EmailNormalized, sealedcolumns.StaffInvitationPhone: &invitation.PhoneE164}); err != nil {
+		return nil, fmt.Errorf("staff: open invitation: %w", err)
+	}
 	_ = json.Unmarshal(roleIDs, &invitation.RoleIDs)
 	_ = json.Unmarshal(branches, &invitation.PermittedBranchIDs)
 	_ = json.Unmarshal(departments, &invitation.PermittedDepartmentIDs)
 	return &invitation, nil
 }
 
-func scanInvitationRows(rows pgx.Rows) (*models.StaffInvitation, error) {
+func scanInvitationRows(ctx context.Context, rows pgx.Rows) (*models.StaffInvitation, error) {
 	var invitation models.StaffInvitation
 	var roleIDs, branches, departments []byte
 	err := rows.Scan(
@@ -230,6 +244,10 @@ func scanInvitationRows(rows pgx.Rows) (*models.StaffInvitation, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("staff: scan invitation: %w", err)
+	}
+	if err := fieldcrypto.OpenTextInto(ctx, map[string]*string{sealedcolumns.StaffInvitationName: &invitation.FullName,
+		sealedcolumns.StaffInvitationEmail: &invitation.EmailNormalized, sealedcolumns.StaffInvitationPhone: &invitation.PhoneE164}); err != nil {
+		return nil, fmt.Errorf("staff: open invitation: %w", err)
 	}
 	_ = json.Unmarshal(roleIDs, &invitation.RoleIDs)
 	_ = json.Unmarshal(branches, &invitation.PermittedBranchIDs)

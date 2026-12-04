@@ -3319,6 +3319,135 @@
         "x-permission": "receivables.read"
       }
     },
+    "/fleet-partner/v1/receivables/{receivableId}/ledger": {
+      "get": {
+        "operationId": "listReceivableLedger",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receivableId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Successful operation"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Idempotency or version conflict"
+          }
+        },
+        "security": [
+          {
+            "CorporateBearer": []
+          }
+        ],
+        "x-auth-class": "corporate",
+        "x-expected-version-required": false,
+        "x-feature-flag": "RECEIVABLES_ENABLED",
+        "x-idempotency-required": false,
+        "x-permission": "receivables.read"
+      }
+    },
+    "/fleet-partner/v1/receivables/{receivableId}/write-off": {
+      "post": {
+        "operationId": "writeOffReceivable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receivableId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Successful operation"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Idempotency or version conflict"
+          }
+        },
+        "security": [
+          {
+            "CorporateBearer": []
+          }
+        ],
+        "x-auth-class": "corporate",
+        "x-expected-version-required": false,
+        "x-feature-flag": "RECEIVABLES_ENABLED",
+        "x-idempotency-required": true,
+        "x-permission": "receivables.reconcile"
+      }
+    },
     "/fleet-partner/v1/subcontractor-settlements": {
       "get": {
         "operationId": "listSettlements",
@@ -3633,19 +3762,10 @@
         "x-permission": "subcontractor_settlements.post"
       }
     },
-    "/fleet-partner/v1/receivables/{receivableId}/ledger": {
+    "/fleet-partner/v1/tax-periods": {
       "get": {
-        "operationId": "listReceivableLedger",
-        "parameters": [
-          {
-            "name": "receivableId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "listTaxPeriods",
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
@@ -3685,22 +3805,26 @@
         ],
         "x-auth-class": "corporate",
         "x-expected-version-required": false,
-        "x-feature-flag": "RECEIVABLES_ENABLED",
+        "x-feature-flag": "INVOICES_ENABLED",
         "x-idempotency-required": false,
-        "x-permission": "receivables.read"
+        "x-permission": "tax_periods.read"
       }
     },
-    "/fleet-partner/v1/receivables/{receivableId}/write-off": {
+    "/fleet-partner/v1/tax-periods/{periodKey}/close": {
       "post": {
-        "operationId": "writeOffReceivable",
+        "operationId": "closeTaxPeriod",
         "parameters": [
           {
-            "name": "receivableId",
             "in": "path",
+            "name": "periodKey",
             "required": true,
             "schema": {
+              "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
         "requestBody": {
@@ -3752,9 +3876,9 @@
         ],
         "x-auth-class": "corporate",
         "x-expected-version-required": false,
-        "x-feature-flag": "RECEIVABLES_ENABLED",
+        "x-feature-flag": "INVOICES_ENABLED",
         "x-idempotency-required": true,
-        "x-permission": "receivables.reconcile"
+        "x-permission": "tax_periods.close"
       }
     }
   },

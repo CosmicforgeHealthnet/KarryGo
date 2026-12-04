@@ -188,6 +188,7 @@ var declared = map[string][]string{
 	"/compensation-rules":                      {},
 	"/expenses":                                {},
 	"/invoices":                                {},
+	"/tax-periods":                             {}, // X2 (spec 64.5): no filters
 	"/payroll-periods":                         {},
 	"/receivables":                             {},
 	"/receivables/:receivableId/ledger":        {},

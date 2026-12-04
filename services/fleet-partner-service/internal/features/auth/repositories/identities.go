@@ -13,7 +13,9 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/auth/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 // ErrNotFound is returned when a lookup matches nothing.
@@ -74,16 +76,18 @@ func (r *IdentityRepository) FindByEmail(ctx context.Context, q database.Querier
 	if q == nil {
 		q = r.db
 	}
-	return scanIdentity(q.QueryRow(ctx, `SELECT `+identityColumns+` FROM fleet_partner_corporate_identities
- WHERE lower(email_normalized) = lower($1) ORDER BY (status = 'ARCHIVED'), created_at DESC LIMIT 1`, value))
+	return scanIdentity(ctx, q.QueryRow(ctx, `SELECT `+identityColumns+` FROM fleet_partner_corporate_identities
+ WHERE email_bidx = $2 OR (email_bidx IS NULL AND lower(email_normalized) = lower($1))
+ ORDER BY (status = 'ARCHIVED'), created_at DESC LIMIT 1`, value, fieldcrypto.BlindIndex(fieldcrypto.BlindIndexEmail, value)))
 }
 
 func (r *IdentityRepository) FindByPhone(ctx context.Context, q database.Querier, value string) (*models.Identity, error) {
 	if q == nil {
 		q = r.db
 	}
-	return scanIdentity(q.QueryRow(ctx, `SELECT `+identityColumns+` FROM fleet_partner_corporate_identities
- WHERE phone_e164 = $1 ORDER BY (status = 'ARCHIVED'), created_at DESC LIMIT 1`, value))
+	return scanIdentity(ctx, q.QueryRow(ctx, `SELECT `+identityColumns+` FROM fleet_partner_corporate_identities
+ WHERE phone_bidx = $2 OR (phone_bidx IS NULL AND phone_e164 = $1)
+ ORDER BY (status = 'ARCHIVED'), created_at DESC LIMIT 1`, value, fieldcrypto.BlindIndex(fieldcrypto.BlindIndexPhone, value)))
 }
 
 func (r *IdentityRepository) findBy(ctx context.Context, q database.Querier, column string, value string) (*models.Identity, error) {
@@ -95,7 +99,7 @@ func (r *IdentityRepository) findBy(ctx context.Context, q database.Querier, col
 		SELECT `+identityColumns+`
 		FROM fleet_partner_corporate_identities
 		WHERE `+column+` = $1 AND status <> 'ARCHIVED'`, value)
-	return scanIdentity(row)
+	return scanIdentity(ctx, row)
 }
 
 // GetByID loads one identity.
@@ -107,7 +111,7 @@ func (r *IdentityRepository) GetByID(ctx context.Context, identityID string) (*m
 func (r *IdentityRepository) GetByIDUsing(ctx context.Context, q database.Querier, identityID string) (*models.Identity, error) {
 	row := q.QueryRow(ctx, `SELECT `+identityColumns+`
 		FROM fleet_partner_corporate_identities WHERE id = $1`, identityID)
-	return scanIdentity(row)
+	return scanIdentity(ctx, row)
 }
 
 // Create inserts a new pending identity.
@@ -119,12 +123,17 @@ func (r *IdentityRepository) Create(ctx context.Context, q database.Querier, ide
 		identity.Status = models.IdentityStatusPending
 	}
 	identity.Version = 1
-	_, err := q.Exec(ctx, `
+	sealed, err := sealIdentityContacts(ctx, identity.EmailNormalized, identity.EmailDisplay, identity.PhoneE164, identity.PhoneDisplay)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(ctx, `
 		INSERT INTO fleet_partner_corporate_identities
-			(id, email_normalized, email_display, phone_e164, phone_display, status, version, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, 1, now(), now())`,
-		identity.ID, identity.EmailNormalized, identity.EmailDisplay,
-		identity.PhoneE164, identity.PhoneDisplay, identity.Status,
+			(id, email_normalized, email_display, phone_e164, phone_display, status, version, created_at, updated_at, email_bidx, phone_bidx)
+		VALUES ($1, $2, $3, $4, $5, $6, 1, now(), now(), $7, $8)`,
+		identity.ID, sealed[0], sealed[1], sealed[2], sealed[3], identity.Status,
+		fieldcrypto.BlindIndex(fieldcrypto.BlindIndexEmail, identity.EmailNormalized),
+		fieldcrypto.BlindIndex(fieldcrypto.BlindIndexPhone, identity.PhoneE164),
 	)
 	if err != nil {
 		return fmt.Errorf("auth: create identity: %w", err)
@@ -194,7 +203,16 @@ func (r *IdentityRepository) UpdateStatus(ctx context.Context, q database.Querie
 	return nil
 }
 
-func scanIdentity(row pgx.Row) (*models.Identity, error) {
+// Sealed identity columns (spec 64.4, X2). Email and phone are searched
+// through their blind indexes; the display copies are sealed only.
+const (
+	IdentityEmailLocation        = sealedcolumns.IdentityEmail
+	IdentityEmailDisplayLocation = sealedcolumns.IdentityEmailDisplay
+	IdentityPhoneLocation        = sealedcolumns.IdentityPhone
+	IdentityPhoneDisplayLocation = sealedcolumns.IdentityPhoneDisplay
+)
+
+func scanIdentity(ctx context.Context, row pgx.Row) (*models.Identity, error) {
 	var identity models.Identity
 	err := row.Scan(
 		&identity.ID, &identity.EmailNormalized, &identity.EmailDisplay,
@@ -209,5 +227,40 @@ func scanIdentity(row pgx.Row) (*models.Identity, error) {
 	if err != nil {
 		return nil, fmt.Errorf("auth: scan identity: %w", err)
 	}
+	if err := fieldcrypto.OpenTextInto(ctx, map[string]*string{
+		IdentityEmailLocation: &identity.EmailNormalized, IdentityEmailDisplayLocation: &identity.EmailDisplay,
+		IdentityPhoneLocation: &identity.PhoneE164, IdentityPhoneDisplayLocation: &identity.PhoneDisplay,
+	}); err != nil {
+		return nil, fmt.Errorf("auth: open identity: %w", err)
+	}
 	return &identity, nil
+}
+
+// sealIdentityContacts seals email, email display, phone and phone display
+// for storage, in that order.
+func sealIdentityContacts(ctx context.Context, email, emailDisplay, phone, phoneDisplay string) ([4]string, error) {
+	var out [4]string
+	for i, v := range []struct{ location, value string }{
+		{IdentityEmailLocation, email}, {IdentityEmailDisplayLocation, emailDisplay},
+		{IdentityPhoneLocation, phone}, {IdentityPhoneDisplayLocation, phoneDisplay},
+	} {
+		sealed, err := fieldcrypto.SealText(ctx, v.location, v.value)
+		if err != nil {
+			return out, fmt.Errorf("auth: seal identity contact: %w", err)
+		}
+		out[i] = sealed
+	}
+	return out, nil
+}
+
+// SealIdentityPhone returns the sealed phone, its sealed display copy and
+// its blind index, for a phone change.
+func SealIdentityPhone(ctx context.Context, phone string) (sealed, display string, index *string, err error) {
+	if sealed, err = fieldcrypto.SealText(ctx, IdentityPhoneLocation, phone); err != nil {
+		return "", "", nil, err
+	}
+	if display, err = fieldcrypto.SealText(ctx, IdentityPhoneDisplayLocation, phone); err != nil {
+		return "", "", nil, err
+	}
+	return sealed, display, fieldcrypto.BlindIndex(fieldcrypto.BlindIndexPhone, phone), nil
 }

@@ -11,7 +11,9 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/proof/models"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/fieldcrypto"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/sealedcolumns"
 )
 
 // Repository persists proof aggregates. Methods take the Querier to run on so
@@ -74,16 +76,20 @@ func (r *Repository) GetSnapshot(ctx context.Context, org, id string) (models.Po
 	return snap, e
 }
 
-const recordCols = `id,organization_id,policy_snapshot_reference,proof_type,order_id,shipment_id,COALESCE(package_id,''),route_stop_id,assignment_id,canonical_trip_reference,actor_type,actor_reference,media_file_id,value_hash,safe_value_metadata,latitude,longitude,accuracy,source_timestamp,received_at,source,verification_status,source_version,idempotency_key,version,created_at`
+const recordCols = `id,organization_id,policy_snapshot_reference,proof_type,order_id,shipment_id,COALESCE(package_id,''),route_stop_id,assignment_id,canonical_trip_reference,actor_type,actor_reference,media_file_id,value_hash,safe_value_metadata,latitude,longitude,accuracy,source_timestamp,received_at,source,verification_status,source_version,idempotency_key,version,created_at,COALESCE(location_sealed,'')`
 
-func scanRecord(row pgx.Row) (models.Record, error) {
+func scanRecord(ctx context.Context, row pgx.Row) (models.Record, error) {
 	var v models.Record
-	e := row.Scan(&v.ID, &v.OrganizationID, &v.PolicySnapshotReference, &v.ProofType, &v.OrderID, &v.ShipmentID, &v.PackageID, &v.RouteStopID, &v.AssignmentID, &v.CanonicalTripReference, &v.ActorType, &v.ActorReference, &v.MediaFileID, &v.ValueHash, &v.SafeValueMetadata, &v.Latitude, &v.Longitude, &v.Accuracy, &v.SourceTimestamp, &v.ReceivedAt, &v.Source, &v.VerificationStatus, &v.SourceVersion, &v.IdempotencyKey, &v.Version, &v.CreatedAt)
+	var sealed string
+	e := row.Scan(&v.ID, &v.OrganizationID, &v.PolicySnapshotReference, &v.ProofType, &v.OrderID, &v.ShipmentID, &v.PackageID, &v.RouteStopID, &v.AssignmentID, &v.CanonicalTripReference, &v.ActorType, &v.ActorReference, &v.MediaFileID, &v.ValueHash, &v.SafeValueMetadata, &v.Latitude, &v.Longitude, &v.Accuracy, &v.SourceTimestamp, &v.ReceivedAt, &v.Source, &v.VerificationStatus, &v.SourceVersion, &v.IdempotencyKey, &v.Version, &v.CreatedAt, &sealed)
+	if e == nil {
+		e = fieldcrypto.OpenCoordinates(ctx, sealedcolumns.ProofLocation, sealed, &v.Latitude, &v.Longitude)
+	}
 	return v, e
 }
 
 func (r *Repository) GetRecordByIdempotencyKey(ctx context.Context, org, key string) (models.Record, error) {
-	return scanRecord(r.db.QueryRow(ctx, `SELECT `+recordCols+` FROM fleet_partner_proof_records WHERE organization_id=$1 AND idempotency_key=$2`, org, key))
+	return scanRecord(ctx, r.db.QueryRow(ctx, `SELECT `+recordCols+` FROM fleet_partner_proof_records WHERE organization_id=$1 AND idempotency_key=$2`, org, key))
 }
 
 // GetRecord reads one record; share takes a FOR SHARE row lock.
@@ -92,11 +98,17 @@ func (r *Repository) GetRecord(ctx context.Context, q database.Querier, org, id 
 	if share {
 		lock = " FOR SHARE"
 	}
-	return scanRecord(r.q(q).QueryRow(ctx, `SELECT `+recordCols+` FROM fleet_partner_proof_records WHERE organization_id=$1 AND id=$2`+lock, org, id))
+	return scanRecord(ctx, r.q(q).QueryRow(ctx, `SELECT `+recordCols+` FROM fleet_partner_proof_records WHERE organization_id=$1 AND id=$2`+lock, org, id))
 }
 
 func (r *Repository) InsertRecord(ctx context.Context, q database.Querier, v models.Record) (models.Record, error) {
-	return scanRecord(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_proof_records(id,organization_id,policy_snapshot_reference,proof_type,order_id,shipment_id,package_id,route_stop_id,assignment_id,canonical_trip_reference,actor_type,actor_reference,media_file_id,value_hash,safe_value_metadata,latitude,longitude,accuracy,source_timestamp,source,verification_status,source_version,idempotency_key)VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING `+recordCols, v.ID, v.OrganizationID, v.PolicySnapshotReference, v.ProofType, v.OrderID, v.ShipmentID, v.PackageID, v.RouteStopID, v.AssignmentID, v.CanonicalTripReference, v.ActorType, v.ActorReference, v.MediaFileID, v.ValueHash, v.SafeValueMetadata, v.Latitude, v.Longitude, v.Accuracy, v.SourceTimestamp, v.Source, v.VerificationStatus, v.SourceVersion, v.IdempotencyKey))
+	// Where a person was when they captured proof is sealed (spec 64.4, X2).
+	sealed, lat, lng, err := fieldcrypto.SealCoordinates(ctx, sealedcolumns.ProofLocation, v.Latitude, v.Longitude)
+	if err != nil {
+		return models.Record{}, err
+	}
+	v.Latitude, v.Longitude = lat, lng
+	return scanRecord(ctx, r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_proof_records(id,organization_id,policy_snapshot_reference,proof_type,order_id,shipment_id,package_id,route_stop_id,assignment_id,canonical_trip_reference,actor_type,actor_reference,media_file_id,value_hash,safe_value_metadata,latitude,longitude,accuracy,source_timestamp,source,verification_status,source_version,idempotency_key,location_sealed)VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING `+recordCols, v.ID, v.OrganizationID, v.PolicySnapshotReference, v.ProofType, v.OrderID, v.ShipmentID, v.PackageID, v.RouteStopID, v.AssignmentID, v.CanonicalTripReference, v.ActorType, v.ActorReference, v.MediaFileID, v.ValueHash, v.SafeValueMetadata, v.Latitude, v.Longitude, v.Accuracy, v.SourceTimestamp, v.Source, v.VerificationStatus, v.SourceVersion, v.IdempotencyKey, sealed))
 }
 
 // InsertMediaVerified records the media-safety verification taken at
@@ -114,7 +126,7 @@ func (r *Repository) ListRecords(ctx context.Context, org string) ([]models.Reco
 	defer rows.Close()
 	out := []models.Record{}
 	for rows.Next() {
-		v, e := scanRecord(rows)
+		v, e := scanRecord(ctx, rows)
 		if e != nil {
 			return nil, e
 		}
