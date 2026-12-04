@@ -144,6 +144,11 @@ func TestDeferralADRsContainRequiredReleaseBoundaries(t *testing.T) {
 	}
 }
 
+// externalEvidenceItems are the Section 71 items whose remaining evidence is
+// produced outside the module (PITR restore, production-like load), see
+// docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md.
+var externalEvidenceItems = map[string]bool{"71.5.5": true, "71.8.3": true}
+
 func TestSection71MachineChecklistIsCompleteAndEvidenceBacked(t *testing.T) {
 	var document acceptanceDocument
 	decodeJSON(t, "docs/release1-master-spec-acceptance.json", &document)
@@ -174,7 +179,22 @@ func TestSection71MachineChecklistIsCompleteAndEvidenceBacked(t *testing.T) {
 				t.Errorf("AI/automation status = %s", item.Status)
 			}
 		default:
-			if item.Status != "PASS" {
+			switch item.Status {
+			case "PASS":
+			case "PASS_WITH_EXTERNAL_EVIDENCE_PENDING":
+				// Passes in code; the remaining evidence needs infrastructure or
+				// a person and must be named by an ADR (ADR-021).
+				if !externalEvidenceItems[item.ID] {
+					t.Errorf("%s may not wait on external evidence", item.ID)
+				}
+				hasADR := false
+				for _, path := range item.Evidence {
+					hasADR = hasADR || strings.HasPrefix(path, "docs/adr/")
+				}
+				if !hasADR {
+					t.Errorf("%s waits on external evidence without an ADR", item.ID)
+				}
+			default:
 				t.Errorf("%s status = %s, want PASS", item.ID, item.Status)
 			}
 		}

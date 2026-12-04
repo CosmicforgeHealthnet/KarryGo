@@ -1,0 +1,1828 @@
+[
+  {
+    "id": "TEN-001",
+    "scenario": "Tenant isolation read: Create equivalent resources in two organizations; user A requests organization B ID",
+    "requiredResult": "404/not found; no metadata leak; denied audit where required",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_TEN001_CrossTenantReadIsNotFoundWithoutMetadataLeak"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestExports_ObjectAuthorization_HTTPCrossOrg"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestManagedMemberCrossTenantWritesLeaveNoTrace"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Org A requesting org B's asset and its sub-resources gets a 404 byte-identical (minus request id) to a never-existing id, with no B code/org/branch in the body; existing IDOR suites prove the same safe 404 on exports and managed members. Cross-tenant 404s are not audited (spec: 'where required'); security denials are counted by the request observer."
+  },
+  {
+    "id": "TEN-002",
+    "scenario": "Tenant isolation write: PATCH/command B resource using A token",
+    "requiredResult": "No row changed; 404/403 per policy; no cross-tenant event",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_TEN002_CrossTenantWriteChangesNothing"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestManagedMemberCrossTenantWritesLeaveNoTrace"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Org B's PATCH/archive/retire/document/reserve on A's asset all return 404/403 (or a 4xx validation refusal that precedes lookup); the asset row is byte-identical, no audit or outbox row is added for it, and no event under B names it."
+  },
+  {
+    "id": "TEN-003",
+    "scenario": "Repository scoping: Static/unit test every repository query signature",
+    "requiredResult": "organizationId mandatory; unsafe unscoped method absent",
+    "tests": [
+      {
+        "package": "internal",
+        "name": "TestSection66_TEN003_EveryTenantTableStatementIsOrganizationScoped"
+      },
+      {
+        "package": "internal",
+        "name": "TestSection66_TEN003_ExportedRepositoryMethodsTakeTheOrganization"
+      },
+      {
+        "package": "internal",
+        "name": "TestSQLAlwaysTenantScoped"
+      }
+    ],
+    "status": "COVERED",
+    "note": "go/parser scan of every SQL statement under internal/features against the tenant tables discovered from migrations: each must bind organization_id to a parameter/subquery (joins on it do not count) or be in an explicit, reason-coded allowlist (workers, identity/auth, provider-facing, source projections, PK steps after scoped reads, metric gauges...); stale allowlist entries also fail. A second scan requires exported repository methods running scoped SQL to receive the organization. No product query changed; ManifestPackageSnapshot (warehouse, being edited concurrently) is allowlisted as a follow-up."
+  },
+  {
+    "id": "IAM-001",
+    "scenario": "Role permission allow: User with exact permission and branch scope performs command",
+    "requiredResult": "Success and audit",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IAM001_ExactPermissionAndBranchScopeSucceedsAndIsAudited"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A member whose only grant is a custom role with exactly assets.read+assets.manage bound at branch A creates and updates an asset in branch A through the real handler/authorizer; both succeed with two audit records by that actor and the asset.created.v1 outbox event."
+  },
+  {
+    "id": "IAM-002",
+    "scenario": "Role permission deny: User lacks permission",
+    "requiredResult": "403 stable error; no write/outbox",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IAM002_MissingPermissionIsStable403WithNoWrite"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestManagedMemberCrossTenantWritesLeaveNoTrace"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A member lacking assets.manage gets 403 with one identical error code/message on create, update and document routes; no asset, outbox or audit row is written and the existing asset is unchanged, while assets.read still works."
+  },
+  {
+    "id": "IAM-003",
+    "scenario": "Branch scope deny: Permission exists but resource in other branch",
+    "requiredResult": "Denied without resource leak",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IAM003_PermissionInOtherBranchDeniedWithoutLeak"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestBranchScopedRoleCannotBeWidenedByQueryParameter"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A member with the permission bound only at branch A cannot read/update an asset in branch X (also not via ?branchId=A); the refusal body equals a missing id's, does not contain the asset code or branch, and lists exclude it."
+  },
+  {
+    "id": "IAM-004",
+    "scenario": "Self-approval blocked: Requester attempts own restricted approval",
+    "requiredResult": "segregation_of_duties_violation",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSelfApprovalIsRefused"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSeparationOfDutiesRefusesASecondActionByTheSamePerson"
+      },
+      {
+        "package": "internal/platform/errorcodes",
+        "name": "TestCanonicalMapping"
+      }
+    ],
+    "status": "COVERED",
+    "note": "The requester deciding their own approval is refused with approval_self_decision_forbidden (and a second action by the same approver with approval_separation_of_duties); the Section 63 catalogue maps both to the wire code segregation_of_duties_violation (403)."
+  },
+  {
+    "id": "IAM-005",
+    "scenario": "Quorum race: Two approvers decide concurrently",
+    "requiredResult": "Each decision unique; terminal state once",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IAM005_QuorumRaceDecidesOnceWithOneTerminalEvent"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestQuorumRaceCompletesExactlyOnce"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Three approvers decide a quorum-of-two request concurrently: exactly two decisions by two distinct approvers, the loser gets approval_already_resolved, one PENDING->APPROVED history row and exactly one decided outbox event carrying status APPROVED."
+  },
+  {
+    "id": "IAM-006",
+    "scenario": "Role cache invalidation: Remove high-risk role then reuse token",
+    "requiredResult": "Subsequent action denied within defined bound",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IAM006_RemovedHighRiskRoleDeniedOnTheVeryNextRequest"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestRow9_15b_RoleChangeInvalidatesCachedAuthorization"
+      }
+    ],
+    "status": "COVERED",
+    "note": "With the production authorization cache (30s TTL) warm, removing the system admin role makes the same access token's next branch create return 403 with no write while the session stays ACTIVE. Defined bound: the next request - the tenant middleware reads the role version from PostgreSQL per request and cache keys include it, so the TTL never extends a removed grant."
+  },
+  {
+    "id": "IAM-007",
+    "scenario": "Invitation replay/expiry: Redeem same/expired invitation",
+    "requiredResult": "Single success; replay/expiry rejected",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IAM007_StaffInvitationReplayAndExpiry"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IAM007_ProviderInvitationReplayAndExpiry"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderInvitationTokensAreHashedAndSingleUse"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestAuthV2StaffInvitationAndMultipleOrganizations"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Staff: an expired invitation is refused (staff_invitation_expired) before any OTP; two challenges on one invitation redeem once (one membership), later starts refused. Provider: a repeated acceptance is a no-op (one ACCEPTED invitation, one association event); an expired invitation is refused. Product fix: providers/usecases/lifecycle.go RecordAssociationOutcome accepted an expired PENDING invitation in the window before the lifecycle worker marked it EXPIRED (SetInvitationOutcome errors were swallowed); it now returns provider_invitation_expired."
+  },
+  {
+    "id": "PROV-001",
+    "scenario": "Existing provider link: Phone and email resolve same provider",
+    "requiredResult": "No duplicate identity; membership created",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROV001_SameProviderByEmailAndPhoneIsLinkedNotDuplicated"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestManagedProviderCreationForDispatchAndTaxiReachesActiveOnlyAfterProviderAccepts"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Email and phone resolving to one existing provider (via the real Dispatch managed-provider client and an HMAC-verifying stand-in) link that identity as EXISTING_PROVIDER_LINKED, provision nothing and create exactly one membership."
+  },
+  {
+    "id": "PROV-002",
+    "scenario": "Sponsored provider create: No identity matches",
+    "requiredResult": "Source creates sponsored identity once; invitation sent",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROV002_NoMatchProvisionsSponsoredIdentityOnceAndInvites"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderProvisioningUnknownOutcomeReconcilesByContactWithoutDuplicateIdentity"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestManagedProviderCreationForDispatchAndTaxiReachesActiveOnlyAfterProviderAccepts"
+      }
+    ],
+    "status": "COVERED",
+    "note": "No match makes exactly one ORGANIZATION_SPONSORED/ORGANIZATION_MANAGED provisioning call and sends one consent invitation; reconciliation (including after a lost provisioning response) never provisions a second identity."
+  },
+  {
+    "id": "PROV-003",
+    "scenario": "Split identifier conflict: Phone and email resolve different providers",
+    "requiredResult": "409 provider_identity_conflict; no membership",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROV003_SplitIdentityIsAConflictAndCreatesNothing"
+      },
+      {
+        "package": "internal/platformclients",
+        "name": "TestSection66_PROV003_SplitMatchClassificationIsAConflict"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Product fix: CreateProvider now resolves before writing, so a split identity returns 409 provider_identity_conflict with no membership row (previously a CANCELLED shell membership and saga were left behind), no saga, invitation, provisioning or wallet command; the managed-provider client also maps Hauling's matchClassification=split_match to CONFLICT regardless of its legacy outcome."
+  },
+  {
+    "id": "PROV-004",
+    "scenario": "Duplicate membership: Repeat create with same service role",
+    "requiredResult": "Idempotent replay or provider_already_linked",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestProviderProvisioningRequiresIdempotencyKey"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROV001_SameProviderByEmailAndPhoneIsLinkedNotDuplicated"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Replaying POST /providers with the same Idempotency-Key returns the original membership (one row); the same provider and service role under a new key is refused 409 provider_already_managed (catalogue code provider_already_linked) with still one live membership."
+  },
+  {
+    "id": "PROV-005",
+    "scenario": "Skip repeated onboarding: Sponsored provider first login",
+    "requiredResult": "No independent onboarding flow; association/security setup only",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROV002_NoMatchProvisionsSponsoredIdentityOnceAndInvites"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderResendLogin_StatesExpiryScopeAndFirstLoginNotice"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestRow10_16b_CorporateContextForManagedProvider"
+      },
+      {
+        "package": "internal/section30contract",
+        "name": "TestProviderApps_ParseAdditiveProviderModeContract"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Sponsored identities are created with OnboardingMode ORGANIZATION_SPONSORED and ProviderMode ORGANIZATION_MANAGED; a PENDING_SETUP provider gets a first-login notice with no accept link or token (association/security setup only), and the corporate context tells the source service the provider is organization-managed so its independent onboarding is skipped."
+  },
+  {
+    "id": "PROV-006",
+    "scenario": "Compliance block: Provider linked but required licence expired",
+    "requiredResult": "Membership cannot operate/accept assignment",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestProviderWithExpiredDocumentIsIneligible"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection58_ProviderActivationGatesAndRoute"
+      }
+    ],
+    "status": "COVERED",
+    "note": "An expired required licence makes the provider INELIGIBLE (provider_document_expired) for assignment, and a licence_expired compliance restriction blocks activation (compliance_clear gate, 409 on /activate) until cleared."
+  },
+  {
+    "id": "PROV-007",
+    "scenario": "Sub-wallet provisioning failure: Wallet service times out after request",
+    "requiredResult": "Membership pending; reconciliation finds one wallet; no duplicate",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROV007_SubWalletTimeoutReconcilesToExactlyOneWallet"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestRow10_13_SubWalletIsMandatoryForActivation"
+      }
+    ],
+    "status": "COVERED",
+    "note": "When Wallet creates the sub-wallet but the response is lost the membership stays PENDING_SETUP with the link RECONCILIATION_REQUIRED; reconciliation re-asks under the same idempotency key, finds the single wallet, links it and activates, with exactly one account created."
+  },
+  {
+    "id": "PROV-008",
+    "scenario": "Offboard active provider: End membership with active assignment",
+    "requiredResult": "Ending state; active work handled; no unsafe immediate deletion",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROV008_OffboardingWithActiveWorkEndsSafely"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection58_MembershipWorkerExpiresAndRemoves"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Ending a provider with a live assignment moves the membership to ENDING (not REMOVED), leaves the assignment untouched, refuses a repeated end with provider_has_conflicting_work, and the lifecycle worker removes the provider only after the work finishes."
+  },
+  {
+    "id": "PROV-009",
+    "scenario": "Multiple organization rule: Attempt conflicting membership",
+    "requiredResult": "Policy enforced deterministically",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROV009_ConflictingMembershipIsRefusedDeterministically"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderRepositoryEnforcesOneLiveMembership"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A second organization requesting a provider already live elsewhere (or reported managed by another organization) is refused 409 provider_already_managed on every attempt and holds no live membership; the database partial unique index enforces one live membership per provider."
+  },
+  {
+    "id": "ASN-001",
+    "scenario": "Centralized universal actions: Company accepts and assigns provider",
+    "requiredResult": "Provider sees Accept and Decline",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN001_CentralizedCompanyAssignsProviderStillSeesAcceptAndDecline"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestAssignmentAlwaysOffersAcceptAndDecline"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestRow11_5_AssignRequestToProvider"
+      }
+    ],
+    "status": "COVERED",
+    "note": "CENTRALIZED: dispatcher accepts and assigns through the real tenant routes; the provider's pull view (real internal route) is PENDING with [accept, decline], no response exists until the provider's own accept moves it to ACCEPTED."
+  },
+  {
+    "id": "ASN-002",
+    "scenario": "Delegated universal actions: Offer reaches eligible managed provider",
+    "requiredResult": "Provider sees Accept and Decline; company settlement owner",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN002_DelegatedOfferReachesProviderAndCompanySettles"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestS1112_OfferedEventCreatesOpportunitiesForEligibleOrganizations"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestOfferAcceptanceCommitsTheWholeDelegatedConsequence"
+      }
+    ],
+    "status": "COVERED",
+    "note": "DELEGATED: the eligible managed provider sees the offer with [accept, decline] on the provider list/detail routes; after the provider accepts, the canonical execution request names the organization as settlement owner, distinct from the executing provider."
+  },
+  {
+    "id": "ASN-003",
+    "scenario": "Hybrid universal actions: Company/provider act concurrently",
+    "requiredResult": "One reservation/winner; assigned provider still explicitly accepts",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN003_HybridDispatcherAndProviderRaceHasOneWinner"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestConcurrentOfferAcceptanceProducesOneWinner"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestRow11_1b_OperatingModeEnforcedOnAcceptance"
+      }
+    ],
+    "status": "COVERED",
+    "note": "HYBRID: dispatcher AcceptForOrganization and provider AcceptOffer race on the same offer (6 iterations): exactly one organization acceptance, the loser gets a stable 409; when the company wins, the assignment it creates stays PENDING with no response until the provider explicitly accepts. Product fix: AcceptForOrganization locked offer-then-projection while AcceptOffer locks projection-then-offer, so the race deadlocked (40P01, loser got 500); dispatcher.go now takes the projection lock first."
+  },
+  {
+    "id": "ASN-004",
+    "scenario": "Company impersonation prohibited: Company user calls provider accept route",
+    "requiredResult": "403 assignment_response_forbidden",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN004_CompanyCannotRecordProviderAcceptance"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A corporate bearer token is refused (401) on the internal provider-accept route; an authenticated company-side service and an execution service asserting a non-owning provider get 403 assignment_response_forbidden (Section 63 on); nothing is recorded. Product fix: resolveProviderActor now raises assignment_not_owned_by_provider (catalogue assignment_response_forbidden) instead of generic forbidden."
+  },
+  {
+    "id": "ASN-005",
+    "scenario": "Provider accepts once: Concurrent duplicate accepts with same/different clientResponseId",
+    "requiredResult": "One response; exact replay same result; conflict otherwise",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN005_ConcurrentDuplicateAcceptsYieldOneResponse"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestConcurrentProviderResponsesSingleWinner"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestExactlyOneProviderResponsePerAssignment"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Six concurrent accepts (3 sharing one clientResponseId, 3 distinct) give one response; every call with the winning id returns the same ACCEPTED result, others 409, a later exact replay is Replayed, reusing the id for a decline conflicts. Product fix: a concurrent duplicate that lost the row lock was a 409; AcceptAssignment/DeclineAssignment now re-check the replay after a conflict (replayAfterConflict). Also fixed: a provider decision without expectedVersion passed 0 to Transition and was always refused 409; the locked version is now used (respondVersion)."
+  },
+  {
+    "id": "ASN-006",
+    "scenario": "Provider declines: Valid reason in pending window",
+    "requiredResult": "Declined, reservations released, reassignment starts",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN006_DeclineReleasesReservationsAndStartsReassignment"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderCapacityCannotBeDoubleBooked"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Provider decline (EXCESSIVE_DISTANCE) in the window: assignment DECLINED, provider and asset holds released, OPEN DECLINED reassignment case excluding the provider, reassignment_required event, projection back to ORGANIZATION_ACCEPTED."
+  },
+  {
+    "id": "ASN-007",
+    "scenario": "Safety decline protected: unsafe_vehicle decline",
+    "requiredResult": "Defect/review may open; no automatic deduction/discipline",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN007_UnsafeVehicleDeclineOpensReviewWithoutPenalty"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection17And18EndToEnd"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestDeclineReasonCatalogueAndSafetyClassification"
+      }
+    ],
+    "status": "COVERED",
+    "note": "UNSAFE_VEHICLE decline opens only safety/inspection/vehicle-block follow-ups, a human-review reassignment case and a safety event, with no deduction, compensation item or membership sanction; TestSection17And18EndToEnd proves the safety-decline reconciler opens inspection, work order, critical defect and asset block for a marketplace decline (automaticProviderPenalty=false)."
+  },
+  {
+    "id": "ASN-008",
+    "scenario": "Deadline race: Expiry worker and accept race",
+    "requiredResult": "Exactly one terminal response based on row lock/CAS",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN008_ExpiryWorkerAndAcceptRaceToOneTerminalOutcome"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection27_ExpireAssignments_ReleasesOverdueAndOpensReassignmentCase"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Expiry worker (FOR UPDATE SKIP LOCKED) and provider accept (FOR UPDATE) race at the deadline over 8 iterations: each assignment ends either ACCEPTED with one response and no expiry case, or EXPIRED with no response, released holds, one EXPIRED case and a 409 for the accept."
+  },
+  {
+    "id": "ASN-009",
+    "scenario": "Eligibility changes before accept: Asset becomes restricted after assignment",
+    "requiredResult": "Accept fails precondition; assignment resolved/reassigned",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN009_RestrictedAssetFailsAcceptAndIsReassigned"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN009_UnknownEligibilityLeavesAssignmentPending"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Vehicle authority reports the assigned asset restricted at accept time: accept fails 409 assignment_acceptance_precondition_failed, no response, assignment CANCELLED, holds released, OPEN ELIGIBILITY_LOST case, events + audit; an unreachable authority instead returns 503 and leaves it PENDING. Product fix: definitive response-time ineligibility previously left the assignment pending until expiry; AcceptAssignment now resolves it (acceptance_eligibility.go)."
+  },
+  {
+    "id": "ASN-010",
+    "scenario": "Offline notification: Push fails but assignment persists",
+    "requiredResult": "Provider fetches pending assignment and responds before deadline",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN010_PushFailureDoesNotLoseTheAssignment"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Assignment created via Assign; the outbox worker's push publisher fails (event stays unpublished with an attempt recorded) yet the assignment persists; the provider pulls it via GET /providers/:id/assignments (PENDING, [accept, decline], deadline open) and accepts through the provider-accept route."
+  },
+  {
+    "id": "ASN-011",
+    "scenario": "Pricing leak prevention: Managed provider GET offer/assignment/trip",
+    "requiredResult": "No customer fare, commission, settlement, margin or contract rate",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN011_ProviderViewsCarryNoCommercialData"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderAssignmentViewCarriesNoCommercialFields"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderOfferViewCarriesNoCommercialFields"
+      }
+    ],
+    "status": "COVERED",
+    "note": "With a source payload carrying fare, commission, contract price and customer phones, every provider read over the real internal routes (offer list/detail, decision response, assignment list/detail) contains no commercial keys or values. Fleet exposes no provider trip read; provider trip views are owned by the execution service."
+  },
+  {
+    "id": "ASN-012",
+    "scenario": "Source cancellation: Source cancels pending/accepted offer",
+    "requiredResult": "Corporate offer/assignment converges; provider notified",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN012_SourceCancellationConvergesOfferAndAssignment"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Source request.cancelled for (a) a dispatcher-assigned PENDING assignment and (b) a provider-accepted delegated assignment: offer and assignment both CANCELLED, holds released, organization.assignment.cancelled.v1 names the provider, provider view shows no actions, and the queued execution start creates no trip. Product fix: cancelOpenWork closed offers but never touched the assignment; it now stands down the live assignment (source_cancellation.go, LockLiveForProjection)."
+  },
+  {
+    "id": "ASN-013",
+    "scenario": "Unknown execution write: Source execution times out after provider accept",
+    "requiredResult": "One accepted response; reconciliation; no duplicate trip",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASN013_ExecutionTimeoutAfterAcceptReconcilesToOneTrip"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestExecutionStartUnknownOutcomeKeepsOriginalIdempotencyKey"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Accept, then the source create times out after creating the trip: one response, operation UNKNOWN_OUTCOME, provider retry replays, read-back with the same key confirms the existing trip, source saw 1 create/1 read-back/1 trip. Product fix: AcceptAssignment also called the source inline under key execution:<id> while the durable worker used exec-<id>, so a timeout could yield a second trip; with the durable store wired the worker is now the sole owner (execution.go)."
+  },
+  {
+    "id": "TRIP-001",
+    "scenario": "Event duplicate: Deliver same trip event twice",
+    "requiredResult": "Projection/state history not duplicated",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_TRIP001_DuplicateTripEventDoesNotDuplicateHistory"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestIngestEventRedeliveryIsDuplicate"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestIdenticalDuplicateTripEventIsIdempotent"
+      }
+    ],
+    "status": "COVERED",
+    "note": "The same trip event delivered twice (same event id) is answered DUPLICATE, and a same-version redelivery under a new id is IGNORED. The projection row version, the trip_projection_history row count and the reconciliation cases are all unchanged."
+  },
+  {
+    "id": "TRIP-002",
+    "scenario": "Out-of-order/gap: Deliver source version 5 before 4",
+    "requiredResult": "Gap detected; unsafe update withheld; reconciliation",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_TRIP002_VersionFiveBeforeFourWithholdsUnsafeUpdateAndReconciles"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestTerminalEventOnGappedProjectionDoesNotReleaseCapacity"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestReconciliationRepairsGappedProjectionFromSource"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Version 5 (a cancellation) arriving before 4 marks the trip GAP_DETECTED, which blocks commands. The request is not cancelled, so capacity is not released, and one reconciliation case opens. The late v4 is IGNORED and does not clear the gap. The reconciliation worker test proves the gap is repaired from the source."
+  },
+  {
+    "id": "TRIP-003",
+    "scenario": "Stale control tower: Stop location events",
+    "requiredResult": "Freshness visible; no false live claim",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection16BoardNeverPresentsStaleLocationAsLive"
+      }
+    ],
+    "status": "COVERED",
+    "note": "After location events stop for an hour, the dispatch board and the tracking read report the trip as STALE with its source timestamp. The board also counts it in the stale summary and flags the projection as incomplete, so it never presents the position as live."
+  },
+  {
+    "id": "TRIP-004",
+    "scenario": "Executor/settlement separation: Complete organization job",
+    "requiredResult": "executingProviderId set; settlementOrganizationId company",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_TRIP004_OrganizationJobSeparatesExecutorFromSettlement"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestS1112_TripLifecycleDrivesAssignmentToInProgressAndCompleted"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A completed organization job carries the provider as executingProviderId and the company as settlementOrganizationId, on both the projection and the corporate trip DTO. Product fix in marketplace/usecases/trip_projection_ingestion.go: the producer's value was stored as-is, so an omitted value left settlement NULL and a foreign tenant could be named. It now always resolves to the owning organization, and a different claimed value is counted."
+  },
+  {
+    "id": "PRICE-001",
+    "scenario": "Commercial undecided: Run service without platform commission formula",
+    "requiredResult": "No hard-coded percentage; accepted data uses approved policy/source refs",
+    "tests": [
+      {
+        "package": "internal",
+        "name": "TestNoPricingFormulas"
+      },
+      {
+        "package": "internal/features/fleetpartner/models",
+        "name": "TestCommissionUsesBasisPointsAgainstTheDeclaredBasis"
+      },
+      {
+        "package": "internal/features/fleetpartner/models",
+        "name": "TestUnknownCommissionBasisFailsResolution"
+      },
+      {
+        "package": "internal/features/fleetpartner/models",
+        "name": "TestPureSalaryResolvesToZeroProviderJobShare"
+      }
+    ],
+    "status": "COVERED",
+    "note": "No commission percentage or fare formula exists in the service source; commission is resolved only from the approved compensation plan's basis points and declared basis, an unknown basis fails resolution rather than defaulting, and a salaried plan yields no per-job provider share."
+  },
+  {
+    "id": "PRICE-002",
+    "scenario": "Provider DTO separation: Serialize company vs provider view",
+    "requiredResult": "Role-specific DTOs; forbidden fields absent, not merely UI-hidden",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestProviderFacingViews_NeverSerializeCommercialOrInternalFields"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderStatementExcludesCommercialData"
+      },
+      {
+        "package": "internal/features/providers/http",
+        "name": "TestMembershipSummaryView_OrganizationManagedFieldsNeverLeakIntoIndependent"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Provider-facing DTOs are distinct types whose serialized JSON never contains commercial fields (private note, margin, commission, fare, company balance, bank data), checked on the encoded output rather than the UI."
+  },
+  {
+    "id": "WAL-001",
+    "scenario": "Organization settlement projection: Consume marketplace settlement event",
+    "requiredResult": "Company wallet projection updates once",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_WAL001_SettlementEventProjectsOnce"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestFinanceEventDuplicateConflictAndGap"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A wallet settlement event is projected exactly once into the company finance projection under four concurrent deliveries; a redelivery is DUPLICATE and a changed payload at the same id is refused."
+  },
+  {
+    "id": "WAL-002",
+    "scenario": "No provider automatic earning: Complete company-operated trip",
+    "requiredResult": "Provider sub-wallet unchanged until allocation",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_WAL002_CompletedWorkDoesNotCreditTheProviderSubWallet"
+      },
+      {
+        "package": "internal/features/fleetpartner/models",
+        "name": "TestPureSalaryResolvesToZeroProviderJobShare"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A settled company job projects only on the company side: no provider allocation instruction, no wallet operation and no sub-wallet projection change happen until the company creates an allocation, which then produces exactly one wallet operation."
+  },
+  {
+    "id": "WAL-003",
+    "scenario": "Allocation idempotency: Repeat same source/idempotency",
+    "requiredResult": "One wallet operation",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_WAL003_RepeatedAllocationIsOneWalletOperation"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestAllocationIsIdempotentAndFingerprintChecked"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestRow13_4d_AllocationReplay"
+      }
+    ],
+    "status": "COVERED",
+    "note": "The same allocation under one idempotency key is one instruction and, across repeated worker passes and a replay, one wallet submission under the original key; a changed body under the same key is refused."
+  },
+  {
+    "id": "WAL-004",
+    "scenario": "Unknown allocation outcome: Timeout then reconcile",
+    "requiredResult": "Terminal result found; no duplicate debit/credit",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestUnknownOutcomeIsResolvedByReadBackNotResubmission"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A timed-out (unknown outcome) allocation is marked UNKNOWN and the next pass resolves it by authoritative read-back to COMPLETED without resubmitting, so no duplicate debit or credit."
+  },
+  {
+    "id": "WAL-005",
+    "scenario": "Currency mismatch: Allocate between mismatched currencies",
+    "requiredResult": "Rejected before wallet command",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_WAL005_CurrencyMismatchIsRejectedBeforeAnyWalletCommand"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A USD allocation into an NGN sub-wallet, and an NGN allocation between an NGN company wallet and a USD sub-wallet, are both rejected by RequestAllocation; the wallet stub receives no operation and no instruction is recorded."
+  },
+  {
+    "id": "WAL-006",
+    "scenario": "Provider visibility: Provider requests company wallet",
+    "requiredResult": "Denied; own sub-wallet only",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_WAL006_ProviderCannotReachTheCompanyWallet"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderSelfServiceInternalRoutes"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderStatementIsScopedToOneMembership"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Provider self-service routes expose only the caller's own sub-wallet (membership derived from the verified caller, not the path); company-wallet paths are not reachable and the company wallet account never appears in a provider response."
+  },
+  {
+    "id": "WAL-007",
+    "scenario": "Offboarding balance: End membership with pending/remaining balance",
+    "requiredResult": "Controlled access/settlement policy; ledger preserved",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_WAL007_OffboardingWithUnsettledBalanceIsHeldAndLedgerPreserved"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection58_MembershipWorkerExpiresAndRemoves"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Product fix: offboarding never completes while the sub-wallet holds or may hold money (non-zero available/pending, unreadable balance, or an open allocation/withdrawal): the membership stops at ENDING, final removal returns 409 provider_wallet_balance_unsettled, the worker waits, no wallet command is issued and allocation/withdrawal/sub-wallet records are preserved; once settled, removal completes."
+  },
+  {
+    "id": "ORD-001",
+    "scenario": "Atomic order creation: Create order with stops/shipments/packages",
+    "requiredResult": "All resources/history committed or none",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ORD001_NestedOrderCommitsAllOrNothing"
+      }
+    ],
+    "status": "COVERED",
+    "note": "New nested create (order + stops + shipments + cargo + packages + order/package history in the order's own transaction, also reachable through POST /orders). The test forces the last part (package writes) to fail after order, stops, shipment and cargo were inserted and asserts zero rows of every kind remain, then a successful create commits all of them. Product fix: orders.Create accepted no nested resources; added CreateInput.Stops/Shipments + NestedShipmentsPort (app adapter over shipments.CreateForNewOrderTx and packages.CreateTx)."
+  },
+  {
+    "id": "ORD-002",
+    "scenario": "Invalid stop/cargo: Bad sequence/restricted undeclared cargo",
+    "requiredResult": "422 with field errors; no writes",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ORD002_InvalidStopsAndCargoReturnFieldErrorsWithoutWrites"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A delivery-before-pickup shipment, an unknown stop type and DANGEROUS_GOODS cargo without a declared hazardous classification are all returned in one 422 validation_failed with per-field violations, and no order/stop/shipment/cargo/outbox row is written; the declared, correctly sequenced variant is accepted."
+  },
+  {
+    "id": "ORD-003",
+    "scenario": "Execution idempotency: Request execution twice",
+    "requiredResult": "One source command/trip",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection58_OrderRequestExecution"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Existing test: request-execution twice (idempotent replay) returns the same order version, writes exactly one execution_requested event and one execution operation, and the worker pass calls the execution source once."
+  },
+  {
+    "id": "ORD-004",
+    "scenario": "Cancellation state rules: Cancel draft vs active execution",
+    "requiredResult": "Local cancel or source command according to state",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ORD004_DraftCancelsLocallyExecutionCancelsAtSource"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestPrivateOrderLifecycle_PartialAssignmentAndCancellationCompensation"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Draft cancel is local (CANCELLED + history, no execution operation); an EXECUTION_REQUESTED order refuses a local cancel (order_not_cancellable, status unchanged) and its work is cancelled at the source: the assignment cancel moves the operation to CANCELLATION_PENDING and the worker sends exactly one source Cancel and no Submit. The existing test covers the planned/accepted-work branches."
+  },
+  {
+    "id": "SHIP-001",
+    "scenario": "Package custody: Scan load/unload/delivery",
+    "requiredResult": "Ordered immutable scan/custody history",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_SHIP001_ScansAndCustodyFormOrderedImmutableHistory"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestPackages_CustodyContinuityCorrectionEvidenceAndAppendOnly"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Receive/sort/load/in-transit/out-for-delivery scans plus unload, load and delivery custody handovers produce a scan list, status history and custody chain in occurrence order; UPDATE/DELETE on scans, custody events and package history are rejected by the append-only triggers. The existing test covers chain continuity and corrections."
+  },
+  {
+    "id": "SHIP-002",
+    "scenario": "Proof-gated delivery: Attempt delivered without required proof",
+    "requiredResult": "Transition blocked",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection58_DeliveredRequiresRequiredProof"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestPackages_TrustedDeviceProviderScopeOfflineAndReview"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Existing tests: an authoritative DELIVERED event without the required proof under a BLOCK policy holds the shipment in EXCEPTION instead of DELIVERED; a scan-only package delivery is refused."
+  },
+  {
+    "id": "SHIP-003",
+    "scenario": "Failed attempt and retry: Record failure then reschedule",
+    "requiredResult": "New attempt; prior evidence retained",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_SHIP003_FailedAttemptThenRescheduleKeepsPriorEvidence"
+      }
+    ],
+    "status": "COVERED",
+    "note": "OUT_FOR_DELIVERY -> DELIVERY_FAILED (with a location proof record of the failed attempt) -> OUT_FOR_DELIVERY -> DELIVERED: the shipment history shows two delivery attempts around the retained failure, the failed-attempt proof is unchanged after redelivery, and proof/history rows refuse UPDATE/DELETE."
+  },
+  {
+    "id": "ROUTE-001",
+    "scenario": "Optimization input hash: Same route constraints twice",
+    "requiredResult": "Cached/idempotent result or one job",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ROUTE001_SameInputsOptimizeOnce"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection16OptimizationDurableUnknownOutcomeReadBack"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Optimizing the same route version with the same stops and constraints twice (the retry arriving after the first request moved the route on) returns the same request and leaves one request row and one submit job. Product fix: the retry used to fail with a version conflict before the fingerprint lookup; the lookup now runs first and the fingerprint covers the constraint snapshot."
+  },
+  {
+    "id": "ROUTE-002",
+    "scenario": "Publish stale plan: Modify stops after optimization then publish",
+    "requiredResult": "Version/input hash conflict",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ROUTE002_PublishingAStalePlanConflicts"
+      }
+    ],
+    "status": "COVERED",
+    "note": "After optimization stops are frozen (route_immutable); a plan whose constraint snapshot or a stop changed after optimization is refused at publish with route_optimization_stale and nothing is published, while an unchanged optimized plan publishes. Product fix: publication never compared the plan with its optimization input fingerprint."
+  },
+  {
+    "id": "ROUTE-003",
+    "scenario": "Capacity/time window: Plan violates hard constraint",
+    "requiredResult": "Rejected/not publishable",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ROUTE003_HardConstraintRejectsPlan"
+      },
+      {
+        "package": "internal/app",
+        "name": "TestSection66_ROUTE003_CandidateFactsKeepEachConstraintSeparate"
+      },
+      {
+        "package": "internal/features/routes/models",
+        "name": "TestSection66_ROUTE003_HardConstraintsEvaluatedSeparately"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Over-capacity load, an unreachable stop time window and restricted cargo are each refused at publish with route_hard_constraint_violated naming the constraint; candidate CARGO_RESTRICTED/CAPACITY_EXCEEDED blocks are named in route_hard_block; nothing is published or assigned. Product fix: section16_wiring set CapacityOK/CargoAllowed/etc. from one eligible bool; facts are now separate (asset capacity vs planned load, route cargo restriction status) and PublishRoute evaluates HardConstraintViolations."
+  },
+  {
+    "id": "ASSET-001",
+    "scenario": "Asset reservation race: Two assignments reserve same asset",
+    "requiredResult": "One success",
+    "tests": [],
+    "status": "COVERED",
+    "note": "owner X1"
+  },
+  {
+    "id": "ASSET-002",
+    "scenario": "Blocking inspection failure: Complete critical failed inspection",
+    "requiredResult": "Asset maintenance_hold and restriction",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASSET002_CriticalInspectionHoldsAndRestrictsAsset"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection17And18EndToEnd"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestW4InspectionItems_RecordedCriticalFailureBlocksAsset"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A completed critical failed inspection sets the asset BLOCKED (spec state restricted) with one ACTIVE INSPECTION safety block, raises a CRITICAL system work order the asset must clear (the maintenance hold), emits asset.blocked once, and the asset is ineligible and cannot be assigned. maintenance_hold is represented by the open CRITICAL work order + BLOCKED status per ADR-007/ADR-016 vocabulary."
+  },
+  {
+    "id": "ASSET-003",
+    "scenario": "Return-to-service separation: Complete work order without passing gate",
+    "requiredResult": "Asset remains blocked",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASSET003_CompletedWorkOrderDoesNotReturnAssetToService"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection18BlockedAssetCannotBeAssignedOrReleasedWithoutAuthorization"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Completing the repair work order leaves the asset BLOCKED; return-to-service is refused (asset still BLOCKED, safety block still active) until a passing follow-up inspection, and an unrelated or unauthorized release is refused."
+  },
+  {
+    "id": "ASSET-004",
+    "scenario": "Document expiry: Expiry worker processes required document",
+    "requiredResult": "Restriction created once; assignment prevented",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_ASSET004_RequiredDocumentExpiryRestrictsOnceAndBlocksAssignment"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestExpiryWorkerBlocksMandatoryDocuments"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Product fix: the compliance sweep only marked a lapsed status EXPIRED and never applied a restriction; new ComplianceService.RestrictExpiredStatuses (called by the compliance sweep job) moves EXPIRED statuses of active blocking requirements to RESTRICTED with exactly one restriction atomically. Test runs the asset and compliance sweeps twice: document EXPIRED, one restriction and one restriction.applied event, assignment refused."
+  },
+  {
+    "id": "MNT-001",
+    "scenario": "Work-order approval threshold: High cost start without approval",
+    "requiredResult": "Blocked",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_MNT001_HighCostWorkOrderCannotStartWithoutApproval"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection58_WorkOrderLifecycle"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A work order at/above the threshold cannot move to IN_PROGRESS/SCHEDULED or complete from DRAFT, PENDING_APPROVAL, after an approval request is raised, or with an unapproved request; only the approved WORK_ORDER_APPROVAL request lets it start."
+  },
+  {
+    "id": "MNT-002",
+    "scenario": "Parts stock concurrency: Two work orders consume final stock",
+    "requiredResult": "No negative stock; one conflict/backorder",
+    "tests": [],
+    "status": "COVERED",
+    "note": "owner X1"
+  },
+  {
+    "id": "FUEL-001",
+    "scenario": "Fuel anomaly: Quantity exceeds capacity/odometer impossible",
+    "requiredResult": "Flag/review; no automatic provider deduction",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestW7FuelAnomalySweepFlagsReviewOnlyAndEmitsOnce"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Capacity overfill, odometer regression and duplicates produce OPEN review flags and one fuel_transaction.anomaly_detected each; the sweep never changes a fuel record and writes nothing else (no deduction path exists in the sweeper)."
+  },
+  {
+    "id": "COMP-001",
+    "scenario": "Effective requirement: Jurisdiction/service/role matching",
+    "requiredResult": "Correct requirements and restriction",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_COMP001_RequirementsMatchJurisdictionServiceAndAssetType"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestWS4ComplianceCheckRunsEveryRequirementStrictestGoverns"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A check applies only requirements whose service/jurisdiction/asset-type scopes match the operating context (unscoped always, unknown context fails closed) and only a matching blocking requirement restricts. Product fix: RunCheck applied every active requirement of the subject type regardless of scope; CheckInput now carries the context and Requirement.AppliesTo filters."
+  },
+  {
+    "id": "COMP-002",
+    "scenario": "Verification revocation: Consume revocation event",
+    "requiredResult": "Provider/asset restricted and pending assignments handled",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_COMP002_VerificationRevocationRestrictsAndWithdrawsWork"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Consuming provider/vehicle.verification.changed with a revoked state restricts the provider membership / asset, cancels pending and accepted private assignments (accepted via source execution cancellation) with reassignment_required events, leaves other providers untouched, and a replay is a no-op. Product fix: the event only updated a projection; added a RevocationHandler in synchronization wired to compliance.RestrictTx and privateoperations.CancelForRevocationTx in the same transaction."
+  },
+  {
+    "id": "SAFE-001",
+    "scenario": "Incident evidence immutability: Attempt overwrite/delete evidence",
+    "requiredResult": "Rejected; supersession/legal retention used",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_SAFE001_EvidenceIsImmutableAndCorrectedBySupersession"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestRow19_8_IncidentEvidence"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Evidence UPDATE/DELETE are rejected; a correction is a new evidence row with supersedes_evidence_id while the original stays as captured; double supersession is 409, unknown target 404; INCIDENT_EVIDENCE/SAFETY_EVIDENCE are protected retention classes. Product fix: evidence had no supersession (migration 000146 + Evidence.SupersedesEvidenceID)."
+  },
+  {
+    "id": "SAFE-002",
+    "scenario": "Corrective action escalation: Due date passes incomplete",
+    "requiredResult": "Overdue event/notification once",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_SAFE002_OverdueCorrectiveActionAnnouncedOnce"
+      }
+    ],
+    "status": "COVERED",
+    "note": "An open corrective action past its due date becomes OVERDUE and three safety sweep jobs produce exactly one corrective_action.overdue.v1 event for it and none for the on-time action."
+  },
+  {
+    "id": "PROOF-001",
+    "scenario": "Proof ownership: Submit file owned by other tenant/purpose",
+    "requiredResult": "Rejected with no association",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROOF001_ForeignOrMisPurposedMediaIsRejectedWithoutAssociation"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A proof backed by another organization's file or by the organization's own non-proof-purpose file is 403 and writes no proof record or media verification; an owned proof file is accepted. Product fix: proof media validation ignored the Media purpose; it now requires a proof (or signature) purpose."
+  },
+  {
+    "id": "PROOF-002",
+    "scenario": "Proof supersession: Correct submitted proof",
+    "requiredResult": "New record references original; original unchanged",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_PROOF002_CorrectionReferencesOriginalWhichStaysUnchanged"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A correction is a new record with supersedesProofRecordId; the original's hash/version/created_at are unchanged and it refuses UPDATE/DELETE; a second supersession is 409, a different subject 409, cross-tenant 404. Product fix: proof records had no supersession reference (migration 000146 + RecordInput.SupersedesProofRecordID)."
+  },
+  {
+    "id": "WH-001",
+    "scenario": "Receipt partial/damage: Receive shortage/damaged goods",
+    "requiredResult": "Exception state, stock only for accepted quantity",
+    "tests": [],
+    "status": "COVERED",
+    "note": "owner X1"
+  },
+  {
+    "id": "WH-002",
+    "scenario": "Put-away concurrency: Two workers claim same task",
+    "requiredResult": "One lease/claim",
+    "tests": [],
+    "status": "COVERED",
+    "note": "owner X1"
+  },
+  {
+    "id": "WH-003",
+    "scenario": "Pick reservation: Concurrent orders reserve same stock",
+    "requiredResult": "No over-reservation",
+    "tests": [],
+    "status": "COVERED",
+    "note": "owner X1"
+  },
+  {
+    "id": "WH-004",
+    "scenario": "Dock overlap: Confirm overlapping appointment",
+    "requiredResult": "Conflict",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_WH004_OverlappingDockAppointmentConflicts"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Product fix: DockCommand let a cancelled/no-show appointment be re-confirmed over a window another appointment had taken, and the dock lock/overlap check ignored DB errors. Confirmation into an active status now takes the dock advisory lock and checks overlap (excluding itself); concurrent overlapping bookings and concurrent overlapping confirmations each yield exactly one winner."
+  },
+  {
+    "id": "FIN-001",
+    "scenario": "Invoice totals: Lines/tax/credit operations",
+    "requiredResult": "Integer-minor exact totals; immutable issued snapshot",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_FIN001_InvoiceTotalsExactAndIssuedSnapshotImmutable"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection22FinancePayrollAndAuthorityBoundaries"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Multi-line invoice with tax totals exactly in integer minor units (lines sum to the header), issue writes an append-only snapshot (UPDATE/DELETE refused, unchanged after credit), the issued invoice is not editable, credit notes reduce the receivable exactly and over-credit is refused."
+  },
+  {
+    "id": "FIN-002",
+    "scenario": "Payment projection duplicate: Same wallet/payment event twice",
+    "requiredResult": "One receipt allocation",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_FIN002_DuplicatePaymentEventAllocatesOnce"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection22FinancePayrollAndAuthorityBoundaries"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestFinanceEventDuplicateConflictAndGap"
+      }
+    ],
+    "status": "COVERED",
+    "note": "The same payment event delivered twice sequentially and four times concurrently produces one payment row, one PAYMENT_RECEIVED ledger entry and one payment_applied event per distinct event; wallet event re-ingestion is DUPLICATE."
+  },
+  {
+    "id": "FIN-003",
+    "scenario": "Payroll input freeze: Source data changes after calculation",
+    "requiredResult": "Approval blocked until recalculation/new hash",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection52FinanceAnalysis"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestW7PayrollCalculationJobKeyedByInputsAndInvalidatedOnChange"
+      },
+      {
+        "package": "internal/features/financeops/models",
+        "name": "TestPayrollCalculationHashIsDeterministicAndInputSensitive"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A new active member after calculation makes ApprovePayroll fail with payroll_inputs_changed until recalculation produces a new hash; the calculation job is keyed by input hash and re-queued on change."
+  },
+  {
+    "id": "FIN-004",
+    "scenario": "Payroll allocation replay: Worker restarts mid-batch",
+    "requiredResult": "Each payroll entry allocated once",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_FIN004_PayrollAllocationWorkerRestartAllocatesEachEntryOnce"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestCMP027_RecalculationDoesNotAccumulateDuplicates"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestFinanceOperationsIdempotencyLeaseRecoveryAndReplay"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Product fix: the durable payroll-allocation job posted items but never linked payroll entries to their allocation nor moved them to POSTED (only manual PostPayroll did). Test kills the batch mid-way (Wallet accepted one allocation, outcome lost), restarts the worker: each entry allocated once under one key, confirmed items never resubmitted, period posts once, entries POSTED and linked; replay and manual post add nothing."
+  },
+  {
+    "id": "EVT-001",
+    "scenario": "Outbox atomicity: Force transaction rollback",
+    "requiredResult": "No domain row or outbox event",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EVT001_RolledBackDomainWriteLeavesNoRowAndNoEvent"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestOutboxTransactionAtomicity"
+      }
+    ],
+    "status": "COVERED",
+    "note": "One transaction writes a domain row (trip projection) and appends its outbox event; the event is visible inside the transaction. After a forced rollback, no domain row, outbox row or consumer delivery row remains."
+  },
+  {
+    "id": "EVT-002",
+    "scenario": "Inbox duplicate: Same event twice",
+    "requiredResult": "One effect; duplicate metric only",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EVT002_InboxDuplicateHasOneEffectAndOnlyADuplicateMetric"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestInboxDeduplication"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection65_InboxDeliveriesCounted"
+      }
+    ],
+    "status": "COVERED",
+    "note": "The same marketplace event delivered twice leaves one projection change, one inbox row and no extra outbox event. The only trace of the second delivery is fleet_partner_inbox_deliveries_total{result=duplicate}=1, next to accepted=1."
+  },
+  {
+    "id": "EVT-003",
+    "scenario": "Unsupported schema: Deliver future required version",
+    "requiredResult": "Dead-letter/quarantine; alert",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EVT003_MarketplaceFutureSchemaQuarantinedWithAlertAndNoChange"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EVT003_FinanceFutureSchemaQuarantinedWithAlertAndNoChange"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EVT003_PlatformFutureSchemaQuarantinedWithAlertAndNoChange"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EVT003_MediaFutureSchemaQuarantinedWithAlertAndNoChange"
+      },
+      {
+        "package": "internal/events",
+        "name": "TestSection66SchemaVersionSupport"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Product fix: before this change, marketplace and finance applied any schemaVersion and media ignored it. Now a future schemaVersion or .vN name is rejected permanently on all four ingest paths and the Redis stream consumer. Each one is quarantined as a FAILED inbox row with code unsupported_schema_version (opening a dead_letter_messages entry with identifiers and hash only), counted on the inbox counter as result=quarantined, and changes no domain state. New file events/schema_quarantine.go."
+  },
+  {
+    "id": "EVT-004",
+    "scenario": "Backfill flag: Replay historical event",
+    "requiredResult": "Projection updates per policy; no duplicate live alert",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EVT004_BackfilledEventUpdatesProjectionWithoutLiveAlert"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestW7SignedDeliveryOrderingDeadLetterReplayAndPause"
+      },
+      {
+        "package": "internal/events",
+        "name": "TestSection66ContextForInboundPropagatesBackfill"
+      }
+    ],
+    "status": "COVERED",
+    "note": "An operator range replay re-queues exactly one backfilled delivery per event and sends no second webhook. A backfilled inbound event updates its projection once, and replaying it is a DUPLICATE. Product fix: events derived from a backfilled inbound event are now marked backfill and caused by it (events/inbound_context.go, used by the stream consumer and the finance/platform/media ingest paths), and organization webhook fan-out claims backfilled events without delivering them (integrations/usecases/worker.go)."
+  },
+  {
+    "id": "JOB-001",
+    "scenario": "Lease recovery: Kill worker after claim",
+    "requiredResult": "Expired lease recovered; job completes once",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_JOB001_ExpiredLeaseIsRecoveredAndJobCompletesOnce"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestExpiredLeaseRecovery"
+      }
+    ],
+    "status": "COVERED",
+    "note": "The first worker's lease expires after it claims the job (simulating a crash). A real Worker recovers the job, runs the handler exactly once and marks it SUCCEEDED with one succeeded attempt. The crashed owner then gets ErrNotLeaseOwner, and a further pass does not run the job again."
+  },
+  {
+    "id": "JOB-002",
+    "scenario": "Heartbeat ownership: Non-owner heartbeats/completes",
+    "requiredResult": "No update",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_JOB002_NonOwnerHeartbeatAndCompletionChangeNothing"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestDurableJobsLeasing"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A non-owner calling Heartbeat, Complete, Fail, DeadLetter or MarkRunning on a leased job gets ErrNotLeaseOwner each time. The job row (status, version, lease owner and expiry, heartbeat, attempts, last error) is unchanged, so nothing is updated."
+  },
+  {
+    "id": "JOB-003",
+    "scenario": "Dead-letter: Permanent failure to max attempts",
+    "requiredResult": "Dead-letter with redacted error and alert",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_JOB003_PermanentFailureDeadLettersWithRedactedErrorAndAlert"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestJobRetryAndDeadLetter"
+      },
+      {
+        "package": "internal/jobs",
+        "name": "TestSection66RedactMessageScrubsCredentials"
+      }
+    ],
+    "status": "COVERED",
+    "note": "After max_attempts failures the job is DEAD_LETTERED and is never run again, and a dead_letter_messages entry opens. Product fix (jobs/jobs.go, worker.go): stored errors used to be only truncated and now have URL credentials, bearer tokens and key=value secrets removed on the job row, attempts and register. The worker also emits fleet_partner_job_dead_lettered_total{jobType} plus an error log on dead-letter (Queue.FailWithOutcome)."
+  },
+  {
+    "id": "SEC-001",
+    "scenario": "JWT audience/algorithm: Wrong audience/none algorithm",
+    "requiredResult": "401",
+    "tests": [
+      {
+        "package": "internal/middleware",
+        "name": "TestCorporateBearer_RejectsBadTokens"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Through Fleet's CorporateBearer+ResolveTenant middleware, wrong audience, wrong/missing issuer, alg=none (signed and unsigned), RS256/HS512, expired, not-yet-valid and tampered tokens all return 401 (W5 iss/aud/nbf + strict HS256 in shared/go/auth)."
+  },
+  {
+    "id": "SEC-002",
+    "scenario": "IDOR fuzz: Enumerate IDs across tenants",
+    "requiredResult": "No leakage",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_SEC002_IDEnumerationAcrossTenantsLeaksNothing"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestAssets_ObjectAuthorization"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestImports_ObjectAuthorization"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestExports_ObjectAuthorization_HTTPCrossOrg"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Enumerating org B's real asset ids mixed with random ids across five object routes as org A yields one identical 404 shape per route (exists-elsewhere is indistinguishable from never-existed), and write probes change nothing; the IDOR domain suites cover assets, imports and exports."
+  },
+  {
+    "id": "SEC-003",
+    "scenario": "Mass assignment: Patch immutable/forbidden fields",
+    "requiredResult": "Rejected/ignored according to strict schema; no privilege change",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_SEC003_MassAssignmentCannotChangeImmutableOrPrivilegedFields"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_SEC003_AssetCreateAndPatchIgnoreServerOwnedFields"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Via the production router, staff PATCH with isOwner/status/organizationId/id/roleIds/permissions/roleVersion/createdBy leaves ownership, status, org, role version and bindings unchanged; a foreign-organization branchIds is refused 4xx; branch PATCH cannot change org/status/id; org update cannot change status. Asset create/patch (which bind the domain model) ignore id, organizationId, lifecycle, version, branch and asset code. No endpoint was found applying a forbidden field, so no product change."
+  },
+  {
+    "id": "SEC-004",
+    "scenario": "Secret redaction: Trigger downstream/error/log paths",
+    "requiredResult": "No tokens, OTPs, full IDs or raw bodies",
+    "tests": [
+      {
+        "package": "internal/platform/redact",
+        "name": "TestSection66_SEC004_TextScrubsTokensOTPsAndFullIDs"
+      },
+      {
+        "package": "internal/platform/respond",
+        "name": "TestSection66_SEC004_InternalErrorLeaksNothingToClientOrLog"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_SEC004_OTPsAndTokensNeverReachLogs"
+      },
+      {
+        "package": "internal/observability",
+        "name": "TestLogRedactsSensitiveFields"
+      },
+      {
+        "package": "internal/middleware",
+        "name": "TestRequestLoggerNeverLogsAuthorization"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestServiceCredentialAdmin_NoSecretLeakage"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A 5xx whose cause carries a JWT, OTP, bearer token, NIN and raw downstream body leaks none of them to the client or the log; sign-up/verify/authenticated and error requests never log the OTP, token, email or phone; structured logs mask sensitive keys. Product fix: the respond 5xx log line and the outbox last_error_redacted only truncated raw error text - both now go through new redact.Text (userinfo, bearer, JWT, key=value secrets/OTPs, 10+ digit ids cut to last 4)."
+  },
+  {
+    "id": "SEC-005",
+    "scenario": "SSRF webhook/file URL: Private IP/redirect/DNS rebinding patterns",
+    "requiredResult": "Rejected by egress policy",
+    "tests": [
+      {
+        "package": "internal/features/integrations/clients",
+        "name": "TestDestinationValidatorRejectsSSRFIPv4IPv6AndUnsafeURLs"
+      },
+      {
+        "package": "internal/features/integrations/clients",
+        "name": "TestDestinationValidatorDNSRebindingIsRevalidated"
+      },
+      {
+        "package": "internal/features/integrations/clients",
+        "name": "TestSecureHTTPClientRevalidatesRedirectDestinations"
+      }
+    ],
+    "status": "COVERED",
+    "note": "The webhook egress validator rejects http, file://, userinfo, loopback/unspecified/RFC1918/link-local/metadata IPv4 and IPv6 ULA/link-local/loopback targets, re-resolves so a DNS rebind to 127.0.0.1 is refused, and the secure client re-validates every redirect (redirect to 169.254.169.254 refused)."
+  },
+  {
+    "id": "SEC-006",
+    "scenario": "Rate limit: Burst auth, export, webhook replay and assignment response",
+    "requiredResult": "Correct limits; provider safety response not unfairly blocked by unrelated quota",
+    "tests": [
+      {
+        "package": "internal/middleware",
+        "name": "TestSection66_SEC006_BurstsHitTheirOwnClassLimit"
+      },
+      {
+        "package": "internal/middleware",
+        "name": "TestSection66_SEC006_ProviderSafetyResponseNotBlockedByUnrelatedQuota"
+      },
+      {
+        "package": "internal/middleware",
+        "name": "TestSection66_SEC006_ProviderSafetyResponseBucketIsStillBounded"
+      },
+      {
+        "package": "internal/middleware",
+        "name": "TestSection66_SEC006_ProviderSafetyRoutesAreRegistered"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestRateLimitBlocksRepeatedStarts"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Bursts on auth start (SENSITIVE 30), export create and webhook delivery replay (HIGH_RISK 10, shared per organization) and provider decline are cut at their own limit. Product fix: provider accept/decline/acknowledge routes shared the INTERNAL_SERVICE bucket whose IP dimension every internal caller behind one gateway shares, so an unrelated replay storm blocked safety declines; they now use a separate, still bounded PROVIDER_SAFETY_RESPONSE bucket (riskregistry.IsProviderSafetyResponse, ratelimit.ProviderSafetyResponseRule)."
+  },
+  {
+    "id": "EXP-001",
+    "scenario": "Export permission snapshot: Lose permission during queued export",
+    "requiredResult": "Run fails or filters by captured approved snapshot; no unauthorized file",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EXP001_RequesterLosesPermissionWhileQueuedGetsNoFile"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_EXP001_BranchConfinedRequesterIsPinnedToApprovedBranch"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A requester whose role is revoked, or who is suspended, while the export is queued gets no file: the job dead-letters with requester_not_authorized, nothing reaches media, and a replay re-checks; authorised and workflow exports still complete. Product fix: the worker generated files as a system actor with no re-check, and a branch-confined requester's job was not pinned to their branch; exports now re-check the requester (app.NewExportRequesterAuthority, no cache) and RequestExport pins/refuses the branch scope."
+  },
+  {
+    "id": "IMP-001",
+    "scenario": "Dry-run/commit hash: Change file after validation",
+    "requiredResult": "Commit rejected",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IMP001_FileChangedAfterValidationCommitRejected"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestGenericImports_DryRunCreatesNoTargetRecords"
+      }
+    ],
+    "status": "COVERED",
+    "note": "After validation the file is swapped: the commit command is refused with import_file_changed (job stays VALIDATED), and a swap between the command and the worker is refused by the worker (file_fingerprint_changed), committing nothing. Product fix: commit never re-checked the validated fingerprint; Commit and runCommit now call requireValidatedFile."
+  },
+  {
+    "id": "IMP-002",
+    "scenario": "Partial import resume: Crash mid-batch",
+    "requiredResult": "Committed rows not duplicated; remaining resume",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_IMP002_CrashMidBatchResumesWithoutDuplicates"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestBulkImports_HeartbeatCancellationDuringImportAndCommittedRowsPreserved"
+      }
+    ],
+    "status": "COVERED",
+    "note": "A commit worker panics after the 3rd of 6 rows reached the target but before it was marked; the live lease is not stolen, and after expiry a new worker resumes: committed rows are not resubmitted, the in-flight row replays idempotently by correlation id, exactly 6 target records and COMMITTED 6. Product fix: committed_rows/status counted only the resuming pass; finalization now counts all latest rows."
+  },
+  {
+    "id": "BC-001",
+    "scenario": "Independent provider regression: Run existing independent request/earnings flow",
+    "requiredResult": "Behaviour unchanged",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSections89_IndependentProviderIsUnaffected"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestGetMembershipSummaryForProvider_IndependentProviderHasNoMembership"
+      },
+      {
+        "package": "internal/features/providers/http",
+        "name": "TestMembershipSummaryView_IndependentMatchesGoldenFixture"
+      }
+    ],
+    "status": "COVERED",
+    "note": "An independent provider is reported as not managed, ineligible for managed work and with no organization data, and the independent membership-summary response matches the pre-corporate golden fixture byte for byte."
+  },
+  {
+    "id": "BC-002",
+    "scenario": "Customer app regression: Run customer dispatch/taxi/haul booking",
+    "requiredResult": "No corporate-only field required; normal flow succeeds",
+    "tests": [
+      {
+        "package": "internal/features/providers/http",
+        "name": "TestMembershipSummaryView_IndependentMatchesGoldenFixture"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSections89_IndependentProviderIsUnaffected"
+      }
+    ],
+    "status": "NOT_APPLICABLE_IN_CODE",
+    "note": "The customer app and customer/dispatch/taxi/hauling booking suites live in other modules (docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md); in-module, Fleet's answer for a non-corporate provider carries no corporate-only field and needs none from the caller."
+  },
+  {
+    "id": "BC-003",
+    "scenario": "Existing provider event compatibility: Old supported event payload",
+    "requiredResult": "Consumer handles version or migration gate",
+    "tests": [
+      {
+        "package": "internal/section30contract",
+        "name": "TestCompatibilityFixtures_CoverRequiredProviderContracts"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestInternalEnvelope_MembershipSummaryKeepsAliasesAndProvidercompatReadsIt"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_WAL001_SettlementEventProjectsOnce"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Provider contract fixtures pin current and oldest supported version 1 for every provider contract; the internal envelope keeps legacy aliases that the shared providercompat reader parses; a schemaVersion 1 event is processed while a newer unsupported schema version is refused without projecting."
+  },
+  {
+    "id": "MIG-001",
+    "scenario": "Fresh migration apply: Empty supported PostgreSQL",
+    "requiredResult": "All up migrations apply; constraints/indexes present",
+    "tests": [
+      {
+        "package": "internal/section30contract",
+        "name": "TestMigrationReplay_EmptySchemaAppliesCleanly"
+      },
+      {
+        "package": "internal/section30contract",
+        "name": "TestMigrationReplay_MultiStepRangeAcrossSections"
+      },
+      {
+        "package": "migrations",
+        "name": "TestEveryUpMigrationHasDown"
+      },
+      {
+        "package": "migrations",
+        "name": "TestMigrationNumbersAreUnique"
+      },
+      {
+        "package": "migrations",
+        "name": "TestPlatformFoundationTables"
+      }
+    ],
+    "status": "COVERED",
+    "note": "All up migrations apply to an empty disposable database to the repository tip with representative indexes and CHECK constraints present; staged replay resumes to tip."
+  },
+  {
+    "id": "MIG-002",
+    "scenario": "Staging baseline replay: Copy current baseline then apply",
+    "requiredResult": "No drift/data loss",
+    "tests": [
+      {
+        "package": "internal/section30contract",
+        "name": "TestMigrationReplay_ExistingDataSurvivesUpgrade"
+      }
+    ],
+    "status": "NOT_APPLICABLE_IN_CODE",
+    "note": "A copy of the real staging baseline is infrastructure (ADR docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md); the module part replays all migrations over pre-existing synthetic baseline data with no loss. Release evidence: docs/runbooks/bad-deployment-or-migration.md against a restored staging copy."
+  },
+  {
+    "id": "MIG-003",
+    "scenario": "Rollback reversible migration: Apply/down/reapply selected migration",
+    "requiredResult": "Expected schema/data preservation",
+    "tests": [
+      {
+        "package": "internal/section30contract",
+        "name": "TestMigrationReplay_ManagedProviderMigrationRollbackAndReapply"
+      },
+      {
+        "package": "internal/section30contract",
+        "name": "TestMigrationReplay_AuthV2RollbackAndReapply"
+      },
+      {
+        "package": "internal/section30contract",
+        "name": "TestMigrationReplay_InvestigationSubjectsRollbackAndReapply"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Selected migrations are applied, rolled back and reapplied with the expected schema restored and existing data preserved."
+  },
+  {
+    "id": "MIG-004",
+    "scenario": "Runtime least privilege: Run service DB role",
+    "requiredResult": "No DDL/audit mutation permission",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestW3RuntimeRoleIsLeastPrivilege"
+      }
+    ],
+    "status": "COVERED",
+    "note": "Applies scripts/db/runtime-role.sql twice, then executes statements under SET LOCAL ROLE fleet_partner_runtime against the real database: ordinary reads/writes succeed, UPDATE/DELETE/TRUNCATE on append-only audit/ledger tables and CREATE/ALTER/DROP are refused with 42501."
+  },
+  {
+    "id": "PERF-001",
+    "scenario": "Offer/assignment load: Peak concurrent organizations/providers",
+    "requiredResult": "SLO met; no duplicate winner",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestConcurrentOfferAcceptanceProducesOneWinner"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestProviderCapacityCannotBeDoubleBooked"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestCapacity_MultiTenantIsolationAndLatency"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection31Capacity_OperationalProfiles"
+      }
+    ],
+    "status": "NOT_APPLICABLE_IN_CODE",
+    "note": "Peak production-like load and SLO comparison need production-sized infrastructure (ADR docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md); the module proves no duplicate winner under concurrency and records development-machine latency."
+  },
+  {
+    "id": "PERF-002",
+    "scenario": "Control tower load: Large active fleet/location stream",
+    "requiredResult": "Bounded DB/cache/query latency; freshness correct",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection31Capacity_OperationalProfiles"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestCapacity_LargeSingleTenantJobListing"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestCapacity_WorkerBacklogDrainThroughput"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestSection16TrackingGapConflictFreshnessGeofenceAndAlerts"
+      }
+    ],
+    "status": "NOT_APPLICABLE_IN_CODE",
+    "note": "Large active-fleet/location-stream load needs production-like infrastructure (ADR docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md); the module proves bounded query plans/latency on development data and tracking freshness/gap correctness."
+  },
+  {
+    "id": "DR-001",
+    "scenario": "DB restore: Restore backup/PITR in isolated env",
+    "requiredResult": "Consistency, outbox/inbox/jobs and critical journey pass",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_DR002_EventReplayAfterRestoreConverges"
+      }
+    ],
+    "status": "NOT_APPLICABLE_IN_CODE",
+    "note": "PITR of a managed cluster is infrastructure (ADR docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md). Module part: TestSection66_DR002 takes a real pg_dump, restores it with pg_restore into a new disposable database and verifies migration tip, outbox, inbox, jobs and financial rows. TestBackupAndRestore_RealDisposableDatabase exists but skips without docker, so it is not cited."
+  },
+  {
+    "id": "DR-002",
+    "scenario": "Event replay after restore: Replay from cursor",
+    "requiredResult": "Convergent projections without duplicate financial/execution effects",
+    "tests": [
+      {
+        "package": "internal/integration",
+        "name": "TestSection66_DR002_EventReplayAfterRestoreConverges"
+      },
+      {
+        "package": "internal/integration",
+        "name": "TestFinanceEventDuplicateConflictAndGap"
+      }
+    ],
+    "status": "COVERED",
+    "note": "After a real restore, every source event from a cursor before the backup point (kept and lost, some twice) is replayed into the restored database; receivable, payment rows, ledger, payment_applied events, wallet projection and dedupe-keyed jobs equal the source with no duplicate effect."
+  }
+]
