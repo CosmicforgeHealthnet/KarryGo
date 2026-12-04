@@ -77,6 +77,20 @@ Still open after W7: events that depend on W2/W3 transitions (organization.restr
 
 Partial, recorded: plaintext contact and coordinate columns that features search on are not yet encrypted (need blind indexes, ADR-014); "open tax period" approximated as the current calendar month; `AuditCapturePolicy=NONE` does not yet suppress ip/ua hashes. Migrations 000150-000154.
 
+## W3 - schema catalogue (merged `37e256a9`)
+
+| Gap | Change |
+|---|---|
+| 57.2 provider branches | `provider_branch_assignments` with one active primary kept equal to `home_branch_id`; `POST /providers/{id}/branches` (idempotent), `provider_branch.changed` |
+| 57.2 decline events | Append-only `provider_decline_events` written by all three decline paths; `GET /providers/{id}/declines` reads it |
+| 57.2 availability projection | Not built: no producer of the availability event exists, so it would never be written; availability stays computed on read (ADR-015) |
+| 57.5 | `route_assignments` written on route publish and moved by stop decisions/expiry/cancel; `work_order_tasks` with add/complete routes (completion needs every task done); `inventory_locations` / `inventory_balances` maintained by every stock movement in the same transaction, non-negative |
+| 57.6 | `inventory_lots` from receiving; append-only `receivable_ledger_entries` (issue, payment, credit note, write-off) with `POST /receivables/{id}/write-off` and `GET /receivables/{id}/ledger`; `payroll_entries` from calculation linked to the paying allocation; stored monthly `provider_statements` (missing months generated on read); `budget_lines` with real cost-centre references (existing budgets migrated); cost allocations accept fuel, work-order and payroll sources checked against the source total |
+| 57.7 | Wallet and sub-wallet balance rows kept by the projection refresh; `dead_letter_messages` filled by triggers on jobs, outbox, inbox and webhook deliveries, auto-resolved on replay, with audited operator list/resolve routes |
+| 57.8 runtime role | `scripts/db/runtime-role.sql` creates `fleet_partner_runtime` (data only, no DDL, no UPDATE/DELETE/TRUNCATE on append-only tables); a test proves it; deploy steps in `docs/configuration.md` |
+
+Partial: feature-specific dead-letter states (CRM notifications, finance operations, exports) are not mirrored into the generic register; `quantity_reserved` stays 0 (parts have no reservation flow). Migrations 000120-000130.
+
 ## Changes outside fleet-partner-service
 
 Every change to another service, `shared/go` or deployment files, by stream.
@@ -84,6 +98,7 @@ Every change to another service, `shared/go` or deployment files, by stream.
 | Stream | Service / path | Change | Why | Compatibility |
 |---|---|---|---|---|
 | W1 | `deploy/platform/fleet-staging-modules.txt` | Three explicit staging flags | New code defaults would otherwise change staging behaviour | Staging behaviour unchanged |
+| W3 | payment-wallet-service wallet handler | Wallet and earning-account reads also return the balances the service already stores | 57.7 balance rows | Additive response fields; service vet and tests pass |
 | W5 | `shared/go/auth/token.go` | Optional iss/aud/nbf claims (`WithIssuerAudience`), nbf checked when present, non-HS256 headers refused | 64.1 | Default signers unchanged; every producer already signs HS256; shared tests pass and every importer builds |
 | W6 | `shared/go/observability` | Opt-in histogram buckets | P95 measurement (65.2) | Services that register no buckets produce identical output; all users build |
 | W6 | `.github/workflows/section31-mandatory.yml` | Whole-module gofmt, promtool, gitleaks, required Linux race job | 71.8.2 | No gate weakened |
