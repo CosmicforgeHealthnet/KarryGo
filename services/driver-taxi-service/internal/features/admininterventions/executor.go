@@ -8,6 +8,7 @@ import (
 	availabilitymodels "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/models"
 	availabilityrepositories "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/repositories"
 	"cosmicforge/logistics/shared/go/admincommand"
+	"cosmicforge/logistics/shared/go/fleetevents"
 	"cosmicforge/logistics/shared/go/logging"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -99,6 +100,10 @@ type Executor struct {
 	// in the live pool is removed from it (best effort; the durable Postgres
 	// transition and the SQL gates are authoritative either way).
 	Availability OnlineStatusStore
+	// Platform, when set, records the forced-offline transition as
+	// provider.availability.changed for linked Fleet organizations in the
+	// command transaction (X4, Fleet gap 60-2).
+	Platform *fleetevents.PlatformOutbox
 }
 
 var _ admincommand.Executor = (*Executor)(nil)
@@ -389,7 +394,7 @@ func (e *Executor) enforce(ctx context.Context, tx pgx.Tx, kind, id, provider st
 		return err
 	}
 	if state == string(availabilitymodels.StateAvailable) {
-		repo := availabilityrepositories.NewPostgresOperationalStateRepository(nil)
+		repo := availabilityrepositories.NewPostgresOperationalStateRepository(nil).WithPlatformEvents(e.Platform)
 		if _, err := repo.Transition(ctx, tx, provider, availabilitymodels.StateOffline, "admin_intervention:"+reason, nil, version); err != nil {
 			return err
 		}

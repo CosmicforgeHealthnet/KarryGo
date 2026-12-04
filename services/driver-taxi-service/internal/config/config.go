@@ -270,6 +270,13 @@ type Config struct {
 	// since completion, whichever comes first. Ratings themselves are never
 	// withheld -- see bookingusecases' reviews.go.
 	ReviewRevealWindow time.Duration
+
+	// X4 (Fleet gap 60-2): TaxiFleetPlatformEventsEnabled records
+	// provider.availability.changed for drivers linked to a Fleet
+	// organization and relays it to Fleet's platform-events ingest over
+	// FLEET_PARTNER_SERVICE_URL, signed as FLEET_PARTNER_SERVICE_CALLER with
+	// FLEET_PARTNER_SERVICE_SECRET. Default false.
+	TaxiFleetPlatformEventsEnabled bool
 }
 
 func Load() Config {
@@ -414,6 +421,9 @@ func Load() Config {
 		// within it, short enough that neither side is locked out of ever
 		// reading the other's remarks for an unreasonable time.
 		ReviewRevealWindow: time.Duration(getEnvInt("TAXI_REVIEW_REVEAL_WINDOW_HOURS", 48)) * time.Hour,
+
+		// X4 (Fleet gap 60-2).
+		TaxiFleetPlatformEventsEnabled: getEnvBool("TAXI_FLEET_PLATFORM_EVENTS_ENABLED", false),
 	}
 }
 
@@ -430,6 +440,9 @@ func (c Config) Validate() error {
 	var problems []string
 	if c.TaxiFleetEventsConsumerEnabled && len(serviceSecretsFor(c.ServiceSecrets)["fleet-partner-service"]) == 0 {
 		problems = append(problems, "TAXI_FLEET_EVENTS_CONSUMER_ENABLED requires a fleet-partner-service entry in TAXI_SERVICE_SECRETS")
+	}
+	if c.TaxiFleetPlatformEventsEnabled && (c.FleetServiceURL == "" || len(c.FleetServiceSecret) == 0) {
+		problems = append(problems, "TAXI_FLEET_PLATFORM_EVENTS_ENABLED requires FLEET_PARTNER_SERVICE_URL and FLEET_PARTNER_SERVICE_SECRET")
 	}
 	if c.ReferralFeedEnabled && (c.ReferralServiceURL == "" || len(c.ReferralServiceSecret) == 0 || len(c.ReferralIdentityPepper) == 0) {
 		problems = append(problems, "TAXI_REFERRAL_FEED_ENABLED requires TAXI_REFERRAL_SERVICE_URL, TAXI_REFERRAL_SERVICE_SECRET and TAXI_REFERRAL_IDENTITY_PEPPER")
