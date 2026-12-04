@@ -6,6 +6,7 @@ package repositories
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -134,6 +135,17 @@ func (r *Repository) ListWorkOrders(ctx context.Context, org string) ([]models.W
 // case's Section 58.8 check.
 func (r *Repository) UpdateWorkOrder(ctx context.Context, q database.Querier, org, id string, expected int64, in models.WorkAction, from, to, actor string, evidence []byte) (models.WorkOrder, error) {
 	return scanWork(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_work_orders SET diagnosis=COALESCE(NULLIF($4,''),diagnosis),required_work=COALESCE(NULLIF($5,''),required_work),status=$6,approved_by=CASE WHEN $6='APPROVED' THEN $7 ELSE approved_by END,approved_at=CASE WHEN $6='APPROVED' THEN now() ELSE approved_at END,submitted_by=CASE WHEN $6='PENDING_APPROVAL' THEN $7 ELSE submitted_by END,approval_request_id=CASE WHEN $6='APPROVED' THEN $10 ELSE approval_request_id END,started_at=CASE WHEN $6='IN_PROGRESS' AND started_at IS NULL THEN now() ELSE started_at END,completed_at=CASE WHEN $6='COMPLETED' THEN now() ELSE completed_at END,evidence_media_ids=CASE WHEN $8::jsonb<>'[]' THEN $8 ELSE evidence_media_ids END,version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$3 AND status=$9 RETURNING `+workCols, org, id, expected, in.Diagnosis, in.RequiredWork, to, actor, evidence, from, in.ApprovalRequestID))
+}
+
+// WorkOrderCompletedBy returns the actor of the latest move into COMPLETED,
+// or "" when the history holds none.
+func (r *Repository) WorkOrderCompletedBy(ctx context.Context, q database.Querier, org, id string) (string, error) {
+	var actor string
+	e := r.q(q).QueryRow(ctx, `SELECT actor_id FROM fleet_partner_work_order_history WHERE organization_id=$1 AND work_order_id=$2 AND new_status='COMPLETED' ORDER BY occurred_at DESC, version DESC LIMIT 1`, org, id).Scan(&actor)
+	if errors.Is(e, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return actor, e
 }
 
 func (r *Repository) InsertWorkOrderHistory(ctx context.Context, q database.Querier, org, id, previous, next, actor, reason string, version int64) error {

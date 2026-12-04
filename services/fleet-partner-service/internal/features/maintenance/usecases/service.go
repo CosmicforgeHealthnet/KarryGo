@@ -459,6 +459,16 @@ func (s *Service) ReturnToService(ctx context.Context, t tenant.Context, id stri
 		if lock.OperationalStatus != "BLOCKED" {
 			return apperrors.Conflict("Asset is not under a safety block.", nil)
 		}
+		// The return-to-service check is independent of the work (spec 71.7.3,
+		// 58.8 "independent return-to-service check"): whoever completed the
+		// work order cannot also release the asset.
+		completer, x := s.repo.WorkOrderCompletedBy(ctx, tx, t.OrganizationID, id)
+		if x != nil {
+			return x
+		}
+		if completer != "" && completer == t.ActorID {
+			return errorcodes.Forbidden(errorcodes.ApprovalSelfDecisionForbidden, "The person who completed the work cannot also return the asset to service.")
+		}
 		// An authorized release must cover every restriction in force, not only
 		// the one this work order was raised for (spec 48.2).
 		if x = s.o.Assets.RequireSafetyBlocksCoveredTx(ctx, tx, t.OrganizationID, old.AssetID); x != nil {

@@ -135,7 +135,14 @@ func TestSection66_ASSET003_CompletedWorkOrderDoesNotReturnAssetToService(t *tes
 		t.Fatal(err)
 	}
 	wo, _ = f.svc.GetWorkOrder(ctx, f.t, wo.ID)
-	if _, err = f.svc.ReturnToService(ctx, f.t, wo.ID, maintenancemodels.WorkAction{ExpectedVersion: wo.Version, Reason: "repaired and re-inspected", EvidenceMediaIDs: []string{"org-evidence"}}); err != nil {
+	// Spec 71.7.3: the return-to-service check is independent of the work;
+	// the person who completed the work order cannot release the asset.
+	if _, err = f.svc.ReturnToService(ctx, f.t, wo.ID, maintenancemodels.WorkAction{ExpectedVersion: wo.Version, Reason: "repaired and re-inspected", EvidenceMediaIDs: []string{"org-evidence"}}); err == nil {
+		t.Fatal("the person who completed the work order released the asset")
+	}
+	releaser := f.t
+	releaser.ActorID, releaser.OrganizationUserID = "s66-a3-releaser", "s66-a3-releaser"
+	if _, err = f.svc.ReturnToService(ctx, releaser, wo.ID, maintenancemodels.WorkAction{ExpectedVersion: wo.Version, Reason: "repaired and re-inspected", EvidenceMediaIDs: []string{"org-evidence"}}); err != nil {
 		t.Fatalf("authorized return to service after a passing follow-up: %v", err)
 	}
 	if released, _ := f.svc.GetAsset(ctx, f.t, asset.ID); released.OperationalStatus != assetsmodels.OpAvailable {
