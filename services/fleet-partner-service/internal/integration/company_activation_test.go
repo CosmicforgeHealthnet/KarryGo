@@ -185,6 +185,10 @@ func TestCompanyActivationFromVerificationDecision(t *testing.T) {
 	if org, _ := status(); org != "ACTIVE" {
 		t.Fatalf("after reinstatement: %s, want ACTIVE", org)
 	}
+	// Section 61.6 (X3): each decision Fleet recorded was relayed as a
+	// verification.* event on the verification request, in its transaction.
+	x3RequireWire(t, h.pool, orgID, "verification.submitted", "verification.processing", "verification.rejected",
+		"verification.approved", "verification.revoked")
 	if code, _ := onboardCall(t, router, owner, "POST", "/providers", map[string]any{}, 0); code != 422 {
 		t.Fatalf("reinstated company still gated: %d", code)
 	}

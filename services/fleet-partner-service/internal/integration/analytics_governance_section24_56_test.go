@@ -191,6 +191,14 @@ func TestSection24AnalyticsRecommendationsAutomationAndGovernance(t *testing.T) 
 	if err = pool.QueryRow(ctx, `SELECT count(*) FROM fleet_partner_outbox WHERE event_type='report_run.ready.v1' AND aggregate_id=$1`, runA["id"]).Scan(&readyEvents); err != nil || readyEvents != 1 {
 		t.Fatalf("report_run.ready.v1 events for run = %d (%v), want 1", readyEvents, err)
 	}
+	// Section 61.8 (X3): leaving the queue is announced once, and the stored
+	// ready event travels as report_run.completed.
+	if n := x3WireCount(t, pool, runA["id"].(string), "report_run.started"); n != 1 {
+		t.Fatalf("report_run.started events = %d, want 1", n)
+	}
+	if n := x3WireCount(t, pool, runA["id"].(string), "report_run.completed"); n != 1 {
+		t.Fatalf("report_run.completed events = %d, want 1", n)
+	}
 	var result analyticsmodels.ReportResult
 	raw, _ := json.Marshal(done["result"])
 	_ = json.Unmarshal(raw, &result)
