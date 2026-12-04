@@ -149,6 +149,28 @@ register had not tracked. Reports: `21-x1-report.md` ... `25-x5-report.md`. Migr
 Fixed at the merge: X3's tracking prior-state read opened no sealed location (X2) and
 lacked an organization filter; part-balance updates and the manifest package snapshot
 gained organization filters (TEN-003); X1's five tests traced in the Section 66 file.
+Two X5 tests were corrected after X4 (they sent platform events about subjects Fleet does
+not manage, which X4 now ignores), and the step-up wallet HTTP test was given a real
+repository (it passed only because a nil-pointer panic was recovered as an error).
+
+## Closing round X6-X7 and the coordinator fixes (merged 2026-12-04)
+
+Reports: `26-x6-report.md`, `27-x7-report.md`. No Fleet migrations, events or config.
+
+| Stream | Gap | Change |
+|---|---|---|
+| Coordinator | 71.7.3 / 58.8 | Return to service refused (403 `approval_self_decision_forbidden`) when the person who completed the work order tries to release the asset; the completer is read from the append-only work-order history |
+| X6 | 60-2 | Last producer gaps: taxi scheduled-risk recovery, dispatch bulk bike suspension, hauling profile submission (see outside-Fleet rows) |
+| X6 | 57.7 / 60-3 | Marketplace command read-back runs as the durable job `MARKETPLACE_COMMAND_RECONCILE` (lease, retry, dead-letter, pause, metrics), one job per interval bucket, in the API process and `cmd/worker`; `ClaimDue` leases what it claims and skips in-flight commands younger than the lease |
+| X6 | Projection location | No change: no producer has coordinates at a state change and the event payload has no location field; the column stays NULL (reason in the X6 report) |
+| X7 | 71.3.1 | `internal/routecatalogue` holds the one live-route enumeration; `docs/openapi/generate_core.go` writes `fleet-core-tenant` (158 operations), `fleet-core-internal` (27) and `fleet-route-catalogue` (all 932 served routes) with permission, auth class, risk class, header flags and Section 63 error examples; `openapi_coverage_test.go` fails on any undocumented, stale or incomplete route |
+| Coordinator | Found by X7 | `DELETE /organizations/:organizationId/documents/:documentId` was live without an objectauth declaration; it now declares `organization.update` |
+
+Not changed: the CRM customer-token routes are keyed in riskregistry and objectauth under
+`/fleet-partner/v1/quotations/...` but served under `/fleet-partner/public/v1`. The public
+group runs no registry rate limiter (the handler limits token attempts itself), so the
+keys have no runtime effect. Re-keying touches four registries; it is left as a naming
+clean-up.
 
 ## Changes outside fleet-partner-service
 
@@ -177,6 +199,9 @@ Every change to another service, `shared/go` or deployment files, by stream.
 | X4 | driver-taxi-service (`033`) | Availability events from operational-state transitions and forced-offline | 60-2 | `TAXI_FLEET_PLATFORM_EVENTS_ENABLED` default false |
 | X4 | verification-compliance-service (`000007`) | Provider standing/expiry and vehicle document decisions/expiry events (owning service named, organization resolved by Fleet) | 60-2 | `VERIFICATION_COMPLIANCE_FLEET_PLATFORM_EVENTS_ENABLED` default false |
 | X4 | notification-service (`014`) | Internal realtime audience API (register/update/read/remove/publish) over the websocket hub | 60-8 | `NOTIFICATION_REALTIME_AUDIENCES_ENABLED` default false; routes absent while off |
+| X6 | driver-taxi-service | `ReopenForRecovery` takes the provider OFFLINE through the operational-state `Transition` inside the reopen transaction (history row, `provider.availability.changed`); booking repository gets `WithOperationalStates`, wired in `cmd/main.go` | 60-2 | No migration; event only when `TAXI_FLEET_PLATFORM_EVENTS_ENABLED`; the missing history row is now written |
+| X6 | driver-dispatch-delivery-service | `SuspendAllBikesForProvider` is one transaction emitting one `vehicle.verification.changed` SUSPENDED per bike actually changed | 60-2 | No migration; an audit-insert failure now rolls the suspension back (it was ignored before) |
+| X6 | driver-hauling-service | Profile submission moving `profile_required` to `pending_verification` emits `provider.verification.changed` PENDING for active organization links (`WithPlatformEvents`, wired in `cmd/main.go`) | 60-2 | No migration; behind `HAULING_FLEET_PLATFORM_EVENTS_ENABLED` |
 
 ## Handoffs (not backend; recorded for the owners)
 

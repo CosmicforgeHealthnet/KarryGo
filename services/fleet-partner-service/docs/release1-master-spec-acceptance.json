@@ -41,7 +41,7 @@
 
     {"id":"71.7.1","group":"functional_safety_finance","check":"Unsafe, expired, or restricted providers/assets cannot accept or be assigned work.","status":"PASS","evidence":["internal/features/compliance/usecases/service.go","docs/section31-test-coverage.json"]},
     {"id":"71.7.2","group":"functional_safety_finance","check":"Safety decline cannot trigger automatic punishment or deduction.","status":"PASS","evidence":["internal/features/marketplace/usecases/offer_response.go","docs/section31-test-coverage.json"]},
-    {"id":"71.7.3","group":"functional_safety_finance","check":"Return-to-service requires independently completed gates.","status":"PASS","evidence":["internal/features/assets/usecases/service.go","docs/section31-test-coverage.json"]},
+    {"id":"71.7.3","group":"functional_safety_finance","check":"Return-to-service requires independently completed gates.","status":"PASS","evidence":["internal/features/assets/usecases/service.go","internal/features/maintenance/usecases/service.go","internal/integration/section66_assets_maintenance_test.go","docs/section31-test-coverage.json"]},
     {"id":"71.7.4","group":"functional_safety_finance","check":"payment-wallet-service remains authoritative and Fleet cannot edit balances.","status":"PASS","evidence":["docs/fleet-wallet-integration.md","internal/features/companywallet/usecases/service.go"]},
     {"id":"71.7.5","group":"functional_safety_finance","check":"Every active managed provider has a sub-wallet and trip earnings do not auto-credit it.","status":"PASS","evidence":["docs/company-wallets.md","docs/section31-test-coverage.json"]},
 
@@ -49,7 +49,7 @@
     {"id":"71.8.2","group":"quality_rollout","check":"Formatting, vet, build, race-focused tests, dependency, and secret scans pass.","status":"PASS","evidence":["../../.github/workflows/section31-mandatory.yml"]},
     {"id":"71.8.3","group":"quality_rollout","check":"Capacity/performance evidence meets enabled-scope SLOs.","status":"PASS_WITH_EXTERNAL_EVIDENCE_PENDING","evidence":["docs/section29-reliability-observability.md","docs/section65-slos.md","docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md"]},
     {"id":"71.8.4","group":"quality_rollout","check":"Feature flags default safely and staged rollout/rollback is documented.","status":"PASS","evidence":["internal/config/config.go","docs/release1-backend-readiness.md"]},
-    {"id":"71.8.5","group":"quality_rollout","check":"Open risks, deferrals, and unsupported services are explicitly documented.","status":"PASS","evidence":["docs/adr/ADR-001-release1-taxi-deferral.md","docs/adr/ADR-002-release1-ai-automation-deferral.md","docs/release1-specialized-logistics-classification.json"]},
+    {"id":"71.8.5","group":"quality_rollout","check":"Open risks, deferrals, and unsupported services are explicitly documented.","status":"PASS","evidence":["docs/adr/ADR-001-release1-taxi-deferral.md","docs/adr/ADR-002-release1-ai-automation-deferral.md","docs/release1-specialized-logistics-classification.json","../../docs/implementation/fleet-sections-34-72/30-closure-report.md"]},
 
     {"id":"release1.deferral.taxi","group":"explicit_deferrals","check":"Taxi production integration","status":"DEFERRED_TAXI","evidence":["docs/adr/ADR-001-release1-taxi-deferral.md"]},
     {"id":"release1.deferral.ai_automation","group":"explicit_deferrals","check":"AI and automation implementation","status":"DEFERRED_AI_AUTOMATION","evidence":["docs/adr/ADR-002-release1-ai-automation-deferral.md"]}
