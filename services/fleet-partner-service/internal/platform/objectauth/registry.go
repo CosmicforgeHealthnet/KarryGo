@@ -284,6 +284,7 @@ var manifestlessPermissions = map[string]string{
 	"GET /internal/fleet-partner/v1/worker-operations/jobs/:jobId":                      internalCallerAllowlistSentinel,
 	"GET /internal/fleet-partner/v1/worker-operations/jobs/:jobId/attempts":             internalCallerAllowlistSentinel,
 	"POST /internal/fleet-partner/v1/worker-operations/jobs/:jobId/retry":               internalCallerAllowlistSentinel,
+	"POST /internal/fleet-partner/v1/operations/dead-letters/:deadLetterId/resolve":     internalCallerAllowlistSentinel,
 	"POST /internal/fleet-partner/v1/worker-operations/jobs/:jobId/cancel":              internalCallerAllowlistSentinel,
 	"GET /internal/fleet-partner/v1/worker-operations/scheduled-tasks/:taskId":          internalCallerAllowlistSentinel,
 	"GET /internal/fleet-partner/v1/worker-operations/scheduled-tasks/:taskId/runs":     internalCallerAllowlistSentinel,

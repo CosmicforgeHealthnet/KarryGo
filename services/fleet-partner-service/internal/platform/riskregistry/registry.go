@@ -640,6 +640,8 @@ var overrides = []Entry{
 	// allowlisted class as the worker-operations routes directly above.
 	{Method: "GET", Path: "/internal/fleet-partner/v1/operations/backlogs", RiskClass: ratelimit.RiskInternalService},
 	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/outbox/replay", RiskClass: ratelimit.RiskInternalService},
+	{Method: "GET", Path: "/internal/fleet-partner/v1/operations/dead-letters", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/operations/dead-letters/:deadLetterId/resolve", RiskClass: ratelimit.RiskInternalService},
 
 	// Static platform routes app.go mounts directly (no feature manifest).
 	{Method: "GET", Path: "/internal/fleet-partner/v1/meta", RiskClass: ratelimit.RiskLow},
