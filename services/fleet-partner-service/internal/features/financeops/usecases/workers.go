@@ -387,7 +387,7 @@ func (s *Service) handlePayrollAllocation(ctx context.Context, job jobs.Job) err
 			if item.SubwalletID == "" || item.ProviderID == "" {
 				return errors.New("provider sub-wallet provisioning is incomplete")
 			}
-			if _, err := s.postPayrollItem(ctx, t, periodID, period.Currency, "payroll-allocation:"+item.ID, item); err != nil {
+			if _, err := s.postPayrollItem(ctx, t, periodID, period.Currency, PayrollItemPostingKey(item.ID), item); err != nil {
 				return err
 			}
 			continue

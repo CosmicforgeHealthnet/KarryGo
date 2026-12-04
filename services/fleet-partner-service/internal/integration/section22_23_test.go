@@ -291,6 +291,13 @@ func TestSection22FinancePayrollAndAuthorityBoundaries(t *testing.T) {
 	if period["status"] != "POSTED" || posting.submitted == 0 || posting.read != posting.submitted {
 		t.Fatalf("period=%+v submit=%d read=%d", period, posting.submitted, posting.read)
 	}
+	// A payroll item is posted under ONE key whichever path posts it, so the
+	// manual post and the durable payroll-allocation job cannot both pay it.
+	var payrollOps, sharedKeyOps int
+	_ = pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE idempotency_key LIKE 'payroll-allocation:%') FROM fleet_partner_financial_posting_operations WHERE operation_type='PROVIDER_ALLOCATION' AND record_type='PAYROLL_ITEM' AND organization_id=$1`, scope.OrganizationID).Scan(&payrollOps, &sharedKeyOps)
+	if payrollOps == 0 || payrollOps != sharedKeyOps {
+		t.Fatalf("payroll postings=%d under the shared key=%d", payrollOps, sharedKeyOps)
+	}
 	statement, err := svc.ProviderStatements(ctx, scope, membership)
 	if err != nil || len(statement.Periods) == 0 {
 		t.Fatalf("statement=%+v err=%v", statement, err)

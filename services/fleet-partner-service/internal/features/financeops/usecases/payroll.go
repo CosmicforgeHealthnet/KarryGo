@@ -388,7 +388,12 @@ func (s *Service) PostPayroll(ctx context.Context, t tenant.Context, id, key str
 		if x.SubwalletID == "" || x.ProviderID == "" {
 			return nil, apperrors.Unavailable("Provider sub-wallet provisioning is incomplete.", nil)
 		}
-		opID, err := s.postPayrollItem(ctx, t, id, currency, key+":"+x.ID, x)
+		// The same Wallet key as the durable payroll-allocation job: if the
+		// manual post and the job race, both resolve to ONE posting
+		// operation and one Wallet allocation. Wallet's business-reference
+		// uniqueness does not cover PAYROLL_REFERENCE, so this key is the
+		// guard.
+		opID, err := s.postPayrollItem(ctx, t, id, currency, PayrollItemPostingKey(x.ID), x)
 		if err != nil {
 			return nil, err
 		}
@@ -675,6 +680,10 @@ func (s *Service) computePayrollItems(ctx context.Context, tx pgx.Tx, organizati
 	}
 	return items, nil
 }
+
+// PayrollItemPostingKey is the one idempotency key a payroll item is ever
+// posted to Wallet under, whichever path posts it.
+func PayrollItemPostingKey(itemID string) string { return "payroll-allocation:" + itemID }
 
 // postPayrollItem posts one approved compensation item to Wallet exactly once
 // under idempotencyKey; an item already POSTED is skipped (returns ""). Shared
