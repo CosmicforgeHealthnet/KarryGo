@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -82,10 +83,17 @@ func (a *vendorOwnedRuntimeHandover) VerifyReceiver(ctx context.Context, r fulfi
 	if err != nil {
 		return fulfilmentgroup.HandoverVerification{}, err
 	}
-	if r.EvidenceRef == "" || r.Method == "" || r.Credential == "" {
+	if r.Method == "" || r.Credential == "" {
 		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrInvalid
 	}
-	o, err := a.authority.ConfirmDelivery(ctx, b, r.EvidenceRef, r.Method, r.Credential, "vendor-delivery:"+r.OperationRef, r.OperationRef)
+	// The rider holds only the customer's code; the live challenge is
+	// Dispatch's, so resolve it here rather than asking the rider for it. A
+	// typed reference is accepted only when it names that same challenge.
+	current, err := a.authority.Read(ctx, b, "DELIVERY", r.OperationRef)
+	if err != nil || current.HandoverRef == "" || (strings.HasPrefix(r.EvidenceRef, "vho_") && r.EvidenceRef != current.HandoverRef) {
+		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrHandoverUnavailable
+	}
+	o, err := a.authority.ConfirmDelivery(ctx, b, current.HandoverRef, r.Method, r.Credential, "vendor-delivery:"+r.OperationRef, r.OperationRef)
 	if err != nil || o.Status != "CONSUMED" {
 		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrHandoverUnavailable
 	}
