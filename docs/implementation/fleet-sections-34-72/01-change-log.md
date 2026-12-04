@@ -47,6 +47,20 @@ Defect found and sent to W2: a contract in AWAITING_APPROVAL never reaches APPRO
 
 Tests: full Fleet suite 99 packages ok; `internal/integration` needs more than the default 10-minute timeout (CI uses 1200s) and passed in 819s with a 45-minute timeout. `-race` runs only in CI (no C compiler here).
 
+## W7 - events, delivery, workers, command envelope (merged `af29bf53`)
+
+| Gap | Change |
+|---|---|
+| 61 envelope | Outbox stores actor, requestId, causationId, traceparent, metadata (classification, retentionClass, backfill) from request/job context; everything sent out uses the Section 61 envelope (nested aggregate, `data`, names without `.v1`, e.g. `transport_order.*`, `asset_defect.*`, `wallet_allocation.*`); Fleet readers accept both shapes; AsyncAPI catalogue generated from code with a contract test. ADR-013. |
+| 62-1 / 60-1 delivery | Signed HTTP delivery (`POST /internal/fleet-events/v1/events` on each consumer, contract in `EVENT-CONSUMER-CONTRACT.md`), one delivery row per consumer in the event's transaction, per-aggregate ordering, backoff, per-consumer dead letter; audited operator routes to pause/resume a consumer, list dead letters, replay one delivery or an event range (`backfill=true`). Redis stream stays optional and carries the same envelope. Migration 000165. |
+| 62 workers | Reconciliation reads back from Hauling and Taxi too; wallet-projection and CRM/SLA workers start in-process; fuel-anomaly worker (flags only, `fuel_transaction.anomaly_detected`; 000167); payroll calculation job keyed `periodId:inputHash`, re-queued on input change; payroll allocation one job per approved entry; invoice-overdue daily at each organization's local hour (`invoice.overdue`); analytics snapshots hourly/daily/monthly with model version (000169); job claim requires attempts < max, separate lease recovery, audited pause/resume per job type (000166). |
+| 60-9 / 60-10 | Command envelope headers on internal writes (stable commandId across retries; bodies unchanged); `DOWNSTREAM_READ_TIMEOUT` / `DOWNSTREAM_WRITE_TIMEOUT` with per-service overrides. |
+| 60-3 analytics | Curated event set delivered to analytics-service when configured. |
+| 61 new events | shift.started/ended/cancelled, leave.decided, corrective_action.overdue, approval.expired. |
+| W8 follow-ups | `/finance/events` maps wallet.entry.posted and provider_allocation/subwallet/withdrawal (000168); asset events carry `platformVehicleReference`, membership events carry membershipId/providerId/providerService/serviceCategory; new `POST /internal/fleet-partner/v1/platform-events` for provider availability/verification and vehicle verification; `/support/events` restricted to `FLEET_SUPPORT_EVENTS_ALLOWED_CALLERS` (default support-dispute-service). |
+
+Still open after W7: events that depend on W2/W3 transitions (organization.restricted/submitted, manifest and shipment lifecycle, invoice paid/voided, claim states, provider branch/service-role/asset changes, offer reserved, dock/yard/packing/pick); events with no producer yet (geofence entered/exited/dwell, branch activate/deactivate, user_roles.changed, approval.step_completed, verification.*, wallet_projection.reconciliation_failed, export.*, webhook_delivery.dead_lettered); 60-8 realtime audience (notification-service has no API).
+
 ## Changes outside fleet-partner-service
 
 Every change to another service, `shared/go` or deployment files, by stream.
@@ -75,9 +89,7 @@ Every change to another service, `shared/go` or deployment files, by stream.
 
 ## Open cross-service items (from W8)
 
-- Fleet must map wallet.entry.posted and wallet.provider_allocation/subwallet/withdrawal events in `/finance/events` before `PAYMENT_WALLET_WALLET_ENTRY_EVENTS_ENABLED` is turned on (sent to W7).
-- Fleet asset events must carry the platform vehicle reference (sent to W7).
-- Fleet has no ingest route for provider.availability.changed / provider.verification.changed / vehicle.verification.changed (sent to W7); producers follow once it exists.
-- Fleet must trust `support-dispute-service` on `/support/events` (sent to W7).
+- CLOSED by W7: finance event mapping, platform vehicle reference on asset events, platform-events ingest route, support-dispute-service trusted on `/support/events` (deployment must still add its secret to `FLEET_PARTNER_SERVICE_SECRETS`).
+- Producers of provider.availability.changed / provider.verification.changed / vehicle.verification.changed in the provider and verification services (route now exists).
 - 60-7 admin emergency restriction / audit export: no Fleet command exists (coordinator).
 - Hauling open-marketplace matching does not know a driver's organization, so an organization restriction applies at private execution only.
