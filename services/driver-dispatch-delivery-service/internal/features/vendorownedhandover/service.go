@@ -86,6 +86,7 @@ func (s *Service) ReadCredential(ctx context.Context, mission, ref string, stage
 	}
 	return CredentialView{ChallengeRef: record.ChallengeRef, Version: record.Version, OTP: record.Code, QRToken: record.QRToken, ExpiresAt: record.ExpiresAt}, nil
 }
+
 // ReadCurrentCredential reads the live challenge of a stage for its holder
 // without the caller knowing the challenge reference.
 func (s *Service) ReadCurrentCredential(ctx context.Context, mission string, stage Stage, holder string) (CredentialView, error) {
