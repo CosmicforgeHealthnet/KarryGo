@@ -19,6 +19,7 @@ import (
 	vendors "cosmicforge/logistics/services/verification-compliance-service/internal/features/vendors"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminevents"
+	"cosmicforge/logistics/shared/go/fleetevents"
 	"cosmicforge/logistics/shared/go/mediaclient"
 	"cosmicforge/logistics/shared/go/serviceapp"
 	"cosmicforge/logistics/shared/go/serviceauth"
@@ -81,6 +82,22 @@ func main() {
 	// a delivery worker with no configured authority has nothing to deliver,
 	// and a sweep with no certifications has nothing to lapse.
 	assetRepo := assetcapability.NewRepository(db)
+	// X4 (Fleet gap 60-2): provider standing and vehicle document decisions
+	// are recorded for Fleet in the deciding transaction and relayed.
+	if cfg.FleetPlatformEventsEnabled {
+		producer, err := fleetevents.NewPlatformOutbox(assetcapability.ServiceName, "verification_fleet_platform_outbox", "verification_fleet_platform_event_versions")
+		if err != nil {
+			log.Fatalf("configure fleet platform events: %v", err)
+		}
+		relay, err := producer.Relay(db, cfg.FleetEventsURL, []byte(cfg.FleetEventsSecret), 5*time.Second, func(err error) {
+			log.Printf("verification fleet platform relay error=%v", err)
+		})
+		if err != nil {
+			log.Fatalf("configure fleet platform relay: %v", err)
+		}
+		assetRepo.WithPlatformEvents(producer)
+		workers = append(workers, func(runCtx context.Context) error { return relay.Run(runCtx) })
+	}
 	var evidenceStore assetcapability.EvidenceStore
 	if cfg.MediaBaseURL != "" {
 		evidenceStore = mediaclient.New(mediaclient.Config{

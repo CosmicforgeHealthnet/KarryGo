@@ -1,6 +1,7 @@
 package assetcapability
 
 import (
+	"strings"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"cosmicforge/logistics/shared/go/fleetevents"
 )
 
 // Repository owns every statement this feature issues.
@@ -20,10 +23,57 @@ import (
 // the authority about it all land together or not at all. A certification that
 // exists with no event to deliver it is an asset that is eligible in this
 // service and pending in the one that actually dispatches work.
-type Repository struct{ db *pgxpool.Pool }
+type Repository struct {
+	db       *pgxpool.Pool
+	platform *fleetevents.PlatformOutbox
+}
 
 // NewRepository builds a repository over the service pool.
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
+
+// WithPlatformEvents makes provider standing and vehicle document decisions
+// (including expiry) also record provider.verification.changed /
+// vehicle.verification.changed for fleet-partner-service in the deciding
+// transaction (X4, Fleet gap 60-2). This service does not know a provider's
+// Fleet organization, so events carry none and name the owning provider
+// service; Fleet resolves the organization from its own memberships and
+// ignores subjects it does not manage.
+func (r *Repository) WithPlatformEvents(p *fleetevents.PlatformOutbox) *Repository {
+	r.platform = p
+	return r
+}
+
+func (r *Repository) emitProvider(ctx context.Context, q fleetevents.Querier, p ProviderVerification) error {
+	if r.platform == nil {
+		return nil
+	}
+	state := fleetevents.NormalizeVerificationState(string(p.Status))
+	if state == "" {
+		return nil
+	}
+	_, err := r.platform.Emit(ctx, q, fleetevents.PlatformEvent{EventType: fleetevents.EventProviderVerificationChanged,
+		SubjectReference: p.ProviderID, ProviderID: p.ProviderID, State: state, ReasonCode: p.ReasonCode,
+		OwnerService: p.Authority.OwningService(), CorrelationID: p.CorrelationID})
+	return err
+}
+
+func (r *Repository) emitDocument(ctx context.Context, q fleetevents.Querier, d VehicleDocument) error {
+	if r.platform == nil || strings.TrimSpace(d.AssetID) == "" {
+		return nil
+	}
+	state := fleetevents.NormalizeVerificationState(string(d.Status))
+	if state == "" {
+		return nil
+	}
+	reason := string(d.DocumentType)
+	if d.ReasonCode != "" {
+		reason += ":" + d.ReasonCode
+	}
+	_, err := r.platform.Emit(ctx, q, fleetevents.PlatformEvent{EventType: fleetevents.EventVehicleVerificationChanged,
+		SubjectReference: d.AssetID, VehicleID: d.AssetID, ProviderID: d.ProviderID, State: state, ReasonCode: reason,
+		OwnerService: d.Authority.OwningService(), CorrelationID: d.CorrelationID})
+	return err
+}
 
 // Pool exposes the pool for callers that must open their own transaction.
 func (r *Repository) Pool() *pgxpool.Pool { return r.db }
@@ -396,7 +446,7 @@ func (r *Repository) GetProviderVerification(ctx context.Context, tx pgx.Tx,
 // UpsertProviderVerification records a provider's standing, refusing an update
 // that is not newer than what is stored.
 func (r *Repository) UpsertProviderVerification(ctx context.Context, p ProviderVerification) (ProviderVerification, error) {
-	updated, err := scanProvider(r.db.QueryRow(ctx, `
+	const upsert = `
 		INSERT INTO provider_verification_records(
 			authority, provider_id, status, reason_code, source_version,
 			effective_at, expires_at, correlation_id)
@@ -407,9 +457,16 @@ func (r *Repository) UpsertProviderVerification(ctx context.Context, p ProviderV
 		       expires_at=EXCLUDED.expires_at, correlation_id=EXCLUDED.correlation_id,
 		       updated_at=now()
 		 WHERE provider_verification_records.source_version < EXCLUDED.source_version
-		RETURNING `+providerColumns,
-		p.Authority, p.ProviderID, p.Status, p.ReasonCode, p.SourceVersion,
-		p.EffectiveAt, p.ExpiresAt, p.CorrelationID))
+		RETURNING ` + providerColumns
+	args := []any{p.Authority, p.ProviderID, p.Status, p.ReasonCode, p.SourceVersion, p.EffectiveAt, p.ExpiresAt, p.CorrelationID}
+	var updated ProviderVerification
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var err error
+		if updated, err = scanProvider(tx.QueryRow(ctx, upsert, args...)); err != nil {
+			return err
+		}
+		return r.emitProvider(ctx, tx, updated)
+	})
 	if errors.Is(err, ErrNotFound) {
 		// The row exists at an equal or newer version. A stale report must not
 		// resurrect a standing that has since been withdrawn.
@@ -520,13 +577,20 @@ func (r *Repository) ListDocuments(ctx context.Context, authority Authority, ass
 // SetDocumentStatus moves a document to a new validity, guarding on version.
 func (r *Repository) SetDocumentStatus(ctx context.Context, documentRef string,
 	expectedVersion int64, status DocumentStatus, reasonCode string) (VehicleDocument, error) {
-	updated, err := scanDocument(r.db.QueryRow(ctx, `
+	var updated VehicleDocument
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var err error
+		if updated, err = scanDocument(tx.QueryRow(ctx, `
 		UPDATE vehicle_documents
 		   SET status=$2, reason_code=$3, source_version=source_version+1,
 		       version=version+1, updated_at=now()
 		 WHERE id::text=$1 AND source_version=$4
 		RETURNING `+documentColumns,
-		documentRef, status, reasonCode, expectedVersion))
+			documentRef, status, reasonCode, expectedVersion)); err != nil {
+			return err
+		}
+		return r.emitDocument(ctx, tx, updated)
+	})
 	if errors.Is(err, ErrNotFound) {
 		return VehicleDocument{}, ErrVersion
 	}
@@ -755,7 +819,9 @@ func (r *Repository) ExpireInspections(ctx context.Context, now time.Time, limit
 
 // ExpireDocuments moves lapsed documents to EXPIRED and reports how many.
 func (r *Repository) ExpireDocuments(ctx context.Context, now time.Time, limit int) (int64, error) {
-	tag, err := r.db.Exec(ctx, `
+	var count int64
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
 		WITH due AS (
 			SELECT id FROM vehicle_documents
 			 WHERE status='VALID' AND expires_at IS NOT NULL AND expires_at<=$1
@@ -763,11 +829,33 @@ func (r *Repository) ExpireDocuments(ctx context.Context, now time.Time, limit i
 		UPDATE vehicle_documents d
 		   SET status='EXPIRED', reason_code=$3,
 		       source_version=d.source_version+1, version=d.version+1, updated_at=now()
-		  FROM due WHERE d.id=due.id`, now, limit, ReasonDocumentExpired)
-	if err != nil {
-		return 0, err
-	}
-	return tag.RowsAffected(), nil
+		  FROM due WHERE d.id=due.id
+		RETURNING `+qualify("d", documentColumns), now, limit, ReasonDocumentExpired)
+		if err != nil {
+			return err
+		}
+		var expired []VehicleDocument
+		for rows.Next() {
+			d, err := scanDocument(rows)
+			if err != nil {
+				rows.Close()
+				return err
+			}
+			expired = append(expired, d)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		count = int64(len(expired))
+		for _, d := range expired {
+			if err := r.emitDocument(ctx, tx, d); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return count, err
 }
 
 // ExpireProviderVerifications moves lapsed provider standings to EXPIRED.
@@ -779,7 +867,9 @@ func (r *Repository) ExpireDocuments(ctx context.Context, now time.Time, limit i
 // expiry does guarantee is that no NEW eligible certification can be issued for
 // the provider, because the decision path re-checks the standing every time.
 func (r *Repository) ExpireProviderVerifications(ctx context.Context, now time.Time, limit int) (int64, error) {
-	tag, err := r.db.Exec(ctx, `
+	var count int64
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
 		WITH due AS (
 			SELECT id FROM provider_verification_records
 			 WHERE status='VERIFIED' AND expires_at IS NOT NULL AND expires_at<=$1
@@ -787,11 +877,43 @@ func (r *Repository) ExpireProviderVerifications(ctx context.Context, now time.T
 		UPDATE provider_verification_records p
 		   SET status='EXPIRED', reason_code=$3,
 		       source_version=p.source_version+1, updated_at=now()
-		  FROM due WHERE p.id=due.id`, now, limit, ReasonProviderExpired)
-	if err != nil {
-		return 0, err
+		  FROM due WHERE p.id=due.id
+		RETURNING `+qualify("p", providerColumns), now, limit, ReasonProviderExpired)
+		if err != nil {
+			return err
+		}
+		var expired []ProviderVerification
+		for rows.Next() {
+			p, err := scanProvider(rows)
+			if err != nil {
+				rows.Close()
+				return err
+			}
+			expired = append(expired, p)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		count = int64(len(expired))
+		for _, p := range expired {
+			if err := r.emitProvider(ctx, tx, p); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return count, err
+}
+
+// qualify prefixes each comma-separated column expression with alias, so a
+// RETURNING list stays unambiguous in an UPDATE ... FROM.
+func qualify(alias, columns string) string {
+	parts := strings.Split(columns, ",")
+	for i, part := range parts {
+		parts[i] = alias + "." + strings.TrimSpace(part)
 	}
-	return tag.RowsAffected(), nil
+	return strings.Join(parts, ", ")
 }
 
 func isUniqueViolation(err error) bool {

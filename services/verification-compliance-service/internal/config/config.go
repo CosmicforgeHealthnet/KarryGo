@@ -68,6 +68,13 @@ type Config struct {
 	// or KYC provider is contracted, so the only accepted values are "" and
 	// "disabled"; anything else is refused rather than silently ignored.
 	ExternalAuthority string
+
+	// X4 (Fleet gap 60-2): FleetPlatformEventsEnabled records provider
+	// standing and vehicle document decisions as provider.verification.changed
+	// / vehicle.verification.changed and relays them to Fleet's
+	// platform-events ingest at FleetEventsURL, signed with FleetEventsSecret.
+	// Default false.
+	FleetPlatformEventsEnabled bool
 }
 
 func Load() Config {
@@ -101,6 +108,9 @@ func Load() Config {
 		AutomationEnabled: getEnv("VERIFICATION_COMPLIANCE_AUTOMATION_ENABLED", "false") == "true",
 		CaseExpiryEnabled: getEnv("VERIFICATION_COMPLIANCE_CASE_EXPIRY_ENABLED", "false") == "true",
 		ExternalAuthority: strings.TrimSpace(os.Getenv("VERIFICATION_COMPLIANCE_EXTERNAL_AUTHORITY")),
+
+		// X4 (Fleet gap 60-2).
+		FleetPlatformEventsEnabled: getEnv("VERIFICATION_COMPLIANCE_FLEET_PLATFORM_EVENTS_ENABLED", "false") == "true",
 	}
 }
 
@@ -121,6 +131,9 @@ func (c Config) Validate() error {
 				p = append(p, "VERIFICATION_COMPLIANCE_ORGANIZATION_DECISION_CALLERS must not include fleet-partner-service: the submitting service cannot decide its own submission")
 			}
 		}
+	}
+	if c.FleetPlatformEventsEnabled && (c.FleetEventsURL == "" || c.FleetEventsSecret == "") {
+		p = append(p, "VERIFICATION_COMPLIANCE_FLEET_PLATFORM_EVENTS_ENABLED requires VERIFICATION_COMPLIANCE_FLEET_EVENTS_URL and VERIFICATION_COMPLIANCE_FLEET_EVENTS_SECRET")
 	}
 	if (c.VendorCallbackURL == "") != (c.VendorCallbackSecret == "") {
 		p = append(p, "VERIFICATION_COMPLIANCE_VENDOR_CALLBACK_URL and VERIFICATION_COMPLIANCE_VENDOR_CALLBACK_SECRET must be configured together")
