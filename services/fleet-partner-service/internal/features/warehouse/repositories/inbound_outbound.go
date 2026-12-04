@@ -53,9 +53,18 @@ func (r *Repository) ReceiptByNumber(ctx context.Context, org, number string) (m
 	return scanReceipt(r.db.QueryRow(ctx, `SELECT `+receiptCols+` FROM fleet_partner_warehouse_receipts WHERE organization_id=$1 AND receipt_number=$2`, org, number))
 }
 
+// receiptInitialStatus is the status a new receipt is written with: DRAFT
+// when the caller asked for a draft (Section 58.10), otherwise EXPECTED.
+func receiptInitialStatus(status string) string {
+	if status == "DRAFT" {
+		return "DRAFT"
+	}
+	return "EXPECTED"
+}
+
 func (r *Repository) InsertReceipt(ctx context.Context, q database.Querier, v models.WarehouseReceipt, actor string) (models.WarehouseReceipt, error) {
-	return scanReceipt(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_warehouse_receipts(id,organization_id,warehouse_id,receipt_number,source_type,source_reference,receiving_location_id,quarantine_location_id,status,expected_at,created_by)VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),'EXPECTED',$9,$10) RETURNING `+receiptCols,
-		v.ID, v.OrganizationID, v.WarehouseID, v.ReceiptNumber, v.SourceType, v.SourceReference, v.ReceivingLocationID, v.QuarantineLocationID, v.ExpectedAt, actor))
+	return scanReceipt(r.q(q).QueryRow(ctx, `INSERT INTO fleet_partner_warehouse_receipts(id,organization_id,warehouse_id,receipt_number,source_type,source_reference,receiving_location_id,quarantine_location_id,status,expected_at,created_by)VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$11,$9,$10) RETURNING `+receiptCols,
+		v.ID, v.OrganizationID, v.WarehouseID, v.ReceiptNumber, v.SourceType, v.SourceReference, v.ReceivingLocationID, v.QuarantineLocationID, v.ExpectedAt, actor, receiptInitialStatus(v.Status)))
 }
 
 func (r *Repository) InsertReceiptLine(ctx context.Context, q database.Querier, org string, l models.ReceiptLine) (models.ReceiptLine, error) {

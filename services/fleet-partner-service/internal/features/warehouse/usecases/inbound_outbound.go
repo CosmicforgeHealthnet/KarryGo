@@ -168,6 +168,13 @@ func (s *Service) CreateWarehouseReceipt(ctx context.Context, t tenant.Context, 
 		return models.WarehouseReceipt{}, e
 	}
 	v := models.WarehouseReceipt{ID: ids.New("whr"), OrganizationID: t.OrganizationID, WarehouseID: in.WarehouseID, ReceiptNumber: in.ReceiptNumber, SourceType: in.SourceType, SourceReference: in.SourceReference, ReceivingLocationID: in.ReceivingLocationID, QuarantineLocationID: in.QuarantineLocationID, ExpectedAt: in.ExpectedAt}
+	// Section 58.10 (X1): a draft receipt is recorded but not yet expected
+	// at the warehouse; SUBMIT moves it to EXPECTED.
+	createdEvent := "warehouse_receipt.expected.v1"
+	if in.Draft {
+		v.Status = "DRAFT"
+		createdEvent = "warehouse_receipt.created.v1"
+	}
 	e = s.tx(ctx, func(tx pgx.Tx) error {
 		if _, x := s.activeLocation(ctx, tx, t.OrganizationID, in.WarehouseID, in.ReceivingLocationID); x != nil {
 			return x
@@ -213,7 +220,7 @@ func (s *Service) CreateWarehouseReceipt(ctx context.Context, t tenant.Context, 
 			}
 			v.Lines = append(v.Lines, line)
 		}
-		return s.record(ctx, tx, t, "warehouse_receipt.expected.v1", "warehouse_receipt", v.ID, v.Version, map[string]any{"receiptId": v.ID, "warehouseId": v.WarehouseID, "status": v.Status, "lineCount": len(v.Lines)})
+		return s.record(ctx, tx, t, createdEvent, "warehouse_receipt", v.ID, v.Version, map[string]any{"receiptId": v.ID, "warehouseId": v.WarehouseID, "status": v.Status, "lineCount": len(v.Lines)})
 	})
 	return v, e
 }
@@ -250,7 +257,7 @@ func (s *Service) ListWarehouseReceipts(ctx context.Context, t tenant.Context) (
 	return s.ops().ListReceipts(ctx, t.OrganizationID, t.PermittedBranchIDs)
 }
 
-// ReceiptCommand runs ARRIVE, RECEIVE, RESOLVE, COMPLETE or CANCEL.
+// ReceiptCommand runs SUBMIT, ARRIVE, RECEIVE, RESOLVE, COMPLETE or CANCEL.
 func (s *Service) ReceiptCommand(ctx context.Context, t tenant.Context, id, command string, in models.ReceiptCommandInput) (models.WarehouseReceipt, error) {
 	current, e := s.GetWarehouseReceipt(ctx, t, id)
 	if e != nil {
@@ -279,6 +286,20 @@ func (s *Service) ReceiptCommand(ctx context.Context, t tenant.Context, id, comm
 		next := ""
 		event := ""
 		switch command {
+		case "SUBMIT":
+			// Section 58.10 (X1): DRAFT -> EXPECTED once the source and the
+			// expected lines are valid (lines are validated when written; a
+			// draft must still carry at least one).
+			if r.Status != "DRAFT" {
+				return errState("Only a draft receipt can be submitted.")
+			}
+			if len(lines) == 0 {
+				return apperrors.Validation("A receipt needs at least one expected line before it is submitted.", nil)
+			}
+			if strings.TrimSpace(r.SourceType) == "" {
+				return apperrors.Validation("A receipt needs a source before it is submitted.", nil)
+			}
+			next, event = "EXPECTED", "warehouse_receipt.expected.v1"
 		case "ARRIVE":
 			if r.Status != "EXPECTED" {
 				return errState("Only an expected receipt can arrive.")

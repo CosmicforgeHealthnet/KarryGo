@@ -6,6 +6,13 @@ package events
 // listed here (directly or through a dynamic family), and the AsyncAPI
 // document is regenerated from it (docs/asyncapi/generate61.go).
 var section61Produced = map[string]bool{
+	// Added by X1 (Sections 57.5 / 58.7 / 58.10 closure).
+	"asset.pending_verification":  true,
+	"asset.verification_rejected": true,
+	"warehouse_receipt.created":   true,
+	"work_order.part_reserved":    true,
+	"work_order.part_issued":      true,
+	"work_order.part_released":    true,
 	// Added at the Sections 34-72 merge (W2-W5 transitions).
 	"asset.available":                                   true,
 	"asset.inspection_due":                              true,

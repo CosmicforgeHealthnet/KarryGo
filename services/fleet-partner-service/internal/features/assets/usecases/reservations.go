@@ -64,6 +64,8 @@ func (s *Service) Reserve(ctx context.Context, t tenant.Context, assetID string,
 		switch lock.OperationalStatus {
 		case models.OpBlocked, models.OpUnderMaintenance, models.OpOutOfService:
 			return apperrors.Conflict("The asset is held for safety or maintenance and cannot be reserved.", nil)
+		case models.OpDraft, models.OpPendingVerification:
+			return apperrors.Conflict("The asset has not been verified and cannot be reserved.", nil)
 		}
 		if startsNow && lock.OperationalStatus != models.OpAvailable {
 			return apperrors.Conflict("The asset is not available for an immediate reservation.", nil)

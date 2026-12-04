@@ -15,7 +15,14 @@ import "time"
 //	maintenance_hold     -> UNDER_MAINTENANCE | OUT_OF_SERVICE
 //	restricted           -> BLOCKED (safety block)
 //	retired              -> lifecycle RETIRED
+//	draft                -> DRAFT (X1, ADR-017)
+//	pending_verification -> PENDING_VERIFICATION (X1, ADR-017)
 const (
+	// OpDraft and OpPendingVerification (Section 58.7, X1): an asset
+	// registered but not yet verified. Neither ever enters operation.
+	OpDraft               = "DRAFT"
+	OpPendingVerification = "PENDING_VERIFICATION"
+
 	OpAvailable        = "AVAILABLE"
 	OpReserved         = "RESERVED"
 	OpAssigned         = "ASSIGNED"
@@ -32,23 +39,26 @@ const (
 
 // operationalTransitions is the Section 58.7 operational matrix. The same
 // matrix is enforced by the fleet_partner_asset_status_guard trigger
-// (migration 000108), so a raw UPDATE cannot skip it. A safety block can be
+// (migrations 000108 and 000142), so a raw UPDATE cannot skip it. A safety block can be
 // replaced only by the authorized return to service (BLOCKED -> AVAILABLE |
 // ASSIGNED) or a deeper hold (UNDER_MAINTENANCE).
 var operationalTransitions = map[string]map[string]bool{
-	OpAvailable:        {OpReserved: true, OpAssigned: true, OpInUse: true, OpInspectionDue: true, OpBlocked: true, OpUnderMaintenance: true, OpOutOfService: true},
-	OpReserved:         {OpAvailable: true, OpAssigned: true, OpInspectionDue: true, OpBlocked: true, OpUnderMaintenance: true, OpOutOfService: true},
-	OpAssigned:         {OpAvailable: true, OpInUse: true, OpInspectionDue: true, OpBlocked: true, OpUnderMaintenance: true, OpOutOfService: true},
-	OpInUse:            {OpAvailable: true, OpAssigned: true, OpInspectionDue: true, OpBlocked: true, OpOutOfService: true},
-	OpInspectionDue:    {OpAvailable: true, OpAssigned: true, OpBlocked: true, OpUnderMaintenance: true, OpOutOfService: true},
-	OpBlocked:          {OpAvailable: true, OpAssigned: true, OpUnderMaintenance: true},
-	OpUnderMaintenance: {OpAvailable: true, OpAssigned: true, OpBlocked: true, OpOutOfService: true},
-	OpOutOfService:     {OpAvailable: true, OpAssigned: true, OpBlocked: true, OpUnderMaintenance: true},
+	// X1: submit, then verify or send back for remediation.
+	OpDraft:               {OpPendingVerification: true},
+	OpPendingVerification: {OpAvailable: true, OpDraft: true},
+	OpAvailable:           {OpReserved: true, OpAssigned: true, OpInUse: true, OpInspectionDue: true, OpBlocked: true, OpUnderMaintenance: true, OpOutOfService: true},
+	OpReserved:            {OpAvailable: true, OpAssigned: true, OpInspectionDue: true, OpBlocked: true, OpUnderMaintenance: true, OpOutOfService: true},
+	OpAssigned:            {OpAvailable: true, OpInUse: true, OpInspectionDue: true, OpBlocked: true, OpUnderMaintenance: true, OpOutOfService: true},
+	OpInUse:               {OpAvailable: true, OpAssigned: true, OpInspectionDue: true, OpBlocked: true, OpOutOfService: true},
+	OpInspectionDue:       {OpAvailable: true, OpAssigned: true, OpBlocked: true, OpUnderMaintenance: true, OpOutOfService: true},
+	OpBlocked:             {OpAvailable: true, OpAssigned: true, OpUnderMaintenance: true},
+	OpUnderMaintenance:    {OpAvailable: true, OpAssigned: true, OpBlocked: true, OpOutOfService: true},
+	OpOutOfService:        {OpAvailable: true, OpAssigned: true, OpBlocked: true, OpUnderMaintenance: true},
 }
 
 // OperationalStatuses lists every operational status in matrix order.
 func OperationalStatuses() []string {
-	return []string{OpAvailable, OpReserved, OpAssigned, OpInUse, OpInspectionDue, OpBlocked, OpUnderMaintenance, OpOutOfService}
+	return []string{OpDraft, OpPendingVerification, OpAvailable, OpReserved, OpAssigned, OpInUse, OpInspectionDue, OpBlocked, OpUnderMaintenance, OpOutOfService}
 }
 
 // CanTransitionOperational reports whether an operational move is allowed.
@@ -74,6 +84,10 @@ func SpecState(operational, lifecycle string) string {
 		return "retired"
 	}
 	switch operational {
+	case OpDraft:
+		return "draft"
+	case OpPendingVerification:
+		return "pending_verification"
 	case OpAvailable:
 		return "available"
 	case OpReserved:
@@ -90,6 +104,19 @@ func SpecState(operational, lifecycle string) string {
 		return "restricted"
 	}
 	return "unknown"
+}
+
+// Unverified reports whether an asset has not yet passed verification
+// (DRAFT or PENDING_VERIFICATION) and so may not be reserved, assigned,
+// blocked into operation or used.
+func Unverified(operational string) bool {
+	return operational == OpDraft || operational == OpPendingVerification
+}
+
+// VerificationInput is the body of the asset verification commands.
+type VerificationInput struct {
+	ExpectedVersion int64  `json:"expectedVersion"`
+	Reason          string `json:"reason"`
 }
 
 // Reservation statuses.

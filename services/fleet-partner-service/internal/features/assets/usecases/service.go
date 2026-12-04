@@ -168,12 +168,23 @@ func (s *Service) ValidateMedia(ctx context.Context, t tenant.Context, id string
 	return nil
 }
 
+// CreateAsset registers a usable (AVAILABLE) asset: the released behaviour
+// of POST /assets. CreateDraftAsset registers an unverified one (X1).
 func (s *Service) CreateAsset(ctx context.Context, t tenant.Context, v models.Asset) (models.Asset, error) {
+	return s.createAsset(ctx, t, v, false)
+}
+
+func (s *Service) createAsset(ctx context.Context, t tenant.Context, v models.Asset, draft bool) (models.Asset, error) {
 	if e := s.gate(s.o.Flags.Assets, true); e != nil {
 		return v, e
 	}
 	if !t.BranchPermitted(v.BranchID) || v.AssetCode == "" || v.AssetType == "" {
 		return v, apperrors.BadRequest("Branch, asset code and type are required.", nil)
+	}
+	// The initial status is decided here, never taken from the request.
+	v.OperationalStatus = ""
+	if draft {
+		v.OperationalStatus = models.OpDraft
 	}
 	v.ID = ids.New("ast")
 	e := s.tx(ctx, func(tx pgx.Tx) error {
@@ -411,7 +422,7 @@ func (s *Service) Evaluate(ctx context.Context, org, assetID, provider, required
 	if a.LifecycleStatus != "ACTIVE" {
 		res.HardBlocks = append(res.HardBlocks, "ASSET_"+a.LifecycleStatus)
 	}
-	if a.OperationalStatus == "BLOCKED" || a.OperationalStatus == "UNDER_MAINTENANCE" || a.OperationalStatus == "OUT_OF_SERVICE" {
+	if a.OperationalStatus == "BLOCKED" || a.OperationalStatus == "UNDER_MAINTENANCE" || a.OperationalStatus == "OUT_OF_SERVICE" || models.Unverified(a.OperationalStatus) {
 		res.HardBlocks = append(res.HardBlocks, "ASSET_"+a.OperationalStatus)
 	}
 	if requiredType != "" && a.AssetType != requiredType {

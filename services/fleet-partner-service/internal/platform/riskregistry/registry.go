@@ -350,6 +350,9 @@ var overrides = []Entry{
 	{Method: "GET", Path: "/internal/fleet-partner/v1/providers/:providerId/qualifications", RiskClass: ratelimit.RiskInternalService},
 	{Method: "GET", Path: "/internal/fleet-partner/v1/providers/:providerId/training", RiskClass: ratelimit.RiskInternalService},
 	{Method: "GET", Path: "/internal/fleet-partner/v1/providers/:providerId/performance", RiskClass: ratelimit.RiskInternalService},
+	// Section 58.2 (X1): provider self-service temporary unavailability.
+	{Method: "POST", Path: "/internal/fleet-partner/v1/providers/:providerId/unavailable", RiskClass: ratelimit.RiskInternalService},
+	{Method: "POST", Path: "/internal/fleet-partner/v1/providers/:providerId/available", RiskClass: ratelimit.RiskInternalService},
 	// Geofence events read and operational rescue cases (Sections 16.12,
 	// 16.14, 45.3). Rescue writes change who carries company work.
 	{Method: "GET", Path: "/fleet-partner/v1/geofence-events", RiskClass: ratelimit.RiskStandard},
@@ -365,6 +368,10 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/unassign-provider", RiskClass: ratelimit.RiskSensitive},
 	// Section 58.7 (W2): time-bounded asset reservation.
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/reserve", RiskClass: ratelimit.RiskSensitive},
+	// Section 58.7 (X1): asset verification.
+	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/submit-verification", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/verify", RiskClass: ratelimit.RiskSensitive},
+	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/reject-verification", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/assets/:assetId/history", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/assets/:assetId/costs", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/assets/:assetId/costs", RiskClass: ratelimit.RiskSensitive},
@@ -1191,6 +1198,7 @@ var overrides = []Entry{
 	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts", RiskClass: ratelimit.RiskSensitive},
 	{Method: "GET", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId", RiskClass: ratelimit.RiskStandard},
 	{Method: "GET", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/status-history", RiskClass: ratelimit.RiskStandard},
+	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/submit", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/arrive", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/receive", RiskClass: ratelimit.RiskSensitive},
 	{Method: "POST", Path: "/fleet-partner/v1/warehouse-receipts/:receiptId/resolve-discrepancy", RiskClass: ratelimit.RiskSensitive},

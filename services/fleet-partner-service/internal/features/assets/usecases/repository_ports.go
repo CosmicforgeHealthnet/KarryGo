@@ -94,3 +94,12 @@ type Repository interface {
 	ListTyres(ctx context.Context, org, assetID, status string) ([]models.Tyre, error)
 	UpdateTyre(ctx context.Context, q database.Querier, org, id string, version int64, status, assetID, position string, depth *float64) (models.Tyre, error)
 }
+
+// VerificationRepository is the Section 58.7 (X1) asset verification
+// persistence. repositories.Repository satisfies it.
+type VerificationRepository interface {
+	SubmitAssetVerification(ctx context.Context, q database.Querier, org, id string, expected int64, actor string) (models.Asset, error)
+	VerifyAsset(ctx context.Context, q database.Querier, org, id string, expected int64, actor string) (models.Asset, error)
+	RejectAssetVerification(ctx context.Context, q database.Querier, org, id string, expected int64, reason string) (models.Asset, error)
+	UsableAssetDocumentCount(ctx context.Context, q database.Querier, org, assetID string) (int, error)
+}

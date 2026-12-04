@@ -12,6 +12,11 @@ type UseCases interface {
 	ListAssetsPage(ctx context.Context, t tenant.Context, f models.Page) ([]models.Asset, bool, error)
 	GetAsset(ctx context.Context, t tenant.Context, id string) (models.Asset, error)
 	CreateAsset(ctx context.Context, t tenant.Context, v models.Asset) (models.Asset, error)
+	// Section 58.7 (X1) asset verification.
+	CreateDraftAsset(ctx context.Context, t tenant.Context, v models.Asset) (models.Asset, error)
+	SubmitAssetVerification(ctx context.Context, t tenant.Context, id string, in models.VerificationInput) (models.Asset, error)
+	VerifyAsset(ctx context.Context, t tenant.Context, id string, in models.VerificationInput) (models.Asset, error)
+	RejectAssetVerification(ctx context.Context, t tenant.Context, id string, in models.VerificationInput) (models.Asset, error)
 	UpdateAsset(ctx context.Context, t tenant.Context, id string, expected int64, v models.Asset, action string) (models.Asset, error)
 	RetireAsset(ctx context.Context, t tenant.Context, id string, expected int64, approvalRequestID string) (models.RetireResult, error)
 	Reserve(ctx context.Context, t tenant.Context, assetID string, in models.ReserveInput) (models.Reservation, error)
