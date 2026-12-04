@@ -372,7 +372,7 @@ func (r *Repository) ClaimDue(ctx context.Context, now time.Time, limit int) ([]
 			 ORDER BY COALESCE(next_evaluation_at, created_at)
 			 LIMIT $2 FOR UPDATE SKIP LOCKED)
 		UPDATE vendor_fulfilment_orchestrations
-		   SET next_evaluation_at=$1 + interval '30 seconds', updated_at=now()
+		   SET next_evaluation_at=$1::timestamptz + interval '30 seconds', updated_at=now()
 		  FROM due WHERE vendor_fulfilment_orchestrations.id=due.due_id
 		RETURNING `+orchestrationColumns, now, limit)
 	if err != nil {
@@ -397,7 +397,7 @@ func (r *Repository) ClaimReconciling(ctx context.Context, now time.Time, limit 
 			 WHERE recovery_state='RECONCILING'
 			 ORDER BY updated_at LIMIT $2 FOR UPDATE SKIP LOCKED)
 		UPDATE vendor_fulfilment_orchestrations
-		   SET next_evaluation_at=$1 + interval '60 seconds', updated_at=now()
+		   SET next_evaluation_at=$1::timestamptz + interval '60 seconds', updated_at=now()
 		  FROM due WHERE vendor_fulfilment_orchestrations.id=due.due_id
 		RETURNING `+orchestrationColumns, now, limit)
 	if err != nil {
