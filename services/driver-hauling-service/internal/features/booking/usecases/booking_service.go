@@ -68,6 +68,22 @@ type RestrictionGate interface {
 	Restricted(ctx context.Context, organizationID, subjectType, subjectReference string) (bool, error)
 }
 
+// OrganizationRestrictionGate is the optional part of the restriction gate
+// that knows a provider's Fleet organizations: an organization restriction,
+// or a restriction of the provider's membership in it, also keeps the
+// provider out of open-marketplace matching and acceptance (X4).
+type OrganizationRestrictionGate interface {
+	ProviderOrganizationRestricted(ctx context.Context, providerID string) (bool, error)
+}
+
+func (s *BookingService) organizationRestricted(ctx context.Context, providerID string) (bool, error) {
+	gate, ok := s.restrictions.(OrganizationRestrictionGate)
+	if !ok {
+		return false, nil
+	}
+	return gate.ProviderOrganizationRestricted(ctx, providerID)
+}
+
 // CargoSuitabilityGate reports whether an owner administrative cargo
 // suitability decision (UNSUITABLE, or a remediation still PENDING) blocks
 // assigning a truck to a booking. An empty truckID asks whether ANY of the
@@ -964,6 +980,9 @@ func (s *BookingService) eligibleProviders(
 			if err != nil || restricted {
 				continue
 			}
+			if restricted, err = s.organizationRestricted(ctx, p.ProviderID); err != nil || restricted {
+				continue
+			}
 			if p.TruckID != "" {
 				restricted, err = s.restrictions.Restricted(ctx, "", "ASSET", p.TruckID)
 				if err != nil || restricted {
@@ -1391,6 +1410,11 @@ func (s *BookingService) AcceptBooking(ctx context.Context, id, providerID strin
 		restricted, gateErr := s.restrictions.Restricted(ctx, "", "PROVIDER", providerID)
 		if gateErr != nil {
 			return bookingmodels.PublicBooking{}, apperrors.Unavailable("Restriction authority is unavailable.", gateErr)
+		}
+		if !restricted {
+			if restricted, gateErr = s.organizationRestricted(ctx, providerID); gateErr != nil {
+				return bookingmodels.PublicBooking{}, apperrors.Unavailable("Restriction authority is unavailable.", gateErr)
+			}
 		}
 		if restricted {
 			return bookingmodels.PublicBooking{}, apperrors.Forbidden("You are temporarily restricted from accepting work.", nil)
