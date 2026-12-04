@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,9 +32,8 @@ func (s *Service) CreateDock(ctx context.Context, t tenant.Context, v models.Doc
 	v.ID = ids.New("dck")
 	v.OrganizationID = t.OrganizationID
 	e = s.tx(ctx, func(tx pgx.Tx) error {
-		s.repo.LockDock(ctx, tx, t.OrganizationID, v.DockLocationID)
-		if s.repo.DockConflict(ctx, tx, t.OrganizationID, v.DockLocationID, v.WindowStart, v.WindowEnd) {
-			return apperrors.Conflict("Dock capacity conflicts with another appointment.", nil)
+		if x := s.requireDockFree(ctx, tx, t.OrganizationID, v.DockLocationID, v.WindowStart, v.WindowEnd, ""); x != nil {
+			return x
 		}
 		var x error
 		v, x = s.repo.InsertDock(ctx, tx, v)
@@ -92,6 +92,16 @@ func (s *Service) DockCommand(ctx context.Context, t tenant.Context, id, command
 		return v, apperrors.BadRequest("Unsupported dock command.", nil)
 	}
 	e = s.tx(ctx, func(tx pgx.Tx) error {
+		// WH-004: an appointment moved into an active status (confirmed,
+		// re-requested or re-opened after a cancellation or no-show) must not
+		// overlap another active appointment on the same dock. The dock lock
+		// serializes this with concurrent bookings and confirmations, so two
+		// overlapping confirmations cannot both succeed.
+		if dockActive(status) && status != old.Status {
+			if x := s.requireDockFree(ctx, tx, t.OrganizationID, old.DockLocationID, old.WindowStart, old.WindowEnd, id); x != nil {
+				return x
+			}
+		}
 		var x error
 		v, x = s.repo.UpdateDock(ctx, tx, t.OrganizationID, id, expected, command, status)
 		if errors.Is(x, pgx.ErrNoRows) {
@@ -103,6 +113,28 @@ func (s *Service) DockCommand(ctx context.Context, t tenant.Context, id, command
 		return s.record(ctx, tx, t, "dock_appointment."+strings.ToLower(status)+".v1", "dock_appointment", id, v.Version, map[string]any{"appointmentId": id, "status": status})
 	})
 	return v, e
+}
+
+// dockActive reports whether an appointment in this status holds its dock
+// window; COMPLETED, NO_SHOW and CANCELLED release it.
+func dockActive(status string) bool {
+	return status != "COMPLETED" && status != "NO_SHOW" && status != "CANCELLED"
+}
+
+// requireDockFree takes the dock lock and refuses a window that overlaps
+// another active appointment (excludeID is the appointment itself).
+func (s *Service) requireDockFree(ctx context.Context, tx pgx.Tx, org, dockLocationID string, start, end time.Time, excludeID string) error {
+	if e := s.repo.LockDock(ctx, tx, org, dockLocationID); e != nil {
+		return e
+	}
+	conflict, e := s.repo.DockConflict(ctx, tx, org, dockLocationID, start, end, excludeID)
+	if e != nil {
+		return e
+	}
+	if conflict {
+		return apperrors.Conflict("Dock capacity conflicts with another appointment.", nil)
+	}
+	return nil
 }
 
 func (s *Service) CreateYard(ctx context.Context, t tenant.Context, v models.YardVisit) (models.YardVisit, error) {

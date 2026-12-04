@@ -414,8 +414,16 @@ func (s *Service) handlePayrollAllocation(ctx context.Context, job jobs.Job) err
 			if item.SubwalletID == "" || item.ProviderID == "" {
 				return errors.New("provider sub-wallet provisioning is incomplete")
 			}
-			if _, err := s.postPayrollItem(ctx, t, periodID, period.Currency, PayrollItemPostingKey(item.ID), item); err != nil {
+			opID, err := s.postPayrollItem(ctx, t, periodID, period.Currency, PayrollItemPostingKey(item.ID), item)
+			if err != nil {
 				return err
+			}
+			// As PostPayroll does: the allocation that paid the provider links
+			// back to the entry. "" means another path already posted it.
+			if opID != "" {
+				if err := s.o.Store.LinkPayrollEntryAllocation(ctx, org, periodID, item.MembershipID, opID); err != nil {
+					return err
+				}
 			}
 			continue
 		}
@@ -431,6 +439,11 @@ func (s *Service) handlePayrollAllocation(ctx context.Context, job jobs.Job) err
 	return s.tx(ctx, func(tx pgx.Tx) error {
 		nv, posted, err := s.o.Store.MarkPayrollPosted(ctx, tx, org, periodID, "")
 		if err != nil || !posted {
+			return err
+		}
+		// The same entry transition as PostPayroll, so a period posted by the
+		// durable job is indistinguishable from one posted by hand.
+		if err := s.o.Store.SetPayrollEntriesStatus(ctx, tx, org, periodID, "APPROVED", "POSTED"); err != nil {
 			return err
 		}
 		return s.record(ctx, tx, t, "payroll_period.posted.v1", "payroll_period", periodID, nv,

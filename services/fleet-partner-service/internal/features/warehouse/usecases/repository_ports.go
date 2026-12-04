@@ -71,8 +71,8 @@ type Repository interface {
 	ExpireReservation(ctx context.Context, q database.Querier, v models.ExpiredReservation) error
 	SweepStaleOperations(ctx context.Context, q database.Querier, org string) error
 	InsertReservationExpiryMovement(ctx context.Context, q database.Querier, org string, v models.ExpiredReservation)
-	LockDock(ctx context.Context, q database.Querier, org, dockLocationID string)
-	DockConflict(ctx context.Context, q database.Querier, org, dockLocationID string, start, end time.Time) bool
+	LockDock(ctx context.Context, q database.Querier, org, dockLocationID string) error
+	DockConflict(ctx context.Context, q database.Querier, org, dockLocationID string, start, end time.Time, excludeID string) (bool, error)
 	InsertDock(ctx context.Context, q database.Querier, v models.DockAppointment) (models.DockAppointment, error)
 	GetDock(ctx context.Context, org, id string) (models.DockAppointment, error)
 	ListDocks(ctx context.Context, org string, branches []string) ([]models.DockAppointment, error)
