@@ -46,6 +46,19 @@ func (a *vendorOwnedRuntimeHandover) binding(ctx context.Context, r fulfilmentgr
 	b.Authority = "VENDOR_OWN_DELIVERY"
 	return b, nil
 }
+// PickupCode reads the bound rider's live pickup code from Dispatch.
+func (a *vendorOwnedRuntimeHandover) PickupCode(ctx context.Context, r fulfilmentgroup.VendorHandoverRequest) (fulfilmentgroup.RiderPickupCode, error) {
+	b, err := a.binding(ctx, r)
+	if err != nil {
+		return fulfilmentgroup.RiderPickupCode{}, err
+	}
+	code, err := a.authority.ProviderCredential(ctx, b, "PICKUP")
+	if err != nil || code.OTP == "" {
+		return fulfilmentgroup.RiderPickupCode{}, fulfilmentgroup.ErrHandoverUnavailable
+	}
+	return fulfilmentgroup.RiderPickupCode{ChallengeRef: code.ChallengeRef, OTP: code.OTP, QRToken: code.QRToken, ExpiresAt: code.ExpiresAt}, nil
+}
+
 func (a *vendorOwnedRuntimeHandover) VerifyPickup(ctx context.Context, r fulfilmentgroup.VendorHandoverRequest) (fulfilmentgroup.HandoverVerification, error) {
 	b, err := a.binding(ctx, r)
 	if err != nil {

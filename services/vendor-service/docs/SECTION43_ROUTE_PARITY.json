@@ -1,8 +1,8 @@
 {
   "section": "43 - API Contract Families",
-  "productionRouteCount": 914,
-  "openapiOperationCount": 924,
-  "uniqueOpenapiRouteCount": 914,
+  "productionRouteCount": 915,
+  "openapiOperationCount": 925,
+  "uniqueOpenapiRouteCount": 915,
   "registeredRoutes": [
     "DELETE /api/v1/commerce/carts/{cartId}/delivery-address",
     "DELETE /api/v1/commerce/carts/{cartId}/items",
@@ -157,6 +157,7 @@
     "GET /api/v1/vendor/delivery/rider/missions",
     "GET /api/v1/vendor/delivery/rider/missions/current",
     "GET /api/v1/vendor/delivery/rider/missions/{missionId}",
+    "GET /api/v1/vendor/delivery/rider/missions/{missionId}/pickup-code",
     "GET /api/v1/vendor/finance/bank-accounts",
     "GET /api/v1/vendor/finance/overview",
     "GET /api/v1/vendor/finance/transactions",
@@ -1073,6 +1074,7 @@
     "GET /api/v1/vendor/delivery/rider/missions",
     "GET /api/v1/vendor/delivery/rider/missions/current",
     "GET /api/v1/vendor/delivery/rider/missions/{missionId}",
+    "GET /api/v1/vendor/delivery/rider/missions/{missionId}/pickup-code",
     "GET /api/v1/vendor/finance/bank-accounts",
     "GET /api/v1/vendor/finance/overview",
     "GET /api/v1/vendor/finance/transactions",
@@ -1852,7 +1854,7 @@
     "Vendor Business": 268,
     "Vendor CRM": 122,
     "Vendor Catalogue": 162,
-    "Vendor Delivery": 29,
+    "Vendor Delivery": 30,
     "Vendor Inventory": 73,
     "Vendor Orders": 29,
     "Vendor Purchasing": 56

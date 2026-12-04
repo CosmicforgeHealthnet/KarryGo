@@ -1772,6 +1772,7 @@ new plan version and a platform mission projection.
 | GET | /api/v1/vendor/delivery/rider/missions/current | Read the Rider's single current mission | Assigned Rider only |
 | GET | /api/v1/vendor/delivery/rider/missions/{missionId} | Read one assigned VendorMission | Assigned Rider only |
 | POST | /api/v1/vendor/delivery/rider/missions/{missionId}/actions/{action} | Apply a controlled lifecycle action | Assigned Rider; OCC + idempotency; secure actions handover-gated |
+| GET | /api/v1/vendor/delivery/rider/missions/{missionId}/pickup-code | Show the rider's live pickup code for branch staff to check | Assigned Rider only, on the way to or at pickup; passed through from Dispatch, never stored or cached |
 | POST | /api/v1/vendor/fulfilment/vendor-missions/{missionId}/fallbacks | Start/recover pre-custody platform fallback | Vendor mission manager; OCC + idempotency |
 | GET | /api/v1/vendor/fulfilment/vendor-missions/fallbacks/{operationRef} | Inspect durable fallback linkage | Vendor mission manager in branch scope |
 

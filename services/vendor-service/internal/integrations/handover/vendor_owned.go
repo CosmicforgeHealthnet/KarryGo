@@ -69,6 +69,39 @@ func (a *VendorOwned) Read(ctx context.Context, b Binding, stage, correlation st
 	}
 	return data.toVendor(b)
 }
+// ProviderCredential is a live pickup or return code for the mission's bound
+// rider, read from Dispatch so the rider's app can show it to branch staff.
+// It is passed straight through and never stored.
+type ProviderCredential struct {
+	ChallengeRef string    `json:"challenge_ref"`
+	Version      int64     `json:"version"`
+	OTP          string    `json:"otp"`
+	QRToken      string    `json:"qr_token"`
+	ExpiresAt    time.Time `json:"expires_at"`
+}
+
+// ProviderCredential binds (idempotently) and reads the bound rider's live
+// code for stage (PICKUP or RETURN).
+func (a *VendorOwned) ProviderCredential(ctx context.Context, b Binding, stage string) (ProviderCredential, error) {
+	if b.Authority != "VENDOR_OWN_DELIVERY" || !b.Valid() || b.ProviderRef == "" || (stage != "PICKUP" && stage != "RETURN") {
+		return ProviderCredential{}, ErrInvalid
+	}
+	o, err := a.Read(ctx, b, stage, "")
+	if err != nil {
+		return ProviderCredential{}, err
+	}
+	if o.HandoverRef == "" {
+		return ProviderCredential{}, ErrUnavailable
+	}
+	var out ProviderCredential
+	path := "/" + url.PathEscape(b.MissionRef) + "/provider-credentials/" + stage + "/" + url.PathEscape(o.HandoverRef) +
+		"?provider_ref=" + url.QueryEscape(b.ProviderRef)
+	if err = a.call(ctx, http.MethodGet, path, nil, "", "", &out); err != nil {
+		return ProviderCredential{}, err
+	}
+	return out, nil
+}
+
 func (a *VendorOwned) ConfirmPickup(ctx context.Context, c Confirmation) (Observation, error) {
 	if c.Authority != "VENDOR_OWN_DELIVERY" || c.ProviderRef == "" || c.ManifestRef == "" || c.ManifestVersion < 1 {
 		return Observation{}, ErrInvalid
