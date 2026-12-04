@@ -23,7 +23,7 @@ func TestOpenAPIContainsEveryVendorOwnedAuthorityRoute(t *testing.T) {
 	if err = json.Unmarshal(raw, &spec); err != nil {
 		t.Fatal(err)
 	}
-	expected := map[string]string{"/missions": "post", "/missions/{missionRef}/handover/{stage}": "get", "/missions/{missionRef}/handover/{stage}/confirm": "post", "/missions/{missionRef}/handover/{stage}/resend": "post", "/missions/{missionRef}/reassignments": "post", "/missions/{missionRef}/receiver-changes": "post", "/missions/{missionRef}/cancellations": "post"}
+	expected := map[string]string{"/missions": "post", "/missions/{missionRef}/handover/{stage}": "get", "/missions/{missionRef}/handover/{stage}/confirm": "post", "/missions/{missionRef}/handover/{stage}/resend": "post", "/missions/{missionRef}/reassignments": "post", "/missions/{missionRef}/receiver-changes": "post", "/missions/{missionRef}/cancellations": "post", "/missions/{missionRef}/provider-credentials/{stage}/{challengeRef}": "get"}
 	if len(spec.Paths) != len(expected) {
 		t.Fatalf("paths=%d want=%d", len(spec.Paths), len(expected))
 	}
