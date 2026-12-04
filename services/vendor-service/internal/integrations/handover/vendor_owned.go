@@ -94,10 +94,33 @@ func (a *VendorOwned) ProviderCredential(ctx context.Context, b Binding, stage s
 	if o.HandoverRef == "" {
 		return ProviderCredential{}, ErrUnavailable
 	}
+	out, err := a.readProviderCredential(ctx, b, stage, o.HandoverRef)
+	if err != ErrRejected {
+		return out, err
+	}
+	// Codes expire after Dispatch's challenge lifetime, often before the rider
+	// reaches the branch. Renew once per expired challenge, the same resend
+	// the branch's handover sheet uses, then read the new code.
+	body := map[string]any{"provider_ref": b.ProviderRef}
+	var data authorityObservation
+	if err = a.call(ctx, http.MethodPost, "/"+url.PathEscape(b.MissionRef)+"/handover/"+stage+"/resend", body,
+		"provider-credential-renew:"+o.HandoverRef, "", &data); err != nil {
+		return ProviderCredential{}, err
+	}
+	if o, err = a.Read(ctx, b, stage, ""); err != nil {
+		return ProviderCredential{}, err
+	}
+	if o.HandoverRef == "" {
+		return ProviderCredential{}, ErrUnavailable
+	}
+	return a.readProviderCredential(ctx, b, stage, o.HandoverRef)
+}
+
+func (a *VendorOwned) readProviderCredential(ctx context.Context, b Binding, stage, handoverRef string) (ProviderCredential, error) {
 	var out ProviderCredential
-	path := "/" + url.PathEscape(b.MissionRef) + "/provider-credentials/" + stage + "/" + url.PathEscape(o.HandoverRef) +
+	path := "/" + url.PathEscape(b.MissionRef) + "/provider-credentials/" + stage + "/" + url.PathEscape(handoverRef) +
 		"?provider_ref=" + url.QueryEscape(b.ProviderRef)
-	if err = a.call(ctx, http.MethodGet, path, nil, "", "", &out); err != nil {
+	if err := a.call(ctx, http.MethodGet, path, nil, "", "", &out); err != nil {
 		return ProviderCredential{}, err
 	}
 	return out, nil
