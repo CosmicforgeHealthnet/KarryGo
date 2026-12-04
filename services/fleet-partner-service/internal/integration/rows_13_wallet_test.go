@@ -60,6 +60,9 @@ type rows13Wallet struct {
 	calls map[string]int
 	// bodies keeps the last JSON body per route template.
 	bodies map[string]map[string]any
+	// settled lists accounts whose balances read as zero (Section 66
+	// WAL-007: an offboarding only completes once the sub-wallet is empty).
+	settled map[string]bool
 }
 
 type rows13Account struct {
@@ -71,7 +74,7 @@ type rows13Account struct {
 func newRows13Wallet(t *testing.T) *rows13Wallet {
 	t.Helper()
 	w := &rows13Wallet{accounts: map[string]rows13Account{}, calls: map[string]int{},
-		bodies: map[string]map[string]any{}}
+		bodies: map[string]map[string]any{}, settled: map[string]bool{}}
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
 	engine.Use(httpx.ErrorHandler())
@@ -107,7 +110,12 @@ func newRows13Wallet(t *testing.T) *rows13Wallet {
 			// held on an earning account, available and pending settlement
 			// on an organization wallet.
 			data := gin.H{"id": c.Param("id"), "status": account.status, "version": account.version}
-			if route == "GET /earning-accounts/:id" {
+			w.mu.Lock()
+			settled := w.settled[c.Param("id")]
+			w.mu.Unlock()
+			if route == "GET /earning-accounts/:id" && settled {
+				data["payableMinor"], data["heldMinor"] = 0, 0
+			} else if route == "GET /earning-accounts/:id" {
 				data["payableMinor"], data["heldMinor"] = 2500, 300
 			} else {
 				data["availableMinor"], data["pendingSettlementMinor"] = 9000, 100
@@ -164,6 +172,13 @@ func (w *rows13Wallet) setAccount(id, organizationID, status string, version int
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.accounts[id] = rows13Account{organizationID: organizationID, status: status, version: version}
+}
+
+// settle makes an account's balances read as zero.
+func (w *rows13Wallet) settle(id string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.settled[id] = true
 }
 
 func (w *rows13Wallet) removeAccount(id string) {

@@ -195,6 +195,26 @@ func (s *Service) CreateProvider(ctx context.Context, input CreateProviderInput)
 
 	idempotencyKey := input.IdempotencyKey
 
+	meta := platformclients.CallMeta{RequestID: input.Tenant.RequestID, CorrelationID: input.Tenant.CorrelationID}
+
+	// Step 1: resolve by BOTH email and phone. Resolution is a read with no
+	// side effects, so it runs before anything is written: a split identity
+	// (email and phone owned by two different providers) must leave no
+	// membership row at all, not even a cancelled shell.
+	resolution, err := contract.Resolve(ctx, meta, platformclients.ProviderResolveRequest{
+		EmailNormalized: pair.EmailNormalized,
+		PhoneE164:       pair.PhoneE164,
+	})
+	if err == nil && resolution.Outcome == platformclients.ProviderResolveConflict {
+		// Email and phone identify different providers: never auto-merge.
+		s.opts.Metrics.IncCounter("fleet_partner_provider_identity_conflict_total", nil, 1)
+		return nil, errorcodes.Conflict(errorcodes.ProviderIdentityConflict,
+			"The email address and phone number belong to different provider accounts.")
+	}
+
+	// Create the membership shell so the saga has a durable anchor even if
+	// a downstream call fails (including an unavailable resolve, which the
+	// reconciler retries).
 	if err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
 		if err := s.opts.Providers.CreateMembership(ctx, tx, input.Tenant.OrganizationID, membership); err != nil {
 			return err
@@ -208,13 +228,6 @@ func (s *Service) CreateProvider(ctx context.Context, input CreateProviderInput)
 		return nil, err
 	}
 
-	meta := platformclients.CallMeta{RequestID: input.Tenant.RequestID, CorrelationID: input.Tenant.CorrelationID}
-
-	// Step 1: resolve by BOTH email and phone.
-	resolution, err := contract.Resolve(ctx, meta, platformclients.ProviderResolveRequest{
-		EmailNormalized: pair.EmailNormalized,
-		PhoneE164:       pair.PhoneE164,
-	})
 	if err != nil {
 		s.markSagaStep(ctx, membership.ID, "provider_resolution_status", "UNAVAILABLE",
 			models.SagaReconciliationRequired, "provider_service_unavailable")

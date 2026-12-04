@@ -186,6 +186,10 @@ func (s *Service) RunMembershipLifecycle(ctx context.Context, limit int) (Member
 		if live > 0 {
 			continue
 		}
+		// WAL-007: an unsettled sub-wallet keeps the membership ENDING.
+		if s.OffboardingBalanceBlock(ctx, ref.OrganizationID, ref.MembershipID) != nil {
+			continue
+		}
 		if err := s.ChangeStatus(ctx, ChangeStatusInput{Tenant: system(ref.OrganizationID), MembershipID: ref.MembershipID,
 			TargetStatus: models.StatusRemoved, ReasonCode: "offboarding_completed"}); err != nil {
 			return result, err
