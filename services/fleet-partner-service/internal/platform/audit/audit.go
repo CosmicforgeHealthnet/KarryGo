@@ -25,6 +25,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -177,6 +178,18 @@ func (r *Recorder) record(ctx context.Context, q database.Querier, entry Entry) 
 			entry.IPHash, entry.UAHash = t.IPHash, t.UAHash
 		}
 	}
+	if entry.IPHash != "" || entry.UAHash != "" || len(entry.NetworkMeta) > 0 {
+		capture, err := captureNetworkMetadata(ctx, q, entry.OrganizationID)
+		if err != nil {
+			return err
+		}
+		if !capture {
+			// AuditCapturePolicy=NONE (spec 64.6): the organization opted out
+			// of IP/device capture, so the row keeps who did what and when
+			// but no network hashes, address, session or device evidence.
+			entry.IPHash, entry.UAHash, entry.NetworkMeta = "", "", nil
+		}
+	}
 
 	previousValues := Redact(entry.PreviousValues)
 	newValues := Redact(entry.NewValues)
@@ -283,3 +296,26 @@ func EntryFromTenant(t tenant.Context, action string, resourceType string, resou
 		UAHash:         t.UAHash,
 	}
 }
+
+// captureNetworkMetadata reports whether the organization's audit capture
+// policy (fleet_partner_security_settings.audit_capture_policy) allows
+// network metadata on audit rows. A missing settings row reads as the
+// platform default FULL, as the security-settings feature does; platform
+// scoped records (no settings row) are therefore captured.
+func captureNetworkMetadata(ctx context.Context, q database.Querier, organizationID string) (bool, error) {
+	var policy string
+	err := q.QueryRow(ctx, `SELECT audit_capture_policy FROM fleet_partner_security_settings WHERE organization_id = $1`,
+		organizationID).Scan(&policy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("audit: read capture policy: %w", err)
+	}
+	return policy != AuditCaptureNone, nil
+}
+
+// AuditCaptureNone is the security-settings value that suppresses network
+// metadata on audit rows. It mirrors securitysettings/models.AuditCaptureNone
+// (platform packages do not import feature packages).
+const AuditCaptureNone = "NONE"
