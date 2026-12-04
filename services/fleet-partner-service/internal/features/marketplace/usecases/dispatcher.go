@@ -107,6 +107,15 @@ func (s *Service) AcceptForOrganization(ctx context.Context, modes OperatingMode
 	}
 
 	err = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+		// Lock order is projection-then-offer, the same order a provider's
+		// direct acceptance takes (AcceptOffer). Taking the offer first here
+		// deadlocked a HYBRID race between a dispatcher and a provider
+		// accepting the same offer (Section 66 ASN-003): Postgres aborted one
+		// with 40P01 and the loser saw a 500 instead of a conflict.
+		locked2, err := s.opts.Projections.LockByID(ctx, tx, input.Tenant.OrganizationID, projection.ID)
+		if err != nil {
+			return err
+		}
 		locked, err := s.opts.Offers.LockByID(ctx, tx, input.Tenant.OrganizationID, offer.ID)
 		if err != nil {
 			return err
@@ -141,10 +150,6 @@ func (s *Service) AcceptForOrganization(ctx context.Context, modes OperatingMode
 			return err
 		}
 
-		locked2, err := s.opts.Projections.LockByID(ctx, tx, input.Tenant.OrganizationID, projection.ID)
-		if err != nil {
-			return err
-		}
 		if err := s.opts.Projections.SetStatus(ctx, tx, input.Tenant.OrganizationID, projection.ID,
 			models.ProjectionOrganizationAccepted, locked2.Version); err != nil {
 			return err

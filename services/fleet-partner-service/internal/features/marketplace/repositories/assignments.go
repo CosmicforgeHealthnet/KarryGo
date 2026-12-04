@@ -731,6 +731,20 @@ func (r *AssignmentRepository) CountHeldExcluding(ctx context.Context, resourceT
 	return count, nil
 }
 
+// LockLiveForProjection locks the request's live assignment that has not yet
+// reached canonical execution: pending, or accepted with no confirmed trip and
+// no execution start in flight. ErrNotFound means there is none.
+func (r *AssignmentRepository) LockLiveForProjection(ctx context.Context, q database.Querier, organizationID string, projectionID string) (*models.Assignment, error) {
+	row := q.QueryRow(ctx, `SELECT `+assignmentColumns+`
+		FROM fleet_partner_provider_assignments
+		WHERE organization_id = $1 AND request_projection_id = $2
+		  AND status IN ('CREATED','PENDING_PROVIDER_RESPONSE','ACCEPTED')
+		  AND source_execution_id IS NULL
+		  AND execution_start_status <> 'CONFIRMED'
+		ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, organizationID, projectionID)
+	return scanAssignment(row)
+}
+
 // LockLiveForOffer locks the assignment created from an offer that has not
 // yet reached execution (Section 58.3 release of a refused reservation).
 // pgx.ErrNoRows-backed ErrNotFound means there is none.

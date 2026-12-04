@@ -66,6 +66,21 @@ func (s *Service) requestExecution(ctx context.Context, assignment *models.Assig
 		return models.ExecutionNotRequested
 	}
 
+	// Section 66 ASN-013: when the durable execution-start operation was
+	// queued with the acceptance, the execution-start worker is the ONE owner
+	// of the source call. It claims under a lease, calls with the operation's
+	// idempotency key and resolves a timed-out call by read-back with that
+	// same key. Calling the source here as well would put a second command,
+	// under a different key, in flight for the same acceptance — after a
+	// timeout nothing could then prove only one canonical trip exists.
+	if s.opts.ExecutionStarts != nil {
+		_ = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
+			return s.opts.Assignments.SetExecutionStatus(ctx, tx, assignment.ID,
+				models.ExecutionPending, "")
+		})
+		return models.ExecutionPending
+	}
+
 	contract, ok := s.opts.Executions.For(assignment.SourceService)
 	if !ok || !contract.Configured() {
 		s.markExecutionReconciliation(ctx, assignment, "execution_contract_unavailable")

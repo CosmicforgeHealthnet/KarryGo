@@ -11,6 +11,7 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/usecases"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/respond"
 )
 
@@ -216,15 +217,21 @@ func (h *InternalHandler) resolveProviderActor(c *gin.Context, body providerResp
 	raw, _ := c.Get("service_name")
 	callerService, _ := raw.(string)
 
-	// The caller may only speak for the provider service it owns.
+	// The caller may only speak for the provider service it owns. A refusal
+	// here (for example a company-side service relaying a corporate user)
+	// is assignment_response_forbidden in the Section 63 catalogue: nobody
+	// but the provider may record the provider's response (Section 66
+	// ASN-004).
 	owned, known := callerOwnsProviderService[callerService]
 	if !known {
 		return usecases.ProviderActor{},
-			apperrors.Forbidden("This service may not submit provider decisions.", nil)
+			errorcodes.Forbidden(errorcodes.AssignmentNotOwnedByProvider,
+				"This service may not submit provider decisions.")
 	}
 	if body.ProviderService == "" || body.ProviderService != owned {
 		return usecases.ProviderActor{},
-			apperrors.Forbidden("This service may not submit decisions for that provider service.", nil)
+			errorcodes.Forbidden(errorcodes.AssignmentNotOwnedByProvider,
+				"This service may not submit decisions for that provider service.")
 	}
 	sourceService, ok := providerServiceTokens[body.ProviderService]
 	if !ok {

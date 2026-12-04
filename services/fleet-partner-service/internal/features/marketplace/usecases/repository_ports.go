@@ -36,6 +36,7 @@ type AssignmentStore interface {
 	LockByID(ctx context.Context, q database.Querier, assignmentID string) (*models.Assignment, error)
 	LockForProvider(ctx context.Context, q database.Querier, assignmentID string, membershipID string) (*models.Assignment, error)
 	LockLiveForOffer(ctx context.Context, q database.Querier, organizationID string, offerID string) (*models.Assignment, error)
+	LockLiveForProjection(ctx context.Context, q database.Querier, organizationID string, projectionID string) (*models.Assignment, error)
 	MembershipHomeBranch(ctx context.Context, organizationID string, membershipID string) (*string, error)
 	ReleaseReservations(ctx context.Context, q database.Querier, assignmentID string) error
 	RequiresAcknowledgement(ctx context.Context, q database.Querier, organizationID string) (bool, error)
