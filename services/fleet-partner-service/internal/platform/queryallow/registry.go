@@ -89,8 +89,10 @@ var declared = map[string][]string{
 	"/organizations/:organizationId/representatives":               {},
 	"/organizations/:organizationId/verification":                  {},
 	"/organizations/:organizationId/wallet-provisioning":           {},
-	"/providers":                                      {cursorPage},
-	"/providers/:membershipId/availability":           {},
+	"/providers":                            {cursorPage},
+	"/providers/:membershipId/availability": {},
+	// W5 / spec 64.3: restricted notes take no filters.
+	"/providers/:membershipId/restricted-notes":       {},
 	"/providers/:membershipId/branches":               {},
 	"/providers/:membershipId/capabilities":           {},
 	"/providers/:membershipId/compliance":             {},
