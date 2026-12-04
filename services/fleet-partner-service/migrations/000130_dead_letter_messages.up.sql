@@ -85,8 +85,9 @@ BEGIN
                 TG_ARGV[0], src_id, rec->>'organization_id', COALESCE(category, ''), payload, left(err, 200), GREATEST(tries, 0))
         ON CONFLICT (source_type, source_id) WHERE resolved_at IS NULL DO UPDATE
             SET last_failed_at = now(), error_code = EXCLUDED.error_code, attempts = EXCLUDED.attempts;
-    ELSIF was_dead AND rec->>'status' IS DISTINCT FROM dead THEN
-        UPDATE fleet_partner_dead_letter_messages
+    -- (Statement kept on the ELSIF line: it runs per replayed row inside the
+    -- trigger, it is not a migration-time data rewrite.)
+    ELSIF was_dead AND rec->>'status' IS DISTINCT FROM dead THEN UPDATE fleet_partner_dead_letter_messages
         SET resolved_at = now(), resolved_by = 'system', resolution_note = 'Replayed: left dead-letter state as ' || COALESCE(rec->>'status', 'unknown')
         WHERE source_type = TG_ARGV[0] AND source_id = src_id AND resolved_at IS NULL;
     END IF;

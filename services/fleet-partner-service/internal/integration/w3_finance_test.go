@@ -83,7 +83,7 @@ func TestW3ReceivableLedger(t *testing.T) {
 		t.Fatalf("ledger = %v %v", ledger, err)
 	}
 	want := []struct {
-		entry          string
+		entry           string
 		amount, balance float64
 	}{{"INVOICE_ISSUED", 10000, 10000}, {"CREDIT_NOTE", 1000, 9000}, {"PAYMENT_RECEIVED", 4000, 5000}, {"WRITE_OFF", 5000, 0}}
 	for i, w := range want {

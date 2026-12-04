@@ -149,5 +149,3 @@ func (r *Repository) StoredProviderStatements(ctx context.Context, organizationI
 	}
 	return out, rows.Err()
 }
-
-
