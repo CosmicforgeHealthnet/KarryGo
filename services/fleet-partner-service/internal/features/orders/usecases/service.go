@@ -206,7 +206,10 @@ type Options struct {
 }
 
 // Service implements the Section 15 private order workflows.
-type Service struct{ opts Options }
+type Service struct {
+	opts   Options
+	nested NestedShipmentsPort
+}
 
 // NewService builds the service.
 func NewService(opts Options) *Service {
@@ -489,6 +492,12 @@ type CreateInput struct {
 	// leaves them empty and remains MANUAL.
 	Source          string
 	SourceReference string
+	// Stops and Shipments (Section 66 ORD-001) create the order's stops,
+	// shipments, cargo items and packages in the order's own transaction:
+	// the whole order is validated first and then committed together or
+	// not at all.
+	Stops     []AddStopInput
+	Shipments []NestedShipmentInput
 }
 
 // newOrderNumber mints a display reference. It is randomly generated, never
@@ -530,6 +539,10 @@ func (s *Service) Create(ctx context.Context, t tenant.Context, in CreateInput) 
 		in.RequestedScheduleEnd.Before(*in.RequestedScheduleStart) {
 		return models.Order{}, apperrors.Validation("requestedScheduleEnd must not precede requestedScheduleStart.",
 			[]apperrors.FieldViolation{{Field: "requestedScheduleEnd", Message: "before_start"}})
+	}
+
+	if violations := s.validateNested(in); len(violations) > 0 {
+		return models.Order{}, apperrors.Validation("The order's stops or shipments are invalid.", violations)
 	}
 
 	customer, err := s.requireActiveCustomer(ctx, nil, t, in.CustomerID)
@@ -593,6 +606,11 @@ func (s *Service) Create(ctx context.Context, t tenant.Context, in CreateInput) 
 		created, txErr = s.opts.Repository.Create(ctx, tx, order)
 		if txErr != nil {
 			return txErr
+		}
+		if len(in.Stops) > 0 || len(in.Shipments) > 0 {
+			if txErr = s.createNestedTx(ctx, tx, t, created, in); txErr != nil {
+				return txErr
+			}
 		}
 		if auditErr := s.opts.Audit.Record(ctx, tx, audit.EntryFromTenant(t, "orders.order.created",
 			"private_order", created.ID)); auditErr != nil {

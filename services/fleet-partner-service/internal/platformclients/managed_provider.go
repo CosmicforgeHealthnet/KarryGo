@@ -67,6 +67,19 @@ type envelope[T any] struct {
 	Data T `json:"data"`
 }
 
+// MatchClassificationSplit is the owning service's spec classification for
+// an email+phone lookup whose two contacts belong to two different
+// providers. Services that report it (Hauling) send it next to the legacy
+// outcome; services that do not are read by outcome alone.
+const MatchClassificationSplit = "split_match"
+
+// resolveResponse is the shared resolve contract plus the optional spec
+// classification some owning services add.
+type resolveResponse struct {
+	orgprovider.ResolveResponse
+	MatchClassification string `json:"matchClassification,omitempty"`
+}
+
 // writeMeta completes the headers every owning service requires on a write:
 // an idempotency key, a correlation id and a causation id. A provisioning
 // saga often runs without a request (the reconciler), so the stable
@@ -96,12 +109,18 @@ func (c *ManagedProviderClient) Resolve(ctx context.Context, meta CallMeta, requ
 	if !c.Configured() {
 		return ProviderResolution{}, ErrNotConfigured
 	}
-	var out envelope[orgprovider.ResolveResponse]
+	var out envelope[resolveResponse]
 	err := c.client.Do(ctx, meta, http.MethodPost, c.apiBase+"/providers/resolve", orgprovider.ResolveRequest{
 		EmailNormalized: request.EmailNormalized, PhoneE164: request.PhoneE164,
 	}, &out)
 	if err != nil {
 		return ProviderResolution{}, err
+	}
+	if out.Data.MatchClassification == MatchClassificationSplit {
+		// The two contacts belong to two different providers. Whatever the
+		// legacy outcome says, that is never a match Fleet may link: it is a
+		// conflict, and the identity of neither provider is carried forward.
+		return ProviderResolution{Outcome: ProviderResolveConflict, ServiceCategory: out.Data.ServiceCategory}, nil
 	}
 	return ProviderResolution{Outcome: out.Data.Outcome, ProviderID: out.Data.ProviderID,
 		PlatformStatus: out.Data.PlatformStatus, ManagedByOrgID: out.Data.ManagedByOrgID,

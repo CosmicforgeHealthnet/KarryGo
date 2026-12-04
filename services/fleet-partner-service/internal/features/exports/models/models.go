@@ -174,3 +174,30 @@ func (m JSONMap) Clone() JSONMap {
 	}
 	return clone
 }
+
+// DatasetPermissions are the owning domain's read permissions an export of
+// this type additionally needs, so the broad exports.manage capability is
+// never a side door around them.
+func DatasetPermissions(exportType string) []string {
+	switch exportType {
+	case TypeComplianceIncidents:
+		return []string{"compliance.read", "incidents.read"}
+	case TypeInvoicesReceivables:
+		return []string{"invoices.read", "receivables.read"}
+	case TypeFulfilmentOrders:
+		return []string{"fulfilment.read"}
+	case TypeSupportCases:
+		return []string{"support.read"}
+	case TypeAuditEvents:
+		return []string{"audit.read"}
+	default:
+		return nil
+	}
+}
+
+// RequiredPermissions is every permission a person must hold, at the job's
+// branch, for an export of this type to be generated for them: the export
+// capability itself plus the dataset's own read permissions.
+func RequiredPermissions(exportType string) []string {
+	return append([]string{"exports.manage"}, DatasetPermissions(exportType)...)
+}

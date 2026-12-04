@@ -9,6 +9,7 @@ import (
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/eventctx"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/redact"
 )
 
 // Outbox statuses.
@@ -438,11 +439,7 @@ func redactError(err error) string {
 	if err == nil {
 		return ""
 	}
-	message := err.Error()
-	if len(message) > 300 {
-		message = message[:300]
-	}
-	return message
+	return redact.Text(err.Error())
 }
 
 func durationToInterval(d time.Duration) string {

@@ -9,7 +9,6 @@ import (
 // The latest migrations, newest first. Each down file is exercised in
 // reverse order and must remove exactly what its up file added; re-applying
 // must restore it:
-// X1 markers, newest first.
 //   - 000149 (X1) work-order part reservations (spec 57.5)
 //   - 000148 (X1) stored order spec_status (spec 58.5)
 //   - 000147 (X1) asset DRAFT / PENDING_VERIFICATION (spec 58.7)
@@ -43,7 +42,7 @@ import (
 //     one; rolling it back keeps the branches (other records may reference
 //     them) and re-applying it never duplicates them.
 func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
-	if replayMigrationTip(t) != "000149_work_order_part_reservations" {
+	if replayMigrationTip(t) != "000150_proof_evidence_supersession" {
 		t.Fatal("review latest migration retention assertions")
 	}
 	pool := isolatedTestDatabase(t, "fleet_partner_onboarding_tip")
@@ -57,6 +56,8 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	// role-permission table for the failure message).
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
+		// X5 marker.
+		{"000150", "fleet_partner_proof_records", "supersedes_proof_record_id", "", ""},
 		// X1 markers, newest first.
 		{"000149", "fleet_partner_work_order_part_reservations", "", "", ""},
 		{"000148", "fleet_partner_private_orders", "spec_status", "", ""},

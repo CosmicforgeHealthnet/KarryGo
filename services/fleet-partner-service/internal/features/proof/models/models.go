@@ -47,8 +47,14 @@ type Record struct {
 	IdempotencyKey                                                                                                                                                                               string
 	Version                                                                                                                                                                                      int64
 	CreatedAt                                                                                                                                                                                    time.Time
+	// SupersedesProofRecordID names the record this one corrects (Section 66
+	// PROOF-002). The corrected record itself is never changed.
+	SupersedesProofRecordID string
 }
 type RecordInput struct {
+	// SupersedesProofRecordID makes this submission a correction of an
+	// earlier record of the same organization and operation subject.
+	SupersedesProofRecordID string          `json:"supersedesProofRecordId"`
 	PolicySnapshotReference string          `json:"policySnapshotReference"`
 	ProofType               string          `json:"proofType"`
 	OrderID                 string          `json:"orderId"`

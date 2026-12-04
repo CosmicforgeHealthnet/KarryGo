@@ -30,24 +30,28 @@ func (s *Service) Optimize(ctx context.Context, t tenant.Context, id string, exp
 		if x != nil || !t.BranchPermitted(route.BranchID) {
 			return dispatchmodels.NotFound()
 		}
+		stops, x := s.repo.ListStops(ctx, tx, t.OrganizationID, id)
+		if x != nil {
+			return x
+		}
+		// Section 66 ROUTE-001: the same route version with the same stops
+		// and constraints is one optimization. A retry -- even after the
+		// first request already moved the route on -- returns the existing
+		// request instead of submitting a second job.
+		input := models.OptimizationInput{RouteID: id, RouteVersion: expected, Stops: stops, Constraints: constraintMap(route.ConstraintSnapshot)}
+		raw, _ := json.Marshal(input)
+		inputFingerprint := models.OptimizationFingerprint(input)
+		if existing, findErr := s.repo.FindOptimization(ctx, tx, t.OrganizationID, id, expected, inputFingerprint); findErr == nil {
+			out = existing
+			return nil
+		} else if !errors.Is(findErr, dispatchmodels.ErrNotFound) {
+			return findErr
+		}
 		if route.Version != expected {
 			return dispatchmodels.ErrConflict
 		}
 		if route.Status != models.RouteDraft && route.Status != models.RouteOptimized && route.Status != models.RouteReady {
 			return conflict("route_not_optimizable", "Route cannot be optimized in its current state.")
-		}
-		stops, x := s.repo.ListStops(ctx, tx, t.OrganizationID, id)
-		if x != nil {
-			return x
-		}
-		input := models.OptimizationInput{RouteID: id, RouteVersion: route.Version, Stops: stops, Constraints: map[string]any{}}
-		raw, _ := json.Marshal(input)
-		inputFingerprint := models.OptimizationFingerprint(input)
-		if existing, findErr := s.repo.FindOptimization(ctx, tx, t.OrganizationID, id, route.Version, inputFingerprint); findErr == nil {
-			out = existing
-			return nil
-		} else if !errors.Is(findErr, dispatchmodels.ErrNotFound) {
-			return findErr
 		}
 		out = models.OptimizationRequest{ID: newID("opt"), OrganizationID: t.OrganizationID, RoutePlanID: id, RouteVersion: route.Version, OptimizationVersion: route.OptimizationVersion + 1, Status: "PENDING", InputFingerprint: inputFingerprint, InputSnapshot: raw, IdempotencyKey: key, RequestFingerprint: dispatchmodels.Fingerprint(input)}
 		if x = s.repo.CreateOptimization(ctx, tx, out); x != nil {

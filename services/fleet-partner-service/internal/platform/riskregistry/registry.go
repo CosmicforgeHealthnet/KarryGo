@@ -1304,3 +1304,35 @@ func SelfCheck() error {
 	}
 	return nil
 }
+
+// providerSafetyResponses are the routes through which a provider answers
+// work offered or assigned to them (accept, decline -- including a safety
+// decline -- and acknowledge). Section 66 SEC-006: these must never be
+// blocked by an unrelated quota, so the rate limiter gives them a bucket of
+// their own (ratelimit.ProviderSafetyResponseScope) instead of the shared
+// INTERNAL_SERVICE budget, whose IP dimension every internal caller behind
+// one gateway address shares.
+var providerSafetyResponses = map[string]bool{
+	"POST /internal/fleet-partner/v1/assignments/:assignmentId/provider-accept":      true,
+	"POST /internal/fleet-partner/v1/assignments/:assignmentId/provider-decline":     true,
+	"POST /internal/fleet-partner/v1/assignments/:assignmentId/provider-acknowledge": true,
+	"POST /internal/fleet-partner/v1/marketplace-offers/:offerId/provider-accept":    true,
+	"POST /internal/fleet-partner/v1/marketplace-offers/:offerId/provider-decline":   true,
+	"POST /internal/fleet-partner/v1/private-assignments/:assignmentId/accept":       true,
+	"POST /internal/fleet-partner/v1/private-assignments/:assignmentId/decline":      true,
+}
+
+// IsProviderSafetyResponse reports whether method+path (gin route template)
+// is a provider's answer to offered or assigned work.
+func IsProviderSafetyResponse(method, path string) bool {
+	return providerSafetyResponses[method+" "+path]
+}
+
+// ProviderSafetyResponses lists those routes, for contract tests.
+func ProviderSafetyResponses() []string {
+	out := make([]string, 0, len(providerSafetyResponses))
+	for key := range providerSafetyResponses {
+		out = append(out, key)
+	}
+	return out
+}

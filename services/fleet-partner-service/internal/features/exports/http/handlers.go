@@ -230,7 +230,7 @@ func (h *Handler) create(c *gin.Context) {
 	if !bind(c, &body) {
 		return
 	}
-	for _, permission := range datasetPermissions(body.ExportType) {
+	for _, permission := range models.DatasetPermissions(body.ExportType) {
 		if !h.authorize(c, &t, permission) {
 			return
 		}
@@ -246,25 +246,6 @@ func (h *Handler) create(c *gin.Context) {
 		}
 		return http.StatusAccepted, newJobView(job), nil
 	})
-}
-
-// datasetPermissions prevents the broad exports.manage capability from
-// becoming a side door around an owning domain's read permission.
-func datasetPermissions(exportType string) []string {
-	switch exportType {
-	case models.TypeComplianceIncidents:
-		return []string{"compliance.read", "incidents.read"}
-	case models.TypeInvoicesReceivables:
-		return []string{"invoices.read", "receivables.read"}
-	case models.TypeFulfilmentOrders:
-		return []string{"fulfilment.read"}
-	case models.TypeSupportCases:
-		return []string{"support.read"}
-	case models.TypeAuditEvents:
-		return []string{"audit.read"}
-	default:
-		return nil
-	}
 }
 
 func (h *Handler) list(c *gin.Context) {

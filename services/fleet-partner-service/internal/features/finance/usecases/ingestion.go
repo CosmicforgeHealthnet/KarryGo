@@ -23,8 +23,18 @@ func (s *Service) IngestWalletEvent(ctx context.Context, raw []byte) (string, er
 	if envelope.Producer != "payment-wallet-service" || envelope.EventID == "" || envelope.AggregateVersion < 1 || envelope.OrganizationID == "" {
 		return "", fmt.Errorf("finance event: invalid envelope")
 	}
-	payloadHash := events.HashPayload(envelope.Payload)
+	ctx = events.ContextForInbound(ctx, envelope)
 	inbox := s.inbox
+	if events.IsFutureSchemaVersion(envelope.EventType, envelope.SchemaVersion) {
+		// Section 66 EVT-003: quarantine (FAILED inbox entry -> dead-letter
+		// register) and reject permanently; nothing is projected.
+		_ = s.repo.WithinTx(ctx, func(tx pgx.Tx) error {
+			return inbox.Quarantine(ctx, tx, "fleet-finance", envelope.EventID, envelope.EventType,
+				envelope.SchemaVersion, raw, events.InboxErrorUnsupportedSchema)
+		})
+		return "", events.ErrUnsupportedSchemaVersion
+	}
+	payloadHash := events.HashPayload(envelope.Payload)
 	outcome := "PROCESSED"
 	err := s.repo.WithinTx(ctx, func(tx pgx.Tx) error {
 		if err := inbox.Begin(ctx, tx, "fleet-finance", envelope.EventID, envelope.EventType, envelope.SchemaVersion, raw); err != nil {

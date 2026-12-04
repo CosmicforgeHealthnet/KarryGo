@@ -17,6 +17,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/errorcodes"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/tenant"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/platformclients"
 )
 
 // Managed-provider administration (spec Sections 10 and 39.3): edit,
@@ -52,6 +53,67 @@ func (s *Service) LiveWorkCount(ctx context.Context, q database.Querier, organiz
 		    WHERE organization_id = $1 AND provider_membership_id = $2 AND status = ANY($3::text[]))`,
 		organizationID, membershipID, liveWorkStatuses).Scan(&count)
 	return count, err
+}
+
+// openAllocationStatuses and openWithdrawalStatuses are money operations
+// that have not finished moving. A membership cannot be removed while one
+// is open: the provider has been promised money that has not landed.
+var openAllocationStatuses = []string{"DRAFT", "PENDING_APPROVAL", "APPROVED", "SUBMISSION_PENDING",
+	"PROCESSING", "UNKNOWN", "FAILED_RETRYABLE", "RECONCILING"}
+var openWithdrawalStatuses = []string{"REQUESTED", "PENDING_APPROVAL", "APPROVED", "SUBMISSION_PENDING",
+	"PROCESSING", "UNKNOWN", "FAILED_RETRYABLE", "RECONCILING"}
+
+// OffboardingBalanceBlock is the offboarding settlement policy (spec 66
+// WAL-007): a membership may enter ENDING with money still in the provider
+// sub-wallet (the provider keeps access to their own sub-wallet), but it is
+// never REMOVED while the sub-wallet holds, or may hold, money, or while an
+// allocation or withdrawal is still in flight.
+//
+// It only reads. No wallet command is issued, nothing is closed or deleted,
+// so the ledger and Fleet's own allocation and withdrawal records survive
+// untouched. An unreadable balance blocks: "unknown" is never treated as
+// "empty".
+func (s *Service) OffboardingBalanceBlock(ctx context.Context, organizationID string, membershipID string) error {
+	var open int
+	if err := s.opts.Pool.QueryRow(ctx, `
+		SELECT
+		  (SELECT count(*) FROM fleet_partner_provider_allocation_instructions
+		    WHERE organization_id = $1 AND provider_membership_id = $2 AND status = ANY($3::text[]))
+		+ (SELECT count(*) FROM fleet_partner_provider_withdrawal_requests
+		    WHERE organization_id = $1 AND provider_membership_id = $2 AND status = ANY($4::text[]))`,
+		organizationID, membershipID, openAllocationStatuses, openWithdrawalStatuses).Scan(&open); err != nil {
+		return err
+	}
+	if open > 0 {
+		return errorcodes.Conflict(errorcodes.ProviderWalletBalanceUnsettled,
+			"This provider has an allocation or withdrawal still in progress; offboarding completes when it is settled.")
+	}
+	var accountID string
+	err := s.opts.Pool.QueryRow(ctx, `
+		SELECT COALESCE(wallet_account_id, '') FROM fleet_partner_provider_subwallet_links
+		WHERE organization_id = $1 AND provider_membership_id = $2`, organizationID, membershipID).Scan(&accountID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && accountID == "") {
+		// No sub-wallet was ever opened: there is no balance to settle.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	unsettled := errorcodes.Conflict(errorcodes.ProviderWalletBalanceUnsettled,
+		"This provider's sub-wallet still holds a balance; offboarding completes when it is settled.")
+	wallet := s.opts.Contracts.Wallet
+	if wallet == nil || !wallet.Configured() {
+		return unsettled
+	}
+	account, err := wallet.ReadAccount(ctx, platformclients.CallMeta{OrganizationID: organizationID}, accountID)
+	if err != nil {
+		return unsettled
+	}
+	if (account.AvailableMinor != nil && *account.AvailableMinor != 0) ||
+		(account.PendingMinor != nil && *account.PendingMinor != 0) {
+		return unsettled
+	}
+	return nil
 }
 
 // Reactivate returns a suspended provider to ACTIVE. Activation gates
@@ -113,11 +175,19 @@ func (s *Service) Remove(ctx context.Context, tenantCtx tenant.Context, membersh
 		if live > 0 {
 			return nil
 		}
+		// WAL-007: money still in (or moving into) the sub-wallet holds the
+		// membership in ENDING the same way live work does.
+		if s.OffboardingBalanceBlock(ctx, tenantCtx.OrganizationID, membershipID) != nil {
+			return nil
+		}
 		fallthrough
 	case models.StatusEnding:
 		if live > 0 {
 			return errorcodes.Conflict(errorcodes.ProviderHasConflictingWork,
 				"This provider is ending and still has company work in progress; removal completes when it is done.")
+		}
+		if err := s.OffboardingBalanceBlock(ctx, tenantCtx.OrganizationID, membershipID); err != nil {
+			return err
 		}
 		return s.ChangeStatus(ctx, ChangeStatusInput{Tenant: tenantCtx, MembershipID: membershipID,
 			TargetStatus: models.StatusRemoved, ReasonCode: reasonCode})

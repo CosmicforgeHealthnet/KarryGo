@@ -251,6 +251,11 @@ func (s *Service) AcceptAssignment(ctx context.Context, input AcceptAssignmentIn
 	}
 
 	var result AssignmentResult
+	// lostEligibility holds a DEFINITIVE refusal from the response-time
+	// eligibility recheck (Section 66 ASN-009). It is acted on after the
+	// acceptance transaction rolls back: the assignment is resolved and handed
+	// back for reassignment rather than left pending until it expires.
+	var lostEligibility error
 	err := database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
 		assignment, err := s.lockOwnedAssignment(ctx, tx, input.AssignmentID, input.Actor)
 		if err != nil {
@@ -259,6 +264,11 @@ func (s *Service) AcceptAssignment(ctx context.Context, input AcceptAssignmentIn
 		if err := s.assertRespondable(assignment, input.ExpectedVersion); err != nil {
 			return err
 		}
+		// expectedVersion is optional on a provider decision (assertRespondable
+		// already compared it when sent); the row is locked, so the locked
+		// version is the one to advance. Passing a zero straight to Transition
+		// refused every relayed decision that omitted it.
+		expectedVersion := respondVersion(assignment, input.ExpectedVersion)
 
 		// Re-check eligibility at RESPONSE time: assignment-time eligibility
 		// does not prove the provider is still allowed to work now.
@@ -270,6 +280,9 @@ func (s *Service) AcceptAssignment(ctx context.Context, input AcceptAssignmentIn
 			return err
 		}
 		if err := s.recheckEligibility(ctx, assignment, projection); err != nil {
+			if definitiveIneligibility(err) {
+				lostEligibility = err
+			}
 			return err
 		}
 		// Acceptance is the moment work becomes real, so it takes its own
@@ -278,6 +291,9 @@ func (s *Service) AcceptAssignment(ctx context.Context, input AcceptAssignmentIn
 		// different question.
 		if err := s.gateExecution(ctx, assignment, "PROVIDER",
 			input.Actor.MembershipID, input.CorrelationID); err != nil {
+			if definitiveIneligibility(err) {
+				lostEligibility = err
+			}
 			return err
 		}
 
@@ -300,7 +316,7 @@ func (s *Service) AcceptAssignment(ctx context.Context, input AcceptAssignmentIn
 		}
 
 		if err := s.opts.Assignments.Transition(ctx, tx, assignment, models.AssignmentAccepted,
-			input.ExpectedVersion, models.StateHistoryEntry{
+			expectedVersion, models.StateHistoryEntry{
 				ActorType: "PROVIDER", ActorID: assignment.MembershipID,
 				RequestID: input.RequestID, CorrelationID: input.CorrelationID,
 			}); err != nil {
@@ -362,11 +378,18 @@ func (s *Service) AcceptAssignment(ctx context.Context, input AcceptAssignmentIn
 		}
 
 		assignment.Status = models.AssignmentAccepted
-		assignment.Version = input.ExpectedVersion + 1
+		assignment.Version = expectedVersion + 1
 		result.Assignment = assignment
 		return nil
 	})
 	if err != nil {
+		if lostEligibility != nil {
+			return nil, s.resolveLostEligibility(ctx, input, lostEligibility)
+		}
+		if replay, replayErr := s.replayAfterConflict(ctx, err, input.Actor.MembershipID,
+			input.ClientResponseID, input.AssignmentID, models.ResponseAccepted, "", "", nil); replayErr != nil || replay != nil {
+			return replay, replayErr
+		}
 		return nil, err
 	}
 
@@ -446,6 +469,11 @@ func (s *Service) DeclineAssignment(ctx context.Context, input DeclineAssignment
 		if err := s.assertRespondable(assignment, input.ExpectedVersion); err != nil {
 			return err
 		}
+		// expectedVersion is optional on a provider decision (assertRespondable
+		// already compared it when sent); the row is locked, so the locked
+		// version is the one to advance. Passing a zero straight to Transition
+		// refused every relayed decision that omitted it.
+		expectedVersion := respondVersion(assignment, input.ExpectedVersion)
 
 		var notePtr *string
 		if input.Note != "" {
@@ -482,7 +510,7 @@ func (s *Service) DeclineAssignment(ctx context.Context, input DeclineAssignment
 		}
 
 		if err := s.opts.Assignments.Transition(ctx, tx, assignment, models.AssignmentDeclined,
-			input.ExpectedVersion, models.StateHistoryEntry{
+			expectedVersion, models.StateHistoryEntry{
 				ActorType: "PROVIDER", ActorID: assignment.MembershipID, ReasonCode: &reason,
 				RequestID: input.RequestID, CorrelationID: input.CorrelationID,
 			}); err != nil {
@@ -582,11 +610,16 @@ func (s *Service) DeclineAssignment(ctx context.Context, input DeclineAssignment
 		}
 
 		assignment.Status = models.AssignmentDeclined
-		assignment.Version = input.ExpectedVersion + 1
+		assignment.Version = expectedVersion + 1
 		result.Assignment = assignment
 		return nil
 	})
 	if err != nil {
+		if replay, replayErr := s.replayAfterConflict(ctx, err, input.Actor.MembershipID,
+			input.ClientResponseID, input.AssignmentID, models.ResponseDeclined, input.ReasonCode,
+			input.Note, input.EvidenceFileIDs); replayErr != nil || replay != nil {
+			return replay, replayErr
+		}
 		return nil, err
 	}
 

@@ -42,6 +42,13 @@ func GlobalRateLimit(limiter ratelimit.Limiter, metrics *observability.Metrics) 
 			c.Next()
 			return
 		}
+		// A provider's accept/decline/acknowledge has its own bucket, so an
+		// unrelated quota sharing a dimension with it cannot block a safety
+		// decline (Section 66 SEC-006).
+		if riskregistry.IsProviderSafetyResponse(c.Request.Method, c.FullPath()) {
+			enforceRateLimit(c, limiter, metrics, ratelimit.ProviderSafetyResponseScope, ratelimit.ProviderSafetyResponseRule)
+			return
+		}
 		riskClass, ok := riskregistry.Lookup(c.Request.Method, c.FullPath())
 		rule := ratelimit.DefaultRiskRules[ratelimit.RiskStandard]
 		if ok {

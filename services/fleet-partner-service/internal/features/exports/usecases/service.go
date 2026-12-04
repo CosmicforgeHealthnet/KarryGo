@@ -104,6 +104,32 @@ type Options struct {
 	// expiry worker marks it EXPIRED.
 	RetentionTTL time.Duration
 	Now          func() time.Time
+	// Requesters re-checks, when the worker picks a job up, that the person
+	// who requested it still holds the permissions it needs (Section 66
+	// EXP-001). Nil skips the check (unit wiring only; production sets it).
+	Requesters RequesterAuthority
+}
+
+// RequesterDecision is the requester re-check outcome.
+type RequesterDecision int
+
+const (
+	// RequesterNotAPerson: the job was requested by a workflow or service
+	// (a privacy request, an admin command), which was authorised when it
+	// was raised; there is no person whose access could have changed.
+	RequesterNotAPerson RequesterDecision = iota
+	// RequesterAuthorized: the person still holds every required permission
+	// at the job's branch.
+	RequesterAuthorized
+	// RequesterRevoked: the person no longer holds them (role removed,
+	// suspended, removed from the organization).
+	RequesterRevoked
+)
+
+// RequesterAuthority answers whether an export's requester is still
+// authorised for it.
+type RequesterAuthority interface {
+	RequesterStillAuthorized(ctx context.Context, organizationID, requesterID, branchID string, permissions []string) (RequesterDecision, error)
 }
 
 // Service is the Section 25D export service.
@@ -229,6 +255,14 @@ func (s *Service) RequestExport(ctx context.Context, in RequestExportInput) (mod
 	if err := requireSensitiveStepUp(ctx, exportType); err != nil {
 		return models.Job{}, err
 	}
+	// The job captures the scope that was approved now: a branch-confined
+	// requester's export is pinned to one of their branches, because the
+	// worker generates the file later under the job's own branch only.
+	branchID, err := approvedExportBranch(in.Actor, strings.TrimSpace(in.BranchID))
+	if err != nil {
+		return models.Job{}, err
+	}
+	in.BranchID = branchID
 
 	fingerprint := exportFingerprint(in.Actor.OrganizationID, in.BranchID, exportType, format, in.Filters, in.RequestedColumns)
 	if replay, err := s.findReplay(ctx, in.Actor.OrganizationID, key, fingerprint); err != nil {
@@ -399,6 +433,28 @@ func requireSensitiveStepUp(ctx context.Context, exportType string) error {
 		return nil
 	}
 	return stepup.Require(ctx, stepup.ActionSensitiveExport)
+}
+
+// approvedExportBranch pins the job to the requester's approved branch
+// scope. An organization-wide requester keeps the branch they asked for
+// (empty = whole organization). A branch-confined requester must export one
+// of their own branches; with exactly one, an empty request means that one.
+func approvedExportBranch(actor tenant.Context, requested string) (string, error) {
+	if len(actor.PermittedBranchIDs) == 0 {
+		return requested, nil
+	}
+	if requested == "" {
+		if len(actor.PermittedBranchIDs) == 1 {
+			return actor.PermittedBranchIDs[0], nil
+		}
+		return "", errorcodes.BadRequest(errorcodes.ValidationFailed,
+			"branchId is required: you can export only the branches you are assigned to.")
+	}
+	if !actor.BranchPermitted(requested) {
+		return "", errorcodes.Forbidden(errorcodes.ActorNotAuthorized,
+			"You cannot export another branch's data.")
+	}
+	return requested, nil
 }
 
 func (s *Service) downloadRefusal(job models.Job) error {

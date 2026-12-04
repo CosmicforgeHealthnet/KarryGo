@@ -48,6 +48,7 @@ type Repository interface {
 	InsertStatusHistory(ctx context.Context, q database.Querier, previousState string, v models.Status, actor string) error
 	ListStatuses(ctx context.Context, org, subjectType, subjectReference string) ([]models.Status, error)
 	SweepStatuses(ctx context.Context, org string) error
+	LockExpiredBlockingStatuses(ctx context.Context, q database.Querier, org string, limit int) ([]models.ExpiredBlockingStatus, error)
 	UpsertRestriction(context.Context, database.Querier, models.Restriction) (models.Restriction, error)
 	InsertRestrictionHistory(ctx context.Context, q database.Querier, org, restrictionID, from, to, reasonCode, actor string, version int64, snapshot any) error
 	InsertRestrictionOperation(ctx context.Context, q database.Querier, org, restrictionID, authority, action, key string, version int64) error

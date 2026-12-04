@@ -403,6 +403,30 @@ type createOrderRequest struct {
 	Timezone               string         `json:"timezone"`
 	Priority               string         `json:"priority"`
 	SpecialInstructions    string         `json:"specialInstructions"`
+	// Section 66 ORD-001: optional nested stops and shipments created in the
+	// order's own transaction.
+	Stops     []addStopRequest               `json:"stops"`
+	Shipments []usecases.NestedShipmentInput `json:"shipments"`
+}
+
+// nestedStops converts the nested stop requests of an order creation.
+func nestedStops(in []addStopRequest) ([]usecases.AddStopInput, error) {
+	out := make([]usecases.AddStopInput, 0, len(in))
+	for _, body := range in {
+		start, err := parseTimeField(body.TimeWindowStart)
+		if err != nil {
+			return nil, err
+		}
+		end, err := parseTimeField(body.TimeWindowEnd)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, usecases.AddStopInput{StopType: body.StopType, CustomerLocationID: body.CustomerLocationID,
+			AddressSnapshot: models.JSONMap(body.AddressSnapshot), Latitude: body.Latitude, Longitude: body.Longitude,
+			TimeWindowStart: start, TimeWindowEnd: end, Timezone: body.Timezone,
+			ContactSnapshot: models.JSONMap(body.ContactSnapshot), Instructions: body.Instructions})
+	}
+	return out, nil
 }
 
 func (h *Handler) create(c *gin.Context) {
@@ -424,11 +448,17 @@ func (h *Handler) create(c *gin.Context) {
 		respond.Error(c, err)
 		return
 	}
+	stops, err := nestedStops(body.Stops)
+	if err != nil {
+		respond.Error(c, err)
+		return
+	}
 	order, err := h.service.Create(c.Request.Context(), t, usecases.CreateInput{
 		BranchID: body.BranchID, CustomerID: body.CustomerID, CustomerReference: body.CustomerReference,
 		ServiceCatalogItemID: body.ServiceCatalogItemID, ServiceFields: models.JSONMap(body.ServiceFields),
 		ContractID: body.ContractID, RequestedScheduleStart: start, RequestedScheduleEnd: end,
 		Timezone: body.Timezone, Priority: body.Priority, SpecialInstructions: body.SpecialInstructions,
+		Stops: stops, Shipments: body.Shipments,
 	})
 	if err != nil {
 		respond.Error(c, err)

@@ -143,6 +143,8 @@ func TestSection58_MembershipWorkerExpiresAndRemoves(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, `UPDATE fleet_partner_organization_provider_memberships SET status='ENDING' WHERE id=$1`, ending); err != nil {
 		t.Fatal(err)
 	}
+	// Section 66 WAL-007: removal also waits for an empty sub-wallet.
+	f.wallet.settle("fear_" + ending)
 	result, err := f.service.RunMembershipLifecycle(ctx, 50)
 	if err != nil {
 		t.Fatal(err)

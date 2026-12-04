@@ -36,3 +36,15 @@ func ValidRiskClass(class string) bool {
 	_, ok := DefaultRiskRules[class]
 	return ok
 }
+
+// ProviderSafetyResponseScope and ProviderSafetyResponseRule bound the
+// provider's own accept/decline/acknowledge answers (Section 66 SEC-006).
+// They get a bucket of their own, outside every risk class, so a burst of
+// unrelated traffic sharing a dimension with them (another internal caller
+// behind the same gateway IP, an export or replay storm in the same
+// organization) can never exhaust the budget a provider needs to decline an
+// unsafe job. The bucket is still finite, so a misbehaving relay is bounded.
+const ProviderSafetyResponseScope = "PROVIDER_SAFETY_RESPONSE"
+
+// ProviderSafetyResponseRule is the per-dimension budget of that bucket.
+var ProviderSafetyResponseRule = Rule{Limit: 600, Window: time.Minute}

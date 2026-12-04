@@ -143,6 +143,15 @@ func (w *Worker) logJob(job Job, event string, level string, extra map[string]an
 	observability.Log(config.ServiceName, w.Environment, level, event, fields)
 }
 
+// deadLettered raises the dead-letter alert signal (Section 66 JOB-003): a
+// counter labelled by job type only (a fixed code-level set, never tenant or
+// job identifiers) and an error log line carrying the safe error class. The
+// redacted error itself is on the job row and the dead_letter_messages entry.
+func (w *Worker) deadLettered(job Job, safeErrorClass string) {
+	w.Metrics.IncCounter("fleet_partner_job_dead_lettered_total", map[string]string{"jobType": job.JobType}, 1)
+	w.logJob(job, "job_dead_lettered", "error", map[string]any{"safeErrorClass": safeErrorClass})
+}
+
 func (w *Worker) execute(ctx context.Context, job Job) {
 	started := time.Now().UTC()
 	// Async spans link back to the request/workflow that enqueued this job
@@ -164,7 +173,9 @@ func (w *Worker) execute(ctx context.Context, job Job) {
 		if recordErr := w.Queue.RecordAttempt(ctx, job, w.Owner, StatusDeadLettered, started, err); recordErr != nil {
 			return
 		}
-		_ = w.Queue.DeadLetter(ctx, w.Owner, job.ID, "security: "+err.Error())
+		if w.Queue.DeadLetter(ctx, w.Owner, job.ID, "security: "+err.Error()) == nil {
+			w.deadLettered(job, "security")
+		}
 		return
 	}
 
@@ -181,7 +192,9 @@ func (w *Worker) execute(ctx context.Context, job Job) {
 		if recordErr := w.Queue.RecordAttempt(ctx, job, w.Owner, status, started, err); recordErr != nil {
 			return
 		}
-		_ = w.Queue.Fail(ctx, w.Owner, job.ID, err)
+		if dead, failErr := w.Queue.FailWithOutcome(ctx, w.Owner, job.ID, err); failErr == nil && dead {
+			w.deadLettered(job, "configuration")
+		}
 		w.Metrics.IncCounter("fleet_partner_job_retries_total", nil, 1)
 		return
 	}
@@ -246,7 +259,9 @@ func (w *Worker) execute(ctx context.Context, job Job) {
 		if recordErr := w.Queue.RecordAttempt(ctx, job, w.Owner, status, started, err); recordErr != nil {
 			return
 		}
-		_ = w.Queue.Fail(ctx, w.Owner, job.ID, err)
+		if dead, failErr := w.Queue.FailWithOutcome(ctx, w.Owner, job.ID, err); failErr == nil && dead {
+			w.deadLettered(job, "job_handler_error")
+		}
 		return
 	}
 	w.logJob(job, "job_succeeded", "info", map[string]any{"durationMs": durationMs})

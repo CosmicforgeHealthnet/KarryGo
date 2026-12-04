@@ -30,6 +30,7 @@ type Publisher interface {
 type Inbox interface {
 	Begin(ctx context.Context, q database.Querier, consumerName string, eventID string, eventType string, schemaVersion int, payload []byte) error
 	MarkProcessed(ctx context.Context, q database.Querier, consumerName string, eventID string) error
+	Quarantine(ctx context.Context, q database.Querier, consumerName string, eventID string, eventType string, schemaVersion int, payload []byte, errorCode string) error
 }
 
 // AuditRecorder writes audit records inside the caller's transaction.

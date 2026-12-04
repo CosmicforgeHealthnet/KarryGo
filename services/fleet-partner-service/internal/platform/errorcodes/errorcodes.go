@@ -210,7 +210,10 @@ const (
 	ProviderNotAvailable       apperrors.Code = "provider_not_available"
 	ProviderShiftInvalid       apperrors.Code = "provider_shift_invalid"
 	ProviderHasConflictingWork apperrors.Code = "provider_has_conflicting_work"
-	ProviderRestrictionActive  apperrors.Code = "provider_restriction_active"
+	// ProviderWalletBalanceUnsettled refuses to complete an offboarding while
+	// the provider sub-wallet still holds, or may hold, money.
+	ProviderWalletBalanceUnsettled apperrors.Code = "provider_wallet_balance_unsettled"
+	ProviderRestrictionActive      apperrors.Code = "provider_restriction_active"
 
 	VehicleNotEligible      apperrors.Code = "vehicle_not_eligible"
 	VehicleCapacityMismatch apperrors.Code = "vehicle_capacity_mismatch"

@@ -78,6 +78,17 @@ func (s *Service) applyTripEvent(ctx context.Context, tx pgx.Tx,
 	if err := s.resolveTripOrganization(ctx, tx, event, &sourceEvent); err != nil {
 		return "", err
 	}
+	// Section 66 TRIP-004: executor and settlement are separate. The provider
+	// executes; the organization the trip belongs to is the one settled. A
+	// missing settlementOrganizationId would leave finance without a payee,
+	// and a different one would route a company's job money to whatever
+	// tenant the producer named, so both resolve to the owning organization.
+	if sourceEvent.SettlementOrganizationID != sourceEvent.OrganizationID {
+		if sourceEvent.SettlementOrganizationID != "" && s.opts.Metrics != nil {
+			s.opts.Metrics.IncCounter("fleet_partner_marketplace_trip_settlement_org_overridden_total", nil, 1)
+		}
+		sourceEvent.SettlementOrganizationID = sourceEvent.OrganizationID
+	}
 
 	outcome, trip, err := s.opts.Trips.ApplyTripSourceEvent(ctx, tx, sourceEvent)
 	if err != nil {

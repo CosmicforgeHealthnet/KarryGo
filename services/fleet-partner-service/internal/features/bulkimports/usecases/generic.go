@@ -276,6 +276,10 @@ func (s *Service) Commit(ctx context.Context, t tenant.Context, id string) (mode
 		return models.Import{}, errorcodes.Conflict("import_not_validated",
 			"This import requires a successful validation before it can be committed.")
 	}
+	// Section 66 IMP-001: the file committed must be the file validated.
+	if err = s.requireValidatedFile(ctx, t, job); err != nil {
+		return models.Import{}, err
+	}
 	if _, err = s.opts.Pool.Exec(ctx, `
 		UPDATE fleet_partner_bulk_imports SET status='COMMIT_PENDING', updated_at=now()
 		WHERE organization_id=$1 AND id=$2 AND engine='GENERIC' AND status='VALIDATED'`,
@@ -521,6 +525,25 @@ func genericRowFingerprint(data map[string]any) string {
 
 // tenantFor builds a system-actor tenant context for a worker acting on
 // behalf of one organization's job.
+// requireValidatedFile re-reads the import file and refuses unless it still
+// hashes to the fingerprint recorded at validation (Section 66 IMP-001), so
+// a file swapped between dry-run/validation and commit is never committed.
+func (s *Service) requireValidatedFile(ctx context.Context, t tenant.Context, job models.Import) error {
+	if job.FileFingerprint == "" || s.opts.Media == nil {
+		return nil
+	}
+	file, err := s.opts.Media.LoadImport(ctx, t, job.MediaFileID, s.opts.MaxBytes)
+	if err != nil {
+		return errorcodes.Unavailable("import_file_unavailable", "The import file could not be read. Try again.")
+	}
+	sum := sha256.Sum256(file.Content)
+	if hex.EncodeToString(sum[:]) != job.FileFingerprint {
+		return errorcodes.Conflict("import_file_changed",
+			"The import file changed after it was validated. Validate it again before committing.")
+	}
+	return nil
+}
+
 func tenantFor(job models.Import) tenant.Context {
 	t := tenant.Context{
 		OrganizationID: job.OrganizationID, ActorType: tenant.ActorTypeSystem,

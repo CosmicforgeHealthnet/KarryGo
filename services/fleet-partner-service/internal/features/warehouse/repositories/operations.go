@@ -24,13 +24,23 @@ func scanDock(row pgx.Row) (models.DockAppointment, error) {
 	return v, e
 }
 
-// LockDock serializes appointment booking on one dock for the transaction.
-func (r *Repository) LockDock(ctx context.Context, q database.Querier, org, dockLocationID string) {
-	_, _ = r.q(q).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, org+":"+dockLocationID)
+// LockDock serializes appointment booking and confirmation on one dock for
+// the transaction. A failed lock is returned: checking for overlap without
+// holding it would let two concurrent writers both see a free window.
+func (r *Repository) LockDock(ctx context.Context, q database.Querier, org, dockLocationID string) error {
+	_, e := r.q(q).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, org+":"+dockLocationID)
+	return e
 }
 
-func (r *Repository) DockConflict(ctx context.Context, q database.Querier, org, dockLocationID string, start, end time.Time) bool {
-	return r.exists(ctx, q, `SELECT EXISTS(SELECT 1 FROM fleet_partner_dock_appointments WHERE organization_id=$1 AND dock_location_id=$2 AND status NOT IN('COMPLETED','NO_SHOW','CANCELLED') AND window_start<$4 AND window_end>$3)`, org, dockLocationID, start, end)
+// DockConflict reports whether another active appointment (any status other
+// than COMPLETED, NO_SHOW or CANCELLED) on the dock overlaps [start, end).
+// excludeID is the appointment being re-activated or edited, so it is never
+// counted against itself; pass "" when booking a new one. Callers hold
+// LockDock.
+func (r *Repository) DockConflict(ctx context.Context, q database.Querier, org, dockLocationID string, start, end time.Time, excludeID string) (bool, error) {
+	var ok bool
+	e := r.q(q).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM fleet_partner_dock_appointments WHERE organization_id=$1 AND dock_location_id=$2 AND id<>$5 AND status NOT IN('COMPLETED','NO_SHOW','CANCELLED') AND window_start<$4 AND window_end>$3)`, org, dockLocationID, start, end, excludeID).Scan(&ok)
+	return ok, e
 }
 
 func (r *Repository) InsertDock(ctx context.Context, q database.Querier, v models.DockAppointment) (models.DockAppointment, error) {
