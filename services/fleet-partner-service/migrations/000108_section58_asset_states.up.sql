@@ -1,3 +1,4 @@
+-- SECTION30-CLEANUP-RELEASE: CHECK widening and additive tables/columns only; the only UPDATE re-activates the platform-default approval policy row this migration inserts (if a rollback archived it). No rows are deleted and no released column is dropped.
 -- Section 58.7 (W2): asset RESERVED and INSPECTION_DUE states, time-bounded
 -- reservations, a database guard that enforces the asset transition matrix
 -- on every write, and the platform-default approval policy for retirement.

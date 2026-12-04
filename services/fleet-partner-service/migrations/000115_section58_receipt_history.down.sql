@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS fleet_partner_warehouse_receipt_status_history;

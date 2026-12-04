@@ -15,6 +15,7 @@ import (
 type OperationsUseCases interface {
 	CreateWarehouseReceipt(ctx context.Context, t tenant.Context, in models.ReceiptCreateInput) (models.WarehouseReceipt, error)
 	GetWarehouseReceipt(ctx context.Context, t tenant.Context, id string) (models.WarehouseReceipt, error)
+	WarehouseReceiptHistory(ctx context.Context, t tenant.Context, id string) ([]models.ReceiptStatusChange, error)
 	ListWarehouseReceipts(ctx context.Context, t tenant.Context) ([]models.WarehouseReceipt, error)
 	ReceiptCommand(ctx context.Context, t tenant.Context, id, command string, in models.ReceiptCommandInput) (models.WarehouseReceipt, error)
 	ListPutawayTasks(ctx context.Context, t tenant.Context) ([]models.PutawayTask, error)
@@ -44,6 +45,8 @@ func operationsRoutes() []Route {
 		{"GET", "/warehouse-receipts", "listWarehouseReceipts", "warehouse_receipts.read", inv, "corporate", false, false},
 		{"POST", "/warehouse-receipts", "createWarehouseReceipt", "warehouse_receipts.manage", inv, "corporate", true, false},
 		{"GET", "/warehouse-receipts/:receiptId", "getWarehouseReceipt", "warehouse_receipts.read", inv, "corporate", false, false},
+		// Section 58.10 (W2): receipt status history.
+		{"GET", "/warehouse-receipts/:receiptId/status-history", "getWarehouseReceiptHistory", "warehouse_receipts.read", inv, "corporate", false, false},
 		{"POST", "/warehouse-receipts/:receiptId/arrive", "arriveWarehouseReceipt", "warehouse_receipts.manage", inv, "corporate", true, true},
 		{"POST", "/warehouse-receipts/:receiptId/receive", "receiveWarehouseReceipt", "warehouse_receipts.manage", inv, "corporate", true, true},
 		{"POST", "/warehouse-receipts/:receiptId/resolve-discrepancy", "resolveWarehouseReceiptDiscrepancy", "warehouse_receipts.manage", inv, "corporate", true, true},
@@ -98,6 +101,8 @@ func (h *Handler) operations(c *gin.Context, t tenant.Context, r Route) (out any
 		out, err = s.CreateWarehouseReceipt(c, t, b)
 	case "getWarehouseReceipt":
 		out, err = s.GetWarehouseReceipt(c, t, c.Param("receiptId"))
+	case "getWarehouseReceiptHistory":
+		out, err = s.WarehouseReceiptHistory(c, t, c.Param("receiptId"))
 	case "arriveWarehouseReceipt", "receiveWarehouseReceipt", "resolveWarehouseReceiptDiscrepancy", "completeWarehouseReceipt", "cancelWarehouseReceipt":
 		var b models.ReceiptCommandInput
 		if !bound(&b) {

@@ -359,6 +359,12 @@ func (s *Service) Receipt(ctx context.Context, t tenant.Context, in models.Recei
 		if x = s.recordCustodyTx(ctx, tx, t, in); x != nil {
 			return x
 		}
+		// Section 58.10: the legacy direct-stock receipt goes through the
+		// receipt aggregate, so every receipt has a receipt record, a line
+		// and the full status history, never stock without one.
+		if x = s.directReceiptAggregate(ctx, tx, t, in, item.ID); x != nil {
+			return x
+		}
 		return s.record(ctx, tx, t, "inventory.received.v1", "inventory_item", item.ID, item.Version, map[string]any{"inventoryItemId": item.ID, "movementId": movement.ID, "quantity": movement.Quantity, "unit": item.Unit})
 	})
 	return item, e
@@ -467,4 +473,37 @@ func (s *Service) Move(ctx context.Context, t tenant.Context, id string, in mode
 		return s.record(ctx, tx, t, "inventory.moved.v1", "inventory_item", id, item.Version+1, map[string]any{"inventoryItemId": id, "movementId": v.ID, "movementType": v.MovementType, "quantity": v.Quantity})
 	})
 	return v, e
+}
+
+// directReceiptAggregate records a direct stock receipt as a one-line
+// warehouse receipt walked EXPECTED -> ARRIVED -> RECEIVED -> COMPLETED in
+// the caller's transaction, each move appended to the status history.
+func (s *Service) directReceiptAggregate(ctx context.Context, tx pgx.Tx, t tenant.Context, in models.ReceiptInput, itemID string) error {
+	now := s.o.Now()
+	receipt, e := s.ops().InsertReceipt(ctx, tx, models.WarehouseReceipt{ID: ids.New("whr"), OrganizationID: t.OrganizationID,
+		WarehouseID: in.WarehouseID, ReceiptNumber: "DIRECT-" + in.CorrelationID, SourceType: "OTHER",
+		SourceReference: in.CorrelationID, ReceivingLocationID: in.LocationID, ExpectedAt: &now}, t.ActorID)
+	if e != nil {
+		return e
+	}
+	if e = s.ops().InsertReceiptHistory(ctx, tx, t.OrganizationID, receipt.ID, "", receipt.Status, "DIRECT_RECEIPT", t.ActorID, "", receipt.Version); e != nil {
+		return e
+	}
+	line, e := s.ops().InsertReceiptLine(ctx, tx, t.OrganizationID, models.ReceiptLine{ID: ids.New("whrl"), ReceiptID: receipt.ID, LineNumber: 1,
+		SKU: in.SKU, OwnerType: in.OwnerType, OwnerReference: in.OwnerReference, LotReference: in.LotReference,
+		SerialReference: in.SerialReference, Unit: in.Unit, ExpectedQuantity: in.Quantity})
+	if e != nil {
+		return e
+	}
+	if e = s.ops().RecordLineReceipt(ctx, tx, t.OrganizationID, line.ID, models.ReceiveLineInput{LineID: line.ID, ReceivedQuantity: in.Quantity},
+		in.Quantity, "NONE", itemID, "", t.ActorID, now); e != nil {
+		return e
+	}
+	for _, next := range []string{"ARRIVED", "RECEIVED", "COMPLETED"} {
+		if receipt, e = s.ops().TransitionReceipt(ctx, tx, t.OrganizationID, receipt.ID, receipt.Version, receipt.Status, next, "", "DIRECT_RECEIPT", t.ActorID, ""); e != nil {
+			return e
+		}
+	}
+	return s.record(ctx, tx, t, "warehouse_receipt.completed.v1", "warehouse_receipt", receipt.ID, receipt.Version,
+		map[string]any{"receiptId": receipt.ID, "warehouseId": receipt.WarehouseID, "status": receipt.Status, "direct": true})
 }

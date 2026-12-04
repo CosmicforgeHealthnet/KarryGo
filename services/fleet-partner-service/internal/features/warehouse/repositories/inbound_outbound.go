@@ -11,6 +11,7 @@ import (
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/warehouse/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
+	"cosmicforge/logistics/shared/go/apperrors"
 )
 
 // ---------------------------------------------------------------------------
@@ -103,13 +104,42 @@ func (r *Repository) ResolveLineDiscrepancy(ctx context.Context, q database.Quer
 	return tag.RowsAffected(), e
 }
 
-// TransitionReceipt moves a receipt under optimistic concurrency.
-func (r *Repository) TransitionReceipt(ctx context.Context, q database.Querier, org, id string, expected int64, next, yardVisitID string) (models.WarehouseReceipt, error) {
-	return scanReceipt(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_warehouse_receipts SET status=$4,yard_visit_id=COALESCE(NULLIF($5,''),yard_visit_id),
+// TransitionReceipt moves a receipt under optimistic concurrency. The move
+// must be in the Section 58.10 matrix and the row must still hold from; it
+// is appended to the receipt status history in the same transaction.
+func (r *Repository) TransitionReceipt(ctx context.Context, q database.Querier, org, id string, expected int64, from, next, yardVisitID, command, actor, reason string) (models.WarehouseReceipt, error) {
+	if !models.CanTransitionReceipt(from, next) {
+		return models.WarehouseReceipt{}, apperrors.Conflict("The receipt cannot move to that status.", nil)
+	}
+	out, e := scanReceipt(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_warehouse_receipts SET status=$4,yard_visit_id=COALESCE(NULLIF($5,''),yard_visit_id),
  arrived_at=CASE WHEN $4='ARRIVED' THEN now() ELSE arrived_at END,
  received_at=CASE WHEN $4='RECEIVED' AND received_at IS NULL THEN now() ELSE received_at END,
  completed_at=CASE WHEN $4 IN('COMPLETED','CANCELLED') THEN now() ELSE completed_at END,
- version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$3 RETURNING `+receiptCols, org, id, expected, next, yardVisitID))
+ version=version+1,updated_at=now() WHERE organization_id=$1 AND id=$2 AND version=$3 AND status=$6 RETURNING `+receiptCols, org, id, expected, next, yardVisitID, from))
+	if e != nil {
+		return out, e
+	}
+	return out, r.InsertReceiptHistory(ctx, q, org, id, from, next, command, actor, reason, out.Version)
+}
+
+// InsertReceiptHistory appends one receipt status change.
+func (r *Repository) InsertReceiptHistory(ctx context.Context, q database.Querier, org, receiptID, from, to, command, actor, reason string, version int64) error {
+	_, e := r.q(q).Exec(ctx, `INSERT INTO fleet_partner_warehouse_receipt_status_history(id,organization_id,receipt_id,previous_status,new_status,command,actor_id,reason,receipt_version)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		ids.New("wrh"), org, receiptID, from, to, command, actor, reason, version)
+	return e
+}
+
+// ReceiptHistory lists a receipt's status changes, oldest first.
+func (r *Repository) ReceiptHistory(ctx context.Context, org, receiptID string) ([]models.ReceiptStatusChange, error) {
+	rows, e := r.db.Query(ctx, `SELECT previous_status,new_status,command,actor_id,reason,receipt_version,occurred_at FROM fleet_partner_warehouse_receipt_status_history WHERE organization_id=$1 AND receipt_id=$2 ORDER BY occurred_at,receipt_version`, org, receiptID)
+	if e != nil {
+		return nil, e
+	}
+	return collect(rows, func(row pgx.Row) (models.ReceiptStatusChange, error) {
+		var v models.ReceiptStatusChange
+		e := row.Scan(&v.PreviousStatus, &v.NewStatus, &v.Command, &v.ActorID, &v.Reason, &v.ReceiptVersion, &v.OccurredAt)
+		return v, e
+	})
 }
 
 // ---------------------------------------------------------------------------

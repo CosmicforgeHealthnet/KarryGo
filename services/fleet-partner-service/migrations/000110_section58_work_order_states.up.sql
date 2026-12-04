@@ -1,3 +1,4 @@
+-- SECTION30-CLEANUP-RELEASE: CHECK widening and additive tables/columns only; the only UPDATE re-activates the platform-default approval policy row this migration inserts (if a rollback archived it). No rows are deleted and no released column is dropped.
 -- Section 58.8 (W2): work-order SCHEDULED, WAITING_PARTS, QUALITY_CHECK and
 -- RETURNED_TO_SERVICE; estimated cost for threshold approval; requester and
 -- submitter for the requester-is-not-approver rule; the approval request a

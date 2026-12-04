@@ -1,3 +1,4 @@
+-- SECTION30-CLEANUP-RELEASE: CHECK widening and additive tables/columns only; the only UPDATE re-activates the platform-default approval policy row this migration inserts (if a rollback archived it). No rows are deleted and no released column is dropped.
 -- Section 58.9 (W2): invoice REJECTED and VOIDED states, submitter/approver
 -- for the self-approval rule, an append-only status history, and the
 -- platform-default approval policy for voiding an issued invoice.

@@ -237,3 +237,32 @@ type GateEventInput struct {
 type LocationRef struct {
 	ID, WarehouseID, Code, Type, Status string
 }
+
+// receiptTransitions is the Section 58.10 warehouse receipt matrix. A
+// RECEIVE pass may leave a receipt in RECEIVING or EXCEPTION, so those
+// states may repeat.
+var receiptTransitions = map[string]map[string]bool{
+	"DRAFT":               {"EXPECTED": true, "CANCELLED": true},
+	"EXPECTED":            {"ARRIVED": true, "CANCELLED": true},
+	"ARRIVED":             {"RECEIVING": true, "EXCEPTION": true, "RECEIVED": true},
+	"RECEIVING":           {"RECEIVING": true, "EXCEPTION": true, "RECEIVED": true},
+	"EXCEPTION":           {"RECEIVING": true, "EXCEPTION": true, "RECEIVED": true},
+	"RECEIVED":            {"PUTAWAY_IN_PROGRESS": true, "COMPLETED": true},
+	"PUTAWAY_IN_PROGRESS": {"COMPLETED": true},
+	"COMPLETED":           {},
+	"CANCELLED":           {},
+}
+
+// CanTransitionReceipt reports whether a receipt may move from -> to.
+func CanTransitionReceipt(from, to string) bool { return receiptTransitions[from][to] }
+
+// ReceiptStatusChange is one row of the receipt status history.
+type ReceiptStatusChange struct {
+	PreviousStatus string    `json:"previousStatus"`
+	NewStatus      string    `json:"newStatus"`
+	Command        string    `json:"command"`
+	ActorID        string    `json:"actorId"`
+	Reason         string    `json:"reason"`
+	ReceiptVersion int64     `json:"receiptVersion"`
+	OccurredAt     time.Time `json:"occurredAt"`
+}
