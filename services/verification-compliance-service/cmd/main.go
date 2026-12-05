@@ -16,6 +16,7 @@ import (
 	"cosmicforge/logistics/services/verification-compliance-service/internal/features/adminsnapshot"
 	assetcapability "cosmicforge/logistics/services/verification-compliance-service/internal/features/assetcapability"
 	organizations "cosmicforge/logistics/services/verification-compliance-service/internal/features/organizations"
+	providers "cosmicforge/logistics/services/verification-compliance-service/internal/features/providers"
 	vendors "cosmicforge/logistics/services/verification-compliance-service/internal/features/vendors"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminevents"
@@ -145,6 +146,19 @@ func main() {
 		}
 	})
 
+	// C6: provider and vehicle decisions return to the source service that
+	// opened the case, over the same per-authority callback pairs.
+	providerCallbacks := providers.NewCallbackWorker(db, map[string]providers.Endpoint{
+		"driver-taxi-service":              {BaseURL: cfg.TaxiCallbackURL, Secret: []byte(cfg.TaxiCallbackSecret)},
+		"driver-dispatch-delivery-service": {BaseURL: cfg.DispatchCallbackURL, Secret: []byte(cfg.DispatchCallbackSecret)},
+		"driver-hauling-service":           {BaseURL: cfg.HaulingCallbackURL, Secret: []byte(cfg.HaulingCallbackSecret)},
+	}, 5*time.Second)
+	if providerCallbacks.Targets() > 0 {
+		workers = append(workers, tickerWorker("verification provider callback", 10*time.Second, func(runCtx context.Context) error {
+			return providerCallbacks.Process(runCtx, "verification-provider-callback", 25)
+		}))
+	}
+
 	// Section 18: automated pre-verification (advisory only) and vendor case
 	// expiry. Both default off.
 	if cfg.AutomationEnabled {
@@ -206,6 +220,7 @@ func main() {
 			organizations.Register(group, organizations.New(db, cfg.PrivateAPIEnabled), verifier, allowed, split(cfg.OrganizationDecisionCallers))
 			vendors.Register(group, vendors.New(db, cfg.PrivateAPIEnabled, allowed), verifier)
 			assetcapability.Register(group, assetHandler, verifier)
+			providers.Register(group, providers.New(db, cfg.PrivateAPIEnabled && cfg.ProviderIntakeEnabled, split(cfg.ProviderIntakeCallers)), verifier)
 		},
 		RegisterRoot: func(router *gin.Engine) {
 			verificationAdmin.RegisterOn(router.Group(""))

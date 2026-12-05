@@ -75,6 +75,15 @@ type Config struct {
 	// platform-events ingest at FleetEventsURL, signed with FleetEventsSecret.
 	// Default false.
 	FleetPlatformEventsEnabled bool
+
+	// C6: provider and vehicle intake. ProviderIntakeEnabled
+	// (VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_ENABLED) opens the signed intake
+	// used by dispatch, taxi and hauling; ProviderIntakeCallers
+	// (VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_CALLERS) is its allowlist. A
+	// caller may only ever submit its own subject types. Decisions return over
+	// the per-authority callback pairs above.
+	ProviderIntakeEnabled bool
+	ProviderIntakeCallers string
 }
 
 func Load() Config {
@@ -111,6 +120,9 @@ func Load() Config {
 
 		// X4 (Fleet gap 60-2).
 		FleetPlatformEventsEnabled: getEnv("VERIFICATION_COMPLIANCE_FLEET_PLATFORM_EVENTS_ENABLED", "false") == "true",
+
+		ProviderIntakeEnabled: getEnv("VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_ENABLED", "false") == "true",
+		ProviderIntakeCallers: getEnv("VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_CALLERS", "driver-dispatch-delivery-service,driver-taxi-service,driver-hauling-service"),
 	}
 }
 
@@ -145,6 +157,14 @@ func (c Config) Validate() error {
 		}
 	}
 	p = append(p, c.validateAssetCapability()...)
+	if c.ProviderIntakeEnabled {
+		if !c.PrivateAPIEnabled {
+			p = append(p, "VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_ENABLED requires VERIFICATION_COMPLIANCE_PRIVATE_API_ENABLED")
+		}
+		if strings.TrimSpace(c.ProviderIntakeCallers) == "" {
+			p = append(p, "VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_CALLERS is required when the provider intake is enabled")
+		}
+	}
 	if c.ExternalAuthority != "" && c.ExternalAuthority != "disabled" {
 		p = append(p, "VERIFICATION_COMPLIANCE_EXTERNAL_AUTHORITY: no external verification provider is contracted; only \"disabled\" is accepted")
 	}
