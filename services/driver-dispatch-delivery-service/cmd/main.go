@@ -5,6 +5,7 @@ import (
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/adminintervention"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/adminresources"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/analyticsproducer"
+	ridechat "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/chat"
 	"errors"
 	"log"
 	"net/http"
@@ -399,6 +400,16 @@ func main() {
 				ServiceName: movement.SourceService, Secret: cfg.CustomerServiceSecret,
 			},
 		}).Run(ctx, 5*time.Second)
+	}
+
+	// Customer-rider chat for directly booked deliveries (migration 000081):
+	// switched on for every connection only when chat is configured. A
+	// failure never stops the service: the deliveries just have no chat.
+	if err := ridechat.SetFeed(ctx, db, cfg.CommunicationURL != ""); err != nil {
+		log.Printf("set chat feed: %v (deliveries run without customer-rider chat)", err)
+	}
+	if cfg.CommunicationURL != "" {
+		go (&ridechat.OutboxWorker{DB: db, URL: cfg.CommunicationURL, Secret: cfg.CommunicationSecret}).Run(ctx)
 	}
 
 	engine := router.New(cfg, db, redisClient, authService, requestService, tripService, bookingService, mediaClient)

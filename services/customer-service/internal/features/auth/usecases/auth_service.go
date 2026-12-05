@@ -1,9 +1,9 @@
 package authusecases
 
 import (
-	"log"
 	"context"
 	"crypto/hmac"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,6 +30,7 @@ type AccountStanding interface {
 }
 
 type AuthService struct {
+	chatCutOff func(customerID string)
 	standing   AccountStanding
 	customers  profilerepositories.CustomerRepository
 	sessions   authrepositories.RefreshSessionRepository
@@ -340,8 +341,15 @@ func (s *AuthService) DeleteAccount(ctx context.Context, customerID string) erro
 	if _, err := s.deletions.DeleteAccount(ctx, customerID); err != nil {
 		return apperrors.Internal("Your account could not be deleted. Please try again.", err)
 	}
+	if s.chatCutOff != nil {
+		s.chatCutOff(customerID)
+	}
 	return nil
 }
+
+// OnAccountClosed sets what runs once an account is deleted: chat and calls
+// end at once.
+func (s *AuthService) OnAccountClosed(fn func(customerID string)) { s.chatCutOff = fn }
 
 func (s *AuthService) AccessSigner() *sharedauth.TokenSigner {
 	return s.accessSigner

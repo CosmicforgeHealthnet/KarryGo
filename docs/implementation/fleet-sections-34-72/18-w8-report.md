@@ -39,7 +39,7 @@ Commits `09fb9dd2`, `246616eb`.
 ### driver-dispatch-delivery-service
 Commit `c8873db8`.
 - Flag `DISPATCH_FLEET_EVENTS_CONSUMER_ENABLED=false`. Fleet is authenticated with the existing `FLEET_PARTNER_SERVICE_SECRET`, and config refuses to start if the flag is on and the secret is missing.
-- Migration `000081_fleet_event_inbox` (up/down): `dispatch_fleet_event_inbox`.
+- Migration `000082_fleet_event_inbox` (up/down): `dispatch_fleet_event_inbox`.
 - `internal/features/restrictions/fleet_events.go` (`FleetEventApplier`), `internal/router/router.go` (wiring), `internal/config/config.go`, `.env.example`.
 - `internal/features/marketplace/eligibility.go`: `ValidateProvider` now also checks `{PROVIDER, organizationMembershipId}`. Every caller (marketplace accept, private execution, the internal eligibility route) already passes it.
 - Gates now enforced from events: organization and membership in marketplace and private-execution eligibility; asset in vehicle eligibility. The online gate is unchanged (provider-level only).
@@ -48,7 +48,7 @@ Commit `c8873db8`.
 ### driver-taxi-service
 Commit `fb80102a`.
 - Flag `TAXI_FLEET_EVENTS_CONSUMER_ENABLED=false`. Needs a `fleet-partner-service` entry in `TAXI_SERVICE_SECRETS` (validated).
-- Migration `032_fleet_event_inbox` (up/down).
+- Migration `034_fleet_event_inbox` (up/down).
 - `restrictions/fleet_events.go`, `cmd/main.go` (root route), `internal/config/config.go`, `.env.example`.
 - The managed-execution and private-execution gates already check ORGANIZATION, PROVIDER, membership and ASSET, so they need no change.
 - Test: same integration test as Dispatch. PASS.
@@ -56,7 +56,7 @@ Commit `fb80102a`.
 ### driver-hauling-service
 Commit `b4784766`.
 - Flag `HAULING_FLEET_EVENTS_CONSUMER_ENABLED=false`. Needs a `fleet-partner-service` entry in `HAULING_SERVICE_SECRETS` (validated).
-- Migration `037_fleet_event_inbox` (up/down).
+- Migration `039_fleet_event_inbox` (up/down).
 - `restrictions/fleet_events.go`, `cmd/main.go`, `internal/config/config.go`, `.env.example`.
 - `privateexecution/service.go`: also checks `{PROVIDER, organizationMembershipId}` and skips empty subjects.
 - The marketplace matcher already skips ASSET-restricted trucks (global), so blocked vehicles stop matching. Known gap, not closed: the hauling marketplace matcher does not know a provider's organization, so an ORGANIZATION restriction is enforced at private execution only, not in open marketplace matching.
@@ -129,9 +129,9 @@ Commit `2c6b589a`.
 `ANALYTICS_FLEET_EVENTS_ENABLED`, `NOTIFICATION_FLEET_EVENTS_ENABLED`.
 
 ## Migrations added (none in Fleet)
-- Dispatch `000081_fleet_event_inbox`
-- Taxi `032_fleet_event_inbox`
-- Hauling `037_fleet_event_inbox`
+- Dispatch `000082_fleet_event_inbox`
+- Taxi `034_fleet_event_inbox`
+- Hauling `039_fleet_event_inbox`
 - Support `012_fleet_support_case_outbox`
 - Analytics `012_fleet_events`
 - Notification `013_fleet_event_inbox`

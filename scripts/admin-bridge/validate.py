@@ -136,34 +136,32 @@ def main():
     nginx = (ROOT / "deploy/platform/nginx/api-gateway.staging.karryam.com.conf").read_text()
     assert nginx.index("location ~* ^/api/v1/admin") < nginx.index("location /api/v1/")
     assert nginx.index("location ~* ^/internal(/|$)") < nginx.index("proxy_pass")
-    # Manual-only releases replace the old broad auto-deploy planner. Keep the
-    # isolation invariant for BOTH deployment paths, not a historical grep.
-    for name in ("deploy-platform.yml", "deploy-vendor-service.yml"):
-        workflow = yaml.load((ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
-        assert set(workflow["on"]) == {"workflow_dispatch"}
-        inputs = workflow["on"]["workflow_dispatch"]["inputs"]
-        expected_inputs = {"release_sha", "services", "restore_run_id"}
-        if name == "deploy-platform.yml":
-            expected_inputs |= {"operation", "backup_run_id"}
-            assert inputs["operation"]["options"] == ["deploy", "smtp-inspect", "smtp-activate", "smtp-rollback"]
-            assert inputs["operation"]["default"] == "deploy"
-            smtp = workflow["jobs"]["smtp"]
-            assert smtp["environment"] == "staging"
-            assert "github.ref == 'refs/heads/staging'" in smtp["if"]
-            smtp_steps = smtp["steps"]
-            prepare = next(i for i, s in enumerate(smtp_steps) if s.get("run") == "python scripts/release/smtp_activate.py request")
-            receipt = next(i for i, s in enumerate(smtp_steps) if s.get("run") == "python scripts/release/smtp_activate.py wait")
-            assert prepare < receipt
-            assert "secrets." not in str(smtp)
-            assert smtp["permissions"]["deployments"] == "read"
-        assert set(inputs) == expected_inputs
-        job = workflow["jobs"]["release"]
-        assert job["environment"] == "staging"
-        steps = job["steps"]
-        check = next(i for i, s in enumerate(steps) if "gate.py --kind" in s.get("run", ""))
-        deploy = next(i for i, s in enumerate(steps) if s.get("run") == "python scripts/release/execute.py deploy")
-        assert check < deploy
-        assert "secrets.VPS_" not in str(workflow)
+    # Routine staging releases run only through deploy-staging-auto.yml, which
+    # sends Admin through its isolated staging-special.sh path. The legacy
+    # manual release entrypoints are retired; the remaining manual workflow is
+    # SMTP maintenance only and never deploys images.
+    assert not (ROOT / ".github/workflows/deploy-vendor-service.yml").exists()
+    workflow = yaml.load((ROOT / ".github/workflows/deploy-platform.yml").read_text(), Loader=yaml.BaseLoader)
+    assert set(workflow["on"]) == {"workflow_dispatch"}
+    inputs = workflow["on"]["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"release_sha", "services", "restore_run_id", "operation", "backup_run_id"}
+    assert inputs["operation"]["options"] == ["smtp-inspect", "smtp-activate", "smtp-rollback"]
+    assert set(workflow["jobs"]) == {"smtp"}
+    smtp = workflow["jobs"]["smtp"]
+    assert smtp["environment"] == "staging"
+    assert "github.ref == 'refs/heads/staging'" in smtp["if"]
+    smtp_steps = smtp["steps"]
+    prepare = next(i for i, s in enumerate(smtp_steps) if s.get("run") == "python scripts/release/smtp_activate.py request")
+    receipt = next(i for i, s in enumerate(smtp_steps) if s.get("run") == "python scripts/release/smtp_activate.py wait")
+    assert prepare < receipt
+    assert "secrets." not in str(smtp)
+    assert smtp["permissions"]["deployments"] == "read"
+    assert "secrets.VPS_" not in str(workflow)
+    auto = (ROOT / ".github/workflows/deploy-staging-auto.yml").read_text()
+    assert "secrets.VPS_" not in auto
+    special = (ROOT / "deploy/platform/bin/staging-special.sh").read_text()
+    assert 'python3 "$PLATFORM_DIR/bin/admin-auto-deploy.py" "$image" deploy' in special
+    assert "admin-backoffice-service" in (ROOT / "deploy/platform/bin/auto-deploy-one.sh").read_text()
     print(f"OpenAPI 3.1, {len(schemas)} schemas, fixtures, capability states and deployment source checks passed")
 
 if __name__ == "__main__":

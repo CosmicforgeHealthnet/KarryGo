@@ -87,6 +87,14 @@ type Service struct {
 	inventory InventoryAuthority
 	missions  MissionAuthority
 
+	// chat reaches communication-service for vendor app chat; nil keeps the
+	// chat routes answering "not available".
+	chat ChatClient
+	// chatRiderName replaces the rider name lookup in tests.
+	chatRiderName func(ctx context.Context, businessID string) (string, error)
+	// chatBranchName replaces the branch lookup in tests.
+	chatBranchName func(ctx context.Context, businessID, branchID string) (string, error)
+
 	// fulfilmentProjection is the operational fulfilment aggregate. Optional:
 	// nil means an order activates exactly as it did before the aggregate
 	// existed, rather than failing because traceability is unavailable.

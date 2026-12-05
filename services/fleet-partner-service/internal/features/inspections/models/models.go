@@ -80,7 +80,7 @@ const (
 )
 
 // NormalizeResult maps a stored result to the Appendix B vocabulary, so rows
-// written before migration 000111 read the same as new ones.
+// written before migration 000112 read the same as new ones.
 func NormalizeResult(result string) string {
 	switch result {
 	case LegacyResultFail:

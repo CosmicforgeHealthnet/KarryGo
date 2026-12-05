@@ -56,7 +56,9 @@ func (h *BookingHandler) GetBookingProvider(c *gin.Context) {
 		return
 	}
 	phone := ""
-	if phoneVisibleStatuses[booking.Status] {
+	// With in-app chat and calls on, the customer never receives the
+	// driver's number.
+	if phoneVisibleStatuses[booking.Status] && !h.hideDriverPhone {
 		phone = provider.Phone
 	}
 	c.JSON(nethttp.StatusOK, gin.H{"success": true, "data": gin.H{

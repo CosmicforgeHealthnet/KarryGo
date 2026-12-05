@@ -29,6 +29,8 @@ required |= {"TestPostgresCompleteManifestReleasesMissionSuccessAndFreezesMember
 required |= {"TestPostgresDispatchUnmatchedDemandReleasesCompleteUnderAttestedCoverage", "TestPostgresEnrolledPopulationsReleaseCompleteOnlyWhenTiled", "TestPostgresDeclaredUnattestedPopulationStillRefusesComplete", "TestPostgresDispatchMissionOutcomesCountEachMissionOncePerKind", "TestPostgresDispatchRecoveryOutcomesAndResolutionDurations", "TestPostgresAttestedUnmatchedDemandReleasesComplete", "TestDemandUnmatchedUnknownWithoutAuthoritativeEvent", "TestUnattestedPopulationDeclarationIsClosedAndExact", "TestPostgresProducerCountsDeclaredUnattestedAndRefusesUndeclared"}
 # Sections 16-38: event pipeline, HQ department routes, simulated HQ scenarios.
 required |= {"TestPostgresEventInboxDedupeVersionFenceGapAndQuarantine", "TestPostgresConcurrentDuplicateDeliveriesApplyOnce", "TestPostgresFeedCursorScopeAndMonotonicAck", "TestPostgresBackfillReconciliationAndPartialCoverage", "TestPostgresSignedIngressReplayAndCallerBinding", "TestPostgresHQBridgeRoutesEndToEnd", "TestHQRoutesDefaultDisabledAndWritesKillSwitch", "TestPostgresSimulatedHQScenarios", "TestPostgresSupportRemedyRequiresWalletConfirmedRefund", "TestPrivateMetricsAreLowCardinalityAndProbeOnly"}
+# HQ support in Karryam chats.
+required |= {"TestHQSupportChatsActForVerifiedStaffOnly", "TestHQSupportChatsRefuseBadRequests", "TestHQSupportChatsMapOwnerRefusalsAndNeedTheFlag"}
 if args.suite == "gateway":
     required = {"TestPublicAdminIsolation", "TestForgedHQHeadersAreStrippedFromPublicRoutes", "TestPostgresRefreshRotationAndMigrationReplay"}
 assert not failures, f"Failed/skipped tests: {[(e.get('Package'), e.get('Test')) for e in failures]}"

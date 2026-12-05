@@ -325,6 +325,16 @@ func (s *Store) ListOrdersAwaitingActivation(
 		                   SELECT 1 FROM commerce_order_mission_allocations a
 		                    WHERE a.vendor_order_id=v.id)
 		         )
+		         -- The vendor's own riders deliver it: activation opens the
+		         -- fulfilment units their delivery job is built from. Without
+		         -- this a paid food order (no stock hold, no platform mission)
+		         -- was never activated and its rider never got the job.
+		         OR (
+		              v.delivery_responsibility='VENDOR_OWN_DELIVERY'
+		              AND NOT EXISTS(
+		                   SELECT 1 FROM commerce_fulfilment_units u
+		                    WHERE u.vendor_order_id=v.id)
+		         )
 		       )
 		 ORDER BY p.id
 		 LIMIT $1`, limit)

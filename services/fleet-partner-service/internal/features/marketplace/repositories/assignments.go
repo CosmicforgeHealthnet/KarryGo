@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/features/fleetchat"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/marketplace/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/concurrency"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
@@ -280,7 +281,10 @@ func (r *AssignmentRepository) Transition(ctx context.Context, q database.Querie
 	if err != nil {
 		return fmt.Errorf("marketplace: append assignment history: %w", err)
 	}
-	return nil
+	// The driver's chat with the company opens or closes with this move.
+	return fleetchat.Append(ctx, q, fleetchat.Move{AssignmentID: current.ID, OrganizationID: current.OrganizationID,
+		ProviderID: current.ExecutingProviderID, SourceService: current.SourceService, From: current.Status, To: toStatus,
+		Version: expectedVersion + 1, CorrelationID: entry.CorrelationID})
 }
 
 // SetExecutionStatus records the outcome of the external execution command.

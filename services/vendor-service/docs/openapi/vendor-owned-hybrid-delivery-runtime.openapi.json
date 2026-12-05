@@ -211,6 +211,36 @@
         },
         "summary": "Start or recover a pre-custody Vendor to platform fallback"
       }
+    },
+    "/api/v1/vendor/delivery/rider/missions/{missionId}/pickup-code": {
+      "get": {
+        "operationId": "vendor_owned_hybrid_delivery_runtime_openapi_get_api_v1_vendor_delivery_rider_missions_missionId_pickup_code",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "missionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The assigned rider's live pickup code (otp, qr_token, expires_at); never cached"
+          },
+          "404": {
+            "description": "Not assigned"
+          },
+          "409": {
+            "description": "Not on the way to or at the pickup"
+          },
+          "503": {
+            "description": "Handover authority unavailable"
+          }
+        },
+        "summary": "Show the assigned Vendor Rider the code branch staff check at pickup"
+      }
     }
   }
 }

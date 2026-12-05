@@ -13,6 +13,11 @@ import (
 // TAXI_FLEET_MARKETPLACE_FEED_ENABLED.
 const FleetMarketplaceFeedSetting = "taxi.fleet_marketplace_feed"
 
+// ChatFeedSetting switches the taxi_bookings customer-driver chat triggers
+// (migration 032) on for this service's connections, set only when chat is
+// configured.
+const ChatFeedSetting = "taxi.chat_feed"
+
 // PoolOption adjusts the pool configuration.
 type PoolOption func(*pgxpool.Config)
 

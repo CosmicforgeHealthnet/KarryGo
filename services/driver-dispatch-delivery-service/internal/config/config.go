@@ -11,6 +11,11 @@ import (
 )
 
 type Config struct {
+	// CommunicationURL and CommunicationSecret reach communication-service
+	// for rider chat and calls; both empty turns chat off.
+	CommunicationURL    string
+	CommunicationSecret []byte
+
 	AppEnv                     string
 	ServiceName                string
 	HTTPAddr                   string
@@ -340,10 +345,12 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
-		AppEnv:      getEnv("APP_ENV", "development"),
-		ServiceName: getEnv("SERVICE_NAME", "driver-dispatch-delivery-service"),
-		HTTPAddr:    getEnv("HTTP_ADDR", ":8103"),
-		DatabaseURL: getEnv("DISPATCH_DELIVERY_DATABASE_URL", "postgres://cosmicforge_logistics:cosmicforge_logistics@localhost:5435/dispatch_delivery_service?sslmode=disable"),
+		AppEnv:              getEnv("APP_ENV", "development"),
+		CommunicationURL:    getEnv("DISPATCH_COMMUNICATION_URL", ""),
+		CommunicationSecret: []byte(getEnv("DISPATCH_COMMUNICATION_SECRET", "")),
+		ServiceName:         getEnv("SERVICE_NAME", "driver-dispatch-delivery-service"),
+		HTTPAddr:            getEnv("HTTP_ADDR", ":8103"),
+		DatabaseURL:         getEnv("DISPATCH_DELIVERY_DATABASE_URL", "postgres://cosmicforge_logistics:cosmicforge_logistics@localhost:5435/dispatch_delivery_service?sslmode=disable"),
 		Redis: redisx.Config{
 			Addr:     getEnv("DISPATCH_DELIVERY_REDIS_ADDR", "localhost:6382"),
 			Password: os.Getenv("DISPATCH_DELIVERY_REDIS_PASSWORD"),
@@ -544,6 +551,9 @@ func Load() (Config, error) {
 	}
 	if cfg.OTPDebug && cfg.AppEnv != "development" && cfg.AppEnv != "test" {
 		return Config{}, fmt.Errorf("DISPATCH_RIDER_DEBUG_OTP is prohibited outside development/test")
+	}
+	if (cfg.CommunicationURL == "") != (len(cfg.CommunicationSecret) == 0) || (len(cfg.CommunicationSecret) > 0 && len(cfg.CommunicationSecret) < 32) {
+		return Config{}, fmt.Errorf("DISPATCH_COMMUNICATION_URL and DISPATCH_COMMUNICATION_SECRET must be set together, with a secret of at least 32 bytes")
 	}
 	if len(cfg.HandoverSecret) < 16 {
 		return Config{}, fmt.Errorf("HANDOVER_CODE_SECRET must contain at least 16 bytes")

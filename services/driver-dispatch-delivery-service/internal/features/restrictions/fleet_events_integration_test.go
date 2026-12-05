@@ -34,7 +34,7 @@ func TestFleetEventsBecomeEnforcedRestrictions(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	for table, file := range map[string]string{"dispatch_authority_restrictions": "000039_authority_restrictions.up.sql", "dispatch_fleet_event_inbox": "000081_fleet_event_inbox.up.sql"} {
+	for table, file := range map[string]string{"dispatch_authority_restrictions": "000039_authority_restrictions.up.sql", "dispatch_fleet_event_inbox": "000082_fleet_event_inbox.up.sql"} {
 		var exists bool
 		if err = pool.QueryRow(ctx, `SELECT to_regclass('public.'||$1) IS NOT NULL`, table).Scan(&exists); err != nil {
 			t.Fatal(err)

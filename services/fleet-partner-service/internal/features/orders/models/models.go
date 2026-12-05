@@ -145,7 +145,7 @@ func OrderPredecessors(target string) []string {
 // SpecStatus is the Section 58.5 / Appendix B name of an order status. The
 // stored vocabulary predates the spec; it is kept for compatibility and
 // mapped here (ADR-016, W2). Since X1 the same mapping is also stored as the
-// generated column spec_status (migration 000143; ADR-017), which a test
+// generated column spec_status (migration 000144; ADR-017), which a test
 // proves equal to this function for every status: AWAITING_APPROVAL is SUBMITTED, CONFIRMED and
 // PLANNED are READY_FOR_DISPATCH, IN_PROGRESS is IN_EXECUTION, and a
 // rejection returns the order to DRAFT for resubmission (recorded in its
@@ -224,7 +224,7 @@ type Order struct {
 	CancelledAt            *time.Time
 	CompletedAt            *time.Time
 	// SpecStatus is the stored Section 58.5 state (spec_status, a generated
-	// column over Status, migration 000143). It always equals
+	// column over Status, migration 000144). It always equals
 	// SpecStatus(Status).
 	SpecStatus string
 }

@@ -2,7 +2,7 @@ package models
 
 import "fmt"
 
-// Section 58.1 organization statuses added by migration 000107.
+// Section 58.1 organization statuses added by migration 000108.
 const (
 	OrganizationStatusRejected       = "REJECTED"
 	OrganizationStatusRestricted     = "RESTRICTED"

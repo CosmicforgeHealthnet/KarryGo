@@ -15,7 +15,7 @@ import (
 	"cosmicforge/logistics/shared/go/fleetevents"
 )
 
-// Tables owned by migration 000082.
+// Tables owned by migration 000083.
 const (
 	OutboxTable  = "dispatch_fleet_platform_outbox"
 	VersionTable = "dispatch_fleet_platform_event_versions"

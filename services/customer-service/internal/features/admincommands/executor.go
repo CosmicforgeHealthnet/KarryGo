@@ -54,6 +54,10 @@ const (
 )
 
 // Spec is the customer owner's fixed command dictionary.
+// ChatCutOff, when set, ends a customer's chat and calls at once when their
+// login is blocked (commcontract.Client.CutOff).
+var ChatCutOff func(customerID string)
+
 func Spec() admincommand.Spec {
 	spec, _ := admincommand.ForOwner(Owner)
 	return spec
@@ -158,6 +162,9 @@ func applyStanding(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (a
 				return empty, err
 			}
 			outcome = "LOGIN_BLOCKED_SESSIONS_REVOKED"
+			if ChatCutOff != nil {
+				ChatCutOff(in.SubjectID)
+			}
 		}
 	case "LIFT_RESTRICTION":
 		if current.restriction == RestrictionNone {

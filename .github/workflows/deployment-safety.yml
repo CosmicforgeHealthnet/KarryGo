@@ -24,7 +24,7 @@ jobs:
       - name: Authorization denial paths, workflow surfaces and genuine disposable restore
         run: python -m unittest discover -s scripts/release -p 'test_*.py' -v
       - name: Shell syntax
-        run: bash -n deploy/platform/bin/backup.sh deploy/platform/bin/deploy-service.sh deploy/platform/bin/rollback.sh deploy/platform/bin/install-smtp-worker.sh scripts/platform/staging-pairing.sh scripts/platform/dispatch-070-transition.sh
+        run: bash -n deploy/platform/bin/backup.sh deploy/platform/bin/deploy-service.sh deploy/platform/bin/rollback.sh deploy/platform/bin/install-smtp-worker.sh scripts/platform/staging-pairing.sh scripts/platform/dispatch-070-transition.sh deploy/platform/bin/staging-special.sh deploy/platform/bin/dispatch-forward-migrate.sh deploy/platform/bin/auto-deploy-one.sh deploy/platform/bin/reapply-settings.sh deploy/platform/bin/runtime-inventory.sh scripts/release/test-dispatch-forward-migrate.sh
       - name: Validate outgoing-only worker systemd units (no execution)
         run: systemd-analyze verify deploy/platform/systemd/karrygo-smtp-worker.service deploy/platform/systemd/karrygo-smtp-worker.timer
       - uses: actions/upload-artifact@v4
@@ -34,3 +34,16 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+
+  dispatch-forward-migration:
+    # The automatic Dispatch forward migration, run for real: Docker,
+    # PostgreSQL 16, Dispatch's actual migration files and the real
+    # staging-special.sh + Compose path (success, refusal and recovery).
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Certified forward migration, rehearsal and automatic recovery
+        run: bash scripts/release/test-dispatch-forward-migrate.sh

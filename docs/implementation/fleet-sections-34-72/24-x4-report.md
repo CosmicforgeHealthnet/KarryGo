@@ -132,18 +132,18 @@ fleet-partner-service (`internal/features/realtime`, migration `000143`):
 | Module | File(s) | Change | Why | Compatibility |
 |---|---|---|---|---|
 | shared/go | `fleetevents/platform_producer.go` (+test) | `PlatformOutbox` producer: contiguous versions + state de-dupe, wire envelope, outbox append, `EmitForOrganizations`, `EmitForLinkedOrganizations`, `Relay`, `NormalizeVerificationState` | One producer for the four services (60-2) | New file; nothing existing changed |
-| driver-hauling-service | `migrations/038_fleet_platform_events.{up,down}.sql` | `hauling_fleet_platform_outbox`, `hauling_fleet_platform_event_versions` | Producer tables | Additive |
+| driver-hauling-service | `migrations/040_fleet_platform_events.{up,down}.sql` | `hauling_fleet_platform_outbox`, `hauling_fleet_platform_event_versions` | Producer tables | Additive |
 | driver-hauling-service | `provider_availability/repositories/postgres_authority.go` | `SetAuthorityState` in a tx; `WithPlatformEvents` emits availability for ACTIVE org links | 60-2 | Without the producer, same single upsert as before |
 | driver-hauling-service | `provider_approval/repositories/postgres_repository.go` | Approval emits provider VERIFIED and VERIFIED for each truck it activates (ACTIVE truck links) | 60-2 | Same tx; no producer = unchanged |
 | driver-hauling-service | `restrictions/restrictions.go`, `booking/usecases/booking_service.go` | `ProviderOrganizationRestricted`; matcher and accept refuse org/membership-restricted providers | Task item 2 | Only affects providers with ACTIVE org links and APPLIED Fleet restrictions |
 | driver-hauling-service | `internal/config/config.go`, `cmd/main.go`, `.env.example` | `HAULING_FLEET_PLATFORM_EVENTS_ENABLED` (default false); relay over `FLEET_PARTNER_SERVICE_URL/CALLER/SECRET` | Flag + wiring | Validation requires URL+secret only when on |
-| driver-dispatch-delivery-service | `migrations/000082_fleet_platform_events.{up,down}.sql` | Producer tables | | Additive |
+| driver-dispatch-delivery-service | `migrations/000083_fleet_platform_events.{up,down}.sql` | Producer tables | | Additive |
 | driver-dispatch-delivery-service | `internal/fleetplatform/fleetplatform.go` (+test) | Linked-organization SQL, state mapping (not cleared to go online = UNAVAILABLE), emit helpers, relay | 60-2 | New package |
 | driver-dispatch-delivery-service | `availability/repository.go` | SetOnline/SetOffline/SetBusy/SetVerifiedToGoOnline run in a tx with the event when the producer is set | 60-2 | No producer = same single statements |
 | driver-dispatch-delivery-service | `verification/repository.go` | `SuspendProvider` emits SUSPENDED in its tx; `UpdateProviderVerificationStatus` emits the normalized status | 60-2 | As above |
 | driver-dispatch-delivery-service | `vehicle/repository.go`, `internal/router/router.go` | Admin bike decision emits vehicle verification; router builds the vehicle repository explicitly (same as `vehicle.NewHandler`) to attach the producer | 60-2 | Behaviour of the handler unchanged |
 | driver-dispatch-delivery-service | `internal/config/config.go`, `.env.example` | `DISPATCH_FLEET_PLATFORM_EVENTS_ENABLED` (default false) | | |
-| driver-taxi-service | `migrations/033_fleet_platform_events.{up,down}.sql` | Producer tables | | Additive |
+| driver-taxi-service | `migrations/035_fleet_platform_events.{up,down}.sql` | Producer tables | | Additive |
 | driver-taxi-service | `provider_availability/repositories/operational_state_repository.go` (+test) | `Transition` emits availability for ACTIVE org links in the caller's tx, or its own tx when none is passed | 60-2 | No producer = unchanged |
 | driver-taxi-service | `admininterventions/executor.go`, `cmd/main.go`, `internal/config/config.go`, `.env.example` | Forced-offline admin intervention emits too; `TAXI_FLEET_PLATFORM_EVENTS_ENABLED` (default false) | | |
 | verification-compliance-service | `migrations/000007_fleet_platform_events.{up,down}.sql` | Producer tables (organization always '') | | Additive |
@@ -156,7 +156,7 @@ fleet-partner-service (`internal/features/realtime`, migration `000143`):
 
 - `synchronization/platform_events.go`: subject resolution, IGNORED outcome, availability projection upsert.
 - `providers/usecases/availability.go`: `inputs.providerState`, `PROVIDER_OFFLINE` / `PROVIDER_UNAVAILABLE`.
-- `migrations/000145_provider_availability_projections`, `000146_realtime_audiences`; tip test markers.
+- `migrations/000146_provider_availability_projections`, `000147_realtime_audiences`; tip test markers.
 - `events/delivery_worker.go`: `RoutingDeliverer`. `app/event_delivery.go`: realtime subscription and deliverer routing.
 - `features/realtime/`: deliverer, notifier, token handler; `app/wiring.go`: token route.
 - `config`: X4 block `FLEET_REALTIME_AUDIENCES_ENABLED`, `FLEET_REALTIME_EVENT_PATTERNS` (+validation, test); `.env.example`.

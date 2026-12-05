@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "thread": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "threadId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+          "maxLength": 128
+        },
+        "sourceRef": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "state": {
+          "enum": [
+            "OPEN",
+            "CLOSED",
+            "PURGED"
+          ]
+        },
+        "closeReason": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+          "maxLength": 128
+        },
+        "closedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "legalHold": {
+          "type": "boolean"
+        },
+        "participants": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "slot": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "current": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "slot",
+              "displayName",
+              "current"
+            ]
+          }
+        },
+        "support": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "displayName": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "caseRef": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+                "maxLength": 128
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "displayName",
+              "caseRef",
+              "until"
+            ]
+          }
+        },
+        "readable": {
+          "type": "boolean"
+        },
+        "joinable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "threadId",
+        "kind",
+        "sourceRef",
+        "title",
+        "state",
+        "legalHold",
+        "participants",
+        "support",
+        "readable",
+        "joinable"
+      ]
+    },
+    "messages": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "senderRole": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+            "maxLength": 128
+          },
+          "senderName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "createdAt": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "replyToMessageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attachmentIds": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "notice": {
+            "type": "boolean"
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messageId",
+          "sequence",
+          "senderRole",
+          "senderName",
+          "text",
+          "createdAt",
+          "attachmentIds",
+          "notice",
+          "deleted"
+        ]
+      }
+    },
+    "before": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "thread",
+    "messages",
+    "before"
+  ]
+}

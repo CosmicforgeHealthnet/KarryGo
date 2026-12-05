@@ -154,11 +154,11 @@ None. (`docs/implementation/fleet-sections-34-72/EVENT-CONSUMER-CONTRACT.md` and
 
 | Migration | Adds |
 |---|---|
-| `000136_section61_event_delivery` | outbox `seq` and `section61_event_type`; consumers, patterns and deliveries tables; append-only platform operator audit |
-| `000137_job_runtime_controls` | job-type controls and claim/lease indexes |
-| `000138_fuel_anomaly_flags` | fuel anomaly flags |
-| `000139_wallet_projection_types_and_event_callers` | widened projection_type CHECK; scoped credentials for new callers and event types; carries SECTION30-CLEANUP-RELEASE metadata |
-| `000140_analytics_snapshots` | analytics snapshots (append-only) |
+| `000137_section61_event_delivery` | outbox `seq` and `section61_event_type`; consumers, patterns and deliveries tables; append-only platform operator audit |
+| `000138_job_runtime_controls` | job-type controls and claim/lease indexes |
+| `000139_fuel_anomaly_flags` | fuel anomaly flags |
+| `000140_wallet_projection_types_and_event_callers` | widened projection_type CHECK; scoped credentials for new callers and event types; carries SECTION30-CLEANUP-RELEASE metadata |
+| `000141_analytics_snapshots` | analytics snapshots (append-only) |
 
 ## Tests
 

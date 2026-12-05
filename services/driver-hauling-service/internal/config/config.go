@@ -102,7 +102,11 @@ type Config struct {
 	// FleetMarketplaceFeedEnabled publishes open haulage requests to Fleet as
 	// marketplace opportunities (platform.request.offered/updated/cancelled/
 	// expired.v1) through the existing Fleet event outbox. Sections 11-12.
-	FleetMarketplaceFeedEnabled   bool
+	FleetMarketplaceFeedEnabled bool
+	// CommunicationURL and CommunicationSecret reach communication-service
+	// for customer-driver chat and calls; both empty keeps chat off.
+	CommunicationURL              string
+	CommunicationSecret           []byte
 	CommerceIntegrationEnabled    bool
 	CommerceIntegrationKillSwitch bool
 	FleetAllowedCallers           string
@@ -318,6 +322,8 @@ func Load() Config {
 		FleetIntegrationEnabled:                getEnvBool("HAULING_FLEET_INTEGRATION_ENABLED", false),
 		FleetIntegrationKillSwitch:             getEnvBool("HAULING_FLEET_INTEGRATION_KILL_SWITCH", false),
 		FleetMarketplaceFeedEnabled:            getEnvBool("HAULING_FLEET_MARKETPLACE_FEED_ENABLED", false),
+		CommunicationURL:                       os.Getenv("HAULING_COMMUNICATION_URL"),
+		CommunicationSecret:                    []byte(os.Getenv("HAULING_COMMUNICATION_SECRET")),
 		CommerceIntegrationEnabled:             getEnvBool("HAULING_COMMERCE_INTEGRATION_ENABLED", false),
 		CommerceIntegrationKillSwitch:          getEnvBool("HAULING_COMMERCE_INTEGRATION_KILL_SWITCH", false),
 		FleetAllowedCallers:                    getEnv("HAULING_FLEET_ALLOWED_CALLERS", "fleet-partner-service"),
@@ -353,7 +359,7 @@ func Load() Config {
 		AdminAllowedHosts:             os.Getenv("HAULING_ADMIN_ALLOWED_HOSTS"),
 
 		// X4 (Fleet gap 60-2).
-		FleetPlatformEventsEnabled: getEnvBool("HAULING_FLEET_PLATFORM_EVENTS_ENABLED", false),
+		FleetPlatformEventsEnabled:    getEnvBool("HAULING_FLEET_PLATFORM_EVENTS_ENABLED", false),
 		PolicyReconcileInterval:       time.Duration(getEnvInt("HAULING_POLICY_RECONCILE_INTERVAL_SECONDS", 120)) * time.Second,
 		CapabilityMaintenanceInterval: time.Duration(getEnvInt("HAULING_CAPABILITY_MAINTENANCE_INTERVAL_SECONDS", 900)) * time.Second,
 		MatchDecisionRetention:        time.Duration(getEnvInt("HAULING_MATCH_DECISION_RETENTION_DAYS", 30)) * 24 * time.Hour,
@@ -376,6 +382,11 @@ func Load() Config {
 // Validate rejects unsafe partial enablement. Disabled integrations require
 // no downstream credentials, while enabled ones require explicit secrets and
 // identities; there are no development secret fallbacks.
+// ChatActive reports whether customer-driver chat is configured.
+func (c Config) ChatActive() bool {
+	return c.CommunicationURL != "" && len(c.CommunicationSecret) >= 32
+}
+
 // FleetMarketplaceFeedActive reports whether open requests are published to
 // Fleet: the feed flag on, the Fleet integration on and not killed.
 func (c Config) FleetMarketplaceFeedActive() bool {

@@ -87,15 +87,19 @@ type Config struct {
 	MediaURL, MediaSecret               string
 	MediaPublicURL                      string
 	NotificationURL, NotificationSecret string
-	SupportURL, SupportSecret           string
-	AdminURL, AdminSecret               string
-	AnalyticsURL, AnalyticsSecret       string
-	DispatchURL, DispatchSecret         string
-	TaxiURL, TaxiSecret                 string
-	HaulingURL, HaulingSecret           string
-	CustomerURL, CustomerSecret         string
-	CustomerAccessTokenSecret           []byte
-	InternalServiceCallTimeout          time.Duration
+	// CommunicationURL and CommunicationSecret reach communication-service,
+	// which runs customer-vendor chat and calls on CF Meet. Both empty keeps
+	// chat off: chat events stay durably pending and are delivered once set.
+	CommunicationURL, CommunicationSecret string
+	SupportURL, SupportSecret             string
+	AdminURL, AdminSecret                 string
+	AnalyticsURL, AnalyticsSecret         string
+	DispatchURL, DispatchSecret           string
+	TaxiURL, TaxiSecret                   string
+	HaulingURL, HaulingSecret             string
+	CustomerURL, CustomerSecret           string
+	CustomerAccessTokenSecret             []byte
+	InternalServiceCallTimeout            time.Duration
 	// Auth is Section 5's (Authentication, Sessions and Staff IAM)
 	// configuration surface.
 	Auth AuthConfig
@@ -533,6 +537,7 @@ func Load() Config {
 		MediaURL: os.Getenv("VENDOR_MEDIA_URL"), MediaSecret: os.Getenv("VENDOR_MEDIA_SECRET"),
 		MediaPublicURL:  os.Getenv("VENDOR_MEDIA_PUBLIC_URL"),
 		NotificationURL: os.Getenv("VENDOR_NOTIFICATION_URL"), NotificationSecret: os.Getenv("VENDOR_NOTIFICATION_SECRET"),
+		CommunicationURL: os.Getenv("VENDOR_COMMUNICATION_URL"), CommunicationSecret: os.Getenv("VENDOR_COMMUNICATION_SECRET"),
 		SupportURL: os.Getenv("VENDOR_SUPPORT_URL"), SupportSecret: os.Getenv("VENDOR_SUPPORT_SECRET"),
 		AdminURL: os.Getenv("VENDOR_ADMIN_URL"), AdminSecret: os.Getenv("VENDOR_ADMIN_SECRET"),
 		AnalyticsURL: os.Getenv("VENDOR_ANALYTICS_URL"), AnalyticsSecret: os.Getenv("VENDOR_ANALYTICS_SECRET"),
@@ -1060,6 +1065,11 @@ func (c Config) Validate() error {
 	}
 	if c.Flags.VendorCRMCampaignExecutionEnabled && !c.Flags.VendorCRMCampaignsEnabled {
 		problems = append(problems, "VENDOR_CRM_CAMPAIGNS_ENABLED must be true when VENDOR_CRM_CAMPAIGN_EXECUTION_ENABLED=true")
+	}
+	if (strings.TrimSpace(c.CommunicationURL) == "") != (strings.TrimSpace(c.CommunicationSecret) == "") {
+		problems = append(problems, "VENDOR_COMMUNICATION_URL and VENDOR_COMMUNICATION_SECRET must be set together")
+	} else if c.CommunicationSecret != "" && len(c.CommunicationSecret) < 32 {
+		problems = append(problems, "VENDOR_COMMUNICATION_SECRET must be at least 32 bytes")
 	}
 	if c.Flags.VendorCRMCampaignExecutionEnabled && (strings.TrimSpace(c.NotificationURL) == "" || strings.TrimSpace(c.NotificationSecret) == "") {
 		problems = append(problems, "VENDOR_NOTIFICATION_URL and VENDOR_NOTIFICATION_SECRET are required when VENDOR_CRM_CAMPAIGN_EXECUTION_ENABLED=true")

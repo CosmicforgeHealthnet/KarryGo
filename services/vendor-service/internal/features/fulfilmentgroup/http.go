@@ -766,4 +766,22 @@ func RegisterRoutes(root *gin.RouterGroup, h *Handler, enabled bool) {
 	rider.GET("/missions/current", h.currentRiderMission)
 	rider.GET("/missions/:missionId", h.getRiderMission)
 	rider.POST("/missions/:missionId/actions/:action", h.executeRiderAction)
+	rider.GET("/missions/:missionId/pickup-code", h.riderPickupCode)
+}
+
+// riderPickupCode shows the assigned rider the code branch staff check before
+// handing over the order. Never cached.
+func (h *Handler) riderPickupCode(c *gin.Context) {
+	actor, okActor := h.actor(c)
+	if !okActor {
+		unauthorized(c)
+		return
+	}
+	value, err := h.service.RiderPickupCode(c, actor, c.Param("missionId"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	ok(c, value)
 }

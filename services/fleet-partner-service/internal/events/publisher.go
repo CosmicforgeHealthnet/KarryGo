@@ -26,6 +26,8 @@ type OutboxWorker struct {
 	// Environment labels every structured log line (cfg.AppEnv). Empty is
 	// valid, matching every other optional worker field in this service.
 	Environment string
+	// Route limits the event types this worker delivers (default: all).
+	Route Route
 }
 
 // Run polls until ctx is cancelled. A not-configured publisher is observed
@@ -65,7 +67,7 @@ func (w *OutboxWorker) tick(ctx context.Context) {
 		w.Metrics.SetGauge("fleet_partner_outbox_oldest_pending_age_seconds", nil, age.Seconds())
 	}
 
-	records, err := w.Repository.ClaimBatch(ctx, w.Owner, w.Lease, w.BatchSize)
+	records, err := w.Repository.ClaimBatchFor(ctx, w.Owner, w.Lease, w.BatchSize, w.Route)
 	if err != nil {
 		w.Metrics.IncCounter("fleet_partner_outbox_claim_errors_total", nil, 1)
 		return

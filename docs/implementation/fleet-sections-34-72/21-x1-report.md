@@ -119,9 +119,9 @@ None.
 
 ## Migrations added
 
-- 000147_asset_verification_states (CHECK widening, guard function, 5 nullable columns, partial index; down folds unverified assets to OUT_OF_SERVICE)
-- 000148_order_spec_status (generated column + index)
-- 000149_work_order_part_reservations (table; down resets quantity_reserved to 0)
+- 000148_asset_verification_states (CHECK widening, guard function, 5 nullable columns, partial index; down folds unverified assets to OUT_OF_SERVICE)
+- 000149_order_spec_status (generated column + index)
+- 000150_work_order_part_reservations (table; down resets quantity_reserved to 0)
 
 ## Shared files touched (merge attention)
 

@@ -17,7 +17,7 @@ differently.
 ## Decisions
 
 1. **Assets (58.7).** `DRAFT` and `PENDING_VERIFICATION` are values of the
-   existing `operational_status` column (migration 000147), with the
+   existing `operational_status` column (migration 000148), with the
    transition trigger and Go matrix extended: DRAFT -> PENDING_VERIFICATION
    (`POST /assets/{id}/submit-verification`, `assets.manage`; needs a
    registration reference, an ownership type and at least one current asset
@@ -63,14 +63,14 @@ differently.
    optional for the provider (their app holds no membership version); the
    from-status guard still applies.
 4. **Order states (58.5).** Stored as `spec_status`, a STORED generated
-   column over `status` (migration 000148). It is backfilled for every row
+   column over `status` (migration 000149). It is backfilled for every row
    by the migration, cannot drift from `status`, and uses exactly the
    mapping the API already returned, so `specStatus` output is identical. A
    test proves column == `models.SpecStatus` for every stored status.
    `GET /orders?specStatus=` filters on it. Stored rather than renaming the
    released vocabulary, for the reasons in ADR-016.
 5. **Parts reservations (57.5).** New `work_order_part_reservations`
-   (000149) on top of `inventory_balances`: `POST
+   (000150) on top of `inventory_balances`: `POST
    /maintenance/work-orders/{id}/parts` reserves (approved, unfinished work
    orders only), `.../parts/{reservationId}/issue` consumes (work in
    progress only; an ISSUE stock movement against the work order),
@@ -92,4 +92,4 @@ differently.
   `asset.verification_rejected`, `warehouse_receipt.created`,
   `work_order.part_reserved`, `work_order.part_issued`,
   `work_order.part_released`. Verification reuses `asset.available`.
-- Rollback: 000147-000149 are reversible (see their down files).
+- Rollback: 000148-000150 are reversible (see their down files).

@@ -22,6 +22,7 @@ func RegisterBookingRoutes(
 	redisClient *redis.Client,
 ) {
 	handler := NewBookingHandler(svc, providerRepo, truckRepo)
+	handler.hideDriverPhone = InAppContact
 
 	// Public fare estimation (no auth)
 	group.POST("/customer/bookings/estimate", handler.EstimateFare)
