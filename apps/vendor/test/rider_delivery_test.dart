@@ -16,10 +16,14 @@ import 'dashboard_test.dart' show flush;
 class RiderTransport extends FinanceTransport {
   bool lose = false;
   int commands = 0;
+  int returnCodeReads = 0;
   final riderKeys = <String?>[];
   final riderBodies = <JsonObject>[];
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.method == 'GET' && request.url.path.endsWith('/return-code')) {
+      returnCodeReads++;
+    }
     final write =
         ['PUT', 'POST'].contains(request.method) &&
         (request.url.path.contains('/delivery/rider/') ||
@@ -104,7 +108,8 @@ void main() {
     },
   );
   test('receiver unavailable returns with code alone', () async {
-    final app = await financeApp(RiderTransport());
+    final transport = RiderTransport();
+    final app = await financeApp(transport);
     addTearDown(app.dispose);
     final c = RiderWorkspaceController(
       SupportRuntime(app),
@@ -121,9 +126,27 @@ void main() {
       ),
       true,
     );
+    expect(c.returnCode, isNull);
+    expect(c.actions, contains('start-receiver'));
+    expect(await c.execute('start-receiver'), true);
+    expect(c.returnCode, isNull);
+    expect(await c.execute('arrive-receiver'), true);
+    expect(
+      await c.execute('receiver-unavailable', reason: 'Still unavailable'),
+      true,
+    );
+    expect(transport.returnCodeReads, 0);
+    expect(await c.execute('start-return'), true);
+    expect(transport.returnCodeReads, 1);
     expect(c.actions, contains('return'));
+    expect(
+      c.returnCode?['challenge_ref'],
+      'demo-handover-demo-vendor-mission-1-return',
+    );
+    expect(c.returnCode?['otp'], isNotEmpty);
     expect(await c.execute('return', method: 'QR', credential: '654321'), true);
     expect(c.record!['mission']['status'], 'RETURNED');
+    expect(c.returnCode, isNull);
   });
   test(
     'lost verification recovers with identical key and no stored credential',
@@ -233,6 +256,7 @@ void main() {
           ),
           true,
         );
+        expect(await controller.execute('start-return'), true);
       });
       controller.dispose();
       await tester.pumpWidget(
@@ -245,6 +269,15 @@ void main() {
         ),
       );
       await flush(tester);
+      expect(find.text('Your return code'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Verify return'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(RefreshIndicator),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
       await tester.tap(find.text('Verify return'));
       await tester.pumpAndSettle();
       expect(find.text('Handover reference'), findsNothing);

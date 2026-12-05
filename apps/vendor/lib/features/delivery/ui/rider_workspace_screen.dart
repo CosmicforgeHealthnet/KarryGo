@@ -22,6 +22,7 @@ String riderActionLabel(String action) => switch (action) {
   'arrive-receiver' => 'I?ve arrived',
   'complete-delivery' => 'Verify delivery',
   'receiver-unavailable' => 'Receiver unavailable',
+  'start-return' => 'Return to branch',
   _ => 'Verify return',
 };
 
@@ -168,6 +169,8 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
         riderActionLabel(action),
         action == 'complete-pickup'
             ? 'Confirm the branch has verified the pickup handover before taking custody.'
+            : action == 'start-return'
+            ? 'Confirm you are returning the order to the branch. Your return code will appear next.'
             : secure
             ? 'Verify this handover with the issued credential?'
             : input['reason']?.toString() ??
@@ -485,6 +488,38 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                           ] else
                             Text(
                               c.pickupCodeError!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (c.returnCode != null || c.returnCodeError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SettingsCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SettingsHeading('Your return code'),
+                          if (c.returnCode != null) ...[
+                            Text(
+                              c.returnCode!['otp'].toString(),
+                              style: Theme.of(context).textTheme.headlineMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 6,
+                                  ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Use this code to confirm the return when you are back at the branch.',
+                            ),
+                          ] else
+                            Text(
+                              c.returnCodeError!,
                               style: TextStyle(
                                 color: Theme.of(context).colorScheme.error,
                               ),
