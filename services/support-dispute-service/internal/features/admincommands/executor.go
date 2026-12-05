@@ -17,7 +17,6 @@ import (
 	supportclients "cosmicforge/logistics/services/support-dispute-service/internal/features/support/clients"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminowner"
-	"cosmicforge/logistics/shared/go/adminpolicy"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -41,21 +40,18 @@ type Executor struct {
 
 func Spec() admincommand.Spec { return admincommand.SupportSpec() }
 
-// permissions maps each action onto its native Support grant.
-var permissions = map[string]string{
-	"ASSIGN_CASE":           adminresources.PermissionCaseManage,
-	"REPLY_TO_CASE":         adminresources.PermissionCaseManage,
-	"TRANSITION_CASE":       adminresources.PermissionCaseManage,
-	"ESCALATE_CASE":         adminresources.PermissionCaseManage,
-	"CLOSE_CASE":            adminresources.PermissionCaseManage,
-	"ATTACH_EVIDENCE":       adminresources.PermissionEvidenceAttach,
-	"ESCALATE_SOS":          adminresources.PermissionSOSManage,
-	"RESOLVE_DISPUTE":       adminresources.PermissionDisputeDecide,
-	"RECORD_DISPUTE_REMEDY": adminresources.PermissionDisputeDecide,
+// caseActions are the case, SOS and dispute actions. Bridge commands are
+// authorized by Centralized Admin (HQ permission, five-dimension scope,
+// signed policy and, where declared, an independent HQ approval); Support's
+// native support_admin_staff_grants are not consulted again (KG1). Support's
+// own state machine, version fences, approvals and audit still decide.
+var caseActions = map[string]bool{
+	"ASSIGN_CASE": true, "REPLY_TO_CASE": true, "TRANSITION_CASE": true, "ESCALATE_CASE": true, "CLOSE_CASE": true,
+	"ATTACH_EVIDENCE": true, "ESCALATE_SOS": true, "RESOLVE_DISPUTE": true, "RECORD_DISPUTE_REMEDY": true,
 }
 
-// Permission returns the native grant an action requires.
-func Permission(action string) string { return permissions[action] }
+// IsCaseAction reports whether an action belongs to the case dictionary.
+func IsCaseAction(action string) bool { return caseActions[action] }
 
 func (e Executor) AuthorizeStaff(ctx context.Context, tx pgx.Tx, staff, kind, id string) error {
 	return adminresources.Source().AuthorizeStaff(ctx, tx, staff, kind, id)
@@ -117,15 +113,8 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 		}
 		return out, nil
 	}
-	permission := permissions[in.Action]
-	if permission == "" {
+	if !caseActions[in.Action] {
 		return out, admincommand.ErrInvalid
-	}
-	if err := adminresources.RequireMutationGrant(ctx, tx, in.Staff, permission); err != nil {
-		if errors.Is(err, adminresources.ErrNoGrant) {
-			return out, adminpolicy.ErrDenied
-		}
-		return out, err
 	}
 	ref, ok := parseID(in.SubjectID)
 	if !ok {

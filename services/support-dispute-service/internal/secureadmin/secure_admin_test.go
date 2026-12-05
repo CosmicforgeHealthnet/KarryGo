@@ -1,7 +1,8 @@
 // Package secureadmin_test certifies Support's Section 16 Secure Admin owner
-// boundary end to end against real PostgreSQL: signed owner contexts, native
-// staff grants, the command state machine, HQ approvals, event emission,
-// resource projections and the backfill snapshot.
+// boundary end to end against real PostgreSQL: signed owner contexts, HQ
+// permissions (KG1: native staff grants are not consulted), the command state
+// machine, HQ approvals, event emission, resource projections and the backfill
+// snapshot.
 package secureadmin_test
 
 import (
@@ -83,11 +84,8 @@ func newHarness(t *testing.T, media admincommands.EvidenceValidator) *harness {
 	h.issuer = contextfixture.New(t, h.spec.Owner)
 	h.store = &admincontext.Store{DB: pool, Authority: h.issuer.Authority, Reader: adminresources.Source()}
 	h.service = &admincommand.Service{Spec: h.spec, DB: pool, Policy: policy.Engine, Contexts: h.store, Executor: admincommands.Executor{Media: media}, WriteEnabled: true, ReadEnabled: true}
-	grants := []string{adminresources.PermissionCaseManage, adminresources.PermissionSOSManage, adminresources.PermissionDisputeDecide, adminresources.PermissionEvidenceAttach}
-	for _, d := range profile.Definitions {
-		grants = append(grants, d.Capability)
-	}
-	h.grant(h.staff, grants...)
+	// The acting staff member holds no native Support grant: Centralized
+	// Admin's delegated permissions, scope and approvals authorize commands.
 	return h
 }
 
@@ -142,6 +140,14 @@ func (h *harness) approve(c *admincommand.Command, approver string) {
 
 func (h *harness) exec(staff string, c admincommand.Command) (admincommand.Receipt, error) {
 	return h.service.Execute(h.ctx, h.actor(staff), purpose, h.scope, c)
+}
+
+// readOnly is a staff member whose HQ delegation carries only the read
+// capability. Native grants on file make no difference.
+func (h *harness) readOnly(staff string) adminpolicy.Actor {
+	a := h.actor(staff)
+	a.Permissions = []string{h.spec.ReadCapability}
+	return a
 }
 
 func (h *harness) mustExec(c admincommand.Command, wantState string) admincommand.Receipt {
@@ -252,12 +258,13 @@ func TestSupportSecureAdminCaseStateMachine(t *testing.T) {
 	if _, err := h.exec(h.staff, stale); !errors.Is(err, admincommand.ErrConflict) {
 		t.Fatalf("stale version: %v", err)
 	}
-	// Missing native mutation grant (read grant alone is not enough).
+	// Without the HQ execute permission a staff member is denied, even with
+	// every native Support grant on file.
 	reader := "support-reader-" + uuid.NewString()
-	h.grant(reader, "support.cases.read")
+	h.grant(reader, "support.cases.read", "support.case.manage")
 	denied := h.command("cases", id, "ASSIGN_CASE", h.version("complaints", id), map[string]string{"assignee_ref": "agent-7"})
-	if _, err := h.exec(reader, denied); !errors.Is(err, adminpolicy.ErrDenied) {
-		t.Fatalf("missing grant: %v", err)
+	if _, err := h.service.Execute(h.ctx, h.readOnly(reader), purpose, h.scope, denied); !errors.Is(err, adminpolicy.ErrDenied) {
+		t.Fatalf("staff without the HQ execute permission mutated: %v", err)
 	}
 	// Illegal transition: OPEN cannot jump to AWAITING_EVIDENCE.
 	illegal := h.command("cases", id, "TRANSITION_CASE", h.version("complaints", id), map[string]string{"status": "AWAITING_EVIDENCE"})
@@ -514,12 +521,13 @@ func TestSupportSOSIsSafetyEvidenceAndEscalatable(t *testing.T) {
 	if _, err := h.exec(h.staff, repeat); !errors.Is(err, admincommand.ErrRejected) {
 		t.Fatalf("repeated SOS escalation: %v", err)
 	}
-	// Without the SOS grant a case manager cannot escalate an SOS.
+	// Without the HQ execute permission nobody escalates an SOS, whatever
+	// native grants are on file.
 	manager := "support-manager-" + uuid.NewString()
-	h.grant(manager, "support.sos.read", adminresources.PermissionCaseManage)
+	h.grant(manager, "support.sos.read", "support.sos.manage")
 	other := h.command("sos-cases", sos.ID, "ESCALATE_SOS", h.version("complaints", sos.ID), map[string]string{"level": "EMERGENCY_LIAISON"})
-	if _, err := h.exec(manager, other); !errors.Is(err, adminpolicy.ErrDenied) {
-		t.Fatalf("SOS escalation without grant: %v", err)
+	if _, err := h.service.Execute(h.ctx, h.readOnly(manager), purpose, h.scope, other); !errors.Is(err, adminpolicy.ErrDenied) {
+		t.Fatalf("SOS escalation without the HQ execute permission: %v", err)
 	}
 	final, _ := h.events(sos.ID)
 	if payloadString(t, final[len(final)-1], "escalation_level") != "SAFETY_LEAD" {
@@ -606,5 +614,62 @@ func TestSupportDisputeResolutionAndRemedy(t *testing.T) {
 	events, _ := h.events(complainant.ComplaintID)
 	if payloadString(t, events[len(events)-1], "dispute_ref") != complainant.ID {
 		t.Fatal("case event lacks dispute reference")
+	}
+}
+
+// TestSupportSecureAdminOwnerBoundary certifies who may act through Support's
+// owner command boundary (KG1). Authority comes from Centralized Admin: the
+// delegated HQ permission, the exact five-dimension scope of a signed owner
+// context and, for declared actions, an independent HQ approval. A native
+// support_admin_staff_grants row neither grants nor is required.
+func TestSupportSecureAdminOwnerBoundary(t *testing.T) {
+	h := newHarness(t, fakeMedia{})
+	complaint, err := h.support.CreateComplaint(h.ctx, supportusecases.CreateComplaintInput{ComplainantType: supportmodels.ComplainantCustomer, ComplainantID: "cust-" + uuid.NewString(), ServiceType: supportmodels.ServiceTypeTaxi, Subject: "Boundary case", Description: "Private narrative"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := complaint.ID
+	h.importContext("cases", id)
+
+	// HQ staff with no native grant act: the HQ permission authorizes.
+	if n := h.count(`SELECT count(*) FROM support_admin_staff_grants WHERE staff_ref=$1`, h.staff); n != 0 {
+		t.Fatalf("acting staff unexpectedly holds %d native grants", n)
+	}
+	assign := h.command("cases", id, "ASSIGN_CASE", h.version("complaints", id), map[string]string{"assignee_ref": "agent-1"})
+	receipt := h.mustExec(assign, "OPEN")
+
+	// A native grant without the HQ execute permission is denied before any
+	// transition; the case version does not move.
+	native := "support-native-" + uuid.NewString()
+	h.grant(native, "support.cases.read", "support.case.manage", "support.sos.manage", "support.dispute.decide", "support.evidence.attach")
+	before := h.version("complaints", id)
+	if _, err := h.service.Execute(h.ctx, h.readOnly(native), purpose, h.scope, h.command("cases", id, "ASSIGN_CASE", before, map[string]string{"assignee_ref": "agent-2"})); !errors.Is(err, adminpolicy.ErrDenied) {
+		t.Fatalf("native grant alone authorized a command: %v", err)
+	}
+	if h.version("complaints", id) != before {
+		t.Fatal("denied command changed the case")
+	}
+
+	// A scope the signed owner context does not bind is denied.
+	foreign := h.actor(h.staff)
+	foreignScope := h.scope
+	foreignScope.Tenant = "OTHER-TENANT"
+	foreign.Tenants = []string{foreignScope.Tenant}
+	if _, err := h.service.Execute(h.ctx, foreign, purpose, foreignScope, h.command("cases", id, "ASSIGN_CASE", before, map[string]string{"assignee_ref": "agent-3"})); err == nil {
+		t.Fatal("command outside the signed owner scope was applied")
+	}
+
+	// Readback and history need only the HQ read permission.
+	reader := h.readOnly("support-reader-" + uuid.NewString())
+	if got, err := h.service.Readback(h.ctx, reader, purpose, h.scope, "cases", id, assign.IdempotencyKey); err != nil || got.DecisionID != receipt.DecisionID {
+		t.Fatalf("readback with the HQ read permission: %+v %v", got, err)
+	}
+	if history, err := h.service.History(h.ctx, reader, purpose, h.scope, "cases", id); err != nil || len(history.Decisions) != 1 {
+		t.Fatalf("history with the HQ read permission: %+v %v", history, err)
+	}
+	noRead := h.actor("support-none-" + uuid.NewString())
+	noRead.Permissions = []string{"support.cases.read"}
+	if _, err := h.service.History(h.ctx, noRead, purpose, h.scope, "cases", id); !errors.Is(err, adminpolicy.ErrDenied) {
+		t.Fatalf("history without the HQ read permission: %v", err)
 	}
 }

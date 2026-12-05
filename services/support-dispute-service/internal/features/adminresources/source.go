@@ -197,17 +197,6 @@ func ReadPermission(kind string) string {
 	return ""
 }
 
-// Native mutation grants (Section 16).
-const (
-	PermissionCaseManage     = "support.case.manage"
-	PermissionSOSManage      = "support.sos.manage"
-	PermissionDisputeDecide  = "support.dispute.decide"
-	PermissionEvidenceAttach = "support.evidence.attach"
-)
-
-// ErrNoGrant is a missing, revoked or expired native grant.
-var ErrNoGrant = errors.New("support staff grant absent")
-
 func requireGrant(ctx context.Context, tx pgx.Tx, staff, permission string) error {
 	var id string
 	err := tx.QueryRow(ctx, `SELECT id FROM support_admin_staff_grants WHERE staff_ref = $1 AND permission = $2 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now()) ORDER BY id LIMIT 1 FOR SHARE`, staff, permission).Scan(&id)
@@ -217,29 +206,15 @@ func requireGrant(ctx context.Context, tx pgx.Tx, staff, permission string) erro
 	return err
 }
 
-// AuthorizeStaff is the native read check: an absent grant is pgx.ErrNoRows,
-// which the shared handler treats as "not visible", never as an outage.
+// AuthorizeStaff is the deprecated native read check (adminowner.StaffAuthorizer),
+// kept so the interface still compiles. Bridge-originated reads and commands
+// are authorized by Centralized Admin; the shared handlers never call it.
 func (s *SourceReader) AuthorizeStaff(ctx context.Context, tx pgx.Tx, staff, kind, _ string) error {
 	permission := ReadPermission(kind)
 	if permission == "" || staff == "" {
 		return pgx.ErrNoRows
 	}
 	return requireGrant(ctx, tx, staff, permission)
-}
-
-// RequireMutationGrant holds the grant row (FOR SHARE) until the command
-// commits, so a concurrent revocation cannot race past the decision.
-func RequireMutationGrant(ctx context.Context, tx pgx.Tx, staff, permission string) error {
-	if staff == "" {
-		return ErrNoGrant
-	}
-	if err := requireGrant(ctx, tx, staff, permission); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoGrant
-		}
-		return err
-	}
-	return nil
 }
 
 // Runtime composes the owner read boundary. Every switch defaults off.

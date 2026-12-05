@@ -6,16 +6,16 @@ import (
 	"cosmicforge/logistics/shared/go/admincommand"
 )
 
-func TestEveryActionHasExactlyOneNativeGrant(t *testing.T) {
+// Every action is either a case action or a help-centre action, and none is
+// gated on a native Support grant: Centralized Admin authorizes them all.
+func TestEveryActionIsDispatchedWithoutANativeGrant(t *testing.T) {
 	spec := Spec()
-	if spec.Owner != "support-dispute-service" || len(spec.Actions) != 17 || len(permissions)+len(helpActions) != len(spec.Actions) {
-		t.Fatalf("dictionary drift: %d actions, %d grants, %d help actions", len(spec.Actions), len(permissions), len(helpActions))
+	if spec.Owner != "support-dispute-service" || len(spec.Actions) != 17 || len(caseActions)+len(helpActions) != len(spec.Actions) {
+		t.Fatalf("dictionary drift: %d actions, %d case actions, %d help actions", len(spec.Actions), len(caseActions), len(helpActions))
 	}
 	for action := range spec.Actions {
-		// Help-centre content is authorized by HQ alone; every case action
-		// keeps its native Support grant.
-		if IsHelpAction(action) != (Permission(action) == "") {
-			t.Fatalf("%s: help=%v grant=%q", action, IsHelpAction(action), Permission(action))
+		if IsHelpAction(action) == IsCaseAction(action) {
+			t.Fatalf("%s: help=%v case=%v", action, IsHelpAction(action), IsCaseAction(action))
 		}
 		if IsHelpAction(action) && (spec.Actions[action].RequiresApproval || spec.Actions[action].VersionOf != admincommand.VersionCase || !spec.Actions[action].RequiresCase) {
 			t.Fatalf("%s is not a case-fenced content action", action)
