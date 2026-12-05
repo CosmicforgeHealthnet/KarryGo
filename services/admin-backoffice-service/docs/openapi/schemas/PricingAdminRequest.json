@@ -122,6 +122,18 @@
     },
     "mode": {
       "type": "string"
+    },
+    "approval_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "expected_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": true
     }
   },
   "required": []

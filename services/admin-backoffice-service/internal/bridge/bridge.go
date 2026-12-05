@@ -36,6 +36,7 @@ import (
 	"cosmicforge/logistics/shared/go/customerreview"
 	"cosmicforge/logistics/shared/go/serviceauth"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"strconv"
 )
 
@@ -74,6 +75,7 @@ type Bridge struct {
 	pricingPolicy            *adminpolicy.Engine
 	pricingReads             bool
 	pricingWrites            bool
+	pricingApprovals         *pgxpool.Pool
 	verifiers                map[string]*serviceauth.Verifier
 	hqEvents                 *hqevents.Store
 	hqOps                    *hqops.Service

@@ -61,6 +61,24 @@ func pricingRoute(operation PricingOperation) (string, bool) {
 		return "markets/" + operation.Target + "/freeze", operation.Target != "" && (operation.Method == http.MethodGet || operation.Method == http.MethodPost)
 	case "market.unfreeze":
 		return "markets/" + operation.Target + "/unfreeze", operation.Target != "" && operation.Method == http.MethodPost
+	case "geography/countries", "geography/states", "geography/markets", "quotes", "shadow/summary":
+		return operation.Path, operation.Target == "" && operation.Method == http.MethodGet
+	case "geography/changes":
+		return operation.Path, operation.Target == "" && (operation.Method == http.MethodGet || operation.Method == http.MethodPost)
+	case "geography.market":
+		return "geography/markets/" + operation.Target, operation.Target != "" && operation.Method == http.MethodGet
+	case "geography.market.zones":
+		return "geography/markets/" + operation.Target + "/zones", operation.Target != "" && operation.Method == http.MethodGet
+	case "geography.zone":
+		return "geography/zones/" + operation.Target, operation.Target != "" && operation.Method == http.MethodGet
+	case "geography.zone.versions", "geography.zone.mappings":
+		return "geography/zones/" + operation.Target + "/" + strings.TrimPrefix(operation.Path, "geography.zone."), operation.Target != "" && operation.Method == http.MethodGet
+	case "geography.change":
+		return "geography/changes/" + operation.Target, operation.Target != "" && operation.Method == http.MethodGet
+	case "geography.change.submit", "geography.change.approve", "geography.change.reject", "geography.change.activate":
+		return "geography/changes/" + operation.Target + "/" + strings.TrimPrefix(operation.Path, "geography.change."), operation.Target != "" && operation.Method == http.MethodPost
+	case "quote":
+		return "quotes/" + operation.Target, operation.Target != "" && operation.Method == http.MethodGet
 	default:
 		return "", false
 	}

@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -8,10 +9,12 @@ import (
 	"strings"
 
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/clients"
+	"cosmicforge/logistics/services/admin-backoffice-service/internal/features/hqops"
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/persistence"
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/security"
 	"cosmicforge/logistics/shared/go/adminpolicy"
 	"cosmicforge/logistics/shared/go/adminread"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func (b *Bridge) ConfigurePricing(client *clients.Pricing, policy *adminpolicy.Engine, reads, writes bool) error {
@@ -22,6 +25,18 @@ func (b *Bridge) ConfigurePricing(client *clients.Pricing, policy *adminpolicy.E
 		return errors.New("duplicate pricing configuration")
 	}
 	b.pricing, b.pricingPolicy, b.pricingReads, b.pricingWrites = client, policy, reads, writes
+	return nil
+}
+
+// ConfigurePricingApprovals gives the Bridge the database in which it records
+// and consumes the Centralized Admin (HQ) approval carried by each Pricing
+// write (admin_hq_approvals, kind PRICING). Without it every Pricing write is
+// refused: an HQ approval that cannot be consumed once is not an approval.
+func (b *Bridge) ConfigurePricingApprovals(db *pgxpool.Pool) error {
+	if db == nil {
+		return errors.New("pricing approval database required")
+	}
+	b.pricingApprovals = db
 	return nil
 }
 
@@ -58,6 +73,11 @@ type pricingInput struct {
 	Capability        string          `json:"capability"`
 	MarketCode        string          `json:"market_code"`
 	Mode              string          `json:"mode"`
+	// ApprovalID names the Centralized Admin (HQ) approval carried on the
+	// staff assertion; every Pricing write (R3/R4) requires it.
+	ApprovalID      string          `json:"approval_id"`
+	ExpectedVersion int64           `json:"expected_version"`
+	Payload         json.RawMessage `json:"payload"`
 }
 
 func pricingTarget(path, prefix, suffix string) string {
@@ -66,12 +86,14 @@ func pricingTarget(path, prefix, suffix string) string {
 }
 
 func (b *Bridge) servePricing(w http.ResponseWriter, r *http.Request, body []byte, actor security.Claims, audit persistence.Audit, query adminread.Query, capabilityID, path, correlation string) {
+	hq := hqDecision(actor, b.now())
 	if b.pricing == nil || !b.pricingReads {
 		b.pricingFailure(w, r, audit, correlation, 503, "capability_blocked")
 		return
 	}
 	operation := clients.PricingOperation{Method: r.Method, Staff: actor.Subject, Reason: audit.ReasonCode, IdempotencyKey: correlation, Scope: query.Scope}
 	input := pricingInput{}
+	write := r.Method != http.MethodGet && capabilityID != "pricing.simulate" && capabilityID != "pricing.resolve"
 	if r.Method != http.MethodGet {
 		if (!b.pricingWrites || !b.features.RemoteWrites || !b.features.PricingWrites) && capabilityID != "pricing.simulate" && capabilityID != "pricing.resolve" {
 			b.pricingFailure(w, r, audit, correlation, 503, "capability_blocked")
@@ -81,7 +103,6 @@ func (b *Bridge) servePricing(w http.ResponseWriter, r *http.Request, body []byt
 			b.pricingFailure(w, r, audit, correlation, 400, "invalid_command")
 			return
 		}
-		write := capabilityID != "pricing.simulate" && capabilityID != "pricing.resolve"
 		if write && !opaquePricingInput(input.IdempotencyKey) {
 			b.pricingFailure(w, r, audit, correlation, 400, "invalid_idempotency_key")
 			return
@@ -93,6 +114,19 @@ func (b *Bridge) servePricing(w http.ResponseWriter, r *http.Request, body []byt
 			decoded, err := hex.DecodeString(input.ExpectedBodyHash)
 			if err != nil || len(decoded) != 32 || input.ExpectedBodyHash != strings.ToLower(input.ExpectedBodyHash) {
 				b.pricingFailure(w, r, audit, correlation, 400, "invalid_source_version")
+				return
+			}
+		}
+		if strings.HasPrefix(capabilityID, "pricing.geography.change.") && capabilityID != "pricing.geography.change.draft" && input.ExpectedVersion < 1 {
+			b.pricingFailure(w, r, audit, correlation, 400, "invalid_source_version")
+			return
+		}
+		if write {
+			// Every Pricing write is R3 or R4: Centralized Admin (HQ) must have
+			// approved this exact command, requested by this staff member and
+			// approved by another (C2/C5).
+			if hq == nil || input.ApprovalID == "" || hq.Check(actor.Subject, input.ApprovalID, b.now()) != nil {
+				b.pricingFailure(w, r, audit, correlation, 409, "approval_required")
 				return
 			}
 		}
@@ -141,9 +175,67 @@ func (b *Bridge) servePricing(w http.ResponseWriter, r *http.Request, body []byt
 		operation.Path = "market." + action
 		operation.Target = pricingTarget(path, "/pricing/markets/", "/"+action)
 		payload = map[string]any{"performed_by": actor.Subject, "reason": audit.ReasonCode, "idempotency_key": operation.IdempotencyKey}
+	case "pricing.geography.countries.read", "pricing.geography.states.read", "pricing.geography.markets.read", "pricing.geography.changes.read":
+		operation.Path = strings.TrimPrefix(path, "/pricing/")
+	case "pricing.geography.market.read", "pricing.geography.zones.read":
+		operation.Path, operation.Target = "geography.market", pricingTarget(path, "/pricing/geography/markets/", "/zones")
+		if capabilityID == "pricing.geography.zones.read" {
+			operation.Path = "geography.market.zones"
+		}
+	case "pricing.geography.zone.read", "pricing.geography.zone_versions.read", "pricing.geography.zone_mappings.read":
+		operation.Path = "geography.zone"
+		suffix := ""
+		switch capabilityID {
+		case "pricing.geography.zone_versions.read":
+			operation.Path, suffix = "geography.zone.versions", "/versions"
+		case "pricing.geography.zone_mappings.read":
+			operation.Path, suffix = "geography.zone.mappings", "/mappings"
+		}
+		operation.Target = pricingTarget(path, "/pricing/geography/zones/", suffix)
+	case "pricing.geography.change.read":
+		operation.Path, operation.Target = "geography.change", strings.TrimPrefix(path, "/pricing/geography/changes/")
+	case "pricing.geography.change.draft":
+		if input.MarketID != query.Scope.Market {
+			b.pricingFailure(w, r, audit, correlation, 403, "scope_mismatch")
+			return
+		}
+		operation.Path = "geography/changes"
+		payload = map[string]any{"performed_by": actor.Subject, "reason": audit.ReasonCode, "kind": input.Kind, "market_id": input.MarketID, "payload": input.Payload, "idempotency_key": operation.IdempotencyKey}
+	case "pricing.geography.change.submit", "pricing.geography.change.approve", "pricing.geography.change.reject", "pricing.geography.change.activate":
+		action := strings.TrimPrefix(capabilityID, "pricing.geography.change.")
+		operation.Path = "geography.change." + action
+		operation.Target = pricingTarget(path, "/pricing/geography/changes/", "/"+action)
+		payload = map[string]any{"performed_by": actor.Subject, "reason": audit.ReasonCode, "expected_version": input.ExpectedVersion, "idempotency_key": operation.IdempotencyKey}
+	case "pricing.quotes.read", "pricing.shadow.summary.read":
+		operation.Path = strings.TrimPrefix(path, "/pricing/")
+	case "pricing.quote.read":
+		operation.Path, operation.Target = "quote", strings.TrimPrefix(path, "/pricing/quotes/")
 	default:
 		b.pricingFailure(w, r, audit, correlation, 404, "not_found")
 		return
+	}
+	if r.Method != http.MethodGet && capabilityID != "pricing.simulate" && capabilityID != "pricing.resolve" {
+		// Record and consume the HQ approval once, bound to this exact Pricing
+		// command, before the owner is called. A retry of the same command
+		// (same idempotency key and body) is a replay Pricing answers from its
+		// own idempotency store.
+		raw, _ := json.Marshal(payload)
+		digest := sha256.Sum256([]byte(capabilityID + "\n" + operation.Target + "\n" + actor.Subject + "\n" + string(raw)))
+		approver, err := hqops.ConsumePricingApproval(r.Context(), b.pricingApprovals, hq, input.ApprovalID, capabilityID+":"+operation.Target, hex.EncodeToString(digest[:]), actor.Subject, query.Purpose, "pricing:"+capabilityID+":"+operation.IdempotencyKey, hqops.Scope{Market: query.Scope.Market, Zone: query.Scope.Zone, Organization: query.Scope.Organization, Tenant: query.Scope.Tenant}, b.now())
+		if errors.Is(err, hqops.ErrDisabled) {
+			b.pricingFailure(w, r, audit, correlation, 503, "capability_blocked")
+			return
+		}
+		if err != nil {
+			code, status := "approval_unusable", 409
+			if !errors.Is(err, hqops.ErrApproval) {
+				code, status = "authorization_unavailable", 503
+			}
+			b.pricingFailure(w, r, audit, correlation, status, code)
+			return
+		}
+		payload["hq_approval_id"], payload["hq_approver_ref"] = input.ApprovalID, approver
+		audit.EvidenceRef = "hq-approval:" + input.ApprovalID
 	}
 	if r.Method != http.MethodGet {
 		operation.Payload, _ = json.Marshal(payload)
@@ -198,6 +290,6 @@ func (b *Bridge) pricingAvailable(permission string, actor security.Claims) bool
 		return false
 	}
 	rule, err := b.pricingPolicy.Rule(permission, b.now())
-	readOnly := permission == "pricing.policy.read" || permission == "pricing.approval.read" || permission == "pricing.rollout.read" || permission == "pricing.market_freeze.read" || permission == "pricing.simulate" || permission == "pricing.resolve"
-	return err == nil && rule.Owner == clients.PricingOwner && rule.SourceContract == "pricing.admin.v1" && len(actor.Zones) > 0 && len(actor.Tenants) > 0 && (readOnly || b.pricingWrites && b.features.RemoteWrites && b.features.PricingWrites)
+	readOnly := permission == "pricing.policy.read" || permission == "pricing.approval.read" || permission == "pricing.rollout.read" || permission == "pricing.market_freeze.read" || permission == "pricing.simulate" || permission == "pricing.resolve" || permission == "pricing.geography.read" || permission == "pricing.quote.read"
+	return err == nil && rule.Owner == clients.PricingOwner && rule.SourceContract == "pricing.admin.v1" && len(actor.Zones) > 0 && len(actor.Tenants) > 0 && (readOnly || b.pricingWrites && b.pricingApprovals != nil && b.features.RemoteWrites && b.features.PricingWrites)
 }

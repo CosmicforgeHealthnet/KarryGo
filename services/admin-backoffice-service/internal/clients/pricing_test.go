@@ -52,3 +52,31 @@ func TestPricingAdminClientUsesFixedSignedRoutesAndResolveQuery(t *testing.T) {
 		t.Fatalf("unexpected request count %d", seen)
 	}
 }
+
+func TestPricingAdminClientGeographyAndQuoteRoutesAreFixed(t *testing.T) {
+	for _, c := range []struct {
+		op   PricingOperation
+		path string
+		ok   bool
+	}{
+		{PricingOperation{Method: http.MethodGet, Path: "geography/countries"}, "geography/countries", true},
+		{PricingOperation{Method: http.MethodGet, Path: "geography/markets"}, "geography/markets", true},
+		{PricingOperation{Method: http.MethodGet, Path: "geography.market.zones", Target: "mkt_1"}, "geography/markets/mkt_1/zones", true},
+		{PricingOperation{Method: http.MethodGet, Path: "geography.zone.versions", Target: "zn_1"}, "geography/zones/zn_1/versions", true},
+		{PricingOperation{Method: http.MethodGet, Path: "geography.zone.mappings", Target: "zn_1"}, "geography/zones/zn_1/mappings", true},
+		{PricingOperation{Method: http.MethodPost, Path: "geography/changes"}, "geography/changes", true},
+		{PricingOperation{Method: http.MethodPost, Path: "geography.change.activate", Target: "gch_1"}, "geography/changes/gch_1/activate", true},
+		{PricingOperation{Method: http.MethodGet, Path: "quotes"}, "quotes", true},
+		{PricingOperation{Method: http.MethodGet, Path: "quote", Target: "pq_1"}, "quotes/pq_1", true},
+		{PricingOperation{Method: http.MethodGet, Path: "shadow/summary"}, "shadow/summary", true},
+		{PricingOperation{Method: http.MethodPost, Path: "quotes"}, "", false},
+		{PricingOperation{Method: http.MethodPost, Path: "geography/countries"}, "", false},
+		{PricingOperation{Method: http.MethodGet, Path: "geography.change.activate", Target: "gch_1"}, "", false},
+		{PricingOperation{Method: http.MethodGet, Path: "quote", Target: "../x"}, "", false},
+	} {
+		path, ok := pricingRoute(c.op)
+		if ok != c.ok || ok && path != c.path {
+			t.Errorf("%+v -> %q %v, want %q %v", c.op, path, ok, c.path, c.ok)
+		}
+	}
+}

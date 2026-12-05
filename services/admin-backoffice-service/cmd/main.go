@@ -247,6 +247,11 @@ func run() error {
 		if e = app.ConfigurePricing(pricing, approved, cfg.PricingReadEnabled, cfg.Features.PricingWrites); e != nil {
 			return e
 		}
+		// HQ approvals carried by Pricing writes are recorded and consumed in
+		// the Bridge's own database (admin_hq_approvals, kind PRICING).
+		if e = app.ConfigurePricingApprovals(pool); e != nil {
+			return e
+		}
 	}
 	if cfg.TaxiReadEnabled {
 		encoded, e := os.ReadFile(cfg.TaxiSecretFile)

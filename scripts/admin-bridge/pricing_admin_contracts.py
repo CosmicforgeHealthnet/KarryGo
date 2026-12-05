@@ -13,7 +13,7 @@ def _row(capability, source, bridge, method, permission, risk, state="AVAILABLE"
         "scope": "karryam + exact market + zone + organization + tenant; delegated staff and signed Pricing-owner policy",
         "risk": risk, "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
         "source_version_required": version, "idempotency_required": idem,
-        "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+        "approval": ("Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; " if write else "") + "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
         "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
         "feature_flag": "ADMIN_PRICING_READ_ENABLED" + ("; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED" if write else ""),
         "tests": tests or ["TestPricingAdminBridgeUsesFixedSignedRoutesAndDeniesUnsupportedActions", "TestPricingPolicyLifecycleRequiresFourEyesAndImmutableActivation"],
@@ -40,6 +40,36 @@ def matrix_entries():
         _row("pricing.market.freeze.read", "/markets/{code}/freeze", "/pricing/markets/{code}/freeze", "GET", "pricing.market_freeze.read", "R3", "READ_ONLY"),
         _row("pricing.market.freeze", "/markets/{code}/freeze", "/pricing/markets/{code}/freeze", "POST", "pricing.market_freeze.manage", "R4", idem=True),
         _row("pricing.market.unfreeze", "/markets/{code}/unfreeze", "/pricing/markets/{code}/unfreeze", "POST", "pricing.market_freeze.manage", "R4", idem=True),
+    ] + geography_and_quote_entries()
+
+
+GEO_TESTS = ["TestPricingBridgeRequiresConsumesAndForwardsHQApproval", "TestGeographyChangeLifecycleThroughHQ"]
+QUOTE_TESTS = ["TestPricingBridgeRequiresConsumesAndForwardsHQApproval", "TestQuoteAdminReadsAndShadowSummaryAreMarketScoped"]
+
+
+def geography_and_quote_entries():
+    """KG5: pricing geography administration and operator quote reads."""
+    read = lambda cid, src, perm, risk, tests: _row(cid, src, "/pricing" + src, "GET", perm, risk, "READ_ONLY", tests=tests)
+    write = lambda cid, src, perm, risk, version: _row(cid, src, "/pricing" + src, "POST", perm, risk, version=version, idem=True, tests=GEO_TESTS + ["TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister"])
+    return [
+        read("pricing.geography.countries.read", "/geography/countries", "pricing.geography.read", "R1", GEO_TESTS),
+        read("pricing.geography.states.read", "/geography/states", "pricing.geography.read", "R1", GEO_TESTS),
+        read("pricing.geography.markets.read", "/geography/markets", "pricing.geography.read", "R1", GEO_TESTS),
+        read("pricing.geography.market.read", "/geography/markets/{id}", "pricing.geography.read", "R1", GEO_TESTS),
+        read("pricing.geography.zones.read", "/geography/markets/{id}/zones", "pricing.geography.read", "R1", GEO_TESTS),
+        read("pricing.geography.zone.read", "/geography/zones/{id}", "pricing.geography.read", "R1", GEO_TESTS),
+        read("pricing.geography.zone_versions.read", "/geography/zones/{id}/versions", "pricing.geography.read", "R1", GEO_TESTS),
+        read("pricing.geography.zone_mappings.read", "/geography/zones/{id}/mappings", "pricing.geography.read", "R1", GEO_TESTS),
+        read("pricing.geography.changes.read", "/geography/changes", "pricing.geography.read", "R2", GEO_TESTS),
+        read("pricing.geography.change.read", "/geography/changes/{id}", "pricing.geography.read", "R2", GEO_TESTS),
+        write("pricing.geography.change.draft", "/geography/changes", "pricing.geography.edit", "R3", False),
+        write("pricing.geography.change.submit", "/geography/changes/{id}/submit", "pricing.geography.edit", "R3", True),
+        write("pricing.geography.change.approve", "/geography/changes/{id}/approve", "pricing.geography.approve", "R4", True),
+        write("pricing.geography.change.reject", "/geography/changes/{id}/reject", "pricing.geography.approve", "R4", True),
+        write("pricing.geography.change.activate", "/geography/changes/{id}/activate", "pricing.geography.activate", "R4", True),
+        read("pricing.quotes.read", "/quotes", "pricing.quote.read", "R2", QUOTE_TESTS),
+        read("pricing.quote.read", "/quotes/{id}", "pricing.quote.read", "R3", QUOTE_TESTS),
+        read("pricing.shadow.summary.read", "/shadow/summary", "pricing.quote.read", "R2", QUOTE_TESTS),
     ]
 
 
@@ -58,6 +88,8 @@ def schemas(obj, string, opaque):
         "service_tier": string, "weight_grams": {"type": "integer", "minimum": 0}, "helpers": {"type": "integer", "minimum": 0},
         "zone_id": opaque, "market_id": opaque, "state_id": opaque, "country_code": string, "as_of": {"type": "string", "format": "date-time"},
         "capability": string, "market_code": string, "mode": string,
+        "approval_id": {"type": "string", "format": "uuid"}, "expected_version": {"type": "integer", "minimum": 1},
+        "payload": {"type": "object", "additionalProperties": True},
     }, [])
     return {"PricingAdminRequest": request, "PricingAdminResult": {"type": "object", "additionalProperties": True}}
 
@@ -67,7 +99,13 @@ if __name__ == "__main__":
     from pathlib import Path
     path = Path(__file__).resolve().parents[2] / "services/admin-backoffice-service/docs/openapi/KARRYGO_ADMIN_CAPABILITY_MATRIX.json"
     matrix = json.loads(path.read_text(encoding="utf-8"))
-    ids = {row["id"] for row in matrix_entries()}
-    matrix = [row for row in matrix if row["id"] not in ids] + matrix_entries()
+    # Replace existing Pricing rows in place and insert new ones after the last
+    # Pricing row, so regeneration never reorders unrelated capabilities.
+    entries = {row["id"]: row for row in matrix_entries()}
+    present = {row["id"] for row in matrix}
+    last = max(i for i, row in enumerate(matrix) if row["id"] in entries)
+    added = [row for row in matrix_entries() if row["id"] not in present]
+    matrix = [entries.get(row["id"], row) for row in matrix]
+    matrix = matrix[:last + 1] + added + matrix[last + 1:]
     path.write_bytes((json.dumps(matrix, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     print(f"{len(matrix)} capability entries")
