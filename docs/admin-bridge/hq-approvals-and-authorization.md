@@ -90,6 +90,7 @@ go run ./cmd/hq-staging-policy -approval-reference <ref> -scopes ... -purposes .
   -private-key-file /run/admin-secrets/policy-signing.key -key-id <kid> -out /run/admin-secrets/access-policy.json
 ```
 
+- `-generate-key-file <path>` creates the signing key there when it is missing (never replacing an existing key) and signs with it; `-public-keys-out <path>` writes the matching trusted-keys file (`{"<key id>": "<base64url public key>"}`) that `ADMIN_ACCESS_POLICY_KEYS_FILE` and the owners' `*_ACCESS_POLICY_KEYS_FILE` read. Before 2026-12-05 the signed output was indented, which also re-indented the embedded document and broke its signature; it is now written compact.
 - Point `ADMIN_ACCESS_POLICY_FILE` (and each owner service's policy setting) at the signed file, and `ADMIN_ACCESS_POLICY_KEYS_FILE` at the matching public key.
 - Media disclosure is included (`-media-max-grant-seconds`, default 900; source capabilities from the case specs).
 - Analytics reports stay blocked until the privacy owner supplies `-analytics-disclosure-file` (cohort, rounding and rate limits are privacy decisions, not defaults this tool invents).
