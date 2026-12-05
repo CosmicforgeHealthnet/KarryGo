@@ -30,7 +30,7 @@ ROUTES = [
 SOURCE = {"submit": "POST /internal/{d}/v1/admin/commands", "readback": "GET /internal/{d}/v1/admin/commands/{kind}/{id}/{key}", "history": "GET /internal/{d}/v1/admin/commands/{kind}/{id}", "approval.propose": "Bridge-local two-person approval", "approval.read": "Bridge-local two-person approval", "approval.decide": "Bridge-local two-person approval"}
 SEGMENT = {"fleet": "fleet-partner", "wallet": "payment-wallet"}
 FLAG = {"vendor":"ADMIN_VENDOR_WRITES_ENABLED","customer": "ADMIN_CUSTOMER_WRITES_ENABLED", "taxi": "ADMIN_TAXI_WRITES_ENABLED", "dispatch": "ADMIN_DISPATCH_RECOVERY_ENABLED", "hauling": "ADMIN_HAULING_RECOVERY_ENABLED", "fleet": "ADMIN_FLEET_WRITES_ENABLED", "wallet": "ADMIN_WALLET_WRITES_ENABLED", "referral": "ADMIN_REFERRAL_WRITES_ENABLED", "support": "ADMIN_SUPPORT_WRITES_ENABLED", "verification": "ADMIN_VERIFICATION_WRITES_ENABLED"}
-TESTS = ["TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly", "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit", "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots", "TestPostgresOwnerCommandBridgeMTLSRoundTrip"]
+TESTS = ["TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly", "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit", "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots", "TestPostgresOwnerCommandBridgeMTLSRoundTrip"]
 
 
 def capability_id(domain, suffix):

@@ -544,7 +544,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -572,7 +572,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -600,7 +600,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -628,7 +628,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -656,7 +656,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -684,7 +684,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -1094,7 +1094,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -1122,7 +1122,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -1150,7 +1150,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -1178,7 +1178,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -1206,7 +1206,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -1234,7 +1234,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -2128,7 +2128,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -2156,7 +2156,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -2184,7 +2184,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -2212,7 +2212,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -2240,7 +2240,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -2268,7 +2268,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -3864,7 +3864,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -3892,7 +3892,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -3920,7 +3920,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -3948,7 +3948,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -3976,7 +3976,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -4004,7 +4004,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -5587,7 +5587,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -5615,7 +5615,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -5643,7 +5643,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -5671,7 +5671,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -5699,7 +5699,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -5727,7 +5727,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6291,7 +6291,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6319,7 +6319,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6347,7 +6347,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6375,7 +6375,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6403,7 +6403,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6431,7 +6431,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6729,7 +6729,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6757,7 +6757,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6785,7 +6785,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6813,7 +6813,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6841,7 +6841,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -6869,7 +6869,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -7327,7 +7327,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -7355,7 +7355,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -7383,7 +7383,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -7411,7 +7411,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -7439,7 +7439,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -7467,7 +7467,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9530,7 +9530,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9558,7 +9558,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9586,7 +9586,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9614,7 +9614,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9642,7 +9642,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9670,7 +9670,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9914,7 +9914,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9942,7 +9942,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9970,7 +9970,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -9998,7 +9998,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -10026,7 +10026,7 @@
       "IDEMPOTENCY": false,
       "SOURCE_VERSION": false,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
@@ -10054,7 +10054,7 @@
       "IDEMPOTENCY": true,
       "SOURCE_VERSION": true,
       "TESTS": [
-        "TestPostgresOwnerCommandTwoPersonApprovalIsBoundSingleUseAndRequesterOnly",
+        "TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly",
         "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit",
         "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots",
         "TestPostgresOwnerCommandBridgeMTLSRoundTrip"
