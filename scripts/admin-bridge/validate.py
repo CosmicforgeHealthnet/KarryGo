@@ -30,8 +30,9 @@ def check_compatibility(old, new):
     # Conservative: any existing schema semantic change requires a reviewed new
     # version/overlap. New standalone schemas and operations are additive. The
     # one exception is a pure relaxation of a request-only schema (a looser
-    # numeric/length bound, nothing else): every body an existing client sends
-    # still validates, and no response a client reads can change shape.
+    # numeric/length bound, or a new optional property on a closed object,
+    # nothing else): every input an existing client sends still validates,
+    # and no response a client reads can change shape.
     response_schemas = response_reachable_schemas(new)
     for name, schema in old["components"]["schemas"].items():
         candidate = new["components"]["schemas"][name]
@@ -45,7 +46,8 @@ RELAX_MIN = ("minLength", "minItems", "minProperties", "minimum")
 
 def is_input_relaxation(old, new):
     """True when new accepts every instance old accepts, judged structurally:
-    identical except for looser numeric bounds. Anything else is breaking."""
+    identical except for looser numeric bounds and new optional properties on
+    objects that forbid additional properties. Anything else is breaking."""
     if isinstance(old, dict) and isinstance(new, dict):
         if old.keys() != new.keys():
             return False
@@ -57,7 +59,15 @@ def is_input_relaxation(old, new):
             elif key in RELAX_MIN and isinstance(value, (int, float)) and isinstance(other, (int, float)) and not isinstance(value, bool):
                 if other > value:
                     return False
-            elif key in ("properties", "patternProperties", "$defs", "definitions"):
+            elif key == "properties":
+                # A new optional property only widens a closed object: no
+                # instance old accepted could carry it.
+                added = other.keys() - value.keys()
+                if value.keys() - other.keys() or not all(is_input_relaxation(value[k], other[k]) for k in value):
+                    return False
+                if added and (old.get("additionalProperties") is not False or added & set(new.get("required", []))):
+                    return False
+            elif key in ("patternProperties", "$defs", "definitions"):
                 if value.keys() != other.keys() or not all(is_input_relaxation(value[k], other[k]) for k in value):
                     return False
             elif isinstance(value, dict):
