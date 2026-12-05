@@ -53,7 +53,7 @@ def matrix_entries():
                 "scope": "product,market,zone,organization,tenant,staff,purpose; subject bound by current signed owner context",
                 "risk": risk, "privacy": "MINIMIZED_DECISION_RECORD",
                 "source_version_required": suffix == "submit", "idempotency_required": suffix in ("submit", "approval.propose"),
-                "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+                "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
                 "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
                 "feature_flag": flag, "tests": TESTS,
                 "blocker": f"Default disabled / BLOCKED_POLICY. Closed {contract} dictionary only: named owner transitions, never a generic state setter, trip/fare/custody/financial override.",

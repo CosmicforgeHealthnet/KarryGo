@@ -13,7 +13,7 @@ def _row(capability, source, bridge, method, permission, risk, state="AVAILABLE"
         "scope": "karryam + exact market + zone + organization + tenant; delegated staff and signed Pricing-owner policy",
         "risk": risk, "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
         "source_version_required": version, "idempotency_required": idem,
-        "approval": ("Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; " if write else "") + "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+        "approval": ("No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; " if write else "") + "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
         "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
         "feature_flag": "ADMIN_PRICING_READ_ENABLED" + ("; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED" if write else ""),
         "tests": tests or ["TestPricingAdminBridgeUsesFixedSignedRoutesAndDeniesUnsupportedActions", "TestPricingPolicyLifecycleRequiresFourEyesAndImmutableActivation"],
@@ -50,7 +50,7 @@ QUOTE_TESTS = ["TestPricingBridgeRequiresConsumesAndForwardsHQApproval", "TestQu
 def geography_and_quote_entries():
     """KG5: pricing geography administration and operator quote reads."""
     read = lambda cid, src, perm, risk, tests: _row(cid, src, "/pricing" + src, "GET", perm, risk, "READ_ONLY", tests=tests)
-    write = lambda cid, src, perm, risk, version: _row(cid, src, "/pricing" + src, "POST", perm, risk, version=version, idem=True, tests=GEO_TESTS + ["TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister"])
+    write = lambda cid, src, perm, risk, version: _row(cid, src, "/pricing" + src, "POST", perm, risk, version=version, idem=True, tests=GEO_TESTS + ["TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister", "TestHQStaffRunPolicyLifecycleWithoutHQApproval"])
     return [
         read("pricing.geography.countries.read", "/geography/countries", "pricing.geography.read", "R1", GEO_TESTS),
         read("pricing.geography.states.read", "/geography/states", "pricing.geography.read", "R1", GEO_TESTS),

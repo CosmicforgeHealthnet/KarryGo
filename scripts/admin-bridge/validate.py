@@ -30,8 +30,8 @@ def check_compatibility(old, new):
     # Conservative: any existing schema semantic change requires a reviewed new
     # version/overlap. New standalone schemas and operations are additive. The
     # one exception is a pure relaxation of a request-only schema (a looser
-    # numeric/length bound, or a new optional property on a closed object,
-    # nothing else): every input an existing client sends still validates,
+    # numeric/length bound, a new optional property on a closed object, or a
+    # property that is no longer required, nothing else): every input an existing client sends still validates,
     # and no response a client reads can change shape.
     response_schemas = response_reachable_schemas(new)
     for name, schema in old["components"]["schemas"].items():
@@ -46,8 +46,9 @@ RELAX_MIN = ("minLength", "minItems", "minProperties", "minimum")
 
 def is_input_relaxation(old, new):
     """True when new accepts every instance old accepts, judged structurally:
-    identical except for looser numeric bounds and new optional properties on
-    objects that forbid additional properties. Anything else is breaking."""
+    identical except for looser numeric bounds, new optional properties on
+    objects that forbid additional properties, and fewer required properties.
+    Anything else is breaking."""
     if isinstance(old, dict) and isinstance(new, dict):
         if old.keys() != new.keys():
             return False
@@ -66,6 +67,10 @@ def is_input_relaxation(old, new):
                 if value.keys() - other.keys() or not all(is_input_relaxation(value[k], other[k]) for k in value):
                     return False
                 if added and (old.get("additionalProperties") is not False or added & set(new.get("required", []))):
+                    return False
+            elif key == "required" and isinstance(value, list) and isinstance(other, list):
+                # Dropping a required property only accepts more input.
+                if not set(other) <= set(value):
                     return False
             elif key in ("patternProperties", "$defs", "definitions"):
                 if value.keys() != other.keys() or not all(is_input_relaxation(value[k], other[k]) for k in value):
