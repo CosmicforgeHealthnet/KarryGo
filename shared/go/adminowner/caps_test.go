@@ -5,9 +5,7 @@ import "testing"
 // knownOverCap lists pre-existing definitions that exceed the snapshot caps
 // and must be split by their owner. The test fails if one of them is fixed
 // (remove it here) or if any other definition exceeds a cap.
-var knownOverCap = map[string]bool{
-	"payment-wallet-service/commerce-allocations": true, // 17 counters
-}
+var knownOverCap = map[string]bool{}
 
 // Every owner definition must fit the pinned OwnerResourcesSnapshot item
 // caps (maxItems 16 for dimensions, counters and references); a record that
