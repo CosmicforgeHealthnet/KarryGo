@@ -12,6 +12,7 @@ required = {
  "TestVendorStandingNeverFollowsCredentialRedirect",
  "TestVendorAdminCredentialsNeverReuseStandingOrApplicationAudiences",
  "TestVendorSecureAdminCasesAndNativeMutations",
+ "TestVendorSecureAdminPlatformStaffAccessAndOnboardingReads",
  "TestVendorSecureAdminNativeRowsAndBranchAuthorization",
  "TestVendorSecureAdminAuditFailureRollsBackNativeEffect",
  "TestVendorSecureAdminListingModerationPreservesStockAndPrice",

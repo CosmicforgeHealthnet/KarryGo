@@ -204,7 +204,28 @@ for _kind, _permission, _risk in [
 ]:
     KINDS[('verification', _kind)] = ('verification-compliance-service', _permission, _risk, ['TestHQDecidesProviderCasesThroughTheBridge', 'TestProviderIntakeIsIdempotentAndCarriesOrigin'])
 
-SOURCE_PATH = {"support": "/internal/support/v1/admin/resources", "verification": "/internal/verification/v1/admin/resources", "vendor":"/internal/vendor/v1/admin/resources","dispatch": "/internal/dispatch/v1/admin/resources", "taxi": "/internal/taxi/v1/admin/resources", "hauling": "/internal/hauling/v1/admin/resources", "fleet": "/internal/fleet-partner/v1/admin/resources", "wallet": "/internal/payment-wallet/v1/admin/resources", "referral": "/internal/referral/v1/admin-owner/resources"}
+# KG4: platform visibility of each vendor business's own staff IAM and KYB
+# onboarding. Vendors manage their staff; HQ reads access state, role
+# assignments, the business's own roles and onboarding progress (no contact
+# details, names, documents or representative identity), and may apply the
+# SUSPEND/REINSTATE_VENDOR_STAFF_ACCESS platform action.
+for _kind, _permission, _risk in [
+    ('staff-members', 'vendor.staff_members.read', 'R2'),
+    ('staff-role-assignments', 'vendor.staff_role_assignments.read', 'R2'),
+    ('staff-roles', 'vendor.staff_roles.read', 'R1'),
+    ('onboarding-profiles', 'vendor.onboarding_profiles.read', 'R2'),
+]:
+    KINDS[('vendor', _kind)] = ('vendor-service', _permission, _risk, ['TestVendorSecureAdminPlatformStaffAccessAndOnboardingReads'])
+
+# KG4: partner API accounts and API key metadata (partner-web-service). No
+# business contact detail, key hash, webhook secret or session token.
+for _kind, _permission, _risk in [
+    ('accounts', 'partner.accounts.read', 'R2'),
+    ('api-keys', 'partner.api_keys.read', 'R2'),
+]:
+    KINDS[('partner', _kind)] = ('partner-web-service', _permission, _risk, ['TestPartnerSecureAdminSuspendReinstateAndRevokeThroughOwnerLedger'])
+
+SOURCE_PATH = {"partner": "/internal/partner/v1/admin/resources", "support": "/internal/support/v1/admin/resources", "verification": "/internal/verification/v1/admin/resources", "vendor":"/internal/vendor/v1/admin/resources","dispatch": "/internal/dispatch/v1/admin/resources", "taxi": "/internal/taxi/v1/admin/resources", "hauling": "/internal/hauling/v1/admin/resources", "fleet": "/internal/fleet-partner/v1/admin/resources", "wallet": "/internal/payment-wallet/v1/admin/resources", "referral": "/internal/referral/v1/admin-owner/resources"}
 
 # Native operational rows rather than case records.
 EVIDENCE = {key: "Owner-native operational row bound by an owner-signed context; immutable owner disclosure audit and bridge audit" for key in KINDS if key[1] in ("bookings", "delivery-missions", "commerce-missions", "partner-requests", "goods-missions", "corporate-rides")}
