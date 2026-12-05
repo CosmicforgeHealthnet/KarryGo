@@ -84,8 +84,10 @@ func TestTaxiReadDelegationAndOwnerBoundary(t *testing.T) {
 				f.claims.Zones = nil
 				want = 403
 			case "role_denied":
-				f.claims.Roles = []string{"other"}
-				want = 403
+				// Roles never decide: HQ's "hq_staff" role with the permission is
+				// allowed; an unlisted role without the permission is denied.
+				f.claims.Roles = []string{"hq_staff"}
+				want = 200
 			case "permission_denied":
 				f.claims.Permissions = []string{"bridge.health.read"}
 				want = 403
@@ -113,10 +115,10 @@ func TestTaxiReadDelegationAndOwnerBoundary(t *testing.T) {
 			if want != 200 && strings.Contains(w.Body.String(), `"items"`) {
 				t.Fatal("failed request leaked data")
 			}
-			if name != "allowed" && name != "audit_unavailable" && before != calls.Load() {
+			if name != "allowed" && name != "role_denied" && name != "audit_unavailable" && before != calls.Load() {
 				t.Fatal("denied request reached owner")
 			}
-			if name == "allowed" && (len(f.repo.audits) != 1 || f.repo.audits[0].Zone != "Z1") {
+			if (name == "allowed" || name == "role_denied") && (len(f.repo.audits) != 1 || f.repo.audits[0].Zone != "Z1") {
 				t.Fatal("zone audit missing")
 			}
 		})

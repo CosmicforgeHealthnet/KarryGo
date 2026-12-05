@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -230,30 +231,54 @@ func ownerCommandBridgeMTLSRoundTrip(t *testing.T, domain string) {
 	suffix := "?" + values.Encode()
 
 	approvalID := uuid.NewString()
+	// Approvals are decided in Centralized Admin: the Bridge-local routes are gone.
 	proposal, _ := json.Marshal(admincommand.Proposal{ContractVersion: spec.Contract, ApprovalID: approvalID, SubjectKind: kind, SubjectID: subject, Action: action, ExpectedVersion: 0, ReasonCode: "SAFETY_REVIEW", Params: params})
-	if code, out := call("staff-1", "POST", "/"+spec.Domain+"/command-approvals"+suffix, proposal); code != 200 || result(out)["status"] != "PENDING" {
+	if code, out := call("staff-1", "POST", "/"+spec.Domain+"/command-approvals"+suffix, proposal); code != 410 || out["error"].(map[string]any)["code"] != "approval_moved_to_hq" {
 		t.Fatal("proposal", code, out)
 	}
 	decision, _ := json.Marshal(admincommand.ApprovalDecision{Decision: "APPROVE", ReasonCode: "EVIDENCE_REVIEWED"})
-	if code, _ := call("staff-1", "POST", "/"+spec.Domain+"/command-approvals/"+approvalID+"/decisions"+suffix, decision); code != 403 {
-		t.Fatal("requester approved own proposal", code)
-	}
-	if code, out := call("staff-2", "POST", "/"+spec.Domain+"/command-approvals/"+approvalID+"/decisions"+suffix, decision); code != 200 || result(out)["status"] != "APPROVED" {
-		t.Fatal("independent approval", code, out)
+	if code, _ := call("staff-2", "POST", "/"+spec.Domain+"/command-approvals/"+approvalID+"/decisions"+suffix, decision); code != 410 {
+		t.Fatal("decision", code)
 	}
 	submission := admincommand.Submission{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: kind, SubjectID: subject, Action: action, ExpectedVersion: 0, IdempotencyKey: uuid.NewString(), ReasonCode: "SAFETY_REVIEW", Params: params, ApprovalID: approvalID, RequestedAt: time.Now().UTC().Add(-time.Second)}
 	body, _ := json.Marshal(submission)
-	if code, _ := call("staff-2", "POST", "/"+spec.Domain+"/commands"+suffix, body); code != 409 {
+	if code, _ := call("staff-1", "POST", "/"+spec.Domain+"/commands"+suffix, body); code != 409 {
+		t.Fatal("approval-required command ran without an HQ approval", code)
+	}
+	f.claims.HQApproval = hqApprovalClaim(approvalID, "staff-1", "staff-2")
+	if code, _ := call("staff-2", "POST", "/"+spec.Domain+"/commands"+suffix, body); code != 401 {
 		t.Fatal("approver executed the requester's approval", code)
+	}
+	// The assertion's request_digest binds the approved body: a tampered body
+	// with the same signed assertion is refused before anything runs.
+	f.claims.Subject = "staff-1"
+	tampered := f.request(t, "POST", "/"+spec.Domain+"/commands"+suffix, body)
+	altered := []byte(strings.Replace(string(body), `"SAFETY_REVIEW"`, `"OTHER_REVIEW"`, 1))
+	tampered.Body, tampered.ContentLength = io.NopCloser(bytes.NewReader(altered)), int64(len(altered))
+	tampered.URL.Scheme, tampered.URL.Host, tampered.RequestURI = "https", strings.TrimPrefix(server.URL, "https://"), ""
+	if response, err := hq.Do(tampered); err != nil || response.StatusCode != 401 {
+		t.Fatal("tampered body accepted", err)
+	} else {
+		response.Body.Close()
+	}
+	if ownerPosts.Load() != 0 {
+		t.Fatal("refused submission reached the owner")
 	}
 	code, out := call("staff-1", "POST", "/"+spec.Domain+"/commands"+suffix, body)
 	if code != 200 || result(out)["status"] != "CONFIRMED" {
 		t.Fatal("approved command", code, out)
 	}
+	f.claims.HQApproval = nil
 	var state string
 	owner.QueryRow(ctx, `SELECT state FROM e2e_subjects WHERE id=$1`, subject).Scan(&state)
 	if state != resultState {
 		t.Fatal("owner state not changed by the owner", state)
+	}
+	// The owner received HQ's approval through the unchanged Approval contract.
+	var ownerApproval, ownerApprover string
+	owner.QueryRow(ctx, `SELECT COALESCE(approval_id::text,''),COALESCE(approver_ref,'') FROM admin_owner_command_decisions WHERE operation_id=$1`, submission.OperationID).Scan(&ownerApproval, &ownerApprover)
+	if ownerApproval != approvalID || ownerApprover != "staff-2" {
+		t.Fatal("owner did not record HQ's approval", ownerApproval, ownerApprover)
 	}
 	if code, out := call("staff-1", "POST", "/"+spec.Domain+"/commands"+suffix, body); code != 200 || result(out)["status"] != "CONFIRMED" || ownerPosts.Load() != 1 {
 		t.Fatal("replay re-posted", code, out, ownerPosts.Load())

@@ -101,12 +101,17 @@ func TestPostgresSimulatedHQScenarios(t *testing.T) {
 	if after != before {
 		t.Fatal("scenario 6: finance read created an operation")
 	}
-	// 7. Reviewer cannot approve their own intent even with a valid token.
+	// 7. Approvals are decided in HQ: the Bridge-local flow is gone and a
+	// self-approved HQ approval is refused even with a valid token.
 	approval := uuid.NewString()
-	call(hq, "staff-1", "POST", "/hq/approvals", map[string]any{"approval_id": approval, "kind": "EXPORT", "row_limit": 10})
-	if code, _ := call(hq, "staff-1", "POST", "/hq/approvals/"+approval+"/decisions", map[string]any{"decision": "APPROVE"}); code != 409 {
+	if code, _ := call(hq, "staff-1", "POST", "/hq/approvals", map[string]any{"approval_id": approval, "kind": "EXPORT", "row_limit": 10}); code != 410 {
+		t.Fatalf("scenario 7: retired approval route %d", code)
+	}
+	h.f.claims.HQApproval = hqApprovalClaim(approval, "staff-1", "staff-1")
+	if code, _ := call(hq, "staff-1", "POST", "/hq/exports", map[string]any{"approval_id": approval, "row_limit": 10}); code != 401 {
 		t.Fatalf("scenario 7: self approval %d", code)
 	}
+	h.f.claims.HQApproval = nil
 	// 8. Owner outage: the owner-backed route fails closed without affecting reads.
 	h.f.b.hqOps.Finance = nil
 	if code, _ := call(hq, "staff-1", "POST", "/hq/finance/reports", map[string]any{"timezone": "Africa/Lagos"}); code != 503 {

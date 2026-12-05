@@ -77,7 +77,7 @@ func TestHQDecidesProviderCasesThroughTheBridge(t *testing.T) {
 	h := newKindHarness(t, "provider-cases")
 	ctx := context.Background()
 	staff := "hq-staff-" + uuid.NewString()
-	grant(t, h.pool, staff, "verification.provider_cases.read", adminresources.PermissionReview, adminresources.PermissionDecide)
+	// No native operator grant: HQ permissions and approvals are the authority (KG1).
 	who := actor(staff, h.spec, h.scope)
 
 	req := vi.IntakeRequest{ContractVersion: vi.IntakeContract, Product: vi.Product, SourceService: vi.SourceDispatch, SubjectType: vi.SubjectDispatchRider,

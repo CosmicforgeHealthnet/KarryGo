@@ -29,6 +29,6 @@ func (b *Bridge) customerReviewAvailability(values map[string]bool, roles, zones
 		if capability == customerreview.ReadCapability {
 			expected = customerreview.StateContract
 		}
-		values[capability] = err == nil && rule.Owner == customerreview.Owner && rule.SourceContract == expected && hasRole(roles, rule.Roles)
+		values[capability] = err == nil && rule.Owner == customerreview.Owner && rule.SourceContract == expected
 	}
 }

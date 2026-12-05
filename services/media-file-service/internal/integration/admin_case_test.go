@@ -135,7 +135,8 @@ func TestPostgresMediaCaseGrantBindsStaffCaseSubjectScopeAndNativeObject(t *test
 			case "media permission":
 				actor.Delegation.Permissions = []string{q.SourceCapability}
 			case "role":
-				actor.Delegation.Roles = []string{"other"}
+				// Roles never decide: Centralized Admin's permissions do.
+				actor.Delegation.Roles = []string{"hq_staff"}
 			case "purpose":
 				q.Purpose = "CASE-123"
 			case "subject":
@@ -151,7 +152,14 @@ func TestPostgresMediaCaseGrantBindsStaffCaseSubjectScopeAndNativeObject(t *test
 			case "token":
 				token = strings.Repeat("x", 43)
 			}
-			if b, err := f.access.Read(context.Background(), actor, q, g.ID, token); err == nil || len(b) > 0 {
+			b, err := f.access.Read(context.Background(), actor, q, g.ID, token)
+			if name == "role" {
+				if err != nil || len(b) == 0 {
+					t.Fatal("a role decided a case grant read", err)
+				}
+				return
+			}
+			if err == nil || len(b) > 0 {
 				t.Fatal("case grant boundary bypass", name)
 			}
 			f.read(t, g)

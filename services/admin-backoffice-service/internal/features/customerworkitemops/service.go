@@ -70,7 +70,7 @@ func (s *Service) authorize(ctx context.Context, actor adminpolicy.Actor, q admi
 	if err != nil || rule.Owner != customerreview.Owner || rule.SourceContract != expected {
 		return adminpolicy.ErrBlocked
 	}
-	if !config.Contains(actor.Roles, q.Role) || !config.Contains(rule.Roles, q.Role) {
+	if !config.Contains(actor.Roles, q.Role) {
 		return adminpolicy.ErrDenied
 	}
 	if err := s.Policy.AuthorizeDelegation(actor, capability, q.Purpose, scope(q), now); err != nil {

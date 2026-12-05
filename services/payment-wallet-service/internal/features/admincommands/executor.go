@@ -68,6 +68,31 @@ func actor(in admincommand.Execution, organization string) financeauth.Actor {
 	return financeauth.Actor{Type: financeauth.ActorUser, ID: in.Staff, OrganizationID: organization, CorrelationID: in.OperationID, RequestID: in.OperationID}
 }
 
+// hqApprovalSatisfies is Wallet's own money-approval rule applied to a
+// Bridge-originated command. Centralized Admin (HQ) has decided the approval:
+// the command must carry it, approved by someone other than the executing
+// staff member (the shared contract already enforces this and binds it to the
+// exact intent). Wallet's process still runs unchanged: an active approval
+// policy must govern the operation, and unless that policy allows it, neither
+// the HQ approver nor the executor may be the person who requested the money
+// movement. Native finance_role_grants are not consulted for Bridge commands;
+// HQ permissions authorize them.
+func hqApprovalSatisfies(ctx context.Context, tx pgx.Tx, in admincommand.Execution, organization, operation, requesterIdentity string) (financeauth.ApprovalPolicy, error) {
+	approval := in.Command.Approval
+	if approval == nil || approval.ApproverRef == "" || approval.ApproverRef == in.Staff {
+		return financeauth.ApprovalPolicy{}, financeauth.ErrSelfApproval
+	}
+	policy, err := financeauth.NewAuthorizer(tx).ApprovalPolicyFor(ctx, organization, operation)
+	if err != nil {
+		return financeauth.ApprovalPolicy{}, err
+	}
+	approver := financeauth.Actor{Type: financeauth.ActorUser, ID: approval.ApproverRef, OrganizationID: organization}
+	if !policy.SelfApprovalAllowed && requesterIdentity != "" && (requesterIdentity == approver.Identity() || requesterIdentity == actor(in, organization).Identity()) {
+		return financeauth.ApprovalPolicy{}, financeauth.ErrSelfApproval
+	}
+	return policy, nil
+}
+
 func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
 	if in.Spec.VersionOf == admincommand.VersionCase {
 		return e.applyCase(ctx, tx, in)
@@ -96,17 +121,13 @@ func (e Executor) applyWalletStatus(ctx context.Context, tx pgx.Tx, in admincomm
 	if e.Accounts == nil || e.Audit == nil {
 		return admincommand.Transition{}, admincommand.ErrDisabled
 	}
-	permission := financeauth.PermWalletRestrict
 	status := models.StatusRestricted
 	restrictions := []string{in.Params["restriction"]}
 	if in.Action == "SUSPEND_ACCOUNT" {
-		permission, status = financeauth.PermWalletSuspend, models.StatusSuspended
+		status = models.StatusSuspended
 	}
 	if in.Action == "ACTIVATE_ACCOUNT" {
 		status, restrictions = models.StatusActive, []string{}
-	}
-	if err := adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, permission); err != nil {
-		return admincommand.Transition{}, admincommand.ErrNotFound
 	}
 	wallet, err := e.Accounts.GetWalletByID(ctx, tx, organization, in.SubjectID)
 	if err != nil {
@@ -134,9 +155,6 @@ func (e Executor) approveRefund(ctx context.Context, tx pgx.Tx, in admincommand.
 	if e.Operations == nil || e.Audit == nil {
 		return admincommand.Transition{}, admincommand.ErrDisabled
 	}
-	if err := adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, financeauth.PermRefundApprove); err != nil {
-		return admincommand.Transition{}, admincommand.ErrNotFound
-	}
 	refund, err := e.Operations.GetRefund(ctx, tx, organization, in.SubjectID)
 	if err != nil {
 		return admincommand.Transition{}, mapRepositoryError(err)
@@ -144,7 +162,7 @@ func (e Executor) approveRefund(ctx context.Context, tx pgx.Tx, in admincommand.
 	if refund.Version != in.ExpectedVersion {
 		return admincommand.Transition{}, admincommand.ErrConflict
 	}
-	if _, err = financeauth.NewAuthorizer(tx).RequireApproval(ctx, actor(in, organization), financeauth.PermRefundApprove, financeauth.OperationRefundApproval, refund.RequesterIdentity()); err != nil {
+	if _, err = hqApprovalSatisfies(ctx, tx, in, organization, financeauth.OperationRefundApproval, refund.RequesterIdentity()); err != nil {
 		return admincommand.Transition{}, admincommand.ErrRejected
 	}
 	if err = e.Operations.ApproveRefund(ctx, tx, refund.ID, refund.Version, financeauth.ActorUser, in.Staff); err != nil {
@@ -165,12 +183,9 @@ func (e Executor) approveRefund(ctx context.Context, tx pgx.Tx, in admincommand.
 }
 
 func (e Executor) applyCase(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
-	organization, permission, err := adminresources.NativeTarget(ctx, tx, in.SubjectKind, in.SubjectID)
+	organization, _, err := adminresources.NativeTarget(ctx, tx, in.SubjectKind, in.SubjectID)
 	if err != nil {
 		return admincommand.Transition{}, err
-	}
-	if err = adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, permission); err != nil {
-		return admincommand.Transition{}, admincommand.ErrNotFound
 	}
 	var storedOrganization, kind, id, state string
 	var version int64
@@ -254,9 +269,6 @@ func (e Executor) requestReversal(ctx context.Context, tx pgx.Tx, in admincomman
 	if e.Ledger == nil || e.Reversals == nil || e.Audit == nil {
 		return "", admincommand.ErrDisabled
 	}
-	if err := adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, financeauth.PermReversalRequest); err != nil {
-		return "", admincommand.ErrNotFound
-	}
 	amount, err := strconv.ParseInt(in.Params["amount_minor"], 10, 64)
 	if err != nil || amount <= 0 {
 		return "", admincommand.ErrRejected
@@ -305,9 +317,6 @@ func (e Executor) decideReversal(ctx context.Context, tx pgx.Tx, in admincommand
 	if e.Reversals == nil || e.Audit == nil {
 		return admincommand.Transition{}, admincommand.ErrDisabled
 	}
-	if err := adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, financeauth.PermReversalApprove); err != nil {
-		return admincommand.Transition{}, admincommand.ErrNotFound
-	}
 	reversal, err := e.Reversals.Get(ctx, tx, organization, in.SubjectID)
 	if err != nil {
 		return admincommand.Transition{}, mapRepositoryError(err)
@@ -315,7 +324,7 @@ func (e Executor) decideReversal(ctx context.Context, tx pgx.Tx, in admincommand
 	if reversal.Version != in.ExpectedVersion {
 		return admincommand.Transition{}, admincommand.ErrConflict
 	}
-	policy, err := financeauth.NewAuthorizer(tx).RequireApproval(ctx, actor(in, organization), financeauth.PermReversalApprove, financeauth.OperationReversalApproval, reversal.RequesterIdentity())
+	policy, err := hqApprovalSatisfies(ctx, tx, in, organization, financeauth.OperationReversalApproval, reversal.RequesterIdentity())
 	if err != nil {
 		return admincommand.Transition{}, admincommand.ErrRejected
 	}
@@ -346,9 +355,6 @@ func (e Executor) decideReversal(ctx context.Context, tx pgx.Tx, in admincommand
 func (e Executor) requestSettlement(ctx context.Context, tx pgx.Tx, in admincommand.Execution, organization string) (string, error) {
 	if e.Accounts == nil || e.Marketplace == nil || e.Operations == nil || e.Audit == nil {
 		return "", admincommand.ErrDisabled
-	}
-	if err := adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, financeauth.PermSettlementInitiate); err != nil {
-		return "", admincommand.ErrNotFound
 	}
 	expected, err := strconv.ParseInt(in.Params["expected_account_version"], 10, 64)
 	if err != nil || expected <= 0 {
@@ -398,9 +404,6 @@ func (e Executor) approveSettlement(ctx context.Context, tx pgx.Tx, in admincomm
 	if e.Operations == nil || e.Audit == nil {
 		return admincommand.Transition{}, admincommand.ErrDisabled
 	}
-	if err := adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, financeauth.PermSettlementApprove); err != nil {
-		return admincommand.Transition{}, admincommand.ErrNotFound
-	}
 	batch, err := e.Operations.GetSettlementBatch(ctx, tx, organization, in.SubjectID)
 	if err != nil {
 		return admincommand.Transition{}, mapRepositoryError(err)
@@ -408,7 +411,7 @@ func (e Executor) approveSettlement(ctx context.Context, tx pgx.Tx, in admincomm
 	if batch.Version != in.ExpectedVersion {
 		return admincommand.Transition{}, admincommand.ErrConflict
 	}
-	if _, err = financeauth.NewAuthorizer(tx).RequireApproval(ctx, actor(in, organization), financeauth.PermSettlementApprove, financeauth.OperationSettlementApproval, batch.RequesterIdentity()); err != nil {
+	if _, err = hqApprovalSatisfies(ctx, tx, in, organization, financeauth.OperationSettlementApproval, batch.RequesterIdentity()); err != nil {
 		return admincommand.Transition{}, admincommand.ErrRejected
 	}
 	if err = e.Operations.ApproveSettlementBatch(ctx, tx, batch.ID, batch.Version, financeauth.ActorUser, in.Staff); err != nil {
@@ -426,9 +429,6 @@ func (e Executor) approveSettlement(ctx context.Context, tx pgx.Tx, in admincomm
 func (e Executor) requestRefund(ctx context.Context, tx pgx.Tx, in admincommand.Execution, organization string) (string, error) {
 	if e.Ledger == nil || e.Operations == nil || e.Audit == nil {
 		return "", admincommand.ErrDisabled
-	}
-	if err := adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, financeauth.PermRefundRequest); err != nil {
-		return "", admincommand.ErrNotFound
 	}
 	amount, err := strconv.ParseInt(in.Params["amount_minor"], 10, 64)
 	if err != nil || amount <= 0 {
@@ -470,9 +470,6 @@ func (e Executor) decideProviderWithdrawal(ctx context.Context, tx pgx.Tx, in ad
 	if e.ProviderOps == nil || e.Accounts == nil || e.Audit == nil {
 		return admincommand.Transition{}, admincommand.ErrDisabled
 	}
-	if err := adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, organization, financeauth.PermProviderWithdrawalApprove); err != nil {
-		return admincommand.Transition{}, admincommand.ErrNotFound
-	}
 	withdrawal, err := e.ProviderOps.LockWithdrawal(ctx, tx, organization, in.SubjectID)
 	if err != nil {
 		return admincommand.Transition{}, mapRepositoryError(err)
@@ -480,7 +477,7 @@ func (e Executor) decideProviderWithdrawal(ctx context.Context, tx pgx.Tx, in ad
 	if withdrawal.Resolved() || withdrawal.Version != in.ExpectedVersion {
 		return admincommand.Transition{}, admincommand.ErrConflict
 	}
-	if _, err = financeauth.NewAuthorizer(tx).RequireApproval(ctx, actor(in, organization), financeauth.PermProviderWithdrawalApprove, models.OperationProviderWithdrawalApproval, withdrawal.RequesterIdentity()); err != nil {
+	if _, err = hqApprovalSatisfies(ctx, tx, in, organization, models.OperationProviderWithdrawalApproval, withdrawal.RequesterIdentity()); err != nil {
 		return admincommand.Transition{}, admincommand.ErrRejected
 	}
 	status, event := models.WithdrawalApproved, "wallet.withdrawal.approved.v1"

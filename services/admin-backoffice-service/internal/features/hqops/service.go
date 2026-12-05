@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/clients"
+	"cosmicforge/logistics/services/admin-backoffice-service/internal/security"
 	"cosmicforge/logistics/shared/go/admincampaign"
 	"cosmicforge/logistics/shared/go/financereport"
 	"github.com/google/uuid"
@@ -40,9 +41,6 @@ var (
 	ErrDenied   = errors.New("denied")
 	ErrExpired  = errors.New("expired")
 )
-
-// ApprovalWindow bounds pending and approved-unused HQ approvals.
-const ApprovalWindow = 12 * time.Hour
 
 type Scope struct{ Market, Zone, Organization, Tenant string }
 
@@ -81,30 +79,10 @@ func digest(parts ...string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// ProposeApproval records an intent awaiting a second, different staff member.
-// Re-proposing the same id with the same content is idempotent.
-func (s *Service) ProposeApproval(ctx context.Context, staff, purpose string, sc Scope, id, kind, subject, intentDigest string) (Approval, error) {
-	if _, err := uuid.Parse(id); err != nil || (kind != "CAMPAIGN" && kind != "EXPORT") || subject == "" || len(intentDigest) != 64 {
-		return Approval{}, ErrInvalid
-	}
-	now := s.now()
-	_, err := s.DB.Exec(ctx, `INSERT INTO admin_hq_approvals(id,kind,subject_ref,intent_digest,requester_ref,purpose_code,market,zone,organization_ref,tenant_ref,status,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'PENDING',$11)`, id, kind, subject, intentDigest, staff, purpose, sc.Market, sc.Zone, sc.Organization, sc.Tenant, now.Add(ApprovalWindow))
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" {
-		a, e := s.approval(ctx, id)
-		if e != nil {
-			return Approval{}, e
-		}
-		if a.Kind != kind || a.SubjectRef != subject || a.IntentDigest != intentDigest {
-			return Approval{}, ErrConflict
-		}
-		return a, nil
-	}
-	if err != nil {
-		return Approval{}, err
-	}
-	return s.approval(ctx, id)
-}
+// Campaign and export approvals are decided in Centralized Admin (HQ). The
+// Bridge-local ProposeApproval/Decide flow is retired (its routes answer 410
+// approval_moved_to_hq); rows it recorded remain readable via ReadApproval
+// and are never consumed.
 
 func (s *Service) approval(ctx context.Context, id string) (Approval, error) {
 	var a Approval
@@ -126,28 +104,24 @@ func (s *Service) ReadApproval(ctx context.Context, id string, sc Scope) (Approv
 	return s.approval(ctx, id)
 }
 
-// Decide applies the second person's decision. The database guard and the
-// requester<>approver CHECK make self-approval impossible even under races.
-func (s *Service) Decide(ctx context.Context, id, approver string, sc Scope, approve bool) (Approval, error) {
-	status := "REJECTED"
-	if approve {
-		status = "APPROVED"
+// consume records HQ's approval as an APPROVED row (source HQ) bound to the
+// Bridge's own subject and intent digest, then binds it to exactly one
+// consumer inside tx. A reused or retired approval id is never overwritten,
+// and the guarded UPDATE only consumes this exact unconsumed HQ approval.
+func consume(ctx context.Context, tx pgx.Tx, hq *security.HQDecision, id, kind, subject, intentDigest, requester, purpose, consumer string, sc Scope, now time.Time) (string, time.Time, error) {
+	if hq.Check(requester, id, now) != nil {
+		return "", time.Time{}, ErrApproval
 	}
-	tag, err := s.DB.Exec(ctx, `UPDATE admin_hq_approvals SET status=$2,approver_ref=$3,decided_at=$4,updated_at=$4 WHERE id::text=$1 AND status='PENDING' AND requester_ref<>$3 AND expires_at>$4 AND market=$5 AND zone=$6 AND organization_ref=$7 AND tenant_ref=$8`, id, status, approver, s.now(), sc.Market, sc.Zone, sc.Organization, sc.Tenant)
-	if err != nil {
-		return Approval{}, err
+	if _, err := tx.Exec(ctx, `INSERT INTO admin_hq_approvals(id,kind,subject_ref,intent_digest,requester_ref,purpose_code,market,zone,organization_ref,tenant_ref,status,approver_ref,decided_at,expires_at,source,hq_command_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'APPROVED',$11,$12,$13,'HQ',$14) ON CONFLICT(id) DO NOTHING`, id, kind, subject, intentDigest, requester, purpose, sc.Market, sc.Zone, sc.Organization, sc.Tenant, hq.Approver, hq.ApprovedAt.UTC().Truncate(time.Microsecond), hq.ExpiresAt.UTC(), hq.CommandDigest); err != nil {
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "23514" {
+			return "", time.Time{}, ErrApproval
+		}
+		return "", time.Time{}, err
 	}
-	if tag.RowsAffected() != 1 {
-		return Approval{}, ErrApproval
-	}
-	return s.approval(ctx, id)
-}
-
-// consume binds an APPROVED approval to exactly one consumer inside tx.
-func consume(ctx context.Context, tx pgx.Tx, id, kind, subject, intentDigest, requester, consumer string, sc Scope, now time.Time) (string, time.Time, error) {
 	var approver string
 	var decided time.Time
-	err := tx.QueryRow(ctx, `UPDATE admin_hq_approvals SET status='CONSUMED',consumed_by=$7,updated_at=$8 WHERE id::text=$1 AND kind=$2 AND subject_ref=$3 AND intent_digest=$4 AND requester_ref=$5 AND status='APPROVED' AND expires_at>$8 AND market=$9 AND zone=$10 AND organization_ref=$11 AND tenant_ref=$12 AND approver_ref<>$6 RETURNING approver_ref,decided_at`, id, kind, subject, intentDigest, requester, requester, consumer, now, sc.Market, sc.Zone, sc.Organization, sc.Tenant).Scan(&approver, &decided)
+	err := tx.QueryRow(ctx, `UPDATE admin_hq_approvals SET status='CONSUMED',consumed_by=$7,updated_at=$8 WHERE id::text=$1 AND kind=$2 AND subject_ref=$3 AND intent_digest=$4 AND requester_ref=$5 AND status='APPROVED' AND expires_at>$8 AND market=$9 AND zone=$10 AND organization_ref=$11 AND tenant_ref=$12 AND approver_ref<>$6 AND approver_ref=$13 AND source='HQ' RETURNING approver_ref,decided_at`, id, kind, subject, intentDigest, requester, requester, consumer, now, sc.Market, sc.Zone, sc.Organization, sc.Tenant, hq.Approver).Scan(&approver, &decided)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", time.Time{}, ErrApproval
 	}
@@ -176,7 +150,7 @@ type CampaignOperation struct {
 // exactly one owner submission. The Bridge, not HQ, attaches requested_by and
 // the approval identity, so a forged approval object cannot reach the owner.
 // A lost response becomes UNKNOWN_OUTCOME and is resolved by read-back only.
-func (s *Service) SubmitCampaign(ctx context.Context, staff string, sc Scope, actorMarkets []string, in admincampaign.Intent, approvalID string) (CampaignOperation, error) {
+func (s *Service) SubmitCampaign(ctx context.Context, staff, purpose string, sc Scope, actorMarkets []string, in admincampaign.Intent, approvalID string, hq *security.HQDecision) (CampaignOperation, error) {
 	if s.Campaigns == nil || !s.CampaignWrites || !s.CampaignReads {
 		return CampaignOperation{}, ErrDisabled
 	}
@@ -214,7 +188,7 @@ func (s *Service) SubmitCampaign(ctx context.Context, staff string, sc Scope, ac
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return CampaignOperation{}, err
 	}
-	approver, decided, err := consume(ctx, tx, approvalID, "CAMPAIGN", CampaignSubject(in.CampaignID, in.Revision), digest, staff, opID, sc, now)
+	approver, decided, err := consume(ctx, tx, hq, approvalID, "CAMPAIGN", CampaignSubject(in.CampaignID, in.Revision), digest, staff, purpose, opID, sc, now)
 	if err != nil {
 		return CampaignOperation{}, err
 	}
@@ -487,7 +461,7 @@ type Export struct {
 // CreateExport materializes a minimized, approved, bounded support-queue export
 // encrypted at rest (AES-256-GCM). The token is returned once and stored only
 // as a hash; download is single-use, requester-bound and expires.
-func (s *Service) CreateExport(ctx context.Context, staff, purpose string, sc Scope, start, end time.Time, rowLimit int, approvalID string) (Export, error) {
+func (s *Service) CreateExport(ctx context.Context, staff, purpose string, sc Scope, start, end time.Time, rowLimit int, approvalID string, hq *security.HQDecision) (Export, error) {
 	if len(s.ExportKey) != 32 || s.ExportKeyID == "" {
 		return Export{}, ErrDisabled
 	}
@@ -502,7 +476,7 @@ func (s *Service) CreateExport(ctx context.Context, staff, purpose string, sc Sc
 		return Export{}, err
 	}
 	defer tx.Rollback(ctx)
-	if _, _, err = consume(ctx, tx, approvalID, "EXPORT", subject, d, staff, id, sc, now); err != nil {
+	if _, _, err = consume(ctx, tx, hq, approvalID, "EXPORT", subject, d, staff, purpose, id, sc, now); err != nil {
 		return Export{}, err
 	}
 	rows, err := tx.Query(ctx, `SELECT source_service,entity_ref,entity_version,payload->>'status',payload->>'priority',payload->>'service_type',payload->>'category',received_at FROM admin_projections

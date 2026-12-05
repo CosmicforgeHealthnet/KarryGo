@@ -102,8 +102,8 @@ func Load() (Config, error) {
 	if roles := os.Getenv("ADMIN_TAXI_READ_ROLES"); roles != "" {
 		c.TaxiReadRoles = strings.Split(roles, ",")
 	}
-	if c.TaxiReadEnabled && (c.TaxiOrigin == "" || c.TaxiSecretFile == "" || len(c.TaxiReadRoles) == 0) {
-		return c, errors.New("Taxi reads require fixed origin, dedicated secret file and approved roles")
+	if c.TaxiReadEnabled && (c.TaxiOrigin == "" || c.TaxiSecretFile == "") {
+		return c, errors.New("Taxi reads require fixed origin and dedicated secret file")
 	}
 	if (c.PricingReadEnabled || c.Features.PricingWrites) && (c.PricingOrigin == "" || c.PricingSecretFile == "" || c.AccessPolicyFile == "" || c.AccessPolicyKeysFile == "") {
 		return c, errors.New("Pricing Admin integration requires fixed origin, dedicated secret file and signed policy files")

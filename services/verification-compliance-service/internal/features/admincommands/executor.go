@@ -17,7 +17,6 @@ import (
 	"cosmicforge/logistics/services/verification-compliance-service/internal/features/providers"
 	"cosmicforge/logistics/services/verification-compliance-service/internal/features/vendors"
 	"cosmicforge/logistics/shared/go/admincommand"
-	"cosmicforge/logistics/shared/go/adminowner"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -33,10 +32,6 @@ type Executor struct{}
 
 func Spec() admincommand.Spec { return admincommand.VerificationSpec() }
 
-func (Executor) AuthorizeStaff(ctx context.Context, tx pgx.Tx, staff, kind, id string) error {
-	return adminresources.Source().AuthorizeStaff(ctx, tx, staff, kind, id)
-}
-
 func (Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int64, string, error) {
 	item, err := adminresources.Source().Read(ctx, tx, kind, id, false)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -49,15 +44,6 @@ func (Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int64,
 		return 0, "", admincommand.ErrNotFound
 	}
 	return *item.SourceVersion, strings.ToUpper(*item.Status), nil
-}
-
-// permissionFor separates review handling from final decisions.
-func permissionFor(action string) string {
-	switch action {
-	case "START_REVIEW", "REQUEST_REMEDIATION", "START_ORGANIZATION_REVIEW", "REQUEST_ORGANIZATION_CHANGES", "REQUEST_MORE_INFO":
-		return adminresources.PermissionReview
-	}
-	return adminresources.PermissionDecide
 }
 
 // Decision maps one dictionary action onto a native decision input.
@@ -87,12 +73,15 @@ func Decision(in admincommand.Execution) (vendors.DecisionInput, error) {
 	return d, nil
 }
 
+// Apply runs one Bridge-originated decision. Centralized Admin (HQ) has
+// authorized it (permission, scope and, where the dictionary requires it, an
+// independent approval bound to the exact intent), so no native operator
+// grant is re-checked here. The subject-kind and action lists still close the
+// dictionary, and every family's own state machine, version fence and
+// callback outbox decide what actually happens.
 func (Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
 	var out admincommand.Transition
 	if in.SubjectKind != SubjectKind && in.SubjectKind != OrganizationSubjectKind && in.SubjectKind != ProviderSubjectKind {
-		return out, admincommand.ErrNotFound
-	}
-	if err := adminresources.RequireMutationGrant(ctx, tx, in.Staff, permissionFor(in.Action)); err != nil {
 		return out, admincommand.ErrNotFound
 	}
 	if in.SubjectKind == ProviderSubjectKind {
@@ -121,7 +110,6 @@ func (Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution)
 	return admincommand.Transition{PriorVersion: result.Prior.SourceVersion, PriorState: result.Prior.Status, ResultingState: result.Current.Status, Outcome: "APPLIED_BY_VERIFICATION_OWNER"}, nil
 }
 
-var _ adminowner.StaffAuthorizer = Executor{}
 var _ admincommand.Executor = Executor{}
 
 // OrganizationDecision maps one organization action onto a decision.

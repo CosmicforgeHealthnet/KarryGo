@@ -30,7 +30,7 @@ func (b *Bridge) resourceAvailability(roles []string, zones, tenants []string) m
 	for _, profile := range adminowner.Profiles() {
 		for _, definition := range profile.Definitions {
 			rule, err := b.resourcePolicies[profile.Owner].Rule(definition.Capability, b.now())
-			enabled[definition.Capability] = b.resources[profile.Owner] != nil && err == nil && rule.Owner == profile.Owner && rule.SourceContract == definition.SourceContract && hasRole(roles, rule.Roles) && len(zones) > 0 && len(tenants) > 0
+			enabled[definition.Capability] = b.resources[profile.Owner] != nil && err == nil && rule.Owner == profile.Owner && rule.SourceContract == definition.SourceContract && len(zones) > 0 && len(tenants) > 0
 		}
 	}
 	return enabled
