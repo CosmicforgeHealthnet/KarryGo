@@ -1,0 +1,11 @@
+-- dispatch_rider_account_suspensions is append-only evidence: a statement
+-- trigger refuses DELETE and TRUNCATE on it. 000085 also gave it a foreign key
+-- to providers(id). Together they made providers impossible to truncate at
+-- all, because TRUNCATE providers CASCADE must cascade into the guarded table
+-- and the guard refuses it (even when the table is empty). Like the other
+-- admin ledgers, the suspension record identifies its subject by id and must
+-- not depend on, or be removable through, the providers row; the account
+-- service reads the provider under FOR UPDATE before it writes a suspension,
+-- so the foreign key adds no protection the command path does not already
+-- have. Both evidence guards stay in place.
+ALTER TABLE dispatch_rider_account_suspensions DROP CONSTRAINT IF EXISTS dispatch_rider_account_suspensions_provider_id_fkey;
