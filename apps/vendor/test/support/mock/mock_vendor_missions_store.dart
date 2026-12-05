@@ -452,8 +452,9 @@ class MockVendorMissionsStore {
       return fail(409, 'FULFILMENT_CONFLICT', 'Follow the delivery sequence.');
     }
     if (['complete-delivery', 'return'].contains(action) &&
-        (body['evidence_ref'] !=
-                'demo-handover-$id-${action == 'return' ? 'return' : 'delivery'}' ||
+        ((body['evidence_ref'] != null &&
+                body['evidence_ref'] !=
+                    'demo-handover-$id-${action == 'return' ? 'return' : 'delivery'}') ||
             !['OTP', 'QR'].contains(body['method']) ||
             body['credential'] != '654321')) {
       return fail(

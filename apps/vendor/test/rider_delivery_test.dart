@@ -103,7 +103,7 @@ void main() {
       expect(await hub.setAvailability('mock-branch', 'OFFLINE'), true);
     },
   );
-  test('receiver unavailable leads to verified return', () async {
+  test('receiver unavailable returns with code alone', () async {
     final app = await financeApp(RiderTransport());
     addTearDown(app.dispose);
     final c = RiderWorkspaceController(
@@ -122,15 +122,7 @@ void main() {
       true,
     );
     expect(c.actions, contains('return'));
-    expect(
-      await c.execute(
-        'return',
-        evidence: 'demo-handover-demo-vendor-mission-1-return',
-        method: 'QR',
-        credential: '654321',
-      ),
-      true,
-    );
+    expect(await c.execute('return', method: 'QR', credential: '654321'), true);
     expect(c.record!['mission']['status'], 'RETURNED');
   });
   test(
@@ -221,6 +213,49 @@ void main() {
     expect(await c.execute('acknowledge'), false);
     expect(transport.commands, 0);
   });
+  testWidgets(
+    'return verification asks for a code without a handover reference',
+    (tester) async {
+      final app = (await tester.runAsync(() => financeApp(RiderTransport())))!;
+      addTearDown(app.dispose);
+      final runtime = SupportRuntime(app);
+      final controller = RiderWorkspaceController(
+        runtime,
+        id: 'demo-vendor-mission-1',
+      );
+      await tester.runAsync(() async {
+        await controller.load();
+        await toReceiver(controller);
+        expect(
+          await controller.execute(
+            'receiver-unavailable',
+            reason: 'Receiver unavailable',
+          ),
+          true,
+        );
+      });
+      controller.dispose();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: vendorTheme(),
+          home: RiderWorkspaceScreen(
+            runtime: runtime,
+            id: 'demo-vendor-mission-1',
+          ),
+        ),
+      );
+      await flush(tester);
+      await tester.tap(find.text('Verify return'));
+      await tester.pumpAndSettle();
+      expect(find.text('Handover reference'), findsNothing);
+      expect(find.text('Verification code'), findsOneWidget);
+      expect(
+        find.text('Use the verification code issued for this return.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('rider workspace and assignment fit dark phone width', (
     tester,
   ) async {

@@ -61,21 +61,14 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
 
   Future<void> action(String action) async {
     final secure = ['complete-delivery', 'return'].contains(action);
-    // Delivery uses the customer's code alone; the server resolves the live
-    // handover. Returns still name the handover the branch issued.
-    final needsReference = action == 'return';
+    // Dispatch resolves the live challenge for delivery and return. Preserve
+    // a saved reference only when retrying an older pending command.
     final pending = c.attempt.pending;
     final saved = pending == null
         ? <String, dynamic>{}
         : jsonObject(pending['body']);
     final mock = widget.runtime.mode == VendorDataMode.mock;
-    final evidence = TextEditingController(
-      text:
-          saved['evidence_ref']?.toString() ??
-          (mock
-              ? 'demo-handover-${widget.id}-${action == 'return' ? 'return' : 'delivery'}'
-              : ''),
-    );
+    final evidence = saved['evidence_ref']?.toString();
     final credential = TextEditingController(text: mock ? '654321' : '');
     final reason = TextEditingController(
       text:
@@ -94,22 +87,13 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
               SettingsHeading(
                 riderActionLabel(action),
                 subtitle: secure
-                    ? 'Use the reference and credential issued for this handover.'
+                    ? (action == 'return'
+                          ? 'Use the verification code issued for this return.'
+                          : 'Ask the customer for their delivery code.')
                     : null,
               ),
               const SizedBox(height: 20),
               if (secure) ...[
-                if (needsReference) ...[
-                  TextField(
-                    controller: evidence,
-                    readOnly: pending != null,
-                    decoration: const InputDecoration(
-                      labelText: 'Handover reference',
-                    ),
-                    onChanged: (_) => set(() {}),
-                  ),
-                  const SizedBox(height: 16),
-                ],
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(
@@ -157,11 +141,10 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
               SettingsAction(
                 'Review verification',
                 onPressed: secure
-                    ? ((needsReference && evidence.text.trim().isEmpty) ||
-                              credential.text.isEmpty
+                    ? (credential.text.isEmpty
                           ? null
                           : () => Navigator.pop(context, {
-                              'evidence': evidence.text.trim(),
+                              'evidence': ?evidence,
                               'method': method,
                               'credential': credential.text,
                             }))
@@ -176,7 +159,6 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
         ),
       );
     }
-    evidence.dispose();
     credential.dispose();
     reason.dispose();
     if (input == null || !mounted) return;
