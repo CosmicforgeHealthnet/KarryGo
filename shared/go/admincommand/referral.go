@@ -6,13 +6,13 @@ package admincommand
 func ReferralSpec() Spec {
 	return Spec{Owner: "referral-service", Domain: "referral", Segment: "referral", Contract: "referral.admin-command.v1", Capability: "referral.admin.command.execute", ReadCapability: "referral.admin.command.read", ApproveCapability: "referral.admin.command.approve", Actions: map[string]ActionSpec{
 		"FREEZE_PERSON":       {SubjectKinds: kinds("persons"), VersionOf: VersionSubject},
-		"CLEAR_PERSON":        {SubjectKinds: kinds("persons"), RequiresApproval: true, VersionOf: VersionSubject},
-		"BLOCK_PERSON":        {SubjectKinds: kinds("persons"), RequiresApproval: true, VersionOf: VersionSubject, Params: map[string]ParamSpec{"reverse_paid": enum(false, "false", "true")}},
+		"CLEAR_PERSON":        {SubjectKinds: kinds("persons"), VersionOf: VersionSubject},
+		"BLOCK_PERSON":        {SubjectKinds: kinds("persons"), VersionOf: VersionSubject, Params: map[string]ParamSpec{"reverse_paid": enum(false, "false", "true")}},
 		"FREEZE_REFERRAL":     {SubjectKinds: kinds("referrals"), VersionOf: VersionSubject},
-		"CLEAR_REFERRAL":      {SubjectKinds: kinds("referrals"), RequiresApproval: true, VersionOf: VersionSubject},
-		"DISQUALIFY_REFERRAL": {SubjectKinds: kinds("referrals"), RequiresApproval: true, VersionOf: VersionSubject, Params: map[string]ParamSpec{"reverse_paid": enum(false, "false", "true")}},
-		"RESOLVE_FRAUD_FLAG":  {SubjectKinds: kinds("fraud-flags"), RequiresApproval: true, VersionOf: VersionSubject, Params: map[string]ParamSpec{"outcome": enum(true, "CLEARED", "UPHELD")}},
-		"REVERSE_REWARD":      {SubjectKinds: kinds("rewards"), RequiresApproval: true, VersionOf: VersionSubject},
+		"CLEAR_REFERRAL":      {SubjectKinds: kinds("referrals"), VersionOf: VersionSubject},
+		"DISQUALIFY_REFERRAL": {SubjectKinds: kinds("referrals"), VersionOf: VersionSubject, Params: map[string]ParamSpec{"reverse_paid": enum(false, "false", "true")}},
+		"RESOLVE_FRAUD_FLAG":  {SubjectKinds: kinds("fraud-flags"), VersionOf: VersionSubject, Params: map[string]ParamSpec{"outcome": enum(true, "CLEARED", "UPHELD")}},
+		"REVERSE_REWARD":      {SubjectKinds: kinds("rewards"), VersionOf: VersionSubject},
 
 		// Campaigns. The subject is the referral programme; the campaign code
 		// is the case (case_ref), fenced on the campaign's own administrative
@@ -24,13 +24,13 @@ func ReferralSpec() Spec {
 		"CREATE_CAMPAIGN_DRAFT":    {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase, Params: campaignConfigParams(true)},
 		"UPDATE_CAMPAIGN_DRAFT":    {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase, Params: campaignConfigParams(false)},
 		"PUBLISH_CAMPAIGN_TERMS":   {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase, Params: map[string]ParamSpec{"title": {Kind: ParamText, Required: true, Max: 160}, "body": {Kind: ParamTextBlock, Required: true, Max: MaxTextBlock}, "content_sha256": {Kind: ParamText, Required: true, Max: 64}, "requires_acceptance": enum(false, "false", "true")}},
-		"SCHEDULE_CAMPAIGN":        {SubjectKinds: kinds("programmes"), RequiresCase: true, RequiresApproval: true, VersionOf: VersionCase},
-		"ACTIVATE_CAMPAIGN":        {SubjectKinds: kinds("programmes"), RequiresCase: true, RequiresApproval: true, VersionOf: VersionCase},
+		"SCHEDULE_CAMPAIGN":        {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase},
+		"ACTIVATE_CAMPAIGN":        {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase},
 		"PAUSE_CAMPAIGN":           {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase},
 		"RESUME_CAMPAIGN":          {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase},
-		"END_CAMPAIGN":             {SubjectKinds: kinds("programmes"), RequiresCase: true, RequiresApproval: true, VersionOf: VersionCase},
+		"END_CAMPAIGN":             {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase},
 		"CANCEL_CAMPAIGN":          {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase},
-		"INCREASE_CAMPAIGN_BUDGET": {SubjectKinds: kinds("programmes"), RequiresCase: true, RequiresApproval: true, VersionOf: VersionCase, Params: map[string]ParamSpec{"amount_kobo": {Kind: ParamUint, Required: true}}},
+		"INCREASE_CAMPAIGN_BUDGET": {SubjectKinds: kinds("programmes"), RequiresCase: true, VersionOf: VersionCase, Params: map[string]ParamSpec{"amount_kobo": {Kind: ParamUint, Required: true}}},
 	}}
 }
 

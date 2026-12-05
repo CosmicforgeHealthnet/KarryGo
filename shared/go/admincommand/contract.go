@@ -175,8 +175,9 @@ func (p ParamSpec) valid(value string) bool {
 	return false
 }
 
-// Validate checks the envelope against the fixed owner dictionary. Approval
-// presence is enforced for actions that declare RequiresApproval; the digest
+// Validate checks the envelope against the fixed owner dictionary. No owner
+// action requires an approval today (RequiresApproval is kept for the contract);
+// an approval that is carried must be well formed, and its digest
 // binding is checked by both the Bridge and the source owner.
 func (c Command) Validate(spec Spec, now time.Time) (ActionSpec, error) {
 	action, ok := spec.Actions[c.Action]
