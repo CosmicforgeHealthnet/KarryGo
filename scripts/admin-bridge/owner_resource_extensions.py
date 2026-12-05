@@ -155,6 +155,20 @@ for _kind, _permission, _risk in [
         ['TestReferralSecureAdminOwnerBoundary'],
     )
 
+# HQ Marketing referral campaigns (C7): the programme subject that every
+# campaign command addresses, each campaign's live configuration summary,
+# budget and performance (free text only as the label; creative and terms by
+# content digest), and its leaderboard as masked person/metric ranks.
+for _kind, _permission, _risk in [
+    ('programmes', 'referral.programmes.read', 'R1'),
+    ('campaigns', 'referral.campaigns.read', 'R2'),
+    ('campaign-leaderboards', 'referral.campaign_leaderboards.read', 'R2'),
+]:
+    KINDS[('referral', _kind)] = (
+        'referral-service', _permission, _risk,
+        ['TestCampaignAdminCommandsThroughOwnerLedger'],
+    )
+
 # Secure Admin Section 16: Support cases, SOS, disputes, message metadata and
 # evidence references. Chat bodies, identity snapshots and coordinates are never
 # disclosed; message/case labels are credential-redacted bounded previews.
