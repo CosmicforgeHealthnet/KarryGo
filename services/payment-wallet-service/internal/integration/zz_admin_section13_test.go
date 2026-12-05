@@ -149,11 +149,15 @@ func TestPostgresWalletAdminResourcesAndNativeFinancialCommands(t *testing.T) {
 		t.Fatalf("HQ approval by the requester accepted: %v", err)
 	}
 	hqApprover = "hq-approver"
-	if _, err = apply(approver, "APPROVE_REVERSAL", "reversals", reversalID, "", 1, nil, false); !errors.Is(err, admincommand.ErrRejected) {
-		t.Fatalf("money approval without an HQ approval accepted: %v", err)
+	// No second approval is required (owner decision 2026-12-05), but Wallet's
+	// own separation of duties stays: the requester cannot decide it alone.
+	if _, err = apply(requester, "APPROVE_REVERSAL", "reversals", reversalID, "", 1, nil, false); !errors.Is(err, admincommand.ErrRejected) {
+		t.Fatalf("requester approved their own reversal without an approval: %v", err)
 	}
-	if _, err = apply(approver, "APPROVE_REVERSAL", "reversals", reversalID, "", 1, nil, true); err != nil {
-		t.Fatalf("approve reversal: %v", err)
+	// Another HQ staff member with the permission approves it directly; the
+	// money still moves only through Wallet's reversal and ledger processes.
+	if _, err = apply(approver, "APPROVE_REVERSAL", "reversals", reversalID, "", 1, nil, false); err != nil {
+		t.Fatalf("approve reversal without a second approval: %v", err)
 	}
 	reversal, err := repositories.NewReversalRepository(pool).Get(ctx, nil, organization, reversalID)
 	if err != nil || reversal.Status != models.ReversalApproved || reversal.CreatedByActorID != requester || reversal.ApprovedByActorID != approver {

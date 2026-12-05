@@ -67,19 +67,18 @@ func TestPostgresWalletHolderRestrictionAdjustmentAndPinReset(t *testing.T) {
 	customer := "cust-" + uuid.NewString()
 	holder := holderOf("customer", customer, "customer_available")
 
-	// Adjustments need an HQ approval decided by someone else.
+	// No second approval is required (owner decision 2026-12-05): the HQ
+	// staff member adjusts directly, through Wallet's balanced journal under
+	// the adjustment policy. A carried approval must come from someone else.
 	credit := map[string]string{"direction": "CREDIT", "amount_minor": "10000", "note": "Goodwill for a failed trip"}
-	if _, err := apply(staff, "ADJUST_WALLET", "wallet-holders", holder, 1, credit, ""); !errors.Is(err, admincommand.ErrRejected) {
-		t.Fatalf("adjustment without approval: %v", err)
-	}
 	if _, err := apply(staff, "ADJUST_WALLET", "wallet-holders", holder, 1, credit, staff); !errors.Is(err, admincommand.ErrRejected) {
 		t.Fatalf("self-approved adjustment: %v", err)
 	}
-	if _, err := apply(staff, "ADJUST_WALLET", "wallet-holders", holder, 7, credit, approver); !errors.Is(err, admincommand.ErrConflict) {
+	if _, err := apply(staff, "ADJUST_WALLET", "wallet-holders", holder, 7, credit, ""); !errors.Is(err, admincommand.ErrConflict) {
 		t.Fatalf("stale version: %v", err)
 	}
-	if out, err := apply(staff, "ADJUST_WALLET", "wallet-holders", holder, 1, credit, approver); err != nil || out.Outcome != "WALLET_ADJUSTED_BY_WALLET" {
-		t.Fatalf("credit: %#v %v", out, err)
+	if out, err := apply(staff, "ADJUST_WALLET", "wallet-holders", holder, 1, credit, ""); err != nil || out.Outcome != "WALLET_ADJUSTED_BY_WALLET" {
+		t.Fatalf("credit without a second approval: %#v %v", out, err)
 	}
 	if got := balance("customer", customer, "customer_available"); got != 10000 {
 		t.Fatalf("credited balance = %d", got)
@@ -156,11 +155,11 @@ func TestPostgresWalletHolderRestrictionAdjustmentAndPinReset(t *testing.T) {
 	if _, err = repo.UpdateTransactionPin(ctx, "dispatch", provider, pin.PinHash, 0, &locked); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := apply(staff, "RESET_TRANSACTION_PIN", "transaction-pins", pin.ID, 1, nil, ""); !errors.Is(err, admincommand.ErrRejected) {
-		t.Fatalf("reset without approval: %v", err)
+	if _, err := apply(staff, "RESET_TRANSACTION_PIN", "transaction-pins", pin.ID, 1, nil, staff); !errors.Is(err, admincommand.ErrRejected) {
+		t.Fatalf("self-approved reset: %v", err)
 	}
-	if out, err := apply(staff, "RESET_TRANSACTION_PIN", "transaction-pins", pin.ID, 1, nil, approver); err != nil || out.PriorState != "LOCKED" || out.ResultingState != "NOT_SET" {
-		t.Fatalf("reset: %#v %v", out, err)
+	if out, err := apply(staff, "RESET_TRANSACTION_PIN", "transaction-pins", pin.ID, 1, nil, ""); err != nil || out.PriorState != "LOCKED" || out.ResultingState != "NOT_SET" {
+		t.Fatalf("reset without a second approval: %#v %v", out, err)
 	}
 	if _, err = repo.GetTransactionPin(ctx, "dispatch", provider); apperrors.From(err).Code != apperrors.CodeNotFound {
 		t.Fatalf("reset PIN still readable: %v", err)

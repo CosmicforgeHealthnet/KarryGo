@@ -18,17 +18,19 @@ func TestWalletCommandDictionaryHasNoDirectLedgerOrCompletionSetter(t *testing.T
 		if operation.VersionOf == "" {
 			t.Errorf("%s is not source/case version fenced", action)
 		}
-		if (action == "APPROVE_REFUND" || action == "APPROVE_REVERSAL" || action == "APPROVE_SETTLEMENT" || action == "APPROVE_PROVIDER_WITHDRAWAL" || action == "REJECT_PROVIDER_WITHDRAWAL") && !operation.RequiresApproval {
-			t.Errorf("%s bypasses independent Bridge approval", action)
+		// No second approval is required (owner decision 2026-12-05); Wallet's
+		// approval policy and separation of duties run inside the executor.
+		if operation.RequiresApproval {
+			t.Errorf("%s requires a second approval", action)
 		}
 	}
 }
 
-func TestHolderControlActionsRequireHQApprovalAndAreVersionFenced(t *testing.T) {
+func TestHolderControlActionsNeedNoSecondApprovalAndAreVersionFenced(t *testing.T) {
 	spec := Spec()
 	for action, kind := range map[string]string{"RESTRICT_WALLET": "wallet-holders", "UNRESTRICT_WALLET": "wallet-holders", "ADJUST_WALLET": "wallet-holders", "RESET_TRANSACTION_PIN": "transaction-pins"} {
 		operation, ok := spec.Actions[action]
-		if !ok || !operation.RequiresApproval || operation.VersionOf != "SUBJECT" || len(operation.SubjectKinds) != 1 || operation.SubjectKinds[0] != kind {
+		if !ok || operation.RequiresApproval || operation.VersionOf != "SUBJECT" || len(operation.SubjectKinds) != 1 || operation.SubjectKinds[0] != kind {
 			t.Errorf("%s: %#v", action, operation)
 		}
 	}

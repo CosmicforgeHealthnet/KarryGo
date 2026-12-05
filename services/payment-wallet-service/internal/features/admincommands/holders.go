@@ -49,11 +49,12 @@ func lockHolder(ctx context.Context, tx pgx.Tx, id string) (holder, error) {
 	return h, err
 }
 
-// approvedByAnother re-checks, inside Wallet, that the command carries an HQ
-// approval decided by someone other than the executing staff member.
-func approvedByAnother(in admincommand.Execution) bool {
+// approvalUsable re-checks, inside Wallet, that an HQ approval, when one is
+// carried, was decided by someone other than the executing staff member. No
+// approval is required: the HQ staff member with the permission decides.
+func approvalUsable(in admincommand.Execution) bool {
 	a := in.Command.Approval
-	return a != nil && a.ApproverRef != "" && a.ApproverRef != in.Staff
+	return a == nil || a.ApproverRef != "" && a.ApproverRef != in.Staff
 }
 
 func approverOf(in admincommand.Execution) (string, string) {
@@ -76,7 +77,7 @@ func (e Executor) applyHolderRestriction(ctx context.Context, tx pgx.Tx, in admi
 	if e.Audit == nil {
 		return admincommand.Transition{}, admincommand.ErrDisabled
 	}
-	if !approvedByAnother(in) {
+	if !approvalUsable(in) {
 		return admincommand.Transition{}, admincommand.ErrRejected
 	}
 	h, err := lockHolder(ctx, tx, in.SubjectID)
@@ -155,8 +156,8 @@ func (e Executor) adjustWallet(ctx context.Context, tx pgx.Tx, in admincommand.E
 	if h.version != in.ExpectedVersion {
 		return admincommand.Transition{}, admincommand.ErrConflict
 	}
-	// The executor requested this adjustment; HQ approved it. The approver
-	// must be someone else, and an active policy must govern the operation.
+	// The executor requested and decides this adjustment; an active policy
+	// must govern the operation (a carried HQ approver must be someone else).
 	policy, err := hqApprovalSatisfies(ctx, tx, in, "", OperationWalletAdjustment, "")
 	if err != nil {
 		return admincommand.Transition{}, admincommand.ErrRejected
@@ -202,7 +203,7 @@ func (e Executor) adjustWallet(ctx context.Context, tx pgx.Tx, in admincommand.E
 		}
 	}
 	note := in.Params["note"]
-	if _, err = tx.Exec(ctx, `INSERT INTO wallet_adjustments(holder_id,owner_type,owner_id,account_type,direction,amount_kobo,currency,reason_code,note,ledger_transaction_id,approval_policy_id,idempotency_key,operation_id,staff_ref,approval_id,approver_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),$10,$11,$12,$13,$14,$15,$16)`, h.id, h.ownerType, h.ownerID, accountType, direction, amount, adjustmentCurrency, in.ReasonCode, note, transactionID, policy.ID, in.IdempotencyKey, in.OperationID, in.Staff, approvalID, approver); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO wallet_adjustments(holder_id,owner_type,owner_id,account_type,direction,amount_kobo,currency,reason_code,note,ledger_transaction_id,approval_policy_id,idempotency_key,operation_id,staff_ref,approval_id,approver_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),$10,$11,$12,$13,$14,NULLIF($15,'')::uuid,NULLIF($16,''))`, h.id, h.ownerType, h.ownerID, accountType, direction, amount, adjustmentCurrency, in.ReasonCode, note, transactionID, policy.ID, in.IdempotencyKey, in.OperationID, in.Staff, approvalID, approver); err != nil {
 		return admincommand.Transition{}, err
 	}
 	tag, err = tx.Exec(ctx, `UPDATE wallet_holders SET admin_version=admin_version+1,updated_at=now() WHERE id=$1 AND admin_version=$2`, h.id, h.version)
@@ -227,7 +228,7 @@ func (e Executor) resetTransactionPin(ctx context.Context, tx pgx.Tx, in adminco
 	if e.Audit == nil {
 		return admincommand.Transition{}, admincommand.ErrDisabled
 	}
-	if !approvedByAnother(in) {
+	if !approvalUsable(in) {
 		return admincommand.Transition{}, admincommand.ErrRejected
 	}
 	if _, err := uuid.Parse(in.SubjectID); err != nil {

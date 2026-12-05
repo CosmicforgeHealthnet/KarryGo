@@ -69,26 +69,31 @@ func actor(in admincommand.Execution, organization string) financeauth.Actor {
 }
 
 // hqApprovalSatisfies is Wallet's own money-approval rule applied to a
-// Bridge-originated command. Centralized Admin (HQ) has decided the approval:
-// the command must carry it, approved by someone other than the executing
-// staff member (the shared contract already enforces this and binds it to the
-// exact intent). Wallet's process still runs unchanged: an active approval
-// policy must govern the operation, and unless that policy allows it, neither
-// the HQ approver nor the executor may be the person who requested the money
-// movement. Native finance_role_grants are not consulted for Bridge commands;
-// HQ permissions authorize them.
+// Bridge-originated command. No second approval is required (owner decision
+// 2026-12-05): the HQ staff member holding the Centralized Admin permission
+// decides directly. An HQ approval may still be carried; it must then be
+// decided by someone other than the executor (the shared contract already
+// enforces this and binds it to the exact intent). Wallet's process still runs
+// unchanged: an active approval policy must govern the operation, and unless
+// that policy allows it, neither the executor nor a carried HQ approver may be
+// the person who requested the money movement. Money moves only through the
+// ledger and refund processes that follow. Native finance_role_grants are not
+// consulted for Bridge commands; HQ permissions authorize them.
 func hqApprovalSatisfies(ctx context.Context, tx pgx.Tx, in admincommand.Execution, organization, operation, requesterIdentity string) (financeauth.ApprovalPolicy, error) {
-	approval := in.Command.Approval
-	if approval == nil || approval.ApproverRef == "" || approval.ApproverRef == in.Staff {
+	if !approvalUsable(in) {
 		return financeauth.ApprovalPolicy{}, financeauth.ErrSelfApproval
 	}
 	policy, err := financeauth.NewAuthorizer(tx).ApprovalPolicyFor(ctx, organization, operation)
 	if err != nil {
 		return financeauth.ApprovalPolicy{}, err
 	}
-	approver := financeauth.Actor{Type: financeauth.ActorUser, ID: approval.ApproverRef, OrganizationID: organization}
-	if !policy.SelfApprovalAllowed && requesterIdentity != "" && (requesterIdentity == approver.Identity() || requesterIdentity == actor(in, organization).Identity()) {
-		return financeauth.ApprovalPolicy{}, financeauth.ErrSelfApproval
+	if !policy.SelfApprovalAllowed && requesterIdentity != "" {
+		if requesterIdentity == actor(in, organization).Identity() {
+			return financeauth.ApprovalPolicy{}, financeauth.ErrSelfApproval
+		}
+		if a := in.Command.Approval; a != nil && requesterIdentity == (financeauth.Actor{Type: financeauth.ActorUser, ID: a.ApproverRef, OrganizationID: organization}).Identity() {
+			return financeauth.ApprovalPolicy{}, financeauth.ErrSelfApproval
+		}
 	}
 	return policy, nil
 }
