@@ -10,6 +10,12 @@ func VendorSpec() Spec {
 		"RESUME_PRODUCTION":             {SubjectKinds: kinds("production-jobs"), VersionOf: VersionSubject, RequiresApproval: true},
 		"REPORT_PRODUCTION_DELAY":       {SubjectKinds: kinds("production-jobs"), VersionOf: VersionSubject, Params: map[string]ParamSpec{"reason": enum(true, "STAFF_SHORTAGE", "EQUIPMENT_FAILURE", "INGREDIENT_SHORTAGE", "QUALITY_REWORK", "CAPACITY_CONFLICT", "LOGISTICS_CONSTRAINT", "OTHER"), "window_start_unix": {Kind: ParamUint, Required: true}, "window_end_unix": {Kind: ParamUint, Required: true}}},
 
+		// Platform safety action on one vendor staff member's access (KG4),
+		// applied through Vendor's own staff state machine. Vendors keep
+		// managing their staff; they cannot lift a platform suspension.
+		"SUSPEND_VENDOR_STAFF_ACCESS":   {SubjectKinds: kinds("staff-members"), RequiresApproval: true, VersionOf: VersionSubject, Params: map[string]ParamSpec{"reason": enum(true, "SAFETY_CONCERN", "FRAUD_SIGNAL", "ACCOUNT_COMPROMISE", "COMPLIANCE_LAPSE", "REGULATORY_ORDER")}},
+		"REINSTATE_VENDOR_STAFF_ACCESS": {SubjectKinds: kinds("staff-members"), RequiresApproval: true, VersionOf: VersionSubject},
+
 		"PAUSE_MERCHANT":         {SubjectKinds: kinds("merchants"), RequiresApproval: true, VersionOf: VersionSubject},
 		"REOPEN_MERCHANT":        {SubjectKinds: kinds("merchants"), RequiresApproval: true, VersionOf: VersionSubject},
 		"PAUSE_BRANCH":           {SubjectKinds: kinds("branches"), RequiresApproval: true, VersionOf: VersionSubject},
