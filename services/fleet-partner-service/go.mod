@@ -11,6 +11,8 @@ require (
 	github.com/redis/go-redis/v9 v9.20.0
 )
 
+require github.com/gin-contrib/cors v1.7.7 // indirect
+
 require (
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
