@@ -1,6 +1,6 @@
 // Package ownercommandops orchestrates the fixed source-owned administrative
 // command contract for one owner. It stores no business state: it records the
-// command identity, binds and consumes an independent two-person HQ approval,
+// command identity, binds and consumes an optional HQ approval when carried,
 // makes exactly one owner POST and reconciles the owner's immutable receipt by
 // original identity. It never retries a POST and never presumes an uncertain
 // outcome failed unless the owner's own version fence proves supersession.
@@ -125,8 +125,11 @@ func (s *Service) audit(ctx context.Context, tx pgx.Tx, r record, q adminread.Qu
 // Submit claims durable ownership of the operation (recording and consuming
 // its HQ approval in the same transaction) before exactly one owner POST. A
 // replay of an existing identity only reconciles; it never sends a second POST.
-// An action that requires approval needs the HQ approval for exactly this
-// submission's approval_id; an action that does not ignores hq.
+// No owner action requires a second approval (owner decision 2026-12-05): the
+// HQ staff member holding the Centralized Admin permission runs it directly.
+// A submission may still carry an approval_id; it then needs the HQ approval
+// for exactly that id, which is recorded, consumed and forwarded to the owner.
+// A submission without one ignores hq.
 func (s *Service) Submit(ctx context.Context, actor adminpolicy.Actor, q adminread.Query, in admincommand.Submission, hq *HQApproval) (admincommand.Operation, error) {
 	if !s.WriteEnabled || !s.ReadEnabled {
 		return admincommand.Operation{}, ErrDisabled
@@ -137,15 +140,15 @@ func (s *Service) Submit(ctx context.Context, actor adminpolicy.Actor, q adminre
 	if !ok {
 		return admincommand.Operation{}, admincommand.ErrInvalid
 	}
-	if action.RequiresApproval != (in.ApprovalID != "") {
+	if action.RequiresApproval && in.ApprovalID == "" {
 		return admincommand.Operation{}, admincommand.ErrInvalid
 	}
-	if !action.RequiresApproval {
+	if in.ApprovalID == "" {
 		hq = nil
 	}
 	// Validate everything except approval presence before touching storage.
 	probe := cmd
-	if action.RequiresApproval {
+	if in.ApprovalID != "" {
 		probe.Approval = &admincommand.Approval{ApprovalID: in.ApprovalID, ApproverRef: "pending-approval", IntentDigest: cmd.IntentDigest(actor.Staff, q.Purpose, Scope(q)), ApprovedAt: s.now()}
 	}
 	if _, err := probe.Validate(spec, s.now()); err != nil {

@@ -264,7 +264,7 @@ func ownerCommandBridgeMTLSRoundTrip(t *testing.T, domain string) {
 	submission := admincommand.Submission{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: kind, SubjectID: subject, Action: action, ExpectedVersion: 0, IdempotencyKey: uuid.NewString(), ReasonCode: "SAFETY_REVIEW", Params: params, ApprovalID: approvalID, RequestedAt: time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)}
 	body, _ := json.Marshal(submission)
 	if code, _ := call("staff-1", "POST", "/"+spec.Domain+"/commands"+suffix, body); code != 409 {
-		t.Fatal("approval-required command ran without an HQ approval", code)
+		t.Fatal("a named approval ran without the HQ approval on the assertion", code)
 	}
 	f.claims.HQApproval = hqApprovalClaim(approvalID, "staff-1", "staff-2")
 	if code, _ := call("staff-2", "POST", "/"+spec.Domain+"/commands"+suffix, body); code != 401 {

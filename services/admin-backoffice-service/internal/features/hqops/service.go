@@ -146,16 +146,21 @@ type CampaignOperation struct {
 	AsOf          time.Time             `json:"as_of"`
 }
 
-// SubmitCampaign: approval consumed and operation recorded atomically, then
-// exactly one owner submission. The Bridge, not HQ, attaches requested_by and
-// the approval identity, so a forged approval object cannot reach the owner.
+// SubmitCampaign: operation recorded (and a carried HQ approval consumed)
+// atomically, then exactly one owner submission. No second approval is
+// required (owner decision 2026-12-05); an approval_id, when sent, must name
+// the HQ approval on the assertion. The Bridge, not HQ, attaches requested_by
+// and the approval identity, so a forged approval object cannot reach the owner.
 // A lost response becomes UNKNOWN_OUTCOME and is resolved by read-back only.
 func (s *Service) SubmitCampaign(ctx context.Context, staff, purpose string, sc Scope, actorMarkets []string, in admincampaign.Intent, approvalID string, hq *security.HQDecision) (CampaignOperation, error) {
 	if s.Campaigns == nil || !s.CampaignWrites || !s.CampaignReads {
 		return CampaignOperation{}, ErrDisabled
 	}
 	in.RequestedBy = staff
-	in.Approvals = []admincampaign.Approval{{ApprovalID: approvalID, ApproverRef: "pending", ApprovedAt: s.now()}}
+	in.Approvals = []admincampaign.Approval{}
+	if approvalID != "" {
+		in.Approvals = []admincampaign.Approval{{ApprovalID: approvalID, ApproverRef: "pending", ApprovedAt: s.now()}}
+	}
 	if in.Validate(s.now()) != nil {
 		return CampaignOperation{}, ErrInvalid
 	}
@@ -188,17 +193,21 @@ func (s *Service) SubmitCampaign(ctx context.Context, staff, purpose string, sc 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return CampaignOperation{}, err
 	}
-	approver, decided, err := consume(ctx, tx, hq, approvalID, "CAMPAIGN", CampaignSubject(in.CampaignID, in.Revision), digest, staff, purpose, opID, sc, now)
-	if err != nil {
-		return CampaignOperation{}, err
+	var approvalArg any
+	if approvalID != "" {
+		approver, decided, err := consume(ctx, tx, hq, approvalID, "CAMPAIGN", CampaignSubject(in.CampaignID, in.Revision), digest, staff, purpose, opID, sc, now)
+		if err != nil {
+			return CampaignOperation{}, err
+		}
+		approvalArg = approvalID
+		in.Approvals = []admincampaign.Approval{{ApprovalID: approvalID, ApproverRef: approver, ApprovedAt: decided}}
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO admin_campaign_operations(id,campaign_id,revision,idempotency_key,intent_digest,approval_id,staff_ref,status) VALUES($1,$2,$3,$4,$5,$6,$7,'PENDING')`, opID, in.CampaignID, in.Revision, in.IdempotencyKey, digest, approvalID, staff); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO admin_campaign_operations(id,campaign_id,revision,idempotency_key,intent_digest,approval_id,staff_ref,status) VALUES($1,$2,$3,$4,$5,$6,$7,'PENDING')`, opID, in.CampaignID, in.Revision, in.IdempotencyKey, digest, approvalArg, staff); err != nil {
 		return CampaignOperation{}, ErrConflict
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return CampaignOperation{}, err
 	}
-	in.Approvals = []admincampaign.Approval{{ApprovalID: approvalID, ApproverRef: approver, ApprovedAt: decided}}
 	status, err := s.Campaigns.Submit(ctx, in)
 	return s.settleCampaign(ctx, opID, digest, status, err)
 }
@@ -476,8 +485,13 @@ func (s *Service) CreateExport(ctx context.Context, staff, purpose string, sc Sc
 		return Export{}, err
 	}
 	defer tx.Rollback(ctx)
-	if _, _, err = consume(ctx, tx, hq, approvalID, "EXPORT", subject, d, staff, purpose, id, sc, now); err != nil {
-		return Export{}, err
+	// No second approval is required; a carried HQ approval is consumed once.
+	var approvalArg any
+	if approvalID != "" {
+		if _, _, err = consume(ctx, tx, hq, approvalID, "EXPORT", subject, d, staff, purpose, id, sc, now); err != nil {
+			return Export{}, err
+		}
+		approvalArg = approvalID
 	}
 	rows, err := tx.Query(ctx, `SELECT source_service,entity_ref,entity_version,payload->>'status',payload->>'priority',payload->>'service_type',payload->>'category',received_at FROM admin_projections
 WHERE product='karryam' AND entity_type='support_case' AND NOT tombstone AND received_at>=$1 AND received_at<$2
@@ -525,7 +539,7 @@ ORDER BY received_at,entity_ref LIMIT $7`, start, end, sc.Market, sc.Zone, sc.Or
 	token := base64.RawURLEncoding.EncodeToString(tokenRaw)
 	sum := sha256.Sum256(plain)
 	expires := now.Add(15 * time.Minute)
-	if _, err = tx.Exec(ctx, `INSERT INTO admin_exports(id,kind,requested_by,approval_id,purpose_code,market,zone,organization_ref,tenant_ref,row_limit,period_start,period_end,row_count,key_id,nonce,ciphertext,plaintext_sha256,token_hash,expires_at) VALUES($1,'SUPPORT_CASE_QUEUE',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`, id, staff, approvalID, purpose, sc.Market, sc.Zone, sc.Organization, sc.Tenant, rowLimit, start, end, count, s.ExportKeyID, nonce, sealed, hex.EncodeToString(sum[:]), digest("export-token-v1", id, token), expires); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO admin_exports(id,kind,requested_by,approval_id,purpose_code,market,zone,organization_ref,tenant_ref,row_limit,period_start,period_end,row_count,key_id,nonce,ciphertext,plaintext_sha256,token_hash,expires_at) VALUES($1,'SUPPORT_CASE_QUEUE',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`, id, staff, approvalArg, purpose, sc.Market, sc.Zone, sc.Organization, sc.Tenant, rowLimit, start, end, count, s.ExportKeyID, nonce, sealed, hex.EncodeToString(sum[:]), digest("export-token-v1", id, token), expires); err != nil {
 		return Export{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {

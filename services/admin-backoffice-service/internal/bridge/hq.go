@@ -274,6 +274,9 @@ func (b *Bridge) serveHQ(w http.ResponseWriter, r *http.Request, body []byte, ac
 		result, err = b.hqOps.RecordOwnerFulfilment(ctx, actor.Subject, requestID, in.Owner, in.OperationID)
 	case "hq.exports.create":
 		a.TargetRef = in.ApprovalID
+		if a.TargetRef == "" {
+			a.TargetRef = "support-case-queue"
+		}
 		result, err = b.hqOps.CreateExport(ctx, actor.Subject, q.Purpose, scope, q.Start, q.End, in.RowLimit, in.ApprovalID, hqDecision(actor, b.now()))
 	case "hq.exports.download":
 		exportID, ok := pathID(path, "/hq/exports/", "/download")
