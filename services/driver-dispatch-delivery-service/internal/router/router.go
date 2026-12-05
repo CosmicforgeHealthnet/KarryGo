@@ -68,6 +68,7 @@ import (
 	"cosmicforge/logistics/shared/go/providercompat"
 	"cosmicforge/logistics/shared/go/serviceauth"
 	"cosmicforge/logistics/shared/go/supportcase"
+	"cosmicforge/logistics/shared/go/verificationintake"
 	"cosmicforge/logistics/shared/go/walletclient"
 )
 
@@ -178,7 +179,14 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 			verification.WithEventPublisher(verification.NewRedisEventPublisher(redisClient)),
 		),
 	)
-	verification.RegisterRoutes(engine, authService.TokenUsecase(), verificationHandler)
+	verification.RegisterRoutesWithReview(engine, authService.TokenUsecase(), verificationHandler, cfg.VerificationLocalReviewEnabled)
+	// C6: HQ verification decisions arrive signed by
+	// verification-compliance-service and are applied through Dispatch's own
+	// verification state.
+	if cfg.VerificationIntakeEnabled {
+		(&verificationintake.Receiver{DB: db, Verifier: serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute),
+			Source: verification.HQSource, Applier: verificationRepository}).Register(engine)
+	}
 	verification.StartSubscribers(context.Background(), redisClient, verificationRepository)
 
 	vehicleUploader, err := vehicle.NewVehicleUploaderFromEnv(cfg.AppEnv, mediaClient)

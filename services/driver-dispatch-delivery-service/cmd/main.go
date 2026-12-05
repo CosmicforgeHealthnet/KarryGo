@@ -33,6 +33,7 @@ import (
 	requestfeature "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/request"
 	tripfeature "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/trip"
 	tripsettlement "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/tripsettlement"
+	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/verification"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/observability"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/router"
 	"cosmicforge/logistics/shared/go/custodyops"
@@ -46,6 +47,7 @@ import (
 	"cosmicforge/logistics/shared/go/providercompat"
 	"cosmicforge/logistics/shared/go/referralcontract"
 	"cosmicforge/logistics/shared/go/routing"
+	"cosmicforge/logistics/shared/go/verificationintake"
 	"cosmicforge/logistics/shared/go/walletclient"
 )
 
@@ -360,6 +362,16 @@ func main() {
 			log.Printf("request asynq server stopped: %v", err)
 		}
 	}()
+
+	// C6: send completed rider submissions and new bikes to the HQ
+	// verification inbox (verification-compliance-service).
+	if cfg.HQVerificationActive() {
+		intakeWorker := &verificationintake.Worker{DB: db, Owner: "dispatch-verification-intake", Client: &verificationintake.Client{
+			BaseURL: cfg.VerificationIntakeURL, Caller: verificationintake.SourceDispatch, Secret: []byte(cfg.VerificationIntakeSecret)}}
+		go func() { _ = verificationintake.Run(ctx, verification.NewHQSweeper(db), intakeWorker, 15*time.Second) }()
+	} else if cfg.VerificationIntakeEnabled {
+		log.Printf("DISPATCH_VERIFICATION_INTAKE_ENABLED is set but DISPATCH_VERIFICATION_INTAKE_URL/SECRET are missing; HQ verification intake is inactive")
+	}
 
 	// Organization marketplace relay worker. Returns a no-op stopper when the
 	// feature flag is off or the fleet client is unconfigured.
