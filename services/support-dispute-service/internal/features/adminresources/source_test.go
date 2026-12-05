@@ -11,7 +11,7 @@ import (
 
 func TestSupportOwnerProfileIsTheFixedMinimizedDictionary(t *testing.T) {
 	profile := adminowner.SupportProfile()
-	if profile.Owner != Owner || profile.Prefix != "SUPPORT_DISPUTE" || profile.Path != "/internal/support/v1/admin" || len(profile.Definitions) != 5 {
+	if profile.Owner != Owner || profile.Prefix != "SUPPORT_DISPUTE" || profile.Path != "/internal/support/v1/admin" || len(profile.Definitions) != 8 {
 		t.Fatalf("unexpected profile: %+v", profile)
 	}
 	source := Source()

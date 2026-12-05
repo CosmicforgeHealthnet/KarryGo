@@ -8,12 +8,17 @@ import (
 
 func TestEveryActionHasExactlyOneNativeGrant(t *testing.T) {
 	spec := Spec()
-	if spec.Owner != "support-dispute-service" || len(spec.Actions) != 9 || len(permissions) != len(spec.Actions) {
-		t.Fatalf("dictionary drift: %d actions, %d grants", len(spec.Actions), len(permissions))
+	if spec.Owner != "support-dispute-service" || len(spec.Actions) != 17 || len(permissions)+len(helpActions) != len(spec.Actions) {
+		t.Fatalf("dictionary drift: %d actions, %d grants, %d help actions", len(spec.Actions), len(permissions), len(helpActions))
 	}
 	for action := range spec.Actions {
-		if Permission(action) == "" {
-			t.Fatalf("%s has no native grant", action)
+		// Help-centre content is authorized by HQ alone; every case action
+		// keeps its native Support grant.
+		if IsHelpAction(action) != (Permission(action) == "") {
+			t.Fatalf("%s: help=%v grant=%q", action, IsHelpAction(action), Permission(action))
+		}
+		if IsHelpAction(action) && (spec.Actions[action].RequiresApproval || spec.Actions[action].VersionOf != admincommand.VersionCase || !spec.Actions[action].RequiresCase) {
+			t.Fatalf("%s is not a case-fenced content action", action)
 		}
 	}
 	for _, action := range []string{"RESOLVE_DISPUTE", "RECORD_DISPUTE_REMEDY"} {

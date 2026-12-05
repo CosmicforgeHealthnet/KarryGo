@@ -67,6 +67,15 @@ func parseID(id string) (uuid.UUID, bool) {
 }
 
 func (e Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int64, string, error) {
+	if kind == "help-centres" {
+		var version int64
+		var state string
+		err := tx.QueryRow(ctx, `SELECT version, status FROM help_centres WHERE id = $1`, id).Scan(&version, &state)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, "", admincommand.ErrNotFound
+		}
+		return version, state, err
+	}
 	ref, ok := parseID(id)
 	if !ok {
 		return 0, "", admincommand.ErrNotFound
@@ -95,6 +104,19 @@ func (e Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int6
 
 func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
 	var out admincommand.Transition
+	// Help-centre content is authorized by Centralized Admin (HQ permission,
+	// scope and signed policy); no native Support grant is consulted.
+	if IsHelpAction(in.Action) {
+		out, err := e.applyHelp(ctx, tx, in)
+		if err != nil {
+			var pg *pgconn.PgError
+			if errors.As(err, &pg) && (pg.Code == "23505" || pg.Code == "23514") {
+				return admincommand.Transition{}, admincommand.ErrConflict
+			}
+			return admincommand.Transition{}, err
+		}
+		return out, nil
+	}
 	permission := permissions[in.Action]
 	if permission == "" {
 		return out, admincommand.ErrInvalid

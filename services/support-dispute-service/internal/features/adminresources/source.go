@@ -93,8 +93,33 @@ func specs() map[string]adminowner.SQLSpec {
 			BindingColumns: []string{"complaint_id", "uploader_type"},
 			Dimensions:     map[string]string{"uploader_type": "uploader_type"},
 			References:     map[string]string{"case": "case_ref", "media_object": "media_object"}},
+		// Help centre. Article bodies and category descriptions are never
+		// selected: a body is disclosed by digest and size only.
+		"help-centres": {Definition: p.Definitions["help-centres"], Table: "help_centre_overview", StateColumn: "status", VersionColumn: "version",
+			BindingColumns: []string{"id"},
+			Counters:       map[string]string{"articles_total": "articles_total", "articles_published": "articles_published", "categories_active": "categories_active"}},
+		"help-articles": {Definition: p.Definitions["help-articles"], Table: `(SELECT a.id, a.help_centre_id, CASE WHEN a.is_published THEN 'PUBLISHED' ELSE 'DRAFT' END AS status,
+ a.admin_version, a.created_at, a.updated_at, upper(a.audience) AS audience, support_admin_opaque(a.category) AS category_code,
+ to_char(a.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS published_at_utc,
+ encode(sha256(convert_to(a.body, 'UTF8')), 'hex') AS body_sha256, a.sort_order, octet_length(a.body) AS body_bytes
+ FROM help_articles a)`, StateColumn: "status", VersionColumn: "admin_version",
+			BindingColumns: []string{"help_centre_id"},
+			Dimensions:     map[string]string{"audience": "audience", "category_code": "category_code", "published_at": "published_at_utc", "body_sha256": "body_sha256"},
+			Counters:       map[string]string{"sort_order": "sort_order", "body_bytes": "body_bytes"},
+			References:     map[string]string{"help_centre": "help_centre_id"},
+			TimelineTable:  helpTimeline, TimelineParentColumn: "item_ref", TimelineTypeColumn: "action", TimelineTimeColumn: "created_at"},
+		"help-categories": {Definition: p.Definitions["help-categories"], Table: `(SELECT c.code, c.help_centre_id, c.status, c.admin_version, c.created_at, c.updated_at, c.sort_order,
+ (SELECT count(*) FROM help_articles a WHERE a.category = c.code) AS articles_total
+ FROM help_categories c)`, ReferenceExpression: "t.code", StateColumn: "status", VersionColumn: "admin_version",
+			BindingColumns: []string{"code", "help_centre_id"},
+			Counters:       map[string]string{"sort_order": "sort_order", "articles_total": "articles_total"},
+			References:     map[string]string{"help_centre": "help_centre_id"},
+			TimelineTable:  helpTimeline, TimelineParentColumn: "item_ref", TimelineTypeColumn: "action", TimelineTimeColumn: "created_at"},
 	}
 }
+
+// helpTimeline exposes only the action and time of each help content change.
+const helpTimeline = `(SELECT h.id, h.item_ref, h.action, h.created_at FROM help_content_history h)`
 
 // SourceReader wraps the compiled SQL dictionary and adds bounded labels.
 type SourceReader struct{ *adminowner.SQLSource }
@@ -105,8 +130,10 @@ func Source() *SourceReader {
 
 // labelQueries is a fixed allowlist; nothing else may become a label.
 var labelQueries = map[string]string{
-	"cases":         `SELECT subject FROM complaints WHERE id::text = $1`,
-	"case-messages": `SELECT content FROM support_chat_messages WHERE id::text = $1`,
+	"cases":           `SELECT subject FROM complaints WHERE id::text = $1`,
+	"case-messages":   `SELECT content FROM support_chat_messages WHERE id::text = $1`,
+	"help-articles":   `SELECT title FROM help_articles WHERE id::text = $1`,
+	"help-categories": `SELECT name FROM help_categories WHERE code = $1`,
 }
 
 func (s *SourceReader) Read(ctx context.Context, tx pgx.Tx, kind, id string, details bool) (adminowner.Resource, error) {
