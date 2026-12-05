@@ -33,6 +33,34 @@ IMAGE_OVERRIDE_CONTENT = json.dumps({"services": {
     "migrate": {"image": "${IMAGE:?IMAGE required}"},
 }}, sort_keys=True) + "\n"
 
+# Staging only (owner decision 2026-12-05): the admin back office is live on
+# staging. bin/admin-hq-staging.py writes this override; it may add exactly one
+# read-only volume (bridge<->owner secrets + signed policy and its PUBLIC key),
+# join exactly one internal network (karrygo-admin-owner, never karrygo-net)
+# and change only ADMIN_* rollout flags, owner origins and /run/admin-hq paths.
+# Production (anything not explicitly staging) is checked exactly as before.
+HQ_OVERRIDE = ROOT / "admin-hq-staging.override.json"
+HQ_VOLUME = ("volume", "karrygo-admin-hq-bridge", "/run/admin-hq")
+HQ_NETWORK = "karrygo-admin-owner"
+
+def staging_runtime(container):
+    """Both the pipeline and the running bridge must say staging."""
+    return (os.environ.get("KARRYGO_DEPLOY_ENVIRONMENT") == "staging" and
+            envmap(container["Config"]["Env"]).get("APP_ENV") == "staging")
+
+def staging_env_change(key, value):
+    """An ADMIN_* change the staging override may make (value None = removed)."""
+    if not key.startswith("ADMIN_") or "ANALYTICS" in key:
+        return False
+    if key.endswith("_ENABLED"):
+        return value in (None, "true", "false")
+    if key.endswith("_ORIGIN"):
+        return value is None or re.fullmatch(r"http://karrygo-[a-z0-9-]+:[0-9]{2,5}", value) is not None
+    if key.endswith(("_SECRET_FILE", "_ACCESS_POLICY_FILE", "_ACCESS_POLICY_KEYS_FILE")):
+        return value is None or (value.startswith("/run/admin-hq/") and ".." not in value and
+                                 re.fullmatch(r"[A-Za-z0-9/._-]+", value) is not None)
+    return False
+
 def write_image_override(path):
     # Persist only the image interpolation, never resolved config or secrets.
     # Compose records the path in container labels; it must survive a release.
@@ -71,9 +99,13 @@ def wait_probe(name, log):
         time.sleep(5)
     raise ValueError("Admin local readiness failed")
 
-def private_mounts(container):
+def private_mounts(container, staging=False):
     mounts = set()
     for m in container["Mounts"]:
+        if staging and m["Type"] == "volume" and not m["RW"] and \
+                ("volume", m.get("Name"), m["Destination"]) == HQ_VOLUME:
+            mounts.add(HQ_VOLUME)
+            continue
         require(m["Type"] == "bind" and not m["RW"], "unexpected Admin mount")
         source = m["Source"]
         require(source.startswith(("/opt/karrygo/admin-backoffice-service/", "/etc/cosmicforge/staging/karryam-source-access/")) or
@@ -81,8 +113,14 @@ def private_mounts(container):
                  m["Destination"] == "/run/staging-bridge-secrets"),
                 "unexpected Admin mount source")
         require(m["Destination"].startswith("/run/"), "unexpected Admin mount target")
-        mounts.add((source, m["Destination"]))
+        mounts.add(("bind", source, m["Destination"]))
     return mounts
+
+def mount_args(mounts):
+    args = []
+    for kind, source, dest in sorted(mounts):
+        args += ["--mount", "type=" + kind + ",src=" + source + ",dst=" + dest + ",readonly"]
+    return args
 
 def ports(container):
     return {(p, x["HostIp"], x["HostPort"]) for p, entries in
@@ -92,6 +130,7 @@ def plan(image, override_path):
     old = inspect(APP)
     require(old["State"]["Running"] and old["State"]["Health"]["Status"] == "healthy",
             "existing Admin must be healthy")
+    staging = staging_runtime(old)
     labels = old["Config"]["Labels"]
     project = labels.get("com.docker.compose.project", "")
     require(project == "karrygo-admin-backoffice-service" and labels.get("com.docker.compose.service") == "app",
@@ -120,10 +159,19 @@ def plan(image, override_path):
             env["ADMIN_INGRESS_SUBNET"] = ipam[0]["Subnet"]
     cmd = ["docker", "compose", "--profile", "tools", "-p", project, "--project-directory", str(cwd)]
     for file in files:
-        if file != IMAGE_OVERRIDE:
+        if file not in (IMAGE_OVERRIDE, HQ_OVERRIDE):
             cmd += ["-f", str(file)]
     cmd += ["-f", str(override_path)]
+    if staging and HQ_OVERRIDE.is_file():
+        require(not HQ_OVERRIDE.is_symlink(), "Admin staging override must not be a symlink")
+        cmd += ["-f", str(HQ_OVERRIDE)]
     config = json.loads(capture(cmd + ["config", "--format", "json"], env=env, cwd=cwd))
+    extras, expected = check_config(old, config, image, staging)
+    return old, cmd, env, cwd, extras, expected
+
+def check_config(old, config, image, staging):
+    """Compare the resolved Compose config with the running bridge (pure)."""
+    networks = set(old["NetworkSettings"]["Networks"])
     app = config["services"]["app"]
     migrate = config["services"]["migrate"]
     require(app.get("image") == image and migrate.get("image") == image, "Admin Compose image not parameterized")
@@ -135,21 +183,47 @@ def plan(image, override_path):
     desired_ports = {(str(p["target"]) + "/" + p.get("protocol", "tcp"),
                      p.get("host_ip", ""), str(p["published"])) for p in app.get("ports", [])}
     require(desired_ports == ports(old), "Admin Compose would change listener")
-    wanted_mounts = {(x["source"], x["target"]) for x in app.get("volumes", [])
-                     if x.get("type") == "bind" and x.get("read_only")}
-    require(wanted_mounts == private_mounts(old) and len(wanted_mounts) == len(app.get("volumes", [])),
-            "Admin Compose would change secret mounts")
+    wanted_mounts = set()
+    for x in app.get("volumes", []):
+        require(x.get("read_only") and x.get("type") in ("bind", "volume"), "Admin Compose would change secret mounts")
+        source = x["source"]
+        if x["type"] == "volume":
+            source = (config.get("volumes", {}).get(source) or {}).get("name", source)
+        wanted_mounts.add((x["type"], source, x["target"]))
+    require(len(wanted_mounts) == len(app.get("volumes", [])), "Admin Compose would change secret mounts")
+    current_mounts = private_mounts(old, staging)
+    if staging:
+        require(wanted_mounts ^ current_mounts <= {HQ_VOLUME}, "Admin Compose would change secret mounts")
+    else:
+        require(wanted_mounts == current_mounts, "Admin Compose would change secret mounts")
     desired = {config["networks"][key]["name"] for key in app.get("networks", {})}
     extras = networks - desired
-    require(desired <= networks and extras <= {"cf-staging-karryam-bridge", "cf-staging-karryam-owner-readonly"},
-            "Admin Compose would change private networks")
+    allowed_extras = {"cf-staging-karryam-bridge", "cf-staging-karryam-owner-readonly"}
+    added = desired - networks
+    if staging:
+        allowed_extras.add(HQ_NETWORK)
+        require(added <= {HQ_NETWORK}, "Admin Compose would change private networks")
+    else:
+        require(not added, "Admin Compose would change private networks")
+    require(extras <= allowed_extras and "karrygo-net" not in desired, "Admin Compose would change private networks")
     current_env = envmap(old["Config"]["Env"])
     desired_env = app.get("environment", {})
     require(isinstance(desired_env, dict), "Admin Compose environment not resolved")
     current_admin = {k:v for k,v in current_env.items() if k.startswith("ADMIN_")}
     desired_admin = {k:str(v) for k,v in desired_env.items() if k.startswith("ADMIN_")}
-    require(current_admin == desired_admin, "Admin Compose would change existing Admin configuration")
-    return old, cmd, env, cwd, extras
+    if staging:
+        for key in set(current_admin) | set(desired_admin):
+            if current_admin.get(key) != desired_admin.get(key):
+                require(staging_env_change(key, desired_admin.get(key)),
+                        "Admin Compose would change existing Admin configuration: " + key)
+    else:
+        require(current_admin == desired_admin, "Admin Compose would change existing Admin configuration")
+    runtime = dict(desired_admin)
+    if "APP_ENV" in current_env:
+        runtime["APP_ENV"] = current_env["APP_ENV"]
+    expected = {"ports": ports(old), "mounts": wanted_mounts, "networks": desired | extras,
+                "runtime": runtime, "staging": staging}
+    return extras, expected
 
 def dburl(raw, source):
     u = urlsplit(raw)
@@ -180,7 +254,7 @@ def backup(path):
         while f.read(1024*1024):
             pass
 
-def rehearse(old, image, archive, log):
+def rehearse(old, image, archive, log, expected):
     source = inspect(DB)
     name = "karrygo-admin-rehearsal-" + uuid.uuid4().hex[:12]
     user = "restore_" + uuid.uuid4().hex[:12]
@@ -189,7 +263,11 @@ def rehearse(old, image, archive, log):
         td = Path(td)
         migr = dotenv(ROOT/"admin.migrate.env")
         write_env(td/"migrate.env", {"ADMIN_BACKOFFICE_DATABASE_URL": dburl(migr["ADMIN_BACKOFFICE_DATABASE_URL"], source)})
-        runtime = {k:v for k,v in envmap(old["Config"]["Env"]).items() if k.startswith("ADMIN_") or k=="APP_ENV"}
+        if expected["staging"]:
+            # Rehearse the configuration the deploy will actually apply.
+            runtime = dict(expected["runtime"])
+        else:
+            runtime = {k:v for k,v in envmap(old["Config"]["Env"]).items() if k.startswith("ADMIN_") or k=="APP_ENV"}
         runtime["ADMIN_BACKOFFICE_DATABASE_URL"] = dburl(runtime["ADMIN_BACKOFFICE_DATABASE_URL"], source)
         write_env(td/"runtime.env", runtime)
         def call(args):
@@ -216,9 +294,7 @@ def rehearse(old, image, archive, log):
             common = ["docker", "run", "--network", "container:"+name, "--read-only",
                       "--user", "100:101", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
             call(common + ["--rm", "--env-file", str(td/"migrate.env"), image, "--migrate"])
-            mounts = []
-            for sourcepath, dest in private_mounts(old):
-                mounts += ["--mount", "type=bind,src="+sourcepath+",dst="+dest+",readonly"]
+            mounts = mount_args(expected["mounts"])
             # Test both the candidate and the exact previous image against the
             # migrated isolated copy. No network path to live owner services.
             for binary in (image, old["Image"]):
@@ -230,19 +306,19 @@ def rehearse(old, image, archive, log):
         finally:
             sp.run(["docker", "rm", "-f", "-v", appname, name], stdout=log, stderr=log)
 
-def verify_runtime(old, image, extras, log):
+def verify_runtime(old, image, extras, log, expected):
     actual = inspect(APP)
     require(actual["Image"] == inspect(image, "image")["Id"], "Admin runtime image mismatch")
     for network in extras - set(actual["NetworkSettings"]["Networks"]):
         args = ["docker", "network", "connect"]
-        for alias in old["NetworkSettings"]["Networks"][network].get("Aliases") or []:
+        for alias in (old["NetworkSettings"]["Networks"].get(network) or {}).get("Aliases") or []:
             if alias and alias not in {old["Id"], old["Id"][:12]}:
                 args += ["--alias", alias]
         sp.run(args+[network, APP], check=True, stdout=log, stderr=log)
     wait_probe(APP, log)
     actual = inspect(APP)
-    require(ports(actual) == ports(old) and private_mounts(actual) == private_mounts(old) and
-            set(actual["NetworkSettings"]["Networks"]) == set(old["NetworkSettings"]["Networks"]),
+    require(ports(actual) == expected["ports"] and private_mounts(actual, expected["staging"]) == expected["mounts"] and
+            set(actual["NetworkSettings"]["Networks"]) == expected["networks"],
             "Admin runtime topology mismatch")
     require(actual["HostConfig"]["ReadonlyRootfs"] and not actual["HostConfig"]["Privileged"],
             "Admin runtime isolation mismatch")
@@ -270,7 +346,7 @@ def main():
         return
     require(mode == "deploy", "unknown Admin operation")
     write_image_override(IMAGE_OVERRIDE)
-    old, cmd, env, cwd, extras = plan(image, IMAGE_OVERRIDE)
+    old, cmd, env, cwd, extras, expected = plan(image, IMAGE_OVERRIDE)
     require(inspect(image, "image")["Config"]["Labels"].get("org.opencontainers.image.revision") == image.rsplit(":",1)[1],
             "Admin candidate revision mismatch")
     os.umask(0o077)
@@ -285,7 +361,7 @@ def main():
                    stdin=sp.DEVNULL, stdout=log, stderr=log)
         archive = str(base)+".sql.gz"
         backup(archive)
-        rehearse(old, image, archive, log)
+        rehearse(old, image, archive, log, expected)
         print("ADMIN_REHEARSAL_OK restore, migration, candidate and previous runtime probes")
         compose(["stop", "app"])
         try:
@@ -301,10 +377,10 @@ def main():
             raise ValueError("Admin migration failed; app stopped for safe forward recovery")
         try:
             compose(["up", "-d", "--no-deps", "app"])
-            verify_runtime(old, image, extras, log)
+            verify_runtime(old, image, extras, log, expected)
         except Exception:
             compose(["up", "-d", "--no-deps", "app"], previous)
-            verify_runtime(old, previous, extras, log)
+            verify_runtime(old, previous, extras, log, expected)
             raise ValueError("Admin candidate failed; rehearsed previous image restored")
         for name, value in (("release.previous.env", previous), ("release.env", image)):
             with tempfile.NamedTemporaryFile(mode="w", dir=ROOT, delete=False) as f:

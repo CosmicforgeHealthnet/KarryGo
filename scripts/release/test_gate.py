@@ -256,6 +256,19 @@ class Gates(unittest.TestCase):
             module.check(env)
             env.write_text("TAXI_ADMIN_READ_ENABLED=true\n")
             with self.assertRaises(ValueError): module.check(env)
+            # Owner decision 2026-12-05: staging only. Production, an unset
+            # environment and a file that is not explicitly staging stay strict.
+            for environment in ("", "production", "staging"):
+                with self.assertRaises(ValueError): module.check(env, environment)
+            env.write_text("APP_ENV=production\nTAXI_ADMIN_READ_ENABLED=true\n")
+            for environment in ("", "production", "staging"):
+                with self.assertRaises(ValueError): module.check(env, environment)
+            env.write_text("APP_ENV=staging\nTAXI_ADMIN_READ_ENABLED=true\n")
+            with self.assertRaises(ValueError): module.check(env, "")
+            with self.assertRaises(ValueError): module.check(env, "production")
+            module.check(env, "staging")
+            env.write_text("APP_ENV=staging\nADMIN_ANALYTICS_READ_ENABLED=true\n")
+            with self.assertRaises(ValueError): module.check(env, "staging")
 
     def test_frontend_scope_exception_cannot_allow_runtime_or_other_branch_changes(self):
         content = json.dumps(frontend_scope.PREVIEW)

@@ -13,6 +13,9 @@ svc="$1"; image="$2"
 [[ "$svc" =~ ^[a-z0-9-]+$ && "$image" =~ ^ghcr\.io/cosmicforgehealthnet/$svc:[0-9a-f]{40}$ ]] || exit 2
 cd "$(dirname "$0")/.."
 source bin/lib.sh
+# This script exists only in the staging pipeline; the Admin flag gate
+# (check-admin-disabled.py) accepts staging Admin enablement only with this.
+export KARRYGO_DEPLOY_ENVIRONMENT=staging
 case "$svc" in
   vendor-service|driver-dispatch-delivery-service|admin-backoffice-service|api-gateway|partner-web-service|analytics-service)
     exec bash bin/staging-special.sh "$svc" "$image" deploy ;;
