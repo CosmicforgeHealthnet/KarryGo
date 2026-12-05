@@ -28,9 +28,76 @@ def check_compatibility(old, new):
             for status, response in operation["responses"].items():
                 assert response == candidate["responses"][status], "v1 response shape changed"
     # Conservative: any existing schema semantic change requires a reviewed new
-    # version/overlap. New standalone schemas and operations are additive.
+    # version/overlap. New standalone schemas and operations are additive. The
+    # one exception is a pure relaxation of a request-only schema (a looser
+    # numeric/length bound, nothing else): every body an existing client sends
+    # still validates, and no response a client reads can change shape.
+    response_schemas = response_reachable_schemas(new)
     for name, schema in old["components"]["schemas"].items():
-        assert schema == new["components"]["schemas"][name], f"breaking v1 schema change: {name}"
+        candidate = new["components"]["schemas"][name]
+        if schema == candidate:
+            continue
+        assert name not in response_schemas and is_input_relaxation(schema, candidate), f"breaking v1 schema change: {name}"
+
+# Bounds whose increase (MAX) or decrease (MIN) only accepts more input.
+RELAX_MAX = ("maxLength", "maxItems", "maxProperties", "maximum")
+RELAX_MIN = ("minLength", "minItems", "minProperties", "minimum")
+
+def is_input_relaxation(old, new):
+    """True when new accepts every instance old accepts, judged structurally:
+    identical except for looser numeric bounds. Anything else is breaking."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        if old.keys() != new.keys():
+            return False
+        for key, value in old.items():
+            other = new[key]
+            if key in RELAX_MAX and isinstance(value, (int, float)) and isinstance(other, (int, float)) and not isinstance(value, bool):
+                if other < value:
+                    return False
+            elif key in RELAX_MIN and isinstance(value, (int, float)) and isinstance(other, (int, float)) and not isinstance(value, bool):
+                if other > value:
+                    return False
+            elif key in ("properties", "patternProperties", "$defs", "definitions"):
+                if value.keys() != other.keys() or not all(is_input_relaxation(value[k], other[k]) for k in value):
+                    return False
+            elif isinstance(value, dict):
+                if not is_input_relaxation(value, other):
+                    return False
+            elif key in ("anyOf", "oneOf", "allOf", "prefixItems") and isinstance(value, list) and isinstance(other, list):
+                if len(value) != len(other) or not all(is_input_relaxation(a, b) for a, b in zip(value, other)):
+                    return False
+            elif value != other:
+                return False
+        return True
+    return old == new
+
+def response_reachable_schemas(api):
+    """Component schema names reachable (transitively) from any response."""
+    def refs(node, found):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "$ref" and isinstance(value, str) and value.startswith("#/components/schemas/"):
+                    found.add(value.rsplit("/", 1)[1])
+                else:
+                    refs(value, found)
+        elif isinstance(node, list):
+            for value in node:
+                refs(value, found)
+        return found
+    pending = set()
+    for methods in api["paths"].values():
+        for operation in methods.values():
+            if isinstance(operation, dict):
+                refs(operation.get("responses", {}), pending)
+    schemas = api["components"]["schemas"]
+    reachable = set()
+    while pending:
+        name = pending.pop()
+        if name in reachable or name not in schemas:
+            continue
+        reachable.add(name)
+        pending |= refs(schemas[name], set()) - reachable
+    return reachable
 
 def main():
     parser = argparse.ArgumentParser()
