@@ -6,6 +6,7 @@ import (
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/adminresources"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/analyticsproducer"
 	ridechat "cosmicforge/logistics/services/dispatch-delivery-service/internal/features/chat"
+	"cosmicforge/logistics/shared/go/admincancel"
 	"errors"
 	"log"
 	"net/http"
@@ -442,6 +443,10 @@ func main() {
 		log.Fatal("Dispatch admin command configuration invalid")
 	}
 	adminCommands.Register(engine)
+	// HQ-approved booking cancellations (CANCEL_BOOKING) run through the
+	// booking feature's own cancel path once their decision commits.
+	adminCancelWorker := &admincancel.Worker{DB: db, Cancel: bookingService.AdminCanceller(), Name: "dispatch"}
+	go adminCancelWorker.Run(ctx, cfg.RecoveryWorkerInterval)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           engine,
