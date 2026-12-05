@@ -163,6 +163,10 @@ for _kind, _permission, _risk in [
     ('programmes', 'referral.programmes.read', 'R1'),
     ('campaigns', 'referral.campaigns.read', 'R2'),
     ('campaign-leaderboards', 'referral.campaign_leaderboards.read', 'R2'),
+    # Split out so every record fits the snapshot's 16-item caps: campaign
+    # results, and the leaderboard entries ten ranks per page.
+    ('campaign-performance', 'referral.campaign_performance.read', 'R2'),
+    ('campaign-leaderboard-pages', 'referral.campaign_leaderboards.read', 'R2'),
 ]:
     KINDS[('referral', _kind)] = (
         'referral-service', _permission, _risk,

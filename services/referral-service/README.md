@@ -154,13 +154,17 @@ App routes (customer or driver login token): `GET /api/v1/referrals/campaigns`,
 `GET /campaigns/:code/terms`, `POST /campaigns/:code/terms/acceptance`
 (`{"terms_version": n}`), `GET /campaigns/:code/leaderboard`.
 
-Admin reads (owner resources): `programmes`, `campaigns` (label = name;
-codes, UTC times, content digests, budget, rules and performance counters,
-lifecycle timeline) and `campaign-leaderboards` (`rank_01`..`rank_50` =
-`<person id>:<metric>`). Free text never crosses the admin boundary; HQ
+Admin reads (owner resources), each within the snapshot's 16-item caps:
+`programmes`; `campaigns` (label = name; codes, UTC times, content digests,
+budget, versions and the 9 reward rules; lifecycle timeline);
+`campaign-performance` (budget use, rewards, referrals attributed and
+qualified, terms acceptances); `campaign-leaderboards` (header: metric,
+visibility, entries, size, pages) and `campaign-leaderboard-pages`
+(`<code>:<page>`, ten ranks per page as `entry_01`..`entry_10` =
+`<rank>:<person id>:<metric>`). Free text never crosses the admin boundary; HQ
 authored it and verifies it by digest. Native grants: `referral.campaign.manage`,
 `referral.programmes.read`, `referral.campaigns.read`,
-`referral.campaign_leaderboards.read`.
+`referral.campaign_leaderboards.read`, `referral.campaign_performance.read`.
 
 ## Background workers
 
