@@ -177,6 +177,19 @@ for _kind, _permission, _risk in [
 ]:
     KINDS[('verification', _kind)] = ('verification-compliance-service', _permission, _risk, ['TestVerificationSecureAdminOwnerBoundary'])
 
+# C6: one HQ verification inbox. Provider and vehicle cases from dispatch, taxi
+# and hauling, their document metadata (never URLs) and decision history, the
+# single cross-family case index and the outcome feed. Every row carries
+# product, source service, subject type and subject.
+for _kind, _permission, _risk in [
+    ('provider-cases', 'verification.provider_cases.read', 'R3'),
+    ('provider-case-documents', 'verification.provider_case_documents.read', 'R3'),
+    ('provider-case-history', 'verification.provider_case_history.read', 'R3'),
+    ('verification-cases', 'verification.cases.read', 'R3'),
+    ('verification-outcomes', 'verification.outcomes.read', 'R3'),
+]:
+    KINDS[('verification', _kind)] = ('verification-compliance-service', _permission, _risk, ['TestHQDecidesProviderCasesThroughTheBridge', 'TestProviderIntakeIsIdempotentAndCarriesOrigin'])
+
 SOURCE_PATH = {"support": "/internal/support/v1/admin/resources", "verification": "/internal/verification/v1/admin/resources", "vendor":"/internal/vendor/v1/admin/resources","dispatch": "/internal/dispatch/v1/admin/resources", "taxi": "/internal/taxi/v1/admin/resources", "hauling": "/internal/hauling/v1/admin/resources", "fleet": "/internal/fleet-partner/v1/admin/resources", "wallet": "/internal/payment-wallet/v1/admin/resources", "referral": "/internal/referral/v1/admin-owner/resources"}
 
 # Native operational rows rather than case records.
