@@ -30,7 +30,9 @@ func TestPostgresWalletAdminResourcesAndNativeFinancialCommands(t *testing.T) {
 	})
 	organization := "org-" + uuid.NewString()
 	requester, approver := "staff-"+uuid.NewString(), "staff-"+uuid.NewString()
-	for _, row := range []struct{ id, staff, role string }{{uuid.NewString(), requester, "frol_finance_admin"}, {uuid.NewString(), approver, "frol_finance_admin"}} {
+	// Bridge commands are authorized by Centralized Admin (HQ): the approver
+	// below holds no native finance_role_grants and still acts.
+	for _, row := range []struct{ id, staff, role string }{{uuid.NewString(), requester, "frol_finance_admin"}} {
 		if _, err := pool.Exec(ctx, `INSERT INTO finance_role_grants(id,organization_id,subject_type,subject_id,role_id,granted_by) VALUES($1,$2,'USER',$3,$4,'test')`, row.id, organization, row.staff, row.role); err != nil {
 			t.Fatal(err)
 		}
@@ -60,13 +62,14 @@ func TestPostgresWalletAdminResourcesAndNativeFinancialCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	hqApprover := "hq-approver"
 	apply := func(staff, action, kind, id, caseRef string, version int64, params map[string]string, approval bool) (admincommand.Transition, error) {
 		var out admincommand.Transition
 		err := database.WithinTx(ctx, pool, func(tx pgx.Tx) error {
 			spec := admincommands.Spec().Actions[action]
 			in := admincommand.Execution{Command: admincommand.Command{ContractVersion: admincommands.Spec().Contract, OperationID: uuid.NewString(), SubjectKind: kind, SubjectID: id, CaseRef: caseRef, Action: action, ExpectedVersion: version, IdempotencyKey: "idem-" + uuid.NewString(), ReasonCode: "ADMIN_REVIEW", Params: params, RequestedAt: time.Now().UTC()}, Spec: spec, DecisionID: uuid.NewString(), Staff: staff, Purpose: "financial-review", Scope: adminpolicy.Scope{Product: "karryam", Market: "NG", Zone: "Z1", Organization: organization, Tenant: organization}, Now: time.Now().UTC()}
 			if approval {
-				in.Command.Approval = &admincommand.Approval{ApprovalID: uuid.NewString(), ApproverRef: "hq-approver", IntentDigest: "unused-by-executor"}
+				in.Command.Approval = &admincommand.Approval{ApprovalID: uuid.NewString(), ApproverRef: hqApprover, IntentDigest: "unused-by-executor"}
 			}
 			var err error
 			out, err = executor.Apply(ctx, tx, in)
@@ -138,6 +141,16 @@ func TestPostgresWalletAdminResourcesAndNativeFinancialCommands(t *testing.T) {
 	var reversalID string
 	if err = pool.QueryRow(ctx, `SELECT owner_operation_ref FROM wallet_admin_cases WHERE case_ref=$1`, reversalCase).Scan(&reversalID); err != nil || reversalID == "" {
 		t.Fatalf("reversal link: %q %v", reversalID, err)
+	}
+	// Wallet's own separation of duties still binds the HQ approval: an HQ
+	// approver who requested the money movement cannot approve it.
+	hqApprover = requester
+	if _, err = apply(approver, "APPROVE_REVERSAL", "reversals", reversalID, "", 1, nil, true); !errors.Is(err, admincommand.ErrRejected) {
+		t.Fatalf("HQ approval by the requester accepted: %v", err)
+	}
+	hqApprover = "hq-approver"
+	if _, err = apply(approver, "APPROVE_REVERSAL", "reversals", reversalID, "", 1, nil, false); !errors.Is(err, admincommand.ErrRejected) {
+		t.Fatalf("money approval without an HQ approval accepted: %v", err)
 	}
 	if _, err = apply(approver, "APPROVE_REVERSAL", "reversals", reversalID, "", 1, nil, true); err != nil {
 		t.Fatalf("approve reversal: %v", err)

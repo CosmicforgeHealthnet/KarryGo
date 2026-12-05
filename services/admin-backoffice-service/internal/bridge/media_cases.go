@@ -41,7 +41,7 @@ func (b *Bridge) ConfigureMediaCases(client *adminmedia.Client, policy *adminpol
 func (b *Bridge) mediaCaseAvailability(values map[string]bool, roles, zones, tenants []string) {
 	rule, err := b.mediaPolicy.Rule(adminmedia.Permission, b.now())
 	_, disclosureErr := b.mediaPolicy.MediaDisclosure(b.now())
-	values[adminmedia.Permission] = b.mediaCases != nil && b.mediaReads && err == nil && disclosureErr == nil && rule.Owner == "media-file-service" && rule.SourceContract == adminmedia.Contract && hasRole(roles, rule.Roles) && len(zones) > 0 && len(tenants) > 0
+	values[adminmedia.Permission] = b.mediaCases != nil && b.mediaReads && err == nil && disclosureErr == nil && rule.Owner == "media-file-service" && rule.SourceContract == adminmedia.Contract && len(zones) > 0 && len(tenants) > 0
 	values[mediaRevokePermission] = b.mediaCases != nil && b.mediaRevokes && len(zones) > 0 && len(tenants) > 0
 }
 func mediaScopeQuery(r *http.Request) (adminpolicy.Scope, string, error) {

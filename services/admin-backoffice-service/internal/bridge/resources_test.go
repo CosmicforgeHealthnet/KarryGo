@@ -57,7 +57,8 @@ func TestOwnerResourcesDelegation(t *testing.T) {
 					case "permission":
 						f.claims.Permissions = []string{"bridge.health.read"}
 					case "role":
-						f.claims.Roles = []string{"other"}
+						// Roles never authorize: HQ's role without the permission is denied.
+						f.claims.Roles, f.claims.Permissions = []string{"hq_staff"}, []string{"bridge.health.read"}
 					case "policy":
 						f.b.resourcePolicies[profile.Owner] = nil
 						want = 503

@@ -126035,6 +126035,47 @@
           "request_digest": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
+          },
+          "hq_approval": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "approval_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "requester_ref": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+                "maxLength": 128
+              },
+              "approver_ref": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+                "maxLength": 128
+              },
+              "approved_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "command_digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "approval_id",
+              "requester_ref",
+              "approver_ref",
+              "approved_at",
+              "expires_at",
+              "command_digest"
+            ]
           }
         },
         "required": [
@@ -126469,6 +126510,47 @@
               "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
               "maxLength": 128
             }
+          },
+          "hq_approval": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "approval_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "requester_ref": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+                "maxLength": 128
+              },
+              "approver_ref": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+                "maxLength": 128
+              },
+              "approved_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "command_digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "approval_id",
+              "requester_ref",
+              "approver_ref",
+              "approved_at",
+              "expires_at",
+              "command_digest"
+            ]
           }
         },
         "required": [

@@ -59,6 +59,11 @@ def build():
     event = obj({"id": string(format="uuid"), "type": opaque, "at": string(format="date-time")})
     snapshot = obj({"contract_version": {"const": "1.0"}, "scope": obj({"market": opaque, "zone": opaque, "organization": opaque, "tenant": opaque}), "policy_id": opaque, "policy_version": {"type": "integer", "minimum": 1}, "policy_checksum": string(pattern="^[0-9a-f]{64}$"), "as_of": string(format="date-time"), "freshness": {"const": "LIVE"}, "coverage": {"const": "PARTIAL_COVERAGE"}, "items": {"type": "array", "maxItems": 100, "items": ride}, "events": {"type": "array", "maxItems": 200, "items": event}, "history_truncated": {"type": "boolean"}, "next_cursor": string(maxLength=4096)}, ["contract_version", "scope", "policy_id", "policy_version", "policy_checksum", "as_of", "freshness", "coverage", "items", "events", "history_truncated"])
     schemas.update(StaffAssertionZones=scoped_staff, TaxiSnapshot=snapshot)
+    # Optional HQ approval (C4/C5): present only when Centralized Admin approved
+    # this exact command. request_digest already binds the approved body.
+    hq_approval = obj({"approval_id": string(format="uuid", pattern="^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"), "requester_ref": opaque, "approver_ref": opaque, "approved_at": string(format="date-time"), "expires_at": string(format="date-time"), "command_digest": string(pattern="^sha256:[0-9a-f]{64}$")})
+    for assertion in (staff, scoped_staff):
+        assertion["properties"]["hq_approval"] = hq_approval
     nullable_opaque = {"anyOf": [opaque, {"type": "null"}]}
     dimension = obj({"name": opaque, "value": nullable_opaque, "flag": {"type": ["boolean", "null"]}})
     counter = obj({"name": opaque, "value": {"type": ["integer", "null"], "minimum": 0}})

@@ -77,9 +77,14 @@ type Source interface {
 	Read(context.Context, pgx.Tx, string, string, bool) (Resource, error)
 }
 
-// StaffAuthorizer is an additional native owner check for sources whose IAM
-// grants are narrower than the five delegated geographic/tenant dimensions.
-// Implementations must use current owner records; a branch grant is not global.
+// StaffAuthorizer was an additional native owner check against an owner's own
+// operator grant tables.
+//
+// Deprecated: Bridge-originated reads and commands are authorized by
+// Centralized Admin (HQ permissions, scope and approvals) plus the signed
+// policy and owner context; the shared handlers no longer call it. Owner
+// services keep their native IAM for their own users (for example a vendor
+// business's own staff), which never travels through the Bridge.
 type StaffAuthorizer interface {
 	AuthorizeStaff(context.Context, pgx.Tx, string, string, string) error
 }
