@@ -85,14 +85,10 @@ func TestOwnerCommandRuntimeRoleGrantsAndEvidenceImmutability(t *testing.T) {
 	}
 	customer := uuid.NewString()
 	approval := uuid.NewString()
-	if _, err := svc.Propose(ctx, actor("staff-1"), query("staff-1"), admincommand.Proposal{ContractVersion: spec.Contract, ApprovalID: approval, SubjectKind: "customers", SubjectID: customer, Action: "RESTRICT_ACCOUNT", ReasonCode: "FRAUD_REVIEW", Params: map[string]string{"restriction": "LOGIN_BLOCKED"}}); err != nil {
-		t.Fatal("runtime cannot propose", err)
-	}
-	if _, err := svc.Decide(ctx, actor("staff-2"), query("staff-2"), approval, admincommand.ApprovalDecision{Decision: "APPROVE", ReasonCode: "EVIDENCE_REVIEWED"}); err != nil {
-		t.Fatal("runtime cannot decide", err)
-	}
+	now := time.Now().UTC()
+	hq := &ownercommandops.HQApproval{ID: approval, Requester: "staff-1", Approver: "staff-2", CommandDigest: "sha256:" + strings.Repeat("cd", 32), ApprovedAt: now.Add(-time.Minute).Truncate(time.Second), ExpiresAt: now.Add(time.Hour).Truncate(time.Second)}
 	in := admincommand.Submission{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: "customers", SubjectID: customer, Action: "RESTRICT_ACCOUNT", IdempotencyKey: uuid.NewString(), ReasonCode: "FRAUD_REVIEW", Params: map[string]string{"restriction": "LOGIN_BLOCKED"}, ApprovalID: approval, RequestedAt: time.Now().UTC().Add(-time.Second)}
-	if out, err := svc.Submit(ctx, actor("staff-1"), query("staff-1"), in); err != nil || out.Status != "CONFIRMED" {
+	if out, err := svc.Submit(ctx, actor("staff-1"), query("staff-1"), in, hq); err != nil || out.Status != "CONFIRMED" {
 		t.Fatal("least privilege command orchestration failed", out, err)
 	}
 	if out, err := svc.Reconcile(ctx, actor("staff-1"), query("staff-1"), in.OperationID); err != nil || out.Status != "CONFIRMED" {

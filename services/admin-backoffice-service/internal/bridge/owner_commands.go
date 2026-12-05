@@ -54,7 +54,7 @@ func (b *Bridge) ownerCommandAvailability(values map[string]bool, roles, zones, 
 				continue
 			}
 			rule, err := s.Policy.Rule(permission, b.now())
-			values[permission] = err == nil && rule.Owner == spec.Owner && rule.SourceContract == spec.Contract && hasRole(roles, rule.Roles)
+			values[permission] = err == nil && rule.Owner == spec.Owner && rule.SourceContract == spec.Contract
 		}
 	}
 }
@@ -62,7 +62,7 @@ func (b *Bridge) ownerCommandAvailability(values map[string]bool, roles, zones, 
 // serveOwnerCommand runs after authentication, five-scope delegation, policy
 // pinning and rate limiting. Failures are never advertised as retryable: the
 // only recovery for a submitted command is original-identity readback.
-func (b *Bridge) serveOwnerCommand(w http.ResponseWriter, r *http.Request, body []byte, s *ownercommandops.Service, route, path string, actor adminpolicy.Actor, q adminread.Query, a persistence.Audit, correlation string) {
+func (b *Bridge) serveOwnerCommand(w http.ResponseWriter, r *http.Request, body []byte, s *ownercommandops.Service, route, path string, actor adminpolicy.Actor, hq *ownercommandops.HQApproval, q adminread.Query, a persistence.Audit, correlation string) {
 	fail := func(status int, code string) {
 		a.Outcome = code
 		if !b.audit(r, a) {
@@ -96,7 +96,7 @@ func (b *Bridge) serveOwnerCommand(w http.ResponseWriter, r *http.Request, body 
 		}
 		a.TargetRef, a.ReasonCode = in.SubjectID, in.ReasonCode
 		var out admincommand.Operation
-		out, err = s.Submit(r.Context(), actor, q, in)
+		out, err = s.Submit(r.Context(), actor, q, in, hq)
 		if err == nil {
 			a.Status = out.Status
 			if out.Receipt != nil {
@@ -119,25 +119,9 @@ func (b *Bridge) serveOwnerCommand(w http.ResponseWriter, r *http.Request, body 
 		}
 		a.TargetRef = segments[2]
 		result, err = s.History(r.Context(), actor, q, segments[1], segments[2])
-	case "approval.propose":
-		in, e := admincommand.DecodeProposal(body)
-		if e != nil {
-			fail(400, "invalid_command")
-			return
-		}
-		a.TargetRef, a.ReasonCode = in.SubjectID, in.ReasonCode
-		result, err = s.Propose(r.Context(), actor, q, in)
 	case "approval.read":
 		a.TargetRef = segments[len(segments)-1]
 		result, err = s.Approval(r.Context(), actor, q, segments[len(segments)-1])
-	case "approval.decide":
-		in, e := admincommand.DecodeDecision(body)
-		if e != nil || len(segments) != 3 {
-			fail(400, "invalid_command")
-			return
-		}
-		a.TargetRef, a.ReasonCode = segments[1], in.ReasonCode
-		result, err = s.Decide(r.Context(), actor, q, segments[1], in)
 	default:
 		fail(404, "not_found")
 		return

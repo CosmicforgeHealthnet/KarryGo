@@ -264,7 +264,8 @@ func TestMediaCaseBridgeDeniesUnapprovedScopeActorInjectionAndFailures(t *testin
 			case "source_permission":
 				f.claims.Permissions = []string{adminmedia.Permission}
 			case "role":
-				f.claims.Roles = []string{"other"}
+				// Roles never authorize: HQ's role without the permission is denied.
+				f.claims.Roles, f.claims.Permissions = []string{"hq_staff"}, []string{"customer.case.evidence.read"}
 			case "policy":
 				f.b.mediaPolicy = nil
 				want = 503

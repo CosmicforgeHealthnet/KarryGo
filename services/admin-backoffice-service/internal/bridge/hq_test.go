@@ -17,6 +17,7 @@ import (
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/clients"
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/features/hqevents"
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/features/hqops"
+	"cosmicforge/logistics/services/admin-backoffice-service/internal/security"
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/testutil"
 	"cosmicforge/logistics/shared/go/admincampaign"
 	"cosmicforge/logistics/shared/go/adminevents"
@@ -131,6 +132,12 @@ func (h *hqHarness) do(t *testing.T, staff, method, path string, body any) *http
 	return rec
 }
 
+// hqApprovalClaim is the approval Centralized Admin places on the assertion.
+func hqApprovalClaim(id, requester, approver string) *security.HQApproval {
+	now := time.Now().UTC()
+	return &security.HQApproval{ApprovalID: id, RequesterRef: requester, ApproverRef: approver, ApprovedAt: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339), CommandDigest: "sha256:" + strings.Repeat("ef", 32)}
+}
+
 func result(t *testing.T, rec *httptest.ResponseRecorder, out any) {
 	t.Helper()
 	var env struct {
@@ -171,22 +178,34 @@ func TestPostgresHQBridgeRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("ack %d %s", rec.Code, rec.Body)
 	}
 
-	// Campaign: requester proposes, cannot self-approve; second staff approves.
+	// Campaign: approvals are decided in HQ and arrive on the staff assertion.
 	in := intentFor(t)
 	approvalID := uuid.NewString()
-	if rec := h.do(t, "staff-1", "POST", "/hq/approvals", map[string]any{"approval_id": approvalID, "kind": "CAMPAIGN", "intent": in}); rec.Code != 200 {
+	if rec := h.do(t, "staff-1", "POST", "/hq/approvals", map[string]any{"approval_id": approvalID, "kind": "CAMPAIGN", "intent": in}); rec.Code != 410 || !strings.Contains(rec.Body.String(), "approval_moved_to_hq") {
 		t.Fatalf("propose %d %s", rec.Code, rec.Body)
 	}
-	if rec := h.do(t, "staff-1", "POST", "/hq/approvals/"+approvalID+"/decisions", map[string]any{"decision": "APPROVE"}); rec.Code != 409 {
+	if rec := h.do(t, "staff-2", "POST", "/hq/approvals/"+approvalID+"/decisions", map[string]any{"decision": "APPROVE"}); rec.Code != 410 {
+		t.Fatalf("decide %d %s", rec.Code, rec.Body)
+	}
+	// No HQ approval on the assertion: refused.
+	if rec := h.do(t, "staff-1", "POST", "/hq/campaigns", map[string]any{"approval_id": approvalID, "intent": in}); rec.Code != 409 {
+		t.Fatalf("submit without HQ approval %d", rec.Code)
+	}
+	// Self approval and someone else's approval are refused at authentication.
+	h.f.claims.HQApproval = hqApprovalClaim(approvalID, "staff-1", "staff-1")
+	if rec := h.do(t, "staff-1", "POST", "/hq/campaigns", map[string]any{"approval_id": approvalID, "intent": in}); rec.Code != 401 {
 		t.Fatalf("self approval %d", rec.Code)
 	}
-	if rec := h.do(t, "staff-2", "POST", "/hq/approvals/"+approvalID+"/decisions", map[string]any{"decision": "APPROVE"}); rec.Code != 200 {
-		t.Fatalf("approve %d %s", rec.Code, rec.Body)
-	}
-	// Approver cannot submit someone else's approval.
-	if rec := h.do(t, "staff-2", "POST", "/hq/campaigns", map[string]any{"approval_id": approvalID, "intent": in}); rec.Code != 409 {
+	h.f.claims.HQApproval = hqApprovalClaim(approvalID, "staff-1", "staff-2")
+	if rec := h.do(t, "staff-2", "POST", "/hq/campaigns", map[string]any{"approval_id": approvalID, "intent": in}); rec.Code != 401 {
 		t.Fatalf("foreign submit %d", rec.Code)
 	}
+	// Mismatched approval id: refused, nothing consumed.
+	h.f.claims.HQApproval = hqApprovalClaim(uuid.NewString(), "staff-1", "staff-2")
+	if rec := h.do(t, "staff-1", "POST", "/hq/campaigns", map[string]any{"approval_id": approvalID, "intent": in}); rec.Code != 409 {
+		t.Fatalf("mismatched approval id %d", rec.Code)
+	}
+	h.f.claims.HQApproval = hqApprovalClaim(approvalID, "staff-1", "staff-2")
 	var op hqops.CampaignOperation
 	rec = h.do(t, "staff-1", "POST", "/hq/campaigns", map[string]any{"approval_id": approvalID, "intent": in})
 	result(t, rec, &op)
@@ -215,13 +234,13 @@ func TestPostgresHQBridgeRoutesEndToEnd(t *testing.T) {
 	// Lost owner response -> UNKNOWN_OUTCOME; read-back resolves without resubmit.
 	in2 := intentFor(t)
 	a2 := uuid.NewString()
-	h.do(t, "staff-1", "POST", "/hq/approvals", map[string]any{"approval_id": a2, "kind": "CAMPAIGN", "intent": in2})
-	h.do(t, "staff-2", "POST", "/hq/approvals/"+a2+"/decisions", map[string]any{"decision": "APPROVE"})
+	h.f.claims.HQApproval = hqApprovalClaim(a2, "staff-1", "staff-2")
 	h.drop.Store(true)
 	rec = h.do(t, "staff-1", "POST", "/hq/campaigns", map[string]any{"approval_id": a2, "intent": in2})
 	var unknown hqops.CampaignOperation
 	result(t, rec, &unknown)
 	h.drop.Store(false)
+	h.f.claims.HQApproval = nil
 	if unknown.Status != "UNKNOWN_OUTCOME" {
 		t.Fatalf("expected UNKNOWN_OUTCOME %+v", unknown)
 	}
@@ -257,11 +276,19 @@ func TestPostgresHQBridgeRoutesEndToEnd(t *testing.T) {
 
 	// Export: two-person approval, single-use requester-bound download.
 	exportApproval := uuid.NewString()
-	h.do(t, "staff-1", "POST", "/hq/approvals", map[string]any{"approval_id": exportApproval, "kind": "EXPORT", "row_limit": 50})
-	h.do(t, "staff-2", "POST", "/hq/approvals/"+exportApproval+"/decisions", map[string]any{"decision": "APPROVE"})
+	if rec := h.do(t, "staff-1", "POST", "/hq/exports", map[string]any{"approval_id": exportApproval, "row_limit": 50}); rec.Code != 409 {
+		t.Fatalf("export without HQ approval %d", rec.Code)
+	}
+	h.f.claims.HQApproval = hqApprovalClaim(exportApproval, "staff-1", "staff-2")
 	var export hqops.Export
 	rec = h.do(t, "staff-1", "POST", "/hq/exports", map[string]any{"approval_id": exportApproval, "row_limit": 50})
+	h.f.claims.HQApproval = nil
 	result(t, rec, &export)
+	var source string
+	h.store.DB.QueryRow(ctx, `SELECT source FROM admin_hq_approvals WHERE id=$1`, exportApproval).Scan(&source)
+	if source != "HQ" {
+		t.Fatalf("export approval source %q", source)
+	}
 	if export.Token == "" {
 		t.Fatalf("export %d %s", rec.Code, rec.Body)
 	}
@@ -287,10 +314,14 @@ func TestHQRoutesDefaultDisabledAndWritesKillSwitch(t *testing.T) {
 	if rec := h.do(t, "staff-1", "GET", "/hq/support/cases", nil); rec.Code != 503 || !strings.Contains(rec.Body.String(), "capability_blocked") {
 		t.Fatalf("disabled queue %d", rec.Code)
 	}
-	h.f.b.hqFlags.Approvals = true
+	h.f.b.hqFlags.Approvals, h.f.b.hqFlags.Privacy = true, true
 	h.f.b.features.RemoteWrites = false
-	if rec := h.do(t, "staff-1", "POST", "/hq/approvals", map[string]any{"approval_id": uuid.NewString(), "kind": "EXPORT", "row_limit": 1}); rec.Code != 503 || !strings.Contains(rec.Body.String(), "remote_writes_disabled") {
+	if rec := h.do(t, "staff-1", "POST", "/hq/privacy-requests", map[string]any{"request_id": uuid.NewString(), "subject_kind": "CUSTOMER", "subject_ref": "cust-1", "request_type": "ERASURE", "received_on": time.Now().UTC().Format("2006-01-02")}); rec.Code != 503 || !strings.Contains(rec.Body.String(), "remote_writes_disabled") {
 		t.Fatalf("kill switch %d %s", rec.Code, rec.Body)
+	}
+	// Retired Bridge-local approvals answer 410 regardless of switches.
+	if rec := h.do(t, "staff-1", "POST", "/hq/approvals", map[string]any{"approval_id": uuid.NewString(), "kind": "EXPORT", "row_limit": 1}); rec.Code != 410 {
+		t.Fatalf("retired approval %d %s", rec.Code, rec.Body)
 	}
 	// Reads stay available under the global write kill switch.
 	if rec := h.do(t, "staff-1", "GET", "/hq/projections/status", nil); rec.Code != 200 {

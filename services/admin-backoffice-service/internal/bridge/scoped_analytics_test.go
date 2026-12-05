@@ -130,7 +130,8 @@ func TestPostgresScopedAnalyticsBridgeMTLSFiveScopeAndSuppressedWire(t *testing.
 			case "permission":
 				other.claims.Permissions = []string{"analytics.network.read"}
 			case "role":
-				other.claims.Roles = []string{"other"}
+				// Roles never authorize: HQ's role without the permission is denied.
+				other.claims.Roles, other.claims.Permissions = []string{"hq_staff"}, []string{"analytics.network.read"}
 			case "policy":
 				other.b.scopedAnalyticsPolicy = nil
 				want = 503

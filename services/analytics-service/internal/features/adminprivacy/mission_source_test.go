@@ -141,10 +141,12 @@ func TestPostgresMissionSourceCountsDistinctApprovedNativeUnitsAndWithholdsIncom
 	if err != nil || wire.Coverage != "PARTIAL_COVERAGE" || wire.SourceVersion != release.SourceVersion {
 		t.Fatal("actual native scoped HTTP/SDK did not preserve frozen suppression", wire, err)
 	}
-	wrongRole := meta
-	wrongRole.Role = "other"
-	if _, err := client.MissionSuccess(ctx, wrongRole, analyticsadmin.Filters{Authority: q.Filters["authority"], ProductCode: q.Filters["product_code"]}); !errors.Is(err, analyticsadmin.ErrDenied) {
-		t.Fatal("native report ignored current role", err)
+	// Roles never decide: Centralized Admin's permissions and the signed
+	// policy do, so HQ's role reads the same release.
+	hqRole := meta
+	hqRole.Role = "hq_staff"
+	if _, err := client.MissionSuccess(ctx, hqRole, analyticsadmin.Filters{Authority: q.Filters["authority"], ProductCode: q.Filters["product_code"]}); err != nil {
+		t.Fatal("a role decided a native report", err)
 	}
 	// General source scope still resolves from the other five authorized facts.
 	// The frozen release must separately reauthorize its sixth original member.

@@ -98,12 +98,28 @@ func (b *Bridge) hqAvailable(permission string, actor security.Claims) bool {
 			return false
 		}
 		rule, err := b.hqPolicy.Rule(permission, b.now())
-		return err == nil && rule.Owner == route.Owner && rule.SourceContract == route.Contract && hasRole(actor.Roles, rule.Roles) && len(actor.Zones) > 0 && len(actor.Tenants) > 0
+		return err == nil && rule.Owner == route.Owner && rule.SourceContract == route.Contract && len(actor.Zones) > 0 && len(actor.Tenants) > 0
 	}
 	return false
 }
 
 func hqPermission(id string) string { return id }
+
+// hqDecision returns the HQ approval carried on the verified staff assertion,
+// or nil. Verify has already rejected a malformed or expired approval.
+func hqDecision(actor security.Claims, now time.Time) *security.HQDecision {
+	d, err := actor.Decision(now)
+	if err != nil {
+		return nil
+	}
+	return d
+}
+
+// approvalMovedToHQ lists the retired Bridge-local approval routes. Approvals
+// are decided in Centralized Admin and travel on the staff assertion.
+func approvalMovedToHQ(capability string) bool {
+	return capability == "hq.approvals.propose" || capability == "hq.approvals.decide" || strings.HasSuffix(capability, ".command.approval.propose") || strings.HasSuffix(capability, ".command.approval.decide")
+}
 
 type hqBody struct {
 	ApprovalID      string                `json:"approval_id"`
@@ -189,23 +205,6 @@ func (b *Bridge) serveHQ(w http.ResponseWriter, r *http.Request, body []byte, ac
 		result, err = b.hqEvents.Status(ctx, 15*time.Minute)
 	case "hq.support.queue":
 		result, err = b.hqEvents.SupportQueue(ctx, evScope, "", "", q.Cursor, q.Limit)
-	case "hq.approvals.propose":
-		subject, digest := "", in.IntentDigest
-		switch in.Kind {
-		case "CAMPAIGN":
-			if in.Intent == nil {
-				fail(400, "invalid_command")
-				return
-			}
-			subject, digest = hqops.CampaignSubject(in.Intent.CampaignID, in.Intent.Revision), campaignDigest(*in.Intent, actor.Subject)
-		case "EXPORT":
-			subject, digest = hqops.ExportSubject("SUPPORT_CASE_QUEUE", q.Start, q.End, in.RowLimit, scope)
-		default:
-			fail(400, "invalid_command")
-			return
-		}
-		a.TargetRef = in.ApprovalID
-		result, err = b.hqOps.ProposeApproval(ctx, actor.Subject, q.Purpose, scope, in.ApprovalID, in.Kind, subject, digest)
 	case "hq.approvals.read":
 		approvalID, ok := pathID(path, "/hq/approvals/", "")
 		if !ok {
@@ -213,21 +212,13 @@ func (b *Bridge) serveHQ(w http.ResponseWriter, r *http.Request, body []byte, ac
 			return
 		}
 		result, err = b.hqOps.ReadApproval(ctx, approvalID, scope)
-	case "hq.approvals.decide":
-		approvalID, ok := pathID(path, "/hq/approvals/", "/decisions")
-		if !ok || (in.Decision != "APPROVE" && in.Decision != "REJECT") {
-			fail(400, "invalid_command")
-			return
-		}
-		a.TargetRef = approvalID
-		result, err = b.hqOps.Decide(ctx, approvalID, actor.Subject, scope, in.Decision == "APPROVE")
 	case "hq.campaigns.submit":
 		if in.Intent == nil {
 			fail(400, "invalid_command")
 			return
 		}
 		a.TargetRef = in.Intent.CampaignID
-		result, err = b.hqOps.SubmitCampaign(ctx, actor.Subject, scope, actor.Markets, *in.Intent, in.ApprovalID)
+		result, err = b.hqOps.SubmitCampaign(ctx, actor.Subject, q.Purpose, scope, actor.Markets, *in.Intent, in.ApprovalID, hqDecision(actor, b.now()))
 	case "hq.campaigns.readback":
 		opID, ok := pathID(path, "/hq/campaign-operations/", "")
 		if !ok {
@@ -266,7 +257,7 @@ func (b *Bridge) serveHQ(w http.ResponseWriter, r *http.Request, body []byte, ac
 		result, err = b.hqOps.RecordOwnerFulfilment(ctx, actor.Subject, requestID, in.Owner, in.OperationID)
 	case "hq.exports.create":
 		a.TargetRef = in.ApprovalID
-		result, err = b.hqOps.CreateExport(ctx, actor.Subject, q.Purpose, scope, q.Start, q.End, in.RowLimit, in.ApprovalID)
+		result, err = b.hqOps.CreateExport(ctx, actor.Subject, q.Purpose, scope, q.Start, q.End, in.RowLimit, in.ApprovalID, hqDecision(actor, b.now()))
 	case "hq.exports.download":
 		exportID, ok := pathID(path, "/hq/exports/", "/download")
 		if !ok {

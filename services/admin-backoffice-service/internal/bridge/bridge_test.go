@@ -299,7 +299,12 @@ func TestDisabledRoutes(t *testing.T) {
 			path = path[:start] + "test" + path[start+end+1:]
 		}
 		w := invoke(f.b, f.request(t, c.Method, path+scopeQuery, nil))
-		if w.Code != 503 || f.repo.records != 0 {
+		want := 503
+		if approvalMovedToHQ(c.ID) {
+			// Retired Bridge-local approvals answer 410 whatever is configured.
+			want = 410
+		}
+		if w.Code != want || f.repo.records != 0 {
 			t.Errorf("disabled route %s executed: %d", c.ID, w.Code)
 		}
 	}
