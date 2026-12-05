@@ -270,6 +270,9 @@ func (s *StaffService) Reactivate(ctx context.Context, in ReactivateStaffInput) 
 	if !target.CanTransitionTo(staffmodels.StaffStatusActive) {
 		return apperrors.Conflict("This staff member is not suspended.", nil)
 	}
+	if target.PlatformSuspended() {
+		return apperrors.Forbidden("This staff member was suspended by the platform. Contact KarryAm support to review it.", nil)
+	}
 	if err := s.staff.SetStatus(ctx, in.VendorID, in.TargetStaffID, staffmodels.StaffStatusActive, nil, in.ExpectedVersion); err != nil {
 		if errors.Is(err, staffrepositories.ErrVersionConflict) {
 			return apperrors.Conflict("This staff record changed since you last loaded it.", err)

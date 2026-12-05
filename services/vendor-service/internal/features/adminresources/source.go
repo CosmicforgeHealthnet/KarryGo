@@ -30,6 +30,10 @@ func Source() *SourceReader {
 		"cases":                  {Table: "vendor_admin_cases", ReferenceExpression: "t.case_ref", StateColumn: "state", VersionColumn: "version", BindingColumns: []string{"business_id", "branch_id", "subject_kind", "subject_id"}, Dimensions: map[string]string{"category": "category", "severity": "severity", "subject_kind": "subject_kind"}, References: map[string]string{"business": "business_id", "branch": "branch_id", "subject": "subject_id"}, TimelineTable: "vendor_admin_case_history", TimelineParentColumn: "case_ref", TimelineTypeColumn: "action", TimelineTimeColumn: "occurred_at"},
 
 		"merchants":               {Table: "vendor_businesses", StateColumn: "status", VersionColumn: "version", ReferenceExpression: "t.id::text", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.updated_at", JoinClause: "", BindingExpression: "jsonb_build_object('business',t.id,'branch',''::text)", Dimensions: map[string]string{"currency": "currency", "timezone": "timezone"}, Counters: map[string]string{}, References: map[string]string{}},
+		"staff-members":           {Table: staffMembersTable, StateColumn: "access_state", VersionColumn: "version", ReferenceExpression: "t.id", JoinClause: "JOIN vendor_businesses b ON b.id=t.vendor_id", BindingExpression: "jsonb_build_object('business',t.vendor_id,'branch',''::text)", Dimensions: map[string]string{"suspended_at": "suspended_at", "suspension_source": "suspension_source"}, Counters: map[string]string{"active_role_assignments": "active_role_assignments", "active_sessions": "active_sessions"}, References: map[string]string{"business": "vendor_id", "user": "user_id"}},
+		"staff-role-assignments":  {Table: staffAssignmentsTable, StateColumn: "assignment_state", VersionColumn: "", ReferenceExpression: "t.id", UpdatedAtExpression: "COALESCE(t.revoked_at,t.created_at)", JoinClause: "JOIN vendor_businesses b ON b.id=t.vendor_id", BindingExpression: "jsonb_build_object('business',t.vendor_id,'branch',COALESCE(t.branch_id,''))", Dimensions: map[string]string{"role_code": "role_code", "role_is_system": "role_is_system", "revoked_at": "revoked_at"}, Counters: map[string]string{}, References: map[string]string{"business": "vendor_id", "staff": "staff_id", "role": "role_id", "branch": "branch_id"}},
+		"staff-roles":             {Table: staffRolesTable, StateColumn: "role_state", VersionColumn: "version", ReferenceExpression: "t.id", LabelColumn: "name", JoinClause: "JOIN vendor_businesses b ON b.id=t.vendor_id", BindingExpression: "jsonb_build_object('business',t.vendor_id,'branch',''::text)", Dimensions: map[string]string{"code": "code", "is_system": "is_system"}, Counters: map[string]string{"permissions": "permissions", "active_assignments": "active_assignments"}, References: map[string]string{"business": "vendor_id"}},
+		"onboarding-profiles":     {Table: onboardingProfilesTable, StateColumn: "status", VersionColumn: "version", ReferenceExpression: "t.business_id", JoinClause: "JOIN vendor_businesses b ON b.id=t.business_id", BindingExpression: "jsonb_build_object('business',t.business_id,'branch',''::text)", Dimensions: map[string]string{"submitted_at": "submitted_at", "activated_at": "activated_at"}, Counters: map[string]string{"submitted_documents": "submitted_documents", "verified_dimensions": "verified_dimensions", "active_representatives": "active_representatives", "authorized_representatives": "authorized_representatives"}, References: map[string]string{"business": "business_id"}},
 		"merchant-capabilities":   {Table: "vendor_capabilities", StateColumn: "status", VersionColumn: "version", ReferenceExpression: "t.id::text", CreatedAtExpression: "t.updated_at", UpdatedAtExpression: "t.updated_at", JoinClause: "JOIN vendor_businesses b ON b.id=t.business_id", BindingExpression: "jsonb_build_object('business',t.business_id,'branch',''::text)", Dimensions: map[string]string{"capability_type": "capability_type"}, Counters: map[string]string{}, References: map[string]string{"business": "business_id"}},
 		"brands":                  {Table: "vendor_brands", StateColumn: "verification_state", VersionColumn: "version", ReferenceExpression: "t.id::text", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.updated_at", JoinClause: "JOIN vendor_businesses b ON b.id=t.business_id", BindingExpression: "jsonb_build_object('business',t.business_id,'branch',''::text)", Dimensions: map[string]string{}, Counters: map[string]string{}, References: map[string]string{"business": "business_id"}},
 		"branches":                {Table: "vendor_branches", StateColumn: "status", VersionColumn: "version", ReferenceExpression: "t.id::text", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.updated_at", JoinClause: "JOIN vendor_businesses b ON b.id=t.business_id", BindingExpression: "jsonb_build_object('business',t.business_id,'branch',t.id,'brand',t.brand_id)", Dimensions: map[string]string{"country_code": "country_code", "timezone": "timezone"}, Counters: map[string]string{}, References: map[string]string{"brand": "brand_id", "business": "business_id"}},
@@ -70,6 +74,10 @@ var nativeTargets = map[string]struct{ query, permission string }{
 	"refund-decisions":        {"SELECT v.business_id,v.branch_id FROM commerce_refund_policy_decisions t JOIN commerce_vendor_orders v ON v.id=t.vendor_order_id AND v.parent_order_id=t.parent_order_id JOIN vendor_branches br ON br.id=v.branch_id AND br.business_id=v.business_id JOIN vendor_businesses b ON b.id=v.business_id WHERE t.id::text=$1", "vendor.orders.read"},
 	"parcel-returns":          {"SELECT v.business_id,v.branch_id FROM commerce_parcel_returns t JOIN commerce_fulfilment_parcels p ON p.id=t.parcel_id AND p.group_id=t.group_id JOIN commerce_vendor_orders v ON v.id=p.vendor_order_id AND v.business_id=p.business_id AND v.branch_id=p.branch_id JOIN vendor_branches br ON br.id=v.branch_id AND br.business_id=v.business_id JOIN vendor_businesses b ON b.id=v.business_id WHERE t.id::text=$1", "vendor.orders.read"},
 	"merchants":               {"SELECT t.id,''::text FROM vendor_businesses t  WHERE t.id::text=$1", "vendor.business.read"},
+	"staff-members":           {"SELECT t.vendor_id,''::text FROM vendor_staff t JOIN vendor_businesses b ON b.id=t.vendor_id WHERE t.id=$1", "vendor.staff.read"},
+	"staff-role-assignments":  {"SELECT s.vendor_id,COALESCE(t.branch_id,'') FROM vendor_staff_role_assignments t JOIN vendor_staff s ON s.id=t.staff_id JOIN vendor_businesses b ON b.id=s.vendor_id WHERE t.id=$1", "vendor.staff.read"},
+	"staff-roles":             {"SELECT t.vendor_id,''::text FROM vendor_roles t JOIN vendor_businesses b ON b.id=t.vendor_id WHERE t.id=$1", "vendor.staff.read"},
+	"onboarding-profiles":     {"SELECT t.business_id,''::text FROM vendor_onboarding_profiles t JOIN vendor_businesses b ON b.id=t.business_id WHERE t.business_id=$1", "vendor.business.read"},
 	"merchant-capabilities":   {"SELECT t.business_id,''::text FROM vendor_capabilities t JOIN vendor_businesses b ON b.id=t.business_id WHERE t.id::text=$1", "vendor.capabilities.read"},
 	"brands":                  {"SELECT t.business_id,''::text FROM vendor_brands t JOIN vendor_businesses b ON b.id=t.business_id WHERE t.id::text=$1", "vendor.brands.read"},
 	"branches":                {"SELECT t.business_id,t.id FROM vendor_branches t JOIN vendor_businesses b ON b.id=t.business_id WHERE t.id::text=$1", "vendor.branches.read"},
@@ -95,6 +103,32 @@ var nativeTargets = map[string]struct{ query, permission string }{
 	"substitutions":           {"SELECT t.business_id,t.branch_id FROM commerce_substitution_proposals t JOIN commerce_vendor_orders v ON v.id=t.vendor_order_id AND v.business_id=t.business_id AND v.branch_id=t.branch_id AND v.parent_order_id=t.parent_order_id AND v.customer_id=t.customer_id JOIN vendor_businesses b ON b.id=t.business_id JOIN vendor_branches br ON br.id=t.branch_id AND br.business_id=t.business_id WHERE t.id::text=$1", "vendor.orders.read"},
 	"support-cases":           {"SELECT t.business_id,''::text FROM commerce_support_case_links t JOIN vendor_businesses b ON b.id=t.business_id WHERE t.id::text=$1", "vendor.orders.read"},
 }
+
+// Platform IAM and onboarding projections (KG4). Staff access state reads
+// whether the vendor or the platform suspended the member; contact details,
+// names and session tokens are never selected. Only a business's own roles
+// are listed: system roles are shared and appear by code on assignments.
+const staffMembersTable = `(SELECT s.id,s.vendor_id,s.user_id,s.version,s.created_at,s.updated_at,s.suspended_at,s.suspension_source,
+ CASE WHEN s.status<>'suspended' THEN 'ACTIVE' WHEN s.suspension_source='PLATFORM' THEN 'SUSPENDED_BY_PLATFORM' ELSE 'SUSPENDED_BY_VENDOR' END AS access_state,
+ (SELECT count(*) FROM vendor_staff_role_assignments a WHERE a.staff_id=s.id AND a.revoked_at IS NULL) AS active_role_assignments,
+ (SELECT count(*) FROM vendor_sessions x WHERE x.staff_id=s.id AND x.revoked_at IS NULL AND x.expires_at>now()) AS active_sessions
+ FROM vendor_staff s)`
+
+const staffAssignmentsTable = `(SELECT a.id,s.vendor_id,a.staff_id,a.role_id,a.branch_id,a.created_at,a.revoked_at,r.code AS role_code,r.is_system AS role_is_system,
+ CASE WHEN a.revoked_at IS NULL THEN 'ACTIVE' ELSE 'REVOKED' END AS assignment_state
+ FROM vendor_staff_role_assignments a JOIN vendor_staff s ON s.id=a.staff_id JOIN vendor_roles r ON r.id=a.role_id)`
+
+const staffRolesTable = `(SELECT r.id,r.vendor_id,r.code,r.name,r.is_system,r.version,r.created_at,r.updated_at,'ACTIVE'::text AS role_state,
+ (SELECT count(*) FROM vendor_role_permissions p WHERE p.role_id=r.id) AS permissions,
+ (SELECT count(*) FROM vendor_staff_role_assignments a WHERE a.role_id=r.id AND a.revoked_at IS NULL) AS active_assignments
+ FROM vendor_roles r WHERE r.vendor_id IS NOT NULL)`
+
+const onboardingProfilesTable = `(SELECT o.business_id,o.status,o.version,o.created_at,o.updated_at,o.submitted_at,o.activated_at,
+ (SELECT count(*) FROM vendor_onboarding_documents d WHERE d.business_id=o.business_id AND d.status='SUBMITTED') AS submitted_documents,
+ (SELECT count(DISTINCT p.dimension) FROM vendor_verification_projections p WHERE p.business_id=o.business_id AND p.status='VERIFIED') AS verified_dimensions,
+ (SELECT count(*) FROM vendor_authorized_representatives r WHERE r.business_id=o.business_id AND r.active) AS active_representatives,
+ (SELECT count(*) FROM vendor_authorized_representatives r WHERE r.business_id=o.business_id AND r.active AND r.authorized) AS authorized_representatives
+ FROM vendor_onboarding_profiles o)`
 
 // NativeTarget establishes the real merchant and optional branch; no supplied
 // tenant or administrative case can change these relationships.
@@ -161,7 +195,7 @@ func (s *SourceReader) Read(ctx context.Context, tx pgx.Tx, kind, id string, det
 	if err != nil {
 		return item, err
 	}
-	temporal := map[string]bool{"observed_at": true, "expires_at": true, "scheduled_start": true, "scheduled_end": true, "promised_ready_at": true, "expected_ready_window_start": true, "expected_ready_window_end": true, "window_start": true, "window_end": true, "hold_expires_at": true, "detected_at": true, "event_at": true, "change_cutoff_at": true}
+	temporal := map[string]bool{"observed_at": true, "expires_at": true, "scheduled_start": true, "scheduled_end": true, "promised_ready_at": true, "expected_ready_window_start": true, "expected_ready_window_end": true, "window_start": true, "window_end": true, "hold_expires_at": true, "detected_at": true, "event_at": true, "change_cutoff_at": true, "suspended_at": true, "revoked_at": true, "submitted_at": true, "activated_at": true}
 	for i, d := range item.Dimensions {
 		if temporal[d.Name] && d.Value != nil {
 			at, e := time.Parse(time.RFC3339Nano, *d.Value)

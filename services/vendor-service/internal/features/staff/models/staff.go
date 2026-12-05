@@ -11,7 +11,16 @@ import "time"
 const (
 	StaffStatusActive    = "active"
 	StaffStatusSuspended = "suspended"
+
+	SuspensionByVendor   = "VENDOR"
+	SuspensionByPlatform = "PLATFORM"
 )
+
+// PlatformSuspended reports a Centralized Admin safety suspension. Only HQ,
+// through the admin bridge, can reinstate it.
+func (s Staff) PlatformSuspended() bool {
+	return s.Status == StaffStatusSuspended && s.SuspensionSource == SuspensionByPlatform
+}
 
 // Staff binds a vendor_user (see vendorauthrepositories.User) to one vendor
 // business. VendorID is an opaque text reference — Section 6 (Business/
@@ -23,9 +32,12 @@ type Staff struct {
 	Status          string
 	SuspendedAt     *time.Time
 	SuspendedReason *string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Version         int64
+	// SuspensionSource is VENDOR (the business's own decision) or PLATFORM
+	// (a Centralized Admin safety suspension the vendor cannot lift).
+	SuspensionSource string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Version          int64
 	// Contact the staff member signs in with (read-only, from vendor_users).
 	Phone string
 	Email string

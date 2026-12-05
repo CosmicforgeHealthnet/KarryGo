@@ -7,6 +7,7 @@ import (
 	"cosmicforge/logistics/services/vendor-service/internal/features/orders"
 	"cosmicforge/logistics/services/vendor-service/internal/features/production"
 	"cosmicforge/logistics/services/vendor-service/internal/features/shop"
+	staffusecases "cosmicforge/logistics/services/vendor-service/internal/features/staff/usecases"
 	"cosmicforge/logistics/services/vendor-service/internal/features/vendors"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminowner"
@@ -73,7 +74,7 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 		return out, admincommand.ErrConflict
 	}
 	switch in.Action {
-	case "PROCESS_APPROVED_SUBSTITUTION", "PAUSE_MERCHANT", "REOPEN_MERCHANT", "PAUSE_BRANCH", "REOPEN_BRANCH", "BLOCK_PRODUCTION", "RESUME_PRODUCTION", "REPORT_PRODUCTION_DELAY", "RESCHEDULE_CAPACITY", "TAKE_DOWN_LISTING", "RESTORE_LISTING":
+	case "PROCESS_APPROVED_SUBSTITUTION", "PAUSE_MERCHANT", "REOPEN_MERCHANT", "PAUSE_BRANCH", "REOPEN_BRANCH", "BLOCK_PRODUCTION", "RESUME_PRODUCTION", "REPORT_PRODUCTION_DELAY", "RESCHEDULE_CAPACITY", "TAKE_DOWN_LISTING", "RESTORE_LISTING", "SUSPEND_VENDOR_STAFF_ACCESS", "REINSTATE_VENDOR_STAFF_ACCESS":
 	default:
 		return out, admincommand.ErrRejected
 	}
@@ -87,6 +88,21 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 		version, next, err = e.Orders.ProcessApprovedSubstitutionInTx(ctx, tx, orders.Actor{StaffID: in.Staff, VendorID: business}, orders.Scope{BranchIDs: []string{branch}}, in.SubjectID, in.ExpectedVersion)
 		prior = "APPROVED"
 
+	case "SUSPEND_VENDOR_STAFF_ACCESS", "REINSTATE_VENDOR_STAFF_ACCESS":
+		// A platform safety action on one staff member, through Vendor's own
+		// staff state machine. HQ authorized it; the business's IAM is not
+		// consulted, and the business cannot lift a platform suspension.
+		approver := ""
+		if in.Approval != nil {
+			approver = in.Approval.ApproverRef
+		}
+		version, prior, next, err = staffusecases.PlatformAccessTx(ctx, tx, staffusecases.PlatformAccessInput{StaffID: in.SubjectID, VendorID: business, Suspend: in.Action == "SUSPEND_VENDOR_STAFF_ACCESS", ReasonCode: platformReason(in), ActorRef: in.Staff, ApproverRef: approver, OperationID: in.OperationID, ExpectedVersion: in.ExpectedVersion})
+		if errors.Is(err, staffusecases.ErrPlatformAccessVersion) {
+			return out, admincommand.ErrConflict
+		}
+		if errors.Is(err, staffusecases.ErrPlatformAccessTransition) {
+			return out, admincommand.ErrRejected
+		}
 	case "PAUSE_MERCHANT", "REOPEN_MERCHANT", "PAUSE_BRANCH", "REOPEN_BRANCH":
 		if e.Vendor == nil {
 			return out, admincommand.ErrDisabled
@@ -179,6 +195,15 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 		outcome = "APPROVED_SUBSTITUTION_INVENTORY_RECONCILED"
 	}
 	return admincommand.Transition{PriorVersion: version, PriorState: prior, ResultingState: next, Outcome: outcome}, nil
+}
+
+// platformReason is the suspension reason parameter, or the command's own
+// reason code for a reinstatement.
+func platformReason(in admincommand.Execution) string {
+	if reason := in.Params["reason"]; reason != "" {
+		return reason
+	}
+	return in.ReasonCode
 }
 
 var _ adminowner.StaffAuthorizer = Executor{}

@@ -31,7 +31,7 @@ func NewStaffRepository(db *pgxpool.Pool) *StaffRepository {
 	return &StaffRepository{db: db}
 }
 
-const staffColumns = `id, vendor_id, user_id, status, suspended_at, suspended_reason, created_at, updated_at, version,
+const staffColumns = `id, vendor_id, user_id, status, suspended_at, suspended_reason, COALESCE(suspension_source, ''), created_at, updated_at, version,
 	(SELECT COALESCE(u.phone, '') FROM vendor_users u WHERE u.id = vendor_staff.user_id),
 	(SELECT COALESCE(u.email, '') FROM vendor_users u WHERE u.id = vendor_staff.user_id)`
 
@@ -129,9 +129,11 @@ func (r *StaffRepository) SetStatus(ctx context.Context, vendorID, id, status st
 			status = $1,
 			suspended_at = CASE WHEN $1 = 'suspended' THEN now() ELSE NULL END,
 			suspended_reason = CASE WHEN $1 = 'suspended' THEN $2 ELSE NULL END,
+			suspension_source = CASE WHEN $1 = 'suspended' THEN 'VENDOR' ELSE NULL END,
 			updated_at = now(),
 			version = version + 1
-		WHERE id = $3 AND vendor_id = $4 AND version = $5`,
+		WHERE id = $3 AND vendor_id = $4 AND version = $5
+		  AND suspension_source IS DISTINCT FROM 'PLATFORM'`,
 		status, reason, id, vendorID, expectedVersion)
 	if err != nil {
 		return err
@@ -144,6 +146,6 @@ func (r *StaffRepository) SetStatus(ctx context.Context, vendorID, id, status st
 
 func scanStaff(row pgx.Row) (staffmodels.Staff, error) {
 	var s staffmodels.Staff
-	err := row.Scan(&s.ID, &s.VendorID, &s.UserID, &s.Status, &s.SuspendedAt, &s.SuspendedReason, &s.CreatedAt, &s.UpdatedAt, &s.Version, &s.Phone, &s.Email)
+	err := row.Scan(&s.ID, &s.VendorID, &s.UserID, &s.Status, &s.SuspendedAt, &s.SuspendedReason, &s.SuspensionSource, &s.CreatedAt, &s.UpdatedAt, &s.Version, &s.Phone, &s.Email)
 	return s, err
 }
