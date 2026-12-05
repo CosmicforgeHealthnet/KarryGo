@@ -566,12 +566,8 @@ func TestCampaignAdminCommandsThroughOwnerLedger(t *testing.T) {
 	p := newProgramme(t)
 	ensureProgramme(t, p)
 	ctx := context.Background()
+	// No native Referral grant: HQ permissions authorize campaign commands.
 	staff := "marketing-lead-" + uuid.NewString()
-	for _, permission := range []string{"referral.campaign.manage", "referral.programmes.read", "referral.campaigns.read"} {
-		if _, err := p.pool.Exec(ctx, `INSERT INTO referral_admin_staff_grants(id,staff_ref,permission,granted_by,approval_ref) VALUES($1,$2,$3,'test-owner','test-only-approval')`, uuid.NewString(), staff, permission); err != nil {
-			t.Fatal(err)
-		}
-	}
 	scope := adminpolicy.Scope{Product: "karryam", Market: "TEST-MARKET", Zone: "TEST-ZONE", Organization: "TEST-ORGANIZATION", Tenant: "TEST-TENANT"}
 	spec := admincommands.Spec()
 	policy := policyfixture.New(t, scope, spec.Owner, spec.Capability, spec.Contract)

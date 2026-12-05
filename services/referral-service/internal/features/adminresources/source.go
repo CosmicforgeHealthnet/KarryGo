@@ -93,16 +93,15 @@ func requireGrant(ctx context.Context, tx pgx.Tx, staff, permission string, lock
 	return tx.QueryRow(ctx, query, staff, permission).Scan(&id)
 }
 
+// AuthorizeStaff is the deprecated native read check (adminowner.StaffAuthorizer),
+// kept so the interface still compiles. Bridge-originated reads and commands
+// are authorized by Centralized Admin; the shared handlers never call it.
 func (s *SourceReader) AuthorizeStaff(ctx context.Context, tx pgx.Tx, staff, kind, _ string) error {
 	permission := readPermission[kind]
 	if permission == "" {
 		return pgx.ErrNoRows
 	}
 	return requireGrant(ctx, tx, staff, permission, false)
-}
-
-func RequireMutationGrant(ctx context.Context, tx pgx.Tx, staff, permission string) error {
-	return requireGrant(ctx, tx, staff, permission, true)
 }
 
 func Runtime(ctx context.Context, db *pgxpool.Pool) (*adminowner.Handler, error) {

@@ -97,9 +97,11 @@ Secure Admin uses the default-off, independently credentialed owner routes:
 - `GET /internal/referral/v1/admin/commands/:kind/:id` and `/:kind/:id/:key`
 
 These routes additionally require a current signed owner context, exact five-part
-scope, Referral-native staff grant, source version, stable idempotency identity,
-immutable audit/receipt and independent approval where the action declares it.
-No production context or staff grant is installed by migration.
+scope, the delegated Centralized Admin (HQ) permission, source version, stable
+idempotency identity, immutable audit/receipt and an independent HQ approval
+where the action declares it. Bridge commands do not consult
+`referral_admin_staff_grants` (KG1). No production context is installed by
+migration.
 `disqualify` and `block` accept `"reverse_paid": true` to also take back
 rewards already paid. All internal routes require an HMAC service signature
 with a fresh nonce.
