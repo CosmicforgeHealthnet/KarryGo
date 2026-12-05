@@ -55,6 +55,56 @@ func s66eFileExists(p string) bool {
 	return err == nil
 }
 
+// s66eBackupTools returns runners for pg_dump and pg_restore whose client
+// version matches the server. A pg_dump/pg_restore newer than the server
+// emits settings the server does not know (pg_restore 17+ sends
+// "SET transaction_timeout", which a PostgreSQL 16 server rejects), so the
+// tools inside the database container are preferred when
+// FLEET_PARTNER_BACKUP_DOCKER_CONTAINER names one; an explicit
+// FLEET_PARTNER_PG_BIN_DIR still wins. The dump travels over stdout/stdin so
+// the file lives on the host either way. ok is false when no tool is found.
+func s66eBackupTools() (dump func(dbURL, file string) ([]byte, error), restore func(dbURL, file string) ([]byte, error), ok bool) {
+	container := os.Getenv("FLEET_PARTNER_BACKUP_DOCKER_CONTAINER")
+	if os.Getenv("FLEET_PARTNER_PG_BIN_DIR") == "" && container != "" {
+		if _, err := exec.LookPath("docker"); err == nil {
+			dump = func(dbURL, file string) ([]byte, error) {
+				out, err := os.Create(file)
+				if err != nil {
+					return nil, err
+				}
+				defer out.Close()
+				var stderr strings.Builder
+				cmd := exec.Command("docker", "exec", "-i", container, "pg_dump", "-Fc", "--no-owner", "--no-privileges", "-d", dbURL)
+				cmd.Stdout, cmd.Stderr = out, &stderr
+				err = cmd.Run()
+				return []byte(stderr.String()), err
+			}
+			restore = func(dbURL, file string) ([]byte, error) {
+				in, err := os.Open(file)
+				if err != nil {
+					return nil, err
+				}
+				defer in.Close()
+				cmd := exec.Command("docker", "exec", "-i", container, "pg_restore", "--no-owner", "--no-privileges", "--exit-on-error", "-d", dbURL)
+				cmd.Stdin = in
+				return cmd.CombinedOutput()
+			}
+			return dump, restore, true
+		}
+	}
+	pgDump, pgRestore := s66ePgTool("pg_dump"), s66ePgTool("pg_restore")
+	if pgDump == "" || pgRestore == "" {
+		return nil, nil, false
+	}
+	dump = func(dbURL, file string) ([]byte, error) {
+		return exec.Command(pgDump, "-Fc", "--no-owner", "--no-privileges", "-f", file, "-d", dbURL).CombinedOutput()
+	}
+	restore = func(dbURL, file string) ([]byte, error) {
+		return exec.Command(pgRestore, "--no-owner", "--no-privileges", "--exit-on-error", "-d", dbURL, file).CombinedOutput()
+	}
+	return dump, restore, true
+}
+
 // TestSection66_DR002_EventReplayAfterRestoreConverges is the module part of
 // DR-001 and DR-002. It takes a real logical backup (pg_dump) of the test
 // database, restores it into a new disposable database (pg_restore), checks
@@ -65,8 +115,8 @@ func s66eFileExists(p string) bool {
 // one payment allocation per payment event, one wallet projection version
 // per event, one job per dedupe key.
 func TestSection66_DR002_EventReplayAfterRestoreConverges(t *testing.T) {
-	pgDump, pgRestore := s66ePgTool("pg_dump"), s66ePgTool("pg_restore")
-	if pgDump == "" || pgRestore == "" {
+	pgDump, pgRestore, haveTools := s66eBackupTools()
+	if !haveTools {
 		t.Skip("pg_dump/pg_restore not found (set FLEET_PARTNER_PG_BIN_DIR); skipping the native backup/restore replay test")
 	}
 	source := testPool(t)
@@ -129,7 +179,7 @@ func TestSection66_DR002_EventReplayAfterRestoreConverges(t *testing.T) {
 
 	// Real logical backup.
 	dump := filepath.Join(t.TempDir(), "s66-dr.dump")
-	if out, err := exec.Command(pgDump, "-Fc", "--no-owner", "--no-privileges", "-f", dump, "-d", sourceURL).CombinedOutput(); err != nil {
+	if out, err := pgDump(sourceURL, dump); err != nil {
 		t.Fatalf("pg_dump: %v: %s", err, out)
 	}
 
@@ -156,7 +206,7 @@ func TestSection66_DR002_EventReplayAfterRestoreConverges(t *testing.T) {
 	})
 	restoredURL := *parsed
 	restoredURL.Path = "/" + restoredName
-	if out, err := exec.Command(pgRestore, "--no-owner", "--no-privileges", "--exit-on-error", "-d", restoredURL.String(), dump).CombinedOutput(); err != nil {
+	if out, err := pgRestore(restoredURL.String(), dump); err != nil {
 		t.Fatalf("pg_restore: %v: %s", err, out)
 	}
 	restored, err := database.NewPool(ctx, restoredURL.String(), database.PoolOptions{MaxConns: 5})
