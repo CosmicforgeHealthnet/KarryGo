@@ -105,6 +105,32 @@ go run ./cmd/hq-staging-policy -approval-reference <ref> -scopes ... -purposes .
 - Analytics reports stay blocked until the privacy owner supplies `-analytics-disclosure-file` (cohort, rounding and rate limits are privacy decisions, not defaults this tool invents).
 - No private key is committed anywhere. `docs/admin/policies/admin-access-policy-v1.draft.json` stays a DRAFT and still blocks.
 
+### Live on staging through the pipeline (owner decision 2026-12-05)
+
+Staging only; production is checked exactly as before. Nobody logs in to the server: the automatic staging deploy does it.
+
+- **Gates.** `check-admin-disabled.py` accepts enabled Admin flags only when the staging pipeline calls it (`KARRYGO_DEPLOY_ENVIRONMENT=staging`, exported by `auto-deploy-one.sh` and `staging-special.sh`) and the settings file declares exactly `APP_ENV=staging`. Analytics flags are refused everywhere. `admin-auto-deploy.py` accepts, on a staging bridge only, the override `/opt/karrygo/admin-backoffice-service/admin-hq-staging.override.json`. The override can do three things and nothing else:
+  - add one read-only volume (`karrygo-admin-hq-bridge` at `/run/admin-hq`);
+  - join one internal network (`karrygo-admin-owner`; never `karrygo-net`);
+  - change `ADMIN_*` rollout flags, `http://karrygo-*` owner origins and `/run/admin-hq/*` file paths.
+
+  The rehearsal runs the configuration the deploy will apply. Tests: `scripts/release/test_admin_hq_staging.py` and `test_gate.py`.
+- **Settings hooks.** `deploy/platform/settings/<owner>.sh` and `admin-backoffice-service.sh` run `bin/admin-hq-staging.py`. The script:
+  - generates each bridge-to-owner key once and never replaces it: resource, command write and command readback, under `/opt/karrygo/admin-hq-staging/secrets/`;
+  - generates the policy signing key once. Only its public key is mounted;
+  - builds and signs the all-capabilities policy with the CI-built static `bin/hq-staging-policy`, rebuilding it only when the capability set, purposes or scope change, or 30 days before expiry. The version always increases;
+  - fills one read-only volume per container, owned by uid 100;
+  - writes each service's Compose override. `lib.sh` `svc_compose` picks the override up.
+
+  If a service cannot become healthy with its admin channels on, its override is moved aside (`*.disabled`) and the service is started without it. The next deploy retries.
+- **Purposes**: `deploy/platform/settings/hq-staging-purposes.txt`. **Governance reference**: `KARRYAM-OWNER-DECISION-2026-12-05-STAGING-HQ-CONTROL`. **Analytics**: blocked.
+- **Scope** comes from four GitHub variables: `STAGING_HQ_ADMIN_MARKET`, `STAGING_HQ_ADMIN_ORGANIZATION`, `STAGING_HQ_ADMIN_ZONES` and `STAGING_HQ_ADMIN_TENANTS`. Set them to the values of HQ's `karryam-admin.env` `KARRYAM_ADMIN_*`. Until all four are set, the hooks report `HQ_ADMIN_SCOPE_MISSING` and change nothing.
+- **Owner command channels** switch on only for an owner whose settings file names its own `<PREFIX>_ADMIN_CONTEXT_KEYS_FILE`. That file holds the owner's authorization-context public keys, which are an owner approval key, never generated here. Without those keys, `admincommand.Runtime` refuses to start.
+- **Not covered yet:**
+  - Vendor: its staging network is host-provisioned.
+  - Pricing, Taxi legacy reads, media cases, notification campaigns, finance reports, support chats and event ingress: each needs its own credential format on the owner side.
+  - Analytics.
+
 ## Revocation
 
 HQ deactivation is the primary control: a deactivated or suspended HQ staff member gets no new assertion, so nothing reaches the bridge. The bridge's `admin_revocations` list stays as an emergency brake for a staff member or session that must be cut off before their current short-lived assertions expire. It is still checked on every request; nothing fills it automatically.

@@ -66,12 +66,31 @@ load_service() {
   [ -f "$SVC_COMPOSE" ] || die "missing compose file $SVC_COMPOSE"
 }
 
+# The staging-only HQ admin override (owner decision 2026-12-05). Written by
+# admin-hq-staging.py on staging only: it joins the service to the private
+# admin network, mounts its admin secrets volume read-only and switches its
+# <PREFIX>_ADMIN_* channels on. Absent everywhere else, so nothing changes.
+svc_admin_override() { echo "$SVC_DIR/admin-hq-staging.override.yml"; }
+
 # svc_compose <args...>: runs compose for the loaded service with its release file.
 svc_compose() {
-  local release="${RELEASE_OVERRIDE:-$SVC_RELEASE}"
+  local release="${RELEASE_OVERRIDE:-$SVC_RELEASE}" extra=()
+  [ -f "$(svc_admin_override)" ] && extra=(-f "$(svc_admin_override)")
   # shellcheck disable=SC2046
   $(compose_bin) --project-directory "$PLATFORM_DIR/compose" \
-    -f "$SVC_COMPOSE" --env-file "$release" "$@"
+    -f "$SVC_COMPOSE" ${extra[@]+"${extra[@]}"} --env-file "$release" "$@"
+}
+
+# disable_admin_override: a service that cannot become healthy with its HQ
+# admin channels switched on is never left down because of them. The override
+# is moved aside (kept for diagnosis, never deleted); the next staging deploy
+# writes it again and retries.
+disable_admin_override() {
+  local f; f="$(svc_admin_override)"
+  [ -f "$f" ] || return 1
+  mv -f "$f" "$f.disabled"
+  warn "ADMIN_HQ_STAGING_DISABLED $SVC_KEY: admin channels switched off so the service can run; see the log above"
+  return 0
 }
 
 # check_private_file <path>: the file must exist and be readable by its owner only.
