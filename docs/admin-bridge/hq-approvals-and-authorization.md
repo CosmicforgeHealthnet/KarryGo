@@ -49,6 +49,15 @@ An approval id that already exists is never overwritten. Only an unconsumed `sou
 
 Owners receive the unchanged contract: `Approval{ApprovalID, ApproverRef: <HQ approver>, IntentDigest: <bridge intent digest>, ApprovedAt: <HQ approved_at>}`.
 
+### Requested-at window of approved commands
+
+HQ fixes the command, and its digest, when a staff member creates the action request; the approval may come hours later and the requester executes after that. `admincommand.Command.Validate` therefore bounds `requested_at` by the approval whenever the command carries one:
+
+- `approved_at - 24 h - 5 min <= requested_at <= approved_at + 1 min`, and never in the future;
+- the approval itself must be at most 24 hours old (unchanged), which caps the command's lifetime.
+
+A command without an approval keeps the five-minute freshness window. The Bridge (`ownercommandops`) and every owner use the same check, so neither refuses an approved command only because it was drafted before the approval. Karryam Admin applies the same window before it signs.
+
 ### Campaigns and exports (`hqops`)
 
 `hq.campaigns.submit` and `hq.exports.create` take the same `hq_approval`. The bridge records it in `admin_hq_approvals` as `APPROVED` with `source = 'HQ'` (bound to its own campaign or export subject and digest) and consumes it in the transaction that records the campaign operation or creates the export.
