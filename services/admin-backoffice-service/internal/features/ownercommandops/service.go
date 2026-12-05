@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/config"
+	"cosmicforge/logistics/services/admin-backoffice-service/internal/security"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminpolicy"
 	"cosmicforge/logistics/shared/go/adminread"
@@ -28,9 +29,12 @@ var ErrNotFound = errors.New("owner command record not found")
 var ErrProof = errors.New("owner command original outcome proof mismatch")
 var ErrApproval = errors.New("owner command approval unusable")
 
-// ApprovalWindow bounds both a pending proposal and an approved-but-unused
-// approval. It is shorter than the owner's own approval acceptance window.
-const ApprovalWindow = 12 * time.Hour
+// HQApproval is the approval decided in Centralized Admin (HQ) and carried on
+// the staff assertion. The Bridge runs no approvals of its own: it records the
+// HQ decision as an APPROVED row (source HQ) and consumes it in the same
+// transaction that begins the operation, so owners keep receiving the
+// unchanged admincommand.Approval contract.
+type HQApproval = security.HQDecision
 
 type Owner interface {
 	Spec() admincommand.Spec
@@ -75,7 +79,7 @@ func (s *Service) Authorize(ctx context.Context, actor adminpolicy.Actor, q admi
 	if err != nil || rule.Owner != spec.Owner || rule.SourceContract != spec.Contract {
 		return adminpolicy.ErrBlocked
 	}
-	if !config.Contains(actor.Roles, q.Role) || !config.Contains(rule.Roles, q.Role) {
+	if !config.Contains(actor.Roles, q.Role) {
 		return adminpolicy.ErrDenied
 	}
 	if err := s.Policy.AuthorizeDelegation(actor, capability, q.Purpose, Scope(q), now); err != nil {
@@ -118,10 +122,12 @@ func (s *Service) audit(ctx context.Context, tx pgx.Tx, r record, q adminread.Qu
 	return err
 }
 
-// Submit claims durable ownership of the operation (consuming its approval in
-// the same transaction) before exactly one owner POST. A replay of an existing
-// identity only reconciles; it never sends a second POST.
-func (s *Service) Submit(ctx context.Context, actor adminpolicy.Actor, q adminread.Query, in admincommand.Submission) (admincommand.Operation, error) {
+// Submit claims durable ownership of the operation (recording and consuming
+// its HQ approval in the same transaction) before exactly one owner POST. A
+// replay of an existing identity only reconciles; it never sends a second POST.
+// An action that requires approval needs the HQ approval for exactly this
+// submission's approval_id; an action that does not ignores hq.
+func (s *Service) Submit(ctx context.Context, actor adminpolicy.Actor, q adminread.Query, in admincommand.Submission, hq *HQApproval) (admincommand.Operation, error) {
 	if !s.WriteEnabled || !s.ReadEnabled {
 		return admincommand.Operation{}, ErrDisabled
 	}
@@ -133,6 +139,9 @@ func (s *Service) Submit(ctx context.Context, actor adminpolicy.Actor, q adminre
 	}
 	if action.RequiresApproval != (in.ApprovalID != "") {
 		return admincommand.Operation{}, admincommand.ErrInvalid
+	}
+	if !action.RequiresApproval {
+		hq = nil
 	}
 	// Validate everything except approval presence before touching storage.
 	probe := cmd
@@ -148,7 +157,7 @@ func (s *Service) Submit(ctx context.Context, actor adminpolicy.Actor, q adminre
 	if err := s.walletRemedyConfirmed(ctx, q, cmd); err != nil {
 		return admincommand.Operation{}, err
 	}
-	r, won, err := s.begin(ctx, actor, q, cmd, action, in.ApprovalID)
+	r, won, err := s.begin(ctx, actor, q, cmd, action, in.ApprovalID, hq)
 	if err != nil {
 		return admincommand.Operation{}, err
 	}
@@ -173,7 +182,7 @@ func (s *Service) Submit(ctx context.Context, actor adminpolicy.Actor, q adminre
 	return s.confirm(ctx, r, q, receipt)
 }
 
-func (s *Service) begin(ctx context.Context, actor adminpolicy.Actor, q adminread.Query, cmd admincommand.Command, action admincommand.ActionSpec, approvalID string) (record, bool, error) {
+func (s *Service) begin(ctx context.Context, actor adminpolicy.Actor, q adminread.Query, cmd admincommand.Command, action admincommand.ActionSpec, approvalID string, hq *HQApproval) (record, bool, error) {
 	spec := s.Owner.Spec()
 	scope := Scope(q)
 	tx, err := s.DB.Begin(ctx)
@@ -197,18 +206,46 @@ func (s *Service) begin(ctx context.Context, actor adminpolicy.Actor, q adminrea
 	}
 	now := s.now()
 	if approvalID != "" {
-		var status, owner, requester, approver, digest, purpose string
+		// A new operation needs HQ's approval for exactly this approval_id,
+		// requested by this staff member and approved by someone else. (A
+		// replay of an existing identity reconciled above needs none.)
+		if hq.Check(actor.Staff, approvalID, now) != nil {
+			return record{}, false, ErrApproval
+		}
+		// Record HQ's decision as an APPROVED row bound to the Bridge's intent
+		// digest. An id already present (a replayed or reused HQ approval, or a
+		// retired Bridge-local approval) is never overwritten; the checks below
+		// then refuse anything that is not this exact unconsumed HQ approval.
+		intentJSON, err := json.Marshal(cmd)
+		if err != nil {
+			return record{}, false, err
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO admin_command_approvals(id,owner,contract,requester_ref,purpose_code,product,market,zone,organization_ref,tenant_ref,subject_kind,subject_id,case_ref,action,expected_version,intent_digest,intent,status,approver_ref,decided_at,expires_at,source,hq_command_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'APPROVED',$18,$19,$20,'HQ',$21) ON CONFLICT(id) DO NOTHING`,
+			approvalID, spec.Owner, spec.Contract, hq.Requester, q.Purpose, scope.Product, scope.Market, scope.Zone, scope.Organization, scope.Tenant, cmd.SubjectKind, cmd.SubjectID, cmd.CaseRef, cmd.Action, cmd.ExpectedVersion, intent, intentJSON, hq.Approver, hq.ApprovedAt.UTC().Truncate(time.Microsecond), hq.ExpiresAt.UTC(), hq.CommandDigest)
+		if err != nil {
+			var pg *pgconn.PgError
+			if errors.As(err, &pg) && (pg.Code == "23514" || pg.Code == "23505") {
+				return record{}, false, ErrApproval
+			}
+			return record{}, false, err
+		}
+		if tag.RowsAffected() == 1 {
+			if err := s.approvalAudit(ctx, tx, approvalID, hq.Approver, "APPROVED", "HQ_APPROVAL", q); err != nil {
+				return record{}, false, err
+			}
+		}
+		var status, owner, requester, approver, digest, purpose, source string
 		var product, market, zone, organization, tenant string
 		var expires time.Time
 		var decided *time.Time
-		err := tx.QueryRow(ctx, `SELECT status,owner,requester_ref,COALESCE(approver_ref,''),intent_digest,purpose_code,product,market,zone,organization_ref,tenant_ref,expires_at,decided_at FROM admin_command_approvals WHERE id=$1 FOR UPDATE`, approvalID).Scan(&status, &owner, &requester, &approver, &digest, &purpose, &product, &market, &zone, &organization, &tenant, &expires, &decided)
+		err = tx.QueryRow(ctx, `SELECT status,owner,requester_ref,COALESCE(approver_ref,''),intent_digest,purpose_code,product,market,zone,organization_ref,tenant_ref,expires_at,decided_at,source FROM admin_command_approvals WHERE id=$1 FOR UPDATE`, approvalID).Scan(&status, &owner, &requester, &approver, &digest, &purpose, &product, &market, &zone, &organization, &tenant, &expires, &decided, &source)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return record{}, false, ErrApproval
 		}
 		if err != nil {
 			return record{}, false, err
 		}
-		if status != "APPROVED" || owner != spec.Owner || requester != actor.Staff || approver == "" || approver == actor.Staff || digest != intent || purpose != q.Purpose || (adminpolicy.Scope{Product: product, Market: market, Zone: zone, Organization: organization, Tenant: tenant}) != scope || !now.Before(expires) || decided == nil {
+		if source != "HQ" || status != "APPROVED" || owner != spec.Owner || requester != actor.Staff || approver != hq.Approver || approver == actor.Staff || digest != intent || purpose != q.Purpose || (adminpolicy.Scope{Product: product, Market: market, Zone: zone, Organization: organization, Tenant: tenant}) != scope || !now.Before(expires) || decided == nil {
 			return record{}, false, ErrApproval
 		}
 		cmd.Approval = &admincommand.Approval{ApprovalID: approvalID, ApproverRef: approver, IntentDigest: digest, ApprovedAt: decided.UTC().Truncate(time.Microsecond)}

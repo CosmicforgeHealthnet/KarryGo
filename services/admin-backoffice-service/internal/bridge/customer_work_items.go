@@ -24,6 +24,6 @@ func (b *Bridge) customerWorkItemAvailability(values map[string]bool, roles, zon
 			continue
 		}
 		rule, err := s.Policy.Rule(cap, b.now())
-		values[cap] = err == nil && rule.Owner == customerreview.Owner && rule.SourceContract == customerreview.WorkItemContract && hasRole(roles, rule.Roles)
+		values[cap] = err == nil && rule.Owner == customerreview.Owner && rule.SourceContract == customerreview.WorkItemContract
 	}
 }

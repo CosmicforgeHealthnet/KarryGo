@@ -191,10 +191,11 @@ func TestVendorSecureAdminCasesAndNativeMutations(t *testing.T) {
 	if _, err := e.svc.Execute(ctx, e.actor, "case-1", e.scope, restricted); err == nil {
 		t.Fatal("unverified reopening allowed")
 	}
-	// Current native branch membership is independently rechecked on readback.
+	// Readback is authorized by Centralized Admin, not Vendor's native staff
+	// IAM (which governs a vendor business's own staff).
 	e.f.env.exec(ctx, `UPDATE vendor_staff SET status='suspended' WHERE id=$1`, e.actor.Staff)
-	if _, err := e.svc.Readback(ctx, e.actor, "case-1", e.scope, "branches", e.f.env.branchA, c.IdempotencyKey); err == nil {
-		t.Fatal("revoked native actor readback accepted")
+	if _, err := e.svc.Readback(ctx, e.actor, "case-1", e.scope, "branches", e.f.env.branchA, c.IdempotencyKey); err != nil {
+		t.Fatal("Vendor IAM status decided an HQ readback", err)
 	}
 }
 func TestVendorSecureAdminNativeRowsAndBranchAuthorization(t *testing.T) {

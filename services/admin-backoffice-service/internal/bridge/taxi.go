@@ -19,8 +19,10 @@ func (b *Bridge) ConfigureDomainFlags(flags config.DomainFlags) { b.features = f
 
 // ConfigureTaxi is startup-only. No request can choose a client or destination.
 func (b *Bridge) ConfigureTaxi(client *clients.Taxi, approvedRoles []string, policies ...*adminpolicy.Engine) error {
-	if client == nil || len(approvedRoles) == 0 || len(approvedRoles) > 32 {
-		return errors.New("Taxi owner and approved read roles required")
+	// approvedRoles is accepted for configuration compatibility only: roles no
+	// longer authorize; HQ-asserted permissions and the signed policy do.
+	if client == nil || len(approvedRoles) > 32 {
+		return errors.New("Taxi owner required")
 	}
 	for _, role := range approvedRoles {
 		if !security.Opaque(role) {
@@ -35,16 +37,6 @@ func (b *Bridge) ConfigureTaxi(client *clients.Taxi, approvedRoles []string, pol
 		b.accessPolicy = nil
 	}
 	return nil
-}
-func hasRole(actual, approved []string) bool {
-	for _, a := range actual {
-		for _, r := range approved {
-			if a == r {
-				return true
-			}
-		}
-	}
-	return false
 }
 func taxiReadQuery(r *http.Request, staff, role string, policy *adminpolicy.Engine, now time.Time) (adminread.Query, url.Values, error) {
 	values, err := url.ParseQuery(r.URL.RawQuery)

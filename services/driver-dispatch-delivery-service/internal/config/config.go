@@ -324,6 +324,25 @@ type Config struct {
 	// FLEET_PARTNER_SERVICE_URL, signed as FLEET_PARTNER_SERVICE_CALLER with
 	// FLEET_PARTNER_SERVICE_SECRET. Default false.
 	FleetPlatformEventsEnabled bool
+
+	// C6: HQ verification. VerificationIntakeEnabled
+	// (DISPATCH_VERIFICATION_INTAKE_ENABLED) sends completed rider submissions
+	// and new bikes to verification-compliance-service at
+	// VerificationIntakeURL (DISPATCH_VERIFICATION_INTAKE_URL, bare origin),
+	// signed with VerificationIntakeSecret (DISPATCH_VERIFICATION_INTAKE_SECRET),
+	// and accepts its signed decisions (verified with DISPATCH_SERVICE_SECRETS,
+	// which must name verification-compliance-service). While it is on, HQ is
+	// the decider: the local admin review route is off unless
+	// DISPATCH_VERIFICATION_LOCAL_REVIEW_ENABLED is set true.
+	VerificationIntakeEnabled      bool
+	VerificationIntakeURL          string
+	VerificationIntakeSecret       string
+	VerificationLocalReviewEnabled bool
+}
+
+// HQVerificationActive reports whether riders are verified by HQ.
+func (c Config) HQVerificationActive() bool {
+	return c.VerificationIntakeEnabled && strings.TrimSpace(c.VerificationIntakeURL) != "" && c.VerificationIntakeSecret != ""
 }
 
 func Load() (Config, error) {
@@ -538,6 +557,10 @@ func Load() (Config, error) {
 
 		// X4 (Fleet gap 60-2).
 		FleetPlatformEventsEnabled: getEnvBool("DISPATCH_FLEET_PLATFORM_EVENTS_ENABLED", false),
+
+		VerificationIntakeEnabled: getEnvBool("DISPATCH_VERIFICATION_INTAKE_ENABLED", false),
+		VerificationIntakeURL:     strings.TrimSpace(os.Getenv("DISPATCH_VERIFICATION_INTAKE_URL")),
+		VerificationIntakeSecret:  strings.TrimSpace(os.Getenv("DISPATCH_VERIFICATION_INTAKE_SECRET")),
 	}
 	if cfg.FleetPlatformEventsEnabled && (strings.TrimSpace(cfg.FleetServiceURL) == "" || len(cfg.FleetServiceSecret) == 0) {
 		return Config{}, fmt.Errorf("FLEET_PARTNER_SERVICE_URL and FLEET_PARTNER_SERVICE_SECRET are required when DISPATCH_FLEET_PLATFORM_EVENTS_ENABLED is true")
@@ -613,6 +636,8 @@ func Load() (Config, error) {
 	if cfg.RouteAlertsEnabled && strings.TrimSpace(cfg.RouteServiceURL) == "" {
 		return Config{}, fmt.Errorf("DISPATCH_ROUTE_SERVICE_URL is required when DISPATCH_ROUTE_ALERTS_ENABLED is true")
 	}
+	// The HQ path is the default once the intake is configured.
+	cfg.VerificationLocalReviewEnabled = getEnvBool("DISPATCH_VERIFICATION_LOCAL_REVIEW_ENABLED", !cfg.HQVerificationActive())
 	if cfg.CustomerStandingEnforced {
 		if strings.TrimSpace(cfg.CustomerServiceURL) == "" || len(cfg.CustomerServiceSecret) == 0 {
 			return Config{}, fmt.Errorf("DISPATCH_CUSTOMER_SERVICE_URL and DISPATCH_CUSTOMER_SERVICE_SECRET are required when DISPATCH_CUSTOMER_STANDING_ENFORCED is true")

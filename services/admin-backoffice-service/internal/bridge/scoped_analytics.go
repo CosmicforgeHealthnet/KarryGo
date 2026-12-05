@@ -24,7 +24,7 @@ func (b *Bridge) ConfigureScopedAnalytics(client *analyticsadmin.Client, policy 
 }
 func (b *Bridge) scopedAnalyticsAvailable(roles, zones, tenants []string) bool {
 	rule, err := b.scopedAnalyticsPolicy.Rule(analyticsadmin.MissionSuccessPermission, b.now())
-	return b.scopedAnalytics != nil && b.features.AnalyticsReads && err == nil && rule.Owner == "analytics-service" && analyticsadmin.ValidMissionSourceContract(rule.SourceContract) && hasRole(roles, rule.Roles) && len(zones) > 0 && len(tenants) > 0
+	return b.scopedAnalytics != nil && b.features.AnalyticsReads && err == nil && rule.Owner == "analytics-service" && analyticsadmin.ValidMissionSourceContract(rule.SourceContract) && len(zones) > 0 && len(tenants) > 0
 }
 func scopedAnalyticsQuery(r *http.Request, staff, role string, policy *adminpolicy.Engine, now time.Time) (adminread.Query, analyticsadmin.Filters, url.Values, error) {
 	var empty adminread.Query
@@ -70,8 +70,7 @@ func (b *Bridge) scopedRateAvailable(roles, zones, tenants, permissions []string
 	if !b.scopedAnalyticsAvailable(roles, zones, tenants) || !b.scopedRateApproved() {
 		return false
 	}
-	rate, _ := b.scopedAnalyticsPolicy.Rule(analyticsadmin.MissionRatePermission, b.now())
-	return hasRole(roles, rate.Roles) && config.Contains(permissions, analyticsadmin.MissionSuccessPermission)
+	return config.Contains(permissions, analyticsadmin.MissionSuccessPermission)
 }
 
 func scopedReportCapability(capability string) (analyticsadmin.Report, bool) {
@@ -88,7 +87,7 @@ func scopedReportCapability(capability string) (analyticsadmin.Report, bool) {
 }
 func (b *Bridge) scopedReportAvailable(report analyticsadmin.Report, roles, zones, tenants []string) bool {
 	rule, err := b.scopedAnalyticsPolicy.Rule(report.Permission, b.now())
-	return b.scopedAnalytics != nil && b.features.AnalyticsReads && err == nil && rule.Owner == "analytics-service" && report.ValidSourceContract(rule.SourceContract) && hasRole(roles, rule.Roles) && len(zones) > 0 && len(tenants) > 0
+	return b.scopedAnalytics != nil && b.features.AnalyticsReads && err == nil && rule.Owner == "analytics-service" && report.ValidSourceContract(rule.SourceContract) && len(zones) > 0 && len(tenants) > 0
 }
 func (b *Bridge) scopedReportRead(ctx context.Context, name string, q adminread.Query, f analyticsadmin.Filters) (analyticsadmin.Release, error) {
 	switch name {

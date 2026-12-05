@@ -137,3 +137,47 @@ install a signed source policy including the feed purpose, use separate private
 credentials, and complete the Bridge/HQ acceptance checks. A passing disposable
 suite is not evidence that the source has been activated or that staff have
 received data-access permissions.
+
+## C6: one HQ verification inbox (provider and vehicle intake)
+
+Every verification request reaches this service and carries its origin:
+`product` (always `karryam`), `source_service`, `subject_type` (COMPANY,
+VENDOR, VENDOR_BRANCH, BRAND, DISPATCH_RIDER, TAXI_DRIVER, TRUCK_PROVIDER,
+VEHICLE), `subject_id` and an optional `organization_id`. Migration 000008
+labels the existing vendor, company and asset-capability families (existing
+rows are labelled by the same statement) and adds `provider_verification_cases`
+for riders, drivers, truck providers and their vehicles.
+
+- **Intake** `POST /api/v1/verification-compliance/internal/provider-cases/cases`
+  (HMAC, caller allowlist `VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_CALLERS`,
+  single-use nonce). Contract `verification.provider-intake.v1`
+  (`shared/go/verificationintake`). The authenticated caller is the only
+  possible origin and may only submit its own subject types. Idempotent per
+  source + subject + submission (same key, different content = 409). A newer
+  submission supersedes an open case. Documents are references only (media
+  object ids or storage URLs). `GET .../cases/:caseRef` lets a source reconcile
+  its own case.
+- **Decisions** come from HQ through the admin bridge on the
+  `verification.admin-command.v1` dictionary: `APPROVE` and `SUSPEND` (both
+  need an independent HQ approval), `REJECT` and `REQUEST_MORE_INFO` (reason
+  required), on every case family (`vendor-cases`, `organization-submissions`,
+  `provider-cases`). The generic actions map onto each family's own transition;
+  the older family-specific actions still work.
+- **Callbacks**: each provider decision is queued in the deciding transaction
+  (`verification_outbox`, `provider.verification.decided.v1`) and delivered
+  signed to the source's decision ingress (`verification.provider-decision.v1`)
+  over the per-authority `VERIFICATION_COMPLIANCE_{TAXI,DISPATCH,HAULING}_CALLBACK_URL/SECRET`
+  pairs, with backoff and dead-lettering. Sources deduplicate by event id and
+  ignore decisions older than the one already applied.
+- **Bridge reads**: `provider-cases`, `provider-case-documents` (kind, content
+  type and media object id; never URLs), `provider-case-history`,
+  `verification-cases` (the single cross-family index) and
+  `verification-outcomes` (every recorded decision).
+
+Flags: `VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_ENABLED` (needs
+`VERIFICATION_COMPLIANCE_PRIVATE_API_ENABLED`), and on the sources
+`{DISPATCH,TAXI,HAULING}_VERIFICATION_INTAKE_ENABLED/_URL/_SECRET`. Once a
+source's intake is configured HQ is the decider and its local decision route is
+off unless `DISPATCH_VERIFICATION_LOCAL_REVIEW_ENABLED`,
+`TAXI_PROVIDER_LOCAL_APPROVAL_ENABLED` or `HAULING_PROVIDER_LOCAL_APPROVAL_ENABLED`
+is set true.

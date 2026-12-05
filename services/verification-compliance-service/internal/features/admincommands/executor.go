@@ -14,9 +14,9 @@ import (
 
 	"cosmicforge/logistics/services/verification-compliance-service/internal/features/adminresources"
 	"cosmicforge/logistics/services/verification-compliance-service/internal/features/organizations"
+	"cosmicforge/logistics/services/verification-compliance-service/internal/features/providers"
 	"cosmicforge/logistics/services/verification-compliance-service/internal/features/vendors"
 	"cosmicforge/logistics/shared/go/admincommand"
-	"cosmicforge/logistics/shared/go/adminowner"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -25,13 +25,12 @@ const SubjectKind = "vendor-cases"
 // OrganizationSubjectKind is a company submission from fleet-partner-service.
 const OrganizationSubjectKind = "organization-submissions"
 
+// ProviderSubjectKind is a provider or vehicle case from dispatch, taxi or hauling.
+const ProviderSubjectKind = "provider-cases"
+
 type Executor struct{}
 
 func Spec() admincommand.Spec { return admincommand.VerificationSpec() }
-
-func (Executor) AuthorizeStaff(ctx context.Context, tx pgx.Tx, staff, kind, id string) error {
-	return adminresources.Source().AuthorizeStaff(ctx, tx, staff, kind, id)
-}
 
 func (Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int64, string, error) {
 	item, err := adminresources.Source().Read(ctx, tx, kind, id, false)
@@ -45,15 +44,6 @@ func (Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int64,
 		return 0, "", admincommand.ErrNotFound
 	}
 	return *item.SourceVersion, strings.ToUpper(*item.Status), nil
-}
-
-// permissionFor separates review handling from final decisions.
-func permissionFor(action string) string {
-	switch action {
-	case "START_REVIEW", "REQUEST_REMEDIATION", "START_ORGANIZATION_REVIEW", "REQUEST_ORGANIZATION_CHANGES":
-		return adminresources.PermissionReview
-	}
-	return adminresources.PermissionDecide
 }
 
 // Decision maps one dictionary action onto a native decision input.
@@ -83,14 +73,21 @@ func Decision(in admincommand.Execution) (vendors.DecisionInput, error) {
 	return d, nil
 }
 
+// Apply runs one Bridge-originated decision. Centralized Admin (HQ) has
+// authorized it (permission, scope and, where the dictionary requires it, an
+// independent approval bound to the exact intent), so no native operator
+// grant is re-checked here. The subject-kind and action lists still close the
+// dictionary, and every family's own state machine, version fence and
+// callback outbox decide what actually happens.
 func (Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
 	var out admincommand.Transition
-	if in.SubjectKind != SubjectKind && in.SubjectKind != OrganizationSubjectKind {
+	if in.SubjectKind != SubjectKind && in.SubjectKind != OrganizationSubjectKind && in.SubjectKind != ProviderSubjectKind {
 		return out, admincommand.ErrNotFound
 	}
-	if err := adminresources.RequireMutationGrant(ctx, tx, in.Staff, permissionFor(in.Action)); err != nil {
-		return out, admincommand.ErrNotFound
+	if in.SubjectKind == ProviderSubjectKind {
+		return applyProvider(ctx, tx, in)
 	}
+	in = Generic(in)
 	if in.SubjectKind == OrganizationSubjectKind {
 		return applyOrganization(ctx, tx, in)
 	}
@@ -113,7 +110,6 @@ func (Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution)
 	return admincommand.Transition{PriorVersion: result.Prior.SourceVersion, PriorState: result.Prior.Status, ResultingState: result.Current.Status, Outcome: "APPLIED_BY_VERIFICATION_OWNER"}, nil
 }
 
-var _ adminowner.StaffAuthorizer = Executor{}
 var _ admincommand.Executor = Executor{}
 
 // OrganizationDecision maps one organization action onto a decision.
@@ -180,4 +176,71 @@ func applyOrganization(ctx context.Context, tx pgx.Tx, in admincommand.Execution
 		return out, err
 	}
 	return admincommand.Transition{PriorVersion: priorVersion, PriorState: prior, ResultingState: result.Status, Outcome: "APPLIED_BY_VERIFICATION_OWNER"}, nil
+}
+
+// Generic maps the subject-independent decisions (APPROVE, REJECT,
+// REQUEST_MORE_INFO, SUSPEND) onto each existing family's own transition, so
+// HQ uses one vocabulary while every family keeps its own state machine.
+func Generic(in admincommand.Execution) admincommand.Execution {
+	params := map[string]string{}
+	for k, v := range in.Params {
+		params[k] = v
+	}
+	remediation := params["remediation"]
+	if remediation == "" {
+		remediation = "PROVIDE_ADDITIONAL_DOCUMENT"
+	}
+	switch in.SubjectKind {
+	case SubjectKind:
+		switch in.Action {
+		case "APPROVE":
+			in.Action = "APPROVE_CASE"
+		case "REJECT":
+			in.Action = "REJECT_CASE"
+		case "SUSPEND":
+			in.Action = "SUSPEND_CASE"
+		case "REQUEST_MORE_INFO":
+			in.Action, in.ReasonCode = "REQUEST_REMEDIATION", params["reason"]
+			params["remediation"] = remediation
+		}
+	case OrganizationSubjectKind:
+		switch in.Action {
+		case "APPROVE":
+			in.Action = "APPROVE_ORGANIZATION"
+		case "REJECT":
+			in.Action = "REJECT_ORGANIZATION"
+		case "SUSPEND":
+			in.Action = "SUSPEND_ORGANIZATION"
+		case "REQUEST_MORE_INFO":
+			in.Action = "REQUEST_ORGANIZATION_CHANGES"
+			params["issue"], params["remediation"] = params["reason"], remediation
+		}
+	}
+	in.Params = params
+	return in
+}
+
+// applyProvider decides a provider or vehicle case. The decision is fenced on
+// the case version and queued for signed delivery to the source service in
+// the same transaction.
+func applyProvider(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
+	var out admincommand.Transition
+	switch in.Action {
+	case "APPROVE", "REJECT", "REQUEST_MORE_INFO", "SUSPEND":
+	default:
+		return out, admincommand.ErrRejected
+	}
+	result, err := providers.ApplyDecision(ctx, tx, providers.DecisionInput{CaseID: in.SubjectID, Decision: in.Action, ReasonCode: in.Params["reason"],
+		ExpectedVersion: in.ExpectedVersion, DecidedBy: "staff:" + in.Staff, OperationRef: in.OperationID, Now: in.Now.UTC()})
+	switch {
+	case errors.Is(err, providers.ErrCaseNotFound):
+		return out, admincommand.ErrNotFound
+	case errors.Is(err, providers.ErrVersionConflict):
+		return out, admincommand.ErrConflict
+	case errors.Is(err, providers.ErrIllegalTransition), errors.Is(err, providers.ErrReasonRequired):
+		return out, admincommand.ErrRejected
+	case err != nil:
+		return out, err
+	}
+	return admincommand.Transition{PriorVersion: result.Prior.SourceVersion, PriorState: result.Prior.Status, ResultingState: result.Current.Status, Outcome: "APPLIED_BY_VERIFICATION_OWNER"}, nil
 }

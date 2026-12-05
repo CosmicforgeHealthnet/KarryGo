@@ -26,6 +26,12 @@ const Production = "PRODUCTION"
 const TestOnly = "TEST_ONLY"
 const SigningDomain = "karryam-admin-owner-policy-v1\n"
 
+// MaxRules and MaxDocumentBytes bound one signed policy. A single document can
+// enable every Bridge capability (the staging policy does), so the bounds sit
+// above the number of capabilities with room for growth.
+const MaxRules = 1024
+const MaxDocumentBytes = 2 * 1024 * 1024
+
 type Scope struct {
 	Product      string `json:"product"`
 	Market       string `json:"market"`
@@ -33,11 +39,18 @@ type Scope struct {
 	Organization string `json:"organization"`
 	Tenant       string `json:"tenant"`
 }
+
+// Rule enables one capability. Its presence in a signed, approved, current
+// policy is the switch that turns the capability on; it binds the capability
+// to its owner and source contract and lists the permitted purposes and exact
+// scopes. Who may use it is decided by Centralized Admin (HQ): the delegated
+// staff assertion must carry the rule's permission. Roles is informational
+// only (for example ["hq_staff"]) and never authorizes or denies anything.
 type Rule struct {
 	Capability      string            `json:"capability"`
 	Owner           string            `json:"owner"`
 	Permission      string            `json:"permission"`
-	Roles           []string          `json:"roles"`
+	Roles           []string          `json:"roles,omitempty"`
 	Purposes        []string          `json:"purposes"`
 	SourceContract  string            `json:"source_contract"`
 	CanonicalFields map[string]string `json:"canonical_fields"`
@@ -185,7 +198,7 @@ func Verify(raw []byte, keys map[string]ed25519.PublicKey, environment string, n
 	if len(raw) == 0 {
 		return nil, ErrBlocked
 	}
-	if len(raw) > 256*1024 || (environment != Production && environment != TestOnly) {
+	if len(raw) > MaxDocumentBytes || (environment != Production && environment != TestOnly) {
 		return nil, ErrInvalid
 	}
 	var envelope Envelope
@@ -204,12 +217,12 @@ func Verify(raw []byte, keys map[string]ed25519.PublicKey, environment string, n
 	if err != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, append([]byte(SigningDomain), envelope.Document...), sig) {
 		return nil, ErrInvalid
 	}
-	if document.SchemaVersion != 1 || !adminread.Opaque(document.ID) || document.Version < 1 || document.Environment != environment || !adminread.Opaque(document.ApprovalReference) || !validList(document.ApprovedOwners) || document.EffectiveAt.IsZero() || now.Before(document.EffectiveAt) || !document.ExpiresAt.After(now) || len(document.Rules) == 0 || len(document.Rules) > 128 {
+	if document.SchemaVersion != 1 || !adminread.Opaque(document.ID) || document.Version < 1 || document.Environment != environment || !adminread.Opaque(document.ApprovalReference) || !validList(document.ApprovedOwners) || document.EffectiveAt.IsZero() || now.Before(document.EffectiveAt) || !document.ExpiresAt.After(now) || len(document.Rules) == 0 || len(document.Rules) > MaxRules {
 		return nil, ErrBlocked
 	}
 	seen := map[string]bool{}
 	for _, r := range document.Rules {
-		if !adminread.Opaque(r.Capability) || !adminread.Opaque(r.Permission) || !adminread.Opaque(r.Owner) || !contains(document.ApprovedOwners, r.Owner) || !validList(r.Roles) || !validList(r.Purposes) || !adminread.Opaque(r.SourceContract) || !adminread.Opaque(r.Privacy) || len(r.Scopes) == 0 || len(r.Scopes) > 1024 || seen[r.Capability] {
+		if !adminread.Opaque(r.Capability) || !adminread.Opaque(r.Permission) || !adminread.Opaque(r.Owner) || !contains(document.ApprovedOwners, r.Owner) || (len(r.Roles) > 0 && !validList(r.Roles)) || !validList(r.Purposes) || !adminread.Opaque(r.SourceContract) || !adminread.Opaque(r.Privacy) || len(r.Scopes) == 0 || len(r.Scopes) > 1024 || seen[r.Capability] {
 			return nil, ErrInvalid
 		}
 		seen[r.Capability] = true
@@ -253,7 +266,7 @@ func LoadFiles(policyFile, keysFile, environment string, now time.Time) (*Engine
 	if policyFile == "" || keysFile == "" {
 		return nil, ErrBlocked
 	}
-	raw, err := readBounded(policyFile, 256*1024)
+	raw, err := readBounded(policyFile, MaxDocumentBytes)
 	if err != nil {
 		return nil, ErrInvalid
 	}
@@ -343,19 +356,17 @@ func (e *Engine) Disclosure(now time.Time) (Disclosure, error) {
 	}
 	return p, nil
 }
+
+// AuthorizeDelegation allows a request when the policy enables the capability
+// (Rule), the HQ-asserted permissions include the rule's permission, the
+// purpose is permitted, and the exact five-dimension scope is both delegated
+// to the staff member and granted by the rule. Roles do not decide.
 func (e *Engine) AuthorizeDelegation(actor Actor, capability, purpose string, scope Scope, now time.Time) error {
 	r, err := e.Rule(capability, now)
 	if err != nil {
 		return err
 	}
 	if !scope.valid() || actor.Product != scope.Product || !adminread.Opaque(actor.Staff) || !contains(actor.Permissions, r.Permission) || !contains(r.Purposes, purpose) || !contains(actor.Markets, scope.Market) || !contains(actor.Zones, scope.Zone) || !contains(actor.Organizations, scope.Organization) || !contains(actor.Tenants, scope.Tenant) {
-		return ErrDenied
-	}
-	role := false
-	for _, v := range actor.Roles {
-		role = role || contains(r.Roles, v)
-	}
-	if !role {
 		return ErrDenied
 	}
 	for _, grant := range r.Scopes {

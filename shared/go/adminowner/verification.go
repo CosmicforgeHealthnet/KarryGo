@@ -15,5 +15,16 @@ func VerificationProfile() Profile {
 		"vendor-case-findings":     def("vendor-case-findings", "verification.findings.read", []string{"check_code", "outcome", "severity"}, []string{"case_version"}, []string{"case"}),
 		"asset-capability-cases":   def("asset-capability-cases", "verification.asset_cases.read", []string{"authority", "capability_code", "product_code", "expires_at"}, []string{"policy_version"}, []string{"asset", "provider"}),
 		"organization-submissions": def("organization-submissions", "verification.organization_submissions.read", []string{"restriction_status"}, nil, []string{"organization"}),
+		// C6: provider and vehicle cases from dispatch, taxi and hauling, each
+		// labelled with its origin. Document URLs are never projected; only
+		// the document kind, content type and the opaque media object id.
+		"provider-cases":          def("provider-cases", "verification.provider_cases.read", []string{"product", "source_service", "subject_type", "submission_ref", "reason_code", "decided_at"}, []string{"document_count"}, []string{"subject", "organization"}),
+		"provider-case-documents": def("provider-case-documents", "verification.provider_case_documents.read", []string{"document_kind", "content_type"}, []string{"ordinal"}, []string{"case", "media_object"}),
+		"provider-case-history":   def("provider-case-history", "verification.provider_case_history.read", []string{"decision", "reason_code"}, []string{"source_version"}, []string{"case"}),
+		// The single HQ inbox across every case family, and the outcome feed
+		// of every recorded decision, both carrying product, source service,
+		// subject type and subject.
+		"verification-cases":    def("verification-cases", "verification.cases.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code"}, nil, []string{"case", "subject", "organization"}),
+		"verification-outcomes": def("verification-outcomes", "verification.outcomes.read", []string{"case_kind", "product", "source_service", "subject_type", "reason_code"}, []string{"source_version"}, []string{"case", "subject", "organization"}),
 	}}
 }

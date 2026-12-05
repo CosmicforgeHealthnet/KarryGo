@@ -54,7 +54,7 @@ func TestOwnerPolicyIntersectionAndUnmappedReferences(t *testing.T) {
 				now = f.Document.ExpiresAt
 			}
 			err := f.Engine.AuthorizeOwner(a, "customers.read", purpose, s, source, now)
-			if (err == nil) != (name == "allowed") {
+			if (err == nil) != (name == "allowed" || name == "role") { // roles never decide; HQ permissions do
 				t.Fatalf("%s: %v", name, err)
 			}
 		})

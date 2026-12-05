@@ -199,5 +199,5 @@ func (b *Bridge) pricingAvailable(permission string, actor security.Claims) bool
 	}
 	rule, err := b.pricingPolicy.Rule(permission, b.now())
 	readOnly := permission == "pricing.policy.read" || permission == "pricing.approval.read" || permission == "pricing.rollout.read" || permission == "pricing.market_freeze.read" || permission == "pricing.simulate" || permission == "pricing.resolve"
-	return err == nil && rule.Owner == clients.PricingOwner && rule.SourceContract == "pricing.admin.v1" && hasRole(actor.Roles, rule.Roles) && len(actor.Zones) > 0 && len(actor.Tenants) > 0 && (readOnly || b.pricingWrites && b.features.RemoteWrites && b.features.PricingWrites)
+	return err == nil && rule.Owner == clients.PricingOwner && rule.SourceContract == "pricing.admin.v1" && len(actor.Zones) > 0 && len(actor.Tenants) > 0 && (readOnly || b.pricingWrites && b.features.RemoteWrites && b.features.PricingWrites)
 }

@@ -16,6 +16,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"log"
 
 	"cosmicforge/logistics/shared/go/pricingclient"
 	"cosmicforge/logistics/shared/go/pricingclient/fuelrelay"
@@ -38,6 +39,7 @@ import (
 	providerauthrepositories "cosmicforge/logistics/services/taxi-service/internal/features/provider_auth/repositories"
 	providerauthusecases "cosmicforge/logistics/services/taxi-service/internal/features/provider_auth/usecases"
 
+	"cosmicforge/logistics/services/taxi-service/internal/features/hqverification"
 	providerapprovalhttp "cosmicforge/logistics/services/taxi-service/internal/features/provider_approval/http"
 	providerapprovalrepositories "cosmicforge/logistics/services/taxi-service/internal/features/provider_approval/repositories"
 	providerapprovalusecases "cosmicforge/logistics/services/taxi-service/internal/features/provider_approval/usecases"
@@ -103,6 +105,7 @@ import (
 	"cosmicforge/logistics/shared/go/serviceapp"
 	"cosmicforge/logistics/shared/go/serviceauth"
 	"cosmicforge/logistics/shared/go/supportcase"
+	"cosmicforge/logistics/shared/go/verificationintake"
 	"cosmicforge/logistics/shared/go/walletclient"
 )
 
@@ -713,6 +716,9 @@ func main() {
 	}
 	serviceapp.Run(serviceapp.Options{
 		RegisterRoot: func(root *gin.Engine) {
+			if cfg.VerificationIntakeEnabled {
+				(&verificationintake.Receiver{DB: db, Verifier: opsVerifier, Source: hqverification.Source, Applier: hqverification.Applier{}}).Register(root)
+			}
 			ownerAdmin.Register(root)
 			ownerCommands.Register(root)
 			taxiadminread.Register(root, db, adminReadSecret, cfg.AdminReadEnabled, adminAccessPolicy)
@@ -831,7 +837,11 @@ func main() {
 				customerSigner,
 			)
 			capabilities.RegisterRoutes(group, capabilityService, authService.AccessSigner(), customerSigner, opsVerifier, strings.Split(cfg.CapabilityInternalCallers, ","))
-			providerapprovalhttp.RegisterRoutes(group, providerapprovalusecases.NewService(providerapprovalrepositories.NewPostgresRepository(db)), opsVerifier)
+			// C6: with HQ verification active, HQ decides drivers; the local
+			// approve route stays off unless explicitly kept on.
+			if cfg.ProviderLocalApprovalEnabled {
+				providerapprovalhttp.RegisterRoutes(group, providerapprovalusecases.NewService(providerapprovalrepositories.NewPostgresRepository(db)), opsVerifier)
+			}
 			if opsVerifier != nil {
 				group.GET("/internal/metrics", serviceauth.Middleware(opsVerifier), func(c *gin.Context) {
 					c.String(http.StatusOK, metrics.Render()+taxiOutboxMetrics.Render()+journeyshare.Render())
@@ -845,6 +855,18 @@ func main() {
 		// "sweep-on-start, then tick" shape already established across this
 		// platform (see project memory's Go goroutine patterns note).
 		Workers: []func(context.Context) error{
+			func(ctx context.Context) error {
+				// C6: completed driver submissions and new vehicles go to the
+				// HQ verification inbox.
+				if !cfg.HQVerificationActive() {
+					if cfg.VerificationIntakeEnabled {
+						log.Printf("TAXI_VERIFICATION_INTAKE_ENABLED is set but TAXI_VERIFICATION_INTAKE_URL/SECRET are missing; HQ verification intake is inactive")
+					}
+					return nil
+				}
+				return verificationintake.Run(ctx, hqverification.NewSweeper(db), &verificationintake.Worker{DB: db, Owner: "taxi-verification-intake",
+					Client: &verificationintake.Client{BaseURL: cfg.VerificationIntakeURL, Caller: verificationintake.SourceTaxi, Secret: []byte(cfg.VerificationIntakeSecret)}}, 15*time.Second)
+			},
 			taxiOutboxMetrics.Run,
 			func(ctx context.Context) error {
 				bookingService.RunScheduledDispatchWorker(ctx, 30*time.Second)

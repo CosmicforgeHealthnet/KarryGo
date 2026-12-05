@@ -46,6 +46,12 @@ func (e Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int6
 	}
 	return version, state, nil
 }
+
+// Apply runs one Bridge-originated command. Centralized Admin (HQ) has
+// authorized it (permission, scope and, where required, approval), so Vendor's
+// native staff IAM, which governs a vendor business's own staff, is not
+// consulted for HQ staff. The action and case-kind lists close the dictionary:
+// an action or subject kind outside it is refused.
 func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
 	var out admincommand.Transition
 	business, branch, _, err := adminresources.NativeTarget(ctx, tx, in.SubjectKind, in.SubjectID)
@@ -53,12 +59,9 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 		return out, err
 	}
 	if in.Spec.VersionOf == admincommand.VersionCase {
-		permission := map[string]string{"merchants": "vendor.business.manage", "branches": "vendor.branches.manage", "food-items": "vendor.food.catalogue.manage", "shop-listings": "vendor.shop.listings.manage", "stock-balances": "vendor.inventory.manage", "production-jobs": "vendor.production.operate", "production-exceptions": "vendor.production.operate", "capacity-reservations": "vendor.production.operate", "vendor-orders": "vendor.orders.manage"}[in.SubjectKind]
-		if permission == "" {
+		caseKinds := map[string]bool{"merchants": true, "branches": true, "food-items": true, "shop-listings": true, "stock-balances": true, "production-jobs": true, "production-exceptions": true, "capacity-reservations": true, "vendor-orders": true}
+		if !caseKinds[in.SubjectKind] {
 			return out, admincommand.ErrRejected
-		}
-		if err = adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, business, branch, permission); err != nil {
-			return out, admincommand.ErrNotFound
 		}
 		return applyCase(ctx, tx, in, business, branch)
 	}
@@ -69,27 +72,10 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 	if currentVersion != in.ExpectedVersion {
 		return out, admincommand.ErrConflict
 	}
-	permission := ""
 	switch in.Action {
-	case "PROCESS_APPROVED_SUBSTITUTION":
-		permission = "vendor.orders.manage"
-	case "PAUSE_MERCHANT", "REOPEN_MERCHANT":
-		permission = "vendor.business.manage"
-	case "PAUSE_BRANCH", "REOPEN_BRANCH":
-		permission = "vendor.branches.manage"
-	case "BLOCK_PRODUCTION", "RESUME_PRODUCTION", "REPORT_PRODUCTION_DELAY", "RESCHEDULE_CAPACITY":
-		permission = "vendor.production.operate"
-	case "TAKE_DOWN_LISTING", "RESTORE_LISTING":
-		if in.SubjectKind == "food-items" {
-			permission = "vendor.food.catalogue.manage"
-		} else {
-			permission = "vendor.shop.listings.manage"
-		}
+	case "PROCESS_APPROVED_SUBSTITUTION", "PAUSE_MERCHANT", "REOPEN_MERCHANT", "PAUSE_BRANCH", "REOPEN_BRANCH", "BLOCK_PRODUCTION", "RESUME_PRODUCTION", "REPORT_PRODUCTION_DELAY", "RESCHEDULE_CAPACITY", "TAKE_DOWN_LISTING", "RESTORE_LISTING":
 	default:
 		return out, admincommand.ErrRejected
-	}
-	if err = adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, business, branch, permission); err != nil {
-		return out, admincommand.ErrNotFound
 	}
 	var version int64
 	var prior, next string
@@ -97,9 +83,6 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 	case "PROCESS_APPROVED_SUBSTITUTION":
 		if e.Orders == nil {
 			return out, admincommand.ErrDisabled
-		}
-		if err = adminresources.RequireNativeStaffForMutation(ctx, tx, in.Staff, business, branch, "vendor.inventory.manage"); err != nil {
-			return out, admincommand.ErrNotFound
 		}
 		version, next, err = e.Orders.ProcessApprovedSubstitutionInTx(ctx, tx, orders.Actor{StaffID: in.Staff, VendorID: business}, orders.Scope{BranchIDs: []string{branch}}, in.SubjectID, in.ExpectedVersion)
 		prior = "APPROVED"

@@ -193,8 +193,8 @@ func TestVendorCaseMigrationRollbackAndReapply(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Later migrations depend on the case tables, so roll back in reverse
-	// order (Section 18 added 000004 on top of 000002).
-	for _, name := range []string{"000004_secure_admin_boundary.down.sql", "000002_vendor_verification_cases.down.sql"} {
+	// order (Section 18 added 000004 on top of 000002; C6 added 000008).
+	for _, name := range []string{"000008_unified_verification_origin.down.sql", "000004_secure_admin_boundary.down.sql", "000002_vendor_verification_cases.down.sql"} {
 		down, err := os.ReadFile("../../../migrations/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -207,7 +207,7 @@ func TestVendorCaseMigrationRollbackAndReapply(t *testing.T) {
 	if err = pool.QueryRow(context.Background(), `SELECT to_regclass('public.vendor_verification_cases') IS NOT NULL`).Scan(&exists); err != nil || exists {
 		t.Fatalf("Vendor case table survived rollback exists=%t err=%v", exists, err)
 	}
-	for _, name := range []string{"000002_vendor_verification_cases.up.sql", "000004_secure_admin_boundary.up.sql"} {
+	for _, name := range []string{"000002_vendor_verification_cases.up.sql", "000004_secure_admin_boundary.up.sql", "000008_unified_verification_origin.up.sql"} {
 		up, err := os.ReadFile("../../../migrations/" + name)
 		if err != nil {
 			t.Fatal(err)

@@ -293,6 +293,17 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.RequestType = capability.ID
 	a.Permission = capability.Permission
 	a.TargetService = capability.Owner
+	if approvalMovedToHQ(capability.ID) {
+		// Existing approvals stay readable; new ones are decided in HQ.
+		b.Denied.Add(1)
+		a.Outcome = "approval_moved_to_hq"
+		status, code := 410, "approval_moved_to_hq"
+		if !b.audit(r, a) {
+			status, code = 503, "audit_unavailable"
+		}
+		b.reply(w, correlation, status, nil, &apiError{Code: code, Message: "Approvals are decided in Centralized Admin.", Retryable: false})
+		return
+	}
 	if strings.HasPrefix(capability.ID, "media.case.") {
 		b.serveMediaCase(w, r, body, actor, a, capability.ID, correlation)
 		return
@@ -468,7 +479,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(403, "forbidden")
 		return
 	}
-	if capability.Permission == adminread.TaxiPermission && (!config.Contains(actor.Zones, taxiQuery.Scope.Zone) || !hasRole(actor.Roles, b.taxiRoles)) {
+	if capability.Permission == adminread.TaxiPermission && (!config.Contains(actor.Zones, taxiQuery.Scope.Zone)) {
 		fail(403, "forbidden")
 		return
 	}
@@ -507,7 +518,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if ownerCommand {
 		delegated := adminpolicy.Actor{Product: actor.Product, Staff: actor.Subject, Roles: actor.Roles, Permissions: actor.Permissions, Markets: actor.Markets, Zones: actor.Zones, Organizations: actor.Organizations, Tenants: actor.Tenants}
-		b.serveOwnerCommand(w, r, body, commandService, commandRoute, path, delegated, taxiQuery, a, correlation)
+		b.serveOwnerCommand(w, r, body, commandService, commandRoute, path, delegated, hqDecision(actor, b.now()), taxiQuery, a, correlation)
 		return
 	}
 	if pricingRequest {
@@ -540,7 +551,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			availability[report.Permission] = b.scopedReportAvailable(report, actor.Roles, actor.Zones, actor.Tenants)
 		}
 		availability[analyticsadmin.MissionRatePermission] = b.scopedRateAvailable(actor.Roles, actor.Zones, actor.Tenants, actor.Permissions)
-		availability[adminread.TaxiPermission] = b.taxi != nil && policyErr == nil && hasRole(actor.Roles, b.taxiRoles) && len(actor.Zones) > 0 && len(actor.Tenants) > 0
+		availability[adminread.TaxiPermission] = b.taxi != nil && policyErr == nil && len(actor.Zones) > 0 && len(actor.Tenants) > 0
 		result = contract.DiscoverWithAvailability(actor.Permissions, availability)
 	case "taxi.rides.list", "taxi.rides.detail":
 		if b.taxi == nil {
