@@ -94,6 +94,7 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		"000005_reversal_permission.up.sql",
 		"000006_reversal_contract_and_job_payments.up.sql",
 		"000007_provider_subwallet_operations.up.sql",
+		"000025_wallet_holder_controls.up.sql",
 	} {
 		seed, err := os.ReadFile(filepath.Join(migrationsDir, seedMigration))
 		if err != nil {

@@ -23,3 +23,16 @@ func TestWalletCommandDictionaryHasNoDirectLedgerOrCompletionSetter(t *testing.T
 		}
 	}
 }
+
+func TestHolderControlActionsRequireHQApprovalAndAreVersionFenced(t *testing.T) {
+	spec := Spec()
+	for action, kind := range map[string]string{"RESTRICT_WALLET": "wallet-holders", "UNRESTRICT_WALLET": "wallet-holders", "ADJUST_WALLET": "wallet-holders", "RESET_TRANSACTION_PIN": "transaction-pins"} {
+		operation, ok := spec.Actions[action]
+		if !ok || !operation.RequiresApproval || operation.VersionOf != "SUBJECT" || len(operation.SubjectKinds) != 1 || operation.SubjectKinds[0] != kind {
+			t.Errorf("%s: %#v", action, operation)
+		}
+	}
+	if holderAccountType("customer") != "customer_available" || holderAccountType("provider") != "provider_payable" {
+		t.Fatal("adjustment balance changed")
+	}
+}

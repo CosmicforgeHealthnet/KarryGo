@@ -112,6 +112,12 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 		return e.decideProviderWithdrawal(ctx, tx, in, organization)
 	case "APPROVE_SETTLEMENT":
 		return e.approveSettlement(ctx, tx, in, organization)
+	case "RESTRICT_WALLET", "UNRESTRICT_WALLET":
+		return e.applyHolderRestriction(ctx, tx, in)
+	case "ADJUST_WALLET":
+		return e.adjustWallet(ctx, tx, in)
+	case "RESET_TRANSACTION_PIN":
+		return e.resetTransactionPin(ctx, tx, in)
 	default:
 		return admincommand.Transition{}, admincommand.ErrRejected
 	}
