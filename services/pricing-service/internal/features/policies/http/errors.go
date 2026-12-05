@@ -31,6 +31,8 @@ func respond(c *gin.Context, err error) {
 		httpx.Abort(c, apperrors.Forbidden("This operator does not hold the role required for this action.", err))
 	case errors.Is(err, operators.ErrUnknownOperator):
 		httpx.Abort(c, apperrors.Forbidden("performed_by is not a known active pricing operator.", err))
+	case errors.Is(err, operators.ErrInvalidHQApproval):
+		httpx.Abort(c, apperrors.Forbidden("The forwarded Centralized Admin approval is not valid for this request.", err))
 	case errors.Is(err, errAdminScope):
 		httpx.Abort(c, apperrors.Forbidden("The delegated Admin scope does not authorize this Pricing resource.", err))
 	case errors.Is(err, approvalmodels.ErrSubjectChanged):

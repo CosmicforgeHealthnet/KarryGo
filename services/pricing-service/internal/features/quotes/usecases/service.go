@@ -17,6 +17,7 @@ import (
 	"cosmicforge/logistics/services/pricing-service/internal/engine"
 	policymodels "cosmicforge/logistics/services/pricing-service/internal/features/policies/models"
 	"cosmicforge/logistics/services/pricing-service/internal/features/quotes/models"
+	"cosmicforge/logistics/services/pricing-service/internal/features/quotes/repositories"
 	rolloutmodels "cosmicforge/logistics/services/pricing-service/internal/features/rollouts/models"
 	"cosmicforge/logistics/services/pricing-service/internal/platform/canonical"
 	"cosmicforge/logistics/services/pricing-service/internal/platform/ids"
@@ -39,6 +40,9 @@ type Store interface {
 	BindingFor(ctx context.Context, quoteID string) (models.Binding, error)
 	Reconcile(ctx context.Context, r models.Reconciliation) (models.Reconciliation, error)
 	ShadowSummary(ctx context.Context, since time.Time) ([]models.ShadowSummaryRow, error)
+	ShadowSummaryForMarket(ctx context.Context, since time.Time, marketID string) ([]models.ShadowSummaryRow, error)
+	ListAdminQuotes(ctx context.Context, f repositories.AdminQuoteFilter) ([]repositories.AdminQuote, error)
+	AdminQuote(ctx context.Context, id string) (repositories.AdminQuote, error)
 }
 
 // Policies resolves and loads policy versions.
@@ -259,6 +263,21 @@ func (s *Service) Reconcile(ctx context.Context, caller, quoteID string, request
 // ShadowSummary reports how pricing compares with what callers charged.
 func (s *Service) ShadowSummary(ctx context.Context, since time.Time) ([]models.ShadowSummaryRow, error) {
 	return s.store.ShadowSummary(ctx, since)
+}
+
+// ShadowSummaryForMarket is the shadow comparison for one market ("" = all).
+func (s *Service) ShadowSummaryForMarket(ctx context.Context, since time.Time, marketID string) ([]models.ShadowSummaryRow, error) {
+	return s.store.ShadowSummaryForMarket(ctx, since, marketID)
+}
+
+// AdminQuotes lists issued quotes for operators. Read only.
+func (s *Service) AdminQuotes(ctx context.Context, f repositories.AdminQuoteFilter) ([]repositories.AdminQuote, error) {
+	return s.store.ListAdminQuotes(ctx, f)
+}
+
+// AdminQuote returns one issued quote for operators. Read only.
+func (s *Service) AdminQuote(ctx context.Context, id string) (repositories.AdminQuote, error) {
+	return s.store.AdminQuote(ctx, id)
 }
 
 // ErrInvalid is a request pricing cannot price as asked.

@@ -14,6 +14,7 @@ import (
 	"cosmicforge/logistics/services/pricing-service/internal/database"
 	"cosmicforge/logistics/services/pricing-service/internal/engine"
 	"cosmicforge/logistics/services/pricing-service/internal/features/quotes/models"
+	"cosmicforge/logistics/services/pricing-service/internal/features/quotes/repositories"
 	"cosmicforge/logistics/services/pricing-service/internal/features/quotes/usecases"
 	"cosmicforge/logistics/services/pricing-service/internal/platform/servicetrust"
 	"cosmicforge/logistics/shared/go/apperrors"
@@ -29,6 +30,9 @@ type Quotes interface {
 	Bind(ctx context.Context, caller, quoteID, bookingRef string) (pricingclient.Binding, error)
 	Reconcile(ctx context.Context, caller, quoteID string, request pricingclient.ReconcileRequest) (pricingclient.Reconciliation, error)
 	ShadowSummary(ctx context.Context, since time.Time) ([]models.ShadowSummaryRow, error)
+	ShadowSummaryForMarket(ctx context.Context, since time.Time, marketID string) ([]models.ShadowSummaryRow, error)
+	AdminQuotes(ctx context.Context, f repositories.AdminQuoteFilter) ([]repositories.AdminQuote, error)
+	AdminQuote(ctx context.Context, id string) (repositories.AdminQuote, error)
 }
 
 // Handler serves the quote routes.
@@ -65,6 +69,58 @@ func RegisterRoutes(router *gin.Engine, opts Options) {
 	admin.Use(servicetrust.RejectReplayedNonce(opts.NonceStore))
 	admin.Use(servicetrust.RequireCallers(opts.AdminCallers...))
 	admin.GET("/summary", opts.Handler.ShadowSummary)
+
+	// Operators read issued quotes; nothing here issues, binds or edits one.
+	quoteAdmin := router.Group("/internal/pricing/v1/admin/quotes")
+	quoteAdmin.Use(serviceauth.Middleware(opts.Verifier))
+	quoteAdmin.Use(servicetrust.RejectReplayedNonce(opts.NonceStore))
+	quoteAdmin.Use(servicetrust.RequireCallers(opts.AdminCallers...))
+	quoteAdmin.GET("", opts.Handler.AdminQuotes)
+	quoteAdmin.GET("/:id", opts.Handler.AdminQuote)
+}
+
+// AdminQuotes lists recent quotes. A bridge caller sees only its delegated market.
+func (h *Handler) AdminQuotes(c *gin.Context) {
+	scope, scoped, err := servicetrust.BridgeScope(c)
+	if err != nil {
+		httpx.Abort(c, apperrors.Forbidden("The delegated Admin scope does not authorize this Pricing resource.", err))
+		return
+	}
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	filter := repositories.AdminQuoteFilter{MarketID: c.Query("market_id"), ConsumerService: c.Query("consumer_service"), ConsumerRef: c.Query("consumer_ref"), Scope: c.Query("scope"), Mode: c.Query("mode"), Limit: limit}
+	if scoped {
+		if filter.MarketID != "" && filter.MarketID != scope.Market {
+			httpx.Abort(c, apperrors.Forbidden("The delegated Admin scope does not authorize this Pricing resource.", servicetrust.ErrAdminScope))
+			return
+		}
+		filter.MarketID = scope.Market
+	}
+	rows, err := h.quotes.AdminQuotes(c.Request.Context(), filter)
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"quotes": rows}})
+}
+
+// AdminQuote returns one quote with its priced request and engine result.
+func (h *Handler) AdminQuote(c *gin.Context) {
+	scope, scoped, err := servicetrust.BridgeScope(c)
+	if err != nil {
+		httpx.Abort(c, apperrors.Forbidden("The delegated Admin scope does not authorize this Pricing resource.", err))
+		return
+	}
+	quote, err := h.quotes.AdminQuote(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	if scoped && quote.MarketID != scope.Market {
+		// Indistinguishable from absent: another market's quote is not disclosed.
+		respond(c, models.ErrNotFound)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": quote})
 }
 
 // Issue prices the requested classes.
@@ -131,7 +187,16 @@ func (h *Handler) ShadowSummary(c *gin.Context) {
 		return
 	}
 	since := time.Now().UTC().Add(-time.Duration(hours) * time.Hour)
-	rows, err := h.quotes.ShadowSummary(c.Request.Context(), since)
+	scope, scoped, scopeErr := servicetrust.BridgeScope(c)
+	if scopeErr != nil {
+		httpx.Abort(c, apperrors.Forbidden("The delegated Admin scope does not authorize this Pricing resource.", scopeErr))
+		return
+	}
+	marketID := ""
+	if scoped {
+		marketID = scope.Market
+	}
+	rows, err := h.quotes.ShadowSummaryForMarket(c.Request.Context(), since, marketID)
 	if err != nil {
 		respond(c, err)
 		return

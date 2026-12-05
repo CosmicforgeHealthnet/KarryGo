@@ -8,6 +8,11 @@ import "encoding/json"
 type actor struct {
 	PerformedBy string `json:"performed_by"`
 	Reason      string `json:"reason"`
+	// HQApprovalID and HQApproverRef carry a Centralized Admin (HQ) approval
+	// forwarded by the admin bridge. Only admin-backoffice-service may send
+	// them; the approver must differ from performed_by.
+	HQApprovalID  string `json:"hq_approval_id,omitempty"`
+	HQApproverRef string `json:"hq_approver_ref,omitempty"`
 }
 
 type createDraftRequest struct {

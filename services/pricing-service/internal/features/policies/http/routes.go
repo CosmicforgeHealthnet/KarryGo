@@ -18,6 +18,9 @@ type AdminOptions struct {
 	// AdminCallers may use these routes. Holding a secret is not permission: a
 	// booking service can ask for a quote but must never change a rate.
 	AdminCallers []string
+	// Extra mounts sibling features' admin routes (geography) behind the same
+	// signing, nonce, caller and idempotency checks.
+	Extra []func(*gin.RouterGroup)
 }
 
 // RegisterAdminRoutes mounts the administrative routes at the service root.
@@ -60,4 +63,8 @@ func RegisterAdminRoutes(router *gin.Engine, opts AdminOptions) {
 	group.GET("/markets/:code/freeze", opts.Handler.FreezeState)
 	group.POST("/markets/:code/freeze", opts.Handler.Freeze)
 	group.POST("/markets/:code/unfreeze", opts.Handler.Unfreeze)
+
+	for _, register := range opts.Extra {
+		register(group)
+	}
 }

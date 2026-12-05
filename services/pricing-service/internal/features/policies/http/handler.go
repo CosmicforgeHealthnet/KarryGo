@@ -16,6 +16,7 @@ import (
 	policyusecases "cosmicforge/logistics/services/pricing-service/internal/features/policies/usecases"
 	rolloutmodels "cosmicforge/logistics/services/pricing-service/internal/features/rollouts/models"
 	"cosmicforge/logistics/services/pricing-service/internal/platform/ids"
+	"cosmicforge/logistics/services/pricing-service/internal/platform/operators"
 	"cosmicforge/logistics/services/pricing-service/internal/platform/servicetrust"
 	"cosmicforge/logistics/shared/go/apperrors"
 	"cosmicforge/logistics/shared/go/httpx"
@@ -48,6 +49,12 @@ func NewHandler(policies *policyusecases.Service, approvals Approvals, rollouts 
 	return &Handler{policies: policies, approvals: approvals, rollouts: rollouts}
 }
 
+// hqContext returns the request context carrying the forwarded HQ approval,
+// or an error when one is present but malformed or sent by another caller.
+func hqContext(c *gin.Context, a actor) (context.Context, error) {
+	return operators.WithHQApproval(c.Request.Context(), servicetrust.CallerFrom(c), a.PerformedBy, a.HQApprovalID, a.HQApproverRef)
+}
+
 // CreateDraft stores a new policy version as a draft.
 func (h *Handler) CreateDraft(c *gin.Context) {
 	var request createDraftRequest
@@ -59,7 +66,12 @@ func (h *Handler) CreateDraft(c *gin.Context) {
 		respond(c, err)
 		return
 	}
-	version, err := h.policies.CreateDraft(c.Request.Context(), policyusecases.DraftInput{
+	ctx, err := hqContext(c, request.actor)
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	version, err := h.policies.CreateDraft(ctx, policyusecases.DraftInput{
 		Kind:           request.Kind,
 		GeographyLevel: request.GeographyLevel,
 		GeographyRef:   request.GeographyRef,
@@ -93,7 +105,12 @@ func (h *Handler) UpdateDraft(c *gin.Context) {
 		respond(c, err)
 		return
 	}
-	version, err := h.policies.UpdateDraft(c.Request.Context(), c.Param("id"), request.Body,
+	ctx, err := hqContext(c, request.actor)
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	version, err := h.policies.UpdateDraft(ctx, c.Param("id"), request.Body,
 		request.PerformedBy, servicetrust.CallerFrom(c), request.Reason, httpx.GetRequestID(c), request.ExpectedBodyHash)
 	if err != nil {
 		respond(c, err)
@@ -117,7 +134,12 @@ func (h *Handler) Submit(c *gin.Context) {
 		respond(c, err)
 		return
 	}
-	approvalID, err := h.policies.Submit(c.Request.Context(), c.Param("id"),
+	ctx, err := hqContext(c, request.actor)
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	approvalID, err := h.policies.Submit(ctx, c.Param("id"),
 		request.PerformedBy, servicetrust.CallerFrom(c), request.Reason, httpx.GetRequestID(c), request.ExpectedBodyHash)
 	if err != nil {
 		respond(c, err)
@@ -156,7 +178,12 @@ func (h *Handler) decide(c *gin.Context, approve bool) {
 		action = h.policies.Approve
 		status = policymodels.StatusApproved
 	}
-	if err := action(c.Request.Context(), c.Param("id"), request.PerformedBy,
+	ctx, err := hqContext(c, request.actor)
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	if err := action(ctx, c.Param("id"), request.PerformedBy,
 		servicetrust.CallerFrom(c), request.Reason, httpx.GetRequestID(c), request.ExpectedBodyHash); err != nil {
 		respond(c, err)
 		return
@@ -190,7 +217,12 @@ func (h *Handler) Activate(c *gin.Context) {
 		effectiveFrom = parsed.UTC()
 	}
 
-	activation, err := h.policies.Activate(c.Request.Context(), policyusecases.ActivateInput{
+	ctx, err := hqContext(c, request.actor)
+	if err != nil {
+		respond(c, err)
+		return
+	}
+	activation, err := h.policies.Activate(ctx, policyusecases.ActivateInput{
 		VersionID:        c.Param("id"),
 		EffectiveFrom:    effectiveFrom,
 		PerformedBy:      request.PerformedBy,
@@ -450,6 +482,10 @@ func (h *Handler) SetRollout(c *gin.Context) {
 		respond(c, err)
 		return
 	}
+	if _, err := hqContext(c, request.actor); err != nil {
+		respond(c, err)
+		return
+	}
 	if err := rolloutmodels.ValidateRollout(request.Scope, request.Capability,
 		request.MarketCode, request.Mode, request.PerformedBy, request.Reason); err != nil {
 		respond(c, err)
@@ -512,6 +548,10 @@ func (h *Handler) setFreeze(c *gin.Context, action string) {
 	}
 	if request.PerformedBy == "" || request.Reason == "" {
 		httpx.Abort(c, apperrors.BadRequest("performed_by and reason are required.", nil))
+		return
+	}
+	if _, err := hqContext(c, request.actor); err != nil {
+		respond(c, err)
 		return
 	}
 	if err := h.rollouts.RecordFreeze(c.Request.Context(), rolloutmodels.Freeze{

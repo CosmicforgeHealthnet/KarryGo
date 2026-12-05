@@ -144,7 +144,7 @@ func (s *Service) CreateDraft(ctx context.Context, in DraftInput) (models.Versio
 		in.PerformedBy, in.ChangeReason, in.SchemaVersion); err != nil {
 		return models.Version{}, err
 	}
-	if _, err := s.ops.Require(ctx, in.PerformedBy, operators.RoleEditor); err != nil {
+	if err := s.requireOperator(ctx, in.PerformedBy, operators.RoleEditor); err != nil {
 		return models.Version{}, err
 	}
 
@@ -212,7 +212,7 @@ func (s *Service) UpdateDraft(ctx context.Context, versionID string, body []byte
 	if changeReason == "" {
 		return models.Version{}, errors.New("policies: a change reason is required")
 	}
-	if _, err := s.ops.Require(ctx, performedBy, operators.RoleEditor); err != nil {
+	if err := s.requireOperator(ctx, performedBy, operators.RoleEditor); err != nil {
 		return models.Version{}, err
 	}
 
@@ -261,7 +261,7 @@ func (s *Service) Submit(ctx context.Context, versionID, performedBy, actorCalle
 	if reason == "" {
 		return "", errors.New("policies: a reason is required to submit a change for approval")
 	}
-	if _, err := s.ops.Require(ctx, performedBy, operators.RoleEditor); err != nil {
+	if err := s.requireOperator(ctx, performedBy, operators.RoleEditor); err != nil {
 		return "", err
 	}
 
@@ -322,7 +322,7 @@ func (s *Service) decide(ctx context.Context, versionID, performedBy, actorCalle
 	if reason == "" {
 		return errors.New("policies: a reason is required to decide a change")
 	}
-	if _, err := s.ops.Require(ctx, performedBy, operators.RoleApprover); err != nil {
+	if err := s.requireOperator(ctx, performedBy, operators.RoleApprover); err != nil {
 		return err
 	}
 
@@ -347,8 +347,13 @@ func (s *Service) decide(ctx context.Context, versionID, performedBy, actorCalle
 		decision = approvalmodels.StatusApproved
 	}
 
+	decidedBy, hq := fourEyeApprover(ctx, performedBy)
+	after := map[string]any{"status": to, "body_hash": version.BodyHash}
+	if hq != nil {
+		after["hq_approval_id"], after["hq_approver_ref"] = hq.ID, hq.Approver
+	}
 	return s.inTx(ctx, func(store Store, approvals Approvals, q database.Querier) error {
-		if err := approvals.DecideForSubject(ctx, approvalmodels.SubjectPolicyVersion, versionID, performedBy, reason, decision); err != nil {
+		if err := approvals.DecideForSubject(ctx, approvalmodels.SubjectPolicyVersion, versionID, decidedBy, reason, decision); err != nil {
 			return err
 		}
 		if err := store.TransitionStatus(ctx, versionID, models.StatusSubmitted, to, expected); err != nil {
@@ -362,7 +367,7 @@ func (s *Service) decide(ctx context.Context, versionID, performedBy, actorCalle
 			Action: action, SubjectType: "policy_version", SubjectID: versionID,
 			Reason:    reason,
 			Before:    map[string]any{"status": models.StatusSubmitted},
-			After:     map[string]any{"status": to, "body_hash": version.BodyHash},
+			After:     after,
 			RequestID: requestID,
 		})
 	})
@@ -391,7 +396,7 @@ func (s *Service) Activate(ctx context.Context, in ActivateInput) (models.Activa
 	if in.Reason == "" {
 		return models.Activation{}, errors.New("policies: a reason is required to activate a version")
 	}
-	if _, err := s.ops.Require(ctx, in.PerformedBy, operators.RoleApprover); err != nil {
+	if err := s.requireOperator(ctx, in.PerformedBy, operators.RoleApprover); err != nil {
 		return models.Activation{}, err
 	}
 
@@ -462,6 +467,7 @@ func (s *Service) Activate(ctx context.Context, in ActivateInput) (models.Activa
 				"effective_from": effectiveFrom.UTC().Format(time.RFC3339),
 				"action":         action,
 				"supersedes":     supersedes,
+				"hq_approval_id": hqApprovalID(ctx),
 			},
 			RequestID: in.RequestID,
 		})
@@ -470,6 +476,44 @@ func (s *Service) Activate(ctx context.Context, in ActivateInput) (models.Activa
 		return models.Activation{}, err
 	}
 	return activation, nil
+}
+
+// requireOperator checks pricing's own operator register, unless Centralized
+// Admin (HQ) authorized this request: the admin bridge forwards HQ's approval
+// and HQ, not pricing_operators, decides who may act. The four-eye rule, the
+// policy state machine and the audit trail apply either way.
+func (s *Service) requireOperator(ctx context.Context, performedBy, role string) error {
+	if _, ok := operators.HQApprovalFrom(ctx); ok {
+		if performedBy == "" {
+			return fmt.Errorf("%w: performed_by is required", operators.ErrUnknownOperator)
+		}
+		return nil
+	}
+	_, err := s.ops.Require(ctx, performedBy, role)
+	return err
+}
+
+// fourEyeApprover is the person recorded as deciding a change: the HQ approver
+// when HQ approved it, otherwise the operator performing the decision.
+// pricing_reject_self_approval refuses either one when they requested it.
+func fourEyeApprover(ctx context.Context, performedBy string) (string, *operators.HQApproval) {
+	if hq, ok := operators.HQApprovalFrom(ctx); ok {
+		return hq.Approver, &hq
+	}
+	return performedBy, nil
+}
+
+func hqApprovalID(ctx context.Context) string {
+	if hq, ok := operators.HQApprovalFrom(ctx); ok {
+		return hq.ID
+	}
+	return ""
+}
+
+// AuthorizeOperator exposes the operator check to sibling features (geography
+// changes) so every pricing command applies one rule.
+func (s *Service) AuthorizeOperator(ctx context.Context, performedBy, role string) error {
+	return s.requireOperator(ctx, performedBy, role)
 }
 
 func expectedHash(current string, supplied []string) (string, error) {

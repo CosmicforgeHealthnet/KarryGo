@@ -18,6 +18,9 @@ const (
 	SubjectMarketUnfreze = "MARKET_UNFREEZE"
 	SubjectIndexBatch    = "INDEX_BATCH"
 	SubjectIndexOverride = "INDEX_OVERRIDE"
+	// SubjectGeographyChange is a pricing zone created, redrawn, switched on or
+	// off, or mapped to a consuming service's zone (migration 000006).
+	SubjectGeographyChange = "GEOGRAPHY_CHANGE"
 )
 
 // Request statuses.
@@ -72,7 +75,7 @@ type Decision struct {
 func ValidSubjectType(subjectType string) bool {
 	switch subjectType {
 	case SubjectPolicyVersion, SubjectRollback, SubjectRollout,
-		SubjectMarketUnfreze, SubjectIndexBatch, SubjectIndexOverride:
+		SubjectMarketUnfreze, SubjectIndexBatch, SubjectIndexOverride, SubjectGeographyChange:
 		return true
 	}
 	return false

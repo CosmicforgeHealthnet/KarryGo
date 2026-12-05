@@ -25,6 +25,9 @@ import (
 	fuelhttp "cosmicforge/logistics/services/pricing-service/internal/features/fuel/http"
 	fuelrepos "cosmicforge/logistics/services/pricing-service/internal/features/fuel/repositories"
 	fuelusecases "cosmicforge/logistics/services/pricing-service/internal/features/fuel/usecases"
+	geohttp "cosmicforge/logistics/services/pricing-service/internal/features/geography/http"
+	georepos "cosmicforge/logistics/services/pricing-service/internal/features/geography/repositories"
+	geousecases "cosmicforge/logistics/services/pricing-service/internal/features/geography/usecases"
 	policyhttp "cosmicforge/logistics/services/pricing-service/internal/features/policies/http"
 	policyrepos "cosmicforge/logistics/services/pricing-service/internal/features/policies/repositories"
 	policyusecases "cosmicforge/logistics/services/pricing-service/internal/features/policies/usecases"
@@ -111,6 +114,17 @@ func main() {
 	)
 	verifier := serviceauth.NewVerifier(cfg.ServiceSecrets, 5*time.Minute)
 
+	// Geography administration: reads plus the four-eye change lifecycle.
+	geographyHandler := geohttp.NewHandler(geousecases.NewService(geousecases.Options{
+		Pool:  db,
+		Store: func(q database.Querier) geousecases.Store { return georepos.NewStore(q) },
+		Approvals: func(q database.Querier) geousecases.Approvals {
+			return approvalusecases.NewService(approvalrepos.NewStore(q))
+		},
+		Operators: policyService,
+		Audit:     audit.NewPostgresRecorder(),
+	}))
+
 	quoteService := quoteusecases.NewService(quoterepos.NewStore(db), policyService, rolloutrepos.NewStore(db))
 	fuelService := fuelusecases.NewService(fuelrepos.NewStore(db), quoteLocator{quoteService}, policyService, cfg.FuelIndexWindowDays)
 
@@ -149,6 +163,8 @@ func main() {
 		APIBase:     "/api/v1/pricing",
 		Capabilities: []string{
 			"pricing geography: country, state, market, zone",
+			"geography administration: zone create, redraw, status and consumer mapping through four-eye change requests",
+			"operator reads of issued quotes",
 			"versioned typed pricing policy with four-eye approval",
 			"scheduled activation, rollback and market freeze",
 			"price simulation against any version",
@@ -171,6 +187,7 @@ func main() {
 				NonceStore:   db,
 				Idempotency:  idempotencyStore,
 				AdminCallers: cfg.AdminCallers,
+				Extra:        []func(*gin.RouterGroup){geographyHandler.Register},
 			})
 			// Same signing and nonce checks, a different allowlist: a booking
 			// service may price, never approve.

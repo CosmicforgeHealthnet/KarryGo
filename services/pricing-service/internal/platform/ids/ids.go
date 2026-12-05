@@ -27,6 +27,7 @@ const (
 	PrefixReconciliation = "prc"
 	PrefixFuelReport     = "fr"
 	PrefixFuelProposal   = "fp"
+	PrefixGeoChange      = "gch"
 )
 
 // New returns a new prefixed identifier.
