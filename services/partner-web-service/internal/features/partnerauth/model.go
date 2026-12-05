@@ -23,6 +23,9 @@ type APIKey struct {
 	LastUsedAt  *time.Time
 	CreatedAt   time.Time
 	RevokedAt   *time.Time
+	// PartnerStatus is the owning partner account's status. A suspended or
+	// disabled partner's keys are refused (Centralized Admin suspension).
+	PartnerStatus string
 }
 
 const (

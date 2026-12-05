@@ -29,12 +29,13 @@ const apiKeyColumns = `id, partner_id, key_hash, key_prefix, environment, label,
 	expires_at, permissions, status, last_used_at, created_at, revoked_at`
 
 func (r *APIKeyRepo) FindByPrefix(ctx context.Context, prefix string) (*partnerauth.APIKey, error) {
-	const q = `SELECT ` + apiKeyColumns + `
+	const q = `SELECT ` + apiKeyColumns + `,
+		COALESCE((SELECT a.status FROM partner_accounts a WHERE a.id = partner_api_keys.partner_id), '')
 		FROM partner_api_keys WHERE key_prefix = $1 ORDER BY created_at DESC LIMIT 1`
 	var k partnerauth.APIKey
 	err := r.pool.QueryRow(ctx, q, prefix).Scan(
 		&k.ID, &k.PartnerID, &k.KeyHash, &k.KeyPrefix, &k.Environment, &k.Label, &k.Description,
-		&k.ExpiresAt, &k.Permissions, &k.Status, &k.LastUsedAt, &k.CreatedAt, &k.RevokedAt,
+		&k.ExpiresAt, &k.Permissions, &k.Status, &k.LastUsedAt, &k.CreatedAt, &k.RevokedAt, &k.PartnerStatus,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

@@ -107,6 +107,13 @@ func main() {
 		})
 		log.Printf("%s: internal callback routes registered under /api/v1/internal/callbacks", serviceName)
 
+		// Centralized Admin (HQ) reads and platform actions through the admin
+		// bridge (KG4). Disabled by default: with PARTNER_ADMIN_* switches off
+		// no credential file is opened and no route answers.
+		if err := registerSecureAdmin(rootCtx, router, deps.pool); err != nil {
+			log.Fatalf("%s: partner private Admin configuration invalid: %v", serviceName, err)
+		}
+
 		if deps.webhookSvc != nil {
 			webhooks.StartSubscribers(rootCtx, deps.redisClient, deps.webhookSvc)
 			go deps.webhookSvc.RunRetryWorker(rootCtx, retryWorkerEvery)

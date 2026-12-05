@@ -227,3 +227,21 @@ func TestSuccessTriggersUpdateLastUsed(t *testing.T) {
 		t.Fatal("UpdateLastUsed was not called asynchronously")
 	}
 }
+
+// A Centralized Admin partner suspension blocks every key of that partner;
+// a pending (onboarding) partner keeps its keys.
+func TestSuspendedOrDisabledPartnerKeysReturn403(t *testing.T) {
+	for _, status := range []string{"suspended", "disabled"} {
+		rec := activeRecord(t)
+		rec.PartnerStatus = status
+		w := do(buildRouter(&fakeRepo{record: rec}), map[string]string{"X-API-Key": validRawKey})
+		if w.Code != http.StatusForbidden || decodeError(t, w).Error.Code != "partner_account_inactive" {
+			t.Fatalf("%s partner key: %d %s", status, w.Code, w.Body.String())
+		}
+	}
+	rec := activeRecord(t)
+	rec.PartnerStatus = "pending"
+	if w := do(buildRouter(&fakeRepo{record: rec}), map[string]string{"X-API-Key": validRawKey}); w.Code != http.StatusOK {
+		t.Fatalf("pending partner key: %d", w.Code)
+	}
+}

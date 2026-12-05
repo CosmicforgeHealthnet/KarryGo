@@ -50,9 +50,10 @@ type apiKeyError struct {
 func (e *apiKeyError) Error() string { return e.Message }
 
 var (
-	errInvalidAPIKey = &apiKeyError{http.StatusUnauthorized, "invalid_api_key", "Your API key is invalid."}
-	errAPIKeyRevoked = &apiKeyError{http.StatusForbidden, "api_key_revoked", "Your API key is no longer active."}
-	errAPIKeyExpired = &apiKeyError{http.StatusUnauthorized, "api_key_expired", "This API key has expired."}
+	errInvalidAPIKey   = &apiKeyError{http.StatusUnauthorized, "invalid_api_key", "Your API key is invalid."}
+	errAPIKeyRevoked   = &apiKeyError{http.StatusForbidden, "api_key_revoked", "Your API key is no longer active."}
+	errAPIKeyExpired   = &apiKeyError{http.StatusUnauthorized, "api_key_expired", "This API key has expired."}
+	errPartnerInactive = &apiKeyError{http.StatusForbidden, "partner_account_inactive", "This partner account is not active."}
 )
 
 // AsAPIKeyError extracts the status/code/message from an error returned by
@@ -113,6 +114,12 @@ func VerifyAPIKey(ctx context.Context, repo APIKeyRepository, raw string, now ti
 
 	if record.PartnerID == "" {
 		return nil, errInvalidAPIKey
+	}
+
+	// A suspended or disabled partner cannot use any of its keys. Pending
+	// partners keep their keys (sandbox onboarding).
+	if record.PartnerStatus == "suspended" || record.PartnerStatus == "disabled" {
+		return nil, errPartnerInactive
 	}
 
 	return record, nil
