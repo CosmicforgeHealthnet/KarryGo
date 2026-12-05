@@ -9,7 +9,7 @@ func TestWorkOrderTransitionMatrix(t *testing.T) {
 	manual := map[[2]string]bool{
 		{"DRAFT", "PENDING_APPROVAL"}: true, {"DRAFT", "CANCELLED"}: true,
 		{"PENDING_APPROVAL", "CANCELLED"}: true,
-		{"APPROVED", "SCHEDULED"}: true, {"APPROVED", "IN_PROGRESS"}: true, {"APPROVED", "CANCELLED"}: true,
+		{"APPROVED", "SCHEDULED"}:         true, {"APPROVED", "IN_PROGRESS"}: true, {"APPROVED", "CANCELLED"}: true,
 		{"SCHEDULED", "IN_PROGRESS"}: true, {"SCHEDULED", "CANCELLED"}: true,
 		{"IN_PROGRESS", "WAITING_PARTS"}: true, {"IN_PROGRESS", "QUALITY_CHECK"}: true, {"IN_PROGRESS", "CANCELLED"}: true,
 		{"WAITING_PARTS", "IN_PROGRESS"}: true, {"WAITING_PARTS", "CANCELLED"}: true,
