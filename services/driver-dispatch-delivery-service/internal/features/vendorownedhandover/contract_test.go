@@ -18,12 +18,23 @@ func TestOpenAPIContainsEveryVendorOwnedAuthorityRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	var spec struct {
-		Paths map[string]map[string]any `json:"paths"`
+		Paths      map[string]map[string]any `json:"paths"`
+		Components struct {
+			Parameters map[string]struct {
+				Schema struct {
+					Enum []string `json:"enum"`
+				} `json:"schema"`
+			} `json:"parameters"`
+		} `json:"components"`
 	}
 	if err = json.Unmarshal(raw, &spec); err != nil {
 		t.Fatal(err)
 	}
-	expected := map[string]string{"/missions": "post", "/missions/{missionRef}/handover/{stage}": "get", "/missions/{missionRef}/handover/{stage}/confirm": "post", "/missions/{missionRef}/handover/{stage}/resend": "post", "/missions/{missionRef}/reassignments": "post", "/missions/{missionRef}/receiver-changes": "post", "/missions/{missionRef}/cancellations": "post", "/missions/{missionRef}/provider-credentials/{stage}/{challengeRef}": "get"}
+	stages := spec.Components.Parameters["Stage"].Schema.Enum
+	if len(stages) != 3 || stages[0] != "PICKUP" || stages[1] != "DELIVERY" || stages[2] != "RETURN" {
+		t.Fatalf("handover stages=%v want PICKUP, DELIVERY, RETURN", stages)
+	}
+	expected := map[string]string{"/missions": "post", "/missions/{missionRef}/returns": "post", "/missions/{missionRef}/handover/{stage}": "get", "/missions/{missionRef}/handover/{stage}/confirm": "post", "/missions/{missionRef}/handover/{stage}/resend": "post", "/missions/{missionRef}/reassignments": "post", "/missions/{missionRef}/receiver-changes": "post", "/missions/{missionRef}/cancellations": "post", "/missions/{missionRef}/provider-credentials/{stage}/{challengeRef}": "get"}
 	if len(spec.Paths) != len(expected) {
 		t.Fatalf("paths=%d want=%d", len(spec.Paths), len(expected))
 	}

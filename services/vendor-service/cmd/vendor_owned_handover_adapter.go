@@ -104,11 +104,11 @@ func (a *vendorOwnedRuntimeHandover) VerifyReturn(ctx context.Context, r fulfilm
 	if err != nil {
 		return fulfilmentgroup.HandoverVerification{}, err
 	}
+	if r.Method == "" || r.Credential == "" {
+		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrInvalid
+	}
 	if _, err = a.authority.EnsureReturn(ctx, b, "return:"+r.OperationRef, r.OperationRef); err != nil && !errors.Is(err, handover.ErrRejected) {
 		return fulfilmentgroup.HandoverVerification{}, err
-	}
-	if r.EvidenceRef == "" || r.Method == "" || r.Credential == "" {
-		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrHandoverUnavailable
 	}
 	o, err := a.authority.ConfirmReturn(ctx, b, r.EvidenceRef, r.Method, r.Credential, "vendor-return:"+r.OperationRef, r.OperationRef)
 	if err != nil || o.Status != "CONSUMED" {

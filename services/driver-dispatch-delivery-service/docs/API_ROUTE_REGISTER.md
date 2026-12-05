@@ -109,5 +109,6 @@ the Vendor HMAC secret is configured. Every route uses HMAC v2, the exact
 | POST | `/api/v1/internal/commerce/vendor-owned/missions/:missionRef/reassignments` | Explicit provider change and invalidation |
 | POST | `/api/v1/internal/commerce/vendor-owned/missions/:missionRef/receiver-changes` | Explicit receiver change and rotation |
 | POST | `/api/v1/internal/commerce/vendor-owned/missions/:missionRef/cancellations` | Cancel and invalidate active challenge |
+| POST | `/api/v1/internal/commerce/vendor-owned/missions/:missionRef/returns` | Create or replay a return challenge; read and confirm it with stage `RETURN` |
 
 Canonical contract: `docs/openapi/vendor-owned-secure-handover.openapi.json`.

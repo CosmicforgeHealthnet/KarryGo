@@ -631,3 +631,32 @@ func TestVendorOwnedHandoverMigrationSecurityShape(t *testing.T) {
 		}
 	}
 }
+
+func TestVendorOwnedReturnReadLifecycle(t *testing.T) {
+	f := newVendorAuthorityFixture(t)
+	defer f.cleanup()
+	ctx := context.Background()
+	pickup, err := f.service.Read(ctx, f.binding.MissionRef, vendorownedhandover.Pickup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.service.Confirm(ctx, command(f, vendorownedhandover.Pickup, pickup.HandoverRef, "OTP", f.recorder.get(pickup.HandoverRef, "OTP"), "pickup-for-return-read"), "vendor-service", "return-read"); err != nil {
+		t.Fatal(err)
+	}
+	issued, err := f.service.IssueReturn(ctx, f.binding.MissionRef, "issue-return-read", "return-read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := f.service.Read(ctx, f.binding.MissionRef, vendorownedhandover.Return)
+	if err != nil || active.Status != "ACTIVE" || active.HandoverRef != issued.HandoverRef || active.SourceVersion != issued.SourceVersion {
+		t.Fatalf("active return=%+v err=%v", active, err)
+	}
+	consumed, err := f.service.Confirm(ctx, command(f, vendorownedhandover.Return, active.HandoverRef, "OTP", f.recorder.get(active.HandoverRef, "OTP"), "confirm-return-read"), "vendor-service", "return-read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed, err := f.service.Read(ctx, f.binding.MissionRef, vendorownedhandover.Return)
+	if err != nil || observed.Status != "CONSUMED" || observed.HandoverRef != active.HandoverRef || observed.SourceVersion != consumed.SourceVersion || observed.SourceVersion <= active.SourceVersion {
+		t.Fatalf("consumed return=%+v err=%v", observed, err)
+	}
+}

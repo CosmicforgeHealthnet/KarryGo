@@ -117,7 +117,7 @@ func (r *Repository) issueTx(ctx context.Context, tx pgx.Tx, mission string, sta
 }
 
 func (r *Repository) Read(ctx context.Context, mission string, stage Stage) (Observation, error) {
-	if mission == "" || (stage != Pickup && stage != Delivery) {
+	if mission == "" || (stage != Pickup && stage != Delivery && stage != Return) {
 		return Observation{}, ErrInvalid
 	}
 	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{})

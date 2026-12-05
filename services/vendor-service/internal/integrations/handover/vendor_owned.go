@@ -160,8 +160,20 @@ func (a *VendorOwned) EnsureReturn(ctx context.Context, b Binding, operation, co
 	return data.toVendor(b)
 }
 
+// ConfirmReturn resolves Dispatch's current return challenge. Older clients may
+// supply a reference; an explicit challenge reference must still match it.
 func (a *VendorOwned) ConfirmReturn(ctx context.Context, b Binding, handoverRef, method, credential, operation, correlation string) (Observation, error) {
-	body := map[string]any{"challenge_ref": handoverRef, "provider_ref": b.ProviderRef, "method": method, "credential": credential, "manifest_ref": b.ManifestRef, "manifest_version": b.ManifestVersion}
+	if (method != "OTP" && method != "QR") || credential == "" {
+		return Observation{}, ErrInvalid
+	}
+	current, err := a.Read(ctx, b, "RETURN", correlation)
+	if err != nil {
+		return Observation{}, err
+	}
+	if strings.HasPrefix(handoverRef, "vho_") && handoverRef != current.HandoverRef {
+		return Observation{}, ErrInvalid
+	}
+	body := map[string]any{"challenge_ref": current.HandoverRef, "provider_ref": b.ProviderRef, "method": method, "credential": credential, "manifest_ref": b.ManifestRef, "manifest_version": b.ManifestVersion}
 	var data authorityObservation
 	if err := a.call(ctx, http.MethodPost, "/"+url.PathEscape(b.MissionRef)+"/handover/RETURN/confirm", body, operation, correlation, &data); err != nil {
 		return Observation{}, err

@@ -15,13 +15,14 @@
     "/missions/{missionRef}/reassignments": {"post": {"operationId": "reassignVendorProvider", "parameters": [{"$ref": "#/components/parameters/MissionRef"}, {"$ref": "#/components/parameters/IdempotencyKey"}], "responses": {"200": {"description": "Provider binding changed and challenge rotated"}}}},
     "/missions/{missionRef}/receiver-changes": {"post": {"operationId": "changeVendorReceiver", "parameters": [{"$ref": "#/components/parameters/MissionRef"}, {"$ref": "#/components/parameters/IdempotencyKey"}], "responses": {"200": {"description": "Receiver binding changed and challenge rotated"}}}},
     "/missions/{missionRef}/cancellations": {"post": {"operationId": "cancelVendorDeliveryMission", "parameters": [{"$ref": "#/components/parameters/MissionRef"}, {"$ref": "#/components/parameters/IdempotencyKey"}], "responses": {"200": {"description": "Mission cancelled and active challenge invalidated"}}}},
+    "/missions/{missionRef}/returns": {"post": {"operationId": "issueVendorReturnHandover", "parameters": [{"$ref": "#/components/parameters/MissionRef"}, {"$ref": "#/components/parameters/IdempotencyKey"}], "responses": {"201": {"description": "Return challenge created or replayed"}}}},
     "/missions/{missionRef}/provider-credentials/{stage}/{challengeRef}": {"get": {"operationId": "readVendorProviderCredential", "parameters": [{"$ref": "#/components/parameters/MissionRef"}, {"$ref": "#/components/parameters/Stage"}, {"name": "challengeRef", "in": "path", "required": true, "schema": {"type": "string"}}, {"name": "provider_ref", "in": "query", "required": true, "schema": {"type": "string"}}], "responses": {"200": {"description": "Live pickup or return code for the bound provider (no-store)"}, "404": {"description": "Not the bound provider or no live challenge"}}}}
   },
   "components": {
     "securitySchemes": {"ServiceHMACv2": {"type": "apiKey", "in": "header", "name": "X-Service-Signature"}},
     "parameters": {
       "MissionRef": {"name": "missionRef", "in": "path", "required": true, "schema": {"type": "string"}},
-      "Stage": {"name": "stage", "in": "path", "required": true, "schema": {"type": "string", "enum": ["PICKUP", "DELIVERY"]}},
+      "Stage": {"name": "stage", "in": "path", "required": true, "schema": {"type": "string", "enum": ["PICKUP", "DELIVERY", "RETURN"]}},
       "IdempotencyKey": {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string"}}
     }
   }
