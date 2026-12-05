@@ -127,9 +127,17 @@ rm -f "$NEW_RELEASE"
 if [ -n "$PREV_IMAGE" ] && [ "$PREV_IMAGE" != "$NEW_IMAGE" ]; then
   warn "putting the previous version back: $PREV_IMAGE"
   svc_compose up -d --no-deps "${targets[@]}"
+  prev_ok=true
   for c in $(app_containers); do
-    wait_healthy "$c" 120 || warn "$c is not healthy on the previous version either. Look at: docker logs $c"
+    wait_healthy "$c" 120 || { prev_ok=false; warn "$c is not healthy on the previous version either. Look at: docker logs $c"; }
   done
+  # The staging HQ admin channels must never keep a service down.
+  if ! $prev_ok && disable_admin_override; then
+    svc_compose up -d --no-deps --force-recreate "${targets[@]}"
+    for c in $(app_containers); do
+      wait_healthy "$c" 120 || warn "$c is not healthy without the admin channels either. Look at: docker logs $c"
+    done
+  fi
   warn "note: database table changes from the failed version (if any) are NOT undone; they are designed to be additive."
 else
   warn "no previous version is recorded, so there is nothing to roll back to."

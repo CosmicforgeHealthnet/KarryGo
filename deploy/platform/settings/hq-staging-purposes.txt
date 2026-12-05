@@ -1,0 +1,36 @@
+# Purposes Centralized Admin's karryam-admin sends to the bridge (one per line).
+# The staging access policy (bin/admin-hq-staging.py) accepts exactly these.
+# Sources: services/karryam-admin (fixed purposes), central-admin-web
+# READ_PURPOSES and verification tab, case-action reason codes (lowercased,
+# they become the purpose of a forwarded command) and the reason codes used by
+# karryam-admin's command tests. A command submitted with any other reason
+# code needs that code, lowercased, added here (at most 128 in total).
+admin_ui_capabilities
+hq_event_sync
+operation_readback
+verification_inbox
+verification-review
+support-review
+abuse-review
+billing-review
+pricing-change
+ops-incident
+release-request
+privacy-request
+metrics-read
+review_started
+review_passed
+info_requested
+evidence_insufficient
+use_case_not_permitted
+policy_violation
+duplicate_submission
+security_concern
+partner_request
+customer_request
+high_risk_change
+regulator_request
+security_incident
+incident_freeze
+emergency_revoke
+reviewed

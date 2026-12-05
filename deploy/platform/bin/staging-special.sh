@@ -7,6 +7,9 @@ umask 077
 svc="$1"; image="$2"; mode="$3"
 [[ "$svc" =~ ^[a-z0-9-]+$ && "$image" =~ ^ghcr\.io/cosmicforgehealthnet/$svc:[0-9a-f]{40}$ ]] || exit 2
 source "$(dirname "$0")/lib.sh"
+# Staging-only lifecycle: the Admin flag gate accepts staging enablement
+# (owner decision 2026-12-05) only when the caller says it is staging.
+export KARRYGO_DEPLOY_ENVIRONMENT=staging
 
 vendor_compose() {
   VENDOR_IMAGE="$1" VENDOR_ENV_FILE=/opt/karrygo/vendor-service/vendor.env \
@@ -224,7 +227,10 @@ preflight() {
           ;;
         admin-backoffice-service)
           # Existing operator enrollment remains the trust anchor. No new
-          # signing keys, role grants, public listeners or VPN changes.
+          # HQ signing keys, role grants, public listeners or VPN changes.
+          # The one exception (staging only) is the access-policy signing
+          # key admin-hq-staging.py keeps on the host: only its PUBLIC key is
+          # mounted, and admin-auto-deploy.py accepts the staging override.
           check_private_file "$SVC_DIR/admin.migrate.env"
           check_private_file "$SVC_DIR/bridge.certification"
           running "$SVC_CONTAINER" || die "Admin first private enrollment not complete"
@@ -342,7 +348,11 @@ SQL
     else
       printf 'IMAGE=%s\n' "$old" >"$next"
       RELEASE_OVERRIDE="$next" svc_compose up -d --no-deps app
-      wait_healthy "$SVC_CONTAINER" 180 || die "Dispatch compatible rollback failed"
+      if ! wait_healthy "$SVC_CONTAINER" 180; then
+        # Never keep Dispatch down because of the staging HQ admin channels.
+        disable_admin_override && RELEASE_OVERRIDE="$next" svc_compose up -d --no-deps --force-recreate app &&
+          wait_healthy "$SVC_CONTAINER" 180 || die "Dispatch compatible rollback failed"
+      fi
       die "Dispatch update failed; previous post-fence image restored"
     fi
     ;;

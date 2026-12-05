@@ -24,6 +24,10 @@ for c in $(app_containers); do
   log "waiting for $c to report healthy"
   if ! wait_healthy "$c" 120; then
     docker logs --tail 40 "$c" 2>&1 | redact | sed 's/^/    /' >&2 || true
+    if disable_admin_override; then
+      svc_compose up -d --no-deps --force-recreate "${targets[@]}"
+      for d in $(app_containers); do wait_healthy "$d" 120 || true; done
+    fi
     die "$c is not healthy with the new settings. Check the value you changed in $SVC_ENV_PATH, then run this again."
   fi
 done

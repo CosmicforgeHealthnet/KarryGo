@@ -61,7 +61,7 @@ jobs:
           for f in deploy/platform/bin/*.sh deploy/platform/provision/*.sh deploy/platform/settings/*.sh; do
             [ -e "$f" ] && bash -n "$f"
           done
-          python3 -m py_compile deploy/platform/bin/vendor-rehearsal.py deploy/platform/bin/admin-auto-deploy.py deploy/platform/bin/reconcile-staging.py
+          python3 -m py_compile deploy/platform/bin/vendor-rehearsal.py deploy/platform/bin/admin-auto-deploy.py deploy/platform/bin/reconcile-staging.py deploy/platform/bin/admin-hq-staging.py deploy/platform/bin/check-admin-disabled.py
 
       - name: Decide which services to deploy
         id: pick
@@ -246,6 +246,14 @@ jobs:
           KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
           KNOWN: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Staging HQ admin scope (owner decision 2026-12-05): the four values
+          # of HQ's karryam-admin.env KARRYAM_ADMIN_MARKET / _ORGANIZATION /
+          # _ZONES / _TENANTS. Not secret. Until all four are set the admin
+          # settings hooks report HQ_ADMIN_SCOPE_MISSING and change nothing.
+          HQ_ADMIN_MARKET: ${{ vars.STAGING_HQ_ADMIN_MARKET }}
+          HQ_ADMIN_ORGANIZATION: ${{ vars.STAGING_HQ_ADMIN_ORGANIZATION }}
+          HQ_ADMIN_ZONES: ${{ vars.STAGING_HQ_ADMIN_ZONES }}
+          HQ_ADMIN_TENANTS: ${{ vars.STAGING_HQ_ADMIN_TENANTS }}
         run: |
           set -euo pipefail
           umask 077
@@ -261,6 +269,21 @@ jobs:
           cp -r deploy/platform/bin "$scratch/bundle/platform/bin"
           [ ! -d deploy/platform/provision ] || cp -r deploy/platform/provision "$scratch/bundle/platform/provision"
           [ ! -d deploy/platform/settings ] || cp -r deploy/platform/settings "$scratch/bundle/platform/settings"
+          # Staging HQ admin: the policy builder runs on the server, which has
+          # no Go toolchain, so it ships as a static binary built from this
+          # exact commit (the capability set comes from the bridge's own code).
+          (cd services/admin-backoffice-service && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go build -trimpath -o "$scratch/bundle/platform/bin/hq-staging-policy" ./cmd/hq-staging-policy)
+          # Non-secret scope inputs; only opaque ids pass, anything else is
+          # dropped so the server reports the missing value instead.
+          for name in HQ_ADMIN_MARKET HQ_ADMIN_ORGANIZATION HQ_ADMIN_ZONES HQ_ADMIN_TENANTS; do
+            value="${!name}"
+            if [[ "$value" =~ ^[A-Za-z0-9][A-Za-z0-9._@/-]*(,[A-Za-z0-9][A-Za-z0-9._@/-]*)*$ ]]; then
+              printf '%s=%s\n' "$name" "$value"
+            elif [ -n "$value" ]; then
+              echo "::warning::$name is not a list of opaque ids; ignored"
+            fi
+          done > "$scratch/bundle/platform/settings/hq-staging.inputs"
           cp deploy/platform/services.tsv "$scratch/bundle/platform/"
           cp -r deploy/platform/network "$scratch/bundle/platform/network"
           cp deploy/vendor-service/docker-compose.staging.yml "$scratch/bundle/platform/vendor.yml"
