@@ -125,6 +125,30 @@ PAIRS = {
         "caller_var": "DISPATCH_NOTIFICATION_SECRET",
         "callee_list": "NOTIFICATION_SERVICE_SECRETS",
         "require_explicit_list": True},
+    # C6: driver services -> Verification provider/vehicle intake, and
+    # Verification -> driver services signed decision callbacks. The callback
+    # secret is the per-authority one asset certification already uses.
+    ("driver-dispatch-delivery-service", "verification-compliance-service"): {
+        "caller_var": "DISPATCH_VERIFICATION_INTAKE_SECRET",
+        "callee_list": "VERIFICATION_COMPLIANCE_SERVICE_SECRETS"},
+    ("driver-taxi-service", "verification-compliance-service"): {
+        "caller_var": "TAXI_VERIFICATION_INTAKE_SECRET",
+        "callee_list": "VERIFICATION_COMPLIANCE_SERVICE_SECRETS"},
+    ("driver-hauling-service", "verification-compliance-service"): {
+        "caller_var": "HAULING_VERIFICATION_INTAKE_SECRET",
+        "callee_list": "VERIFICATION_COMPLIANCE_SERVICE_SECRETS"},
+    ("verification-compliance-service", "driver-taxi-service"): {
+        "caller_var": "VERIFICATION_COMPLIANCE_TAXI_CALLBACK_SECRET",
+        "callee_list": "TAXI_SERVICE_SECRETS"},
+    ("verification-compliance-service", "driver-hauling-service"): {
+        "caller_var": "VERIFICATION_COMPLIANCE_HAULING_CALLBACK_SECRET",
+        "callee_list": "HAULING_SERVICE_SECRETS"},
+    # Dispatch has a built-in caller list (support-dispute-service); refuse
+    # rather than replace it until DISPATCH_SERVICE_SECRETS is set explicitly.
+    ("verification-compliance-service", "driver-dispatch-delivery-service"): {
+        "caller_var": "VERIFICATION_COMPLIANCE_DISPATCH_CALLBACK_SECRET",
+        "callee_list": "DISPATCH_SERVICE_SECRETS",
+        "require_explicit_list": True},
 }
 plan = {"pairs": [], "sets": [], "urls": [], "keygens": []}
 for raw in sys.argv[1].splitlines():
