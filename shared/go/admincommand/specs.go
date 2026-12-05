@@ -100,6 +100,13 @@ var noteOpt = ParamSpec{Kind: ParamText, Max: 280}
 
 func Specs() []Spec {
 	severity := enum(true, "LOW", "MEDIUM", "HIGH", "CRITICAL")
+	// HQ-approved booking cancellation: recorded in the owner's ledger, then
+	// executed through the owner's own cancel path, so any held escrow is
+	// refunded by payment-wallet's normal refund process.
+	cancelBooking := func(subjects ...string) ActionSpec {
+		return ActionSpec{SubjectKinds: subjects, Params: map[string]ParamSpec{"reason": enum(true, "CUSTOMER_REQUEST", "SAFETY_CONCERN", "FRAUD_SIGNAL", "OPERATIONS_DIRECTED", "DUPLICATE_BOOKING")}, RequiresApproval: true, VersionOf: VersionSubject}
+	}
+	accountReason := enum(true, "SAFETY_CONCERN", "CONDUCT", "FRAUD_SIGNAL", "DOCUMENT_LAPSE", "REGULATORY_ORDER")
 	return append([]Spec{
 		{
 			Owner: "customer-service", Domain: "customer", Contract: "customer.admin-command.v1",
@@ -130,6 +137,7 @@ func Specs() []Spec {
 				"LIFT_PROVIDER_RESTRICTION": {SubjectKinds: kinds("providers"), RequiresApproval: true, VersionOf: VersionSubject},
 				"RESTRICT_VEHICLE":          {SubjectKinds: kinds("vehicles"), Params: map[string]ParamSpec{"restriction": enum(true, "OUT_OF_SERVICE")}, RequiresApproval: true, VersionOf: VersionSubject},
 				"LIFT_VEHICLE_RESTRICTION":  {SubjectKinds: kinds("vehicles"), RequiresApproval: true, VersionOf: VersionSubject},
+				"CANCEL_BOOKING":            cancelBooking("independent-rides"),
 			},
 		},
 		{
@@ -141,6 +149,12 @@ func Specs() []Spec {
 				"REQUEST_REASSIGNMENT":       {SubjectKinds: kinds("missions"), Params: map[string]ParamSpec{"reason": enum(true, "PROVIDER_UNRESPONSIVE", "PROVIDER_UNSAFE", "VEHICLE_FAILURE", "OPERATIONS_DIRECTED")}, RequiresApproval: true, VersionOf: VersionSubject},
 				"RETRY_RETURN_ASSIGNMENT":    {SubjectKinds: kinds("returns"), VersionOf: VersionSubject},
 				"REQUEST_DELIVERY_REPLAN":    {SubjectKinds: kinds("delivery-recoveries"), Params: map[string]ParamSpec{"replan": enum(true, "RESCHEDULE_ATTEMPT", "RETURN_TO_SENDER")}, RequiresApproval: true, VersionOf: VersionSubject},
+				// Account standing of an active rider. Verification decisions
+				// (approve, reject, suspend verification) stay with the HQ
+				// verification inbox in verification-compliance-service.
+				"SUSPEND_RIDER":   {SubjectKinds: kinds("riders"), Params: map[string]ParamSpec{"reason": accountReason}, RequiresApproval: true, VersionOf: VersionSubject},
+				"REINSTATE_RIDER": {SubjectKinds: kinds("riders"), RequiresApproval: true, VersionOf: VersionSubject},
+				"CANCEL_BOOKING":  cancelBooking("bookings"),
 			},
 		},
 		{
@@ -160,6 +174,7 @@ func Specs() []Spec {
 				// case_ref names the CONCLUDED modern inspection the recorded
 				// opaque legacy inspection_ref is mapped to (exact match only).
 				"LINK_LEGACY_INSPECTION_REFERENCE": {SubjectKinds: kinds("product-eligibility"), RequiresCase: true, Params: map[string]ParamSpec{"legacy_inspection_ref": refReq}, VersionOf: VersionSubject},
+				"CANCEL_BOOKING":                   cancelBooking("missions"),
 			},
 		},
 		{
@@ -178,9 +193,14 @@ func Specs() []Spec {
 				"RESTRICT_ORGANIZATION":         {SubjectKinds: kinds("organizations"), RequiresCase: true, Params: map[string]ParamSpec{"reason": enum(true, "SAFETY_CONCERN", "COMPLIANCE_LAPSE", "FRAUD_SIGNAL", "REGULATORY_ORDER")}, RequiresApproval: true, VersionOf: VersionCase},
 				"LIFT_ORGANIZATION_RESTRICTION": {SubjectKinds: kinds("organizations"), RequiresCase: true, RequiresApproval: true, VersionOf: VersionCase},
 				"REQUEST_AUDIT_EXPORT":          {SubjectKinds: kinds("organizations"), RequiresCase: true, Params: map[string]ParamSpec{"period_start": dateReq, "period_end": dateReq}, RequiresApproval: true, VersionOf: VersionCase},
+				// Organization staff and provider membership standing, through
+				// Fleet's own staff and provider-membership state machines. The
+				// subject's native row version is the version fence.
+				"SUSPEND_MEMBERSHIP":   {SubjectKinds: kinds("organization-staff", "provider-memberships"), Params: map[string]ParamSpec{"reason": accountReason}, RequiresApproval: true, VersionOf: VersionSubject},
+				"REINSTATE_MEMBERSHIP": {SubjectKinds: kinds("organization-staff", "provider-memberships"), RequiresApproval: true, VersionOf: VersionSubject},
 			},
 		},
-	}, VendorSpec(), WalletSpec(), ReferralSpec(), SupportSpec(), VerificationSpec(), PartnerSpec())
+	}, VendorSpec(), WalletSpec(), ReferralSpec(), SupportSpec(), VerificationSpec(), NotificationSpec(), PartnerSpec())
 }
 
 func ForOwner(owner string) (Spec, bool) {

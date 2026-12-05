@@ -115,6 +115,14 @@ def build():
     support_item["properties"]["label"] = string(minLength=1,maxLength=240,pattern=r"^[^\x00-\x1f\x7f-\x9f]+$")
     support_item["allOf"].append({"if":{"properties":{"kind":{"enum":["cases","case-messages"]}}},"else":{"not":{"required":["label"]}}})
     schemas["SupportResourcesSnapshot"] = support_resources
+    # Help-centre reads are a new additive family: an article title and a
+    # category name are the labels; the pinned case family is unchanged.
+    help_resources = copy.deepcopy(resources)
+    help_resources["properties"]["owner"] = {"const": "support-dispute-service"}
+    help_item = help_resources["properties"]["items"]["items"]
+    help_item["properties"]["label"] = string(minLength=1,maxLength=240,pattern=r"^[^\x00-\x1f\x7f-\x9f]+$")
+    help_item["allOf"].append({"if":{"properties":{"kind":{"enum":["help-articles","help-categories"]}}},"else":{"not":{"required":["label"]}}})
+    schemas["SupportHelpResourcesSnapshot"] = help_resources
     matrix = json.loads((OUT / "KARRYGO_ADMIN_CAPABILITY_MATRIX.json").read_text(encoding="utf-8"))
     paths = {}
     error_response = {"description": "Sanitized error envelope. Never retry a domain command without authoritative outcome resolution.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Response"}}}}
@@ -134,7 +142,7 @@ def build():
                 params.append({"name": segment[1:-1], "in": "path", "required": True, "schema": opaque})
         op = {"operationId": c["id"], "summary": c["id"], "description": c["blocker"] or "Functional bridge metadata; scoped and audited.", "x-capability-state": c["state"], "x-owner": c["owner"], "x-required-permission": c["permission"], "parameters": params, "responses": {str(status): error_response for status in [400, 401, 403, 404, 409, 413, 415, 429, 503]}}
         if c["state"] in ("READ_ONLY", "AVAILABLE"):
-            result = hq_contracts.result_schema(c["id"]) if hq_contracts.is_hq(c["id"]) else "SupportResourcesSnapshot" if c["id"].startswith("support.resources.") else "PricingAdminResult" if c["id"].startswith("pricing.") else owner_command_contracts.result_schema(c["id"]) if owner_command_contracts.is_command(c["id"]) else "MediaCaseGrant" if c["id"].startswith("media.case.") else "ScopedMissionSuccessRateRelease" if c["id"] == "analytics.scoped.mission-success-rate.read" else "ScopedMissionSuccessRelease" if c["id"] == "analytics.scoped.mission-success.read" else report_contracts.schema_name(c["bridge_endpoint"].rsplit("/",1)[-1]) if c["id"].startswith("analytics.scoped.") else "CustomerWorkItemOperation" if c["id"].startswith("customer.review.work_item.") else "CustomerReviewOperation" if c["id"].startswith("customer.review.") else "VendorResourcesSnapshot" if c["id"].startswith("vendor.resources.") else "OwnerResourcesSnapshot" if ".resources." in c["id"] else {"bridge.capabilities": "Discovery", "bridge.health": "Health", "bridge.operations.read": "Operation", "taxi.rides.list": "TaxiSnapshot", "taxi.rides.detail": "TaxiSnapshot"}[c["id"]]
+            result = hq_contracts.result_schema(c["id"]) if hq_contracts.is_hq(c["id"]) else "SupportHelpResourcesSnapshot" if c["id"].startswith("support.resources.help-") else "SupportResourcesSnapshot" if c["id"].startswith("support.resources.") else "PricingAdminResult" if c["id"].startswith("pricing.") else owner_command_contracts.result_schema(c["id"]) if owner_command_contracts.is_command(c["id"]) else "MediaCaseGrant" if c["id"].startswith("media.case.") else "ScopedMissionSuccessRateRelease" if c["id"] == "analytics.scoped.mission-success-rate.read" else "ScopedMissionSuccessRelease" if c["id"] == "analytics.scoped.mission-success.read" else report_contracts.schema_name(c["bridge_endpoint"].rsplit("/",1)[-1]) if c["id"].startswith("analytics.scoped.") else "CustomerWorkItemOperation" if c["id"].startswith("customer.review.work_item.") else "CustomerReviewOperation" if c["id"].startswith("customer.review.") else "VendorResourcesSnapshot" if c["id"].startswith("vendor.resources.") else "OwnerResourcesSnapshot" if ".resources." in c["id"] else {"bridge.capabilities": "Discovery", "bridge.health": "Health", "bridge.operations.read": "Operation", "taxi.rides.list": "TaxiSnapshot", "taxi.rides.detail": "TaxiSnapshot"}[c["id"]]
             if c["id"]=="media.case.grant.revoke":result="MediaCaseRevocation"
             if result is None:
                 result = "Response"

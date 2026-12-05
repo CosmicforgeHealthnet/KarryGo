@@ -89,7 +89,7 @@ func TestPostgresWalletAdminResourcesAndNativeFinancialCommands(t *testing.T) {
 	// fabricated owner column fails this test instead of reaching deployment.
 	for _, kind := range []string{
 		"customer-accounts", "payment-intents", "customer-refunds", "provider-payouts",
-		"provider-webhook-events", "commerce-payment-intents", "commerce-allocations", "commerce-operations",
+		"provider-webhook-events", "commerce-payment-intents", "commerce-allocations", "commerce-allocation-settlements", "commerce-operations",
 		"subscriptions", "invoices", "payments", "commission-rules",
 		"earning-allocations", "statements", "financial-audit",
 	} {

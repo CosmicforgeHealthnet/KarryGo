@@ -11,7 +11,7 @@ assert not bad, "Failed or skipped Sections 16-38 tests: " + repr([(e.get("Packa
 passed = {e["Test"] for e in events if e.get("Action") == "pass" and e.get("Test")}
 required = {
     # Section 16 Support
-    "TestSupportSecureAdminCaseStateMachine", "TestSupportAdminReplyDeliveryIsSeparateFromTheMessage", "TestSupportChatSequencesAreContiguousUnderConcurrency", "TestSupportSOSIsSafetyEvidenceAndEscalatable", "TestSupportDisputeResolutionAndRemedy", "TestSupportAdminEventSnapshotBackfill", "TestSecureAdminMigrationReplayRollbackAndReapply",
+    "TestSupportSecureAdminCaseStateMachine", "TestSupportSecureAdminOwnerBoundary", "TestSupportAdminReplyDeliveryIsSeparateFromTheMessage", "TestSupportChatSequencesAreContiguousUnderConcurrency", "TestSupportSOSIsSafetyEvidenceAndEscalatable", "TestSupportDisputeResolutionAndRemedy", "TestSupportAdminEventSnapshotBackfill", "TestSecureAdminMigrationReplayRollbackAndReapply",
     # Section 17/25 Notification + consent authority
     "TestTargetedMarketOnlyUnknownMarketExcludedAndMessageStatusUpdated", "TestSameIntentTwiceIsOneCampaignAndRevisionConflicts", "TestConsentWithdrawnAfterPlanningIsSuppressedAtSend", "TestDuplicateRecipientsAreDeduplicatedPerChannel", "TestQuietHoursAcrossTimezoneBoundaryDeferNotDrop", "TestCancellationBeforeSendPreventsAllMessages", "TestProviderOutageKeepsQueuedThenRetrySends", "TestLoggingProviderIsLoggedOnlyNeverSent", "TestOwnerEventsMatchTheAdapterAndSnapshot", "TestCampaignRoutesSecurityIdempotencyAndConflicts",
     "TestConsentRoutesCaptureWithdrawIdempotentAndHistory", "TestAudiencePaginationAndMarketFilter", "TestInternalRoutesCallerFlagAndReplay", "TestPostgresPrivacyRequestLifecycleAndConsentWithdrawal",
@@ -23,6 +23,8 @@ required = {
     "TestFinanceReportExactFigures", "TestFinanceReportHTTPBoundary", "TestDefinitionsMatchExecutedSQL",
     # Section 15 regression fixed here
     "TestReferralSecureAdminOwnerBoundary",
+    # HQ control (KG4): individual wallets, help centre, notifications
+    "TestPostgresWalletHolderRestrictionAdjustmentAndPinReset", "TestHelpCentreArticlesAndCategoriesThroughOwnerExecutor", "TestHelpCentreMigrationReplayAndRollback", "TestNotificationTemplatesResendAndMinimizedReads", "TestMigrationEmbedsSharedCommandLedgerVerbatim",
 }
 missing = sorted(required - passed)
 assert not missing, f"Missing Sections 16-38 scenarios: {missing}"

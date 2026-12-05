@@ -307,32 +307,7 @@ func (s *Service) ChangeStatus(ctx context.Context, input ChangeStatusInput) err
 	}
 
 	err = database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
-		if err := s.opts.Providers.TransitionMembership(ctx, tx, input.Tenant.OrganizationID,
-			input.MembershipID, input.TargetStatus, expected, models.HistoryEntry{
-				ActorType:     string(input.Tenant.ActorType),
-				ActorID:       input.Tenant.ActorID,
-				ReasonCode:    input.ReasonCode,
-				RequestID:     input.Tenant.RequestID,
-				CorrelationID: input.Tenant.CorrelationID,
-			}); err != nil {
-			return concurrency.AsConflict(err)
-		}
-
-		entry := audit.EntryFromTenant(input.Tenant, "provider.status_changed", "provider_membership", input.MembershipID)
-		entry.PreviousValues = map[string]any{"status": membership.Status}
-		entry.NewValues = map[string]any{"status": input.TargetStatus}
-		entry.Reason = input.ReasonCode
-		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
-			return err
-		}
-
-		return s.opts.Events.Publish(ctx, tx, providerEventFor(input.TargetStatus), "provider_membership",
-			input.MembershipID, expected+1, input.Tenant.OrganizationID, input.Tenant.CorrelationID,
-			map[string]any{
-				"membershipId":   input.MembershipID,
-				"organizationId": input.Tenant.OrganizationID,
-				"status":         input.TargetStatus,
-			})
+		return s.transitionTx(ctx, tx, input, membership.Status, expected)
 	})
 	if err != nil {
 		return err
@@ -350,6 +325,59 @@ func (s *Service) ChangeStatus(ctx context.Context, input ChangeStatusInput) err
 		}
 	}
 	return nil
+}
+
+// ChangeStatusTx applies a membership status change inside the caller's
+// transaction, through the same state machine, history, audit and outbox
+// event as ChangeStatus. ExpectedVersion is required. The direct call that
+// revokes organization eligibility in the provider service is not made here
+// (it is not transactional); that service learns of the change from the
+// organization.provider.* event this transaction publishes.
+func (s *Service) ChangeStatusTx(ctx context.Context, tx pgx.Tx, input ChangeStatusInput) error {
+	if input.ExpectedVersion < 1 {
+		return concurrency.ErrVersionMismatch
+	}
+	membership, err := s.opts.Providers.GetMembership(ctx, input.Tenant.OrganizationID, input.MembershipID)
+	if err != nil {
+		if errors.Is(err, providerrepos.ErrNotFound) {
+			return apperrors.NotFound("Provider not found.", nil)
+		}
+		return err
+	}
+	if !models.CanTransition(membership.Status, input.TargetStatus) {
+		return errorcodes.Conflict(errorcodes.ProviderMembershipNotActive,
+			"This provider cannot move to that state right now.")
+	}
+	return s.transitionTx(ctx, tx, input, membership.Status, input.ExpectedVersion)
+}
+
+func (s *Service) transitionTx(ctx context.Context, tx pgx.Tx, input ChangeStatusInput, previous string, expected int64) error {
+	if err := s.opts.Providers.TransitionMembership(ctx, tx, input.Tenant.OrganizationID,
+		input.MembershipID, input.TargetStatus, expected, models.HistoryEntry{
+			ActorType:     string(input.Tenant.ActorType),
+			ActorID:       input.Tenant.ActorID,
+			ReasonCode:    input.ReasonCode,
+			RequestID:     input.Tenant.RequestID,
+			CorrelationID: input.Tenant.CorrelationID,
+		}); err != nil {
+		return concurrency.AsConflict(err)
+	}
+
+	entry := audit.EntryFromTenant(input.Tenant, "provider.status_changed", "provider_membership", input.MembershipID)
+	entry.PreviousValues = map[string]any{"status": previous}
+	entry.NewValues = map[string]any{"status": input.TargetStatus}
+	entry.Reason = input.ReasonCode
+	if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+
+	return s.opts.Events.Publish(ctx, tx, providerEventFor(input.TargetStatus), "provider_membership",
+		input.MembershipID, expected+1, input.Tenant.OrganizationID, input.Tenant.CorrelationID,
+		map[string]any{
+			"membershipId":   input.MembershipID,
+			"organizationId": input.Tenant.OrganizationID,
+			"status":         input.TargetStatus,
+		})
 }
 
 func providerEventFor(status string) string {

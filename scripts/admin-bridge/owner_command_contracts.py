@@ -14,12 +14,13 @@ DOMAINS = {
     "referral": ("referral-service", "referral.admin-command.v1", "REFERRAL"),
     "support": ("support-dispute-service", "support.admin-command.v1", "SUPPORT_DISPUTE"),
     "verification": ("verification-compliance-service", "verification.admin-command.v1", "VERIFICATION_COMPLIANCE"),
+    "notification": ("notification-service", "notification.admin-command.v1", "NOTIFICATION"),
     # KG4: partner API accounts and keys (partner-web-service).
     "partner": ("partner-web-service", "partner.admin-command.v1", "PARTNER"),
 }
 # Owner domains whose command schemas are additive families (their contract
 # enum is specialized) so pinned v1 schemas of earlier owners never widen.
-FAMILIES = {"vendor": "Vendor", "referral": "Referral", "support": "Support", "verification": "Verification", "partner": "Partner"}
+FAMILIES = {"vendor": "Vendor", "referral": "Referral", "support": "Support", "verification": "Verification", "notification": "Notification", "partner": "Partner"}
 ROUTES = [
     # suffix, bridge path, method, permission kind, state, risk
     ("submit", "/{d}/commands", "POST", "execute", "AVAILABLE", "R3"),
@@ -31,7 +32,7 @@ ROUTES = [
 ]
 SOURCE = {"submit": "POST /internal/{d}/v1/admin/commands", "readback": "GET /internal/{d}/v1/admin/commands/{kind}/{id}/{key}", "history": "GET /internal/{d}/v1/admin/commands/{kind}/{id}", "approval.propose": "Bridge-local two-person approval", "approval.read": "Bridge-local two-person approval", "approval.decide": "Bridge-local two-person approval"}
 SEGMENT = {"fleet": "fleet-partner", "wallet": "payment-wallet"}
-FLAG = {"vendor":"ADMIN_VENDOR_WRITES_ENABLED","customer": "ADMIN_CUSTOMER_WRITES_ENABLED", "taxi": "ADMIN_TAXI_WRITES_ENABLED", "dispatch": "ADMIN_DISPATCH_RECOVERY_ENABLED", "hauling": "ADMIN_HAULING_RECOVERY_ENABLED", "fleet": "ADMIN_FLEET_WRITES_ENABLED", "wallet": "ADMIN_WALLET_WRITES_ENABLED", "referral": "ADMIN_REFERRAL_WRITES_ENABLED", "support": "ADMIN_SUPPORT_WRITES_ENABLED", "verification": "ADMIN_VERIFICATION_WRITES_ENABLED", "partner": "ADMIN_PARTNER_WRITES_ENABLED"}
+FLAG = {"vendor":"ADMIN_VENDOR_WRITES_ENABLED","customer": "ADMIN_CUSTOMER_WRITES_ENABLED", "taxi": "ADMIN_TAXI_WRITES_ENABLED", "dispatch": "ADMIN_DISPATCH_RECOVERY_ENABLED", "hauling": "ADMIN_HAULING_RECOVERY_ENABLED", "fleet": "ADMIN_FLEET_WRITES_ENABLED", "wallet": "ADMIN_WALLET_WRITES_ENABLED", "referral": "ADMIN_REFERRAL_WRITES_ENABLED", "support": "ADMIN_SUPPORT_WRITES_ENABLED", "verification": "ADMIN_VERIFICATION_WRITES_ENABLED", "notification": "ADMIN_NOTIFICATION_WRITES_ENABLED", "partner": "ADMIN_PARTNER_WRITES_ENABLED"}
 TESTS = ["TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly", "TestPostgresOwnerCommandUncertainOutcomeReconcilesWithoutResubmit", "TestPostgresOwnerCommandRefusalAndSupersessionReleaseOnlyProvenSlots", "TestPostgresOwnerCommandBridgeMTLSRoundTrip"]
 
 
@@ -95,10 +96,11 @@ def schemas(obj, string, opaque, response_scope):
     for domain, prefix in FAMILIES.items():
         family = copy.deepcopy(base)
         specialize(family, domain)
-        if domain == "referral":
-            # Campaign terms travel as one TEXT_BLOCK parameter (owner limit
-            # 6000 bytes); every other Referral parameter keeps its own,
-            # smaller owner-declared bound.
+        if domain in ("referral", "support", "notification"):
+            # Campaign terms, help-article bodies and notification template
+            # bodies travel as one TEXT_BLOCK parameter (owner limit at most
+            # 6000 bytes); every other parameter keeps its own, smaller
+            # owner-declared bound.
             for name in ("OwnerCommandSubmission", "OwnerCommandProposal"):
                 family[name]["properties"]["params"]["additionalProperties"] = string(minLength=1, maxLength=6000)
         additions.update({prefix + name: value for name, value in family.items()})

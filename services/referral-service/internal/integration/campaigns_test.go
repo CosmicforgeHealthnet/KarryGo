@@ -470,6 +470,63 @@ func TestCampaignLeaderboardRanking(t *testing.T) {
 	if err != nil || len(admin.Entries) != 2 || admin.Entries[0].Metric != 150_000 || admin.Metric != "REWARD_KOBO" {
 		t.Fatalf("reward board %+v %v", admin, err)
 	}
+
+	// The admin projection: a header plus pages of ten "<rank>:<person>:<metric>".
+	ctx := context.Background()
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	header, err := adminresources.Source().Read(ctx, tx, "campaign-leaderboards", "TOP_REFERRERS", false)
+	if err != nil || adminowner.ValidateResource(header, adminowner.ReferralProfile().Definitions["campaign-leaderboards"]) != nil {
+		t.Fatalf("header %+v %v", header, err)
+	}
+	counters := map[string]int64{}
+	for _, c := range header.Counters {
+		if c.Value != nil {
+			counters[c.Name] = *c.Value
+		}
+	}
+	if counters["entries"] != 2 || counters["leaderboard_size"] != 2 || counters["pages"] != 1 {
+		t.Fatalf("header counters %v", counters)
+	}
+	page, err := adminresources.Source().Read(ctx, tx, "campaign-leaderboard-pages", "TOP_REFERRERS:1", false)
+	if err != nil || adminowner.ValidateResource(page, adminowner.ReferralProfile().Definitions["campaign-leaderboard-pages"]) != nil {
+		t.Fatalf("page %+v %v", page, err)
+	}
+	want := map[string]string{"metric": "REWARD_KOBO", "entry_01": "1:" + admin.Entries[0].PersonID + ":150000", "entry_02": "2:" + admin.Entries[1].PersonID + ":100000", "entry_03": ""}
+	for _, d := range page.Dimensions {
+		expected, check := want[d.Name]
+		got := ""
+		if d.Value != nil {
+			got = *d.Value
+		}
+		if check && got != expected {
+			t.Fatalf("%s = %q, want %q", d.Name, got, expected)
+		}
+	}
+	if _, err := adminresources.Source().Read(ctx, tx, "campaign-leaderboard-pages", "TOP_REFERRERS:2", false); err == nil {
+		t.Fatal("a page beyond the leaderboard size exists")
+	}
+	performance, err := adminresources.Source().Read(ctx, tx, "campaign-performance", "TOP_REFERRERS", false)
+	if err != nil || adminowner.ValidateResource(performance, adminowner.ReferralProfile().Definitions["campaign-performance"]) != nil {
+		t.Fatalf("performance %+v %v", performance, err)
+	}
+	for _, c := range performance.Counters {
+		if c.Name == "referrals_qualified" && (c.Value == nil || *c.Value != 6) {
+			t.Fatalf("qualified referrals %+v", c)
+		}
+	}
+	for _, kind := range []string{"campaign-performance", "campaign-leaderboard-pages"} {
+		ref := "TOP_REFERRERS"
+		if kind == "campaign-leaderboard-pages" {
+			ref += ":1"
+		}
+		if _, err := adminresources.Source().Binding(ctx, tx, kind, ref); err != nil {
+			t.Fatalf("binding %s: %v", kind, err)
+		}
+	}
 }
 
 func TestCampaignScheduler(t *testing.T) {
@@ -509,12 +566,8 @@ func TestCampaignAdminCommandsThroughOwnerLedger(t *testing.T) {
 	p := newProgramme(t)
 	ensureProgramme(t, p)
 	ctx := context.Background()
+	// No native Referral grant: HQ permissions authorize campaign commands.
 	staff := "marketing-lead-" + uuid.NewString()
-	for _, permission := range []string{"referral.campaign.manage", "referral.programmes.read", "referral.campaigns.read"} {
-		if _, err := p.pool.Exec(ctx, `INSERT INTO referral_admin_staff_grants(id,staff_ref,permission,granted_by,approval_ref) VALUES($1,$2,$3,'test-owner','test-only-approval')`, uuid.NewString(), staff, permission); err != nil {
-			t.Fatal(err)
-		}
-	}
 	scope := adminpolicy.Scope{Product: "karryam", Market: "TEST-MARKET", Zone: "TEST-ZONE", Organization: "TEST-ORGANIZATION", Tenant: "TEST-TENANT"}
 	spec := admincommands.Spec()
 	policy := policyfixture.New(t, scope, spec.Owner, spec.Capability, spec.Contract)
@@ -632,6 +685,14 @@ func TestCampaignAdminCommandsThroughOwnerLedger(t *testing.T) {
 	}
 	if err := adminowner.ValidateResource(board, adminowner.ReferralProfile().Definitions["campaign-leaderboards"]); err != nil {
 		t.Fatalf("leaderboard projection violates the contract: %v", err)
+	}
+	perf, err := adminresources.Source().Read(ctx, tx, "campaign-performance", code, false)
+	if err != nil || adminowner.ValidateResource(perf, adminowner.ReferralProfile().Definitions["campaign-performance"]) != nil {
+		t.Fatalf("performance projection %+v %v", perf, err)
+	}
+	firstPage, err := adminresources.Source().Read(ctx, tx, "campaign-leaderboard-pages", code+":1", false)
+	if err != nil || adminowner.ValidateResource(firstPage, adminowner.ReferralProfile().Definitions["campaign-leaderboard-pages"]) != nil {
+		t.Fatalf("leaderboard page projection %+v %v", firstPage, err)
 	}
 	programme, err := adminresources.Source().Read(ctx, tx, "programmes", programmeID, false)
 	if err != nil || adminowner.ValidateResource(programme, adminowner.ReferralProfile().Definitions["programmes"]) != nil {

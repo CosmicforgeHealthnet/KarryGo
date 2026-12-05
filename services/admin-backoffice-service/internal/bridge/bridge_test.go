@@ -115,7 +115,7 @@ func newFixture(t *testing.T) *fixture {
 	// delegate only their specific permissions; the production 128-entry bound
 	// must not grow with the capability catalogue.
 	for _, c := range contract.Matrix() {
-		if strings.HasPrefix(c.Permission, "vendor.") || strings.HasPrefix(c.Permission, "wallet.") || strings.HasPrefix(c.Permission, "referral.") || strings.HasPrefix(c.Permission, "support.") || strings.HasPrefix(c.Permission, "verification.") || strings.HasPrefix(c.Permission, "hq.") || strings.HasPrefix(c.Permission, "pricing.") || strings.HasPrefix(c.Permission, "partner.") {
+		if strings.HasPrefix(c.Permission, "vendor.") || strings.HasPrefix(c.Permission, "wallet.") || strings.HasPrefix(c.Permission, "referral.") || strings.HasPrefix(c.Permission, "support.") || strings.HasPrefix(c.Permission, "verification.") || strings.HasPrefix(c.Permission, "notification.") || strings.HasPrefix(c.Permission, "hq.") || strings.HasPrefix(c.Permission, "pricing.") || strings.HasPrefix(c.Permission, "partner.") || kg4Permissions[c.Permission] {
 			continue
 		}
 		if !config.Contains(permissions, c.Permission) {
@@ -354,4 +354,13 @@ func TestMalformedInputs(t *testing.T) {
 	if w := invoke(f.b, f.request(t, "POST", "/operations"+scopeQuery, bytes.Repeat([]byte("x"), 32769))); w.Code != 413 {
 		t.Fatal("oversized request accepted", w.Code)
 	}
+}
+
+// kg4Permissions are the HQ-control reads added for riders, payroll and
+// booking cancellations. Like the domains above, they stay out of the default
+// fixture so it keeps within the production 128-entry permission bound.
+var kg4Permissions = map[string]bool{
+	"dispatch.rider_verification.read": true, "dispatch.rider_documents.read": true, "dispatch.rider_availability.read": true,
+	"dispatch.booking_cancellations.read": true, "taxi.booking_cancellations.read": true, "hauling.booking_cancellations.read": true,
+	"fleet.payroll_runs.read": true, "fleet.payroll_entries.read": true,
 }

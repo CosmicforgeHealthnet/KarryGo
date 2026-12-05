@@ -258,7 +258,10 @@ func ownerCommandBridgeMTLSRoundTrip(t *testing.T, domain string) {
 	if code, _ := call("staff-2", "POST", "/"+spec.Domain+"/command-approvals/"+approvalID+"/decisions"+suffix, decision); code != 410 {
 		t.Fatal("decision", code)
 	}
-	submission := admincommand.Submission{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: kind, SubjectID: subject, Action: action, ExpectedVersion: 0, IdempotencyKey: uuid.NewString(), ReasonCode: "SAFETY_REVIEW", Params: params, ApprovalID: approvalID, RequestedAt: time.Now().UTC().Add(-time.Second)}
+	// HQ fixed (and digest-bound) the command when it created the action
+	// request, hours before the approval: an approved command's requested_at
+	// is bounded by the approval, not by the five-minute submission window.
+	submission := admincommand.Submission{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: kind, SubjectID: subject, Action: action, ExpectedVersion: 0, IdempotencyKey: uuid.NewString(), ReasonCode: "SAFETY_REVIEW", Params: params, ApprovalID: approvalID, RequestedAt: time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)}
 	body, _ := json.Marshal(submission)
 	if code, _ := call("staff-1", "POST", "/"+spec.Domain+"/commands"+suffix, body); code != 409 {
 		t.Fatal("approval-required command ran without an HQ approval", code)

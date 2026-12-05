@@ -209,6 +209,92 @@ class StagingPairingDispatchTest(unittest.TestCase):
         self.assertEqual(self.fleet_env.read_text(), body)
 
 
+class StagingPairingDispatchCallbackTest(unittest.TestCase):
+    """Verification -> Dispatch decision callbacks keep Dispatch's built-in callers."""
+
+    run_pairing = StagingPairingKeygenTest.run_pairing
+    PAIR = "PAIR verification-compliance-service driver-dispatch-delivery-service\n"
+
+    def setUp(self):
+        StagingPairingKeygenTest.setUp(self)
+        opt = self.tmp / "opt"
+        self.verification_env = opt / "verification-service" / "verification.env"
+        self.dispatch_env = opt / "dispatch-delivery-service" / "dispatch.env"
+        for path in (self.verification_env, self.dispatch_env):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("APP_ENV=staging\n")
+            path.chmod(0o600)
+
+    def values(self, path):
+        return dict(l.split("=", 1) for l in path.read_text().splitlines() if "=" in l)
+
+    def callers(self):
+        return dict(e.split("=", 1) for e in self.values(self.dispatch_env)["DISPATCH_SERVICE_SECRETS"].split(","))
+
+    def builtin(self):
+        source = (ROOT / "services" / "driver-dispatch-delivery-service" / "internal" / "config" / "config.go").read_text()
+        match = re.search(r'getEnv\("DISPATCH_SERVICE_SECRETS", "([^"]*)"\)', source)
+        self.assertIsNotNone(match, "Dispatch DISPATCH_SERVICE_SECRETS default not found")
+        return dict(e.split("=", 1) for e in match.group(1).split(","))
+
+    def test_builtin_list_in_script_matches_dispatch_code_default(self):
+        script = SCRIPT.read_text()
+        match = re.search(r'\("driver-dispatch-delivery-service", "DISPATCH_SERVICE_SECRETS"\):\s*"([^"]*)"', script)
+        self.assertIsNotNone(match)
+        self.assertEqual(dict(e.split("=", 1) for e in match.group(1).split(",")), self.builtin())
+
+    def assert_paired_keeping(self, expected_others, result):
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        callers = self.callers()
+        secret = self.values(self.verification_env)["VERIFICATION_COMPLIANCE_DISPATCH_CALLBACK_SECRET"]
+        self.assertEqual(callers.pop("verification-compliance-service"), secret)
+        self.assertEqual(callers, expected_others)
+        self.assertNotIn(secret, result.stdout + result.stderr)
+        for value in expected_others.values():
+            self.assertNotIn(value, result.stdout + result.stderr)
+
+    def test_absent_list_is_written_out_with_builtin_callers_then_paired(self):
+        result = self.run_pairing(self.PAIR)
+        self.assertIn("written out explicitly", result.stdout)
+        self.assert_paired_keeping(self.builtin(), result)
+
+    def test_empty_list_counts_as_builtin(self):
+        self.dispatch_env.write_text("APP_ENV=staging\nDISPATCH_SERVICE_SECRETS=\n")
+        self.assert_paired_keeping(self.builtin(), self.run_pairing(self.PAIR))
+
+    def test_explicit_list_is_merged_not_replaced(self):
+        self.dispatch_env.write_text("APP_ENV=staging\nDISPATCH_SERVICE_SECRETS=support-dispute-service=s1,admin-backoffice-service=a1\n")
+        result = self.run_pairing(self.PAIR)
+        self.assertNotIn("written out explicitly", result.stdout)
+        self.assert_paired_keeping({"support-dispute-service": "s1", "admin-backoffice-service": "a1"}, result)
+
+    def test_second_run_changes_nothing(self):
+        self.assertEqual(self.run_pairing(self.PAIR).returncode, 0)
+        before = (self.dispatch_env.read_text(), self.verification_env.read_text())
+        result = self.run_pairing(self.PAIR)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("already paired", result.stdout)
+        self.assertEqual((self.dispatch_env.read_text(), self.verification_env.read_text()), before)
+
+    def test_committed_pairings_pair_dispatch_callbacks(self):
+        lines = (ROOT / "deploy" / "platform" / "staging-pairings.txt").read_text().splitlines()
+        self.assertIn(self.PAIR.strip(), lines)
+        self.assertIn("URL verification-compliance-service VERIFICATION_COMPLIANCE_DISPATCH_CALLBACK_URL="
+                      "http://karrygo-dispatch-delivery-service:8103 requires=driver-dispatch-delivery-service", lines)
+
+    def test_support_explicitly_empty_list_is_still_refused(self):
+        support_env = self.tmp / "opt" / "support-dispute-service" / "support.env"
+        fleet_env = self.tmp / "opt" / "fleet-partner-service" / "fleet.service.env"
+        for path, body in ((support_env, "APP_ENV=staging\nSUPPORT_DISPUTE_SERVICE_SECRETS=\n"), (fleet_env, "APP_ENV=staging\n")):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+            path.chmod(0o600)
+        result = self.run_pairing("PAIR fleet-partner-service support-dispute-service\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not set explicitly", result.stdout + result.stderr)
+        self.assertEqual(support_env.read_text(), "APP_ENV=staging\nSUPPORT_DISPUTE_SERVICE_SECRETS=\n")
+
+
 if __name__ == "__main__":
     unittest.main()
 

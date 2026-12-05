@@ -38,16 +38,11 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 	if e.Referral == nil {
 		return out, admincommand.ErrDisabled
 	}
-	permission := "referral.review.manage"
-	switch {
-	case in.Action == "REVERSE_REWARD":
-		permission = "referral.reward.reverse"
-	case referralmodels.IsCampaignAction(in.Action):
-		permission = "referral.campaign.manage"
-	}
-	if err := adminresources.RequireMutationGrant(ctx, tx, in.Staff, permission); err != nil {
-		return out, admincommand.ErrNotFound
-	}
+	// Bridge commands are authorized by Centralized Admin (HQ permission,
+	// five-dimension scope, signed policy and, where declared, an independent
+	// HQ approval). Referral's native referral_admin_staff_grants are not
+	// consulted again (KG1); Referral's own state machines, version fences and
+	// admin-action audit still decide the outcome.
 	var version int64
 	var prior, next string
 	var err error

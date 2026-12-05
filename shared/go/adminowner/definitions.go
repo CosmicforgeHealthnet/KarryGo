@@ -34,6 +34,9 @@ func Profiles() []Profile {
 			// on the row; every dimension needs an owner-signed context.
 			"goods-missions": makeDef("taxi", "goods-missions", "taxi.goods_missions.read", []string{"execution", "plan_binding", "custody"}, nil, []string{"provider", "vehicle"}),
 			"incidents":      makeDef("taxi", "incidents", "taxi.incidents.read", []string{"subject_type", "category", "severity"}, nil, []string{"provider", "vehicle", "booking"}),
+			// HQ-approved cancellation requests and the outcome of executing
+			// each one through Taxi's own cancel path.
+			"booking-cancellations": makeDef("taxi", "booking-cancellations", "taxi.booking_cancellations.read", []string{"subject_kind", "reason_code", "outcome"}, []string{"attempts"}, []string{"booking"}),
 		}},
 		{Owner: "driver-dispatch-delivery-service", Domain: "dispatch", Prefix: "DISPATCH", Path: "/internal/dispatch/v1/admin", Definitions: map[string]Definition{
 			"incident-recovery-status": makeDef("dispatch", "incident-recovery-status", "dispatch.incident_recovery.read", []string{"recovery_result", "replacement_strategy", "next_attempt_at_utc", "deadline_utc"}, []string{"recovery_attempts", "captured_trip_revision"}, []string{"trip", "original_provider", "replacement_provider"}),
@@ -54,18 +57,25 @@ func Profiles() []Profile {
 			// that has no dispatch_bookings row.
 			"partner-requests": makeDef("dispatch", "partner-requests", "dispatch.partner_requests.read", []string{"execution", "service_type"}, nil, []string{"provider"}),
 			"custody-missions": makeDef("dispatch", "custody-missions", "dispatch.custody.read", []string{"phase", "handover", "return"}, nil, []string{"mission"}),
+			// Rider onboarding verification steps, document metadata (never the
+			// file location) and availability, read straight from Dispatch.
+			"rider-verification-steps": makeDef("dispatch", "rider-verification-steps", "dispatch.rider_verification.read", []string{"step", "optional", "auto_confirmed", "confirm_method"}, nil, []string{"provider"}),
+			"rider-documents":          makeDef("dispatch", "rider-documents", "dispatch.rider_documents.read", []string{"document_type", "mime_type"}, []string{"file_size"}, []string{"provider", "verification_step"}),
+			"rider-availability":       makeDef("dispatch", "rider-availability", "dispatch.rider_availability.read", []string{"verified_to_go_online", "session_start"}, nil, []string{"provider"}),
+			"booking-cancellations":    makeDef("dispatch", "booking-cancellations", "dispatch.booking_cancellations.read", []string{"subject_kind", "reason_code", "outcome"}, []string{"attempts"}, []string{"booking"}),
 		}},
 		{Owner: "driver-hauling-service", Domain: "hauling", Prefix: "HAULING", Path: "/internal/hauling/v1/admin", Definitions: map[string]Definition{
-			"booking-cargo-inputs": makeDef("hauling", "booking-cargo-inputs", "hauling.cargo_inputs.read", []string{"preferred_truck_type", "fragile_handling_required"}, []string{"recorded_weight_kg", "normalized_weight_grams"}, nil),
-			"product-eligibility":  makeDef("hauling", "product-eligibility", "hauling.product_eligibility.read", []string{"product", "policy_revision", "effective_window", "effective_at_utc", "expires_at_utc", "record_window_usable", "inspection_reference_recorded", "certification_reference_recorded"}, []string{"authority_source_revision"}, []string{"provider", "truck"}),
-			"fit-decisions":        makeDef("hauling", "fit-decisions", "hauling.fit_decisions.read", []string{"shadow", "policy_revision"}, []string{"captured_capability_revision"}, []string{"booking", "provider", "truck", "mission"}),
-			"restrictions":         makeDef("hauling", "restrictions", "hauling.restrictions.read", []string{"subject_type", "reason"}, []string{"source_revision"}, []string{"subject"}),
-			"custody-missions":     makeDef("hauling", "custody-missions", "hauling.custody.read", []string{"phase", "handover", "return"}, nil, []string{"mission"}),
-			"providers":            makeDef("hauling", "providers", "hauling.providers.read", providerDimensions, nil, nil),
-			"trucks":               makeDef("hauling", "trucks", "hauling.trucks.read", append(append([]string{}, assetDimensions...), []string{"enclosed", "weather_protected", "upright_safe", "fragile_safe", "refrigerated", "tail_lift", "crane", "hydraulic", "loading_ramp", "trailer_capable", "insurance_valid"}...), []string{"capacity_kg", "max_payload_grams", "internal_length_mm", "internal_width_mm", "internal_height_mm", "usable_volume_ml", "opening_width_mm", "opening_height_mm", "axle_count", "capability_version", "capability_source_version"}, []string{"provider"}),
-			"recoveries":           makeDef("hauling", "recoveries", "hauling.recovery.read", []string{"trigger", "custody_transfer_required"}, nil, []string{"booking", "mission", "original_provider", "original_truck", "replacement_provider", "replacement_truck"}),
-			"missions":             makeDef("hauling", "missions", "hauling.missions.read", missionDimensions, []string{"cargo_weight_kg"}, []string{"provider", "vehicle", "fleet_assignment", "fleet_response"}),
-			"inspections":          {Kind: "inspections", Capability: "hauling.inspections.read", SourceContract: "hauling.admin-inspection.v1", Dimensions: []string{"inspection_kind", "conclusion", "performed_on", "valid_until"}, Counters: []string{"evidence_count"}, References: []string{"truck", "provider"}},
+			"booking-cargo-inputs":  makeDef("hauling", "booking-cargo-inputs", "hauling.cargo_inputs.read", []string{"preferred_truck_type", "fragile_handling_required"}, []string{"recorded_weight_kg", "normalized_weight_grams"}, nil),
+			"product-eligibility":   makeDef("hauling", "product-eligibility", "hauling.product_eligibility.read", []string{"product", "policy_revision", "effective_window", "effective_at_utc", "expires_at_utc", "record_window_usable", "inspection_reference_recorded", "certification_reference_recorded"}, []string{"authority_source_revision"}, []string{"provider", "truck"}),
+			"fit-decisions":         makeDef("hauling", "fit-decisions", "hauling.fit_decisions.read", []string{"shadow", "policy_revision"}, []string{"captured_capability_revision"}, []string{"booking", "provider", "truck", "mission"}),
+			"restrictions":          makeDef("hauling", "restrictions", "hauling.restrictions.read", []string{"subject_type", "reason"}, []string{"source_revision"}, []string{"subject"}),
+			"custody-missions":      makeDef("hauling", "custody-missions", "hauling.custody.read", []string{"phase", "handover", "return"}, nil, []string{"mission"}),
+			"providers":             makeDef("hauling", "providers", "hauling.providers.read", providerDimensions, nil, nil),
+			"trucks":                makeDef("hauling", "trucks", "hauling.trucks.read", append(append([]string{}, assetDimensions...), []string{"enclosed", "weather_protected", "upright_safe", "fragile_safe", "refrigerated", "tail_lift", "crane", "hydraulic", "loading_ramp", "trailer_capable", "insurance_valid"}...), []string{"capacity_kg", "max_payload_grams", "internal_length_mm", "internal_width_mm", "internal_height_mm", "usable_volume_ml", "opening_width_mm", "opening_height_mm", "axle_count", "capability_version", "capability_source_version"}, []string{"provider"}),
+			"recoveries":            makeDef("hauling", "recoveries", "hauling.recovery.read", []string{"trigger", "custody_transfer_required"}, nil, []string{"booking", "mission", "original_provider", "original_truck", "replacement_provider", "replacement_truck"}),
+			"missions":              makeDef("hauling", "missions", "hauling.missions.read", missionDimensions, []string{"cargo_weight_kg"}, []string{"provider", "vehicle", "fleet_assignment", "fleet_response"}),
+			"booking-cancellations": makeDef("hauling", "booking-cancellations", "hauling.booking_cancellations.read", []string{"subject_kind", "reason_code", "outcome"}, []string{"attempts"}, []string{"booking"}),
+			"inspections":           {Kind: "inspections", Capability: "hauling.inspections.read", SourceContract: "hauling.admin-inspection.v1", Dimensions: []string{"inspection_kind", "conclusion", "performed_on", "valid_until"}, Counters: []string{"evidence_count"}, References: []string{"truck", "provider"}},
 		}},
 		{Owner: "fleet-partner-service", Domain: "fleet", Prefix: "FLEET_PARTNER", Path: "/internal/fleet-partner/v1/admin", Definitions: map[string]Definition{
 			"organizations":          makeDef("fleet", "organizations", "fleet.organizations.read", []string{"country", "currency", "timezone"}, nil, nil),
@@ -103,7 +113,12 @@ func Profiles() []Profile {
 			"shipments":           makeDef("fleet", "shipments", "fleet.shipments.read", []string{"planning", "custody", "return"}, nil, []string{"order", "branch"}),
 			"private-assignments": makeDef("fleet", "private-assignments", "fleet.private_assignments.read", []string{"execution_service", "work_origin"}, nil, []string{"provider", "vehicle", "shipment", "order"}),
 			"execution-links":     makeDef("fleet", "execution-links", "fleet.execution_links.read", []string{"execution_service"}, nil, []string{"provider", "vehicle", "shipment", "assignment", "response", "canonical_mission"}),
-			"investigations":      {Kind: "investigations", Capability: "fleet.investigations.read", SourceContract: "fleet.admin-investigation.v2", Dimensions: []string{"subject_kind", "category", "severity", "occurred_on", "finding", "closure"}, References: []string{"organization", "shipment", "private_assignment", "execution_link", "organization_subject", "asset", "contract", "incident", "route_plan", "route_optimization", "sla_measurement"}},
+			// Payroll runs (periods) and their per-provider entries. Gross,
+			// deduction and net are minor-unit integers; item breakdowns and
+			// wallet references are not disclosed.
+			"payroll-runs":    makeDef("fleet", "payroll-runs", "fleet.payroll_runs.read", []string{"period_start", "period_end", "currency"}, []string{"calculation_version"}, []string{"organization", "branch"}),
+			"payroll-entries": makeDef("fleet", "payroll-entries", "fleet.payroll_entries.read", []string{"currency"}, []string{"calculation_version", "gross_minor", "deduction_minor", "net_minor"}, []string{"organization", "payroll_run", "provider_membership"}),
+			"investigations":  {Kind: "investigations", Capability: "fleet.investigations.read", SourceContract: "fleet.admin-investigation.v2", Dimensions: []string{"subject_kind", "category", "severity", "occurred_on", "finding", "closure"}, References: []string{"organization", "shipment", "private_assignment", "execution_link", "organization_subject", "asset", "contract", "incident", "route_plan", "route_optimization", "sla_measurement"}},
 		}},
 	}
 	for i := range profiles {
@@ -151,7 +166,7 @@ func Profiles() []Profile {
 			profiles[i].Definitions["custody-missions"] = definition
 		}
 	}
-	return append(profiles, VendorProfile(), WalletProfile(), ReferralProfile(), SupportProfile(), VerificationProfile(), PartnerProfile())
+	return append(profiles, VendorProfile(), WalletProfile(), ReferralProfile(), SupportProfile(), VerificationProfile(), NotificationProfile(), PartnerProfile())
 }
 
 func ForOwner(owner string) (Profile, bool) {

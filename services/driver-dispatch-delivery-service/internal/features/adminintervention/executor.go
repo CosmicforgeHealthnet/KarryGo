@@ -81,6 +81,12 @@ func (e *Executor) apply(ctx context.Context, tx pgx.Tx, in admincommand.Executi
 		maxAttempts = 10
 	}
 	switch {
+	case in.Action == "SUSPEND_RIDER" && in.SubjectKind == SubjectRiders:
+		return suspendRider(ctx, tx, in)
+	case in.Action == "REINSTATE_RIDER" && in.SubjectKind == SubjectRiders:
+		return reinstateRider(ctx, tx, in)
+	case in.Action == "CANCEL_BOOKING" && in.SubjectKind == SubjectBookings:
+		return requestCancellation(ctx, tx, in)
 	case in.Action == "RETRY_INCIDENT_RECOVERY" && in.SubjectKind == deliveryrecovery.SubjectIncidents:
 		if !e.Engines.IncidentRecovery {
 			return deliveryrecovery.InterventionResult{}, deliveryrecovery.ErrInterventionRejected
@@ -115,7 +121,7 @@ func (e *Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executi
 	if err != nil {
 		return admincommand.Transition{}, err
 	}
-	if _, err = deliveryrecovery.InterventionState(ctx, tx, in.SubjectKind, in.SubjectID); err != nil {
+	if _, err = subjectState(ctx, tx, in.SubjectKind, in.SubjectID); err != nil {
 		return admincommand.Transition{}, domainError(err)
 	}
 	if version != in.ExpectedVersion {
@@ -175,11 +181,25 @@ func (e *Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int
 	if err != nil {
 		return 0, "", err
 	}
-	state, err := deliveryrecovery.InterventionState(ctx, tx, kind, id)
+	state, err := subjectState(ctx, tx, kind, id)
 	if err != nil {
 		return 0, "", domainError(err)
 	}
 	return version, state, nil
+}
+
+// subjectState is the live owner state of any command subject: rider account
+// standing and booking state here, recovery subjects from their engines.
+func subjectState(ctx context.Context, tx pgx.Tx, kind, id string) (string, error) {
+	switch kind {
+	case SubjectRiders:
+		state, _, err := riderState(ctx, tx, id, false)
+		return state, err
+	case SubjectBookings:
+		state, _, _, err := bookingState(ctx, tx, id, false)
+		return state, err
+	}
+	return deliveryrecovery.InterventionState(ctx, tx, kind, id)
 }
 
 // Runtime composes the signed command boundary from the already initialized

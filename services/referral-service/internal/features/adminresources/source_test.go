@@ -1,6 +1,8 @@
 package adminresources
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -17,6 +19,7 @@ func TestReferralOwnerProfileUsesFixedPrivacyMinimizedDictionary(t *testing.T) {
 		"admin-actions": "referral.admin_actions.read",
 		"programmes":    "referral.programmes.read", "campaigns": "referral.campaigns.read",
 		"campaign-leaderboards": "referral.campaign_leaderboards.read",
+		"campaign-performance":  "referral.campaign_performance.read", "campaign-leaderboard-pages": "referral.campaign_leaderboards.read",
 	}
 	if profile.Owner != Owner || profile.Path != "/internal/referral/v1/admin-owner" || len(profile.Definitions) != len(want) {
 		t.Fatalf("unexpected fixed Referral profile: owner=%q path=%q definitions=%d", profile.Owner, profile.Path, len(profile.Definitions))
@@ -37,5 +40,37 @@ func TestReferralOwnerProfileUsesFixedPrivacyMinimizedDictionary(t *testing.T) {
 	}
 	if Source() == nil {
 		t.Fatal("fixed Referral SQL source is unavailable")
+	}
+}
+
+// Every Referral owner kind must fit the pinned Bridge snapshot caps, read
+// from the contract itself so a tighter cap is caught here too.
+func TestReferralKindsFitThePinnedSnapshotCaps(t *testing.T) {
+	raw, err := os.ReadFile("../../../../admin-backoffice-service/docs/openapi/schemas/OwnerResourcesSnapshot.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Properties struct {
+			Items struct {
+				Items struct {
+					Properties map[string]struct {
+						MaxItems int `json:"maxItems"`
+					} `json:"properties"`
+				} `json:"items"`
+			} `json:"items"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	caps := schema.Properties.Items.Items.Properties
+	if caps["dimensions"].MaxItems == 0 || caps["counters"].MaxItems == 0 || caps["references"].MaxItems == 0 {
+		t.Fatalf("snapshot caps not found: %+v", caps)
+	}
+	for kind, d := range adminowner.ReferralProfile().Definitions {
+		if len(d.Dimensions) > caps["dimensions"].MaxItems || len(d.Counters) > caps["counters"].MaxItems || len(d.References) > caps["references"].MaxItems {
+			t.Errorf("%s: %d dimensions, %d counters, %d references exceed %d/%d/%d", kind, len(d.Dimensions), len(d.Counters), len(d.References), caps["dimensions"].MaxItems, caps["counters"].MaxItems, caps["references"].MaxItems)
+		}
 	}
 }
