@@ -26,6 +26,26 @@ func RegisterReceiverCredentialRead(engine *gin.Engine, h *Handler, customerSign
 	if h == nil || h.service == nil || !h.service.Enabled() {
 		return
 	}
+	// The customer app's route: under /api/v1/customer/dispatch, which the API
+	// gateway forwards to Dispatch with a customer token. It needs only the
+	// mission (the order's own-rider delivery), not the challenge reference.
+	app := engine.Group("/api/v1/customer/dispatch/vendor-owned/missions")
+	app.Use(sharedauth.BearerMiddleware(customerSigner, "customer", "customer"))
+	app.GET("/:missionRef/delivery-code", func(c *gin.Context) {
+		claims, ok := sharedauth.ClaimsFromContext(c)
+		if !ok || claims.Subject == "" {
+			httpx.Abort(c, apperrors.Unauthorized("Receiver authentication is required.", nil))
+			return
+		}
+		result, err := h.service.ReadCurrentCredential(c, c.Param("missionRef"), Delivery, claims.Subject)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+	})
+
 	receiver := engine.Group("/api/v1/customer/vendor-owned/missions")
 	receiver.Use(sharedauth.BearerMiddleware(customerSigner, "customer", "customer"))
 	receiver.GET("/:missionRef/handover/delivery/:challengeRef/credential", func(c *gin.Context) {
@@ -57,6 +77,28 @@ func Register(group *gin.RouterGroup, h *Handler, verifier *serviceauth.Verifier
 	g.POST("/:missionRef/receiver-changes", h.changeReceiver)
 	g.POST("/:missionRef/cancellations", h.cancel)
 	g.POST("/:missionRef/returns", h.issueReturn)
+	g.GET("/:missionRef/provider-credentials/:stage/:challengeRef", h.providerCredential)
+}
+
+// providerCredential gives Vendor the live pickup or return code for the
+// mission's bound rider, so the rider's app can show it to branch staff. The
+// repository refuses any holder but the mission's provider; delivery codes
+// stay with the receiver's own route. Vendor passes it through and never
+// stores it.
+func (h *Handler) providerCredential(c *gin.Context) {
+	stage := Stage(strings.ToUpper(c.Param("stage")))
+	provider := strings.TrimSpace(c.Query("provider_ref"))
+	if stage == Delivery || provider == "" {
+		fail(c, ErrInvalid)
+		return
+	}
+	result, err := h.service.ReadCredential(c, c.Param("missionRef"), c.Param("challengeRef"), stage, provider)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
 }
 
 func (h *Handler) issueReturn(c *gin.Context) {

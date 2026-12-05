@@ -356,3 +356,57 @@ func TestPostgresOwnerCommandSignedHTTPBoundaryAndClientProof(t *testing.T) {
 		t.Fatal("history discloses requesting staff identity")
 	}
 }
+
+func TestTextBlockParamCarriesBoundedMultiLineDocuments(t *testing.T) {
+	block := ParamSpec{Kind: ParamTextBlock, Max: MaxTextBlock}
+	if !block.valid("1. Eligibility.\n2. Rewards.\n\tSubject to review.") {
+		t.Fatal("multi-line terms refused")
+	}
+	for _, bad := range []string{"", " leading", "trailing\n", "carriage\rreturn", "nul\x00", strings.Repeat("x", MaxTextBlock+1), "bad \xff utf8"} {
+		if block.valid(bad) {
+			t.Fatalf("%q accepted", bad)
+		}
+	}
+	if (ParamSpec{Kind: ParamText}).valid("two\nlines") {
+		t.Fatal("plain TEXT accepted a line break")
+	}
+	spec := ReferralSpec()
+	for name, action := range spec.Actions {
+		if len(action.Params) > maxParams {
+			t.Fatalf("%s declares %d params", name, len(action.Params))
+		}
+	}
+	if !spec.Actions["ACTIVATE_CAMPAIGN"].RequiresApproval || !spec.Actions["SCHEDULE_CAMPAIGN"].RequiresApproval || !spec.Actions["END_CAMPAIGN"].RequiresApproval || !spec.Actions["INCREASE_CAMPAIGN_BUDGET"].RequiresApproval || spec.Actions["PAUSE_CAMPAIGN"].RequiresApproval {
+		t.Fatal("campaign approval declarations changed")
+	}
+}
+
+// A full campaign create and a near-limit terms document both fit the
+// Bridge submission envelope and validate against the Referral dictionary.
+func TestReferralCampaignSubmissionsFitTheEnvelope(t *testing.T) {
+	now := time.Now().UTC()
+	spec := ReferralSpec()
+	terms := strings.TrimSpace(strings.Repeat("Clause <a> & \"quoted\".\n", 230))
+	for action, params := range map[string]map[string]string{
+		"CREATE_CAMPAIGN_DRAFT":  {"name": strings.Repeat("n", 120), "description": strings.Repeat("d", 512), "audience": "BOTH", "markets": "lagos,abuja", "starts_at": "2026-12-20T00:00:00Z", "ends_at": "2027-01-20T00:00:00Z", "rules": "referrer_bonus=100000;customer_welcome=30000;first_booking=20000;driver_welcome=50000;driver_commission_bps=1500;driver_activation_jobs=3;driver_window_days=120;milestone5=200000;milestone10=1000000", "headline": strings.Repeat("h", 120), "body": strings.Repeat("b", 512), "images": "asset:media-1,url:https://cdn.example.test/x.png", "share_message": strings.Repeat("s", 280), "leaderboard": "metric=QUALIFIED_REFERRALS;size=10;visibility=PUBLIC", "prizes": strings.Repeat("p", 512), "requires_terms": "true", "budget_kobo": "500000000"},
+		"PUBLISH_CAMPAIGN_TERMS": {"title": "Terms", "body": terms, "content_sha256": strings.Repeat("a", 64)},
+	} {
+		submission := Submission{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: "programmes", SubjectID: "karryam", CaseRef: "DEC_DOUBLE", Action: action, ExpectedVersion: 0, IdempotencyKey: uuid.NewString(), ReasonCode: "MARKETING_PLAN", Params: params, RequestedAt: now}
+		raw, err := json.Marshal(submission)
+		if err != nil {
+			t.Fatal(err)
+		}
+		decoded, err := DecodeSubmission(raw)
+		if err != nil {
+			t.Fatalf("%s (%d bytes) does not fit the submission envelope: %v", action, len(raw), err)
+		}
+		command := decoded.Command()
+		if _, err := command.Validate(spec, now); err != nil {
+			t.Fatalf("%s invalid: %v", action, err)
+		}
+		raw, _ = json.Marshal(command)
+		if _, err := DecodeCommand(raw); err != nil {
+			t.Fatalf("%s (%d bytes) does not fit the owner command envelope: %v", action, len(raw), err)
+		}
+	}
+}

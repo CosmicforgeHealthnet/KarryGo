@@ -67,7 +67,7 @@ TEN-003: `internal/section66_tenant_scoping_test.go` finds the tenant tables fro
 
 ## Migrations, config, events, ADRs
 
-- Migration `000150_proof_evidence_supersession`: nullable self-referencing FKs, plus a partial unique index so a record is superseded at most once. Tip and marker updated in `section30contract/onboarding_migration_test.go`.
+- Migration `000151_proof_evidence_supersession`: nullable self-referencing FKs, plus a partial unique index so a record is superseded at most once. Tip and marker updated in `section30contract/onboarding_migration_test.go`.
 - No config fields and no new event names. The new metric names are counters only.
 - ADR-021 (`docs/adr/ADR-021-x5-section66-infrastructure-bound-tests.md`): the five infrastructure-bound IDs and the release evidence that closes each of them.
 - New error code constant in `internal/platform/errorcodes/errorcodes.go`: `provider_wallet_balance_unsettled`, which falls back to the catalogue code by HTTP status.

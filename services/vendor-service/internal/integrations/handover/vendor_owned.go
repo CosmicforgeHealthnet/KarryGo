@@ -69,6 +69,63 @@ func (a *VendorOwned) Read(ctx context.Context, b Binding, stage, correlation st
 	}
 	return data.toVendor(b)
 }
+
+// ProviderCredential is a live pickup or return code for the mission's bound
+// rider, read from Dispatch so the rider's app can show it to branch staff.
+// It is passed straight through and never stored.
+type ProviderCredential struct {
+	ChallengeRef string    `json:"challenge_ref"`
+	Version      int64     `json:"version"`
+	OTP          string    `json:"otp"`
+	QRToken      string    `json:"qr_token"`
+	ExpiresAt    time.Time `json:"expires_at"`
+}
+
+// ProviderCredential binds (idempotently) and reads the bound rider's live
+// code for stage (PICKUP or RETURN).
+func (a *VendorOwned) ProviderCredential(ctx context.Context, b Binding, stage string) (ProviderCredential, error) {
+	if b.Authority != "VENDOR_OWN_DELIVERY" || !b.Valid() || b.ProviderRef == "" || (stage != "PICKUP" && stage != "RETURN") {
+		return ProviderCredential{}, ErrInvalid
+	}
+	o, err := a.Read(ctx, b, stage, "")
+	if err != nil {
+		return ProviderCredential{}, err
+	}
+	if o.HandoverRef == "" {
+		return ProviderCredential{}, ErrUnavailable
+	}
+	out, err := a.readProviderCredential(ctx, b, stage, o.HandoverRef)
+	if err != ErrRejected {
+		return out, err
+	}
+	// Codes expire after Dispatch's challenge lifetime, often before the rider
+	// reaches the branch. Renew once per expired challenge, the same resend
+	// the branch's handover sheet uses, then read the new code.
+	body := map[string]any{"provider_ref": b.ProviderRef}
+	var data authorityObservation
+	if err = a.call(ctx, http.MethodPost, "/"+url.PathEscape(b.MissionRef)+"/handover/"+stage+"/resend", body,
+		"provider-credential-renew:"+o.HandoverRef, "", &data); err != nil {
+		return ProviderCredential{}, err
+	}
+	if o, err = a.Read(ctx, b, stage, ""); err != nil {
+		return ProviderCredential{}, err
+	}
+	if o.HandoverRef == "" {
+		return ProviderCredential{}, ErrUnavailable
+	}
+	return a.readProviderCredential(ctx, b, stage, o.HandoverRef)
+}
+
+func (a *VendorOwned) readProviderCredential(ctx context.Context, b Binding, stage, handoverRef string) (ProviderCredential, error) {
+	var out ProviderCredential
+	path := "/" + url.PathEscape(b.MissionRef) + "/provider-credentials/" + stage + "/" + url.PathEscape(handoverRef) +
+		"?provider_ref=" + url.QueryEscape(b.ProviderRef)
+	if err := a.call(ctx, http.MethodGet, path, nil, "", "", &out); err != nil {
+		return ProviderCredential{}, err
+	}
+	return out, nil
+}
+
 func (a *VendorOwned) ConfirmPickup(ctx context.Context, c Confirmation) (Observation, error) {
 	if c.Authority != "VENDOR_OWN_DELIVERY" || c.ProviderRef == "" || c.ManifestRef == "" || c.ManifestVersion < 1 {
 		return Observation{}, ErrInvalid
@@ -103,8 +160,20 @@ func (a *VendorOwned) EnsureReturn(ctx context.Context, b Binding, operation, co
 	return data.toVendor(b)
 }
 
+// ConfirmReturn resolves Dispatch's current return challenge. Older clients may
+// supply a reference; an explicit challenge reference must still match it.
 func (a *VendorOwned) ConfirmReturn(ctx context.Context, b Binding, handoverRef, method, credential, operation, correlation string) (Observation, error) {
-	body := map[string]any{"challenge_ref": handoverRef, "provider_ref": b.ProviderRef, "method": method, "credential": credential, "manifest_ref": b.ManifestRef, "manifest_version": b.ManifestVersion}
+	if (method != "OTP" && method != "QR") || credential == "" {
+		return Observation{}, ErrInvalid
+	}
+	current, err := a.Read(ctx, b, "RETURN", correlation)
+	if err != nil {
+		return Observation{}, err
+	}
+	if strings.HasPrefix(handoverRef, "vho_") && handoverRef != current.HandoverRef {
+		return Observation{}, ErrInvalid
+	}
+	body := map[string]any{"challenge_ref": current.HandoverRef, "provider_ref": b.ProviderRef, "method": method, "credential": credential, "manifest_ref": b.ManifestRef, "manifest_version": b.ManifestVersion}
 	var data authorityObservation
 	if err := a.call(ctx, http.MethodPost, "/"+url.PathEscape(b.MissionRef)+"/handover/RETURN/confirm", body, operation, correlation, &data); err != nil {
 		return Observation{}, err

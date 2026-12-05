@@ -4,6 +4,7 @@ package repositories
 import (
 	"context"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/database"
+	"cosmicforge/logistics/services/fleet-partner-service/internal/features/fleetchat"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/features/privateoperations/models"
 	"cosmicforge/logistics/services/fleet-partner-service/internal/platform/ids"
 	"encoding/json"
@@ -83,11 +84,21 @@ func (r *Repository) ListAssignments(ctx context.Context, org, status string) ([
 	return out, rows.Err()
 }
 func (r *Repository) SetAssignmentStatus(ctx context.Context, q database.Querier, org, id string, version int64, status, reason, note, replacement string) (models.Assignment, error) {
+	// The status before, for the chat (the update below is version-checked).
+	var previous string
+	if e := r.q(q).QueryRow(ctx, `SELECT status FROM fleet_partner_private_assignments WHERE organization_id=$1 AND id=$2`, org, id).Scan(&previous); e != nil && !errors.Is(e, pgx.ErrNoRows) {
+		return models.Assignment{}, e
+	}
 	a, e := scanA(r.q(q).QueryRow(ctx, `UPDATE fleet_partner_private_assignments SET status=$1,decline_reason=$2,decline_note=$3,replacement_assignment_id=NULLIF($4,''),accepted_at=CASE WHEN $1='ACCEPTED' THEN now() ELSE accepted_at END,declined_at=CASE WHEN $1='DECLINED' THEN now() ELSE declined_at END,expired_at=CASE WHEN $1='EXPIRED' THEN now() ELSE expired_at END,cancelled_at=CASE WHEN $1='CANCELLED' THEN now() ELSE cancelled_at END,version=version+1,updated_at=now() WHERE organization_id=$5 AND id=$6 AND version=$7 RETURNING `+acols, status, reason, note, replacement, org, id, version))
 	if errors.Is(e, ErrNotFound) {
 		return a, ErrConflict
 	}
-	return a, e
+	if e != nil {
+		return a, e
+	}
+	// The driver's chat with the company opens or closes with this move.
+	return a, fleetchat.Append(ctx, r.q(q), fleetchat.Move{AssignmentID: a.ID, OrganizationID: a.OrganizationID, ProviderID: a.ProviderID,
+		SourceService: a.ExecutionService, From: previous, To: a.Status, Version: a.Version})
 }
 func (r *Repository) CreateDecision(ctx context.Context, q database.Querier, d models.Decision) (models.Decision, error) {
 	d.ID = ids.New(PrefixDecision)

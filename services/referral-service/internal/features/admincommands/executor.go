@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"cosmicforge/logistics/services/referral-service/internal/features/adminresources"
+	referralmodels "cosmicforge/logistics/services/referral-service/internal/features/referrals/models"
 	referralusecases "cosmicforge/logistics/services/referral-service/internal/features/referrals/usecases"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminowner"
@@ -38,13 +39,26 @@ func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executio
 		return out, admincommand.ErrDisabled
 	}
 	permission := "referral.review.manage"
-	if in.Action == "REVERSE_REWARD" {
+	switch {
+	case in.Action == "REVERSE_REWARD":
 		permission = "referral.reward.reverse"
+	case referralmodels.IsCampaignAction(in.Action):
+		permission = "referral.campaign.manage"
 	}
 	if err := adminresources.RequireMutationGrant(ctx, tx, in.Staff, permission); err != nil {
 		return out, admincommand.ErrNotFound
 	}
-	version, prior, next, err := e.Referral.ApplyAdminCommandInTx(ctx, tx, in.Action, in.SubjectID, in.ExpectedVersion, referralusecases.AdminRequest{Caller: "admin-backoffice-service", PerformedBy: in.Staff, Reason: in.ReasonCode}, in.Params)
+	var version int64
+	var prior, next string
+	var err error
+	if referralmodels.IsCampaignAction(in.Action) {
+		version, prior, next, err = e.Referral.ApplyCampaignCommandInTx(ctx, tx, referralusecases.CampaignCommand{
+			Action: in.Action, ProgrammeID: in.SubjectID, CampaignCode: in.CaseRef, ExpectedVersion: in.ExpectedVersion,
+			PerformedBy: in.Staff, Reason: in.ReasonCode, Params: in.Params,
+		})
+	} else {
+		version, prior, next, err = e.Referral.ApplyAdminCommandInTx(ctx, tx, in.Action, in.SubjectID, in.ExpectedVersion, referralusecases.AdminRequest{Caller: "admin-backoffice-service", PerformedBy: in.Staff, Reason: in.ReasonCode}, in.Params)
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return out, admincommand.ErrNotFound

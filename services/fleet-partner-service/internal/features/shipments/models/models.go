@@ -45,7 +45,7 @@ const (
 	ShipmentPartiallyCompleted = "PARTIALLY_COMPLETED"
 	ShipmentCancelled          = "CANCELLED"
 
-	// Section 58.6 delivery milestones (migration 000114).
+	// Section 58.6 delivery milestones (migration 000115).
 	ShipmentManifested     = "MANIFESTED"
 	ShipmentPickedUp       = "PICKED_UP"
 	ShipmentAtHub          = "AT_HUB"

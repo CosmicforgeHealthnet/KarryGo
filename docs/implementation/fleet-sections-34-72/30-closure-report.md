@@ -12,7 +12,7 @@ needs either infrastructure that does not exist on a development machine, an ope
 product decision, or a client-side change. Those items are listed below with the reason
 and the owner. None of them is a code defect that is known and unfixed.
 
-- Fleet migrations run through `000150_proof_evidence_supersession`, numbered with no gaps.
+- Fleet migrations run through `000151_proof_evidence_supersession`, numbered with no gaps.
 - 932 served routes. Every one is in riskregistry, has an object-authorization
   declaration, and is documented in OpenAPI with a permission and Section 63 error
   examples (enforced by `internal/masterreleasecontract/openapi_coverage_test.go`).
@@ -94,3 +94,7 @@ Status is the one recorded in `services/fleet-partner-service/docs/release1-mast
 All work is committed on local `staging` and has **not** been pushed. `origin/staging` has
 moved on with commits made elsewhere. Integrating them needs a merge or rebase before any
 push, and should be checked against this round's migration numbers (000142-000150).
+
+Update (merge of `origin/staging`): the shared branch added `000107_driver_chat_permission`,
+which is already applied on staging. The local Fleet migrations 000107-000150 were renumbered
++1 to 000108-000151, so this round's migrations are now 000143-000151.

@@ -117,7 +117,7 @@ func (r *Repository) issueTx(ctx context.Context, tx pgx.Tx, mission string, sta
 }
 
 func (r *Repository) Read(ctx context.Context, mission string, stage Stage) (Observation, error) {
-	if mission == "" || (stage != Pickup && stage != Delivery) {
+	if mission == "" || (stage != Pickup && stage != Delivery && stage != Return) {
 		return Observation{}, ErrInvalid
 	}
 	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{})
@@ -127,6 +127,34 @@ func (r *Repository) Read(ctx context.Context, mission string, stage Stage) (Obs
 	defer tx.Rollback(ctx) //nolint:errcheck
 	o, err := readTx(ctx, tx, mission, stage)
 	return o, commitWith(tx, err)
+}
+
+// ActiveChallengeRef names the live challenge of a mission's stage.
+func (r *Repository) ActiveChallengeRef(ctx context.Context, mission string, stage Stage) (string, error) {
+	var ref string
+	err := r.db.QueryRow(ctx, `SELECT challenge_ref FROM dispatch_vendor_handover_challenges
+		WHERE mission_ref=$1 AND stage=$2 AND status='ACTIVE' AND expires_at > now()
+		ORDER BY version DESC LIMIT 1`, mission, stage).Scan(&ref)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return ref, err
+}
+
+// ExpiredChallenge names the latest challenge of a stage when it is past its
+// expiry and still renewable, with the mission's provider, for the stage's
+// bound holder only.
+func (r *Repository) ExpiredChallenge(ctx context.Context, mission string, stage Stage, holder string) (string, string, error) {
+	var ref, provider string
+	err := r.db.QueryRow(ctx, `SELECT h.challenge_ref,m.provider_ref FROM dispatch_vendor_handover_challenges h
+		JOIN dispatch_vendor_delivery_missions m ON m.mission_ref=h.mission_ref
+		WHERE h.mission_ref=$1 AND h.stage=$2 AND h.status IN ('ACTIVE','EXPIRED') AND h.expires_at<=now()
+		  AND h.version=(SELECT max(version) FROM dispatch_vendor_handover_challenges WHERE mission_ref=$1 AND stage=$2)
+		  AND CASE WHEN $2='DELIVERY' THEN m.receiver_ref ELSE m.provider_ref END=$3`, mission, stage, holder).Scan(&ref, &provider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrNotFound
+	}
+	return ref, provider, err
 }
 
 // ReadCredential reconstructs only a live challenge for its current bound
@@ -161,9 +189,20 @@ func (r *Repository) ReadCredential(ctx context.Context, mission, ref string, st
 	return result, nil
 }
 
+// bumpMission raises the mission's source version for a handover change that
+// alters no other mission field.
+func bumpMission(ctx context.Context, tx pgx.Tx, mission string, now time.Time) (int64, error) {
+	var version int64
+	err := tx.QueryRow(ctx, `UPDATE dispatch_vendor_delivery_missions SET source_version=source_version+1,updated_at=$2 WHERE mission_ref=$1 RETURNING source_version`, mission, now).Scan(&version)
+	return version, err
+}
+
 func readTx(ctx context.Context, tx pgx.Tx, mission string, stage Stage) (Observation, error) {
 	var o Observation
-	err := tx.QueryRow(ctx, `SELECT mission_ref,challenge_ref,stage,status,version FROM dispatch_vendor_handover_challenges WHERE mission_ref=$1 AND stage=$2 ORDER BY version DESC LIMIT 1`, mission, stage).Scan(&o.MissionRef, &o.HandoverRef, &o.Stage, &o.Status, &o.SourceVersion)
+	// source_version is the mission's: a challenge settles from ACTIVE to a
+	// terminal status without a new challenge version, and observers accept
+	// a status change only with a higher source version.
+	err := tx.QueryRow(ctx, `SELECT h.mission_ref,h.challenge_ref,h.stage,h.status,m.source_version FROM dispatch_vendor_handover_challenges h JOIN dispatch_vendor_delivery_missions m ON m.mission_ref=h.mission_ref WHERE h.mission_ref=$1 AND h.stage=$2 ORDER BY h.version DESC LIMIT 1`, mission, stage).Scan(&o.MissionRef, &o.HandoverRef, &o.Stage, &o.Status, &o.SourceVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Observation{}, ErrNotFound
 	}
@@ -210,8 +249,11 @@ func (r *Repository) Confirm(ctx context.Context, c ConfirmCommand, caller, corr
 		return Observation{}, false, nil, ErrRejected
 	}
 	if !now.Before(expires) {
-		_, _ = tx.Exec(ctx, `UPDATE dispatch_vendor_handover_challenges SET status='EXPIRED',updated_at=$2 WHERE challenge_ref=$1`, c.ChallengeRef, now)
-		_ = tx.Commit(ctx)
+		if _, err = tx.Exec(ctx, `UPDATE dispatch_vendor_handover_challenges SET status='EXPIRED',updated_at=$2 WHERE challenge_ref=$1`, c.ChallengeRef, now); err == nil {
+			if _, err = bumpMission(ctx, tx, c.MissionRef, now); err == nil {
+				_ = tx.Commit(ctx)
+			}
+		}
 		return Observation{}, false, nil, ErrRejected
 	}
 	rec := sharedhandover.CodeRecord{ChallengeRef: c.ChallengeRef, Version: version, Service: "dispatch-vendor-owned", Stage: sharedhandover.Step(strings.ToLower(string(c.Stage))), BookingID: c.MissionRef, ProviderID: provider, OwnerID: receiver, ExpiresAt: expires}
@@ -226,6 +268,9 @@ func (r *Repository) Confirm(ctx context.Context, c ConfirmCommand, caller, corr
 			newStatus = "LOCKED"
 		}
 		_, err = tx.Exec(ctx, `UPDATE dispatch_vendor_handover_challenges SET attempt_count=$2,status=$3,updated_at=$4 WHERE challenge_ref=$1`, c.ChallengeRef, attempts, newStatus, now)
+		if err == nil && newStatus == "LOCKED" {
+			_, err = bumpMission(ctx, tx, c.MissionRef, now)
+		}
 		if err != nil {
 			return Observation{}, false, nil, err
 		}
@@ -348,7 +393,7 @@ func (r *Repository) Resend(ctx context.Context, mission string, stage Stage, pr
 		return secretIssue{}, ErrNotFound
 	}
 	recoverNotification := status == "INVALIDATED"
-	if (status != "ACTIVE" && !recoverNotification) || mProvider != provider || resends >= maxResends || (!recoverNotification && now.Before(cooldown)) {
+	if (status != "ACTIVE" && status != "EXPIRED" && !recoverNotification) || mProvider != provider || resends >= maxResends || (!recoverNotification && now.Before(cooldown)) {
 		return secretIssue{}, ErrConflict
 	}
 	_, err = tx.Exec(ctx, `UPDATE dispatch_vendor_handover_challenges SET status='INVALIDATED',invalidated_at=$2,invalidated_reason='RESEND',updated_at=$2 WHERE challenge_ref=$1`, oldRef, now)
@@ -357,6 +402,9 @@ func (r *Repository) Resend(ctx context.Context, mission string, stage Stage, pr
 	}
 	issue, err := r.issueTx(ctx, tx, mission, stage, mProvider, receiver, phone, manifest, manifestVersion, resends+1, now)
 	if err != nil {
+		return secretIssue{}, err
+	}
+	if issue.SourceVersion, err = bumpMission(ctx, tx, mission, now); err != nil {
 		return secretIssue{}, err
 	}
 	if err = insertOperation(ctx, tx, caller, operation, fingerprint([]string{mission, string(stage), provider}), mission, issue.HandoverRef, "ACTIVE"); err != nil {

@@ -762,7 +762,6 @@ var tenantScopingAllowlist = map[string]string{
 	"internal/features/staff/repositories/invitations.go:InvitationRepository.MarkAccepted:fleet_partner_organization_staff_invitations":                          reasonPrimaryKeyStep,
 	"internal/features/staff/repositories/invitations.go:InvitationRepository.RecordDelivery:fleet_partner_organization_staff_invitations":                        reasonPrimaryKeyStep,
 	"internal/features/staff/repositories/roles.go:RoleRepository.classifyRoleFailure:fleet_partner_roles":                                                        reasonPrimaryKeyStep,
-
 }
 
 // repositorySignatureAllowlist: "file:Receiver.Method" -> why the method

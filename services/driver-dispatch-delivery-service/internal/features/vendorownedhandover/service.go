@@ -86,6 +86,30 @@ func (s *Service) ReadCredential(ctx context.Context, mission, ref string, stage
 	}
 	return CredentialView{ChallengeRef: record.ChallengeRef, Version: record.Version, OTP: record.Code, QRToken: record.QRToken, ExpiresAt: record.ExpiresAt}, nil
 }
+
+// ReadCurrentCredential reads the live challenge of a stage for its holder
+// without the caller knowing the challenge reference.
+func (s *Service) ReadCurrentCredential(ctx context.Context, mission string, stage Stage, holder string) (CredentialView, error) {
+	if !s.Enabled() {
+		return CredentialView{}, ErrDisabled
+	}
+	ref, err := s.repo.ActiveChallengeRef(ctx, mission, stage)
+	if errors.Is(err, ErrNotFound) {
+		// Codes outlive their challenge lifetime in transit; the bound holder
+		// renews an expired one once, through the ordinary resend limits.
+		var old, provider string
+		if old, provider, err = s.repo.ExpiredChallenge(ctx, mission, stage, holder); err == nil {
+			if _, err = s.Resend(ctx, mission, stage, provider, "holder-renew:"+old, "holder", ""); err == nil {
+				ref, err = s.repo.ActiveChallengeRef(ctx, mission, stage)
+			}
+		}
+	}
+	if err != nil {
+		return CredentialView{}, err
+	}
+	return s.ReadCredential(ctx, mission, ref, stage, holder)
+}
+
 func (s *Service) Confirm(ctx context.Context, c ConfirmCommand, caller, correlation string) (Observation, error) {
 	if !s.Enabled() {
 		return Observation{}, ErrDisabled

@@ -13,7 +13,7 @@ import (
 // Section 66 EVT-003: an inbound event whose required schema version is newer
 // than the version this service understands is never applied and never
 // silently dropped. It is quarantined: recorded as a FAILED inbox entry, which
-// the migration-000126 trigger turns into an open dead_letter_messages entry
+// the migration-000127 trigger turns into an open dead_letter_messages entry
 // (the operator's alert surface), and counted on
 // fleet_partner_inbox_deliveries_total{result="quarantined"}. Only the event
 // identity and the payload hash are kept; the payload itself never is.

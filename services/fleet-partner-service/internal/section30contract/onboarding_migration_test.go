@@ -9,10 +9,10 @@ import (
 // The latest migrations, newest first. Each down file is exercised in
 // reverse order and must remove exactly what its up file added; re-applying
 // must restore it:
-//   - 000149 (X1) work-order part reservations (spec 57.5)
-//   - 000148 (X1) stored order spec_status (spec 58.5)
-//   - 000147 (X1) asset DRAFT / PENDING_VERIFICATION (spec 58.7)
-
+//   - 000150 (X1) work-order part reservations (spec 57.5)
+//   - 000149 (X1) stored order spec_status (spec 58.5)
+//   - 000148 (X1) asset DRAFT / PENDING_VERIFICATION (spec 58.7)
+//   - 000107 driver_chat.use for chatting with and calling drivers
 //   - 000106 support-case message submission ledger and support.manage
 //   - 000105 security.manage for organization staff-session management
 //     (spec 59.10; sessions stay in the auth feature's table)
@@ -42,7 +42,7 @@ import (
 //     one; rolling it back keeps the branches (other records may reference
 //     them) and re-applying it never duplicates them.
 func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
-	if replayMigrationTip(t) != "000150_proof_evidence_supersession" {
+	if replayMigrationTip(t) != "000151_proof_evidence_supersession" {
 		t.Fatal("review latest migration retention assertions")
 	}
 	pool := isolatedTestDatabase(t, "fleet_partner_onboarding_tip")
@@ -57,54 +57,56 @@ func TestMigrationReplay_LatestMigrationRollbackAndReapply(t *testing.T) {
 	type marker struct{ migration, table, column, check, grant string }
 	markers := []marker{
 		// X5 marker.
-		{"000150", "fleet_partner_proof_records", "supersedes_proof_record_id", "", ""},
+		{"000151", "fleet_partner_proof_records", "supersedes_proof_record_id", "", ""},
 		// X1 markers, newest first.
-		{"000149", "fleet_partner_work_order_part_reservations", "", "", ""},
-		{"000148", "fleet_partner_private_orders", "spec_status", "", ""},
-		{"000147", "fleet_partner_assets", "", "PENDING_VERIFICATION", ""},
+		{"000150", "fleet_partner_work_order_part_reservations", "", "", ""},
+		{"000149", "fleet_partner_private_orders", "spec_status", "", ""},
+		{"000148", "fleet_partner_assets", "", "PENDING_VERIFICATION", ""},
 		// X4 markers, newest first.
-		{"000146", "fleet_partner_realtime_audiences", "", "", ""},
-		{"000145", "fleet_partner_provider_availability_projections", "", "", ""},
+		{"000147", "fleet_partner_realtime_audiences", "", "", ""},
+		{"000146", "fleet_partner_provider_availability_projections", "", "", ""},
 		// X2 markers, newest first.
-		{"000144", "fleet_partner_corporate_identities", "email_bidx", "", ""},
-		{"000143", "fleet_partner_tax_periods", "", "", ""},
-		{"000142", "fleet_partner_dead_letter_messages", "", "EVENT_DELIVERY", ""},
+		{"000145", "fleet_partner_corporate_identities", "email_bidx", "", ""},
+		{"000144", "fleet_partner_tax_periods", "", "", ""},
+		{"000143", "fleet_partner_dead_letter_messages", "", "EVENT_DELIVERY", ""},
 		// W1-W8 markers, newest first.
-		{"000141", "fleet_partner_admin_investigation_history", "", "RESTRICT_ORGANIZATION", ""},
-		{"000140", "fleet_partner_analytics_snapshots", "", "", ""},
-		{"000139", "fleet_partner_finance_projections", "", "WALLET_ENTRY", ""},
-		{"000138", "fleet_partner_fuel_anomaly_flags", "", "", ""},
-		{"000137", "fleet_partner_job_type_controls", "", "", ""},
-		{"000136", "fleet_partner_event_deliveries", "", "", ""},
-		{"000135", "fleet_partner_organization_provider_memberships", "personal_data_minimised_at", "", ""},
-		{"000134", "fleet_partner_workforce_restricted_notes", "", "", ""},
-		{"000133", "fleet_partner_security_events", "", "", ""},
-		{"000132", "fleet_partner_audit_records", "outcome", "", ""},
-		{"000131", "fleet_partner_idempotency_keys", "resource_type", "", ""},
-		{"000130", "fleet_partner_contract_amendments", "", "", ""},
-		{"000129", "fleet_partner_inventory_item_definitions", "", "", ""},
-		{"000128", "fleet_partner_inspection_item_records", "", "", ""},
-		{"000127", "fleet_partner_provider_allocation_instructions", "cancelled_by", "", ""},
-		{"000126", "fleet_partner_dead_letter_messages", "", "", ""},
-		{"000125", "fleet_partner_provider_subwallet_projections", "", "", ""},
-		{"000124", "fleet_partner_budget_lines", "", "", ""},
-		{"000123", "fleet_partner_provider_statements", "", "", ""},
-		{"000122", "fleet_partner_payroll_entries", "", "", ""},
-		{"000121", "fleet_partner_receivable_ledger_entries", "", "", ""},
-		{"000120", "fleet_partner_inventory_lots", "", "", ""},
-		{"000119", "fleet_partner_work_order_tasks", "", "", ""},
-		{"000118", "fleet_partner_route_assignments", "", "", ""},
-		{"000117", "fleet_partner_provider_decline_events", "", "", ""},
-		{"000116", "fleet_partner_provider_branch_assignments", "", "", ""},
-		{"000115", "fleet_partner_warehouse_receipt_status_history", "", "", ""},
-		{"000114", "fleet_partner_shipments", "", "RETURNED", ""},
-		{"000113", "fleet_partner_private_orders", "", "EXECUTION_REQUESTED", ""},
-		{"000112", "fleet_partner_organization_provider_memberships", "unavailable_reason", "", ""},
-		{"000111", "fleet_partner_inspections", "", "FAIL_CRITICAL", ""},
-		{"000110", "fleet_partner_work_orders", "estimated_cost_minor", "", ""},
-		{"000109", "fleet_partner_invoice_status_history", "", "", ""},
-		{"000108", "fleet_partner_asset_reservations", "", "", ""},
-		{"000107", "fleet_partner_organizations", "", "CLOSURE_PENDING", ""},
+		{"000142", "fleet_partner_admin_investigation_history", "", "RESTRICT_ORGANIZATION", ""},
+		{"000141", "fleet_partner_analytics_snapshots", "", "", ""},
+		{"000140", "fleet_partner_finance_projections", "", "WALLET_ENTRY", ""},
+		{"000139", "fleet_partner_fuel_anomaly_flags", "", "", ""},
+		{"000138", "fleet_partner_job_type_controls", "", "", ""},
+		{"000137", "fleet_partner_event_deliveries", "", "", ""},
+		{"000136", "fleet_partner_organization_provider_memberships", "personal_data_minimised_at", "", ""},
+		{"000135", "fleet_partner_workforce_restricted_notes", "", "", ""},
+		{"000134", "fleet_partner_security_events", "", "", ""},
+		{"000133", "fleet_partner_audit_records", "outcome", "", ""},
+		{"000132", "fleet_partner_idempotency_keys", "resource_type", "", ""},
+		{"000131", "fleet_partner_contract_amendments", "", "", ""},
+		{"000130", "fleet_partner_inventory_item_definitions", "", "", ""},
+		{"000129", "fleet_partner_inspection_item_records", "", "", ""},
+		{"000128", "fleet_partner_provider_allocation_instructions", "cancelled_by", "", ""},
+		{"000127", "fleet_partner_dead_letter_messages", "", "", ""},
+		{"000126", "fleet_partner_provider_subwallet_projections", "", "", ""},
+		{"000125", "fleet_partner_budget_lines", "", "", ""},
+		{"000124", "fleet_partner_provider_statements", "", "", ""},
+		{"000123", "fleet_partner_payroll_entries", "", "", ""},
+		{"000122", "fleet_partner_receivable_ledger_entries", "", "", ""},
+		{"000121", "fleet_partner_inventory_lots", "", "", ""},
+		{"000120", "fleet_partner_work_order_tasks", "", "", ""},
+		{"000119", "fleet_partner_route_assignments", "", "", ""},
+		{"000118", "fleet_partner_provider_decline_events", "", "", ""},
+		{"000117", "fleet_partner_provider_branch_assignments", "", "", ""},
+		{"000116", "fleet_partner_warehouse_receipt_status_history", "", "", ""},
+		{"000115", "fleet_partner_shipments", "", "RETURNED", ""},
+		{"000114", "fleet_partner_private_orders", "", "EXECUTION_REQUESTED", ""},
+		{"000113", "fleet_partner_organization_provider_memberships", "unavailable_reason", "", ""},
+		{"000112", "fleet_partner_inspections", "", "FAIL_CRITICAL", ""},
+		{"000111", "fleet_partner_work_orders", "estimated_cost_minor", "", ""},
+		{"000110", "fleet_partner_invoice_status_history", "", "", ""},
+		{"000109", "fleet_partner_asset_reservations", "", "", ""},
+		{"000108", "fleet_partner_organizations", "", "CLOSURE_PENDING", ""},
+		// Shared-branch marker (communication-service chat permission).
+		{"000107", "fleet_partner_role_permissions", "", "", "driver_chat.use"},
 		{"000106", "fleet_partner_support_case_messages", "", "", ""},
 		{"000105", "fleet_partner_role_permissions", "", "", "security.manage"},
 		{"000104", "fleet_partner_privacy_requests", "", "", ""},

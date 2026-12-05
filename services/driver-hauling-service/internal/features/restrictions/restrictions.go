@@ -183,6 +183,7 @@ func (s *Service) Read(ctx context.Context, org, typ, ref string) (View, error) 
 	}
 	return v, err
 }
+
 // ProviderOrganizationRestricted reports whether an organization the
 // provider is actively linked to is restricted (subject ORGANIZATION), or the
 // provider's membership in it is (subject PROVIDER keyed by the membership

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -46,6 +47,20 @@ func (a *vendorOwnedRuntimeHandover) binding(ctx context.Context, r fulfilmentgr
 	b.Authority = "VENDOR_OWN_DELIVERY"
 	return b, nil
 }
+
+// PickupCode reads the bound rider's live pickup code from Dispatch.
+func (a *vendorOwnedRuntimeHandover) PickupCode(ctx context.Context, r fulfilmentgroup.VendorHandoverRequest) (fulfilmentgroup.RiderPickupCode, error) {
+	b, err := a.binding(ctx, r)
+	if err != nil {
+		return fulfilmentgroup.RiderPickupCode{}, err
+	}
+	code, err := a.authority.ProviderCredential(ctx, b, "PICKUP")
+	if err != nil || code.OTP == "" {
+		return fulfilmentgroup.RiderPickupCode{}, fulfilmentgroup.ErrHandoverUnavailable
+	}
+	return fulfilmentgroup.RiderPickupCode{ChallengeRef: code.ChallengeRef, OTP: code.OTP, QRToken: code.QRToken, ExpiresAt: code.ExpiresAt}, nil
+}
+
 func (a *vendorOwnedRuntimeHandover) VerifyPickup(ctx context.Context, r fulfilmentgroup.VendorHandoverRequest) (fulfilmentgroup.HandoverVerification, error) {
 	b, err := a.binding(ctx, r)
 	if err != nil {
@@ -68,10 +83,17 @@ func (a *vendorOwnedRuntimeHandover) VerifyReceiver(ctx context.Context, r fulfi
 	if err != nil {
 		return fulfilmentgroup.HandoverVerification{}, err
 	}
-	if r.EvidenceRef == "" || r.Method == "" || r.Credential == "" {
+	if r.Method == "" || r.Credential == "" {
 		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrInvalid
 	}
-	o, err := a.authority.ConfirmDelivery(ctx, b, r.EvidenceRef, r.Method, r.Credential, "vendor-delivery:"+r.OperationRef, r.OperationRef)
+	// The rider holds only the customer's code; the live challenge is
+	// Dispatch's, so resolve it here rather than asking the rider for it. A
+	// typed reference is accepted only when it names that same challenge.
+	current, err := a.authority.Read(ctx, b, "DELIVERY", r.OperationRef)
+	if err != nil || current.HandoverRef == "" || (strings.HasPrefix(r.EvidenceRef, "vho_") && r.EvidenceRef != current.HandoverRef) {
+		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrHandoverUnavailable
+	}
+	o, err := a.authority.ConfirmDelivery(ctx, b, current.HandoverRef, r.Method, r.Credential, "vendor-delivery:"+r.OperationRef, r.OperationRef)
 	if err != nil || o.Status != "CONSUMED" {
 		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrHandoverUnavailable
 	}
@@ -82,11 +104,11 @@ func (a *vendorOwnedRuntimeHandover) VerifyReturn(ctx context.Context, r fulfilm
 	if err != nil {
 		return fulfilmentgroup.HandoverVerification{}, err
 	}
+	if r.Method == "" || r.Credential == "" {
+		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrInvalid
+	}
 	if _, err = a.authority.EnsureReturn(ctx, b, "return:"+r.OperationRef, r.OperationRef); err != nil && !errors.Is(err, handover.ErrRejected) {
 		return fulfilmentgroup.HandoverVerification{}, err
-	}
-	if r.EvidenceRef == "" || r.Method == "" || r.Credential == "" {
-		return fulfilmentgroup.HandoverVerification{}, fulfilmentgroup.ErrHandoverUnavailable
 	}
 	o, err := a.authority.ConfirmReturn(ctx, b, r.EvidenceRef, r.Method, r.Credential, "vendor-return:"+r.OperationRef, r.OperationRef)
 	if err != nil || o.Status != "CONSUMED" {

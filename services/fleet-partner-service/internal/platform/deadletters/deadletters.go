@@ -1,7 +1,7 @@
 // Package deadletters reads and resolves the generic dead-letter register
 // (spec 57.7 dead_letter_messages). Database triggers on the jobs, outbox,
-// inbox and webhook-delivery tables (000126) and on the feature operation
-// tables listed in sourceTables (000142) open an entry whenever a record enters
+// inbox and webhook-delivery tables (000127) and on the feature operation
+// tables listed in sourceTables (000143) open an entry whenever a record enters
 // its dead-letter state and resolve it when a replay takes the record out;
 // this package lets a platform operator list entries and resolve one with a
 // note, audited in the same transaction.
@@ -30,7 +30,7 @@ var ErrNotFound = errors.New("deadletters: unresolved entry not found")
 var ErrUnknownSource = errors.New("deadletters: unknown source type")
 
 // sourceTables names the table each source type is mirrored from. The
-// generic sources (000126) and the feature sources (X2, 000142) share one
+// generic sources (000127) and the feature sources (X2, 000143) share one
 // register so an operator sees every terminal failure in one place.
 var sourceTables = map[string]string{
 	"JOB":                        "fleet_partner_jobs",

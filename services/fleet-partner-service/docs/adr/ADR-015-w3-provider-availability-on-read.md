@@ -58,7 +58,7 @@ The condition above is now met. `driver-dispatch-delivery-service`,
 flag), with states normalized to ONLINE / OFFLINE / UNAVAILABLE and source
 versions contiguous per (organization, subject).
 
-- Migration `000142` adds `fleet_partner_provider_availability_projections`
+- Migration `000143` adds `fleet_partner_provider_availability_projections`
   (membership_id primary key, organization, provider service/id,
   availability_state, reason_code, location (reserved, not yet reported),
   last_event_id, source_version, reported_at). The ingest upserts it in the

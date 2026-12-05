@@ -28,20 +28,28 @@ func (s *Service) onTrackOpened(ctx context.Context, tx pgx.Tx, referral referra
 	if referralmodels.ModelForActor(actor.ActorType) != referralmodels.ModelCustomer {
 		return nil
 	}
-	for rewardType, amount := range map[string]int64{
-		referralmodels.RewardCustomerWelcomeCredit: s.rules.CustomerWelcomeCreditKobo,
-		referralmodels.RewardFirstBookingCredit:    s.rules.FirstBookingCreditKobo,
+	for _, item := range []struct {
+		rewardType string
+		amount     int64
+	}{
+		{referralmodels.RewardCustomerWelcomeCredit, s.rules.CustomerWelcomeCreditKobo},
+		{referralmodels.RewardFirstBookingCredit, s.rules.FirstBookingCreditKobo},
 	} {
-		if amount <= 0 {
+		reward := referralmodels.Reward{
+			PersonID: referral.ReferredPersonID, BeneficiaryActorType: actor.ActorType, BeneficiaryActorID: actor.ActorID,
+			ReferralID: referral.ID, Model: referralmodels.ModelCustomer, RewardType: item.rewardType,
+			Balance: referralmodels.BalancePromotional, AmountKobo: item.amount, Status: referralmodels.RewardAvailable,
+			WalletState:    referralmodels.WalletPending,
+			IdempotencyKey: referralmodels.RewardKey(item.rewardType, referral.ID),
+		}
+		// Earned when the track opens (now), in the new customer's market.
+		if err := s.priceReward(ctx, tx, &reward, actor.LocationState, s.now()); err != nil {
+			return err
+		}
+		if reward.AmountKobo <= 0 {
 			continue
 		}
-		if _, err := s.grant(ctx, tx, referralmodels.Reward{
-			PersonID: referral.ReferredPersonID, BeneficiaryActorType: actor.ActorType, BeneficiaryActorID: actor.ActorID,
-			ReferralID: referral.ID, Model: referralmodels.ModelCustomer, RewardType: rewardType,
-			Balance: referralmodels.BalancePromotional, AmountKobo: amount, Status: referralmodels.RewardAvailable,
-			WalletState:    referralmodels.WalletPending,
-			IdempotencyKey: referralmodels.RewardKey(rewardType, referral.ID),
-		}); err != nil {
+		if _, err := s.grant(ctx, tx, reward); err != nil {
 			return err
 		}
 	}
@@ -105,12 +113,16 @@ func (s *Service) applyCustomerSide(ctx context.Context, tx pgx.Tx, job referral
 	// Keyed by the qualifying booking: if that booking is later refunded the
 	// bonus is taken back, and the booking that qualifies the referral next
 	// earns its own.
+	market, err := s.marketOf(ctx, tx, referralcontract.ActorCustomer, job.CustomerID)
+	if err != nil {
+		return err
+	}
 	if err := s.grantReferrerReward(ctx, tx, referral, referralmodels.Reward{
 		Model: referralmodels.ModelCustomer, RewardType: referralmodels.RewardCustomerReferralBonus,
 		Balance: referralmodels.BalanceEarnings, AmountKobo: s.rules.CustomerReferralBonusKobo,
 		SourceService: job.SourceService, SourceReference: job.SourceReference,
 		IdempotencyKey: referralmodels.RewardKey(referralmodels.RewardCustomerReferralBonus, referral.ID, job.SourceService, job.SourceReference),
-	}, completedAt, referralmodels.RewardPendingActivity); err != nil {
+	}, completedAt, referralmodels.RewardPendingActivity, market); err != nil {
 		return err
 	}
 	return s.checkMilestones(ctx, tx, referral.ReferrerPersonID)
@@ -119,13 +131,21 @@ func (s *Service) applyCustomerSide(ctx context.Context, tx pgx.Tx, job referral
 // grantReferrerReward records a reward for the referrer, paid into the
 // account that first received their code, gated on the referrer having been
 // active when the job was completed.
-func (s *Service) grantReferrerReward(ctx context.Context, tx pgx.Tx, referral referralmodels.Referral, reward referralmodels.Reward, activityAsOf time.Time, status string) error {
-	if reward.AmountKobo <= 0 {
-		return nil
-	}
+//
+// market is the referred account's market: a campaign is scoped by where the
+// referral happens. The reward is priced by the campaign in force when it was
+// earned (activityAsOf), if any.
+func (s *Service) grantReferrerReward(ctx context.Context, tx pgx.Tx, referral referralmodels.Referral, reward referralmodels.Reward, activityAsOf time.Time, status, market string) error {
 	referrer, err := s.store.GetPerson(ctx, tx, referral.ReferrerPersonID, false)
 	if err != nil {
 		return err
+	}
+	reward.PersonID = referrer.ID
+	if err := s.priceReward(ctx, tx, &reward, market, activityAsOf); err != nil {
+		return err
+	}
+	if reward.AmountKobo <= 0 {
+		return nil
 	}
 	asOf := activityAsOf
 	reward.PersonID = referrer.ID

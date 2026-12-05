@@ -1191,6 +1191,11 @@ func (s *Store) ApplyLogisticsEvent(ctx context.Context, event LogisticsOrderEve
 		}
 		return updated, parent, nil
 	}
+	// A newly recorded Dispatch event may assign, replace or release the
+	// Karryam rider; the rider chats follow in this same transaction.
+	if err = appendPlatformRiderChatEvents(ctx, tx, s.outbox, event, current); err != nil {
+		return VendorOrder{}, ParentOrder{}, err
+	}
 	if timingEvent {
 		if err = s.applyLogisticsTimingTx(ctx, tx, event, now); err != nil {
 			return VendorOrder{}, ParentOrder{}, err
@@ -1259,6 +1264,9 @@ func (s *Store) ApplyLogisticsEvent(ctx context.Context, event LogisticsOrderEve
 		// authority vocabulary in commerce_logistics_order_events above.
 		action := "commerce.vendor_order.logistics_" + strings.ToLower(string(target))
 		if e = appendEvent(ctx, tx, s.outbox, current.ParentOrderID, current.ID, current.CustomerID, action, "PLATFORM", string(event.Source), string(current.Status), string(target), now); e != nil {
+			return VendorOrder{}, ParentOrder{}, e
+		}
+		if e = appendChatEvents(ctx, tx, s.outbox, current.ID, current.Status, target); e != nil {
 			return VendorOrder{}, ParentOrder{}, e
 		}
 		if _, _, e = s.applyDispatchConfidenceETATx(ctx, tx, event, current); e != nil {

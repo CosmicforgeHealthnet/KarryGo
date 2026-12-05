@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"cosmicforge/logistics/shared/go/adminpolicy"
 	"cosmicforge/logistics/shared/go/adminread"
@@ -152,6 +153,20 @@ func (p ParamSpec) valid(value string) bool {
 		}
 		for _, r := range value {
 			if r < 0x20 || r == 0x7f {
+				return false
+			}
+		}
+		return true
+	case ParamTextBlock:
+		limit := p.Max
+		if limit <= 0 || limit > MaxTextBlock {
+			limit = MaxTextBlock
+		}
+		if len(value) == 0 || len(value) > limit || strings.TrimSpace(value) != value || !utf8.ValidString(value) {
+			return false
+		}
+		for _, r := range value {
+			if (r < 0x20 && r != '\n' && r != '\t') || r == 0x7f || r == utf8.RuneError {
 				return false
 			}
 		}

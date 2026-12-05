@@ -16,6 +16,11 @@ const FleetMarketplaceFeedSetting = "hauling.fleet_marketplace_feed"
 // PoolOption adjusts the pool configuration.
 type PoolOption func(*pgxpool.Config)
 
+// ChatFeedSetting switches the haulage_bookings customer-driver chat
+// triggers (migration 037) on for this service's connections, set only when
+// chat is configured.
+const ChatFeedSetting = "hauling.chat_feed"
+
 // WithSessionSetting sets a run-time parameter on every pooled connection.
 func WithSessionSetting(name string, value string) PoolOption {
 	return func(cfg *pgxpool.Config) {

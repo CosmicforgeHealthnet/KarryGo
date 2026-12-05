@@ -16,14 +16,16 @@ import (
 const rewardColumns = `id, person_id, beneficiary_actor_type, beneficiary_actor_id, COALESCE(referral_id, ''), model,
 	reward_type, balance, amount_kobo, currency, status, status_reason, basis_kobo, rate_bps,
 	source_service, source_reference, activity_as_of, decide_after, COALESCE(reverses_reward_id, ''),
-	idempotency_key, wallet_state, wallet_reference, wallet_attempts, wallet_lease_until, created_at`
+	idempotency_key, wallet_state, wallet_reference, wallet_attempts, wallet_lease_until,
+	COALESCE(campaign_code, ''), COALESCE(campaign_config_version, 0), created_at`
 
 func scanReward(row pgx.Row) (referralmodels.Reward, error) {
 	var r referralmodels.Reward
 	err := row.Scan(&r.ID, &r.PersonID, &r.BeneficiaryActorType, &r.BeneficiaryActorID, &r.ReferralID, &r.Model,
 		&r.RewardType, &r.Balance, &r.AmountKobo, &r.Currency, &r.Status, &r.StatusReason, &r.BasisKobo, &r.RateBPS,
 		&r.SourceService, &r.SourceReference, &r.ActivityAsOf, &r.DecideAfter, &r.ReversesRewardID,
-		&r.IdempotencyKey, &r.WalletState, &r.WalletReference, &r.WalletAttempts, &r.WalletLeaseUntil, &r.CreatedAt)
+		&r.IdempotencyKey, &r.WalletState, &r.WalletReference, &r.WalletAttempts, &r.WalletLeaseUntil,
+		&r.CampaignCode, &r.CampaignConfigVersion, &r.CreatedAt)
 	return r, notFound(err)
 }
 
@@ -62,13 +64,18 @@ func (s *Store) InsertReward(ctx context.Context, q database.Querier, r referral
 		INSERT INTO reward_ledger (
 			id, person_id, beneficiary_actor_type, beneficiary_actor_id, referral_id, model, reward_type, balance,
 			amount_kobo, currency, status, status_reason, basis_kobo, rate_bps, source_service, source_reference,
-			activity_as_of, decide_after, reverses_reward_id, idempotency_key, wallet_state, wallet_next_attempt_at)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-			NULLIF($19, ''), $20, $21, $22)
+			activity_as_of, decide_after, reverses_reward_id, idempotency_key, wallet_state, wallet_next_attempt_at,
+			campaign_code, campaign_config_version)
+		SELECT $1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+			NULLIF($19, ''), $20, $21, $22,
+			COALESCE(NULLIF($23, ''), o.campaign_code),
+			CASE WHEN NULLIF($23, '') IS NOT NULL THEN $24::int ELSE o.campaign_config_version END
+		FROM (SELECT 1) one LEFT JOIN reward_ledger o ON o.id = NULLIF($19, '')
 		ON CONFLICT (idempotency_key) DO NOTHING`,
 		r.ID, r.PersonID, r.BeneficiaryActorType, r.BeneficiaryActorID, r.ReferralID, r.Model, r.RewardType, r.Balance,
 		r.AmountKobo, r.Currency, r.Status, r.StatusReason, r.BasisKobo, r.RateBPS, r.SourceService, r.SourceReference,
-		r.ActivityAsOf, r.DecideAfter, r.ReversesRewardID, r.IdempotencyKey, r.WalletState, nextAttempt)
+		r.ActivityAsOf, r.DecideAfter, r.ReversesRewardID, r.IdempotencyKey, r.WalletState, nextAttempt,
+		r.CampaignCode, r.CampaignConfigVersion)
 	if err != nil {
 		return false, fmt.Errorf("insert reward: %w", err)
 	}

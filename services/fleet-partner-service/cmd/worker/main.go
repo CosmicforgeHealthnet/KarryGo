@@ -113,6 +113,11 @@ func main() {
 		PollInterval: cfg.OutboxPollInterval,
 		Lease:        cfg.JobLeaseDuration,
 		Environment:  cfg.AppEnv,
+		Route:        app.ChatEventRoute(),
+	}
+	chatOutbox, err := app.ChatOutboxWorker(cfg, pool, metrics)
+	if err != nil {
+		logging.Fatal("config", "chat outbox: %v", err)
 	}
 
 	// Execution-start worker: turns a provider's durable acceptance into the
@@ -148,6 +153,11 @@ func main() {
 	workers.Add(1)
 	go func() { defer workers.Done(); jobWorker.Run(ctx) }()
 	if !cfg.IntegrationsKillSwitch {
+		if chatOutbox != nil {
+			// Chat events go to communication-service on their own worker.
+			workers.Add(1)
+			go func() { defer workers.Done(); chatOutbox.Run(ctx) }()
+		}
 		workers.Add(3)
 		go func() { defer workers.Done(); outboxWorker.Run(ctx) }()
 		go func() {

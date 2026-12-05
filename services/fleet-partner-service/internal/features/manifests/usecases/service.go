@@ -41,7 +41,7 @@ type Options struct {
 	// (Section 58.6). Optional: without it closing changes no shipment.
 	Shipments ShipmentManifestPort
 	Flags     Flags
-	Now        func() time.Time
+	Now       func() time.Time
 }
 type Service struct{ opts Options }
 

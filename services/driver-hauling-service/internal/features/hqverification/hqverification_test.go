@@ -22,12 +22,12 @@ func serviceRoot(t *testing.T) string {
 }
 
 func TestMigrationEmbedsSharedSchemaVerbatim(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(serviceRoot(t), "migrations", "039_verification_intake.up.sql"))
+	raw, err := os.ReadFile(filepath.Join(serviceRoot(t), "migrations", "041_verification_intake.up.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(strings.ReplaceAll(string(raw), "\r\n", "\n"), vi.SourceSchema) {
-		t.Fatal("034 does not embed verificationintake.SourceSchema verbatim")
+		t.Fatal("041 does not embed verificationintake.SourceSchema verbatim")
 	}
 }
 

@@ -114,6 +114,43 @@ type VendorHandoverAuthority interface {
 	VerifyReturn(context.Context, VendorHandoverRequest) (HandoverVerification, error)
 }
 
+// RiderPickupCode is the live code the rider shows branch staff at pickup.
+type RiderPickupCode struct {
+	ChallengeRef string    `json:"challenge_ref"`
+	OTP          string    `json:"otp"`
+	QRToken      string    `json:"qr_token"`
+	ExpiresAt    time.Time `json:"expires_at"`
+}
+
+// RiderPickupCodes is the optional part of the handover authority that can read
+// a rider's own pickup code.
+type RiderPickupCodes interface {
+	PickupCode(context.Context, VendorHandoverRequest) (RiderPickupCode, error)
+}
+
+// RiderPickupCode returns the assigned rider's pickup code while they are on
+// their way to, or at, the pickup. Only the assigned rider can read it.
+func (s *Service) RiderPickupCode(ctx context.Context, actor production.Actor, missionID string) (RiderPickupCode, error) {
+	if err := s.guard(); err != nil {
+		return RiderPickupCode{}, err
+	}
+	runtime, err := s.riderMission(ctx, actor, missionID)
+	if err != nil {
+		return RiderPickupCode{}, err
+	}
+	switch runtime.Stage {
+	case "ACKNOWLEDGED", "EN_ROUTE_PICKUP", "ARRIVED_PICKUP":
+	default:
+		return RiderPickupCode{}, ErrConflict
+	}
+	codes, ok := s.handover.(RiderPickupCodes)
+	if !ok || s.handover == nil {
+		return RiderPickupCode{}, ErrHandoverUnavailable
+	}
+	return codes.PickupCode(ctx, VendorHandoverRequest{MissionID: missionID, BusinessID: runtime.Mission.BusinessID,
+		BranchID: runtime.Mission.BranchID, RiderStaffID: actor.StaffID})
+}
+
 func secureRiderAction(action RiderAction) bool {
 	return action == ActionCompletePickup || action == ActionCompleteDelivery || action == ActionReturn
 }

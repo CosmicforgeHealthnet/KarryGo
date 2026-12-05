@@ -16,9 +16,9 @@ Branch `fleet-close-x2`, base `3c966170` (staging). All four items are closed.
 | Gap | Main files | Tests |
 |---|---|---|
 | 64.6 capture policy | `internal/platform/audit/audit.go` (`captureNetworkMetadata`) | `TestX2AuditCapturePolicyNoneSuppressesNetworkMetadata` |
-| 57.7 feature dead letters | `migrations/000142_x2_feature_dead_letters.*`, `internal/platform/deadletters/deadletters.go`, `backgroundops/http/internal.go`, section 27 OpenAPI | `TestX2FeatureDeadLettersJoinTheRegister`, `TestW3DeadLetterRegister` (unchanged, passes) |
-| 64.5 tax periods | `migrations/000143_x2_tax_periods.*`, `financeops/{models,repositories,usecases,http}/tax_periods.go`, `financeops/usecases/invoices.go`, `platform/retentionexec/obligations.go`, `stepup`, `riskregistry`, section 22 OpenAPI, Section 61 catalogue + AsyncAPI | `TestX2TaxPeriodsAreRealRecords`, `TestTaxPeriodBoundsUseTheOrganizationTimezone`, `TestW5RetentionEventsObligationsAndDeparture` (passes) |
-| 64.4 field encryption | `internal/platform/sealedcolumns`, `fieldcrypto/{sealed_text,coordinates,backfill}.go`, `app/x2_fieldcrypto_backfill.go`, `migrations/000144_x2_sealed_contact_location.*`, repositories in auth, staff, providers, crm, organizations, tracking, proof, governance; `section28contract/sensitivecolumns.go`, `docs/section28-sensitive-column-inventory.json`, ADR-014 "Update (X2)" | `TestX2SealedContactAndLocationColumns`, `fieldcrypto` unit tests (`TestBlindIndexIsKeyedDeterministicAndKindSeparated`, `TestSealTextRoundTripsAndKeepsLegacyAndEmpty`, `TestCoordinatesSealAsOnePair`), section 28 inventory contract |
+| 57.7 feature dead letters | `migrations/000143_x2_feature_dead_letters.*`, `internal/platform/deadletters/deadletters.go`, `backgroundops/http/internal.go`, section 27 OpenAPI | `TestX2FeatureDeadLettersJoinTheRegister`, `TestW3DeadLetterRegister` (unchanged, passes) |
+| 64.5 tax periods | `migrations/000144_x2_tax_periods.*`, `financeops/{models,repositories,usecases,http}/tax_periods.go`, `financeops/usecases/invoices.go`, `platform/retentionexec/obligations.go`, `stepup`, `riskregistry`, section 22 OpenAPI, Section 61 catalogue + AsyncAPI | `TestX2TaxPeriodsAreRealRecords`, `TestTaxPeriodBoundsUseTheOrganizationTimezone`, `TestW5RetentionEventsObligationsAndDeparture` (passes) |
+| 64.4 field encryption | `internal/platform/sealedcolumns`, `fieldcrypto/{sealed_text,coordinates,backfill}.go`, `app/x2_fieldcrypto_backfill.go`, `migrations/000145_x2_sealed_contact_location.*`, repositories in auth, staff, providers, crm, organizations, tracking, proof, governance; `section28contract/sensitivecolumns.go`, `docs/section28-sensitive-column-inventory.json`, ADR-014 "Update (X2)" | `TestX2SealedContactAndLocationColumns`, `fieldcrypto` unit tests (`TestBlindIndexIsKeyedDeterministicAndKindSeparated`, `TestSealTextRoundTripsAndKeepsLegacyAndEmpty`, `TestCoordinatesSealAsOnePair`), section 28 inventory contract |
 
 ### 64.6 AuditCapturePolicy=NONE
 
@@ -158,11 +158,11 @@ ADR-014 gained an "Update (X2)" section.
 
 ## Migrations (contiguous from 000142; renumber at merge)
 
-- `000142_x2_feature_dead_letters` - source_type CHECK widened, generic trigger, 13 triggers, backfill
-- `000143_x2_tax_periods` - tax periods, guard trigger, permissions
-- `000144_x2_sealed_contact_location` - blind-index columns and unique indexes, `location_sealed`, proof sealing guard
+- `000143_x2_feature_dead_letters` - source_type CHECK widened, generic trigger, 13 triggers, backfill
+- `000144_x2_tax_periods` - tax periods, guard trigger, permissions
+- `000145_x2_sealed_contact_location` - blind-index columns and unique indexes, `location_sealed`, proof sealing guard
 
-`internal/section30contract/onboarding_migration_test.go` tip is `000144_x2_sealed_contact_location`, with markers for 000142-000144.
+`internal/section30contract/onboarding_migration_test.go` tip is `000145_x2_sealed_contact_location`, with markers for 000142-000144.
 
 ## Shared files touched (merge attention)
 

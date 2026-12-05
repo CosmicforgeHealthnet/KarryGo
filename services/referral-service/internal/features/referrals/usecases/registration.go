@@ -269,7 +269,19 @@ func (s *Service) ensureTrack(ctx context.Context, tx pgx.Tx, referral referralm
 	if model != referralmodels.ModelProvider {
 		trackOnboarded = nil
 	}
-	created, err := s.store.EnsureTrack(ctx, tx, referral.ID, model, s.rules.JobsRequired(model), trackOnboarded)
+	jobsRequired := s.rules.JobsRequired(model)
+	if model == referralmodels.ModelProvider {
+		// A driver campaign running when the track opens may set how many
+		// held activation jobs it takes.
+		jobs, ok, err := s.campaignRule(ctx, tx, s.now(), actor.LocationState, func(r referralmodels.CampaignRules) *int64 { return r.DriverActivationJobs })
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			jobsRequired = int(jobs)
+		}
+	}
+	created, err := s.store.EnsureTrack(ctx, tx, referral.ID, model, jobsRequired, trackOnboarded)
 	if err != nil || !created {
 		return created, err
 	}

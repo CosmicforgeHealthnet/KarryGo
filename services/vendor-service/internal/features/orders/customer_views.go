@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"cosmicforge/logistics/services/vendor-service/internal/platform/customermedia"
+	"cosmicforge/logistics/shared/go/commcontract"
 	"cosmicforge/logistics/shared/go/httpx"
 )
 
@@ -336,6 +337,9 @@ type CustomerDelivery struct {
 	DeliveredAt       *time.Time     `json:"delivered_at,omitempty"`
 	FailedAt          *time.Time     `json:"failed_at,omitempty"`
 	UpdatedAt         *time.Time     `json:"updated_at,omitempty"`
+	// ChatReference names the customer's chat with the current rider, set
+	// only while the rider is shown.
+	ChatReference string `json:"chat_reference,omitempty"`
 }
 
 // CustomerRider is the limited rider view shared while a delivery is active.
@@ -347,6 +351,7 @@ type CustomerRider struct {
 
 type deliveryFact struct {
 	EventType  string
+	MissionRef string
 	OccurredAt time.Time
 	Payload    json.RawMessage
 }
@@ -384,6 +389,7 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 	}
 	view := &CustomerDelivery{}
 	var rider *CustomerRider
+	var mission string
 	at := func(t time.Time) *time.Time { value := t.UTC(); return &value }
 	advance := func(status string) bool {
 		if deliveryRank(status) > deliveryRank(view.Status) {
@@ -396,6 +402,9 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 		var payload deliveryRiderPayload
 		_ = json.Unmarshal(fact.Payload, &payload)
 		known := true
+		if m := strings.TrimSpace(fact.MissionRef); m != "" {
+			mission = m
+		}
 		switch strings.ToUpper(strings.TrimSpace(fact.EventType)) {
 		case "MISSION_CREATED":
 			advance(DeliverySearching)
@@ -452,6 +461,10 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 	active := view.Status == DeliveryAssigned || view.Status == DeliveryAtPickup || view.Status == DeliveryPickedUp
 	if active && !order.Status.Terminal() && rider != nil {
 		view.Rider = rider
+		if mission != "" {
+			// Same reference platform_rider_chat.go opens the chat under.
+			view.ChatReference = "dsp-" + mission
+		}
 	}
 	return view
 }
@@ -463,7 +476,7 @@ func (s *Store) customerDeliveryFacts(ctx context.Context, vendorOrderIDs []stri
 	if s == nil || s.db == nil || len(vendorOrderIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT vendor_order_id,event_type,occurred_at,COALESCE(payload,'{}'::jsonb)
+	rows, err := s.db.Query(ctx, `SELECT vendor_order_id,event_type,COALESCE(mission_ref,''),occurred_at,COALESCE(payload,'{}'::jsonb)
 		  FROM commerce_logistics_order_events
 		 WHERE vendor_order_id=ANY($1)
 		 ORDER BY occurred_at,source_version,received_at,id`, vendorOrderIDs)
@@ -474,7 +487,7 @@ func (s *Store) customerDeliveryFacts(ctx context.Context, vendorOrderIDs []stri
 	for rows.Next() {
 		var vendorOrderID string
 		var fact deliveryFact
-		if err = rows.Scan(&vendorOrderID, &fact.EventType, &fact.OccurredAt, &fact.Payload); err != nil {
+		if err = rows.Scan(&vendorOrderID, &fact.EventType, &fact.MissionRef, &fact.OccurredAt, &fact.Payload); err != nil {
 			return nil, err
 		}
 		out[vendorOrderID] = append(out[vendorOrderID], fact)
@@ -489,11 +502,26 @@ func (s *Service) attachCustomerDelivery(ctx context.Context, parents ...*Parent
 	if s == nil || s.store == nil {
 		return
 	}
-	var ids []string
+	var ids, ownIDs []string
 	for _, parent := range parents {
 		for _, vendorOrder := range parent.VendorOrders {
-			if vendorOrder.DeliveryResponsibility == DeliveryPlatform {
+			switch vendorOrder.DeliveryResponsibility {
+			case DeliveryPlatform:
 				ids = append(ids, vendorOrder.ID)
+			case DeliveryVendorOwn:
+				if !vendorOrder.Status.Terminal() {
+					ownIDs = append(ownIDs, vendorOrder.ID)
+				}
+			}
+		}
+	}
+	// A read-model fault leaves the order without the block, as below.
+	if own, err := s.store.ownRiderDeliveries(ctx, ownIDs); err == nil {
+		for _, parent := range parents {
+			for index := range parent.VendorOrders {
+				if view, ok := own[parent.VendorOrders[index].ID]; ok {
+					parent.VendorOrders[index].Delivery = view
+				}
 			}
 		}
 	}
@@ -510,4 +538,59 @@ func (s *Service) attachCustomerDelivery(ctx context.Context, parents ...*Parent
 			vendorOrder.Delivery = deriveCustomerDelivery(*vendorOrder, facts[vendorOrder.ID])
 		}
 	}
+}
+
+// ownRiderDeliveries is the customer view of deliveries a vendor runs with
+// its own rider: who is coming (named by the business, as staff records hold
+// no names) and the chat with them. Only while a rider is assigned and the
+// parcel is on its way; before that, and after it ends, there is nothing to
+// show. The latest assigned mission wins when a branch splits an order.
+func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string) (map[string]*CustomerDelivery, error) {
+	out := map[string]*CustomerDelivery{}
+	if s == nil || s.db == nil || len(vendorOrderIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (v.id) v.id, m.id, m.status, m.assigned_at, m.updated_at,
+		       COALESCE(NULLIF(br.display_name,''), b.display_name, '')
+		  FROM commerce_vendor_orders v
+		  JOIN commerce_fulfilment_groups g ON g.parent_order_id = v.parent_order_id
+		  JOIN commerce_vendor_missions m ON m.group_id = g.id AND m.branch_id = v.branch_id
+		  LEFT JOIN vendor_branches b ON b.id = m.branch_id AND b.business_id = m.business_id
+		  LEFT JOIN vendor_brands br ON br.id = b.brand_id AND br.business_id = m.business_id
+		 WHERE v.id = ANY($1) AND m.assigned_staff_id IS NOT NULL
+		   AND m.status IN ('ASSIGNED','READY_FOR_PICKUP','CUSTODY_TRANSFERRED','OUT_FOR_DELIVERY')
+		 ORDER BY v.id, m.assigned_at DESC NULLS LAST, m.id`, vendorOrderIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var vendorOrderID, missionID, status, business string
+		var assignedAt *time.Time
+		var updatedAt time.Time
+		if err = rows.Scan(&vendorOrderID, &missionID, &status, &assignedAt, &updatedAt, &business); err != nil {
+			return nil, err
+		}
+		out[vendorOrderID] = ownRiderDelivery(missionID, status, business, assignedAt, updatedAt)
+	}
+	return out, rows.Err()
+}
+
+// ownRiderDelivery shapes one own-rider mission for the customer. The chat
+// reference is the mission, as fulfilmentgroup/rider_chat.go opens it.
+func ownRiderDelivery(missionID, status, business string, assignedAt *time.Time, updatedAt time.Time) *CustomerDelivery {
+	view := &CustomerDelivery{Status: DeliveryAssigned, AssignedAt: assignedAt, ChatReference: missionID}
+	if status == "CUSTODY_TRANSFERRED" || status == "OUT_FOR_DELIVERY" {
+		view.Status = DeliveryPickedUp
+	}
+	updated := updatedAt.UTC()
+	view.UpdatedAt = &updated
+	// Same name the rider has in the chat (fulfilmentgroup.riderChatName).
+	view.Rider = &CustomerRider{FirstName: "Your rider"}
+	if base := strings.TrimSpace(business); base != "" {
+		if name, err := commcontract.CleanDisplayName(base + " rider"); err == nil {
+			view.Rider.FirstName = name
+		}
+	}
+	return view
 }

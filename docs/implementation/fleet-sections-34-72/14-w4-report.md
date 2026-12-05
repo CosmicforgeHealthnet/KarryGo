@@ -136,10 +136,10 @@ None (all five routes sit behind existing flags: `PROVIDER_ALLOCATION_ENABLED`, 
 
 | Number | Purpose |
 |---|---|
-| `000127_provider_allocation_cancellation` | CANCELLED status, cancellation columns, purpose index excludes CANCELLED |
-| `000128_inspection_item_records` | item records table + freeze trigger |
-| `000129_inventory_item_master` | item master table, `item_definition_id` on stock and receipt lines, `expiry_at` on receipt lines, permission |
-| `000130_contract_amendments` | amendments table, one-open index, immutability trigger |
+| `000128_provider_allocation_cancellation` | CANCELLED status, cancellation columns, purpose index excludes CANCELLED |
+| `000129_inspection_item_records` | item records table + freeze trigger |
+| `000130_inventory_item_master` | item master table, `item_definition_id` on stock and receipt lines, `expiry_at` on receipt lines, permission |
+| `000131_contract_amendments` | amendments table, one-open index, immutability trigger |
 
 All four are additive with working down files (000140's down maps CANCELLED rows to REJECTED so the old
 CHECK holds).

@@ -16,12 +16,12 @@ import (
 )
 
 func TestHQVerificationMigrationEmbedsSharedSchemaVerbatim(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "000083_verification_intake.up.sql"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "000084_verification_intake.up.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(strings.ReplaceAll(string(raw), "\r\n", "\n"), vi.SourceSchema) {
-		t.Fatal("000083 does not embed verificationintake.SourceSchema verbatim")
+		t.Fatal("000084 does not embed verificationintake.SourceSchema verbatim")
 	}
 }
 

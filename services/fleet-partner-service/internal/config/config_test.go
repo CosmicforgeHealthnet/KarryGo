@@ -534,7 +534,6 @@ func assertInvalid(t *testing.T, cfg Config, wantFragment string) {
 	}
 }
 
-
 // productionClients configures the downstream services Section 67 requires
 // in production (no silent no-op clients).
 func productionClients() map[string]ClientConfig {

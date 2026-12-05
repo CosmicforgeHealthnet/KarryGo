@@ -9,7 +9,7 @@ import (
 )
 
 // TestX1_OrderSpecStatusStored (Section 58.5): the Section 58.5 state is
-// stored (spec_status, migration 000143) and equals the released specStatus
+// stored (spec_status, migration 000144) and equals the released specStatus
 // mapping for every stored status; reads return it and the list filters on
 // it.
 func TestX1_OrderSpecStatusStored(t *testing.T) {

@@ -1,0 +1,18 @@
+DROP VIEW IF EXISTS referral_programme_overview;
+DROP VIEW IF EXISTS referral_campaign_overview;
+DROP FUNCTION IF EXISTS referral_campaign_leaderboard(text);
+DROP INDEX IF EXISTS reward_ledger_campaign_idx;
+ALTER TABLE reward_ledger DROP CONSTRAINT IF EXISTS reward_ledger_campaign_pair;
+ALTER TABLE reward_ledger DROP COLUMN IF EXISTS campaign_config_version;
+ALTER TABLE reward_ledger DROP COLUMN IF EXISTS campaign_code;
+DROP TABLE IF EXISTS referral_campaign_terms_acceptances;
+DROP TABLE IF EXISTS referral_campaign_events;
+DROP TABLE IF EXISTS referral_campaign_periods;
+DROP TABLE IF EXISTS referral_campaign_versions;
+DROP TABLE IF EXISTS referral_campaign_terms;
+DROP TABLE IF EXISTS referral_campaigns;
+DROP TABLE IF EXISTS referral_programmes;
+DROP FUNCTION IF EXISTS referral_campaign_period_guard();
+DROP FUNCTION IF EXISTS referral_campaign_reject_mutation();
+DROP FUNCTION IF EXISTS referral_utc_text(timestamptz);
+DROP FUNCTION IF EXISTS referral_market_key(text);

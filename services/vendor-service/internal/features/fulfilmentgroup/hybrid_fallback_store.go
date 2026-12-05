@@ -138,9 +138,16 @@ func (s *Store) CompleteHybridFallback(ctx context.Context, id string, result Fa
 		return fallback, err
 	}
 	var staffID string
-	_ = tx.QueryRow(ctx, `SELECT COALESCE(assigned_staff_id,'') FROM commerce_vendor_missions WHERE id=$1`, fallback.VendorMissionID).Scan(&staffID)
+	var chatBefore riderChatState
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(assigned_staff_id,''), status FROM commerce_vendor_missions WHERE id=$1`, fallback.VendorMissionID).Scan(&staffID, &chatBefore.Status)
+	chatBefore.StaffID = staffID
 	_, err = tx.Exec(ctx, `UPDATE commerce_vendor_missions SET status='FAILED',failure_reason='HYBRID_FALLBACK:'||$2,version=version+1,updated_at=$3 WHERE id=$1 AND status IN ('PLANNED','ASSIGNED','READY_FOR_PICKUP')`, fallback.VendorMissionID, fallback.ReasonCode, now)
 	if err != nil {
+		return fallback, err
+	}
+	// The vendor's rider is off this delivery; a Karryam rider's chats come
+	// from the dispatch service.
+	if err = appendRiderChatEvents(ctx, tx, s.outbox, fallback.VendorMissionID, chatBefore); err != nil {
 		return fallback, err
 	}
 	_, err = tx.Exec(ctx, `UPDATE commerce_vendor_mission_runtime SET stage='FALLBACK_COMPLETED',version=version+1,updated_at=$2 WHERE vendor_mission_id=$1`, fallback.VendorMissionID, now)

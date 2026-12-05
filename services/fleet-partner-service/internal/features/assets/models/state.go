@@ -39,7 +39,7 @@ const (
 
 // operationalTransitions is the Section 58.7 operational matrix. The same
 // matrix is enforced by the fleet_partner_asset_status_guard trigger
-// (migrations 000108 and 000142), so a raw UPDATE cannot skip it. A safety block can be
+// (migrations 000109 and 000143), so a raw UPDATE cannot skip it. A safety block can be
 // replaced only by the authorized return to service (BLOCKED -> AVAILABLE |
 // ASSIGNED) or a deeper hold (UNDER_MAINTENANCE).
 var operationalTransitions = map[string]map[string]bool{

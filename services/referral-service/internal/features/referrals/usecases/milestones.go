@@ -45,9 +45,6 @@ func (s *Service) checkMilestones(ctx context.Context, tx pgx.Tx, referrerPerson
 				return err
 			}
 		}
-		if milestone.AmountKobo <= 0 {
-			continue
-		}
 		beneficiaryType, beneficiaryID, err := s.beneficiaryFor(ctx, tx, referrerPersonID, milestone.Balance)
 		if err != nil {
 			return err
@@ -61,6 +58,17 @@ func (s *Service) checkMilestones(ctx context.Context, tx pgx.Tx, referrerPerson
 			AmountKobo: milestone.AmountKobo, Status: referralmodels.RewardPendingActivity,
 			ActivityAsOf: &asOf, DecideAfter: &decideAfter,
 			IdempotencyKey: referralmodels.RewardKey(milestone.RewardType, referrerPersonID),
+		}
+		// A milestone is earned when it is reached, in the referrer's market.
+		market, err := s.homeMarketOf(ctx, tx, referrerPersonID)
+		if err != nil {
+			return err
+		}
+		if err := s.priceReward(ctx, tx, &reward, market, reachedAt); err != nil {
+			return err
+		}
+		if reward.AmountKobo <= 0 {
+			continue
 		}
 		granted, err := s.grant(ctx, tx, reward)
 		if err != nil {

@@ -42,6 +42,10 @@ type Config struct {
 	TestLoginCode   string
 
 	NotificationBaseURL string
+	// CommunicationURL and CommunicationSecret reach communication-service for
+	// customer chat and calls. Both empty keeps chat off.
+	CommunicationURL    string
+	CommunicationSecret []byte
 	NotificationSecret  []byte
 
 	MediaBaseURL       string
@@ -128,6 +132,8 @@ func Load() Config {
 		TestLoginCode:   os.Getenv("CUSTOMER_TEST_LOGIN_CODE"),
 
 		NotificationBaseURL: getEnv("CUSTOMER_NOTIFICATION_BASE_URL", ""),
+		CommunicationURL:    getEnv("CUSTOMER_COMMUNICATION_URL", ""),
+		CommunicationSecret: []byte(getEnv("CUSTOMER_COMMUNICATION_SECRET", "")),
 		NotificationSecret:  []byte(getEnv("CUSTOMER_NOTIFICATION_SECRET", "")),
 
 		MediaBaseURL:              getEnv("CUSTOMER_MEDIA_BASE_URL", ""),

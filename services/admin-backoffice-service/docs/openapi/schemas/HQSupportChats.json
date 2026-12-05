@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "threads": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+            "maxLength": 128
+          },
+          "sourceRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "state": {
+            "enum": [
+              "OPEN",
+              "CLOSED",
+              "PURGED"
+            ]
+          },
+          "closeReason": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+            "maxLength": 128
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "legalHold": {
+            "type": "boolean"
+          },
+          "participants": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "slot": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+                  "maxLength": 128
+                },
+                "displayName": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "current": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "slot",
+                "displayName",
+                "current"
+              ]
+            }
+          },
+          "support": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "displayName": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "caseRef": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$",
+                  "maxLength": 128
+                },
+                "until": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "displayName",
+                "caseRef",
+                "until"
+              ]
+            }
+          },
+          "readable": {
+            "type": "boolean"
+          },
+          "joinable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "threadId",
+          "kind",
+          "sourceRef",
+          "title",
+          "state",
+          "legalHold",
+          "participants",
+          "support",
+          "readable",
+          "joinable"
+        ]
+      }
+    }
+  },
+  "required": [
+    "threads"
+  ]
+}
