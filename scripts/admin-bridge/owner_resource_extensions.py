@@ -204,10 +204,25 @@ for _kind, _permission, _risk in [
 ]:
     KINDS[('verification', _kind)] = ('verification-compliance-service', _permission, _risk, ['TestHQDecidesProviderCasesThroughTheBridge', 'TestProviderIntakeIsIdempotentAndCarriesOrigin'])
 
+# KG4 (HQ control): rider onboarding detail and availability in Dispatch,
+# Fleet payroll runs and entries, and the HQ booking-cancellation requests each
+# booking owner executes through its own cancel path.
+for _domain, _owner, _kind, _permission, _risk, _tests in [
+    ('dispatch', 'driver-dispatch-delivery-service', 'rider-verification-steps', 'dispatch.rider_verification.read', 'R2', ['TestDispatchRiderOnboardingReadsNeverDiscloseFileLocation']),
+    ('dispatch', 'driver-dispatch-delivery-service', 'rider-documents', 'dispatch.rider_documents.read', 'R3', ['TestDispatchRiderOnboardingReadsNeverDiscloseFileLocation']),
+    ('dispatch', 'driver-dispatch-delivery-service', 'rider-availability', 'dispatch.rider_availability.read', 'R2', ['TestDispatchRiderOnboardingReadsNeverDiscloseFileLocation']),
+    ('dispatch', 'driver-dispatch-delivery-service', 'booking-cancellations', 'dispatch.booking_cancellations.read', 'R2', ['TestPostgresDispatchCancelBookingRecordsRequestForOwnCancelPath', 'TestAdminCancellerUsesCustomerCancelPathAndWalletRefund']),
+    ('taxi', 'driver-taxi-service', 'booking-cancellations', 'taxi.booking_cancellations.read', 'R2', ['TestPostgresTaxiCancelBookingRecordsRequestForOwnCancelPath', 'TestAdminCancellerRunsCustomerCancelPath']),
+    ('hauling', 'driver-hauling-service', 'booking-cancellations', 'hauling.booking_cancellations.read', 'R2', ['TestPostgresHaulingCancelBookingRecordsRequestForOwnCancelPath', 'TestAdminCancellerRunsCustomerCancelPath']),
+    ('fleet', 'fleet-partner-service', 'payroll-runs', 'fleet.payroll_runs.read', 'R3', ['TestFleetPayrollRunAndEntryReadsAreOwnerBackedAndMinimized']),
+    ('fleet', 'fleet-partner-service', 'payroll-entries', 'fleet.payroll_entries.read', 'R3', ['TestFleetPayrollRunAndEntryReadsAreOwnerBackedAndMinimized']),
+]:
+    KINDS[(_domain, _kind)] = (_owner, _permission, _risk, _tests)
+
 SOURCE_PATH = {"support": "/internal/support/v1/admin/resources", "verification": "/internal/verification/v1/admin/resources", "vendor":"/internal/vendor/v1/admin/resources","dispatch": "/internal/dispatch/v1/admin/resources", "taxi": "/internal/taxi/v1/admin/resources", "hauling": "/internal/hauling/v1/admin/resources", "fleet": "/internal/fleet-partner/v1/admin/resources", "wallet": "/internal/payment-wallet/v1/admin/resources", "referral": "/internal/referral/v1/admin-owner/resources"}
 
 # Native operational rows rather than case records.
-EVIDENCE = {key: "Owner-native operational row bound by an owner-signed context; immutable owner disclosure audit and bridge audit" for key in KINDS if key[1] in ("bookings", "delivery-missions", "commerce-missions", "partner-requests", "goods-missions", "corporate-rides")}
+EVIDENCE = {key: "Owner-native operational row bound by an owner-signed context; immutable owner disclosure audit and bridge audit" for key in KINDS if key[1] in ("bookings", "delivery-missions", "commerce-missions", "partner-requests", "goods-missions", "corporate-rides", "rider-verification-steps", "rider-documents", "rider-availability", "payroll-runs", "payroll-entries")}
 EVIDENCE.update({key:"Current Vendor-native row and canonical parent relationships; immutable owner disclosure audit and Bridge audit. A native status or historical result is not new operational authority." for key in KINDS if key[0]=="vendor" and key[1]!="cases"})
 
 
