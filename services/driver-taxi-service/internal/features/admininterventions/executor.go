@@ -7,6 +7,7 @@ import (
 
 	availabilitymodels "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/models"
 	availabilityrepositories "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/repositories"
+	"cosmicforge/logistics/shared/go/admincancel"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/fleetevents"
 	"cosmicforge/logistics/shared/go/logging"
@@ -117,6 +118,9 @@ func (e *Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executi
 	if in.Spec.VersionOf == admincommand.VersionCase {
 		return e.applyIncident(ctx, tx, in)
 	}
+	if in.Action == "CANCEL_BOOKING" {
+		return e.applyCancel(ctx, tx, in)
+	}
 	return e.applyStanding(ctx, tx, in)
 }
 
@@ -177,8 +181,15 @@ func standingState(ctx context.Context, q querier, kind, id, restriction string,
 		return StandingOutOfService, nil
 	}
 	if kind == KindIndependentRides {
+		cancelling, err := admincancel.OpenTx(ctx, q, kind, id)
+		if err != nil {
+			return "", err
+		}
+		if cancelling {
+			return StandingCancellationRequested, nil
+		}
 		var open bool
-		err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM taxi_admin_incidents WHERE subject_kind=$1 AND subject_id=$2 AND state IN ('OPEN','REMEDIATION_IN_PROGRESS'))`, kind, id).Scan(&open)
+		err = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM taxi_admin_incidents WHERE subject_kind=$1 AND subject_id=$2 AND state IN ('OPEN','REMEDIATION_IN_PROGRESS'))`, kind, id).Scan(&open)
 		if err != nil {
 			return "", err
 		}

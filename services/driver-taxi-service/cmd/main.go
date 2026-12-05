@@ -6,6 +6,7 @@ import (
 	taxiadminread "cosmicforge/logistics/services/taxi-service/internal/features/adminread"
 	"cosmicforge/logistics/services/taxi-service/internal/features/adminresources"
 	"cosmicforge/logistics/services/taxi-service/internal/features/customertracking"
+	"cosmicforge/logistics/shared/go/admincancel"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminpolicy"
 	"cosmicforge/logistics/shared/go/adminpolicyenv"
@@ -714,6 +715,10 @@ func main() {
 	if err != nil {
 		logging.Fatal("configuration", "Taxi owner command configuration invalid")
 	}
+	// HQ-approved ride cancellations (CANCEL_BOOKING) run through the booking
+	// feature's own CancelByCustomer path once their decision commits.
+	adminCancelWorker := &admincancel.Worker{DB: db, Cancel: bookingService.AdminCanceller(), Name: "taxi"}
+	go adminCancelWorker.Run(ctx, 5*time.Second)
 	serviceapp.Run(serviceapp.Options{
 		RegisterRoot: func(root *gin.Engine) {
 			if cfg.VerificationIntakeEnabled {
