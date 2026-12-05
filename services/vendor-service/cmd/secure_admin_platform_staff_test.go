@@ -20,7 +20,7 @@ import (
 // vendor business's staff IAM and KYB state without contact details, and that
 // a platform staff suspension runs through Vendor's own staff state machine:
 // sessions are revoked, the vendor cannot lift it, HQ reinstates only what the
-// platform suspended, and every step needs an independent HQ approval.
+// platform suspended; no step needs a second approval (owner decision 2026-12-05).
 func TestVendorSecureAdminPlatformStaffAccessAndOnboardingReads(t *testing.T) {
 	if dsn := os.Getenv("VENDOR_SERVICE_TEST_DATABASE_URL"); dsn != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -111,13 +111,10 @@ func TestVendorSecureAdminPlatformStaffAccessAndOnboardingReads(t *testing.T) {
 		return e.cmd("REINSTATE_VENDOR_STAFF_ACCESS", "staff-members", target, "", v, map[string]string{})
 	}
 
-	unapproved := suspend(version)
-	unapproved.Approval = nil
-	if _, err := e.svc.Execute(ctx, e.actor, "case-1", e.scope, unapproved); err == nil {
-		t.Fatal("platform suspension ran without an approval")
-	}
+	// No second approval is required (owner decision 2026-12-05); a carried
+	// approval decided by the executor is still refused.
 	self := suspend(version)
-	self.Approval.ApproverRef = e.actor.Staff
+	self.Approval = &admincommand.Approval{ApprovalID: uuid.NewString(), ApproverRef: e.actor.Staff, IntentDigest: self.IntentDigest(e.actor.Staff, "case-1", e.scope), ApprovedAt: time.Now().UTC().Add(-time.Second)}
 	if _, err := e.svc.Execute(ctx, e.actor, "case-1", e.scope, self); err == nil {
 		t.Fatal("platform suspension approved by its executor")
 	}

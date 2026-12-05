@@ -14,7 +14,6 @@
     }
   },
   "required": [
-    "approval_id",
     "row_limit"
   ]
 }

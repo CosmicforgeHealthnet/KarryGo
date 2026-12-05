@@ -2488,7 +2488,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2512,7 +2512,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2536,7 +2536,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2560,7 +2560,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2584,7 +2584,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2608,7 +2608,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2632,7 +2632,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2656,7 +2656,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2680,7 +2680,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2704,7 +2704,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2728,7 +2728,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2752,7 +2752,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2776,7 +2776,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2800,7 +2800,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2824,7 +2824,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2848,7 +2848,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
@@ -2872,7 +2872,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2896,7 +2896,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2920,7 +2920,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2944,7 +2944,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2968,7 +2968,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -2992,7 +2992,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -3016,7 +3016,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -3040,7 +3040,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -3064,7 +3064,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -3088,7 +3088,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -3112,13 +3112,14 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
       "TestPricingBridgeRequiresConsumesAndForwardsHQApproval",
       "TestGeographyChangeLifecycleThroughHQ",
-      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister"
+      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister",
+      "TestHQStaffRunPolicyLifecycleWithoutHQApproval"
     ],
     "blocker": "Disabled by default; no production policy values, grants, thresholds or activation authority are installed.",
     "fallback": "Fail closed; no public route, arbitrary proxy, source-state setter or quote mutation."
@@ -3137,13 +3138,14 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
       "TestPricingBridgeRequiresConsumesAndForwardsHQApproval",
       "TestGeographyChangeLifecycleThroughHQ",
-      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister"
+      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister",
+      "TestHQStaffRunPolicyLifecycleWithoutHQApproval"
     ],
     "blocker": "Disabled by default; no production policy values, grants, thresholds or activation authority are installed.",
     "fallback": "Fail closed; no public route, arbitrary proxy, source-state setter or quote mutation."
@@ -3162,13 +3164,14 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
       "TestPricingBridgeRequiresConsumesAndForwardsHQApproval",
       "TestGeographyChangeLifecycleThroughHQ",
-      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister"
+      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister",
+      "TestHQStaffRunPolicyLifecycleWithoutHQApproval"
     ],
     "blocker": "Disabled by default; no production policy values, grants, thresholds or activation authority are installed.",
     "fallback": "Fail closed; no public route, arbitrary proxy, source-state setter or quote mutation."
@@ -3187,13 +3190,14 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
       "TestPricingBridgeRequiresConsumesAndForwardsHQApproval",
       "TestGeographyChangeLifecycleThroughHQ",
-      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister"
+      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister",
+      "TestHQStaffRunPolicyLifecycleWithoutHQApproval"
     ],
     "blocker": "Disabled by default; no production policy values, grants, thresholds or activation authority are installed.",
     "fallback": "Fail closed; no public route, arbitrary proxy, source-state setter or quote mutation."
@@ -3212,13 +3216,14 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Centralized Admin (HQ) approval required (hq_approval on the staff assertion, approval_id in the body), consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "No second HQ approval required (owner decision 2026-12-05): the HQ staff member with the permission runs the write; an HQ approval, when carried (hq_approval on the staff assertion, approval_id in the body), is consumed once by the Bridge and forwarded to Pricing, whose four-eyes rule records the HQ approver; Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; ADMIN_PRICING_WRITES_ENABLED",
     "tests": [
       "TestPricingBridgeRequiresConsumesAndForwardsHQApproval",
       "TestGeographyChangeLifecycleThroughHQ",
-      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister"
+      "TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister",
+      "TestHQStaffRunPolicyLifecycleWithoutHQApproval"
     ],
     "blocker": "Disabled by default; no production policy values, grants, thresholds or activation authority are installed.",
     "fallback": "Fail closed; no public route, arbitrary proxy, source-state setter or quote mutation."
@@ -3237,7 +3242,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -3261,7 +3266,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -3285,7 +3290,7 @@
     "privacy": "MINIMIZED_PRICING_POLICY_METADATA",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Pricing-owned four-eyes approval is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
+    "approval": "Pricing-owned four-eyes approval (the submitter cannot approve) is mandatory for activation; signed owner policy and Bridge authorization remain independent gates",
     "evidence": "Pricing-native immutable policy version, approval, activation, rollout or market-freeze row plus owner and Bridge audit",
     "feature_flag": "ADMIN_PRICING_READ_ENABLED",
     "tests": [
@@ -3484,7 +3489,7 @@
     "privacy": "INTERNAL",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Two-person HQ approval bound to the exact intent digest (campaign submit, export create); approver must differ from requester.",
+    "approval": "No second HQ approval required (owner decision 2026-12-05); an HQ approval, when carried, is bound to the exact intent digest (campaign submit, export create), consumed once, and its approver must differ from the requester.",
     "evidence": "Immutable Bridge audit; durable orchestration rows; owner read-back for owner effects.",
     "feature_flag": "ADMIN_HQ_CAMPAIGNS_ENABLED; ADMIN_HQ_CAMPAIGN_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED; NOTIFICATION_CAMPAIGNS_ENABLED",
     "tests": [
@@ -3659,7 +3664,7 @@
     "privacy": "OPERATIONS_MINIMIZED",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Two-person HQ approval bound to the exact intent digest (campaign submit, export create); approver must differ from requester.",
+    "approval": "No second HQ approval required (owner decision 2026-12-05); an HQ approval, when carried, is bound to the exact intent digest (campaign submit, export create), consumed once, and its approver must differ from the requester.",
     "evidence": "Immutable Bridge audit; durable orchestration rows; owner read-back for owner effects.",
     "feature_flag": "ADMIN_HQ_EXPORTS_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11416,7 +11421,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VENDOR_COMMAND_WRITES_ENABLED; ADMIN_VENDOR_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11442,7 +11447,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VENDOR_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11468,7 +11473,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VENDOR_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11494,7 +11499,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VENDOR_COMMAND_WRITES_ENABLED; ADMIN_VENDOR_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11520,7 +11525,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VENDOR_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11546,7 +11551,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VENDOR_COMMAND_WRITES_ENABLED; ADMIN_VENDOR_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11572,7 +11577,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_CUSTOMER_COMMAND_WRITES_ENABLED; ADMIN_CUSTOMER_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11598,7 +11603,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_CUSTOMER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11624,7 +11629,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_CUSTOMER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11650,7 +11655,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_CUSTOMER_COMMAND_WRITES_ENABLED; ADMIN_CUSTOMER_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11676,7 +11681,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_CUSTOMER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11702,7 +11707,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_CUSTOMER_COMMAND_WRITES_ENABLED; ADMIN_CUSTOMER_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11728,7 +11733,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_TAXI_COMMAND_WRITES_ENABLED; ADMIN_TAXI_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11754,7 +11759,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_TAXI_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11780,7 +11785,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_TAXI_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11806,7 +11811,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_TAXI_COMMAND_WRITES_ENABLED; ADMIN_TAXI_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11832,7 +11837,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_TAXI_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11858,7 +11863,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_TAXI_COMMAND_WRITES_ENABLED; ADMIN_TAXI_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11884,7 +11889,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_DISPATCH_COMMAND_WRITES_ENABLED; ADMIN_DISPATCH_RECOVERY_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11910,7 +11915,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_DISPATCH_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11936,7 +11941,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_DISPATCH_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -11962,7 +11967,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_DISPATCH_COMMAND_WRITES_ENABLED; ADMIN_DISPATCH_RECOVERY_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -11988,7 +11993,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_DISPATCH_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12014,7 +12019,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_DISPATCH_COMMAND_WRITES_ENABLED; ADMIN_DISPATCH_RECOVERY_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12040,7 +12045,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_HAULING_COMMAND_WRITES_ENABLED; ADMIN_HAULING_RECOVERY_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12066,7 +12071,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_HAULING_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12092,7 +12097,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_HAULING_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12118,7 +12123,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_HAULING_COMMAND_WRITES_ENABLED; ADMIN_HAULING_RECOVERY_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12144,7 +12149,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_HAULING_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12170,7 +12175,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_HAULING_COMMAND_WRITES_ENABLED; ADMIN_HAULING_RECOVERY_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12196,7 +12201,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_FLEET_PARTNER_COMMAND_WRITES_ENABLED; ADMIN_FLEET_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12222,7 +12227,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_FLEET_PARTNER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12248,7 +12253,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_FLEET_PARTNER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12274,7 +12279,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_FLEET_PARTNER_COMMAND_WRITES_ENABLED; ADMIN_FLEET_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12300,7 +12305,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_FLEET_PARTNER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12326,7 +12331,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_FLEET_PARTNER_COMMAND_WRITES_ENABLED; ADMIN_FLEET_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12352,7 +12357,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PAYMENT_WALLET_COMMAND_WRITES_ENABLED; ADMIN_WALLET_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12378,7 +12383,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PAYMENT_WALLET_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12404,7 +12409,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PAYMENT_WALLET_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12430,7 +12435,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PAYMENT_WALLET_COMMAND_WRITES_ENABLED; ADMIN_WALLET_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12456,7 +12461,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PAYMENT_WALLET_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12482,7 +12487,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PAYMENT_WALLET_COMMAND_WRITES_ENABLED; ADMIN_WALLET_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12508,7 +12513,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_REFERRAL_COMMAND_WRITES_ENABLED; ADMIN_REFERRAL_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12534,7 +12539,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_REFERRAL_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12560,7 +12565,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_REFERRAL_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12586,7 +12591,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_REFERRAL_COMMAND_WRITES_ENABLED; ADMIN_REFERRAL_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12612,7 +12617,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_REFERRAL_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12638,7 +12643,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_REFERRAL_COMMAND_WRITES_ENABLED; ADMIN_REFERRAL_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12664,7 +12669,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_SUPPORT_DISPUTE_COMMAND_WRITES_ENABLED; ADMIN_SUPPORT_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12690,7 +12695,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_SUPPORT_DISPUTE_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12716,7 +12721,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_SUPPORT_DISPUTE_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12742,7 +12747,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_SUPPORT_DISPUTE_COMMAND_WRITES_ENABLED; ADMIN_SUPPORT_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12768,7 +12773,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_SUPPORT_DISPUTE_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12794,7 +12799,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_SUPPORT_DISPUTE_COMMAND_WRITES_ENABLED; ADMIN_SUPPORT_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12820,7 +12825,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VERIFICATION_COMPLIANCE_COMMAND_WRITES_ENABLED; ADMIN_VERIFICATION_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12846,7 +12851,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VERIFICATION_COMPLIANCE_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12872,7 +12877,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VERIFICATION_COMPLIANCE_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12898,7 +12903,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VERIFICATION_COMPLIANCE_COMMAND_WRITES_ENABLED; ADMIN_VERIFICATION_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12924,7 +12929,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VERIFICATION_COMPLIANCE_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -12950,7 +12955,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_VERIFICATION_COMPLIANCE_COMMAND_WRITES_ENABLED; ADMIN_VERIFICATION_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -12976,7 +12981,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PARTNER_COMMAND_WRITES_ENABLED; ADMIN_PARTNER_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -13002,7 +13007,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PARTNER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -13028,7 +13033,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PARTNER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -13054,7 +13059,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PARTNER_COMMAND_WRITES_ENABLED; ADMIN_PARTNER_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -13080,7 +13085,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PARTNER_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -13106,7 +13111,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_PARTNER_COMMAND_WRITES_ENABLED; ADMIN_PARTNER_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -13132,7 +13137,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": true,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_NOTIFICATION_COMMAND_WRITES_ENABLED; ADMIN_NOTIFICATION_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -13158,7 +13163,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_NOTIFICATION_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -13184,7 +13189,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_NOTIFICATION_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -13210,7 +13215,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": true,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_NOTIFICATION_COMMAND_WRITES_ENABLED; ADMIN_NOTIFICATION_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [
@@ -13236,7 +13241,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_NOTIFICATION_COMMAND_READBACK_ENABLED",
     "tests": [
@@ -13262,7 +13267,7 @@
     "privacy": "MINIMIZED_DECISION_RECORD",
     "source_version_required": false,
     "idempotency_required": false,
-    "approval": "Owner-declared actions require a second, independently delegated staff approval bound to the exact intent digest; signed governance policy required; no production approval supplied.",
+    "approval": "No owner action requires a second approval (owner decision 2026-12-05): the HQ staff member with the Centralized Admin permission runs it directly; an HQ approval, when carried, is bound to the exact intent digest and consumed once; signed governance policy required.",
     "evidence": "Durable original identity, approval binding/consumption, owner version fence, immutable owner decision ledger, atomic Bridge audit.",
     "feature_flag": "ADMIN_NOTIFICATION_COMMAND_WRITES_ENABLED; ADMIN_NOTIFICATION_WRITES_ENABLED; ADMIN_REMOTE_WRITES_ENABLED",
     "tests": [

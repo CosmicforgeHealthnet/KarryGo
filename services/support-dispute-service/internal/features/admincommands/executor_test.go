@@ -21,9 +21,10 @@ func TestEveryActionIsDispatchedWithoutANativeGrant(t *testing.T) {
 			t.Fatalf("%s is not a case-fenced content action", action)
 		}
 	}
+	// No second approval is required (owner decision 2026-12-05).
 	for _, action := range []string{"RESOLVE_DISPUTE", "RECORD_DISPUTE_REMEDY"} {
-		if !spec.Actions[action].RequiresApproval {
-			t.Fatalf("%s must require independent approval", action)
+		if spec.Actions[action].RequiresApproval {
+			t.Fatalf("%s requires a second approval", action)
 		}
 	}
 }

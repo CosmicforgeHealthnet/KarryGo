@@ -89,9 +89,6 @@ func TestHQDecidesProviderCasesThroughTheBridge(t *testing.T) {
 	}
 	h.authorizeKind(t, "provider-cases", c.ID)
 
-	if _, err = h.service.Execute(ctx, who, "case-1", h.scope, providerCommand(h, "provider-cases", c.ID, "APPROVE", 1, nil)); !errors.Is(err, admincommand.ErrInvalid) {
-		t.Fatalf("APPROVE without HQ approval accepted: %v", err)
-	}
 	if _, err = h.service.Execute(ctx, who, "case-1", h.scope, providerCommand(h, "provider-cases", c.ID, "REQUEST_MORE_INFO", 1, nil)); !errors.Is(err, admincommand.ErrInvalid) {
 		t.Fatalf("REQUEST_MORE_INFO without reason accepted: %v", err)
 	}
@@ -99,11 +96,10 @@ func TestHQDecidesProviderCasesThroughTheBridge(t *testing.T) {
 	if err != nil || receipt.PriorState != vi.StatusPendingReview || receipt.ResultingState != vi.StatusVerified {
 		t.Fatalf("approve: %+v %v", receipt, err)
 	}
-	if _, err = h.service.Execute(ctx, who, "case-1", h.scope, providerCommand(h, "provider-cases", c.ID, "SUSPEND", 2, map[string]string{"reason": "FRAUD_SIGNAL"})); !errors.Is(err, admincommand.ErrInvalid) {
-		t.Fatalf("SUSPEND without HQ approval accepted: %v", err)
-	}
-	if receipt, err = h.service.Execute(ctx, who, "case-1", h.scope, approve(providerCommand(h, "provider-cases", c.ID, "SUSPEND", 2, map[string]string{"reason": "FRAUD_SIGNAL"}), staff, "hq-approver", h.scope)); err != nil || receipt.ResultingState != vi.StatusSuspended {
-		t.Fatalf("suspend: %+v %v", receipt, err)
+	// No second approval is required (owner decision 2026-12-05): the HQ
+	// staff member with the permission suspends directly.
+	if receipt, err = h.service.Execute(ctx, who, "case-1", h.scope, providerCommand(h, "provider-cases", c.ID, "SUSPEND", 2, map[string]string{"reason": "FRAUD_SIGNAL"})); err != nil || receipt.ResultingState != vi.StatusSuspended || receipt.ApprovalID != "" {
+		t.Fatalf("suspend without a second approval: %+v %v", receipt, err)
 	}
 	var callbacks int
 	if err = h.pool.QueryRow(ctx, `SELECT count(*) FROM verification_outbox WHERE aggregate_id=$1 AND event_type=$2 AND delivery_target=$3`, c.ID, providers.CallbackEventType, vi.SourceDispatch).Scan(&callbacks); err != nil || callbacks != 2 {
@@ -132,14 +128,10 @@ func TestGenericDecisionsMapOntoExistingFamilies(t *testing.T) {
 		t.Fatal("existing actions must pass through unchanged")
 	}
 	spec := admincommand.VerificationSpec()
-	for _, action := range []string{"APPROVE", "SUSPEND"} {
-		if !spec.Actions[action].RequiresApproval {
-			t.Fatalf("%s must require HQ approval", action)
-		}
-	}
-	for _, action := range []string{"REJECT", "REQUEST_MORE_INFO"} {
+	// No second approval is required (owner decision 2026-12-05).
+	for _, action := range []string{"APPROVE", "SUSPEND", "REJECT", "REQUEST_MORE_INFO"} {
 		if spec.Actions[action].RequiresApproval {
-			t.Fatalf("%s must not require approval", action)
+			t.Fatalf("%s requires a second approval", action)
 		}
 	}
 }

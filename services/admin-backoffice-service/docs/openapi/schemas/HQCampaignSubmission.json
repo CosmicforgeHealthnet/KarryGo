@@ -235,7 +235,6 @@
     }
   },
   "required": [
-    "approval_id",
     "intent"
   ]
 }

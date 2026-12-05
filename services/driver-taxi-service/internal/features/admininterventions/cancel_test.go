@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"cosmicforge/logistics/shared/go/admincancel"
 	"cosmicforge/logistics/shared/go/admincommand"
@@ -46,8 +47,9 @@ func TestPostgresTaxiCancelBookingRecordsRequestForOwnCancelPath(t *testing.T) {
 		return c
 	}
 	unapproved := e.cmd(KindIndependentRides, ride, "", "CANCEL_BOOKING", 0, map[string]string{"reason": "FRAUD_SIGNAL"})
-	if _, err := e.run(unapproved); !errors.Is(err, admincommand.ErrInvalid) {
-		t.Fatal("cancel without HQ approval", err)
+	// No second approval is required (owner decision 2026-12-05).
+	if _, err := unapproved.Validate(e.svc.Spec, time.Now()); err != nil {
+		t.Fatal("cancel refused without a second approval", err)
 	}
 	receipt, err := e.run(cancel(ride, 0))
 	if err != nil || receipt.PriorState != StandingActive || receipt.ResultingState != StandingCancellationRequested || receipt.RecordedVersion != 1 {

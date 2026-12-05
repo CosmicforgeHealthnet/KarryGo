@@ -200,11 +200,9 @@ func TestPostgresFleetInvestigationLifecycleApprovalAndRealEffects(t *testing.T)
 	if err != nil || replay != recorded {
 		t.Fatal("idempotent replay did not return the original receipt", err)
 	}
-	// Approval required, not self-approved, bound to the exact intent.
+	// No second approval is required (owner decision 2026-12-05); a carried
+	// approval is still refused when self-approved or bound to another intent.
 	closeCmd := e.command("CLOSE_INVESTIGATION", ref, 2)
-	if _, err := e.svc.Execute(ctx, e.actor, purpose, e.scope, closeCmd); !errors.Is(err, admincommand.ErrInvalid) {
-		t.Fatal("close without approval accepted", err)
-	}
 	e.approve(&closeCmd, e.actor.Staff)
 	if _, err := e.svc.Execute(ctx, e.actor, purpose, e.scope, closeCmd); !errors.Is(err, adminpolicy.ErrDenied) {
 		t.Fatal("self approval accepted", err)

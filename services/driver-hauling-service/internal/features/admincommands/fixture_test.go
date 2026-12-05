@@ -136,6 +136,8 @@ func (w *world) approve(c *admincommand.Command, approver string, scope adminpol
 	c.Approval = &admincommand.Approval{ApprovalID: uuid.NewString(), ApproverRef: approver, IntentDigest: c.IntentDigest("staff-a", purpose, scope), ApprovedAt: time.Now().UTC().Add(-time.Second)}
 }
 
+// run attaches an approval only for an action that still declares one; since
+// the owner decision of 2026-12-05 none does, so commands run without one.
 func (w *world) run(c admincommand.Command) (admincommand.Receipt, error) {
 	if w.spec.Actions[c.Action].RequiresApproval && c.Approval == nil {
 		w.approve(&c, "staff-b", w.scope)

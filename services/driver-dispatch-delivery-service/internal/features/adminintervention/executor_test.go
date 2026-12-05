@@ -179,8 +179,9 @@ func TestPostgresReassignmentRetryEscalationThroughRealRecoveryEngine(t *testing
 	e.authorize("missions", trip)
 
 	unapproved := e.cmd("missions", trip, "REQUEST_REASSIGNMENT", 0, map[string]string{"reason": "PROVIDER_UNRESPONSIVE"})
-	if _, err := e.run(unapproved); !errors.Is(err, admincommand.ErrInvalid) {
-		t.Fatal("reassignment executed without HQ approval", err)
+	// No second approval is required (owner decision 2026-12-05).
+	if _, err := unapproved.Validate(e.spec, time.Now()); err != nil {
+		t.Fatal("reassignment refused without a second approval", err)
 	}
 	self := reassign(e, trip, 0)
 	e.approve(&self, e.actor.Staff)

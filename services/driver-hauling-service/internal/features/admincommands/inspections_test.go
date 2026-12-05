@@ -3,6 +3,7 @@ package admincommands
 import (
 	"context"
 	"testing"
+	"time"
 
 	"cosmicforge/logistics/services/hauling-service/internal/features/restrictions"
 	"cosmicforge/logistics/shared/go/admincommand"
@@ -59,11 +60,12 @@ func TestPostgresInspectionLifecycleFailRestrictsTruckAndServesCaseAuthority(t *
 		t.Fatal("inspection resource", err, binding.Canonical, item)
 	}
 
-	// Conclusion requires an independent approval; self-approval is refused.
+	// Conclusion needs no second approval (owner decision 2026-12-05); a
+	// carried self-approval is still refused.
 	conclude := w.command("trucks", w.truck, "CONCLUDE_INSPECTION", inspection, 2, map[string]string{"conclusion": "FAIL"})
 	unapproved := conclude
-	if _, err := w.svc.Execute(ctx, w.actor, purpose, w.scope, unapproved); err != admincommand.ErrInvalid {
-		t.Fatal("conclusion without approval", err)
+	if _, err := unapproved.Validate(w.spec, time.Now()); err != nil {
+		t.Fatal("conclusion refused without a second approval", err)
 	}
 	self := conclude
 	w.approve(&self, "staff-a", w.scope)

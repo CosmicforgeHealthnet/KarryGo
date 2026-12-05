@@ -168647,7 +168647,6 @@
           }
         },
         "required": [
-          "approval_id",
           "intent"
         ]
       },
@@ -168999,7 +168998,6 @@
           }
         },
         "required": [
-          "approval_id",
           "row_limit"
         ]
       },

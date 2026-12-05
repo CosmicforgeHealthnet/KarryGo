@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/availability"
 	"cosmicforge/logistics/shared/go/admincancel"
@@ -41,8 +42,9 @@ func TestPostgresDispatchRiderSuspendReinstateThroughOwnerLedger(t *testing.T) {
 	e.authorize(SubjectRiders, e.p1)
 
 	unapproved := e.cmd(SubjectRiders, e.p1, "SUSPEND_RIDER", 0, map[string]string{"reason": "CONDUCT"})
-	if _, err := e.run(unapproved); !errors.Is(err, admincommand.ErrInvalid) {
-		t.Fatal("suspension executed without HQ approval", err)
+	// No second approval is required (owner decision 2026-12-05).
+	if _, err := unapproved.Validate(e.spec, time.Now()); err != nil {
+		t.Fatal("suspension refused without a second approval", err)
 	}
 	self := e.suspend(e.p1, 0)
 	e.approve(&self, e.actor.Staff)
@@ -153,8 +155,8 @@ func TestPostgresDispatchCancelBookingRecordsRequestForOwnCancelPath(t *testing.
 		return c
 	}
 	unapproved := e.cmd(SubjectBookings, booking, "CANCEL_BOOKING", 0, map[string]string{"reason": "SAFETY_CONCERN"})
-	if _, err := e.run(unapproved); !errors.Is(err, admincommand.ErrInvalid) {
-		t.Fatal("cancel without HQ approval", err)
+	if _, err := unapproved.Validate(e.spec, time.Now()); err != nil {
+		t.Fatal("cancel refused without a second approval", err)
 	}
 	receipt, err := e.run(cancel(0, "staff-b"))
 	if err != nil || receipt.PriorState != "SEARCHING" || receipt.ResultingState != BookingCancellationPending || receipt.Outcome != "BOOKING_CANCELLATION_REQUESTED" {

@@ -84,10 +84,11 @@ func TestPostgresRestrictLiftOwnershipApprovalConcurrencyAndReplay(t *testing.T)
 	gate := restrictions.New(w.db)
 	w.allow("trucks", w.truck, w.scope)
 	w.allow("providers", w.provider, w.scope)
-	// Approval required, and bound to the exact intent.
+	// No second approval is required (owner decision 2026-12-05); a carried
+	// approval is still bound to the exact intent.
 	unapproved := w.command("trucks", w.truck, "RESTRICT_TRUCK", "", 0, map[string]string{"reason": "SAFETY_CONCERN"})
-	if _, err := w.svc.Execute(ctx, w.actor, purpose, w.scope, unapproved); err != admincommand.ErrInvalid {
-		t.Fatal(err)
+	if _, err := unapproved.Validate(w.spec, time.Now()); err != nil {
+		t.Fatal("restriction refused without a second approval", err)
 	}
 	// Concurrent conflicting commands: exactly one commits.
 	var wg sync.WaitGroup

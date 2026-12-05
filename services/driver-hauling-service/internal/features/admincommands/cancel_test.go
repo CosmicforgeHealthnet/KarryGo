@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"cosmicforge/logistics/shared/go/admincancel"
 	"cosmicforge/logistics/shared/go/admincommand"
@@ -29,10 +30,14 @@ func TestPostgresHaulingCancelBookingRecordsRequestForOwnCancelPath(t *testing.T
 	ctx := context.Background()
 	w.allow(subjectMissions, w.booking, w.scope)
 	unapproved := w.command(subjectMissions, w.booking, "CANCEL_BOOKING", "", 0, map[string]string{"reason": "DUPLICATE_BOOKING"})
-	if _, err := w.svc.Execute(ctx, w.actor, purpose, w.scope, unapproved); err == nil {
-		t.Fatal("cancel without HQ approval")
+	// No second approval is required (owner decision 2026-12-05).
+	if _, err := unapproved.Validate(w.spec, time.Now()); err != nil {
+		t.Fatal("cancel refused without a second approval", err)
 	}
-	receipt := w.must(w.command(subjectMissions, w.booking, "CANCEL_BOOKING", "", 0, map[string]string{"reason": "DUPLICATE_BOOKING"}))
+	// A carried HQ approval is still recorded in the request and owner ledger.
+	approved := w.command(subjectMissions, w.booking, "CANCEL_BOOKING", "", 0, map[string]string{"reason": "DUPLICATE_BOOKING"})
+	w.approve(&approved, "staff-b", w.scope)
+	receipt := w.must(approved)
 	if receipt.PriorState != "PENDING_MATCH" || receipt.ResultingState != stateCancellationRequested || receipt.Outcome != missionCancellationOutcome || receipt.RecordedVersion != 1 {
 		t.Fatal("receipt", receipt)
 	}
