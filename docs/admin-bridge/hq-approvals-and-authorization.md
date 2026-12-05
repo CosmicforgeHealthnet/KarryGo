@@ -1,0 +1,136 @@
+# HQ approvals and authorization in the admin bridge (KG1)
+
+Written 2026-12-05 for stream KG1 of `hq-control-build-plan-2026-12-05.md` (contract C5, receiving C4).
+
+## The rule
+
+Centralized Admin (HQ) decides who may act and approves what needs approval. The bridge (`services/admin-backoffice-service`) executes. Owner services still run their own process: state machine, validation, idempotency, ledger, refund pipeline, Paystack.
+
+## What the bridge checks now
+
+Every request still passes, in order:
+
+1. Private transport, mTLS workload identity, HMAC v2 (`X-HQ-Key-ID`).
+2. The Ed25519 staff assertion, including `request_digest`, which binds the method, URI and exact body.
+3. Replay (nonce and `jti`) and the revocation list (see "Revocation" below).
+4. **Authorization**:
+   - the assertion's `permissions` include the capability's permission; and
+   - the signed access policy enables that capability: it binds the capability to its owner and source contract, and lists the accepted purposes and exact scopes (market, zone, organization, tenant).
+
+   Roles do not decide. The bridge accepts the role HQ sends (`hq_staff`). Policy rules may list roles for readers (`["hq_staff"]`), but `adminpolicy.AuthorizeDelegation` ignores them. Scope, purpose, owner, contract and the R3/R4 strong-assurance (`acr`) checks are unchanged.
+
+## HQ approvals on the staff assertion
+
+The assertion may carry an optional `hq_approval` claim (schemas `StaffAssertion.json` and `StaffAssertionZones.json`):
+
+```json
+{ "approval_id": "<uuid>", "requester_ref": "<staff id>", "approver_ref": "<staff id>",
+  "approved_at": "<RFC3339>", "expires_at": "<RFC3339>", "command_digest": "sha256:<hex>" }
+```
+
+The verifier (`internal/security/assertion.go`) refuses the assertion unless:
+
+- `approval_id` is a canonical lowercase UUID;
+- `requester_ref` is the assertion subject and `approver_ref` is a different staff member;
+- `approved_at` is not in the future beyond a 30 second skew;
+- `expires_at` is after both `approved_at` and now, and at most 24 hours after `approved_at`;
+- `command_digest` has the form `sha256:<64 hex>`. The bridge records it but does not recompute it: HQ and product-integration-core bind the digest to the command, and `request_digest` already binds the body the bridge executes.
+
+Unknown fields inside `hq_approval` are refused, like everywhere else in the assertion.
+
+### Owner commands (`ownercommandops`)
+
+For an action with `RequiresApproval`, a new operation needs `hq_approval` whose `approval_id` equals the submission's `approval_id`, requested by the submitting staff member and approved by someone else. In the same transaction that begins the operation, the bridge:
+
+1. inserts the decision into `admin_command_approvals` as `APPROVED` with `source = 'HQ'`, bound to the bridge's own intent digest (staff, purpose, five-dimension scope, exact command);
+2. consumes it exactly as before (`CONSUMED`, `consumed_operation_id`), auditing `APPROVED` (actor: the HQ approver) and `CONSUMED`.
+
+An approval id that already exists is never overwritten. Only an unconsumed `source = 'HQ'` row for exactly this intent is consumed, so a reused HQ approval, a different command, another staff member or a row left by the retired bridge-local flow is refused with `409 approval_unusable` before the owner is called. A replay of an existing operation identity reconciles and needs no approval.
+
+Owners receive the unchanged contract: `Approval{ApprovalID, ApproverRef: <HQ approver>, IntentDigest: <bridge intent digest>, ApprovedAt: <HQ approved_at>}`.
+
+### Campaigns and exports (`hqops`)
+
+`hq.campaigns.submit` and `hq.exports.create` take the same `hq_approval`. The bridge records it in `admin_hq_approvals` as `APPROVED` with `source = 'HQ'` (bound to its own campaign or export subject and digest) and consumes it in the transaction that records the campaign operation or creates the export.
+
+### Retired bridge-local approvals
+
+These routes now answer `410 approval_moved_to_hq` (audited, never retryable), whatever is configured:
+
+- `<domain>.command.approval.propose` and `<domain>.command.approval.decide` (every owner domain);
+- `hq.approvals.propose` and `hq.approvals.decide`.
+
+`<domain>.command.approval.read` and `hq.approvals.read` stay, so existing approvals remain readable.
+
+### Migration
+
+`migrations/008_hq_approvals.sql` adds `source` (`BRIDGE` default, or `HQ`) and `hq_command_digest` to `admin_command_approvals` and `admin_hq_approvals`, with a check that an `HQ` row always has its digest. Existing rows keep `BRIDGE`. The immutability guards are unchanged because these columns never change after insert. `008_hq_approvals_down.sql` documents the reverse; the runner never executes down files.
+
+## Signed access policies
+
+A policy is no longer a second role system. It keeps:
+
+- the switch: a capability is on only while a signed, approved, current policy contains its rule;
+- ownership: each rule names the owner service and source contract the bridge and owner check;
+- purposes and exact scopes.
+
+`adminpolicy.MaxRules` (1024) and `adminpolicy.MaxDocumentBytes` (2 MiB) replace the old 128-rule and 256 KiB bounds, so one document can enable every capability.
+
+### Staging policy
+
+`services/admin-backoffice-service/cmd/hq-staging-policy` builds a policy that switches on every capability the bridge authorizes through a policy (225 permissions today). Owners and contracts come from `bridge.PolicyBindings()`, the same table the bridge checks, so the policy cannot drift from the code.
+
+```bash
+cd services/admin-backoffice-service
+# Unsigned document, for governance to sign:
+go run ./cmd/hq-staging-policy -approval-reference <ref> \
+  -scopes NG:LAG:<org>:<tenant> -purposes <purpose,...> > /tmp/staging-policy.json
+# Or signed, with a key file kept outside the repository:
+go run ./cmd/hq-staging-policy -approval-reference <ref> -scopes ... -purposes ... \
+  -private-key-file /run/admin-secrets/policy-signing.key -key-id <kid> -out /run/admin-secrets/access-policy.json
+```
+
+- Point `ADMIN_ACCESS_POLICY_FILE` (and each owner service's policy setting) at the signed file, and `ADMIN_ACCESS_POLICY_KEYS_FILE` at the matching public key.
+- Media disclosure is included (`-media-max-grant-seconds`, default 900; source capabilities from the case specs).
+- Analytics reports stay blocked until the privacy owner supplies `-analytics-disclosure-file` (cohort, rounding and rate limits are privacy decisions, not defaults this tool invents).
+- No private key is committed anywhere. `docs/admin/policies/admin-access-policy-v1.draft.json` stays a DRAFT and still blocks.
+
+## Revocation
+
+HQ deactivation is the primary control: a deactivated or suspended HQ staff member gets no new assertion, so nothing reaches the bridge. The bridge's `admin_revocations` list stays as an emergency brake for a staff member or session that must be cut off before their current short-lived assertions expire. It is still checked on every request; nothing fills it automatically.
+
+## Owner services
+
+Every owner on `shared/go/admincommand` (customer, taxi, dispatch, hauling, fleet, wallet, referral, support, vendor, verification) accepts the HQ approval through the unchanged `Approval` contract: approval present for `RequiresApproval` actions, approver is not the executor, bound to the exact intent digest, approved within 24 hours. `TestPostgresOwnerCommandBridgeMTLSRoundTrip` and its vendor and referral variants drive a real owner `admincommand.Handler` and check the owner ledger records the HQ approver.
+
+Bridge-originated commands no longer also require the owner's native operator grant tables:
+
+- `shared/go/admincommand` (commands) and `shared/go/adminowner` (resource reads and case authority) no longer call `adminowner.StaffAuthorizer`. The interface is deprecated and kept so existing implementations compile.
+- **Wallet** (`payment-wallet-service/internal/features/admincommands`): `finance_role_grants` are not consulted for bridge commands. Wallet's money approval runs as `hqApprovalSatisfies`: the command must carry the HQ approval, an active `finance_approval_policies` row must govern the operation, and unless that policy allows self-approval neither the HQ approver nor the executing staff member may be the person who requested the refund, reversal, settlement or withdrawal. The refund pipeline, ledger, history, audit, events and Paystack transfer path run unchanged.
+- **Vendor**: the bridge executor no longer requires HQ staff to be enrolled in vendor staff IAM. Vendor's IAM (`vendor_staff`, roles, assignments) stays in full for vendor businesses' own staff, who never come through the bridge.
+- **Support**: only the shared native check applied; it is gone with the shared change.
+- **Referral** and **verification**: the shared native check is gone. Verification's executor still checks `verification_admin_staff_grants` inside `Apply` (`permissionFor`); that belongs to stream KG3. Until KG3 removes it, `TestVerificationSecureAdminOwnerBoundary` line 125 sees `ErrNotFound` instead of `ErrDenied` for a staff member with no native grant.
+
+## Pricing (Wave 2, KG5)
+
+Pricing has a bridge path (`pricing.*` capabilities to `/internal/pricing/v1/admin`), behind `ADMIN_PRICING_WRITES_ENABLED`, off by default. Today:
+
+- the bridge sends the HQ staff id as `performed_by`;
+- pricing's own four-eye rule applies to HQ staff ids: the database refuses an approval by the person who submitted the version (`pricing_reject_self_approval`);
+- pricing still requires `performed_by` in `pricing_operators` with the right role (EDITOR to draft and submit, APPROVER to approve).
+
+HQ's approval does not yet reach pricing. To finish this in KG5:
+
+1. The bridge requires `hq_approval` on R3/R4 pricing writes and forwards `approval_id` and `approver_ref` in the payload of approve, reject, activate, rollout and market freeze.
+2. For caller `admin-backoffice-service` carrying an HQ approval, pricing records the HQ approver as the four-eye approver and stops consulting `pricing_operators` roles. It keeps `pricing_reject_self_approval`, scheduled activation, audit and the policy state machine.
+3. Until then, HQ staff who act on pricing must be registered as pricing operators.
+
+## Tests
+
+- `internal/security/hq_approval_test.go`: accepted approval; wrong requester; approver equals actor; expired; longer than 24 hours; approved in the future; bad id, digest or time; unknown field.
+- `internal/features/ownercommandops/service_test.go`: missing, mismatched id, wrong requester, approver equals actor, expired, too long, future, no digest; approver cannot execute; accepted with the owner receiving the HQ approver; single use; `source = 'HQ'`; audit; immutability; retired bridge-local row never consumed.
+- `internal/bridge/owner_command_test.go`: propose and decide answer 410; no approval answers 409; approver executing answers 401; a tampered body with the same signed assertion answers 401 before the owner is called; owner ledger records the HQ approver.
+- `internal/bridge/hq_test.go` and `hq_simulator_test.go`: campaign and export approvals from HQ, 410 on the retired routes.
+- Role cases across taxi, resources, media and analytics: HQ's role without the permission is denied; `hq_staff` with the permission is allowed.
+- `cmd/hq-staging-policy/policy_test.go`: the staging policy verifies, enables every bridge capability as the bridge checks it, and only permissions decide.
+- `payment-wallet-service/internal/integration/zz_admin_section13_test.go`: an approver with no native finance grant acts; an HQ approval by the requester and a missing HQ approval are refused.
