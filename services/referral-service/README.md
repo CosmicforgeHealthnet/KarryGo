@@ -104,6 +104,64 @@ No production context or staff grant is installed by migration.
 rewards already paid. All internal routes require an HMAC service signature
 with a fresh nonce.
 
+## Campaigns (HQ Marketing)
+
+Marketing in Centralized Admin runs campaigns through HQ, the KarryAm admin
+and the admin bridge; the commands land on this service's owner command
+ledger (`referral.admin-command.v1`). A campaign is a case (`case_ref` = its
+code, e.g. `DEC_DOUBLE`) under the programme subject `programmes/karryam`, so
+one signed owner context governs every campaign.
+
+- **Lifecycle:** DRAFT -> SCHEDULED -> ACTIVE <-> PAUSED -> ENDED, CANCELLED
+  from DRAFT or SCHEDULED. The `campaign-schedule` worker starts a scheduled
+  campaign at its start time and ends any campaign at its end time (the
+  running period closes at the campaign's own end time).
+- **Versioning:** every edit (`UPDATE_CAMPAIGN_DRAFT`, `PUBLISH_CAMPAIGN_TERMS`)
+  appends an immutable configuration version; versions, terms, lifecycle
+  events, terms acceptances and closed running periods are append-only
+  (database triggers). An ACTIVE campaign cannot be edited; pause it, edit,
+  then `ACTIVATE_CAMPAIGN` (approval) to put the new version live.
+  `RESUME_CAMPAIGN` keeps the approved version. Editing a SCHEDULED campaign
+  returns it to DRAFT.
+- **Approvals:** `SCHEDULE_CAMPAIGN`, `ACTIVATE_CAMPAIGN`, `END_CAMPAIGN` and
+  `INCREASE_CAMPAIGN_BUDGET` need an independent HQ approval.
+- **Rewards:** a reward earned inside a running period of a campaign whose
+  audience (CUSTOMER / DRIVER / BOTH, by the referred person's account type)
+  and markets match uses that campaign version's amount, and the reward row
+  records `campaign_code` + `campaign_config_version`. Unset rules, and
+  everything outside a campaign, use the settings in `.env` unchanged. Earning
+  time is the job's completion for bonuses and commission, the moment a track
+  opens for sign-up credits, qualification for the driver welcome credit and
+  window, and the moment a milestone is reached. Markets match the account's
+  `location_state` (trimmed, lower-cased, spaces as `-`); a market-scoped
+  campaign never matches an unknown market. Every existing rule (activity,
+  holds, fraud, idempotency, refunds) still applies.
+- **Budget:** spend is the net of campaign-priced rewards that were not
+  rejected (take-backs carry the campaign). A reward is campaign-priced only
+  if its whole amount fits the remaining budget; otherwise it gets the
+  standard amount and the campaign is marked `budget_exhausted_at`.
+  `INCREASE_CAMPAIGN_BUDGET` clears the mark.
+- **Terms:** HQ publishes versioned terms with their SHA-256; when a campaign
+  requires acceptance, referrer rewards (bonus, commission, milestones) use
+  campaign amounts only for referrers who accepted the live terms version.
+  Credits for the people they bring in are never gated.
+- **Leaderboard:** `QUALIFIED_REFERRALS` (referrals qualified inside the
+  campaign's running periods) or `REWARD_KOBO` (net campaign-priced referrer
+  rewards), top 1-50, `PUBLIC` (shown in the apps with masked codes) or
+  `HQ_ONLY`. One SQL definition (`referral_campaign_leaderboard`) serves both.
+
+App routes (customer or driver login token): `GET /api/v1/referrals/campaigns`,
+`GET /campaigns/:code/terms`, `POST /campaigns/:code/terms/acceptance`
+(`{"terms_version": n}`), `GET /campaigns/:code/leaderboard`.
+
+Admin reads (owner resources): `programmes`, `campaigns` (label = name;
+codes, UTC times, content digests, budget, rules and performance counters,
+lifecycle timeline) and `campaign-leaderboards` (`rank_01`..`rank_50` =
+`<person id>:<metric>`). Free text never crosses the admin boundary; HQ
+authored it and verifies it by digest. Native grants: `referral.campaign.manage`,
+`referral.programmes.read`, `referral.campaigns.read`,
+`referral.campaign_leaderboards.read`.
+
 ## Background workers
 
 | Worker | Default interval | Job |
@@ -113,6 +171,7 @@ with a fresh nonce.
 | window-expiry | 1 h | Mark ended 90-day driver windows. |
 | wallet-reconciliation | 24 h | Compare every account's postings with the wallet's ledger. |
 | nonce-prune | 10 min | Forget expired request nonces. |
+| campaign-schedule | 30 s | Start scheduled campaigns and end campaigns past their end time. |
 
 All state is in Postgres; any number of replicas can run them.
 
@@ -143,8 +202,9 @@ REFERRAL_TEST_DATABASE_URL='postgres://user:pass@localhost:5432/referral_test?ss
 
 ## Not built yet
 
-- App screens (referral dashboard, sharing, wallet display), leaderboards and
-  prize campaigns, and an admin console (the admin API is here).
+- App screens (referral dashboard, campaigns, sharing, wallet display) and an
+  admin console (the admin API and campaign commands are here). Prize
+  fulfilment is outside the service (prizes are text).
 - A producer for `finance.job.settlement_reversed.v1`.
 - Customer cash-out of referral earnings (needs customer identity checks).
 - Vendor shop orders do not count as paid jobs.

@@ -38,9 +38,16 @@ func RegisterPublicRoutes(group *gin.RouterGroup, opts PublicOptions) {
 	h := &publicHandler{service: opts.Service, limiter: opts.Limiter}
 	group.GET("/codes/:code", h.checkCode)
 
-	me := group.Group("/me", accountAuth(opts.CustomerTokenSecret, opts.ProviderTokenSecrets))
+	auth := accountAuth(opts.CustomerTokenSecret, opts.ProviderTokenSecrets)
+	me := group.Group("/me", auth)
 	me.GET("", h.myCode)
 	me.GET("/dashboard", h.dashboard)
+
+	campaigns := group.Group("/campaigns", auth)
+	campaigns.GET("", h.campaigns)
+	campaigns.GET("/:code/terms", h.campaignTerms)
+	campaigns.POST("/:code/terms/acceptance", h.acceptCampaignTerms)
+	campaigns.GET("/:code/leaderboard", h.campaignLeaderboard)
 }
 
 type publicHandler struct {
@@ -136,4 +143,49 @@ func (h *publicHandler) checkCode(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"valid": valid}})
+}
+
+func (h *publicHandler) campaigns(c *gin.Context) {
+	views, err := h.service.Campaigns(c.Request.Context(), c.GetString(actorTypeKey), c.GetString(actorIDKey))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"campaigns": views}})
+}
+
+func (h *publicHandler) campaignTerms(c *gin.Context) {
+	view, err := h.service.CampaignTerms(c.Request.Context(), c.GetString(actorTypeKey), c.GetString(actorIDKey), c.Param("code"))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
+}
+
+type acceptTermsRequest struct {
+	TermsVersion int `json:"terms_version" binding:"required,min=1"`
+}
+
+func (h *publicHandler) acceptCampaignTerms(c *gin.Context) {
+	var request acceptTermsRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		httpx.Abort(c, apperrors.BadRequest("Send the terms_version you accepted.", nil))
+		return
+	}
+	view, err := h.service.AcceptCampaignTerms(c.Request.Context(), c.GetString(actorTypeKey), c.GetString(actorIDKey), c.Param("code"), request.TermsVersion)
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
+}
+
+func (h *publicHandler) campaignLeaderboard(c *gin.Context) {
+	view, err := h.service.CampaignLeaderboard(c.Request.Context(), c.GetString(actorTypeKey), c.GetString(actorIDKey), c.Param("code"))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
 }

@@ -98,7 +98,12 @@ type Reward struct {
 	WalletDueAt *time.Time
 	// WalletLeaseUntil is set while a worker is posting the reward.
 	WalletLeaseUntil *time.Time
-	CreatedAt        time.Time
+	// CampaignCode and CampaignConfigVersion name the campaign configuration
+	// that priced the reward; empty outside campaigns. A reversal carries the
+	// campaign of the reward it takes back.
+	CampaignCode          string
+	CampaignConfigVersion int
+	CreatedAt             time.Time
 }
 
 // PositiveOpen reports a reward that has not been paid and may still be:

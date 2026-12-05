@@ -34,6 +34,11 @@ required = {
     "TestConcurrentSettlementAndReversal",
     "TestReconcileWithWallet",
     "TestSharedBankAccountStopsCashOut",
+    "TestCampaignLifecycleAndVersioning",
+    "TestCampaignPricesRewardsInsteadOfDefaults",
+    "TestCampaignBudgetExhaustionFallsBackToStandard",
+    "TestCampaignTermsGateReferrerRewards",
+    "TestCampaignAdminCommandsThroughOwnerLedger",
 }
 assert required <= passed, f"Missing Referral certification scenarios: {sorted(required - passed)}"
 print(f"{len(passed)} Referral tests passed; required PostgreSQL/security evidence present, zero skipped tests")
