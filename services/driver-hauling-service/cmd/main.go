@@ -7,6 +7,7 @@ import (
 	"cosmicforge/logistics/shared/go/fleetevents"
 	"cosmicforge/logistics/shared/go/journeyshare"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -49,6 +50,7 @@ import (
 	providerauthrepositories "cosmicforge/logistics/services/hauling-service/internal/features/provider_auth/repositories"
 	providerauthusecases "cosmicforge/logistics/services/hauling-service/internal/features/provider_auth/usecases"
 
+	"cosmicforge/logistics/services/hauling-service/internal/features/hqverification"
 	providerapprovalhttp "cosmicforge/logistics/services/hauling-service/internal/features/provider_approval/http"
 	providerapprovalrepositories "cosmicforge/logistics/services/hauling-service/internal/features/provider_approval/repositories"
 	providerapprovalusecases "cosmicforge/logistics/services/hauling-service/internal/features/provider_approval/usecases"
@@ -85,6 +87,7 @@ import (
 	"cosmicforge/logistics/shared/go/routing"
 	"cosmicforge/logistics/shared/go/serviceapp"
 	"cosmicforge/logistics/shared/go/serviceauth"
+	"cosmicforge/logistics/shared/go/verificationintake"
 )
 
 func main() {
@@ -535,6 +538,10 @@ func main() {
 	}
 	serviceapp.Run(serviceapp.Options{
 		RegisterRoot: func(root *gin.Engine) {
+			if cfg.VerificationIntakeEnabled {
+				(&verificationintake.Receiver{DB: db, Verifier: serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute),
+					Source: hqverification.Source, Applier: hqverification.Applier{}}).Register(root)
+			}
 			ownerAdmin.Register(root)
 			ownerCommands.Register(root)
 			customershare.Register(root, shareService, fleetauthority.BoundaryWithDB(db, inboundVerifier, []string{"customer-service"}), fleetauthority.BoundaryWithDB(db, inboundVerifier, []string{"vendor-service"}))
@@ -561,6 +568,17 @@ func main() {
 			},
 		},
 		Workers: []func(context.Context) error{
+			func(ctx context.Context) error {
+				// C6: truck providers and trucks go to the HQ verification inbox.
+				if !cfg.HQVerificationActive() {
+					if cfg.VerificationIntakeEnabled {
+						log.Printf("HAULING_VERIFICATION_INTAKE_ENABLED is set but HAULING_VERIFICATION_INTAKE_URL/SECRET are missing; HQ verification intake is inactive")
+					}
+					return nil
+				}
+				return verificationintake.Run(ctx, hqverification.NewSweeper(db), &verificationintake.Worker{DB: db, Owner: "hauling-verification-intake",
+					Client: &verificationintake.Client{BaseURL: cfg.VerificationIntakeURL, Caller: verificationintake.SourceHauling, Secret: []byte(cfg.VerificationIntakeSecret)}}, 15*time.Second)
+			},
 			haulingMetrics.Run,
 			func(ctx context.Context) error {
 				capability.service.RunMaintenanceWorker(ctx,
@@ -619,7 +637,11 @@ func main() {
 			if cfg.WaitingEnabled {
 				bookinghttp.RegisterWaitingAdminRoutes(group, bookingService, serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute))
 			}
-			providerapprovalhttp.RegisterRoutes(group, providerapprovalusecases.NewService(providerapprovalrepositories.NewPostgresRepository(db).WithPlatformEvents(platformEvents)), serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute))
+			// C6: with HQ verification active, HQ decides truck providers; the
+			// local approval route stays off unless explicitly kept on.
+			if cfg.ProviderLocalApprovalEnabled {
+				providerapprovalhttp.RegisterRoutes(group, providerapprovalusecases.NewService(providerapprovalrepositories.NewPostgresRepository(db).WithPlatformEvents(platformEvents)), serviceauth.NewVerifier(serviceauth.ParseSecrets(cfg.ServiceSecrets), 5*time.Minute))
+			}
 			if len(serviceauth.ParseSecrets(cfg.ServiceSecrets)) > 0 {
 				custodyops.RegisterInternal(group, custodyops.NewRepository(db, "HAULING"), inboundVerifier,
 					custodyops.MediaFileAuthorizer{Client: custodyMedia, AllowedOwners: map[string]struct{}{"driver-hauling-service": {}, "vendor-service": {}}},

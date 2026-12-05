@@ -243,10 +243,28 @@ type Config struct {
 	// FLEET_PARTNER_SERVICE_URL, signed as FLEET_PARTNER_SERVICE_CALLER with
 	// FLEET_PARTNER_SERVICE_SECRET. Default false.
 	FleetPlatformEventsEnabled bool
+
+	// C6: HQ verification. VerificationIntakeEnabled
+	// (HAULING_VERIFICATION_INTAKE_ENABLED) sends truck providers and trucks
+	// to verification-compliance-service at VerificationIntakeURL
+	// (HAULING_VERIFICATION_INTAKE_URL, bare origin) signed with
+	// VerificationIntakeSecret (HAULING_VERIFICATION_INTAKE_SECRET), and
+	// accepts its signed decisions (HAULING_SERVICE_SECRETS must name
+	// verification-compliance-service). While active the local approval
+	// route is off unless HAULING_PROVIDER_LOCAL_APPROVAL_ENABLED is true.
+	VerificationIntakeEnabled    bool
+	VerificationIntakeURL        string
+	VerificationIntakeSecret     string
+	ProviderLocalApprovalEnabled bool
+}
+
+// HQVerificationActive reports whether truck providers are verified by HQ.
+func (c Config) HQVerificationActive() bool {
+	return c.VerificationIntakeEnabled && strings.TrimSpace(c.VerificationIntakeURL) != "" && c.VerificationIntakeSecret != ""
 }
 
 func Load() Config {
-	return Config{
+	cfg := Config{
 		AppEnv:   getEnv("APP_ENV", "development"),
 		HTTPAddr: getEnv("HTTP_ADDR", ":8104"),
 
@@ -353,7 +371,7 @@ func Load() Config {
 		AdminAllowedHosts:             os.Getenv("HAULING_ADMIN_ALLOWED_HOSTS"),
 
 		// X4 (Fleet gap 60-2).
-		FleetPlatformEventsEnabled: getEnvBool("HAULING_FLEET_PLATFORM_EVENTS_ENABLED", false),
+		FleetPlatformEventsEnabled:    getEnvBool("HAULING_FLEET_PLATFORM_EVENTS_ENABLED", false),
 		PolicyReconcileInterval:       time.Duration(getEnvInt("HAULING_POLICY_RECONCILE_INTERVAL_SECONDS", 120)) * time.Second,
 		CapabilityMaintenanceInterval: time.Duration(getEnvInt("HAULING_CAPABILITY_MAINTENANCE_INTERVAL_SECONDS", 900)) * time.Second,
 		MatchDecisionRetention:        time.Duration(getEnvInt("HAULING_MATCH_DECISION_RETENTION_DAYS", 30)) * 24 * time.Hour,
@@ -371,6 +389,12 @@ func Load() Config {
 		MatchMaxRadiusKm:    getEnvFloat("HAULING_MATCH_MAX_RADIUS_KM", 25),
 		CommerceQuoteTTL:    time.Duration(getEnvInt("HAULING_COMMERCE_QUOTE_TTL_SECONDS", 1200)) * time.Second,
 	}
+	cfg.VerificationIntakeEnabled = getEnvBool("HAULING_VERIFICATION_INTAKE_ENABLED", false)
+	cfg.VerificationIntakeURL = strings.TrimSpace(os.Getenv("HAULING_VERIFICATION_INTAKE_URL"))
+	cfg.VerificationIntakeSecret = strings.TrimSpace(os.Getenv("HAULING_VERIFICATION_INTAKE_SECRET"))
+	// The HQ path is the default once the intake is configured.
+	cfg.ProviderLocalApprovalEnabled = getEnvBool("HAULING_PROVIDER_LOCAL_APPROVAL_ENABLED", !cfg.HQVerificationActive())
+	return cfg
 }
 
 // Validate rejects unsafe partial enablement. Disabled integrations require
