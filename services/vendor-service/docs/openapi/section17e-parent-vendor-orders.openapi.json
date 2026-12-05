@@ -1092,7 +1092,7 @@
         "type": "string"
       },
       "CustomerDelivery": {
-        "description": "Customer view of a platform delivery's progress, projected from the facts Dispatch reported for this vendor order. Present only on customer order reads of a platform (PLATFORM_LOGISTICS) delivery once a rider search exists. Vendor holds no rider data of its own; the rider block is Dispatch's customer-safe display and appears only while the delivery is active (assigned, at_pickup, picked_up).",
+        "description": "Customer view of platform or vendor-owned delivery progress. Vendor-owned return progress remains visible as returning or returned after rider contact closes. The rider block and chat reference appear only while a delivery is active (assigned, at_pickup, picked_up). Physical return status does not imply a commercial refund or settlement.",
         "properties": {
           "status": {
             "enum": [
@@ -1100,6 +1100,8 @@
               "assigned",
               "at_pickup",
               "picked_up",
+              "returning",
+              "returned",
               "delivered",
               "failed"
             ],

@@ -325,6 +325,8 @@ const (
 	DeliveryPickedUp  = "picked_up"
 	DeliveryDelivered = "delivered"
 	DeliveryFailed    = "failed"
+	DeliveryReturning = "returning"
+	DeliveryReturned  = "returned"
 )
 
 // CustomerDelivery is one vendor order's delivery progress.
@@ -535,6 +537,9 @@ func (s *Service) attachCustomerDelivery(ctx context.Context, parents ...*Parent
 	for _, parent := range parents {
 		for index := range parent.VendorOrders {
 			vendorOrder := &parent.VendorOrders[index]
+			if vendorOrder.DeliveryResponsibility != DeliveryPlatform {
+				continue
+			}
 			vendorOrder.Delivery = deriveCustomerDelivery(*vendorOrder, facts[vendorOrder.ID])
 		}
 	}
@@ -543,22 +548,23 @@ func (s *Service) attachCustomerDelivery(ctx context.Context, parents ...*Parent
 // ownRiderDeliveries is the customer view of deliveries a vendor runs with
 // its own rider: who is coming (named by the business, as staff records hold
 // no names) and the chat with them. Only while a rider is assigned and the
-// parcel is on its way; before that, and after it ends, there is nothing to
-// show. The latest assigned mission wins when a branch splits an order.
+// parcel is on its way. Return progress remains visible after rider contact
+// closes. The latest assigned mission wins when a branch splits an order.
 func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string) (map[string]*CustomerDelivery, error) {
 	out := map[string]*CustomerDelivery{}
 	if s == nil || s.db == nil || len(vendorOrderIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (v.id) v.id, m.id, m.status, m.assigned_at, m.updated_at,
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (v.id) v.id, m.id, CASE WHEN m.status IN ('RETURN_REQUIRED','RETURNED') THEN COALESCE(rt.stage,m.status) ELSE m.status END, m.assigned_at, m.updated_at,
 		       COALESCE(NULLIF(br.display_name,''), b.display_name, '')
 		  FROM commerce_vendor_orders v
 		  JOIN commerce_fulfilment_groups g ON g.parent_order_id = v.parent_order_id
 		  JOIN commerce_vendor_missions m ON m.group_id = g.id AND m.branch_id = v.branch_id
+		  LEFT JOIN commerce_vendor_mission_runtime rt ON rt.vendor_mission_id = m.id
 		  LEFT JOIN vendor_branches b ON b.id = m.branch_id AND b.business_id = m.business_id
 		  LEFT JOIN vendor_brands br ON br.id = b.brand_id AND br.business_id = m.business_id
 		 WHERE v.id = ANY($1) AND m.assigned_staff_id IS NOT NULL
-		   AND m.status IN ('ASSIGNED','READY_FOR_PICKUP','CUSTODY_TRANSFERRED','OUT_FOR_DELIVERY')
+		   AND m.status IN ('ASSIGNED','READY_FOR_PICKUP','CUSTODY_TRANSFERRED','OUT_FOR_DELIVERY','RETURN_REQUIRED','RETURNED')
 		 ORDER BY v.id, m.assigned_at DESC NULLS LAST, m.id`, vendorOrderIDs)
 	if err != nil {
 		return nil, err
@@ -580,11 +586,23 @@ func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string)
 // reference is the mission, as fulfilmentgroup/rider_chat.go opens it.
 func ownRiderDelivery(missionID, status, business string, assignedAt *time.Time, updatedAt time.Time) *CustomerDelivery {
 	view := &CustomerDelivery{Status: DeliveryAssigned, AssignedAt: assignedAt, ChatReference: missionID}
-	if status == "CUSTODY_TRANSFERRED" || status == "OUT_FOR_DELIVERY" {
+	if status == "CUSTODY_TRANSFERRED" || status == "OUT_FOR_DELIVERY" || status == "EN_ROUTE_RECEIVER" || status == "ARRIVED_RECEIVER" {
 		view.Status = DeliveryPickedUp
 	}
 	updated := updatedAt.UTC()
 	view.UpdatedAt = &updated
+	switch status {
+	case "RETURNING":
+		view.Status = DeliveryReturning
+	case "RETURNED":
+		view.Status = DeliveryReturned
+	case "RECEIVER_UNAVAILABLE", "RETURN_REQUIRED":
+		view.Status = DeliveryFailed
+	}
+	if view.Status == DeliveryReturning || view.Status == DeliveryReturned || view.Status == DeliveryFailed {
+		view.ChatReference = ""
+		return view
+	}
 	// Same name the rider has in the chat (fulfilmentgroup.riderChatName).
 	view.Rider = &CustomerRider{FirstName: "Your rider"}
 	if base := strings.TrimSpace(business); base != "" {

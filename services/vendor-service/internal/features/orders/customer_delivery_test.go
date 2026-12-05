@@ -212,3 +212,23 @@ func TestOwnRiderDeliveryView(t *testing.T) {
 		t.Fatalf("view = %+v", v)
 	}
 }
+
+func TestOwnRiderReturnProgressDoesNotExposeEndedRiderContact(t *testing.T) {
+	for _, tc := range []struct{ stage, want string }{
+		{"RETURNING", DeliveryReturning}, {"RETURNED", DeliveryReturned},
+		{"RECEIVER_UNAVAILABLE", DeliveryFailed}, {"RETURN_REQUIRED", DeliveryFailed},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			view := ownRiderDelivery("vm_return", tc.stage, "Shop", nil, time.Now())
+			if view.Status != tc.want || view.Rider != nil || view.ChatReference != "" || view.UpdatedAt == nil {
+				t.Fatalf("return progress = %+v", view)
+			}
+		})
+	}
+	for _, stage := range []string{"EN_ROUTE_RECEIVER", "ARRIVED_RECEIVER"} {
+		view := ownRiderDelivery("vm_retry", stage, "Shop", nil, time.Now())
+		if view.Status != DeliveryPickedUp || view.Rider == nil || view.ChatReference != "vm_retry" {
+			t.Fatalf("receiver retry progress = %+v", view)
+		}
+	}
+}
