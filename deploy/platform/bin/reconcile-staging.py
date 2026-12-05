@@ -75,7 +75,10 @@ def select(observed, keys):
         picked.update(result.split())
         changed = set(changes.splitlines())
         for key in group:
+            # A changed settings hook only runs when its service is deployed,
+            # so a new required setting must select the service by itself.
             if (f"deploy/platform/compose/{key}.yml" in changed or "deploy/platform/compose/common.yml" in changed
+                    or f"deploy/platform/settings/{key}.sh" in changed
                     or key == "vendor-service" and "deploy/vendor-service/docker-compose.staging.yml" in changed):
                 picked.add(key)
     return [key for key in keys if key in picked]
