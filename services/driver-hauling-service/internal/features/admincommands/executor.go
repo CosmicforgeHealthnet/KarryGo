@@ -70,6 +70,8 @@ func (e *Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Executi
 		return e.requestReplacement(ctx, tx, in)
 	case "LINK_LEGACY_INSPECTION_REFERENCE":
 		return e.linkLegacyInspection(ctx, tx, in)
+	case "CANCEL_BOOKING":
+		return e.cancelBooking(ctx, tx, in)
 	}
 	return admincommand.Transition{}, admincommand.ErrRejected
 }
@@ -114,6 +116,12 @@ func (e *Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int
 			return 0, "", err
 		}
 		return version, orDefault(headState, "UNLINKED"), nil
+	case subjectMissions:
+		state, _, _, err := missionState(ctx, tx, id, false)
+		if err != nil {
+			return 0, "", err
+		}
+		return version, state, nil
 	}
 	return 0, "", admincommand.ErrNotFound
 }

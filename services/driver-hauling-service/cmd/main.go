@@ -5,6 +5,7 @@ import (
 	haulchat "cosmicforge/logistics/services/hauling-service/internal/features/chat"
 	"cosmicforge/logistics/services/hauling-service/internal/features/customershare"
 	haulingobservability "cosmicforge/logistics/services/hauling-service/internal/observability"
+	"cosmicforge/logistics/shared/go/admincancel"
 	"cosmicforge/logistics/shared/go/commcontract"
 	"cosmicforge/logistics/shared/go/commcontract/driverchat"
 	"cosmicforge/logistics/shared/go/fleetevents"
@@ -553,6 +554,10 @@ func main() {
 	if err != nil {
 		logging.Fatal("configuration", "Hauling owner admin command configuration invalid")
 	}
+	// HQ-approved booking cancellations (CANCEL_BOOKING) run through the
+	// booking feature's own CancelBooking path once their decision commits.
+	adminCancelWorker := &admincancel.Worker{DB: db, Cancel: bookingService.AdminCanceller(), Name: "hauling"}
+	go adminCancelWorker.Run(ctx, 5*time.Second)
 	serviceapp.Run(serviceapp.Options{
 		RegisterRoot: func(root *gin.Engine) {
 			if cfg.VerificationIntakeEnabled {
