@@ -479,11 +479,12 @@ func (s *Service) Activate(ctx context.Context, in ActivateInput) (models.Activa
 }
 
 // requireOperator checks pricing's own operator register, unless Centralized
-// Admin (HQ) authorized this request: the admin bridge forwards HQ's approval
-// and HQ, not pricing_operators, decides who may act. The four-eye rule, the
-// policy state machine and the audit trail apply either way.
+// Admin (HQ) authorized this request: it came from the admin bridge, and HQ,
+// not pricing_operators, decides who may act (no second approval is required).
+// The four-eye rule, the policy state machine and the audit trail apply either
+// way.
 func (s *Service) requireOperator(ctx context.Context, performedBy, role string) error {
-	if _, ok := operators.HQApprovalFrom(ctx); ok {
+	if operators.HQAuthorized(ctx) {
 		if performedBy == "" {
 			return fmt.Errorf("%w: performed_by is required", operators.ErrUnknownOperator)
 		}
@@ -494,7 +495,8 @@ func (s *Service) requireOperator(ctx context.Context, performedBy, role string)
 }
 
 // fourEyeApprover is the person recorded as deciding a change: the HQ approver
-// when HQ approved it, otherwise the operator performing the decision.
+// when an HQ approval was carried, otherwise the staff member or operator
+// performing the decision.
 // pricing_reject_self_approval refuses either one when they requested it.
 func fourEyeApprover(ctx context.Context, performedBy string) (string, *operators.HQApproval) {
 	if hq, ok := operators.HQApprovalFrom(ctx); ok {

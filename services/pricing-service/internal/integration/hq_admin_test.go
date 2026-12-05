@@ -124,10 +124,10 @@ func TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister(t *testin
 	requester, executor, approver := unique("hq-a"), unique("hq-b"), unique("hq-c")
 	seed := seedPayload(t, "taxi_tariff_ng.json")
 
-	// Without HQ approval, an HQ staff member who is not a pricing operator is refused.
-	status, _ := s.call(t, testBridgeCaller, where.marketID, http.MethodPost, "/policies/drafts", map[string]any{"performed_by": requester, "reason": "no-hq", "kind": seed["kind"], "geography_level": "MARKET", "geography_ref": where.marketID, "schema_version": seed["schema_version"], "body": seed["body"]})
+	// Outside the bridge, a caller who is not a pricing operator is refused.
+	status, _ := s.call(t, testAdminCaller, "", http.MethodPost, "/policies/drafts", map[string]any{"performed_by": requester, "reason": "no-hq", "kind": seed["kind"], "geography_level": "MARKET", "geography_ref": where.marketID, "schema_version": seed["schema_version"], "body": seed["body"]})
 	if status != http.StatusForbidden {
-		t.Fatalf("unapproved non-operator draft status = %d, want 403", status)
+		t.Fatalf("non-operator draft outside the bridge status = %d, want 403", status)
 	}
 	// An HQ approval from any caller but the bridge is refused.
 	status, _ = s.call(t, testAdminCaller, "", http.MethodPost, "/policies/drafts", hqActor(h.editor, approver, map[string]any{"kind": seed["kind"], "geography_level": "MARKET", "geography_ref": where.marketID, "schema_version": seed["schema_version"], "body": seed["body"]}))
@@ -168,6 +168,51 @@ func TestHQApprovedPolicyLifecycleKeepsFourEyesWithoutOperatorRegister(t *testin
 	var hqRecorded bool
 	if err := h.pool.QueryRow(ctx, `SELECT after_snapshot->>'hq_approver_ref'=$2 FROM pricing_audit_log WHERE subject_id=$1 AND action='POLICY_VERSION_APPROVED'`, versionID, approver).Scan(&hqRecorded); err != nil || !hqRecorded {
 		t.Fatalf("approval audit does not name the HQ approver: %v", err)
+	}
+}
+
+// No second approval is required (owner decision 2026-12-05): HQ staff run
+// Pricing writes through the bridge directly. Pricing's own four-eye rule stays:
+// whoever submitted a version cannot approve it, so a second HQ staff member
+// approves it as part of Pricing's own workflow.
+func TestHQStaffRunPolicyLifecycleWithoutHQApproval(t *testing.T) {
+	h := newPolicyHarness(t)
+	where := h.newPlace(t)
+	s := newHQServer(t, h, nil)
+	ctx := context.Background()
+	requester, decider := unique("hq-a"), unique("hq-b")
+	seed := seedPayload(t, "taxi_tariff_ng.json")
+	plain := func(performedBy string, extra map[string]any) map[string]any {
+		out := map[string]any{"performed_by": performedBy, "reason": "hq-direct"}
+		for k, v := range extra {
+			out[k] = v
+		}
+		return out
+	}
+	status, body := s.call(t, testBridgeCaller, where.marketID, http.MethodPost, "/policies/drafts", plain(requester, map[string]any{"kind": seed["kind"], "geography_level": "MARKET", "geography_ref": where.marketID, "schema_version": seed["schema_version"], "body": seed["body"]}))
+	if status != http.StatusCreated {
+		t.Fatalf("direct HQ draft status = %d: %v", status, body)
+	}
+	versionID, hash := data(body)["id"].(string), data(body)["body_hash"].(string)
+	if status, body = s.call(t, testBridgeCaller, where.marketID, http.MethodPost, "/policy-versions/"+versionID+"/submit", plain(requester, map[string]any{"expected_body_hash": hash})); status != http.StatusOK {
+		t.Fatalf("direct HQ submit status = %d: %v", status, body)
+	}
+	if status, _ = s.call(t, testBridgeCaller, where.marketID, http.MethodPost, "/policy-versions/"+versionID+"/approve", plain(requester, map[string]any{"expected_body_hash": hash})); status != http.StatusForbidden {
+		t.Fatalf("submitter approving their own version status = %d, want 403", status)
+	}
+	if status, body = s.call(t, testBridgeCaller, where.marketID, http.MethodPost, "/policy-versions/"+versionID+"/approve", plain(decider, map[string]any{"expected_body_hash": hash})); status != http.StatusOK {
+		t.Fatalf("direct HQ approve status = %d: %v", status, body)
+	}
+	var decidedBy string
+	if err := h.pool.QueryRow(ctx, `SELECT d.decided_by FROM pricing_approval_decisions d JOIN pricing_approval_requests r ON r.id=d.request_id WHERE r.subject_id=$1`, versionID).Scan(&decidedBy); err != nil || decidedBy != decider {
+		t.Fatalf("recorded approver = %q, %v; want %q", decidedBy, err, decider)
+	}
+	if status, body = s.call(t, testBridgeCaller, where.marketID, http.MethodPost, "/policy-versions/"+versionID+"/activate", plain(requester, map[string]any{"expected_body_hash": hash})); status != http.StatusOK {
+		t.Fatalf("direct HQ activate status = %d: %v", status, body)
+	}
+	var registered int
+	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM pricing_operators WHERE operator_id IN ($1,$2)`, requester, decider).Scan(&registered); err != nil || registered != 0 {
+		t.Fatalf("HQ staff must not need operator rows: %d %v", registered, err)
 	}
 }
 

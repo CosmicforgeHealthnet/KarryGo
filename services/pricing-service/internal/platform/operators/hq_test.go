@@ -23,6 +23,12 @@ func TestWithHQApprovalAcceptsOnlyTheBridgeAndAnotherApprover(t *testing.T) {
 	if _, ok := HQApprovalFrom(none); ok {
 		t.Fatal("absent approval must not be carried")
 	}
+	if !HQAuthorized(none) || !HQAuthorized(ctx) {
+		t.Fatal("a bridge request is HQ-authorized with or without an approval")
+	}
+	if cli, err := WithHQApproval(context.Background(), "pricing-ops-cli", "ada", "", ""); err != nil || HQAuthorized(cli) {
+		t.Fatalf("an ops CLI request must use the operator register: %v", err)
+	}
 	for name, c := range map[string][4]string{
 		"other caller":     {"pricing-ops-cli", "hq-requester", id, "hq-approver"},
 		"self approval":    {HQCaller, "hq-requester", id, "hq-requester"},
