@@ -13,6 +13,7 @@ required = {
  "TestVendorAdminCredentialsNeverReuseStandingOrApplicationAudiences",
  "TestVendorSecureAdminCasesAndNativeMutations",
  "TestVendorSecureAdminPlatformStaffAccessAndOnboardingReads",
+ "TestVendorSecureAdminMerchantPauseIsAuthorizedByHQNotVendorIAM",
  "TestVendorSecureAdminNativeRowsAndBranchAuthorization",
  "TestVendorSecureAdminAuditFailureRollsBackNativeEffect",
  "TestVendorSecureAdminListingModerationPreservesStockAndPrice",

@@ -102,21 +102,17 @@ func AdministrativeBranchDomainEligibility(ctx context.Context, tx pgx.Tx, busin
 // Caller supplies the source transaction that also commits its command receipt.
 func (s *Service) AdministrativeOperationalStatusTx(ctx context.Context, tx pgx.Tx, actor Actor, branch string, reopen bool, expected int64) (int64, string, string, error) {
 	table, id, aggregate, event := "vendor_businesses", actor.VendorID, "vendor_business", "vendor.business.status_changed"
-	permission := "vendor.business.manage"
 	if branch != "" {
 		table, id, aggregate, event = "vendor_branches", branch, "vendor_branch", "vendor.branch.status_changed"
-		permission = "vendor.branches.manage"
 	}
-	// This operation is invoked while the secure Admin command owns a source
-	// transaction and a per-subject advisory lock. Re-entering the ordinary
-	// pool-backed authorizer from here can exhaust a small pool when identical
-	// commands arrive concurrently: every waiter holds a transaction while the
-	// lock holder waits for another connection. Resolve and lock the same native
-	// grant through the caller's transaction instead. The Admin executor also
-	// performs its own source authorization; this check deliberately preserves
-	// the Vendor service's independent deny-by-default boundary.
-	if err := requireAdministrativePermissionTx(ctx, tx, actor, branch, permission); err != nil {
-		return 0, "", "", err
+	// This runs only for an admin bridge command inside the owner command
+	// transaction. Centralized Admin (HQ) has authorized it: delegated
+	// permission, five-dimension scope, signed policy and, for these actions,
+	// an independent HQ approval. Vendor's staff IAM governs a vendor
+	// business's own staff and is not consulted for HQ staff. The native
+	// ACTIVE/PAUSED state machine, version fence and outbox event still apply.
+	if actor.StaffID == "" || actor.VendorID == "" {
+		return 0, "", "", apperrors.Unauthorized("Authentication is required.", nil)
 	}
 	var current string
 	var version int64
@@ -182,24 +178,6 @@ func (s *Service) AdministrativeOperationalStatusTx(ctx context.Context, tx pgx.
 		return 0, "", "", err
 	}
 	return version, current, next, nil
-}
-
-func requireAdministrativePermissionTx(ctx context.Context, tx pgx.Tx, actor Actor, branch, permission string) error {
-	if actor.StaffID == "" || actor.VendorID == "" || permission == "" {
-		return apperrors.Unauthorized("Authentication is required.", nil)
-	}
-	var staff string
-	err := tx.QueryRow(ctx, `SELECT s.id FROM vendor_staff s
- JOIN vendor_staff_role_assignments a ON a.staff_id=s.id
- JOIN vendor_role_permissions rp ON rp.role_id=a.role_id
- JOIN vendor_permissions p ON p.id=rp.permission_id
- WHERE s.id=$1 AND s.vendor_id=$2 AND s.status='active' AND a.revoked_at IS NULL
- AND p.code=$4 AND (a.branch_id IS NULL OR ($3<>'' AND a.branch_id=$3))
- ORDER BY a.id LIMIT 1 FOR SHARE OF s,a,rp`, actor.StaffID, actor.VendorID, branch, permission).Scan(&staff)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return apperrors.Forbidden("You do not have access to this action.", nil)
-	}
-	return err
 }
 
 // AdministrativeBranchCapabilityEligibility uses the same native operational
