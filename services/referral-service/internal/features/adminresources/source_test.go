@@ -15,6 +15,8 @@ func TestReferralOwnerProfileUsesFixedPrivacyMinimizedDictionary(t *testing.T) {
 		"rewards": "referral.rewards.read", "fraud-flags": "referral.fraud_flags.read",
 		"milestones": "referral.milestones.read", "reconciliation-mismatches": "referral.reconciliation.read",
 		"admin-actions": "referral.admin_actions.read",
+		"programmes":    "referral.programmes.read", "campaigns": "referral.campaigns.read",
+		"campaign-leaderboards": "referral.campaign_leaderboards.read",
 	}
 	if profile.Owner != Owner || profile.Path != "/internal/referral/v1/admin-owner" || len(profile.Definitions) != len(want) {
 		t.Fatalf("unexpected fixed Referral profile: owner=%q path=%q definitions=%d", profile.Owner, profile.Path, len(profile.Definitions))

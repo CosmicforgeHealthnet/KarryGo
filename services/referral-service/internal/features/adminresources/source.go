@@ -5,6 +5,7 @@ package adminresources
 
 import (
 	"context"
+	"fmt"
 
 	"cosmicforge/logistics/shared/go/adminowner"
 	"github.com/jackc/pgx/v5"
@@ -26,11 +27,44 @@ func Source() *SourceReader {
 		"milestones":                {Table: "(SELECT x.*,CASE x.milestone WHEN 'qualified_5' THEN 5 ELSE 10 END AS threshold FROM referral_milestones x)", ReferenceExpression: "t.person_id||':'||t.milestone", StateColumn: "milestone", VersionColumn: "", CreatedAtExpression: "t.achieved_at", UpdatedAtExpression: "t.achieved_at", BindingColumns: []string{"person_id", "milestone", "reward_id"}, Dimensions: map[string]string{"reward_type": "milestone"}, Counters: map[string]string{"threshold": "threshold"}, References: map[string]string{"person": "person_id", "reward": "reward_id"}},
 		"reconciliation-mismatches": {Table: "(SELECT m.*,a.person_id,CASE WHEN m.resolved_at IS NULL THEN 'OPEN' ELSE 'RESOLVED' END AS status,(m.posted_credit_kobo-m.posted_reversal_kobo+m.in_flight_credit_kobo-m.in_flight_reversal_kobo) AS referral_amount,(m.wallet_credit_kobo-m.wallet_reversal_kobo) AS wallet_amount,'WALLET_LEDGER_MISMATCH'::text AS reason FROM reconciliation_mismatches m JOIN referral_actors a ON a.actor_type=m.actor_type AND a.actor_id=m.actor_id)", StateColumn: "status", CreatedAtExpression: "t.first_seen_at", UpdatedAtExpression: "t.last_checked_at", BindingColumns: []string{"person_id", "actor_type", "actor_id"}, Dimensions: map[string]string{"reason": "reason"}, Counters: map[string]string{"referral_amount_minor": "referral_amount", "wallet_amount_minor": "wallet_amount"}, References: map[string]string{"person": "person_id"}},
 		"admin-actions":             {Table: "referral_admin_actions", StateColumn: "action", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.created_at", BindingColumns: []string{"subject_kind", "subject_id"}, Dimensions: map[string]string{"action": "action", "subject_kind": "subject_kind"}, References: map[string]string{"subject": "subject_id", "operator": "performed_by"}},
+		"programmes":                {Table: "referral_programme_overview", StateColumn: "status", VersionColumn: "version", BindingColumns: []string{"id"}, Counters: map[string]string{"campaigns_total": "campaigns_total", "campaigns_active": "campaigns_active", "campaigns_scheduled": "campaigns_scheduled", "campaigns_paused": "campaigns_paused"}},
+		"campaigns":                 {Table: "referral_campaign_overview", StateColumn: "status", VersionColumn: "version", LabelColumn: "label", BindingColumns: []string{"id", "programme_id"}, Dimensions: identity(adminowner.ReferralCampaignDimensions()), Counters: campaignCounters, References: map[string]string{"programme": "programme_id"}, TimelineTable: "referral_campaign_events", TimelineParentColumn: "campaign_code", TimelineTypeColumn: "event_type"},
+		"campaign-leaderboards":     {Table: leaderboardTable(), StateColumn: "status", VersionColumn: "version", BindingColumns: []string{"id"}, Dimensions: identity(adminowner.ReferralLeaderboardDimensions()), Counters: map[string]string{"entries": "entries", "leaderboard_size": "leaderboard_size"}, References: map[string]string{"campaign": "id"}},
 	})}
 }
 
 var readPermission = map[string]string{
 	"persons": "referral.persons.read", "accounts": "referral.accounts.read", "referrals": "referral.referrals.read", "tracks": "referral.tracks.read", "rewards": "referral.rewards.read", "fraud-flags": "referral.fraud_flags.read", "milestones": "referral.milestones.read", "reconciliation-mismatches": "referral.reconciliation.read", "admin-actions": "referral.admin_actions.read",
+	"programmes": "referral.programmes.read", "campaigns": "referral.campaigns.read", "campaign-leaderboards": "referral.campaign_leaderboards.read",
+}
+
+// campaignCounters maps the disclosed counter names onto overview columns.
+var campaignCounters = map[string]string{
+	"budget_minor": "budget_minor", "spent_minor": "spent_minor", "remaining_minor": "remaining_minor",
+	"live_config_version": "live_config_version", "current_config_version": "current_config_version", "terms_version": "terms_version", "leaderboard_size": "leaderboard_size",
+	"referrer_bonus_minor": "referrer_bonus_kobo", "customer_welcome_credit_minor": "customer_welcome_credit_kobo", "first_booking_credit_minor": "first_booking_credit_kobo",
+	"driver_welcome_credit_minor": "driver_welcome_credit_kobo", "driver_commission_bps": "driver_commission_bps", "driver_activation_jobs": "driver_activation_jobs",
+	"driver_window_days": "driver_window_days", "milestone5_credit_minor": "milestone5_credit_kobo", "milestone10_bonus_minor": "milestone10_bonus_kobo",
+	"referrals_attributed": "referrals_attributed", "referrals_qualified": "referrals_qualified", "rewards_count": "rewards_count", "terms_acceptances": "terms_acceptances",
+}
+
+func identity(names []string) map[string]string {
+	out := map[string]string{}
+	for _, name := range names {
+		out[name] = name
+	}
+	return out
+}
+
+// leaderboardTable is one row per campaign that has run: its live
+// leaderboard as fixed rank columns ("<person id>:<metric>").
+func leaderboardTable() string {
+	columns := ""
+	for i := 1; i <= adminowner.ReferralLeaderboardSize; i++ {
+		columns += fmt.Sprintf(",(SELECT l.person_id||':'||l.metric FROM referral_campaign_leaderboard(c.code) l WHERE l.rank=%d) AS rank_%02d", i, i)
+	}
+	return `(SELECT c.code AS id,c.status,c.version,c.created_at,c.updated_at,v.leaderboard_metric AS metric,v.leaderboard_visibility AS visibility,v.leaderboard_size,(SELECT count(*) FROM referral_campaign_leaderboard(c.code)) AS entries` + columns +
+		` FROM referral_campaigns c JOIN referral_campaign_versions v ON v.campaign_code=c.code AND v.config_version=c.live_config_version)`
 }
 
 // requireGrant checks a current native grant. Read authorization runs inside

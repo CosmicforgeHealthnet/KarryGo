@@ -136,6 +136,14 @@ func main() {
 			return nil
 		},
 		func(runCtx context.Context) error {
+			// Starts scheduled campaigns and ends those past their end time.
+			jobs.Job{Name: "campaign-schedule", Interval: cfg.Workers.CampaignInterval, Pass: func(passCtx context.Context) error {
+				_, _, err := service.RunCampaignSchedule(passCtx, batch)
+				return err
+			}}.Run(runCtx, onWorkerError)
+			return nil
+		},
+		func(runCtx context.Context) error {
 			// Posts approved rewards and reversals to payment-wallet.
 			jobs.Job{Name: "wallet-posting", Interval: cfg.Workers.WalletInterval, Pass: func(passCtx context.Context) error {
 				_, err := service.PostRewardsToWallet(passCtx, batch)
@@ -164,6 +172,7 @@ func main() {
 			"referrer activity tracking",
 			"milestones, reversals and fraud review",
 			"driver cash-out checks and wallet reconciliation",
+			"marketing campaigns, terms acceptance and leaderboards",
 		},
 		ReadyChecks: readyChecks,
 		Register: func(group *gin.RouterGroup) {

@@ -93,6 +93,12 @@ def schemas(obj, string, opaque, response_scope):
     for domain, prefix in FAMILIES.items():
         family = copy.deepcopy(base)
         specialize(family, domain)
+        if domain == "referral":
+            # Campaign terms travel as one TEXT_BLOCK parameter (owner limit
+            # 6000 bytes); every other Referral parameter keeps its own,
+            # smaller owner-declared bound.
+            for name in ("OwnerCommandSubmission", "OwnerCommandProposal"):
+                family[name]["properties"]["params"]["additionalProperties"] = string(minLength=1, maxLength=6000)
         additions.update({prefix + name: value for name, value in family.items()})
     return {**base, **additions}
 

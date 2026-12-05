@@ -34,6 +34,9 @@ type SQLSpec struct {
 	CanonicalTenantIsOrganization                           bool
 	TimelineTable, TimelineParentColumn, TimelineTypeColumn string
 	Predicate                                               string
+	// LabelColumn names a bounded display text column, disclosed only when
+	// the Definition allows a label (ValidateResource bounds its length).
+	LabelColumn string
 }
 type SQLSource struct{ Specs map[string]SQLSpec }
 
@@ -68,7 +71,7 @@ func (s *SQLSource) row(ctx context.Context, tx pgx.Tx, kind, ref string, lock b
 	} else {
 		bindings = `(` + bindings + ` || jsonb_build_object('_columns',$7::text[]))`
 	}
-	projection := `SELECT jsonb_build_object('id',` + refExpr + `,'created_at',` + created + `,'updated_at',` + updated + `,'status',to_jsonb(t)->$2::text,'source_version',to_jsonb(t)->$8::text,'organization',to_jsonb(t)->$3::text,'tenant',to_jsonb(t)->$9::text,'dimensions',(SELECT jsonb_object_agg(k,to_jsonb(t)->k) FROM unnest($4::text[]) k),'counters',(SELECT jsonb_object_agg(k,to_jsonb(t)->k) FROM unnest($5::text[]) k),'references',(SELECT jsonb_object_agg(k,to_jsonb(t)->k) FROM unnest($6::text[]) k),'bindings',` + bindings + `) FROM ` + spec.Table + ` t ` + spec.JoinClause + ` WHERE ` + refExpr + `=$1`
+	projection := `SELECT jsonb_build_object('id',` + refExpr + `,'created_at',` + created + `,'updated_at',` + updated + `,'status',to_jsonb(t)->$2::text,'source_version',to_jsonb(t)->$8::text,'organization',to_jsonb(t)->$3::text,'tenant',to_jsonb(t)->$9::text,'label',to_jsonb(t)->$10::text,'dimensions',(SELECT jsonb_object_agg(k,to_jsonb(t)->k) FROM unnest($4::text[]) k),'counters',(SELECT jsonb_object_agg(k,to_jsonb(t)->k) FROM unnest($5::text[]) k),'references',(SELECT jsonb_object_agg(k,to_jsonb(t)->k) FROM unnest($6::text[]) k),'bindings',` + bindings + `) FROM ` + spec.Table + ` t ` + spec.JoinClause + ` WHERE ` + refExpr + `=$1`
 	if spec.Predicate != "" {
 		projection += " AND (" + spec.Predicate + ")"
 	}
@@ -84,7 +87,7 @@ func (s *SQLSource) row(ctx context.Context, tx pgx.Tx, kind, ref string, lock b
 		return values
 	}
 	var raw []byte
-	err := tx.QueryRow(ctx, projection, ref, spec.StateColumn, spec.OrganizationColumn, columns(spec.Dimensions), columns(spec.Counters), columns(spec.References), spec.BindingColumns, versionColumn, spec.TenantColumn).Scan(&raw)
+	err := tx.QueryRow(ctx, projection, ref, spec.StateColumn, spec.OrganizationColumn, columns(spec.Dimensions), columns(spec.Counters), columns(spec.References), spec.BindingColumns, versionColumn, spec.TenantColumn, spec.LabelColumn).Scan(&raw)
 	if err != nil {
 		return nil, spec, err
 	}
@@ -138,6 +141,9 @@ func (s *SQLSource) Read(ctx context.Context, tx pgx.Tx, kind, ref string, detai
 	out := Resource{Reference: ref, Kind: kind, Status: fields(data, "status"), Dimensions: []Dimension{}, Counters: []Counter{}, References: []Reference{}, Timeline: []TimelineEvent{}}
 	if json.Unmarshal(data["created_at"], &out.CreatedAt) != nil || json.Unmarshal(data["updated_at"], &out.UpdatedAt) != nil {
 		return out, errors.New("owner timestamp unavailable")
+	}
+	if spec.Definition.Label && spec.LabelColumn != "" {
+		out.Label = fields(data, "label")
 	}
 	var version *int64
 	if json.Unmarshal(data["source_version"], &version) == nil {

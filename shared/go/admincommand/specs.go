@@ -11,7 +11,15 @@ const (
 	ParamDate = "DATE"
 	ParamUint = "UINT"
 	ParamText = "TEXT"
+	// ParamTextBlock is TEXT that may also contain line breaks and tabs, up
+	// to MaxTextBlock bytes. It exists for owner-authored documents (campaign
+	// terms and conditions) that a single 512-byte line cannot carry. The
+	// whole command body stays within the 16 KiB envelope limit.
+	ParamTextBlock = "TEXT_BLOCK"
 )
+
+// MaxTextBlock bounds a ParamTextBlock value.
+const MaxTextBlock = 6000
 
 // VersionOf names the entity whose version ExpectedVersion fences.
 const (

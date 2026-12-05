@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -164,6 +165,10 @@ func (s *Service) applyProviderSide(ctx context.Context, tx pgx.Tx, job referral
 
 // grantCommission records the referrer's share of one job's platform fee.
 func (s *Service) grantCommission(ctx context.Context, tx pgx.Tx, referral referralmodels.Referral, job referralmodels.SettledJob, status string) error {
+	market, err := s.marketOf(ctx, tx, job.ProviderActorType, job.ProviderID)
+	if err != nil {
+		return err
+	}
 	return s.grantReferrerReward(ctx, tx, referral, referralmodels.Reward{
 		Model: referralmodels.ModelProvider, RewardType: referralmodels.RewardProviderCommission,
 		Balance:    referralmodels.BalanceEarnings,
@@ -171,7 +176,7 @@ func (s *Service) grantCommission(ctx context.Context, tx pgx.Tx, referral refer
 		BasisKobo:  job.PlatformFeeKobo, RateBPS: s.rules.ProviderCommissionBPS,
 		SourceService: job.SourceService, SourceReference: job.SourceReference,
 		IdempotencyKey: referralmodels.RewardKey(referralmodels.RewardProviderCommission, referral.ID, job.SourceService, job.SourceReference),
-	}, job.JobCompletedAt, status)
+	}, job.JobCompletedAt, status, market)
 }
 
 // tryQualifyProvider qualifies a driver track once it has its activation jobs
@@ -190,7 +195,17 @@ func (s *Service) tryQualifyProvider(ctx context.Context, tx pgx.Tx, referral re
 	if lastActivation != nil && lastActivation.After(qualifiedAt) {
 		qualifiedAt = *lastActivation
 	}
-	windowEnds := qualifiedAt.Add(s.rules.ProviderWindow)
+	market, err := s.marketOf(ctx, tx, actorType, actorID)
+	if err != nil {
+		return err
+	}
+	window := s.rules.ProviderWindow
+	if days, ok, err := s.campaignRule(ctx, tx, qualifiedAt, market, func(r referralmodels.CampaignRules) *int64 { return r.DriverWindowDays }); err != nil {
+		return err
+	} else if ok {
+		window = time.Duration(days) * 24 * time.Hour
+	}
+	windowEnds := qualifiedAt.Add(window)
 	track.Status = referralmodels.TrackQualified
 	track.QualifiedAt = &qualifiedAt
 	track.WindowStartsAt = &qualifiedAt
@@ -201,20 +216,24 @@ func (s *Service) tryQualifyProvider(ctx context.Context, tx pgx.Tx, referral re
 	if _, err := s.store.ReleaseHeldRewards(ctx, tx, referral.ID, referralmodels.ModelProvider, s.now().Add(s.rules.ActivityDecisionDelay)); err != nil {
 		return err
 	}
-	if s.rules.ProviderWelcomeCreditKobo <= 0 {
-		return nil
-	}
 	balance := referralmodels.BalancePromotional
 	if s.rules.ProviderWelcomeWithdrawable {
 		balance = referralmodels.BalanceEarnings
 	}
-	_, err = s.grant(ctx, tx, referralmodels.Reward{
+	welcome := referralmodels.Reward{
 		PersonID: referral.ReferredPersonID, BeneficiaryActorType: actorType, BeneficiaryActorID: actorID,
 		ReferralID: referral.ID, Model: referralmodels.ModelProvider, RewardType: referralmodels.RewardProviderWelcomeCredit,
 		Balance: balance, AmountKobo: s.rules.ProviderWelcomeCreditKobo, Status: referralmodels.RewardAvailable,
 		WalletState:    referralmodels.WalletPending,
 		IdempotencyKey: referralmodels.RewardKey(referralmodels.RewardProviderWelcomeCredit, referral.ID),
-	})
+	}
+	if err := s.priceReward(ctx, tx, &welcome, market, qualifiedAt); err != nil {
+		return err
+	}
+	if welcome.AmountKobo <= 0 {
+		return nil
+	}
+	_, err = s.grant(ctx, tx, welcome)
 	return err
 }
 

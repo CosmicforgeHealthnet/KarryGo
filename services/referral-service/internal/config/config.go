@@ -93,7 +93,10 @@ type Workers struct {
 	// ReconciliationInterval is how often postings are checked against the
 	// wallet's ledger (daily by default).
 	ReconciliationInterval time.Duration
-	BatchSize              int
+	// CampaignInterval is how often scheduled campaigns are started and
+	// campaigns past their end time are ended.
+	CampaignInterval time.Duration
+	BatchSize        int
 }
 
 // Load reads the environment.
@@ -144,6 +147,7 @@ func Load() Config {
 			WalletInterval:         time.Duration(getEnvInt("REFERRAL_WALLET_INTERVAL_SECONDS", 10)) * time.Second,
 			ExpiryInterval:         time.Duration(getEnvInt("REFERRAL_EXPIRY_INTERVAL_SECONDS", 3600)) * time.Second,
 			ReconciliationInterval: time.Duration(getEnvInt("REFERRAL_RECONCILIATION_INTERVAL_SECONDS", 86400)) * time.Second,
+			CampaignInterval:       time.Duration(getEnvInt("REFERRAL_CAMPAIGN_INTERVAL_SECONDS", 30)) * time.Second,
 			BatchSize:              getEnvInt("REFERRAL_WORKER_BATCH_SIZE", 100),
 		},
 	}
