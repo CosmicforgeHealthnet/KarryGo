@@ -64,6 +64,10 @@ func (e standingExecutor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.
 		next = map[string]string{"PAUSE_BRANCH": "PAUSED", "REOPEN_BRANCH": "ACTIVE"}[in.Action]
 	} else if e.domain == "referral" {
 		next = map[string]string{"CLEAR_PERSON": "ACTIVE"}[in.Action]
+	} else if e.domain == "partner" {
+		next = map[string]string{"SUSPEND_PARTNER": "SUSPENDED", "REINSTATE_PARTNER": "ACTIVE"}[in.Action]
+	} else if e.domain == "vendor-staff" {
+		next = map[string]string{"SUSPEND_VENDOR_STAFF_ACCESS": "SUSPENDED_BY_PLATFORM", "REINSTATE_VENDOR_STAFF_ACCESS": "ACTIVE"}[in.Action]
 	}
 	if next == "" || next == state {
 		return admincommand.Transition{}, admincommand.ErrRejected
@@ -123,6 +127,12 @@ func TestPostgresVendorCommandBridgeMTLSRoundTrip(t *testing.T) {
 func TestPostgresReferralCommandBridgeMTLSRoundTrip(t *testing.T) {
 	ownerCommandBridgeMTLSRoundTrip(t, "referral")
 }
+func TestPostgresPartnerCommandBridgeMTLSRoundTrip(t *testing.T) {
+	ownerCommandBridgeMTLSRoundTrip(t, "partner")
+}
+func TestPostgresVendorStaffAccessCommandBridgeMTLSRoundTrip(t *testing.T) {
+	ownerCommandBridgeMTLSRoundTrip(t, "vendor-staff")
+}
 func ownerCommandBridgeMTLSRoundTrip(t *testing.T, domain string) {
 	db := testutil.Database(t)
 	owner := ownerSchema(t)
@@ -138,6 +148,14 @@ func ownerCommandBridgeMTLSRoundTrip(t *testing.T, domain string) {
 		spec = admincommand.ReferralSpec()
 		kind, contract, action, resultState = "persons", "referral.admin-resources.v1", "CLEAR_PERSON", "ACTIVE"
 		params = map[string]string{}
+	} else if domain == "partner" {
+		spec = admincommand.PartnerSpec()
+		kind, contract, action, resultState = "accounts", "partner.admin-resources.v1", "SUSPEND_PARTNER", "SUSPENDED"
+		params = map[string]string{"reason": "SECURITY_INCIDENT"}
+	} else if domain == "vendor-staff" {
+		spec = admincommand.VendorSpec()
+		kind, contract, action, resultState = "staff-members", "vendor.admin-resources.v1", "SUSPEND_VENDOR_STAFF_ACCESS", "SUSPENDED_BY_PLATFORM"
+		params = map[string]string{"reason": "ACCOUNT_COMPROMISE"}
 	}
 	sc := adminpolicy.Scope{Product: "karryam", Market: "NG", Zone: "Z1", Organization: "org-1", Tenant: "org-1"}
 	p := policyfixture.New(t, sc, spec.Owner, spec.Capability, spec.Contract)
@@ -185,7 +203,7 @@ func ownerCommandBridgeMTLSRoundTrip(t *testing.T, domain string) {
 	}
 	f := newFixture(t)
 	f.claims.Permissions = []string{spec.Capability, spec.ReadCapability, spec.ApproveCapability}
-	f.b.ConfigureDomainFlags(config.DomainFlags{RemoteWrites: true, TaxiWrites: true, VendorWrites: true, ReferralWrites: true})
+	f.b.ConfigureDomainFlags(config.DomainFlags{RemoteWrites: true, TaxiWrites: true, VendorWrites: true, ReferralWrites: true, PartnerWrites: true})
 	f.claims.Zones, f.claims.Tenants = []string{"Z1"}, []string{"org-1"}
 	pair, leaf, roots := workloadCertificate(t, f.b.trust.WorkloadURI, false)
 	f.cert = leaf
