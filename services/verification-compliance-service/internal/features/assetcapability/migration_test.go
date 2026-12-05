@@ -71,6 +71,15 @@ func TestSection12MigrationRollbackAndReapply(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// 000008 (C6) labels and indexes the asset cases; it comes off first and
+	// goes back last, as a real rollback through 000003 would.
+	c6Down, err := os.ReadFile("../../../migrations/000008_unified_verification_origin.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, string(c6Down)); err != nil {
+		t.Fatalf("rollback 000008: %v", err)
+	}
 	down, err := os.ReadFile("../../../migrations/000003_asset_capability_certification.down.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +122,13 @@ func TestSection12MigrationRollbackAndReapply(t *testing.T) {
 	}
 	if _, err = pool.Exec(ctx, string(up)); err != nil {
 		t.Fatalf("reapply: %v", err)
+	}
+	c6Up, err := os.ReadFile("../../../migrations/000008_unified_verification_origin.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, string(c6Up)); err != nil {
+		t.Fatalf("reapply 000008: %v", err)
 	}
 	assertTables(true, "after reapply")
 

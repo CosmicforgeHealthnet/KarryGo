@@ -36,6 +36,13 @@ const assetCases = `(SELECT a.id,a.authority,a.provider_id,a.asset_id,a.capabili
  CASE WHEN a.policy_version ~ '^[0-9]{1,15}$' THEN a.policy_version::bigint END AS policy_version_number
  FROM asset_capability_cases a)`
 
+// providerCases projects a count of documents, never their URLs.
+const providerCases = `(SELECT p.id,p.product,p.source_service,p.subject_type,p.subject_id,p.organization_id,p.submission_ref,p.status,p.source_version,p.reason_code,p.decided_at,p.created_at,p.updated_at,
+ (SELECT count(*) FROM provider_verification_case_documents d WHERE d.case_id=p.id) AS document_count
+ FROM provider_verification_cases p)`
+
+const providerDocuments = `(SELECT d.id,d.case_id,d.ordinal,d.document_kind,d.content_type,d.media_object_id,d.created_at FROM provider_verification_case_documents d)`
+
 func Source() *SourceReader {
 	return &SourceReader{adminowner.NewSQLSource(Owner, map[string]adminowner.SQLSpec{
 		"vendor-cases": {Table: vendorCases, StateColumn: "status", VersionColumn: "source_version", BindingColumns: []string{"business_id", "dimension", "subject_type", "subject_ref"},
@@ -55,6 +62,26 @@ func Source() *SourceReader {
 		"organization-submissions": {Table: "organization_verification_submissions", StateColumn: "status", VersionColumn: "source_version", OrganizationColumn: "organization_id", CanonicalTenantIsOrganization: true, BindingColumns: []string{"organization_id", "submission_id"},
 			Dimensions: map[string]string{"restriction_status": "restriction_status"},
 			References: map[string]string{"organization": "organization_id"}},
+		"provider-cases": {Table: providerCases, StateColumn: "status", VersionColumn: "source_version", BindingColumns: []string{"source_service", "subject_type", "subject_id", "submission_ref"},
+			Dimensions:    map[string]string{"product": "product", "source_service": "source_service", "subject_type": "subject_type", "submission_ref": "submission_ref", "reason_code": "reason_code", "decided_at": "decided_at"},
+			Counters:      map[string]string{"document_count": "document_count"},
+			References:    map[string]string{"subject": "subject_id", "organization": "organization_id"},
+			TimelineTable: "provider_verification_case_history", TimelineParentColumn: "case_id", TimelineTypeColumn: "status", TimelineTimeColumn: "created_at"},
+		"provider-case-documents": {Table: providerDocuments, StateColumn: "document_kind", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.created_at", BindingColumns: []string{"case_id", "ordinal"},
+			Dimensions: map[string]string{"document_kind": "document_kind", "content_type": "content_type"},
+			Counters:   map[string]string{"ordinal": "ordinal"},
+			References: map[string]string{"case": "case_id", "media_object": "media_object_id"}},
+		"provider-case-history": {Table: "provider_verification_case_history", StateColumn: "status", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.created_at", BindingColumns: []string{"case_id", "source_version"},
+			Dimensions: map[string]string{"decision": "decision", "reason_code": "reason_code"},
+			Counters:   map[string]string{"source_version": "source_version"},
+			References: map[string]string{"case": "case_id"}},
+		"verification-cases": {Table: "verification_case_index", StateColumn: "status", VersionColumn: "source_version", BindingColumns: []string{"case_kind", "subject_type", "subject_id"},
+			Dimensions: map[string]string{"case_kind": "case_kind", "product": "product", "source_service": "source_service", "subject_type": "subject_type", "reason_code": "reason_code"},
+			References: map[string]string{"case": "id", "subject": "subject_id", "organization": "organization_id"}},
+		"verification-outcomes": {Table: "verification_outcome_feed", StateColumn: "status", CreatedAtExpression: "t.created_at", UpdatedAtExpression: "t.created_at", BindingColumns: []string{"case_kind", "case_id", "source_version"},
+			Dimensions: map[string]string{"case_kind": "case_kind", "product": "product", "source_service": "source_service", "subject_type": "subject_type", "reason_code": "reason_code"},
+			Counters:   map[string]string{"source_version": "source_version"},
+			References: map[string]string{"case": "case_id", "subject": "subject_id", "organization": "organization_id"}},
 	})}
 }
 
@@ -63,6 +90,11 @@ var readPermission = map[string]string{
 	"vendor-case-findings":     "verification.findings.read",
 	"asset-capability-cases":   "verification.asset_cases.read",
 	"organization-submissions": "verification.organization_submissions.read",
+	"provider-cases":           "verification.provider_cases.read",
+	"provider-case-documents":  "verification.provider_case_documents.read",
+	"provider-case-history":    "verification.provider_case_history.read",
+	"verification-cases":       "verification.cases.read",
+	"verification-outcomes":    "verification.outcomes.read",
 }
 
 // ReadPermission is the native grant a kind requires.

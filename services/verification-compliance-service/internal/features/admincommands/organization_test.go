@@ -37,7 +37,9 @@ func TestOrganizationDecisionMapping(t *testing.T) {
 	if _, _, _, err := OrganizationDecision(admincommand.Execution{Command: admincommand.Command{Action: "APPROVE_CASE"}}); err != admincommand.ErrRejected {
 		t.Fatal("a vendor action must not decide a company")
 	}
-	if permissionFor("APPROVE_ORGANIZATION") == permissionFor("START_ORGANIZATION_REVIEW") {
-		t.Fatal("deciding needs a stronger grant than reviewing")
+	// Deciding is stronger than reviewing through the HQ approval the
+	// dictionary requires, not a native grant.
+	if spec.Actions["START_ORGANIZATION_REVIEW"].RequiresApproval {
+		t.Fatal("starting a review must not need an approval")
 	}
 }

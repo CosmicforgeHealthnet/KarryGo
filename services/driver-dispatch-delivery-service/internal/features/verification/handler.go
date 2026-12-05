@@ -30,6 +30,14 @@ func NewHandlerWithService(service *Service) *Handler {
 }
 
 func RegisterRoutes(engine *gin.Engine, tokens *authusecases.TokenUsecase, handler *Handler) {
+	RegisterRoutesWithReview(engine, tokens, handler, true)
+}
+
+// RegisterRoutesWithReview mounts the rider routes and, when localReview is
+// true, the local admin review/suspend routes. With HQ verification active the
+// local decision routes are off by default: HQ decides through
+// verification-compliance-service.
+func RegisterRoutesWithReview(engine *gin.Engine, tokens *authusecases.TokenUsecase, handler *Handler, localReview bool) {
 	providerVerification := engine.Group("/api/v1/provider/verification")
 	providerVerification.Use(authhttp.DispatchRiderAuthRequired(tokens), requireDispatchProviderRole())
 	providerVerification.POST("/identity", handler.SubmitIdentity)
@@ -38,6 +46,9 @@ func RegisterRoutes(engine *gin.Engine, tokens *authusecases.TokenUsecase, handl
 	providerVerification.GET("/status", handler.GetAllStatus)
 	providerVerification.GET("/status/:step", handler.GetStepStatus)
 
+	if !localReview {
+		return
+	}
 	adminVerification := engine.Group("/api/v1/admin/verification")
 	adminVerification.Use(authhttp.DispatchRiderAuthRequired(tokens), requirePlatformAdminRole())
 	adminVerification.PATCH("/:provider_id/review", handler.AdminReview)

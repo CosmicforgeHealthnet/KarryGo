@@ -119,16 +119,16 @@ func TestVerificationSecureAdminOwnerBoundary(t *testing.T) {
 	caseID := seedCase(t, h.pool, "biz-admin", "FOOD_KITCHEN")
 	h.authorize(t, caseID)
 
-	// Missing grant: an otherwise fully policy-authorized staff member with no
-	// native grant is denied before any transition.
-	outsider := actor("verification-outsider-"+uuid.NewString(), h.spec, h.scope)
-	if _, err := h.service.Execute(ctx, outsider, "case-1", h.scope, h.command(caseID, "START_REVIEW", 1, nil)); !errors.Is(err, adminpolicy.ErrDenied) {
-		t.Fatalf("staff without grant accepted: %v", err)
-	}
+	// Authority comes from Centralized Admin (KG1): HQ permissions, scope and
+	// approvals, not native operator grants. Staff whose delegated HQ
+	// permissions do not include the execute capability are denied before any
+	// transition, even with a native grant on file.
 	readOnly := "verification-reader-" + uuid.NewString()
-	grant(t, h.pool, readOnly, "verification.vendor_cases.read")
-	if _, err := h.service.Execute(ctx, actor(readOnly, h.spec, h.scope), "case-1", h.scope, h.command(caseID, "START_REVIEW", 1, nil)); !errors.Is(err, admincommand.ErrNotFound) {
-		t.Fatalf("read-only staff mutated: %v", err)
+	grant(t, h.pool, readOnly, "verification.vendor_cases.read", adminresources.PermissionReview, adminresources.PermissionDecide)
+	readOnlyActor := actor(readOnly, h.spec, h.scope)
+	readOnlyActor.Permissions = []string{h.spec.ReadCapability}
+	if _, err := h.service.Execute(ctx, readOnlyActor, "case-1", h.scope, h.command(caseID, "START_REVIEW", 1, nil)); !errors.Is(err, adminpolicy.ErrDenied) {
+		t.Fatalf("staff without the HQ execute permission mutated: %v", err)
 	}
 
 	// Two reviewers decide the same version concurrently: exactly one wins.
