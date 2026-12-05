@@ -21,6 +21,7 @@ type DomainFlags struct {
 	ReferralWrites         bool
 	SupportWrites          bool
 	VerificationWrites     bool
+	NotificationWrites     bool
 	RemoteWrites           bool
 }
 
@@ -39,6 +40,7 @@ func loadDomainFlags() DomainFlags {
 		ReferralWrites:         os.Getenv("ADMIN_REFERRAL_WRITES_ENABLED") == "true",
 		SupportWrites:          os.Getenv("ADMIN_SUPPORT_WRITES_ENABLED") == "true",
 		VerificationWrites:     os.Getenv("ADMIN_VERIFICATION_WRITES_ENABLED") == "true",
+		NotificationWrites:     os.Getenv("ADMIN_NOTIFICATION_WRITES_ENABLED") == "true",
 		RemoteWrites:           os.Getenv("ADMIN_REMOTE_WRITES_ENABLED") == "true",
 	}
 }
@@ -69,6 +71,8 @@ func (f DomainFlags) WriteFamilyRequested(action string) bool {
 		return f.SupportWrites
 	case strings.HasPrefix(action, "verification."):
 		return f.VerificationWrites
+	case strings.HasPrefix(action, "notification."):
+		return f.NotificationWrites
 	}
 	return false
 }

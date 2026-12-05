@@ -23,6 +23,8 @@ required = {
     "TestFinanceReportExactFigures", "TestFinanceReportHTTPBoundary", "TestDefinitionsMatchExecutedSQL",
     # Section 15 regression fixed here
     "TestReferralSecureAdminOwnerBoundary",
+    # HQ control (KG4): individual wallets, help centre, notifications
+    "TestPostgresWalletHolderRestrictionAdjustmentAndPinReset", "TestHelpCentreArticlesAndCategoriesThroughOwnerExecutor", "TestHelpCentreMigrationReplayAndRollback", "TestNotificationTemplatesResendAndMinimizedReads", "TestMigrationEmbedsSharedCommandLedgerVerbatim",
 }
 missing = sorted(required - passed)
 assert not missing, f"Missing Sections 16-38 scenarios: {missing}"
