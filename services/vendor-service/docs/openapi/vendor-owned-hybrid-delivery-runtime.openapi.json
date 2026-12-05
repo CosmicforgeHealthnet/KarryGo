@@ -118,6 +118,7 @@
                 "arrive-receiver",
                 "complete-delivery",
                 "receiver-unavailable",
+                "start-return",
                 "return"
               ],
               "type": "string"
@@ -240,6 +241,36 @@
           }
         },
         "summary": "Show the assigned Vendor Rider the code branch staff check at pickup"
+      }
+    },
+    "/api/v1/vendor/delivery/rider/missions/{missionId}/return-code": {
+      "get": {
+        "operationId": "vendor_owned_hybrid_delivery_runtime_openapi_get_api_v1_vendor_delivery_rider_missions_missionId_return_code",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "missionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Live return credential (otp, qr_token, expires_at); never cached or stored in Vendor"
+          },
+          "404": {
+            "description": "Not assigned"
+          },
+          "409": {
+            "description": "Rider has not started returning or the return is already complete"
+          },
+          "503": {
+            "description": "Handover authority unavailable"
+          }
+        },
+        "summary": "Prepare and read the assigned Vendor Rider return code"
       }
     }
   }

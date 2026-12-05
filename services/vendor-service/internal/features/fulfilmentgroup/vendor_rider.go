@@ -73,6 +73,7 @@ const (
 	ActionArriveReceiver      RiderAction = "ARRIVE_RECEIVER"
 	ActionCompleteDelivery    RiderAction = "COMPLETE_DELIVERY"
 	ActionReceiverUnavailable RiderAction = "RECEIVER_UNAVAILABLE"
+	ActionStartReturn         RiderAction = "START_RETURN"
 	ActionReturn              RiderAction = "RETURN"
 )
 
@@ -149,6 +150,30 @@ func (s *Service) RiderPickupCode(ctx context.Context, actor production.Actor, m
 	}
 	return codes.PickupCode(ctx, VendorHandoverRequest{MissionID: missionID, BusinessID: runtime.Mission.BusinessID,
 		BranchID: runtime.Mission.BranchID, RiderStaffID: actor.StaffID})
+}
+
+// RiderReturnCodes reads a return credential only after the rider has recorded
+// the decision to return to branch. The credential is never stored in Vendor.
+type RiderReturnCodes interface {
+	ReturnCode(context.Context, VendorHandoverRequest) (RiderPickupCode, error)
+}
+
+func (s *Service) RiderReturnCode(ctx context.Context, actor production.Actor, missionID string) (RiderPickupCode, error) {
+	if err := s.guard(); err != nil {
+		return RiderPickupCode{}, err
+	}
+	runtime, err := s.riderMission(ctx, actor, missionID)
+	if err != nil {
+		return RiderPickupCode{}, err
+	}
+	if runtime.Stage != StageReturning {
+		return RiderPickupCode{}, ErrConflict
+	}
+	codes, ok := s.handover.(RiderReturnCodes)
+	if !ok || s.handover == nil {
+		return RiderPickupCode{}, ErrHandoverUnavailable
+	}
+	return codes.ReturnCode(ctx, VendorHandoverRequest{MissionID: missionID, BusinessID: runtime.Mission.BusinessID, BranchID: runtime.Mission.BranchID, RiderStaffID: actor.StaffID})
 }
 
 func secureRiderAction(action RiderAction) bool {

@@ -640,7 +640,7 @@ type riderActionBody struct {
 }
 
 func riderActionFromPath(value string) (RiderAction, bool) {
-	actions := map[string]RiderAction{"acknowledge": ActionAcknowledge, "start-pickup": ActionStartPickup, "arrive-pickup": ActionArrivePickup, "complete-pickup": ActionCompletePickup, "start-receiver": ActionStartReceiver, "arrive-receiver": ActionArriveReceiver, "complete-delivery": ActionCompleteDelivery, "receiver-unavailable": ActionReceiverUnavailable, "return": ActionReturn}
+	actions := map[string]RiderAction{"acknowledge": ActionAcknowledge, "start-pickup": ActionStartPickup, "arrive-pickup": ActionArrivePickup, "complete-pickup": ActionCompletePickup, "start-receiver": ActionStartReceiver, "arrive-receiver": ActionArriveReceiver, "complete-delivery": ActionCompleteDelivery, "receiver-unavailable": ActionReceiverUnavailable, "start-return": ActionStartReturn, "return": ActionReturn}
 	action, found := actions[value]
 	return action, found
 }
@@ -767,6 +767,7 @@ func RegisterRoutes(root *gin.RouterGroup, h *Handler, enabled bool) {
 	rider.GET("/missions/:missionId", h.getRiderMission)
 	rider.POST("/missions/:missionId/actions/:action", h.executeRiderAction)
 	rider.GET("/missions/:missionId/pickup-code", h.riderPickupCode)
+	rider.GET("/missions/:missionId/return-code", h.riderReturnCode)
 }
 
 // riderPickupCode shows the assigned rider the code branch staff check before
@@ -778,6 +779,22 @@ func (h *Handler) riderPickupCode(c *gin.Context) {
 		return
 	}
 	value, err := h.service.RiderPickupCode(c, actor, c.Param("missionId"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	ok(c, value)
+}
+
+// riderReturnCode prepares and reads only the assigned rider's return challenge.
+func (h *Handler) riderReturnCode(c *gin.Context) {
+	actor, okActor := h.actor(c)
+	if !okActor {
+		unauthorized(c)
+		return
+	}
+	value, err := h.service.RiderReturnCode(c, actor, c.Param("missionId"))
 	if err != nil {
 		respondError(c, err)
 		return

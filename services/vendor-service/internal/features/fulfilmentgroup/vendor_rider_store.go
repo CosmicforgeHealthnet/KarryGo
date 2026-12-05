@@ -308,7 +308,8 @@ var riderActionNext = map[VendorMissionStage]map[RiderAction]VendorMissionStage{
 	StageEnRoutePickup: {ActionArrivePickup: StageArrivedPickup}, StageArrivedPickup: {ActionCompletePickup: StageInCustody},
 	StageInCustody: {ActionStartReceiver: StageEnRouteReceiver}, StageEnRouteReceiver: {ActionArriveReceiver: StageArrivedReceiver},
 	StageArrivedReceiver:     {ActionCompleteDelivery: StageCompleted, ActionReceiverUnavailable: StageReceiverUnavailable},
-	StageReceiverUnavailable: {ActionStartReceiver: StageEnRouteReceiver, ActionReturn: StageReturned},
+	StageReceiverUnavailable: {ActionStartReceiver: StageEnRouteReceiver, ActionStartReturn: StageReturning, ActionReturn: StageReturned},
+	StageReturning:           {ActionReturn: StageReturned},
 }
 
 func (s *Store) ApplyRiderAction(ctx context.Context, businessID, staffID, missionID string, request RiderActionRequest, now time.Time) (VendorMissionRuntime, error) {

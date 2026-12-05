@@ -61,6 +61,23 @@ func (a *vendorOwnedRuntimeHandover) PickupCode(ctx context.Context, r fulfilmen
 	return fulfilmentgroup.RiderPickupCode{ChallengeRef: code.ChallengeRef, OTP: code.OTP, QRToken: code.QRToken, ExpiresAt: code.ExpiresAt}, nil
 }
 
+// ReturnCode prepares the return before verification asks for its credential.
+func (a *vendorOwnedRuntimeHandover) ReturnCode(ctx context.Context, r fulfilmentgroup.VendorHandoverRequest) (fulfilmentgroup.RiderPickupCode, error) {
+	b, err := a.binding(ctx, r)
+	if err != nil {
+		return fulfilmentgroup.RiderPickupCode{}, err
+	}
+	operation := "return-code:" + b.MissionRef
+	if _, err = a.authority.EnsureReturn(ctx, b, operation, operation); err != nil && !errors.Is(err, handover.ErrRejected) {
+		return fulfilmentgroup.RiderPickupCode{}, fulfilmentgroup.ErrHandoverUnavailable
+	}
+	code, err := a.authority.ProviderCredential(ctx, b, "RETURN")
+	if err != nil || code.OTP == "" {
+		return fulfilmentgroup.RiderPickupCode{}, fulfilmentgroup.ErrHandoverUnavailable
+	}
+	return fulfilmentgroup.RiderPickupCode{ChallengeRef: code.ChallengeRef, OTP: code.OTP, QRToken: code.QRToken, ExpiresAt: code.ExpiresAt}, nil
+}
+
 func (a *vendorOwnedRuntimeHandover) VerifyPickup(ctx context.Context, r fulfilmentgroup.VendorHandoverRequest) (fulfilmentgroup.HandoverVerification, error) {
 	b, err := a.binding(ctx, r)
 	if err != nil {
