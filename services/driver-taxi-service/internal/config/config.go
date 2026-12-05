@@ -277,10 +277,28 @@ type Config struct {
 	// FLEET_PARTNER_SERVICE_URL, signed as FLEET_PARTNER_SERVICE_CALLER with
 	// FLEET_PARTNER_SERVICE_SECRET. Default false.
 	TaxiFleetPlatformEventsEnabled bool
+
+	// C6: HQ verification. VerificationIntakeEnabled
+	// (TAXI_VERIFICATION_INTAKE_ENABLED) sends completed driver submissions and
+	// new vehicles to verification-compliance-service at VerificationIntakeURL
+	// (TAXI_VERIFICATION_INTAKE_URL, bare origin) signed with
+	// VerificationIntakeSecret (TAXI_VERIFICATION_INTAKE_SECRET), and accepts
+	// its signed decisions (TAXI_SERVICE_SECRETS must name
+	// verification-compliance-service). While active, the local approve route
+	// is off unless TAXI_PROVIDER_LOCAL_APPROVAL_ENABLED is true.
+	VerificationIntakeEnabled    bool
+	VerificationIntakeURL        string
+	VerificationIntakeSecret     string
+	ProviderLocalApprovalEnabled bool
+}
+
+// HQVerificationActive reports whether drivers are verified by HQ.
+func (c Config) HQVerificationActive() bool {
+	return c.VerificationIntakeEnabled && strings.TrimSpace(c.VerificationIntakeURL) != "" && c.VerificationIntakeSecret != ""
 }
 
 func Load() Config {
-	return Config{
+	cfg := Config{
 		CustomerLiveLocationEnabled: getEnvBool("TAXI_CUSTOMER_LIVE_LOCATION_ENABLED", false),
 		CustomerLocationFreshFor:    time.Duration(getEnvInt("TAXI_CUSTOMER_LOCATION_FRESH_SECONDS", 30)) * time.Second,
 		AppEnv:                      getEnv("APP_ENV", "development"),
@@ -425,6 +443,12 @@ func Load() Config {
 		// X4 (Fleet gap 60-2).
 		TaxiFleetPlatformEventsEnabled: getEnvBool("TAXI_FLEET_PLATFORM_EVENTS_ENABLED", false),
 	}
+	cfg.VerificationIntakeEnabled = getEnvBool("TAXI_VERIFICATION_INTAKE_ENABLED", false)
+	cfg.VerificationIntakeURL = strings.TrimSpace(os.Getenv("TAXI_VERIFICATION_INTAKE_URL"))
+	cfg.VerificationIntakeSecret = strings.TrimSpace(os.Getenv("TAXI_VERIFICATION_INTAKE_SECRET"))
+	// The HQ path is the default once the intake is configured.
+	cfg.ProviderLocalApprovalEnabled = getEnvBool("TAXI_PROVIDER_LOCAL_APPROVAL_ENABLED", !cfg.HQVerificationActive())
+	return cfg
 }
 
 // Validate rejects unsafe partial enablement. Disabled integrations require no
