@@ -20,5 +20,10 @@ func SupportProfile() Profile {
 		"disputes":      def("disputes", "support.disputes.read", []string{"service_type", "respondent_type", "remedy_state"}, nil, []string{"case", "remedy_operation"}, false),
 		"case-messages": def("case-messages", "support.messages.read", []string{"sender_type", "read"}, []string{"sequence"}, []string{"case"}, true),
 		"case-evidence": def("case-evidence", "support.evidence.read", []string{"uploader_type"}, nil, []string{"case", "media_object"}, false),
+		// Help centre. The article title and category name are the labels;
+		// an article body is disclosed by content digest and size only.
+		"help-centres":    def("help-centres", "support.help_centres.read", nil, []string{"articles_total", "articles_published", "categories_active"}, nil, false),
+		"help-articles":   def("help-articles", "support.help_articles.read", []string{"audience", "category_code", "published_at", "body_sha256"}, []string{"sort_order", "body_bytes"}, []string{"help_centre"}, true),
+		"help-categories": def("help-categories", "support.help_categories.read", nil, []string{"sort_order", "articles_total"}, []string{"help_centre"}, true),
 	}}
 }

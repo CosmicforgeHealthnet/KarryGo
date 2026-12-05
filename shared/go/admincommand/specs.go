@@ -180,7 +180,7 @@ func Specs() []Spec {
 				"REQUEST_AUDIT_EXPORT":          {SubjectKinds: kinds("organizations"), RequiresCase: true, Params: map[string]ParamSpec{"period_start": dateReq, "period_end": dateReq}, RequiresApproval: true, VersionOf: VersionCase},
 			},
 		},
-	}, VendorSpec(), WalletSpec(), ReferralSpec(), SupportSpec(), VerificationSpec())
+	}, VendorSpec(), WalletSpec(), ReferralSpec(), SupportSpec(), VerificationSpec(), NotificationSpec())
 }
 
 func ForOwner(owner string) (Spec, bool) {
