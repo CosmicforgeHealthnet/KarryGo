@@ -100,66 +100,73 @@ func staffStatusTransitionAllowed(from, to string) bool {
 // next token expiry. The last active owner is protected.
 func (s *Service) ChangeStaffStatus(ctx context.Context, input ChangeStatusInput) error {
 	return database.WithinTx(ctx, s.opts.Pool, func(tx pgx.Tx) error {
-		before, err := s.opts.Members.GetByID(ctx, input.Tenant.OrganizationID, input.MemberID)
-		if err != nil {
-			if errors.Is(err, staffrepos.ErrNotFound) {
-				return apperrors.NotFound("Staff member not found.", nil)
-			}
-			return err
-		}
-		if !staffStatusTransitionAllowed(before.Status, input.Status) {
-			// Suspending a suspended member or reactivating an active one is
-			// not a change: refusing it keeps the audit trail and the
-			// suspended/reactivated events truthful.
-			return apperrors.Conflict("The staff member's current status does not allow this change.", nil)
-		}
-
-		if err := s.opts.Members.UpdateStatus(ctx, tx, input.Tenant.OrganizationID, input.MemberID,
-			input.Status, input.ExpectedVersion); err != nil {
-			switch {
-			case errors.Is(err, staffrepos.ErrLastOwner):
-				return errorcodes.Conflict(errorcodes.LastOwnerRequired,
-					"An organization must always keep at least one active owner.")
-			case errors.Is(err, staffrepos.ErrNotFound):
-				return apperrors.NotFound("Staff member not found.", nil)
-			default:
-				return concurrency.AsConflict(err)
-			}
-		}
-
-		if input.Status == models.UserStatusSuspended || input.Status == models.UserStatusEnded {
-			if _, err := s.opts.Sessions.RevokeForOrganizationUser(ctx, tx, input.MemberID, "membership_"+input.Status); err != nil {
-				return err
-			}
-			// Bumping the role version invalidates cached authorization for
-			// this membership immediately.
-			if err := s.opts.Members.BumpRoleVersion(ctx, tx, input.Tenant.OrganizationID, input.MemberID); err != nil {
-				return err
-			}
-		}
-
-		entry := audit.EntryFromTenant(input.Tenant, "staff.status_changed", "organization_user", input.MemberID)
-		entry.PreviousValues = map[string]any{"status": before.Status}
-		entry.NewValues = map[string]any{"status": input.Status}
-		entry.Reason = input.ReasonCode
-		if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
-			return err
-		}
-
-		eventType := "organization_user.suspended.v1"
-		switch input.Status {
-		case models.UserStatusActive:
-			eventType = "organization_user.reactivated.v1"
-		case models.UserStatusEnded:
-			eventType = "organization_user.ended.v1"
-		}
-		return s.opts.Events.Publish(ctx, tx, eventType, "organization_user", input.MemberID,
-			before.Version+1, input.Tenant.OrganizationID, input.Tenant.CorrelationID, map[string]any{
-				"organizationUserId": input.MemberID,
-				"organizationId":     input.Tenant.OrganizationID,
-				"status":             input.Status,
-			})
+		return s.ChangeStaffStatusTx(ctx, tx, input)
 	})
+}
+
+// ChangeStaffStatusTx is ChangeStaffStatus inside the caller's transaction:
+// the same state machine, last-owner protection, session revocation, audit
+// and outbox event.
+func (s *Service) ChangeStaffStatusTx(ctx context.Context, tx pgx.Tx, input ChangeStatusInput) error {
+	before, err := s.opts.Members.GetByID(ctx, input.Tenant.OrganizationID, input.MemberID)
+	if err != nil {
+		if errors.Is(err, staffrepos.ErrNotFound) {
+			return apperrors.NotFound("Staff member not found.", nil)
+		}
+		return err
+	}
+	if !staffStatusTransitionAllowed(before.Status, input.Status) {
+		// Suspending a suspended member or reactivating an active one is
+		// not a change: refusing it keeps the audit trail and the
+		// suspended/reactivated events truthful.
+		return apperrors.Conflict("The staff member's current status does not allow this change.", nil)
+	}
+
+	if err := s.opts.Members.UpdateStatus(ctx, tx, input.Tenant.OrganizationID, input.MemberID,
+		input.Status, input.ExpectedVersion); err != nil {
+		switch {
+		case errors.Is(err, staffrepos.ErrLastOwner):
+			return errorcodes.Conflict(errorcodes.LastOwnerRequired,
+				"An organization must always keep at least one active owner.")
+		case errors.Is(err, staffrepos.ErrNotFound):
+			return apperrors.NotFound("Staff member not found.", nil)
+		default:
+			return concurrency.AsConflict(err)
+		}
+	}
+
+	if input.Status == models.UserStatusSuspended || input.Status == models.UserStatusEnded {
+		if _, err := s.opts.Sessions.RevokeForOrganizationUser(ctx, tx, input.MemberID, "membership_"+input.Status); err != nil {
+			return err
+		}
+		// Bumping the role version invalidates cached authorization for
+		// this membership immediately.
+		if err := s.opts.Members.BumpRoleVersion(ctx, tx, input.Tenant.OrganizationID, input.MemberID); err != nil {
+			return err
+		}
+	}
+
+	entry := audit.EntryFromTenant(input.Tenant, "staff.status_changed", "organization_user", input.MemberID)
+	entry.PreviousValues = map[string]any{"status": before.Status}
+	entry.NewValues = map[string]any{"status": input.Status}
+	entry.Reason = input.ReasonCode
+	if err := s.opts.Audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+
+	eventType := "organization_user.suspended.v1"
+	switch input.Status {
+	case models.UserStatusActive:
+		eventType = "organization_user.reactivated.v1"
+	case models.UserStatusEnded:
+		eventType = "organization_user.ended.v1"
+	}
+	return s.opts.Events.Publish(ctx, tx, eventType, "organization_user", input.MemberID,
+		before.Version+1, input.Tenant.OrganizationID, input.Tenant.CorrelationID, map[string]any{
+			"organizationUserId": input.MemberID,
+			"organizationId":     input.Tenant.OrganizationID,
+			"status":             input.Status,
+		})
 }
 
 // ReplaceRoleBindingsInput sets the complete role set of a membership.

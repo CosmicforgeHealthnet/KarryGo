@@ -509,7 +509,7 @@ func main() {
 		logging.Fatal("configuration", "Fleet owner admin configuration invalid")
 	}
 	// Investigation command boundary; FLEET_PARTNER_ADMIN_COMMAND_* default off.
-	fleetCommands, err := admincommand.Runtime(ownerAdmin, admininvestigations.Spec(), app.AdminCommandExecutor(components.Organizations, components.Exports), "FLEET_PARTNER")
+	fleetCommands, err := admincommand.Runtime(ownerAdmin, admininvestigations.Spec(), app.AdminCommandExecutor(components.Organizations, components.Exports, app.MembershipServices{Staff: components.Staff, Providers: components.Providers}), "FLEET_PARTNER")
 	if err != nil {
 		logging.Fatal("configuration", "Fleet owner admin command configuration invalid")
 	}

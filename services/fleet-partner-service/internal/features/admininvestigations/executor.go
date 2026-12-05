@@ -54,6 +54,10 @@ var subjectTables = map[string]struct{ table, column, organizationColumn string 
 type Executor struct {
 	Organizations OrganizationLifecycle
 	Exports       AuditExporter
+	// Memberships serves SUSPEND_MEMBERSHIP / REINSTATE_MEMBERSHIP on
+	// organization staff and provider memberships. Unconfigured, those
+	// commands are rejected.
+	Memberships MembershipLifecycle
 }
 
 // OrganizationLifecycle moves an organization's status inside the command's
@@ -106,6 +110,9 @@ type caseRow struct {
 
 func (e Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution) (admincommand.Transition, error) {
 	var none admincommand.Transition
+	if isMembershipAction(in.Action) {
+		return e.applyMembership(ctx, tx, in)
+	}
 	if in.CaseRef == "" {
 		return none, admincommand.ErrRejected
 	}
@@ -278,6 +285,10 @@ func refused(err error) error {
 // subject without one is version 0 / NO_INVESTIGATION; an absent subject is
 // not found.
 func (Executor) Current(ctx context.Context, tx pgx.Tx, kind, id string) (int64, string, error) {
+	if _, ok := membershipTables[kind]; ok {
+		_, status, version, err := readMembership(ctx, tx, kind, id, false)
+		return version, status, err
+	}
 	target, ok := subjectTables[kind]
 	if !ok {
 		return 0, "", admincommand.ErrNotFound
