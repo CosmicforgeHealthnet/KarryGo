@@ -210,7 +210,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           icon: order.anyNoRider
               ? Icons.info_outline
               : Icons.local_shipping_outlined,
-          tone: order.anyNoRider || order.deliveryFailed
+          tone:
+              order.anyNoRider ||
+                  order.deliveryFailed ||
+                  order.hasReturningDelivery ||
+                  order.hasReturnedDelivery
               ? PillTone.warning
               : order.isTerminal
               ? PillTone.good
@@ -383,7 +387,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ),
               ],
             ),
-            if (!cancelled) ...[
+            if (!cancelled && vendorOrder.delivery?.isReturn != true) ...[
               const SizedBox(height: 12),
               _Progress(
                 step: vendorOrder.progressStep,

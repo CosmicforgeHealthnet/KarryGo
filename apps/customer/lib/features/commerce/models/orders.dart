@@ -103,6 +103,8 @@ class OrderDelivery {
   static const pickedUp = 'picked_up';
   static const delivered = 'delivered';
   static const failed = 'failed';
+  static const returning = 'returning';
+  static const returned = 'returned';
 
   final String status;
   final OrderRider? rider;
@@ -120,6 +122,9 @@ class OrderDelivery {
   bool get isActive => rank >= 0;
   bool get isDelivered => status == delivered;
   bool get isFailed => status == failed;
+  bool get isReturning => status == returning;
+  bool get isReturned => status == returned;
+  bool get isReturn => isReturning || isReturned;
 
   /// How far an active delivery has got; -1 when not active.
   int get rank => switch (status) {
@@ -226,27 +231,37 @@ class VendorOrder {
     _ => 0,
   };
 
-  String get statusLabel => switch (status) {
-    'CREATED' || 'PENDING_PAYMENT' => 'Confirming payment',
-    'PAID' || 'SENT_TO_VENDOR' => 'Waiting for the shop',
-    'ACCEPTED' => 'Shop accepted your order',
-    'PREPARING' => 'Being prepared',
-    'PICKING' => 'Items being picked',
-    'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' => 'Needs your decision',
-    'PACKING' => 'Being packed',
-    'READY' || 'READY_FOR_PICKUP' => 'Ready for the rider',
-    'HANDED_OVER' || 'PICKED_UP' => 'Picked up by the rider',
-    'DELIVERING' => 'On the way',
-    'DELIVERED' => 'Delivered',
-    'COMPLETED' => 'Completed',
-    'CANCELLED' =>
-      cancelledForNoRider ? 'Cancelled: no rider available' : 'Cancelled',
-    'REJECTED' => 'Declined by the shop',
-    'REFUND_PENDING' => 'Refund in progress',
-    'REFUNDED' => 'Refunded',
-    'PARTIALLY_REFUNDED' => 'Partly refunded',
-    _ => 'Processing',
-  };
+  String get statusLabel {
+    if (!isTerminal && status != 'REFUND_PENDING') {
+      if (delivery?.isReturning == true) {
+        return 'Returning to shop';
+      }
+      if (delivery?.isReturned == true) {
+        return 'Returned to shop';
+      }
+    }
+    return switch (status) {
+      'CREATED' || 'PENDING_PAYMENT' => 'Confirming payment',
+      'PAID' || 'SENT_TO_VENDOR' => 'Waiting for the shop',
+      'ACCEPTED' => 'Shop accepted your order',
+      'PREPARING' => 'Being prepared',
+      'PICKING' => 'Items being picked',
+      'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' => 'Needs your decision',
+      'PACKING' => 'Being packed',
+      'READY' || 'READY_FOR_PICKUP' => 'Ready for the rider',
+      'HANDED_OVER' || 'PICKED_UP' => 'Picked up by the rider',
+      'DELIVERING' => 'On the way',
+      'DELIVERED' => 'Delivered',
+      'COMPLETED' => 'Completed',
+      'CANCELLED' =>
+        cancelledForNoRider ? 'Cancelled: no rider available' : 'Cancelled',
+      'REJECTED' => 'Declined by the shop',
+      'REFUND_PENDING' => 'Refund in progress',
+      'REFUNDED' => 'Refunded',
+      'PARTIALLY_REFUNDED' => 'Partly refunded',
+      _ => 'Processing',
+    };
+  }
 }
 
 class ParentOrder {
@@ -349,6 +364,13 @@ class ParentOrder {
   bool get deliveryFailed =>
       vendorOrders.any((v) => !v.isTerminal && (v.delivery?.isFailed ?? false));
 
+  bool get hasReturningDelivery => vendorOrders.any(
+    (v) => !v.isTerminal && (v.delivery?.isReturning ?? false),
+  );
+  bool get hasReturnedDelivery => vendorOrders.any(
+    (v) => !v.isTerminal && (v.delivery?.isReturned ?? false),
+  );
+
   /// The most advanced rider search or ride still under way, if any.
   OrderDelivery? get activeDelivery {
     OrderDelivery? best;
@@ -378,6 +400,16 @@ class ParentOrder {
     if (vendorOrders.isEmpty) return 'Checking your order';
     if (_paymentPending) return 'Confirming payment';
     if (allDelivered) return 'Delivered';
+    if (hasReturningDelivery) {
+      return vendorOrders.length == 1
+          ? 'Returning to shop'
+          : 'Part of your order is returning to the shop';
+    }
+    if (hasReturnedDelivery) {
+      return vendorOrders.length == 1
+          ? 'Returned to shop'
+          : 'Part of your order was returned';
+    }
     if (deliveryFailed) return 'Delivery problem';
     if (activeDelivery case final delivery?) {
       return switch (delivery.status) {
@@ -421,6 +453,12 @@ class ParentOrder {
       return 'Payment has not yet been confirmed. $_riderPending';
     }
     if (allDelivered) return 'Your delivery is complete.';
+    if (hasReturningDelivery) {
+      return 'The rider is taking the undelivered order back to the shop. If you need help, report a problem below.';
+    }
+    if (hasReturnedDelivery) {
+      return 'The undelivered order is back at the shop. Check the payment section for its current status. If you need help, report a problem below.';
+    }
     if (deliveryFailed) {
       return 'Something went wrong with your delivery. We are looking into it. If you need help, report a problem below.';
     }
