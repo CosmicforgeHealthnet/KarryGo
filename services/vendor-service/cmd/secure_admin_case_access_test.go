@@ -74,14 +74,17 @@ func TestVendorSecureAdminNativeCaseMembershipForMedia(t *testing.T) {
 	if _, err = client.Authorize(ctx, bad, spec.Kind, id, "CASE", id); err == nil {
 		t.Fatal("foreign tenant accepted")
 	}
-	bad = q
-	bad.Staff = e.f.staffB
-	if _, err = client.Authorize(ctx, bad, spec.Kind, id, "CASE", id); err == nil {
-		t.Fatal("foreign native staff accepted")
+	// Bridge requests are authorized by Centralized Admin (HQ permissions,
+	// scope and signed policy). Vendor's native staff IAM governs a vendor
+	// business's own staff and is not consulted for HQ staff.
+	other := q
+	other.Staff = e.f.staffB
+	if _, err = client.Authorize(ctx, other, spec.Kind, id, "CASE", id); err != nil {
+		t.Fatal("HQ staff outside Vendor IAM refused", err)
 	}
 	e.f.env.exec(ctx, `UPDATE vendor_staff SET status='suspended' WHERE id=$1`, q.Staff)
-	if _, err = client.Authorize(ctx, q, spec.Kind, id, "CASE", id); err == nil {
-		t.Fatal("revoked native staff still receives proof")
+	if _, err = client.Authorize(ctx, q, spec.Kind, id, "CASE", id); err != nil {
+		t.Fatal("Vendor IAM status decided an HQ request", err)
 	}
 	e.f.env.exec(ctx, `UPDATE vendor_staff SET status='active' WHERE id=$1`, q.Staff)
 	e.f.env.exec(ctx, `UPDATE vendor_admin_cases SET state='CLOSED',version=version+1 WHERE case_ref=$1`, id)
