@@ -75,8 +75,8 @@ Status is the one recorded in `services/fleet-partner-service/docs/release1-mast
 | Production KMS keys and rotation | Deployment configuration | Platform security |
 | General-availability sign-off | Release governance | Product / release owner |
 | Fleet web app adopting Section 63 error codes | Frontend change (out of scope here) | Fleet web team |
-| Live end-to-end journeys in staging | Need the Gmail connector authorized, the Dispatch migration 070 reviewer approval, and HQ admin operators provisioned | Owner actions |
-| Work-order approval threshold (NGN 500,000) | Product decision on the value; the mechanism is built | Product |
+| Live end-to-end journeys in staging | Need the Gmail connector authorized and HQ admin operators provisioned. (Dispatch migrations 070-081 were already applied on staging on 2026-12-03 by the automatic forward-migration deploy, origin/staging 86225fe5 and 25b85365, so no reviewer approval is needed.) | Owner actions |
+| Work-order approval threshold (NGN 500,000) | Section 58.8 requires a cost threshold but gives no figure. NGN 500,000 is a placeholder default chosen in W2; set the real value with `FLEET_PARTNER_WORK_ORDER_APPROVAL_THRESHOLD_MINOR` (kobo) | Product |
 | 15 catalogue events with no Fleet state change | No Fleet state change exists to emit them from (ADR-019) | Product, if those flows are wanted |
 | Realtime hub is per replica | notification-service holds websocket connections in memory; scaling it out needs a shared fan-out | notification-service owners |
 
