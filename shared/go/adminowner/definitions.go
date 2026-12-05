@@ -166,7 +166,7 @@ func Profiles() []Profile {
 			profiles[i].Definitions["custody-missions"] = definition
 		}
 	}
-	return append(profiles, VendorProfile(), WalletProfile(), ReferralProfile(), SupportProfile(), VerificationProfile())
+	return append(profiles, VendorProfile(), WalletProfile(), ReferralProfile(), SupportProfile(), VerificationProfile(), NotificationProfile())
 }
 
 func ForOwner(owner string) (Profile, bool) {

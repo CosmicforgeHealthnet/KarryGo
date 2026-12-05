@@ -13,6 +13,7 @@ import (
 
 	"cosmicforge/logistics/services/notification-service/internal/config"
 	"cosmicforge/logistics/services/notification-service/internal/database"
+	"cosmicforge/logistics/services/notification-service/internal/features/admincommands"
 	"cosmicforge/logistics/services/notification-service/internal/features/adminfeed"
 	campaignclients "cosmicforge/logistics/services/notification-service/internal/features/campaigns/clients"
 	campaignhttp "cosmicforge/logistics/services/notification-service/internal/features/campaigns/http"
@@ -23,6 +24,7 @@ import (
 	messagerepositories "cosmicforge/logistics/services/notification-service/internal/features/messages/repositories"
 	messageusecases "cosmicforge/logistics/services/notification-service/internal/features/messages/usecases"
 	"cosmicforge/logistics/services/notification-service/internal/features/realtimeaudiences"
+	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminevents"
 	"cosmicforge/logistics/shared/go/logging"
 	"cosmicforge/logistics/shared/go/serviceapp"
@@ -101,6 +103,11 @@ func main() {
 	if err != nil {
 		logging.Fatal("admin-events", "invalid signed owner feed configuration")
 	}
+	// HQ owner commands (templates, resends). Every switch defaults off.
+	notificationCommands, err := admincommand.Runtime(notificationAdmin, admincommands.Spec(), admincommands.Executor{}, "NOTIFICATION")
+	if err != nil {
+		logging.Fatal("admin-commands", "invalid owner command configuration")
+	}
 	campaignRepo := campaignrepositories.New(db)
 	campaignRepo.CheckEvent = feedGuard.Check
 	campaignRepo.ExportReady = feedGuard.Configured
@@ -165,6 +172,7 @@ func main() {
 		},
 		RegisterRoot: func(engine *gin.Engine) {
 			notificationAdmin.RegisterOn(engine.Group(""))
+			notificationCommands.Register(engine)
 			campaignhttp.RegisterCampaignRoutes(engine, campaignService, campaignhttp.Boundary(cfg.CampaignsEnabled, campaignSecret, campaignRepo))
 			campaignhttp.RegisterSnapshotRoute(engine, campaignService, campaignhttp.Boundary(cfg.AdminEventsSnapshotEnabled, snapshotSecret, campaignRepo))
 			if cfg.FleetEventsEnabled {

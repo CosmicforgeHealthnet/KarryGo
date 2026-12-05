@@ -100,22 +100,21 @@ URL driver-dispatch-delivery-service DISPATCH_NOTIFICATION_URL=http://karrygo-no
 # C6: one HQ verification inbox. Dispatch riders, taxi drivers, truck
 # providers and their vehicles are submitted to Verification (decided by HQ
 # through the admin bridge); decisions return signed to the owning service.
-# Owner decision 2026-12-05: everything active on staging. The Verification ->
-# Dispatch callback pair is NOT listed here: Dispatch's caller list is built
-# in, so pairing would refuse the whole run. Owner action: set
-# DISPATCH_SERVICE_SECRETS explicitly in dispatch.env, then add
-#   PAIR verification-compliance-service driver-dispatch-delivery-service
-#   URL verification-compliance-service VERIFICATION_COMPLIANCE_DISPATCH_CALLBACK_URL=http://karrygo-dispatch-delivery-service:8103
+# Owner decision 2026-12-05: everything active on staging. Dispatch's caller
+# list (DISPATCH_SERVICE_SECRETS) is built in; the Verification -> Dispatch
+# pair first writes that built-in list out unchanged, then adds Verification.
 PAIR driver-dispatch-delivery-service verification-compliance-service
 PAIR driver-taxi-service verification-compliance-service
 PAIR driver-hauling-service verification-compliance-service
 PAIR verification-compliance-service driver-taxi-service
 PAIR verification-compliance-service driver-hauling-service
+PAIR verification-compliance-service driver-dispatch-delivery-service
 URL driver-dispatch-delivery-service DISPATCH_VERIFICATION_INTAKE_URL=http://karrygo-verification-staging:8111
 URL driver-taxi-service TAXI_VERIFICATION_INTAKE_URL=http://karrygo-verification-staging:8111
 URL driver-hauling-service HAULING_VERIFICATION_INTAKE_URL=http://karrygo-verification-staging:8111
 URL verification-compliance-service VERIFICATION_COMPLIANCE_TAXI_CALLBACK_URL=http://karrygo-taxi-service:8102
 URL verification-compliance-service VERIFICATION_COMPLIANCE_HAULING_CALLBACK_URL=http://karrygo-hauling-service:8104
+URL verification-compliance-service VERIFICATION_COMPLIANCE_DISPATCH_CALLBACK_URL=http://karrygo-dispatch-delivery-service:8103 requires=driver-dispatch-delivery-service
 SET verification-compliance-service VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_ENABLED=true
 SET driver-dispatch-delivery-service DISPATCH_VERIFICATION_INTAKE_ENABLED=true
 SET driver-taxi-service TAXI_VERIFICATION_INTAKE_ENABLED=true

@@ -554,6 +554,7 @@ func (r *PostgresSupportRepository) ListHelpArticles(ctx context.Context, audien
 		SELECT id::text, audience, category, title, body, sort_order, created_at
 		FROM help_articles
 		WHERE is_published = true AND (audience = 'all' OR audience = $1)
+		  AND NOT EXISTS (SELECT 1 FROM help_categories c WHERE c.code = help_articles.category AND c.status = 'RETIRED')
 		ORDER BY sort_order ASC, created_at ASC
 	`, audience)
 	if err != nil {

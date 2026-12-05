@@ -164,8 +164,13 @@ func TestOwnerCommandDictionaryRejectsUnknownActionsParamsAndUnboundApproval(t *
 		"unknown param":        func(c *Command) { c.Params["state"] = "ACTIVE" },
 		"out of enum":          func(c *Command) { c.Params["restriction"] = "DELETE_ACCOUNT" },
 		"wrong subject kind":   func(c *Command) { c.SubjectKind = "consents" },
-		"stale request":        func(c *Command) { c.RequestedAt = now.Add(-time.Hour) },
-		"negative version":     func(c *Command) { c.ExpectedVersion = -1 },
+		"stale request":        func(c *Command) { c.RequestedAt = now.Add(-ApprovalRequestMaxAge - RequestSkew - time.Minute) },
+		"requested after approval": func(c *Command) {
+			c.Approval.ApprovedAt = now.Add(-2 * time.Hour)
+			c.RequestedAt = now.Add(-time.Hour)
+		},
+		"future request":   func(c *Command) { c.RequestedAt = now.Add(2 * time.Minute) },
+		"negative version": func(c *Command) { c.ExpectedVersion = -1 },
 	} {
 		c := base
 		c.Params = map[string]string{"restriction": "LOGIN_BLOCKED"}
@@ -408,5 +413,45 @@ func TestReferralCampaignSubmissionsFitTheEnvelope(t *testing.T) {
 		if _, err := DecodeCommand(raw); err != nil {
 			t.Fatalf("%s (%d bytes) does not fit the owner command envelope: %v", action, len(raw), err)
 		}
+	}
+}
+
+// An approved command keeps the requested_at HQ fixed when it created the
+// action request: the window follows the approval, not "now". Without an
+// approval the five-minute freshness window still applies.
+func TestRequestedAtWindowFollowsTheApproval(t *testing.T) {
+	spec, _ := ForOwner("customer-service")
+	now := time.Now().UTC()
+	approved := func(requestedAt, approvedAt time.Time) Command {
+		return Command{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: "customers", SubjectID: "c-1", Action: "RESTRICT_ACCOUNT", IdempotencyKey: "k-1", ReasonCode: "FRAUD_REVIEW", Params: map[string]string{"restriction": "LOGIN_BLOCKED"}, RequestedAt: requestedAt,
+			Approval: &Approval{ApprovalID: uuid.NewString(), ApproverRef: "staff-b", IntentDigest: strings.Repeat("a", 64), ApprovedAt: approvedAt}}
+	}
+	for name, c := range map[string]Command{
+		"drafted 20h before an approval 1h ago": approved(now.Add(-21*time.Hour), now.Add(-time.Hour)),
+		"drafted at the approval":               approved(now.Add(-time.Hour), now.Add(-time.Hour)),
+		"at the 24h edge":                       approved(now.Add(-time.Hour-ApprovalRequestMaxAge-RequestSkew+time.Second), now.Add(-time.Hour)),
+	} {
+		if _, err := c.Validate(spec, now); err != nil {
+			t.Fatalf("%s refused: %v", name, err)
+		}
+	}
+	for name, c := range map[string]Command{
+		"older than the request lifetime": approved(now.Add(-time.Hour-ApprovalRequestMaxAge-RequestSkew-time.Second), now.Add(-time.Hour)),
+		"after the approval":              approved(now.Add(-30*time.Minute), now.Add(-time.Hour)),
+		"approval older than 24h":         approved(now.Add(-26*time.Hour), now.Add(-25*time.Hour)),
+		"in the future":                   approved(now.Add(2*time.Minute), now.Add(-time.Hour)),
+	} {
+		if _, err := c.Validate(spec, now); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+	fresh := Command{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: "customers", SubjectID: "c-1", Action: "REQUIRE_REMEDIATION", IdempotencyKey: "k-1", ReasonCode: "FRAUD_REVIEW", Params: map[string]string{"remediation": "RESET_SESSIONS"}, RequestedAt: now.Add(-time.Minute)}
+	if _, err := fresh.Validate(spec, now); err != nil {
+		t.Fatal("fresh unapproved command refused", err)
+	}
+	stale := fresh
+	stale.RequestedAt = now.Add(-RequestSkew - time.Second)
+	if _, err := stale.Validate(spec, now); !errors.Is(err, ErrInvalid) {
+		t.Fatal("stale unapproved command accepted")
 	}
 }

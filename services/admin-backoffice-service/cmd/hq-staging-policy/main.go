@@ -8,7 +8,9 @@
 //
 // Without -private-key-file it prints the unsigned document for governance to
 // sign. With it, it writes the signed envelope. Private keys are read from a
-// file outside the repository and are never written anywhere by this tool.
+// file outside the repository and are never printed. -generate-key-file
+// creates that file first when it is missing (never replacing one), and
+// -public-keys-out writes the matching trusted-keys file for the verifiers.
 package main
 
 import (
@@ -27,7 +29,7 @@ import (
 
 func main() {
 	var opts Options
-	var scopes, purposes, effective, expires, keyFile, analyticsFile, out string
+	var scopes, purposes, effective, expires, keyFile, analyticsFile, out, generateKey, publicOut string
 	flag.StringVar(&opts.ID, "id", "karryam-hq-staging-access", "policy id")
 	flag.Int64Var(&opts.Version, "version", 1, "policy version (increase on every change)")
 	flag.StringVar(&opts.Environment, "environment", adminpolicy.Production, "PRODUCTION (staging runs production builds) or TEST_ONLY")
@@ -41,7 +43,28 @@ func main() {
 	flag.StringVar(&keyFile, "private-key-file", "", "file holding the base64url Ed25519 private key or seed; empty prints the unsigned document")
 	flag.StringVar(&opts.KeyID, "key-id", "", "signing key id (required with -private-key-file)")
 	flag.StringVar(&out, "out", "", "output file (default stdout)")
+	flag.StringVar(&generateKey, "generate-key-file", "", "create this signing key file if it does not exist (never replaced) and sign with it")
+	flag.StringVar(&publicOut, "public-keys-out", "", "also write the trusted-keys file ({key id: public key}) for -key-id")
 	flag.Parse()
+	if generateKey != "" {
+		if keyFile != "" && keyFile != generateKey {
+			fmt.Fprintln(os.Stderr, "hq-staging-policy: -generate-key-file and -private-key-file name different files")
+			os.Exit(1)
+		}
+		created, err := ensureKeyFile(generateKey)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "hq-staging-policy: signing key:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, map[bool]string{true: "SIGNING_KEY_GENERATED", false: "SIGNING_KEY_PRESENT"}[created])
+		keyFile = generateKey
+	}
+	if publicOut != "" {
+		if err := writePublicKeys(keyFile, opts.KeyID, publicOut); err != nil {
+			fmt.Fprintln(os.Stderr, "hq-staging-policy: public keys:", err)
+			os.Exit(1)
+		}
+	}
 	if err := run(opts, scopes, purposes, effective, expires, keyFile, analyticsFile, out); err != nil {
 		fmt.Fprintln(os.Stderr, "hq-staging-policy:", err)
 		os.Exit(1)
@@ -101,7 +124,9 @@ func run(opts Options, scopes, purposes, effective, expires, keyFile, analyticsF
 		if err != nil {
 			return err
 		}
-		raw, err = json.MarshalIndent(adminpolicy.Envelope{Document: compact, KeyID: opts.KeyID, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, append([]byte(adminpolicy.SigningDomain), compact...)))}, "", "  ")
+		// Compact on purpose: indenting would also re-indent the embedded
+		// document, so the signed bytes would no longer match.
+		raw, err = json.Marshal(adminpolicy.Envelope{Document: compact, KeyID: opts.KeyID, Signature: base64.RawURLEncoding.EncodeToString(ed25519.Sign(key, append([]byte(adminpolicy.SigningDomain), compact...)))})
 		if err != nil {
 			return err
 		}
@@ -112,6 +137,21 @@ func run(opts Options, scopes, purposes, effective, expires, keyFile, analyticsF
 		return err
 	}
 	return os.WriteFile(out, raw, 0o600)
+}
+
+func writePublicKeys(keyFile, keyID, out string) error {
+	if keyFile == "" {
+		return errors.New("needs -private-key-file or -generate-key-file")
+	}
+	key, err := readKey(keyFile)
+	if err != nil {
+		return err
+	}
+	raw, err := publicKeysDocument(key, keyID)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(out, raw, 0o644)
 }
 
 func split(v string) []string {

@@ -342,6 +342,9 @@ func (r *PostgresWalletRepository) HoldCommercePayment(ctx context.Context, pare
 		if intent.PaymentMethod != walletmodels.PaymentMethodWallet {
 			return apperrors.Conflict("This commerce intent requires gateway confirmation before hold.", nil)
 		}
+		if holdErr := requireHolderMay(ctx, tx, walletmodels.OwnerTypeCustomer, intent.CustomerID, false); holdErr != nil {
+			return holdErr
+		}
 		customer, ensureErr := r.ensureAccount(ctx, tx, walletmodels.OwnerTypeCustomer, intent.CustomerID, walletmodels.AccountCustomerAvailable, intent.Currency, walletmodels.NormalCredit)
 		if ensureErr != nil {
 			return ensureErr

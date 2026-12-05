@@ -30,13 +30,13 @@ SOURCE_PATHS = {
     "referral-service": "services/referral-service/internal/features/{adminresources,admincommands}",
     "support-dispute-service": "services/support-dispute-service/internal/features/{adminresources,admincommands,adminfeed}",
     "verification-compliance-service": "services/verification-compliance-service/internal/features/{adminresources,admincommands,adminsnapshot,vendors}",
-    "notification-service": "services/notification-service/internal/features/campaigns",
+    "notification-service": "services/notification-service/internal/features/{campaigns,adminfeed,adminresources,admincommands}",
     "media-file-service": "services/media-file-service/internal/features/mediaobjects",
 }
 
 # Integration-tested families: PostgreSQL-backed owner or Bridge suites exist and
 # are enforced zero-skip by a mandatory workflow.
-INTEGRATION_PREFIXES = ("customer.", "taxi.", "dispatch.", "hauling.", "fleet.", "vendor.", "wallet.", "referral.", "support.", "verification.", "hq.", "media.", "analytics.scoped.", "pricing.", "bridge.")
+INTEGRATION_PREFIXES = ("customer.", "taxi.", "dispatch.", "hauling.", "fleet.", "vendor.", "wallet.", "referral.", "support.", "verification.", "notification.", "hq.", "media.", "analytics.scoped.", "pricing.", "bridge.")
 
 BLOCKED = [
     {"CAPABILITY_ID": "pricing.quote.issue_bind_reconcile", "OWNER": "pricing-service", "STATUS": "BLOCKED_DOMAIN", "REASON": "Pricing quote issuance/bind/reconcile endpoints are not built by the owner; production cutover stays disabled.", "SAFE_FALLBACK": "Existing draft/approve/activate/freeze policy capabilities only."},

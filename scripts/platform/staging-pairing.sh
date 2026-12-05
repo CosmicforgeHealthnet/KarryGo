@@ -143,12 +143,21 @@ PAIRS = {
     ("verification-compliance-service", "driver-hauling-service"): {
         "caller_var": "VERIFICATION_COMPLIANCE_HAULING_CALLBACK_SECRET",
         "callee_list": "HAULING_SERVICE_SECRETS"},
-    # Dispatch has a built-in caller list (support-dispute-service); refuse
-    # rather than replace it until DISPATCH_SERVICE_SECRETS is set explicitly.
+    # Dispatch has a built-in caller list. When DISPATCH_SERVICE_SECRETS is
+    # absent or empty, pairing first writes that built-in list out explicitly
+    # (so every caller Dispatch trusts today keeps working) and then adds
+    # Verification to it. BUILTIN_LISTS must equal Dispatch's code default;
+    # scripts/release/test_staging_pairing.py checks it against config.go.
     ("verification-compliance-service", "driver-dispatch-delivery-service"): {
         "caller_var": "VERIFICATION_COMPLIANCE_DISPATCH_CALLBACK_SECRET",
         "callee_list": "DISPATCH_SERVICE_SECRETS",
-        "require_explicit_list": True},
+        "builtin_list": True},
+}
+# (service, list setting) -> the value the service uses when the setting is
+# absent or empty. Only for lists whose built-in value is safe to write out.
+BUILTIN_LISTS = {
+    ("driver-dispatch-delivery-service", "DISPATCH_SERVICE_SECRETS"):
+        "support-dispute-service=development-support-dispute-service-secret",
 }
 plan = {"pairs": [], "sets": [], "urls": [], "keygens": []}
 for raw in sys.argv[1].splitlines():
@@ -163,7 +172,10 @@ for raw in sys.argv[1].splitlines():
             sys.exit(f"Refusing unknown requires= service on: {parts[0]} {parts[1]}")
         parts = parts[:3]
     if parts[0] == "PAIR" and len(parts) == 3 and (parts[1], parts[2]) in PAIRS:
-        plan["pairs"].append({"caller": parts[1], "callee": parts[2], **PAIRS[(parts[1], parts[2])]})
+        pair = dict(PAIRS[(parts[1], parts[2])])
+        if pair.pop("builtin_list", False):
+            pair["builtin_list"] = BUILTIN_LISTS[(parts[2], pair["callee_list"])]
+        plan["pairs"].append({"caller": parts[1], "callee": parts[2], **pair})
     elif parts[0] == "SET" and len(parts) == 3 and parts[1] in FILES and re.fullmatch(r"[A-Z][A-Z0-9_]{2,80}=(true|false)", parts[2]):
         plan["sets"].append({"service": parts[1], "line": parts[2], "requires": requires})
     elif parts[0] == "CALLERS" and len(parts) == 3 and parts[1] in FILES and re.fullmatch(r"[A-Z][A-Z0-9_]{2,80}_CALLERS=[a-z-]+(,[a-z-]+)*", parts[2]) \
@@ -358,10 +370,18 @@ for pair in plan["pairs"]:
     _, _, caller_values = read(caller)
     _, _, callee_values = read(callee)
     caller_secret = updates.get(caller, {}).get(pair["caller_var"], caller_values.get(pair["caller_var"], ""))
-    entries = parse_list(updates.get(callee, {}).get(pair["callee_list"], callee_values.get(pair["callee_list"], "")))
-    if pair.get("require_explicit_list") and pair["callee_list"] not in callee_values and pair["callee_list"] not in updates.get(callee, {}):
-        sys.exit(f"Refusing {caller} -> {callee}: {pair['callee_list']} is not set explicitly in its settings file, "
-                 f"so the service uses a built-in caller list that pairing would replace. Owner action: set it explicitly first.")
+    current_list = updates.get(callee, {}).get(pair["callee_list"], callee_values.get(pair["callee_list"], ""))
+    # An absent or empty list setting means the service runs its built-in
+    # caller list; writing a list holding only this caller would drop the rest.
+    if not current_list.strip():
+        if pair.get("builtin_list"):
+            current_list = pair["builtin_list"]
+            print(f"== {callee}: {pair['callee_list']} was built in; written out explicitly with the same callers "
+                  f"({', '.join(n for n, _ in parse_list(current_list))}) before pairing")
+        elif pair.get("require_explicit_list"):
+            sys.exit(f"Refusing {caller} -> {callee}: {pair['callee_list']} is not set explicitly in its settings file, "
+                     f"so the service uses a built-in caller list that pairing would replace. Owner action: set it explicitly first.")
+    entries = parse_list(current_list)
     trusted = [secret for name, secret in entries if name == caller]
     callee_var = pair.get("callee_var")
     if caller_secret and trusted and trusted[0] == caller_secret:

@@ -17,5 +17,40 @@ func SupportSpec() Spec {
 		"ESCALATE_SOS":          {SubjectKinds: kinds("sos-cases"), VersionOf: VersionSubject, Params: map[string]ParamSpec{"level": enum(true, "SAFETY_LEAD", "EMERGENCY_LIAISON")}},
 		"RESOLVE_DISPUTE":       {SubjectKinds: kinds("disputes"), RequiresApproval: true, VersionOf: VersionSubject, Params: map[string]ParamSpec{"outcome": enum(true, "FAVOUR_COMPLAINANT", "FAVOUR_RESPONDENT", "SPLIT", "DISMISSED")}},
 		"RECORD_DISPUTE_REMEDY": {SubjectKinds: kinds("disputes"), RequiresApproval: true, VersionOf: VersionSubject, Params: map[string]ParamSpec{"wallet_operation_id": {Kind: ParamUUID, Required: true}, "amount_minor": {Kind: ParamUint, Required: true}}},
+
+		// Help centre (FAQs and their categories). The subject is the help
+		// centre; case_ref names the article (its UUID) or the category (its
+		// code), fenced on that item's own version (0 creates it). Article
+		// bodies travel as one TEXT_BLOCK. Content changes need no approval.
+		"CREATE_HELP_ARTICLE":    {SubjectKinds: kinds("help-centres"), RequiresCase: true, VersionOf: VersionCase, Params: helpArticleParams(true)},
+		"UPDATE_HELP_ARTICLE":    {SubjectKinds: kinds("help-centres"), RequiresCase: true, VersionOf: VersionCase, Params: helpArticleParams(false)},
+		"PUBLISH_HELP_ARTICLE":   {SubjectKinds: kinds("help-centres"), RequiresCase: true, VersionOf: VersionCase},
+		"UNPUBLISH_HELP_ARTICLE": {SubjectKinds: kinds("help-centres"), RequiresCase: true, VersionOf: VersionCase},
+		"CREATE_HELP_CATEGORY":   {SubjectKinds: kinds("help-centres"), RequiresCase: true, VersionOf: VersionCase, Params: helpCategoryParams(true)},
+		"UPDATE_HELP_CATEGORY":   {SubjectKinds: kinds("help-centres"), RequiresCase: true, VersionOf: VersionCase, Params: helpCategoryParams(false)},
+		"RETIRE_HELP_CATEGORY":   {SubjectKinds: kinds("help-centres"), RequiresCase: true, VersionOf: VersionCase},
+		"RESTORE_HELP_CATEGORY":  {SubjectKinds: kinds("help-centres"), RequiresCase: true, VersionOf: VersionCase},
 	}}
+}
+
+// helpArticleParams: title (one line), body (multi-line, at most
+// MaxTextBlock bytes), audience, the category code and the display order.
+func helpArticleParams(create bool) map[string]ParamSpec {
+	return map[string]ParamSpec{
+		"title":         {Kind: ParamText, Max: 200, Required: create},
+		"body":          {Kind: ParamTextBlock, Max: MaxTextBlock, Required: create},
+		"audience":      enum(create, "ALL", "CUSTOMER", "PROVIDER"),
+		"category_code": refOpt,
+		"sort_order":    {Kind: ParamUint},
+	}
+}
+
+// helpCategoryParams: a category's display name, description and order. The
+// category code is the case_ref.
+func helpCategoryParams(create bool) map[string]ParamSpec {
+	return map[string]ParamSpec{
+		"name":        {Kind: ParamText, Max: 80, Required: create},
+		"description": {Kind: ParamText, Max: 280},
+		"sort_order":  {Kind: ParamUint},
+	}
 }

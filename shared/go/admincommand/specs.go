@@ -200,7 +200,7 @@ func Specs() []Spec {
 				"REINSTATE_MEMBERSHIP": {SubjectKinds: kinds("organization-staff", "provider-memberships"), RequiresApproval: true, VersionOf: VersionSubject},
 			},
 		},
-	}, VendorSpec(), WalletSpec(), ReferralSpec(), SupportSpec(), VerificationSpec())
+	}, VendorSpec(), WalletSpec(), ReferralSpec(), SupportSpec(), VerificationSpec(), NotificationSpec())
 }
 
 func ForOwner(owner string) (Spec, bool) {

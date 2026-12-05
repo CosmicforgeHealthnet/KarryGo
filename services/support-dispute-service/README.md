@@ -233,10 +233,11 @@ differ from every other Admin key.
 Projections never select chat bodies, descriptions, notes, names, phones,
 incident coordinates or media URLs. Labels (case subject, message preview) are
 credential/contact-redacted and bounded to 240 runes; evidence exposes only the
-media object reference. Every read and command also needs a native grant in
-`support_admin_staff_grants` (`support.cases.read` … per kind;
-`support.case.manage`, `support.sos.manage`, `support.dispute.decide`,
-`support.evidence.attach` for commands).
+media object reference. Reads and commands are authorized by Centralized Admin
+(HQ): the delegated permission (`support.cases.read` … per kind;
+`support.admin.command.execute` and `.read` for commands), the exact scope of a
+signed owner context and, where declared, an independent HQ approval.
+`support_admin_staff_grants` is not consulted for bridge requests (KG1).
 
 **Command state machine** (version fence on `admin_version`, one immutable decision per command)
 

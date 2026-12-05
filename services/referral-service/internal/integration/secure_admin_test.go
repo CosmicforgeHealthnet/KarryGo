@@ -28,8 +28,13 @@ func TestReferralSecureAdminOwnerBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, permission := range []string{"referral.persons.read", "referral.rewards.read", "referral.review.manage", "referral.reward.reverse"} {
-		_, err = pool.Exec(ctx, `INSERT INTO referral_admin_staff_grants(id,staff_ref,permission,granted_by,approval_ref) VALUES($1,$2,$3,'test-owner','test-only-approval')`, uuid.NewString(), staff, permission)
+	// The acting staff member holds no native Referral grant: Centralized
+	// Admin's delegated permissions, scope and approvals authorize commands
+	// (KG1). Another staff member with every native grant but only the HQ
+	// read permission is denied below.
+	native := "referral-native-staff-" + uuid.NewString()
+	for _, permission := range []string{"referral.persons.read", "referral.rewards.read", "referral.review.manage", "referral.reward.reverse", "referral.campaign.manage"} {
+		_, err = pool.Exec(ctx, `INSERT INTO referral_admin_staff_grants(id,staff_ref,permission,granted_by,approval_ref) VALUES($1,$2,$3,'test-owner','test-only-approval')`, uuid.NewString(), native, permission)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,6 +73,15 @@ func TestReferralSecureAdminOwnerBoundary(t *testing.T) {
 	actor := adminpolicy.Actor{Product: "karryam", Staff: staff, Roles: []string{"staff"}, Permissions: []string{spec.Capability, spec.ReadCapability}, Markets: []string{scope.Market}, Zones: []string{scope.Zone}, Organizations: []string{scope.Organization}, Tenants: []string{scope.Tenant}}
 	service := &admincommand.Service{Spec: spec, DB: pool, Policy: policy.Engine, Contexts: contexts, Executor: admincommands.Executor{Referral: newService(t, pool)}, WriteEnabled: true, ReadEnabled: true}
 	command := admincommand.Command{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: "persons", SubjectID: person, Action: "FREEZE_PERSON", ExpectedVersion: 1, IdempotencyKey: uuid.NewString(), ReasonCode: "FRAUD_REVIEW", Params: map[string]string{}, RequestedAt: time.Now().UTC().Add(-time.Second)}
+
+	readOnly := actor
+	readOnly.Staff = native
+	readOnly.Permissions = []string{spec.ReadCapability}
+	denied := command
+	denied.OperationID, denied.IdempotencyKey = uuid.NewString(), uuid.NewString()
+	if _, err = service.Execute(ctx, readOnly, "case-1", scope, denied); !errors.Is(err, adminpolicy.ErrDenied) {
+		t.Fatalf("native grants without the HQ execute permission mutated: %v", err)
+	}
 
 	var wg sync.WaitGroup
 	results := make(chan error, 4)
@@ -137,9 +151,9 @@ func TestReferralSecureAdminOwnerBoundary(t *testing.T) {
 		t.Fatalf("source readback: %+v %v", resource, err)
 	}
 
-	// Regression: history runs in a read-only owner transaction; the native
-	// grant check must not take a row lock there.
-	history, err := service.History(ctx, actor, "case-1", scope, "persons", person)
+	// History runs in a read-only owner transaction with the HQ read
+	// permission alone.
+	history, err := service.History(ctx, readOnly, "case-1", scope, "persons", person)
 	if err != nil || len(history.Decisions) != 2 || history.CurrentVersion != 3 {
 		t.Fatalf("read-only command history: %+v %v", history, err)
 	}

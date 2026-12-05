@@ -117,6 +117,9 @@ type ApprovalPolicy struct {
 	MinimumApprovals    int
 	SelfApprovalAllowed bool
 	PolicyVersion       int
+	// AllowNegativeBalance lets an operation it governs (a wallet adjustment)
+	// take a balance below zero. False unless a policy explicitly says so.
+	AllowNegativeBalance bool
 }
 
 // Authorizer resolves permissions and approval policies from the database.
@@ -220,7 +223,7 @@ func (a *Authorizer) ApprovalPolicyFor(ctx context.Context, organizationID strin
 	}
 	var policy ApprovalPolicy
 	err := a.db.QueryRow(ctx, `
-		SELECT id, scope_id, operation, minimum_approvals, self_approval_allowed, policy_version
+		SELECT id, scope_id, operation, minimum_approvals, self_approval_allowed, policy_version, allow_negative_balance
 		FROM finance_approval_policies
 		WHERE operation = $1
 		  AND scope_id IN ($2, 'PLATFORM')
@@ -230,7 +233,7 @@ func (a *Authorizer) ApprovalPolicyFor(ctx context.Context, organizationID strin
 		ORDER BY (scope_id = $2) DESC, policy_version DESC
 		LIMIT 1`, operation, scope).
 		Scan(&policy.ID, &policy.ScopeID, &policy.Operation, &policy.MinimumApprovals,
-			&policy.SelfApprovalAllowed, &policy.PolicyVersion)
+			&policy.SelfApprovalAllowed, &policy.PolicyVersion, &policy.AllowNegativeBalance)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ApprovalPolicy{}, fmt.Errorf("%w: %s", ErrNoPolicy, operation)
 	}

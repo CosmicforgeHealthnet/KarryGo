@@ -135,6 +135,21 @@ for _kind, _permission, _risk in [
         ['TestPostgresWalletAdminResourcesAndNativeFinancialCommands'],
     )
 
+# HQ control of individual customer and provider wallets: holder standing and
+# restriction, legacy wallet ledger entries, administrative adjustments and
+# PIN status (never the PIN hash).
+for _kind, _permission, _risk in [
+    ('commerce-allocation-settlements', 'wallet.commerce_allocations.read', 'R3'),
+    ('wallet-holders', 'wallet.holders.read', 'R3'),
+    ('wallet-entries', 'wallet.entries.read', 'R3'),
+    ('wallet-adjustments', 'wallet.adjustments.read', 'R3'),
+    ('transaction-pins', 'wallet.transaction_pins.read', 'R3'),
+]:
+    KINDS[('wallet', _kind)] = (
+        'payment-wallet-service', _permission, _risk,
+        ['TestPostgresWalletHolderRestrictionAdjustmentAndPinReset'],
+    )
+
 # Secure Admin Section 15: person-scoped Referral programme projections.
 # Referral stores no canonical market/zone/organization/tenant relationship;
 # every row therefore remains unavailable until a separately signed owner
@@ -163,6 +178,10 @@ for _kind, _permission, _risk in [
     ('programmes', 'referral.programmes.read', 'R1'),
     ('campaigns', 'referral.campaigns.read', 'R2'),
     ('campaign-leaderboards', 'referral.campaign_leaderboards.read', 'R2'),
+    # Split out so every record fits the snapshot's 16-item caps: campaign
+    # results, and the leaderboard entries ten ranks per page.
+    ('campaign-performance', 'referral.campaign_performance.read', 'R2'),
+    ('campaign-leaderboard-pages', 'referral.campaign_leaderboards.read', 'R2'),
 ]:
     KINDS[('referral', _kind)] = (
         'referral-service', _permission, _risk,
@@ -180,6 +199,27 @@ for _kind, _permission, _risk in [
     ('case-evidence', 'support.evidence.read', 'R3'),
 ]:
     KINDS[('support', _kind)] = ('support-dispute-service', _permission, _risk, ['TestSupportSecureAdminOwnerBoundary'])
+
+# HQ help centre: FAQ articles (title as label, body by digest and size) and
+# their categories.
+for _kind, _permission, _risk in [
+    ('help-centres', 'support.help_centres.read', 'R1'),
+    ('help-articles', 'support.help_articles.read', 'R1'),
+    ('help-categories', 'support.help_categories.read', 'R1'),
+]:
+    KINDS[('support', _kind)] = ('support-dispute-service', _permission, _risk, ['TestHelpCentreArticlesAndCategoriesThroughOwnerExecutor'])
+
+# HQ notification visibility: message and delivery metadata (never copy,
+# contact data or provider errors), templates by key, locale and content
+# digest, and devices by token fingerprint (never the token).
+for _kind, _permission, _risk in [
+    ('messages', 'notification.messages.read', 'R2'),
+    ('deliveries', 'notification.deliveries.read', 'R2'),
+    ('template-catalogues', 'notification.templates.read', 'R1'),
+    ('templates', 'notification.templates.read', 'R1'),
+    ('devices', 'notification.devices.read', 'R2'),
+]:
+    KINDS[('notification', _kind)] = ('notification-service', _permission, _risk, ['TestNotificationTemplatesResendAndMinimizedReads'])
 
 # Secure Admin Section 18: formal Verification cases and automation findings.
 # Document references, identity numbers and bank data are never disclosed.
@@ -219,7 +259,7 @@ for _domain, _owner, _kind, _permission, _risk, _tests in [
 ]:
     KINDS[(_domain, _kind)] = (_owner, _permission, _risk, _tests)
 
-SOURCE_PATH = {"support": "/internal/support/v1/admin/resources", "verification": "/internal/verification/v1/admin/resources", "vendor":"/internal/vendor/v1/admin/resources","dispatch": "/internal/dispatch/v1/admin/resources", "taxi": "/internal/taxi/v1/admin/resources", "hauling": "/internal/hauling/v1/admin/resources", "fleet": "/internal/fleet-partner/v1/admin/resources", "wallet": "/internal/payment-wallet/v1/admin/resources", "referral": "/internal/referral/v1/admin-owner/resources"}
+SOURCE_PATH = {"notification": "/internal/notification/v1/admin/resources", "support": "/internal/support/v1/admin/resources", "verification": "/internal/verification/v1/admin/resources", "vendor":"/internal/vendor/v1/admin/resources","dispatch": "/internal/dispatch/v1/admin/resources", "taxi": "/internal/taxi/v1/admin/resources", "hauling": "/internal/hauling/v1/admin/resources", "fleet": "/internal/fleet-partner/v1/admin/resources", "wallet": "/internal/payment-wallet/v1/admin/resources", "referral": "/internal/referral/v1/admin-owner/resources"}
 
 # Native operational rows rather than case records.
 EVIDENCE = {key: "Owner-native operational row bound by an owner-signed context; immutable owner disclosure audit and bridge audit" for key in KINDS if key[1] in ("bookings", "delivery-missions", "commerce-missions", "partner-requests", "goods-missions", "corporate-rides", "rider-verification-steps", "rider-documents", "rider-availability", "payroll-runs", "payroll-entries")}

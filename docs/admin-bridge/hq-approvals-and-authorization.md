@@ -49,6 +49,15 @@ An approval id that already exists is never overwritten. Only an unconsumed `sou
 
 Owners receive the unchanged contract: `Approval{ApprovalID, ApproverRef: <HQ approver>, IntentDigest: <bridge intent digest>, ApprovedAt: <HQ approved_at>}`.
 
+### Requested-at window of approved commands
+
+HQ fixes the command, and its digest, when a staff member creates the action request; the approval may come hours later and the requester executes after that. `admincommand.Command.Validate` therefore bounds `requested_at` by the approval whenever the command carries one:
+
+- `approved_at - 24 h - 5 min <= requested_at <= approved_at + 1 min`, and never in the future;
+- the approval itself must be at most 24 hours old (unchanged), which caps the command's lifetime.
+
+A command without an approval keeps the five-minute freshness window. The Bridge (`ownercommandops`) and every owner use the same check, so neither refuses an approved command only because it was drafted before the approval. Karryam Admin applies the same window before it signs.
+
 ### Campaigns and exports (`hqops`)
 
 `hq.campaigns.submit` and `hq.exports.create` take the same `hq_approval`. The bridge records it in `admin_hq_approvals` as `APPROVED` with `source = 'HQ'` (bound to its own campaign or export subject and digest) and consumes it in the transaction that records the campaign operation or creates the export.
@@ -90,6 +99,7 @@ go run ./cmd/hq-staging-policy -approval-reference <ref> -scopes ... -purposes .
   -private-key-file /run/admin-secrets/policy-signing.key -key-id <kid> -out /run/admin-secrets/access-policy.json
 ```
 
+- `-generate-key-file <path>` creates the signing key there when it is missing (never replacing an existing key) and signs with it; `-public-keys-out <path>` writes the matching trusted-keys file (`{"<key id>": "<base64url public key>"}`) that `ADMIN_ACCESS_POLICY_KEYS_FILE` and the owners' `*_ACCESS_POLICY_KEYS_FILE` read. Before 2026-12-05 the signed output was indented, which also re-indented the embedded document and broke its signature; it is now written compact.
 - Point `ADMIN_ACCESS_POLICY_FILE` (and each owner service's policy setting) at the signed file, and `ADMIN_ACCESS_POLICY_KEYS_FILE` at the matching public key.
 - Media disclosure is included (`-media-max-grant-seconds`, default 900; source capabilities from the case specs).
 - Analytics reports stay blocked until the privacy owner supplies `-analytics-disclosure-file` (cohort, rounding and rate limits are privacy decisions, not defaults this tool invents).
@@ -108,8 +118,8 @@ Bridge-originated commands no longer also require the owner's native operator gr
 - `shared/go/admincommand` (commands) and `shared/go/adminowner` (resource reads and case authority) no longer call `adminowner.StaffAuthorizer`. The interface is deprecated and kept so existing implementations compile.
 - **Wallet** (`payment-wallet-service/internal/features/admincommands`): `finance_role_grants` are not consulted for bridge commands. Wallet's money approval runs as `hqApprovalSatisfies`: the command must carry the HQ approval, an active `finance_approval_policies` row must govern the operation, and unless that policy allows self-approval neither the HQ approver nor the executing staff member may be the person who requested the refund, reversal, settlement or withdrawal. The refund pipeline, ledger, history, audit, events and Paystack transfer path run unchanged.
 - **Vendor**: the bridge executor no longer requires HQ staff to be enrolled in vendor staff IAM. Vendor's IAM (`vendor_staff`, roles, assignments) stays in full for vendor businesses' own staff, who never come through the bridge.
-- **Support**: only the shared native check applied; it is gone with the shared change.
-- **Referral** and **verification**: the shared native check is gone. Verification's executor still checks `verification_admin_staff_grants` inside `Apply` (`permissionFor`); that belongs to stream KG3. Until KG3 removes it, `TestVerificationSecureAdminOwnerBoundary` line 125 sees `ErrNotFound` instead of `ErrDenied` for a staff member with no native grant.
+- **Support** and **Referral**: their executors no longer call `RequireMutationGrant`, so `support_admin_staff_grants` and `referral_admin_staff_grants` are not consulted for bridge commands. Staff without the HQ execute permission are denied (`ErrDenied`) even with every native grant on file (`TestSupportSecureAdminOwnerBoundary`, `TestReferralSecureAdminOwnerBoundary`). The owner state machines, version fences, approvals and audit are unchanged.
+- **Verification**: follows HQ authority the same way (KG3); `TestVerificationSecureAdminOwnerBoundary` denies staff without the HQ execute permission.
 
 ## Pricing (Wave 2, KG5)
 

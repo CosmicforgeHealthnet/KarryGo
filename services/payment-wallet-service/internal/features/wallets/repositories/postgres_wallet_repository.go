@@ -281,6 +281,9 @@ func (r *PostgresWalletRepository) HoldPaymentFromWallet(ctx context.Context, in
 		if intent.PaymentMethod != walletmodels.PaymentMethodWallet {
 			return apperrors.BadRequest("Payment intent is not configured for wallet payment.", nil)
 		}
+		if err := requireHolderMay(ctx, tx, walletmodels.OwnerTypeCustomer, intent.CustomerID, false); err != nil {
+			return err
+		}
 		escrowAccount, err := r.ensureAccount(ctx, tx, walletmodels.OwnerTypeJob, jobOwnerID(intent.SourceService, intent.SourceReference), walletmodels.AccountJobEscrow, intent.Currency, walletmodels.NormalCredit)
 		if err != nil {
 			return err
@@ -703,6 +706,9 @@ func (r *PostgresWalletRepository) RequestWithdrawal(ctx context.Context, input 
 			return err
 		}
 		ownerType, ownerID, payableType := payableOwner(input.ProviderType, input.ProviderID)
+		if err := requireHolderMay(ctx, tx, ownerType, ownerID, true); err != nil {
+			return err
+		}
 		sourceType := withdrawalSourceAccount(input.FundingSource, payableType)
 		providerAccount, err := r.ensureAccount(ctx, tx, ownerType, ownerID, sourceType, input.Currency, walletmodels.NormalCredit)
 		if err != nil {
@@ -1592,7 +1598,7 @@ func (r *PostgresWalletRepository) GetTransactionPin(ctx context.Context, provid
 	row := r.db.QueryRow(ctx, `
 		SELECT id::text, provider_type, provider_id, pin_hash, failed_attempts, locked_until, created_at, updated_at
 		FROM provider_transaction_pins
-		WHERE provider_type = $1 AND provider_id = $2
+		WHERE provider_type = $1 AND provider_id = $2 AND pin_hash <> ''
 	`, providerType, providerID)
 	return scanTransactionPin(row)
 }
@@ -1601,10 +1607,15 @@ func (r *PostgresWalletRepository) CreateTransactionPin(ctx context.Context, pro
 	row := r.db.QueryRow(ctx, `
 		INSERT INTO provider_transaction_pins (id, provider_type, provider_id, pin_hash)
 		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (provider_type, provider_id) DO UPDATE
+		SET pin_hash = EXCLUDED.pin_hash, failed_attempts = 0, locked_until = NULL, updated_at = now()
+		WHERE provider_transaction_pins.pin_hash = ''
 		RETURNING id::text, provider_type, provider_id, pin_hash, failed_attempts, locked_until, created_at, updated_at
 	`, uuid.NewString(), providerType, providerID, pinHash)
+	// A PIN cleared by an administrator reset (empty hash) is set again in
+	// place; an existing PIN is never overwritten here.
 	pin, err := scanTransactionPin(row)
-	if err != nil && isUniqueViolation(err) {
+	if err != nil && (isUniqueViolation(err) || apperrors.From(err).Code == apperrors.CodeNotFound) {
 		return walletmodels.TransactionPin{}, apperrors.Conflict("A transaction PIN is already set.", err)
 	}
 	return pin, err
@@ -1614,7 +1625,7 @@ func (r *PostgresWalletRepository) UpdateTransactionPin(ctx context.Context, pro
 	row := r.db.QueryRow(ctx, `
 		UPDATE provider_transaction_pins
 		SET pin_hash = $3, failed_attempts = $4, locked_until = $5, updated_at = now()
-		WHERE provider_type = $1 AND provider_id = $2
+		WHERE provider_type = $1 AND provider_id = $2 AND pin_hash <> ''
 		RETURNING id::text, provider_type, provider_id, pin_hash, failed_attempts, locked_until, created_at, updated_at
 	`, providerType, providerID, pinHash, failedAttempts, lockedUntil)
 	return scanTransactionPin(row)
