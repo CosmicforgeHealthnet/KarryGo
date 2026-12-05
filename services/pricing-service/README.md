@@ -116,6 +116,34 @@ Editing, submission, decision and activation require the current 64-character
 | `GET /approvals` | The review queue |
 | `GET\|POST /rollouts` | The pricing half of the two-key switch |
 | `POST /markets/:code/freeze` \| `/unfreeze` | Hold a market's prices still |
+| `GET /geography/countries` \| `/states` \| `/markets` | Pricing geography reference data |
+| `GET /geography/markets/:id` \| `/markets/:id/zones` | A market and its zones with their current shape |
+| `GET /geography/zones/:id` \| `/versions` \| `/mappings` | A zone, its immutable shapes and consumer-zone mappings |
+| `GET\|POST /geography/changes`, `GET /geography/changes/:id` | Geography change requests and their lifecycle |
+| `POST /geography/changes/:id/submit` \| `/approve` \| `/reject` \| `/activate` | Four-eye zone changes, applied once |
+| `GET /quotes`, `GET /quotes/:id` | Operator reads of issued quotes (no pickup coordinates) |
+
+### Geography changes
+
+A zone is created, redrawn, switched on or off, or mapped to a consuming
+service's operating zone only through a change request (migration 000006):
+`ZONE_CREATE`, `ZONE_SHAPE`, `ZONE_STATUS`, `ZONE_MAPPING`. The draft holds the
+exact, canonically hashed payload; submitting opens a `GEOGRAPHY_CHANGE`
+approval bound to that hash; a different person approves; activation applies
+it once in one transaction and records the result (new zone, zone version or
+mapping). Transitions take the change's `expected_version`. Country, state and
+market creation stay seed/governance work, not admin operations.
+
+### Centralized Admin (HQ) approvals
+
+A write from `admin-backoffice-service` may carry `hq_approval_id` and
+`hq_approver_ref`: the admin bridge has verified and consumed the HQ approval
+for exactly that command. Pricing then does not consult `pricing_operators`
+for that request (HQ decides who may act), but keeps its own process: the HQ
+approver is recorded as the four-eye decider and `pricing_reject_self_approval`
+still refuses an approver who requested the change; state machine, scheduled
+activation, idempotency and audit are unchanged. Any other caller sending these
+fields is refused. The ops CLI keeps using the operator register.
 
 ### The ops CLI
 

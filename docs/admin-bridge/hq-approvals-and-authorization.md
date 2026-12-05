@@ -113,17 +113,13 @@ Bridge-originated commands no longer also require the owner's native operator gr
 
 ## Pricing (Wave 2, KG5)
 
-Pricing has a bridge path (`pricing.*` capabilities to `/internal/pricing/v1/admin`), behind `ADMIN_PRICING_WRITES_ENABLED`, off by default. Today:
+Pricing has a bridge path (`pricing.*` capabilities to `/internal/pricing/v1/admin`), behind `ADMIN_PRICING_WRITES_ENABLED`, off by default.
 
-- the bridge sends the HQ staff id as `performed_by`;
-- pricing's own four-eye rule applies to HQ staff ids: the database refuses an approval by the person who submitted the version (`pricing_reject_self_approval`);
-- pricing still requires `performed_by` in `pricing_operators` with the right role (EDITOR to draft and submit, APPROVER to approve).
-
-HQ's approval does not yet reach pricing. To finish this in KG5:
-
-1. The bridge requires `hq_approval` on R3/R4 pricing writes and forwards `approval_id` and `approver_ref` in the payload of approve, reject, activate, rollout and market freeze.
-2. For caller `admin-backoffice-service` carrying an HQ approval, pricing records the HQ approver as the four-eye approver and stops consulting `pricing_operators` roles. It keeps `pricing_reject_self_approval`, scheduled activation, audit and the policy state machine.
-3. Until then, HQ staff who act on pricing must be registered as pricing operators.
+- **HQ approval is required on every Pricing write.** All Pricing writes are R3 or R4 (draft, update, submit, approve, reject, activate, rollouts, market freeze and unfreeze, and the geography change lifecycle). The bridge refuses a write with `409 approval_required` unless the staff assertion carries `hq_approval` requested by the actor and approved by someone else, and the body's `approval_id` names it.
+- **Consumed once in the bridge.** Before calling Pricing the bridge records the approval in `admin_hq_approvals` (`kind = 'PRICING'`, `source = 'HQ'`, migration `009_pricing_hq_approvals.sql`), bound to the capability, target, actor and exact payload, and consumes it for the command's idempotency identity. A retry of the same command replays (Pricing answers from its idempotency store); any other reuse answers `409 approval_unusable` before Pricing is called. Without the approval database (`ConfigurePricingApprovals`) Pricing writes stay blocked.
+- **Forwarded to Pricing.** The payload carries `hq_approval_id` and `hq_approver_ref`. For caller `admin-backoffice-service` carrying them, Pricing stops consulting `pricing_operators` roles and records the HQ approver as the four-eye decider. It keeps `pricing_reject_self_approval` (the HQ approver may not be the person who submitted the version or change), scheduled activation, idempotency, the policy state machine and audit (audit rows record the HQ approval). Any other caller sending these fields is refused.
+- **New capabilities (KG5).** Geography reads (`pricing.geography.read`), the geography change lifecycle (`pricing.geography.edit`, `.approve`, `.activate`), quote reads and the shadow summary (`pricing.quote.read`). Bridge callers stay limited to their delegated market.
+- The ops CLI (`pricingctl`) keeps using the operator register.
 
 ## Tests
 
@@ -134,3 +130,5 @@ HQ's approval does not yet reach pricing. To finish this in KG5:
 - Role cases across taxi, resources, media and analytics: HQ's role without the permission is denied; `hq_staff` with the permission is allowed.
 - `cmd/hq-staging-policy/policy_test.go`: the staging policy verifies, enables every bridge capability as the bridge checks it, and only permissions decide.
 - `payment-wallet-service/internal/integration/zz_admin_section13_test.go`: an approver with no native finance grant acts; an HQ approval by the requester and a missing HQ approval are refused.
+- `internal/bridge/pricing_test.go` (`TestPricingBridgeRequiresConsumesAndForwardsHQApproval`): no approval or a mismatched id is refused; the approval is consumed once, replays for the same command and is refused for another; Pricing receives `hq_approval_id` and `hq_approver_ref`.
+- `pricing-service/internal/integration/hq_admin_test.go`: the HQ-approved policy lifecycle with no operator rows, the requester refused as approver, the HQ approver recorded; the geography change lifecycle; market-scoped quote reads and shadow summary.
