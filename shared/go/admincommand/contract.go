@@ -180,7 +180,7 @@ func (p ParamSpec) valid(value string) bool {
 // binding is checked by both the Bridge and the source owner.
 func (c Command) Validate(spec Spec, now time.Time) (ActionSpec, error) {
 	action, ok := spec.Actions[c.Action]
-	if c.ContractVersion != spec.Contract || !ok || !CanonicalID(c.OperationID) || !Segment(c.SubjectID) || !Segment(c.IdempotencyKey) || !token.MatchString(c.ReasonCode) || c.ExpectedVersion < 0 || c.ExpectedVersion > 1<<62 || c.RequestedAt.IsZero() || c.RequestedAt.After(now.Add(time.Minute)) || c.RequestedAt.Before(now.Add(-5*time.Minute)) {
+	if c.ContractVersion != spec.Contract || !ok || !CanonicalID(c.OperationID) || !Segment(c.SubjectID) || !Segment(c.IdempotencyKey) || !token.MatchString(c.ReasonCode) || c.ExpectedVersion < 0 || c.ExpectedVersion > 1<<62 || !c.requestedAtInWindow(now) {
 		return ActionSpec{}, ErrInvalid
 	}
 	kindOK := false
@@ -217,6 +217,33 @@ func (c Command) Validate(spec Spec, now time.Time) (ActionSpec, error) {
 		}
 	}
 	return action, nil
+}
+
+// Requested-at windows. A command executed straight away must be fresh
+// (RequestSkew). An approved command was fixed, and digest-bound, when HQ
+// created the action request, which can be decided up to ApprovalRequestMaxAge
+// later; its requested_at is therefore bounded by the approval instead:
+//
+//	approved_at - ApprovalRequestMaxAge - RequestSkew <= requested_at <= approved_at + ClockSkew
+//
+// and never in the future. The approval itself must be at most 24 hours old
+// (checked below), which caps the command's lifetime.
+const (
+	RequestSkew           = 5 * time.Minute
+	ClockSkew             = time.Minute
+	ApprovalRequestMaxAge = 24 * time.Hour
+)
+
+func (c Command) requestedAtInWindow(now time.Time) bool {
+	at := c.RequestedAt
+	if at.IsZero() || at.After(now.Add(ClockSkew)) {
+		return false
+	}
+	if c.Approval != nil && !c.Approval.ApprovedAt.IsZero() {
+		approved := c.Approval.ApprovedAt
+		return !at.Before(approved.Add(-ApprovalRequestMaxAge-RequestSkew)) && !at.After(approved.Add(ClockSkew))
+	}
+	return !at.Before(now.Add(-RequestSkew))
 }
 
 func sortedParams(values map[string]string) [][2]string {

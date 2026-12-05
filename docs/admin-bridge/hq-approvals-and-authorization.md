@@ -49,6 +49,15 @@ An approval id that already exists is never overwritten. Only an unconsumed `sou
 
 Owners receive the unchanged contract: `Approval{ApprovalID, ApproverRef: <HQ approver>, IntentDigest: <bridge intent digest>, ApprovedAt: <HQ approved_at>}`.
 
+### Requested-at window of approved commands
+
+HQ fixes the command, and its digest, when a staff member creates the action request; the approval may come hours later and the requester executes after that. `admincommand.Command.Validate` therefore bounds `requested_at` by the approval whenever the command carries one:
+
+- `approved_at - 24 h - 5 min <= requested_at <= approved_at + 1 min`, and never in the future;
+- the approval itself must be at most 24 hours old (unchanged), which caps the command's lifetime.
+
+A command without an approval keeps the five-minute freshness window. The Bridge (`ownercommandops`) and every owner use the same check, so neither refuses an approved command only because it was drafted before the approval. Karryam Admin applies the same window before it signs.
+
 ### Campaigns and exports (`hqops`)
 
 `hq.campaigns.submit` and `hq.exports.create` take the same `hq_approval`. The bridge records it in `admin_hq_approvals` as `APPROVED` with `source = 'HQ'` (bound to its own campaign or export subject and digest) and consumes it in the transaction that records the campaign operation or creates the export.
@@ -90,6 +99,7 @@ go run ./cmd/hq-staging-policy -approval-reference <ref> -scopes ... -purposes .
   -private-key-file /run/admin-secrets/policy-signing.key -key-id <kid> -out /run/admin-secrets/access-policy.json
 ```
 
+- `-generate-key-file <path>` creates the signing key there when it is missing (never replacing an existing key) and signs with it; `-public-keys-out <path>` writes the matching trusted-keys file (`{"<key id>": "<base64url public key>"}`) that `ADMIN_ACCESS_POLICY_KEYS_FILE` and the owners' `*_ACCESS_POLICY_KEYS_FILE` read. Before 2026-12-05 the signed output was indented, which also re-indented the embedded document and broke its signature; it is now written compact.
 - Point `ADMIN_ACCESS_POLICY_FILE` (and each owner service's policy setting) at the signed file, and `ADMIN_ACCESS_POLICY_KEYS_FILE` at the matching public key.
 - Media disclosure is included (`-media-max-grant-seconds`, default 900; source capabilities from the case specs).
 - Analytics reports stay blocked until the privacy owner supplies `-analytics-disclosure-file` (cohort, rounding and rate limits are privacy decisions, not defaults this tool invents).

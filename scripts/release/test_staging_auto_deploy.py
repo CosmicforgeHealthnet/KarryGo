@@ -84,6 +84,31 @@ class AutomaticStagingDeploy(unittest.TestCase):
         lib = (ROOT / "deploy/platform/bin/lib.sh").read_text()
         self.assertIn("SETTING_PRESENT", lib)
 
+    def test_changed_settings_hook_selects_its_service(self):
+        # A settings hook runs only for services being deployed; a hook change
+        # alone must therefore select the service, or the new setting never lands.
+        reconcile = load_reconcile()
+        import subprocess as sp
+        head = sp.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        observed = {(key, name): head for key in reconcile.candidates() for name in reconcile.targets(key)}
+        calls = []
+        real = sp.check_output
+
+        def fake(args, **kw):
+            if args[:3] == ["git", "diff", "--name-only"]:
+                return "deploy/platform/settings/driver-dispatch-delivery-service.sh" + chr(10)
+            if len(args) > 1 and str(args[1]).endswith("changed-services.py"):
+                calls.append(args)
+                return ""
+            return real(args, **kw)
+        reconcile.subprocess.check_output = fake
+        try:
+            picked = reconcile.select(observed, list(reconcile.candidates()))
+        finally:
+            reconcile.subprocess.check_output = real
+        self.assertIn("driver-dispatch-delivery-service", picked)
+        self.assertNotIn("driver-taxi-service", picked)
+
 
 if __name__ == "__main__":
     unittest.main()

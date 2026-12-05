@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
@@ -58,5 +59,45 @@ func TestStagingPolicyEnablesEveryCapabilityAndRolesDoNotDecide(t *testing.T) {
 	}
 	if _, err := Build(Options{ApprovalReference: "x"}); err == nil {
 		t.Fatal("policy built without scopes or purposes")
+	}
+}
+
+// The pipeline may generate the staging signing key on the server: it is
+// created once, never replaced, and its trusted-keys file verifies a policy
+// signed with it.
+func TestGeneratedSigningKeyIsKeptAndVerifies(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/policy-signing.key"
+	created, err := ensureKeyFile(path)
+	if err != nil || !created {
+		t.Fatal("key not created", created, err)
+	}
+	first, _ := os.ReadFile(path)
+	created, err = ensureKeyFile(path)
+	if err != nil || created {
+		t.Fatal("existing key replaced or rejected", created, err)
+	}
+	if again, _ := os.ReadFile(path); string(again) != string(first) {
+		t.Fatal("existing key rotated")
+	}
+	if err := writePublicKeys(path, "staging-key-1", dir+"/keys.json"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePublicKeys(path, "bad id with spaces", dir+"/bad.json"); err == nil {
+		t.Fatal("invalid key id accepted")
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	out := dir + "/policy.json"
+	err = run(Options{ID: "karryam-hq-staging-access", Version: 1, Environment: adminpolicy.Production, ApprovalReference: "STAGING-TEST", KeyID: "staging-key-1", MediaMaxGrantSeconds: 900},
+		"NG:LAG:karryam:karryam", "hq-operations", now.Add(-time.Minute).Format(time.RFC3339), now.Add(time.Hour).Format(time.RFC3339), path, "", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adminpolicy.LoadFiles(out, dir+"/keys.json", adminpolicy.Production, now); err != nil {
+		t.Fatal("generated key does not verify its policy", err)
+	}
+	os.WriteFile(dir+"/junk.key", []byte("not a key"), 0o600)
+	if _, err := ensureKeyFile(dir + "/junk.key"); err == nil {
+		t.Fatal("unreadable existing key accepted")
 	}
 }
