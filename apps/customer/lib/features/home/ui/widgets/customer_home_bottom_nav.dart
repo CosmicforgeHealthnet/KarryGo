@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
@@ -27,9 +28,19 @@ class CustomerHomeBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final page = customerColor(context, CustomerFigmaColors.surface, role: CustomerColorRole.surface);
-    final bar = customerColor(context, Colors.white, role: CustomerColorRole.surface);
+    final page = customerColor(
+      context,
+      CustomerFigmaColors.surface,
+      role: CustomerColorRole.surface,
+    );
+    final bar = customerColor(
+      context,
+      Colors.white,
+      role: CustomerColorRole.surface,
+    );
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final labelLineHeight = MediaQuery.textScalerOf(context).scale(12) * 1.4;
+    final barHeight = math.max(72.0, 37 + labelLineHeight * 2);
     return ColoredBox(
       color: page,
       child: SafeArea(
@@ -38,7 +49,7 @@ class CustomerHomeBottomNav extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
           child: SizedBox(
-            height: 72,
+            height: barHeight,
             child: Stack(
               clipBehavior: Clip.none,
               alignment: Alignment.center,
@@ -47,20 +58,50 @@ class CustomerHomeBottomNav extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: bar,
                     borderRadius: BorderRadius.circular(28),
-                    border: dark ? Border.all(color: const Color(0x1FFFFFFF)) : null,
+                    border: dark
+                        ? Border.all(color: const Color(0x1FFFFFFF))
+                        : null,
                     boxShadow: dark
                         ? null
                         : const [
-                            BoxShadow(color: Color(0x140B1F44), blurRadius: 24, offset: Offset(0, 8)),
+                            BoxShadow(
+                              color: Color(0x140B1F44),
+                              blurRadius: 24,
+                              offset: Offset(0, 8),
+                            ),
                           ],
                   ),
                   child: Row(
                     children: [
-                      _NavItem(symbol: CustomerSymbol.home, label: 'Home', index: 0, selected: selectedIndex, onTap: onTap),
-                      _NavItem(symbol: CustomerSymbol.trips, label: 'Orders', index: 1, selected: selectedIndex, onTap: onTap),
+                      _NavItem(
+                        symbol: CustomerSymbol.home,
+                        label: 'Home',
+                        index: 0,
+                        selected: selectedIndex,
+                        onTap: onTap,
+                      ),
+                      _NavItem(
+                        symbol: CustomerSymbol.trips,
+                        label: 'Orders',
+                        index: 1,
+                        selected: selectedIndex,
+                        onTap: onTap,
+                      ),
                       const SizedBox(width: 76),
-                      _NavItem(symbol: CustomerSymbol.wallet, label: 'Wallet', index: 3, selected: selectedIndex, onTap: onTap),
-                      _NavItem(symbol: CustomerSymbol.person, label: 'Profile', index: 4, selected: selectedIndex, onTap: onTap),
+                      _NavItem(
+                        symbol: CustomerSymbol.wallet,
+                        label: 'Wallet',
+                        index: 3,
+                        selected: selectedIndex,
+                        onTap: onTap,
+                      ),
+                      _NavItem(
+                        symbol: CustomerSymbol.person,
+                        label: 'Profile',
+                        index: 4,
+                        selected: selectedIndex,
+                        onTap: onTap,
+                      ),
                     ],
                   ),
                 ),
@@ -84,10 +125,18 @@ class CustomerHomeBottomNav extends StatelessWidget {
                             shape: BoxShape.circle,
                             border: Border.all(color: page, width: 4),
                             boxShadow: const [
-                              BoxShadow(color: Color(0x5500C2A8), blurRadius: 18, offset: Offset(0, 8)),
+                              BoxShadow(
+                                color: Color(0x5500C2A8),
+                                blurRadius: 18,
+                                offset: Offset(0, 8),
+                              ),
                             ],
                           ),
-                          child: const Icon(Icons.grid_view_rounded, color: Colors.white, size: 26),
+                          child: const Icon(
+                            Icons.grid_view_rounded,
+                            color: Colors.white,
+                            size: 26,
+                          ),
                         ),
                       ),
                     ),
@@ -118,8 +167,16 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = index == selected;
-    final teal = customerColor(context, const Color(0xFF00A38C), role: CustomerColorRole.foreground);
-    final muted = customerColor(context, const Color(0xFF5B677D), role: CustomerColorRole.foreground);
+    final teal = customerColor(
+      context,
+      const Color(0xFF00A38C),
+      role: CustomerColorRole.foreground,
+    );
+    final muted = customerColor(
+      context,
+      const Color(0xFF5B677D),
+      role: CustomerColorRole.foreground,
+    );
     final color = active ? teal : muted;
     return Expanded(
       child: Semantics(
@@ -136,9 +193,12 @@ class _NavItem extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 12,
+                  height: 1.4,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                   color: color,
                 ),
@@ -148,7 +208,10 @@ class _NavItem extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 height: 3,
                 width: active ? 18 : 0,
-                decoration: BoxDecoration(color: teal, borderRadius: BorderRadius.circular(2)),
+                decoration: BoxDecoration(
+                  color: teal,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ],
           ),

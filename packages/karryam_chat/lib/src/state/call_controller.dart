@@ -34,6 +34,14 @@ class CallController extends ChangeNotifier {
   Room? _room;
   WebSocket? _signal;
   bool _closed = false;
+  bool _disposed = false;
+  Timer? _reconnect;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   int _failures = 0;
   Timer? _ringTimeout, _clearEnded;
 
@@ -42,6 +50,7 @@ class CallController extends ChangeNotifier {
   // ---- signaling ----
 
   Future<void> start() async {
+    if (_disposed) return;
     _closed = false;
     await _connect();
   }
@@ -83,7 +92,8 @@ class CallController extends ChangeNotifier {
     if (_closed) return;
     _failures++;
     final seconds = min(30, pow(2, min(_failures - 1, 5)).toInt());
-    Timer(Duration(seconds: seconds), _connect);
+    _reconnect?.cancel();
+    _reconnect = Timer(Duration(seconds: seconds), _connect);
   }
 
   void _onSignal(dynamic data) {
@@ -329,12 +339,16 @@ class CallController extends ChangeNotifier {
 
   Future<void> close() async {
     _closed = true;
+    _reconnect?.cancel();
     if (busy) await hangUp();
     await _signal?.close();
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _closed = true;
+    _reconnect?.cancel();
     _ringTimeout?.cancel();
     _clearEnded?.cancel();
     super.dispose();

@@ -39,6 +39,12 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _check;
   bool _checking = false;
   bool _started = false;
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   int get totalUnread => unread.values.fold(0, (a, b) => a + b);
 
@@ -61,6 +67,7 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> start() async {
+    if (_disposed) return;
     if (_started) return refresh();
     _started = true;
     _frames = session.realtime.frames.listen(_onFrame);
@@ -73,16 +80,18 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
       error = e;
       notifyListeners();
     }
-    await refresh();
+    if (!_disposed) await refresh();
   }
 
   Future<void> refresh() async {
+    if (_disposed) return;
     loading = true;
     notifyListeners();
     try {
       final rows = (await session.backend.threads())
           .where((t) => t.conversationId.isNotEmpty)
           .toList();
+      if (_disposed) return;
       threads = rows;
       error = null;
       for (final t in rows) {
@@ -101,7 +110,7 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
   /// A light look at the chat list: reloads only when a chat opened, closed
   /// or changed hands since the last load.
   Future<void> checkForChanges() async {
-    if (_checking || loading) return;
+    if (_disposed || _checking || loading) return;
     _checking = true;
     try {
       final rows = (await session.backend.threads())
@@ -208,6 +217,7 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _disposed = true;
     _check?.cancel();
     if (_started) WidgetsBinding.instance.removeObserver(this);
     _frames?.cancel();

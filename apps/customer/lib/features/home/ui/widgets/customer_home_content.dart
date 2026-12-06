@@ -358,7 +358,7 @@ class _WhereToCard extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
                   child: FractionallySizedBox(
-                    widthFactor: .62,
+                    widthFactor: large ? 1 : .62,
                     alignment: Alignment.centerLeft,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,

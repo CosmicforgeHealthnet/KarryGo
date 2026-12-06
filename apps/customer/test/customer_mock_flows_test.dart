@@ -1,3 +1,4 @@
+import 'package:customer/features/home/ui/widgets/customer_home_bottom_nav.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -568,13 +569,15 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(CustomerHomeBottomNav), findsOneWidget);
       expect(tester.takeException(), isNull);
-      final nav = find.byType(NavigationBar);
-      await tester.tap(find.descendant(of: nav, matching: find.text('Trips')));
+      final nav = find.byType(CustomerHomeBottomNav);
+      await tester.tap(find.descendant(of: nav, matching: find.text('Orders')));
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
-      await tester.tap(find.descendant(of: nav, matching: find.text('Alerts')));
+      await tester.tap(find.descendant(of: nav, matching: find.text('Home')));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('home-alerts-button')));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Welcome to Karryam'), findsOneWidget);
       await tester.tap(find.descendant(of: nav, matching: find.text('Wallet')));
@@ -676,7 +679,7 @@ void main() {
         const Offset(0, 2000),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Where to?'));
+      await tester.tap(find.byKey(const ValueKey('home-book-ride')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ride'));
       await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import 'package:customer/features/home/ui/widgets/customer_home_bottom_nav.dart';
 import 'package:customer/shared/design/customer_colors.dart';
 import 'package:customer/core/cosmicforge_logistics_app_theme.dart';
 import 'support/customer_visual_audit.dart';
@@ -128,17 +129,25 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );
       await tester.runAsync(() async {
-        final context = tester.element(find.byType(NavigationBar));
+        final context = tester.element(find.byType(CustomerHomeBottomNav));
         await precacheImage(
           const AssetImage('assets/onboarding/ride.png'),
           context,
         );
       });
       await tester.pump(const Duration(seconds: 1));
-      final nav = find.byType(NavigationBar);
+      final nav = find.byType(CustomerHomeBottomNav);
       final audit = <String>[];
-      for (final name in ['Home', 'Trips', 'Alerts', 'Wallet', 'Profile']) {
-        await tester.tap(find.descendant(of: nav, matching: find.text(name)));
+      for (final name in ['Home', 'Orders', 'Alerts', 'Wallet', 'Profile']) {
+        if (name == 'Alerts') {
+          await tester.tap(
+            find.descendant(of: nav, matching: find.text('Home')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('home-alerts-button')));
+        } else {
+          await tester.tap(find.descendant(of: nav, matching: find.text(name)));
+        }
         await tester.pumpAndSettle();
         expect(
           Theme.of(tester.element(nav)).brightness,

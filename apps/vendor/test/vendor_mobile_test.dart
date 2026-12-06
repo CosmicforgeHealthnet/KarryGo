@@ -273,6 +273,8 @@ void main() {
     );
     await runtime.start('owner@example.com', email: true);
     await runtime.verify('654321');
+    // Let the signed-in rider-role probe finish before testing an origin change.
+    await Future<void>.delayed(Duration.zero);
     requests.clear();
     await runtime.changeMode(
       VendorDataMode.live,
@@ -284,8 +286,16 @@ void main() {
       VendorDataMode.live,
       origin: 'https://one.vendor.example',
     );
-    expect(requests.single.url.origin, 'https://one.vendor.example');
-    expect(requests.single.url.path, '/api/v1/vendor/auth/refresh');
+    final refresh = requests.where(
+      (request) => request.url.path == '/api/v1/vendor/auth/refresh',
+    );
+    expect(refresh, hasLength(1));
+    expect(
+      requests.every(
+        (request) => request.url.origin == 'https://one.vendor.example',
+      ),
+      isTrue,
+    );
     expect(runtime.page, VendorPage.signedIn);
   });
 

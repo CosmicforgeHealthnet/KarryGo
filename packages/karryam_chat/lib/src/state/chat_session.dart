@@ -29,6 +29,12 @@ class ChatSession {
   CallingEndpoint? _calling;
   String? _installationId;
   Future<void>? _renewing;
+  bool _closed = false;
+
+  void _ensureOpen() {
+    if (_closed) throw StateError("Chat session is closed");
+  }
+
   late final CfMeetRealtime realtime = CfMeetRealtime(api, clientToken);
 
   /// This account's CF Meet id: messages from it are "mine".
@@ -61,15 +67,19 @@ class ChatSession {
   /// A client token for chat routes, renewing the device when it is close to
   /// expiry. Concurrent callers share one renewal.
   Future<String> clientToken() async {
+    _ensureOpen();
     final device = _device;
     if (device != null && _fresh(device.expiresAt)) return device.clientToken;
     await (_renewing ??= _renew().whenComplete(() => _renewing = null));
+    _ensureOpen();
     return _device!.clientToken;
   }
 
   Future<void> _renew() async {
     final user = await _userToken();
+    _ensureOpen();
     final installation = await _installation();
+    _ensureOpen();
     try {
       _device = await api.openChatDevice(
         user.token,
@@ -85,21 +95,26 @@ class ChatSession {
 
   /// The device's calling endpoint, used to place and receive calls.
   Future<CallingEndpoint> callingEndpoint() async {
+    _ensureOpen();
     final current = _calling;
     if (current != null && _fresh(current.expiresAt)) return current;
     final user = await _userToken();
+    _ensureOpen();
+    final installation = await _installation();
+    _ensureOpen();
     return _calling = await api.openCallingEndpoint(
       user.token,
-      '${await _installation()}-call',
+      '$installation-call',
     );
   }
 
   Future<void> start() async {
     await clientToken();
-    await realtime.start();
+    if (!_closed) await realtime.start();
   }
 
   Future<void> close() async {
+    _closed = true;
     await realtime.close();
     api.close();
   }
