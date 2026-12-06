@@ -7,6 +7,11 @@ enum AppMode { mock, live }
 
 enum MockEntry { introduction, setup, dashboard }
 
+/// Store builds always connect to the real account, including upgrades from a
+/// debug installation that persisted a demo preference.
+AppMode resolveAppMode({required bool releaseBuild, String? storedMode}) =>
+    releaseBuild || storedMode == 'live' ? AppMode.live : AppMode.mock;
+
 /// Global runtime switch between MOCK and LIVE modes.
 ///
 /// Persisted in [FlutterSecureStorage] so it survives hot restart, hot reload,
@@ -32,12 +37,17 @@ class AppModeConfig extends ChangeNotifier {
   Future<void> _pendingSave = Future.value();
 
   AppMode _current = AppMode.mock;
-  AppMode get current => _current;
-  bool get isMock => _current == AppMode.mock;
-  bool get isLive => _current == AppMode.live;
+  AppMode get current =>
+      resolveAppMode(releaseBuild: kReleaseMode, storedMode: _current.name);
+  bool get isMock => current == AppMode.mock;
+  bool get isLive => current == AppMode.live;
 
   /// Loads the persisted mode. Call this before runApp().
   Future<void> load() async {
+    if (kReleaseMode) {
+      _current = AppMode.live;
+      return;
+    }
     try {
       await _pendingSave;
       final entry = await _storage.read(key: _entryKey);
@@ -61,6 +71,7 @@ class AppModeConfig extends ChangeNotifier {
   }
 
   Future<void> setMode(AppMode mode, {MockEntry? mockEntry}) async {
+    if (kReleaseMode && mode == AppMode.mock) return;
     final restartPreview = mode == AppMode.mock && mockEntry != null;
     if (_current == mode && !restartPreview) return;
     Future<void>? reset;
@@ -104,8 +115,6 @@ class AppModeConfig extends ChangeNotifier {
     setMode(isMock ? AppMode.live : AppMode.mock);
   }
 
-  AppMode _parse(String? raw) => switch (raw) {
-    'live' => AppMode.live,
-    _ => AppMode.mock,
-  };
+  AppMode _parse(String? raw) =>
+      resolveAppMode(releaseBuild: kReleaseMode, storedMode: raw);
 }

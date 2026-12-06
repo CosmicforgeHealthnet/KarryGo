@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/app_mode.dart';
 import '../../core/config.dart';
@@ -192,22 +193,24 @@ class MockBadge extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: AppModeConfig.instance,
-    builder: (context, _) => Material(
-      type: MaterialType.transparency,
-      child: IconButton(
-        key: const Key('data-mode-button'),
-        tooltip:
-            'Data source: ${AppModeConfig.instance.isMock ? 'Mock' : 'Live'}',
-        onPressed: () => _choose(context),
-        icon: const Icon(Icons.tune_rounded, size: 21),
-        style: IconButton.styleFrom(
-          foregroundColor: context.palette.text,
-          backgroundColor: context.palette.surfaceElevated,
-          minimumSize: const Size(48, 48),
-        ),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => kReleaseMode
+      ? const SizedBox.shrink()
+      : AnimatedBuilder(
+          animation: AppModeConfig.instance,
+          builder: (context, _) => Material(
+            type: MaterialType.transparency,
+            child: IconButton(
+              key: const Key('data-mode-button'),
+              tooltip:
+                  'Data source: ${AppModeConfig.instance.isMock ? 'Mock' : 'Live'}',
+              onPressed: () => _choose(context),
+              icon: const Icon(Icons.tune_rounded, size: 21),
+              style: IconButton.styleFrom(
+                foregroundColor: context.palette.text,
+                backgroundColor: context.palette.surfaceElevated,
+                minimumSize: const Size(48, 48),
+              ),
+            ),
+          ),
+        );
 }
