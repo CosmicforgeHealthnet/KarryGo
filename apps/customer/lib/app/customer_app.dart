@@ -351,6 +351,7 @@ class _CustomerAppState extends State<CustomerApp> {
       onAuthFailure: _onAuthFailure,
     );
     _supportApi = SupportApi(
+      accessTokenProvider: () => _controller.state.session?.accessToken,
       client: _mockBackend?.client('support'),
       config: ApiCoreConfig(baseUrl: config.supportApiBaseUrl),
       onAuthFailure: _onAuthFailure,

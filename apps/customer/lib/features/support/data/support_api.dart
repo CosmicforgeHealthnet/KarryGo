@@ -10,6 +10,7 @@ class SupportApi {
     required ApiCoreConfig config,
     http.Client? client,
     this.onAuthFailure,
+    this.accessTokenProvider,
   }) : _config = config,
        _client = client ?? http.Client();
 
@@ -19,6 +20,9 @@ class SupportApi {
   /// Called whenever a request fails with an authentication error (401 /
   /// unauthorized), to drive a global logout on session expiry/revocation.
   final void Function()? onAuthFailure;
+
+  /// Reads the current session when a route still holds its original token.
+  final String? Function()? accessTokenProvider;
 
   Future<Complaint> createComplaint({
     required String accessToken,
@@ -202,7 +206,7 @@ class SupportApi {
       final headers = {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'Authorization': 'Bearer $accessToken',
+        'Authorization': 'Bearer ${accessTokenProvider?.call() ?? accessToken}',
       };
 
       final response = switch (method) {
