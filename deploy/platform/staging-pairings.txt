@@ -119,3 +119,7 @@ SET verification-compliance-service VERIFICATION_COMPLIANCE_PROVIDER_INTAKE_ENAB
 SET driver-dispatch-delivery-service DISPATCH_VERIFICATION_INTAKE_ENABLED=true
 SET driver-taxi-service TAXI_VERIFICATION_INTAKE_ENABLED=true
 SET driver-hauling-service HAULING_VERIFICATION_INTAKE_ENABLED=true
+
+# Commerce cancellations after preparation require a Support refund review.
+PAIR vendor-service support-dispute-service
+URL vendor-service VENDOR_SUPPORT_URL=http://karrygo-support-dispute-service:8107 requires=support-dispute-service

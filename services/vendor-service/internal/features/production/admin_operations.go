@@ -19,6 +19,15 @@ func (s *Service) AdministrativeInterruptionTx(ctx context.Context, tx pgx.Tx, a
 	if err := s.requireWrites(); err != nil {
 		return 0, "", "", err
 	}
+	if err := tx.QueryRow(ctx, `SELECT branch_id FROM production_jobs WHERE business_id=$1 AND id=$2`, actor.VendorID, id).Scan(&branch); err != nil {
+		return 0, "", "", err
+	}
+	if !scope.Covers(branch) {
+		return 0, "", "", pgx.ErrNoRows
+	}
+	if err := s.requireJobRunnableTx(ctx, tx, actor.VendorID, id); err != nil {
+		return 0, "", "", err
+	}
 	if err := tx.QueryRow(ctx, `SELECT branch_id,status,version FROM production_jobs WHERE business_id=$1 AND id=$2 FOR UPDATE`, actor.VendorID, id).Scan(&branch, &state, &version); err != nil {
 		return 0, "", "", err
 	}

@@ -1328,6 +1328,9 @@ func main() {
 			return err
 		}}
 		productionAlertWorker := jobs.Job{Name: "production-operational-alerts", Interval: time.Minute, Pass: func(runCtx context.Context) error {
+			if _, err := productionService.RecoverCancelledVendorOrders(runCtx, 100); err != nil {
+				return err
+			}
 			_, err := productionService.GenerateOperationalAlerts(runCtx, 200)
 			return err
 		}}

@@ -39,6 +39,12 @@ type ProductionActivator interface {
 	ActivateVendorOrderSystem(ctx context.Context, vendorOrderID string) error
 }
 
+// ProductionCanceller is the post-lifecycle handoff; Production owns job state
+// and retries interrupted handoffs in its recovery pass.
+type ProductionCanceller interface {
+	CancelVendorOrderSystem(ctx context.Context, vendorOrderID string) error
+}
+
 // RestrictedGoodsAuthority revalidates immutable order lines against the
 // current platform taxonomy immediately before operational fulfilment begins.
 type RestrictedGoodsAuthority interface {
@@ -334,6 +340,11 @@ func (s *Service) afterTransition(
 ) (VendorOrder, ParentOrder, error) {
 	if !moved.Status.Terminal() {
 		return moved, parent, nil
+	}
+	if moved.Status == VendorStatusCancelled || moved.Status == VendorStatusRejected {
+		if production, ok := s.production.(ProductionCanceller); ok {
+			_ = production.CancelVendorOrderSystem(ctx, moved.ID)
+		}
 	}
 	// Cancellation/rejection is terminal for every open case on this vendor
 	// allocation; timeout workers must not resurrect customer decisions.

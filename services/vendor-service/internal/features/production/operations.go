@@ -80,6 +80,9 @@ func (s *Service) ChangeStep(ctx context.Context, actor Actor, jobID, stepID str
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err = s.requireJobRunnableTx(ctx, tx, actor.VendorID, jobID); err != nil {
+		return err
+	}
 	var branch, current string
 	var sequenceNo int
 	var version int64

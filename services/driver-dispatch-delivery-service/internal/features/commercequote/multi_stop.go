@@ -137,6 +137,8 @@ func (s *MultiStopService) Quote(ctx context.Context, caller string, request dis
 		QuoteReference: strings.TrimSpace(request.QuoteReference), Revision: 1,
 		RequestFingerprint: fingerprint, Mode: string(request.Mode), ServiceClass: strings.TrimSpace(request.ServiceClass),
 		CapabilityVersion: capabilityVersion, ExpiresAt: s.now().UTC().Add(s.ttl),
+		// Refusals before route planning still need a valid JSONB snapshot.
+		RouteSnapshot: []byte("[]"),
 	}
 	record.RequestSnapshot, _ = json.Marshal(request)
 

@@ -43,7 +43,7 @@ class StagingPairingKeygenTest(unittest.TestCase):
             "fi\n")
         apply.chmod(0o700)
         script = SCRIPT.read_text()
-        script = script.replace("apply=/opt/karrygo/platform/bin/apply-env.sh", f"apply={apply}")
+        script = script.replace("/opt/karrygo/platform/bin/reapply-settings.sh", str(apply))
         script = script.replace("/opt/karrygo/", f"{opt}/")
         self.script = self.tmp / "staging-pairing.sh"
         self.script.write_text(script)
@@ -337,3 +337,58 @@ class StagingPairingSupportTest(unittest.TestCase):
         self.assertIn("not set explicitly", result.stdout + result.stderr)
         self.assertEqual(self.support_env.read_text(), "APP_ENV=staging\n")
         self.assertNotIn("SUPPORT_DISPUTE", self.fleet_env.read_text())
+
+
+class StagingPairingVendorSupportTest(StagingPairingSupportTest):
+    """Commerce refunds can create cases without replacing other callers."""
+
+    def setUp(self):
+        super().setUp()
+        self.vendor_env = self.tmp / "opt" / "vendor-service" / "vendor.env"
+        self.vendor_env.parent.mkdir(parents=True)
+        self.vendor_env.write_text("APP_ENV=staging\n")
+        self.vendor_env.chmod(0o600)
+        self.support_env.write_text("APP_ENV=staging\nSUPPORT_DISPUTE_SERVICE_SECRETS=admin-backoffice-service=a1,customer-service=c1\n")
+        self.support_env.chmod(0o600)
+
+    def test_vendor_pair_preserves_callers_and_is_idempotent(self):
+        desired = ("PAIR vendor-service support-dispute-service\n"
+                   "URL vendor-service VENDOR_SUPPORT_URL=http://karrygo-support-dispute-service:8107 requires=support-dispute-service\n")
+        first = self.run_pairing(desired)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        before = (self.vendor_env.read_text(), self.support_env.read_text())
+        vendor = dict(l.split("=", 1) for l in before[0].splitlines() if "=" in l)
+        support = dict(l.split("=", 1) for l in before[1].splitlines() if "=" in l)
+        callers = dict(e.split("=", 1) for e in support["SUPPORT_DISPUTE_SERVICE_SECRETS"].split(","))
+        secret = vendor["VENDOR_SUPPORT_SECRET"]
+        self.assertTrue(secret)
+        self.assertEqual(callers, {"admin-backoffice-service": "a1", "customer-service": "c1", "vendor-service": secret})
+        self.assertEqual(vendor["VENDOR_SUPPORT_URL"], "http://karrygo-support-dispute-service:8107")
+        self.assertNotIn(secret, first.stdout + first.stderr)
+        second = self.run_pairing(desired)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual(before, (self.vendor_env.read_text(), self.support_env.read_text()))
+
+    def test_vendor_pair_rolls_back_both_files_on_unhealthy_runtime(self):
+        before = (self.vendor_env.read_text(), self.support_env.read_text())
+        self.fail_marker.write_text("vendor-service")
+        result = self.run_pairing("PAIR vendor-service support-dispute-service\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("restoring every touched settings file", result.stdout)
+        self.assertEqual(before, (self.vendor_env.read_text(), self.support_env.read_text()))
+
+    def test_committed_pairing_uses_special_service_refresh(self):
+        desired = (ROOT / "deploy" / "platform" / "staging-pairings.txt").read_text()
+        self.assertIn("PAIR vendor-service support-dispute-service", desired.splitlines())
+        self.assertIn('apply="${2:-/opt/karrygo/platform/bin/reapply-settings.sh}"', SCRIPT.read_text())
+
+    def test_supplied_refresh_helper_runs_without_executable_bit(self):
+        helper = self.tmp / "commit-refresh.sh"
+        log = self.tmp / "commit-refresh.log"
+        helper.write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$1" >> "{log}"\n')
+        helper.chmod(0o600)
+        desired = base64.b64encode(b"PAIR vendor-service support-dispute-service\n").decode()
+        result = subprocess.run(["bash", str(self.script), desired, str(helper)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(set(log.read_text().splitlines()), {"vendor-service", "support-dispute-service"})
+        self.assertFalse(self.apply_log.exists())

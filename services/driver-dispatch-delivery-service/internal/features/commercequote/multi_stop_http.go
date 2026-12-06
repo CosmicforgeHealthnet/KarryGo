@@ -63,6 +63,10 @@ func (h *MultiStopHandler) quote(c *gin.Context) {
 		httpx.Abort(c, apperrors.New(http.StatusServiceUnavailable, ReasonRouteUnavailable, "Authoritative route service is unavailable.", err))
 		return
 	}
+	if errors.Is(err, ErrUnavailable) {
+		httpx.Abort(c, apperrors.Unavailable("Delivery quoting is temporarily unavailable.", err))
+		return
+	}
 	if err != nil {
 		httpx.Abort(c, apperrors.BadRequest("Quote request is invalid.", err))
 		return

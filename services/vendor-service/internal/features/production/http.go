@@ -1955,6 +1955,9 @@ func (h *Handler) transitionJob(c *gin.Context) {
 	if err == nil {
 		defer tx.Rollback(c)
 	}
+	if err == nil && status != "CANCELLED" {
+		err = h.service.requireJobRunnableTx(c, tx, a.VendorID, c.Param("jobId"))
+	}
 	if err == nil {
 		if status == "READY" {
 			var incomplete int
