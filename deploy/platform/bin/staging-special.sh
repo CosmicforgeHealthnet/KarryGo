@@ -16,6 +16,25 @@ vendor_compose() {
     docker compose -f "$PLATFORM_DIR/vendor.yml" -f /opt/karrygo/vendor-service/network.override.yml "${@:2}"
 }
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+
+# Other deployments run short-lived inspection containers in parallel. A name
+# can disappear after the snapshot; skip it only after Docker confirms absence.
+assert_no_other_dispatch_consumers() {
+  local c ref remaining containers
+  containers="$(docker ps -a --format '{{.Names}}')"
+  for c in $containers; do
+    [ "$c" = "$SVC_CONTAINER" ] && continue
+    if ! ref="$(docker inspect -f '{{.Config.Image}}' "$c" 2>/dev/null)"; then
+      remaining="$(docker ps -a --filter "name=^/${c}$" --format '{{.Names}}')"
+      [ -z "$remaining" ] || die "cannot inspect existing container: $c"
+      continue
+    fi
+    case "$ref" in *driver-dispatch-delivery-service*|*dispatch-delivery*)
+      [ "$(docker inspect -f '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' "$c")" = "false no" ] || die "another Dispatch consumer can run: $c";;
+    esac
+  done
+}
+
 require_staging() {
   # Never treat absent environment identity as permission to mutate.
   python3 - "$1" <<'PY'
@@ -327,13 +346,7 @@ AND EXISTS (SELECT 1 FROM karrygo_deploy_migrations WHERE filename LIKE '000079_
 SQL
 )"
     [ "$proof" = true ] || die "Dispatch 070 fence not proven"
-    for c in $(docker ps -a --format '{{.Names}}'); do
-      [ "$c" = "$SVC_CONTAINER" ] && continue
-      ref="$(docker inspect -f '{{.Config.Image}}' "$c")"
-      case "$ref" in *driver-dispatch-delivery-service*|*dispatch-delivery*)
-        [ "$(docker inspect -f '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' "$c")" = "false no" ] || die "another Dispatch consumer can run: $c";;
-      esac
-    done
+    assert_no_other_dispatch_consumers
     backup_db "$db"
     next=$(mktemp "$SVC_DIR/release.XXXXXX")
     trap 'rm -f "$next"' EXIT
