@@ -58,7 +58,12 @@ class _FoodStoreScreenState extends State<FoodStoreScreen> {
     );
   }
 
-  void _reload() => setState(() => _catalogue = _load());
+  void _reload() {
+    final catalogue = _load();
+    setState(() {
+      _catalogue = catalogue;
+    });
+  }
 
   Future<void> _openItem(FoodItem item) async {
     final added = await showModalBottomSheet<bool>(

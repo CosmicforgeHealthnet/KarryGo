@@ -157,9 +157,7 @@ class _SavedLocationMapPickerScreenState
     );
     if (!mounted) return;
     setState(() {
-      _selectedAddress =
-          address ??
-          '${latLng.latitude.toStringAsFixed(5)}, ${latLng.longitude.toStringAsFixed(5)}';
+      _selectedAddress = address ?? '';
       _searchCtrl.text = _selectedAddress;
       _resolving = false;
     });
@@ -209,7 +207,7 @@ class _SavedLocationMapPickerScreenState
       final latLng = LatLng(pos.latitude, pos.longitude);
       final address =
           await widget.placesApi.reverseGeocode(pos.latitude, pos.longitude) ??
-          'Current location';
+          '';
       if (!mounted) return;
       setState(() {
         _selected = latLng;

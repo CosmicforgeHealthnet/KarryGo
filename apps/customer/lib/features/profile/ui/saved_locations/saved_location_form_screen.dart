@@ -47,12 +47,19 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
 
   bool get _isEdit => widget.existing != null;
 
+  bool get _hasPin => !(_latitude == 0 && _longitude == 0);
+
+  static bool _isCoordinateLabel(String value) => RegExp(
+    r'^\s*[+-]?\d+(?:\.\d+)?\s*,\s*[+-]?\d+(?:\.\d+)?\s*$',
+  ).hasMatch(value);
+
   bool get _canSave =>
       !_saving &&
       !_deleting &&
       _titleCtrl.text.trim().isNotEmpty &&
-      _address.isNotEmpty &&
-      !(_latitude == 0 && _longitude == 0);
+      _address.trim().isNotEmpty &&
+      !_isCoordinateLabel(_address) &&
+      _hasPin;
 
   @override
   void initState() {
@@ -70,6 +77,10 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
     );
     _address =
         existing?.address ?? (mock ? '12 Admiralty Way, Lekki, Lagos' : '');
+    if (_isCoordinateLabel(_address)) {
+      _address = '';
+      _addressCtrl.clear();
+    }
     _latitude = existing?.latitude ?? (mock ? 6.4474 : 0);
     _longitude = existing?.longitude ?? (mock ? 3.4723 : 0);
   }
@@ -105,6 +116,7 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
   }
 
   Future<void> _save() async {
+    if (!_canSave) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -194,7 +206,7 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
             const CustomerIcon(CustomerSymbol.pin, size: 58),
             const SizedBox(height: 24),
             Text(
-              _address.isEmpty ? 'Find this place' : 'Right here.',
+              _hasPin ? 'Right here.' : 'Find this place',
               style: customerTextStyle(
                 context,
                 journeyTitle,
@@ -202,9 +214,11 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              _address.isEmpty
-                  ? 'Search for an address or choose a spot on the map.'
-                  : _address,
+              _address.isNotEmpty
+                  ? _address
+                  : _hasPin
+                  ? 'Enter the street address below for this map pin.'
+                  : 'Search for an address or choose a spot on the map.',
               style: customerTextStyle(context, journeyBody),
             ),
             const SizedBox(height: 18),
@@ -235,6 +249,13 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
         hint: 'Home, work or your favourite stop',
         controller: _titleCtrl,
         onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 20),
+      JourneyField(
+        label: 'Street address',
+        hint: 'House number, street and area',
+        controller: _addressCtrl,
+        onChanged: (value) => setState(() => _address = value.trim()),
       ),
       const SizedBox(height: 20),
       JourneyField(

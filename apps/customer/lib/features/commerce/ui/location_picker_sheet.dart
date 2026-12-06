@@ -119,7 +119,10 @@ class _LocationPickerState extends State<_LocationPicker> {
     if (saved is SavedLocation) {
       Navigator.of(context).pop(browseLocationFor(saved));
     } else {
-      setState(() => _saved = widget.scope.controller.loadSavedLocations());
+      final savedLocations = widget.scope.controller.loadSavedLocations();
+      setState(() {
+        _saved = savedLocations;
+      });
     }
   }
 
