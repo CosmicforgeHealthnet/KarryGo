@@ -127,7 +127,17 @@ func (a *section17FPaymentAuthority) AuthorizeCommercePayment(ctx context.Contex
 		return commercePaymentResult(intent), err
 	}
 	if intent.Status == "CREATED" {
-		intent, err = a.client.HoldCommerceIntent(ctx, request.ParentOrderID, request.IdempotencyKey+":hold")
+		held, holdErr := a.client.HoldCommerceIntent(ctx, request.ParentOrderID, request.IdempotencyKey+":hold")
+		if holdErr != nil {
+			// Keep the existing intent reference when a hold is refused or its
+			// response is lost. Recovery must reconcile that same payment.
+			var refusal *walletclient.RequestError
+			if errors.As(holdErr, &refusal) && refusal.Status == 409 && refusal.Code == "insufficient_funds" {
+				return commercePaymentResult(intent), orders.ErrInsufficientFunds
+			}
+			return commercePaymentResult(intent), holdErr
+		}
+		intent = held
 	}
 	return commercePaymentResult(intent), err
 }

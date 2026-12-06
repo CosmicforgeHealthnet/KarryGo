@@ -95,6 +95,8 @@ var (
 
 	ErrPaymentAuthority = errors.New("wallet authority could not complete the request")
 
+	ErrInsufficientFunds = errors.New("wallet balance is insufficient")
+
 	ErrPaymentNotConfigured = errors.New("wallet authority is not configured")
 )
 

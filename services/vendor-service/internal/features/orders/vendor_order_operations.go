@@ -156,7 +156,7 @@ func (s *Store) SetRefundState(ctx context.Context, vendorOrderID, state, operat
 	tag, err := tx.Exec(ctx, `UPDATE commerce_vendor_orders
 		SET refund_state=$1,refund_operation_ref=CASE WHEN $2<>'' THEN $2 ELSE refund_operation_ref END,
 		    refund_refunded_minor=$3,status=$4,terminal_at=CASE WHEN $5 THEN $6::timestamptz ELSE NULL END,
-		    cancelled_by='',updated_at=$7,version=version+1
+		    updated_at=$7,version=version+1
 		WHERE id=$8 AND version=$9`, state, operationRef, refundedMinor, status, terminal, terminalAt, now, vendorOrderID, currentVersion)
 	if err != nil {
 		return err

@@ -361,7 +361,7 @@ func (r *PostgresWalletRepository) HoldCommercePayment(ctx context.Context, pare
 			return balanceErr
 		}
 		if balance < intent.MaxAuthorizedMinor {
-			return apperrors.Conflict("Wallet balance is not enough for this commerce payment.", nil)
+			return apperrors.New(409, "insufficient_funds", "Wallet balance is not enough for this commerce payment.", nil)
 		}
 		var platformFunding, otherFunding int64
 		for _, allocation := range intent.Allocations {

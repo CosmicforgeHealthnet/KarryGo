@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 )
 
@@ -395,6 +396,9 @@ func (s *Service) authorizeCommercePayment(ctx context.Context, authority Commer
 		}
 	}
 	if authorityErr != nil {
+		if errors.Is(authorityErr, ErrInsufficientFunds) {
+			return current, ErrInsufficientFunds
+		}
 		return current, ErrPaymentAuthority
 	}
 	if current.State == PaymentHeld && s.production != nil {

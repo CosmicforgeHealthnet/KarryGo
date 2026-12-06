@@ -172,6 +172,9 @@ func orderHTTPError(err error) error {
 		return apperrors.Conflict("This order cannot be paid in its current state.", err)
 	case errors.Is(err, ErrPaymentConflict):
 		return apperrors.Conflict("This payment cannot make that transition.", err)
+	case errors.Is(err, ErrInsufficientFunds):
+		return apperrors.New(409, "insufficient_funds",
+			"Your wallet balance is too low for this order. Top up your wallet before retrying payment.", err)
 	case errors.Is(err, ErrPaymentAuthority):
 		return apperrors.Unavailable(
 			"The payment authority could not complete this request. It will be retried.", err)
