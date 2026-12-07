@@ -116,6 +116,7 @@ type Config struct {
 	// for a product it has no authority over.
 	VerificationServiceSecret    []byte
 	VendorServiceURL             string
+	RouteProvider                string
 	RouteServiceURL              string
 	RouteServiceTimeout          time.Duration
 	CommerceEventDeliveryEnabled bool
@@ -404,6 +405,7 @@ func Load() (Config, error) {
 		VendorServiceSecret:             []byte(getEnv("VENDOR_SERVICE_SECRET", "")),
 		VerificationServiceSecret:       []byte(getEnv("VERIFICATION_SERVICE_SECRET", "")),
 		VendorServiceURL:                getEnv("VENDOR_SERVICE_URL", ""),
+		RouteProvider:                   getEnv("DISPATCH_ROUTE_PROVIDER", "platform"),
 		RouteServiceURL:                 getEnv("DISPATCH_ROUTE_SERVICE_URL", ""),
 		RouteServiceTimeout:             time.Duration(getEnvInt("DISPATCH_ROUTE_SERVICE_TIMEOUT_SECONDS", 5)) * time.Second,
 		CommerceEventDeliveryEnabled:    getEnvBool("DISPATCH_COMMERCE_EVENT_DELIVERY_ENABLED", false),

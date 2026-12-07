@@ -329,7 +329,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 			dispatchcommercequote.NewMultiStopHandler(dispatchcommercequote.NewMultiStop(
 				dispatchcommercequote.MultiStopOptions{
 					Store:  quoteRepository,
-					Routes: dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout),
+					Routes: dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout, cfg.RouteProvider),
 					Live:   availabilityLiveStore, RadiusKM: cfg.AvailabilityRadiusKM,
 					TTL: cfg.CommerceQuoteTTL,
 				},
@@ -459,7 +459,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 	// routes above remain registered regardless of these flags.
 	if len(cfg.VendorServiceSecret) > 0 && cfg.MultiVendorPlanningEnabled && !cfg.AssignmentKillSwitch {
 		planningRoutes := missionplanning.NewSection6RouteAuthority(
-			dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout),
+			dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout, cfg.RouteProvider),
 			serviceability.NewCircularZone(serviceability.Point{Latitude: cfg.ServiceZoneCenterLat, Longitude: cfg.ServiceZoneCenterLng}, cfg.ServiceZoneRadiusKM, cfg.ServiceRestrictedZones),
 			cfg.ServiceabilityDegradedMode,
 		)
@@ -608,7 +608,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 			MaximumSameDayWindow: cfg.RecoverySameDayWindow,
 		}).WithHandover(deliveryrecovery.NewTripHandoverInvalidator(db, handoverRuntime)).
 			WithRoutes(deliveryrecovery.NewSection6ReturnRouter(
-				dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout),
+				dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout, cfg.RouteProvider),
 				serviceability.NewCircularZone(serviceability.Point{Latitude: cfg.ServiceZoneCenterLat, Longitude: cfg.ServiceZoneCenterLng}, cfg.ServiceZoneRadiusKM, cfg.ServiceRestrictedZones),
 			)).
 			WithHubAuthority(deliveryrecovery.NewConfiguredHubAuthority(cfg.ApprovedHoldHubs)).
@@ -630,7 +630,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 
 	if cfg.RouteAlertsEnabled && tripService != nil {
 		routeService := routeintegrity.New(routeintegrity.NewRepository(db),
-			routeintegrity.NewSection6RouteAuthority(dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout)),
+			routeintegrity.NewSection6RouteAuthority(dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout, cfg.RouteProvider)),
 			routeintegrity.Policy{Enabled: true, OfflineReplayEnabled: cfg.OfflineReplayEnabled, CorridorMeters: cfg.RouteDeviationMeters,
 				WrongWayToleranceDegrees: cfg.RouteWrongWayToleranceDegrees, StationaryThreshold: cfg.RouteStationaryThreshold,
 				StaleThreshold: cfg.RouteStaleThreshold, HighRiskCorridorMeters: cfg.RouteHighRiskDeviationMeters,
@@ -653,7 +653,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 		serviceabilityRuntime = serviceability.New(serviceability.Options{
 			Store: serviceability.NewRepository(db),
 			Routes: serviceability.NewRoutePlannerAdapter(
-				dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout),
+				dispatchcommercequote.NewHTTPRoutePlanner(cfg.RouteServiceURL, cfg.RouteServiceTimeout, cfg.RouteProvider),
 			),
 			Zones: serviceability.NewCircularZone(
 				serviceability.Point{Latitude: cfg.ServiceZoneCenterLat, Longitude: cfg.ServiceZoneCenterLng},

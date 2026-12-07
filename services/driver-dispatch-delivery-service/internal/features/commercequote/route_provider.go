@@ -38,22 +38,32 @@ type RoutePlanner interface {
 // is intentionally no Haversine fallback: a route-provider fault is reported
 // as unavailable instead of being disguised as authoritative road distance.
 type HTTPRoutePlanner struct {
-	baseURL string
-	http    *http.Client
+	baseURL  string
+	provider string
+	http     *http.Client
 }
 
-func NewHTTPRoutePlanner(baseURL string, timeout time.Duration) *HTTPRoutePlanner {
+func NewHTTPRoutePlanner(baseURL string, timeout time.Duration, providers ...string) *HTTPRoutePlanner {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	return &HTTPRoutePlanner{baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"), http: &http.Client{Timeout: timeout}}
+	provider := "platform"
+	if len(providers) > 0 && strings.TrimSpace(providers[0]) != "" {
+		provider = strings.ToLower(strings.TrimSpace(providers[0]))
+	}
+	return &HTTPRoutePlanner{provider: provider, baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"), http: &http.Client{Timeout: timeout}}
 }
 
-func (p *HTTPRoutePlanner) Configured() bool { return p != nil && p.baseURL != "" && p.http != nil }
+func (p *HTTPRoutePlanner) Configured() bool {
+	return p != nil && p.baseURL != "" && p.http != nil && (p.provider == "platform" || p.provider == "osrm")
+}
 
 func (p *HTTPRoutePlanner) Plan(ctx context.Context, points []RoutePoint, mode dispatchcommerce.Mode) (RoutePlan, error) {
 	if !p.Configured() {
 		return RoutePlan{}, ErrRouteServiceUnavailable
+	}
+	if p.provider == "osrm" {
+		return p.planOSRM(ctx, points, mode)
 	}
 	body, err := json.Marshal(map[string]any{"points": points, "mode": mode, "final_point_fixed": true})
 	if err != nil {
