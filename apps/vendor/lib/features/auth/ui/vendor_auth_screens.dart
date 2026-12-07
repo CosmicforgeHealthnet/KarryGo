@@ -79,7 +79,7 @@ class _VendorSignInScreenState extends State<VendorSignInScreen> {
             const SizedBox(height: 12),
             Text(
               _registering
-                  ? 'Verify your contact to create your vendor account.'
+                  ? 'Verify your phone number or email to get started.'
                   : 'Use your registered phone number or email.',
             ),
             const SizedBox(height: 22),
@@ -576,12 +576,12 @@ class VendorChoiceScreen extends StatelessWidget {
           const AccessArtwork(Icons.shopping_bag_outlined),
           const SizedBox(height: 25),
           Text(
-            'Choose your\nvendor account.',
+            'Choose a business.',
             style: Theme.of(context).textTheme.headlineLarge,
           ),
           const SizedBox(height: 14),
           const Text(
-            'Your sign-in is linked to more than one vendor. Select the account to continue.',
+            'Select the business you want to manage.',
           ),
           const SizedBox(height: 28),
           for (final id in runtime.auth.availableVendorIds)
@@ -769,7 +769,7 @@ class VendorSessionScreen extends StatelessWidget {
                               'you registered with.'
                         : runtime.error ??
                               'Contact your business owner to check your access.'
-                  : 'You’re signed in to your vendor account.',
+                  : 'You are signed in.',
               textAlign: TextAlign.center,
             ),
             if (!denied && runtime.mode == VendorDataMode.mock)
@@ -931,16 +931,6 @@ class _SignInIntro extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'VENDOR ACCOUNT',
-                style: TextStyle(
-                  fontSize: 9,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.w700,
-                  color: KarryamColors.tealInk.forInk(context),
-                ),
-              ),
-              const SizedBox(height: 20),
               Text.rich(
                 TextSpan(
                   children: [

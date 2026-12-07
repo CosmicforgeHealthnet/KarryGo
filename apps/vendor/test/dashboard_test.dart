@@ -216,7 +216,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Your next chapter starts here.'), findsOneWidget);
+    expect(find.text('Set up your business'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await flush(tester);

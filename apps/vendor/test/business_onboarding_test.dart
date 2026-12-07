@@ -165,7 +165,7 @@ void main() {
       );
       await flushRequests(tester);
       await tester.pumpAndSettle();
-      expect(find.text('Your next chapter starts here.'), findsOneWidget);
+      expect(find.text('Set up your business'), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(find.text('Your activation checklist'), findsNothing);
       final representative = find.text('Authorized representative');
@@ -239,7 +239,7 @@ void main() {
             r.backend.onboardingApi.request('GET', '/api/v1/vendor/onboarding'),
       ))!;
       expect((saved.object['representative'] as Map)['authorized'], isTrue);
-      expect(find.text('Your next chapter starts here.'), findsNothing);
+      expect(find.text('Set up your business'), findsNothing);
 
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

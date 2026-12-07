@@ -26,12 +26,38 @@ class PlacesApiException implements Exception {
 }
 
 class PlacesApi {
-  const PlacesApi({required this.apiKey, this.deviceAddressLookup});
+  const PlacesApi({
+    required this.apiKey,
+    this.deviceAddressLookup,
+    this.devicePlaceSearch,
+  });
 
   final String apiKey;
   final DeviceAddressLookup? deviceAddressLookup;
+  final DevicePlaceSearch? devicePlaceSearch;
 
   Future<List<PlaceSuggestion>> autocomplete(String query) async {
+    if (query.trim().isEmpty) return const [];
+    try {
+      return await _googleAutocomplete(query);
+    } on PlacesApiException {
+      final places = await (devicePlaceSearch ?? searchDevicePlaces)(
+        query,
+      ).timeout(const Duration(seconds: 6), onTimeout: () => const []);
+      if (places.isEmpty) rethrow;
+      return places
+          .where((place) => isReadableAddress(place.address))
+          .map(
+            (place) => PlaceSuggestion(
+              placeId: 'device:${place.latitude},${place.longitude}',
+              description: place.address,
+            ),
+          )
+          .toList();
+    }
+  }
+
+  Future<List<PlaceSuggestion>> _googleAutocomplete(String query) async {
     if (query.trim().isEmpty) return const [];
     if (apiKey.isEmpty) {
       throw const PlacesApiException(
@@ -97,6 +123,19 @@ class PlacesApi {
   }
 
   Future<({double lat, double lng})?> getLatLng(String placeId) async {
+    if (placeId.startsWith('device:')) {
+      final parts = placeId.substring(7).split(',');
+      if (parts.length != 2) return null;
+      final lat = double.tryParse(parts[0]), lng = double.tryParse(parts[1]);
+      if (lat == null ||
+          lng == null ||
+          !lat.isFinite ||
+          !lng.isFinite ||
+          lat.abs() > 90 ||
+          lng.abs() > 180)
+        return null;
+      return (lat: lat, lng: lng);
+    }
     if (apiKey.isEmpty) return null;
     final uri = Uri.https(
       'places.googleapis.com',

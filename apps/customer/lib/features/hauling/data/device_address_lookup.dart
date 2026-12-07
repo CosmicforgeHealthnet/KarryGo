@@ -54,3 +54,44 @@ String? formatDeviceAddress(geo.Placemark place) {
   }
   return parts.join(', ');
 }
+
+class DevicePlace {
+  const DevicePlace({
+    required this.latitude,
+    required this.longitude,
+    required this.address,
+  });
+  final double latitude, longitude;
+  final String address;
+}
+
+typedef DevicePlaceSearch = Future<List<DevicePlace>> Function(String query);
+
+/// Searches a typed Nigerian address through the phone's geocoder.
+Future<List<DevicePlace>> searchDevicePlaces(String query) async {
+  if (query.trim().length < 3) return const [];
+  try {
+    final geocoder = geo.Geocoding();
+    if (!await geocoder.isPresent()) return const [];
+    final text = query.toLowerCase().contains('nigeria')
+        ? query
+        : '$query, Nigeria';
+    final locations = await geocoder.locationFromAddress(text);
+    if (locations.isEmpty) return const [];
+    final location = locations.first;
+    final address = await lookupDeviceAddress(
+      location.latitude,
+      location.longitude,
+    );
+    if (address == null) return const [];
+    return [
+      DevicePlace(
+        latitude: location.latitude,
+        longitude: location.longitude,
+        address: address,
+      ),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}

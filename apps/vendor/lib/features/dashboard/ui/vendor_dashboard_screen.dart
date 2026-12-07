@@ -110,7 +110,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           children: [
             const Text(
-              'Choose your branch.',
+              'Choose a branch',
               style: TextStyle(
                 fontSize: 28,
                 letterSpacing: -1,
@@ -118,7 +118,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               ),
             ),
             const SizedBox(height: 8),
-            const Text('Your order queue follows the branch you select.'),
+            const Text('View orders and stock for this branch.'),
             const SizedBox(height: 18),
             for (final branch in c.branches)
               ListTile(
@@ -1133,7 +1133,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final records = type == 'Food' ? c.menus : c.products;
     final key = type == 'Food' ? 'menus' : 'products';
     return [
-      _heading('Catalogue', 'Shape what your customers come back for.'),
+      _heading('Catalogue', 'Manage your menus and products.'),
       if (c.errors['capabilities'] != null)
         _notice(
           'Business types unavailable',
@@ -1255,14 +1255,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          'Tap an entry to view its details.',
-          style: TextStyle(
-            fontSize: 12,
-            color: KarryamColors.indigo.forInk(context),
-          ),
-        ),
-        const SizedBox(height: 18),
         if (c.errors[key] != null)
           _notice(
             'Catalogue unavailable',
@@ -1279,14 +1271,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           )
         else
           for (final row in records) _catalogueRow(row, type == 'Food'),
-        const SizedBox(height: 14),
-        Text(
-          'Showing up to 50 entries.',
-          style: TextStyle(
-            fontSize: 11,
-            color: KarryamColors.indigo.forInk(context),
-          ),
-        ),
       ],
     ];
   }

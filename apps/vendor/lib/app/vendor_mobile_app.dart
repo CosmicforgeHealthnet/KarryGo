@@ -129,25 +129,12 @@ class _VendorMobileAppState extends State<VendorMobileApp> {
 class _SplashScreen extends StatelessWidget {
   const _SplashScreen();
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: KarryamColors.navy.forSurface(context),
-    body: SafeArea(
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const KarryamLogo(width: 220),
-            const SizedBox(height: 28),
-            SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: KarryamColors.teal.forInk(context),
-                semanticsLabel: 'Starting Karryam',
-              ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => const Scaffold(
+    backgroundColor: Color(0xFF092339),
+    body: Center(
+      child: Padding(
+        padding: EdgeInsets.all(40),
+        child: KarryamLogo(width: 220),
       ),
     ),
   );
