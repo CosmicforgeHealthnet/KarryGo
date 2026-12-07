@@ -60,14 +60,14 @@ func (s *Service) handoverBinding(ctx context.Context, actor Actor, orderID, mis
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return handover.Binding{}, err
 	}
-	m, err := loadMissionBy(ctx, s.store.db, `m.id=$1 AND EXISTS (SELECT 1 FROM commerce_order_mission_allocations a WHERE a.mission_id=m.id AND a.vendor_order_id=$2)`, missionID, order.ID)
+	m, err := loadOrderHandoverMission(ctx, s.store.db, missionID, order.ID)
 	if err != nil {
 		return handover.Binding{}, err
 	}
-	if m.Status != MissionAccepted || m.ExternalRef == "" {
-		return handover.Binding{}, ErrOrderConflict
+	binding, err := missionHandoverBinding(m)
+	if err != nil {
+		return handover.Binding{}, err
 	}
-	binding := handover.Binding{Authority: string(m.Service), MissionRef: m.MissionRef, FulfilmentRef: m.ID}
 	if m.Service == LogisticsDispatch {
 		// Dispatch pickup challenges are scoped to the exact immutable plan
 		// stop and manifest. Resolve the stop through this vendor order's unit;
@@ -154,4 +154,23 @@ func (s *Service) observeHandover(ctx context.Context, o handover.Observation) e
 		}
 	}
 	return nil
+}
+
+// The app exposes the frozen plan slot. Resolve it only through this order's
+// allocation, and only to an accepted executing mission.
+func loadOrderHandoverMission(ctx context.Context, q queryer, reference, order string) (OrderMission, error) {
+	return loadMissionBy(ctx, q, `(m.id=$1 OR (m.plan_mission_ref=$1 AND m.status='ACCEPTED'))
+ AND EXISTS (SELECT 1 FROM commerce_order_mission_allocations a WHERE a.mission_id=m.id AND a.vendor_order_id=$2)
+ ORDER BY m.updated_at DESC LIMIT 1`, reference, order)
+}
+
+func missionHandoverBinding(m OrderMission) (handover.Binding, error) {
+	if m.Status != MissionAccepted || m.ExternalRef == "" {
+		return handover.Binding{}, ErrOrderConflict
+	}
+	binding := handover.Binding{Authority: string(m.Service), MissionRef: m.MissionRef, FulfilmentRef: m.ID}
+	if m.Service == LogisticsDispatch {
+		binding.MissionRef = m.ExternalRef
+	}
+	return binding, nil
 }

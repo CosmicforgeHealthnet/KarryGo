@@ -180,15 +180,12 @@ func (r *Repository) ArrivePickup(ctx context.Context, providerID, missionRef, s
 		return dispatchcommerce.PickupCredential{}, apperrors.New(409, "INVALID_SEQUENCE", "This is not the next pickup stop.", nil)
 	}
 	var readyTo time.Time
-	var status string
-	if err = tx.QueryRow(ctx, `SELECT ready_to,status FROM commerce_mission_stops WHERE commerce_mission_id=$1::uuid AND stop_ref=$2 FOR UPDATE`, missionID, stopRef).Scan(&readyTo, &status); err != nil {
+	var status, missionState string
+	if err = tx.QueryRow(ctx, `SELECT s.ready_to,s.status,m.runtime_state FROM commerce_mission_stops s JOIN commerce_missions m ON m.id=s.commerce_mission_id WHERE s.commerce_mission_id=$1::uuid AND s.stop_ref=$2 FOR UPDATE OF s`, missionID, stopRef).Scan(&readyTo, &status, &missionState); err != nil {
 		return dispatchcommerce.PickupCredential{}, err
 	}
-	if status != "AWAITING_PICKUP" && status != "ARRIVED" {
-		return dispatchcommerce.PickupCredential{}, apperrors.New(409, "INVALID_STOP_STATE", "Pickup stop cannot be arrived now.", nil)
-	}
-	if now.After(readyTo) {
-		return dispatchcommerce.PickupCredential{}, apperrors.New(409, "STOP_WINDOW_EXPIRED", "The pickup ready window has expired.", nil)
+	if err = validatePickupCredentialRefresh(status, missionState, readyTo, now); err != nil {
+		return dispatchcommerce.PickupCredential{}, err
 	}
 	credential := dispatchcommerce.PickupCredential{MissionRef: missionRef, StopRef: stopRef, Code: code.Code, ExpiresAt: code.ExpiresAt, AttemptsRemaining: handover.MaxVerifyAttempts}
 	result, _ := json.Marshal(credential)
@@ -512,3 +509,16 @@ func (r *Repository) finishIdempotentMissionOperation(ctx context.Context, tx pg
 }
 
 var _ = fmt.Sprintf
+
+// A rider already at an active pickup must be able to refresh an expired code.
+// The ready window still limits first arrival, and refresh cannot reopen a
+// completed stop or a mission that has left pickup.
+func validatePickupCredentialRefresh(status, missionState string, readyTo, now time.Time) error {
+	if status != "AWAITING_PICKUP" && status != "ARRIVED" {
+		return apperrors.New(409, "INVALID_STOP_STATE", "Pickup stop cannot be arrived now.", nil)
+	}
+	if now.After(readyTo) && !(status == "ARRIVED" && missionState == "PICKING_UP") {
+		return apperrors.New(409, "STOP_WINDOW_EXPIRED", "The pickup ready window has expired.", nil)
+	}
+	return nil
+}

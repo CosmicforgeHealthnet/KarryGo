@@ -25,6 +25,9 @@ func (a *Dispatch) Read(ctx context.Context, b Binding, stage, correlation strin
 	if b.Authority != "DISPATCH" || !b.Valid() || b.StopRef == "" || (stage != "PICKUP" && stage != "DELIVERY") {
 		return Observation{}, ErrInvalid
 	}
+	if strings.HasPrefix(b.MissionRef, "dcm_") && stage == "PICKUP" {
+		return a.readCommercePickup(ctx, b, correlation)
+	}
 	var data struct {
 		MissionRef    string `json:"mission_ref"`
 		HandoverRef   string `json:"handover_ref"`
@@ -47,6 +50,9 @@ func (a *Dispatch) ConfirmPickup(ctx context.Context, c Confirmation) (Observati
 	if c.Authority != "DISPATCH" || c.StopRef == "" || c.ManifestRef == "" || c.ManifestVersion < 1 {
 		return Observation{}, ErrInvalid
 	}
+	if strings.HasPrefix(c.MissionRef, "dcm_") {
+		return a.confirmCommercePickup(ctx, c)
+	}
 	body := struct {
 		ChallengeRef    string `json:"challenge_ref"`
 		Method          string `json:"method"`
@@ -65,6 +71,10 @@ func (a *Dispatch) ConfirmPickup(ctx context.Context, c Confirmation) (Observati
 }
 
 func (a *Dispatch) call(ctx context.Context, method, path string, input any, operation, correlation string, output any) error {
+	return a.callPath(ctx, method, "/api/v1/internal/commerce/dispatch"+path, input, operation, correlation, output)
+}
+
+func (a *Dispatch) callPath(ctx context.Context, method, path string, input any, operation, correlation string, output any) error {
 	if a == nil || !a.Enabled || a.Origin == "" || len(a.Secret) == 0 {
 		return ErrUnavailable
 	}
@@ -76,9 +86,12 @@ func (a *Dispatch) call(ctx context.Context, method, path string, input any, ope
 			return ErrInvalid
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(a.Origin, "/")+"/api/v1/internal/commerce/dispatch"+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(a.Origin, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		return ErrUnavailable
+	}
+	if method != http.MethodGet {
+		req.GetBody = nil // Unknown mutations must be reconciled, never transparently replayed.
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", operation)
