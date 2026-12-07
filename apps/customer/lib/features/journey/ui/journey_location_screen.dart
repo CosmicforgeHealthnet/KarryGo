@@ -1,3 +1,4 @@
+import '../../../shared/location_address.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../../shared/design/customer_journey.dart';
@@ -104,7 +105,7 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
     subtitle: Padding(
       padding: const EdgeInsets.only(top: 5),
       child: Text(
-        value.isEmpty ? 'Choose an address' : value,
+        isReadableAddress(value) ? value : 'Choose an address',
         style: TextStyle(
           fontSize: 16,
           height: 1.4,
@@ -119,8 +120,8 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
   @override
   Widget build(BuildContext context) {
     final ready =
-        widget.pickup.isNotEmpty &&
-        widget.dropoff.isNotEmpty &&
+        isReadableAddress(widget.pickup) &&
+        isReadableAddress(widget.dropoff) &&
         (widget.pickupLat != 0 || widget.pickupLng != 0) &&
         (widget.dropoffLat != 0 || widget.dropoffLng != 0);
     return JourneyPage(

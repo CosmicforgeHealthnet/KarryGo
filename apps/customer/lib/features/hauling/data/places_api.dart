@@ -1,3 +1,5 @@
+import '../../../shared/location_address.dart';
+import 'device_address_lookup.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
@@ -24,9 +26,10 @@ class PlacesApiException implements Exception {
 }
 
 class PlacesApi {
-  const PlacesApi({required this.apiKey});
+  const PlacesApi({required this.apiKey, this.deviceAddressLookup});
 
   final String apiKey;
+  final DeviceAddressLookup? deviceAddressLookup;
 
   Future<List<PlaceSuggestion>> autocomplete(String query) async {
     if (query.trim().isEmpty) return const [];
@@ -134,9 +137,18 @@ class PlacesApi {
   }
 
   /// Reverse-geocodes coordinates to a human-readable formatted address.
-  /// Returns null on any failure (missing key, network, non-OK status) so the
-  /// caller can fall back to a generic label.
+  /// Uses the platform geocoder first, then the configured web service.
+  /// If neither resolves a street, the caller must collect the full address.
   Future<String?> reverseGeocode(double lat, double lng) async {
+    try {
+      final address = await (deviceAddressLookup ?? lookupDeviceAddress)(
+        lat,
+        lng,
+      ).timeout(const Duration(seconds: 5));
+      if (address != null && isReadableAddress(address)) return address.trim();
+    } catch (_) {
+      // Continue with the web service when the platform cannot answer.
+    }
     if (apiKey.isEmpty) return null;
     final uri = Uri.https('maps.googleapis.com', '/maps/api/geocode/json', {
       'latlng': '$lat,$lng',
@@ -147,11 +159,7 @@ class PlacesApi {
     try {
       response = await http.get(uri).timeout(const Duration(seconds: 8));
     } catch (e) {
-      developer.log(
-        'Reverse geocode network error',
-        name: 'PlacesApi',
-        error: e,
-      );
+      developer.log('Reverse geocode network error', name: 'PlacesApi');
       return null;
     }
     if (response.statusCode != 200) return null;
@@ -164,7 +172,8 @@ class PlacesApi {
     }
     final results = body['results'] as List<dynamic>? ?? [];
     if (results.isEmpty) return null;
-    return (results.first as Map<String, dynamic>)['formatted_address']
-        as String?;
+    final address =
+        (results.first as Map<String, dynamic>)['formatted_address'] as String?;
+    return address != null && isReadableAddress(address) ? address : null;
   }
 }

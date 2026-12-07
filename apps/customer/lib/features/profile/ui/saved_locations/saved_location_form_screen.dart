@@ -1,3 +1,4 @@
+import '../../../../shared/location_address.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../profile_design.dart';
 import '../../../mock/customer_mock_scope.dart';
@@ -49,16 +50,11 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
 
   bool get _hasPin => !(_latitude == 0 && _longitude == 0);
 
-  static bool _isCoordinateLabel(String value) => RegExp(
-    r'^\s*[+-]?\d+(?:\.\d+)?\s*,\s*[+-]?\d+(?:\.\d+)?\s*$',
-  ).hasMatch(value);
-
   bool get _canSave =>
       !_saving &&
       !_deleting &&
       _titleCtrl.text.trim().isNotEmpty &&
-      _address.trim().isNotEmpty &&
-      !_isCoordinateLabel(_address) &&
+      isReadableAddress(_address) &&
       _hasPin;
 
   @override
@@ -77,7 +73,7 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
     );
     _address =
         existing?.address ?? (mock ? '12 Admiralty Way, Lekki, Lagos' : '');
-    if (_isCoordinateLabel(_address)) {
+    if (!isReadableAddress(_address)) {
       _address = '';
       _addressCtrl.clear();
     }

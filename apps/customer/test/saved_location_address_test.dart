@@ -84,6 +84,9 @@ void main() {
             widget.decoration?.hintText == 'House number, street and area',
       );
       await tester.ensureVisible(address);
+      await tester.enterText(address, '23');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
       await tester.enterText(address, '12 Test Street, Lagos');
       await tester.pump();
       expect(tester.widget<FilledButton>(save).onPressed, isNotNull);

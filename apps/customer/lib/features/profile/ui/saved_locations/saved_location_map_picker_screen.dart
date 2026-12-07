@@ -1,3 +1,4 @@
+import '../../../../shared/location_address.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../mock/customer_mock_scope.dart';
 import 'dart:async';
@@ -112,7 +113,7 @@ class _SavedLocationMapPickerScreenState
           _suggestions = [];
           _suggestionsError = e.status == 'NETWORK_ERROR'
               ? 'No internet connection for location search.'
-              : 'Could not load suggestions.';
+              : 'Search is unavailable. Move the map to choose a spot.';
           _suggestionsLoading = false;
         });
       }
@@ -245,7 +246,7 @@ class _SavedLocationMapPickerScreenState
         (_selected!.latitude - selected.latitude).abs() < 0.00001 &&
         (_selected!.longitude - selected.longitude).abs() < 0.00001;
     var address = addressMatchesPin ? _selectedAddress : '';
-    if (address.isEmpty) {
+    if (!isReadableAddress(address)) {
       setState(() => _resolving = true);
       try {
         address =
@@ -261,7 +262,7 @@ class _SavedLocationMapPickerScreenState
       }
     }
     if (!mounted) return;
-    if (address.trim().isEmpty || _coordinateLabel.hasMatch(address)) {
+    if (!isReadableAddress(address)) {
       final entered = await showDialog<String>(
         context: context,
         builder: (_) => const _StreetAddressDialog(),
@@ -751,10 +752,6 @@ class _SuggestionsErrorCard extends StatelessWidget {
   }
 }
 
-final _coordinateLabel = RegExp(
-  r'^\s*[+-]?\d+(?:\.\d+)?\s*,\s*[+-]?\d+(?:\.\d+)?\s*$',
-);
-
 class _StreetAddressDialog extends StatefulWidget {
   const _StreetAddressDialog();
 
@@ -774,7 +771,7 @@ class _StreetAddressDialogState extends State<_StreetAddressDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add the street address'),
+    title: const Text('Full address'),
     scrollable: true,
     content: Form(
       key: _form,
@@ -782,7 +779,7 @@ class _StreetAddressDialogState extends State<_StreetAddressDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Your pin is selected. Enter the address for this spot.'),
+          const Text('Add the street name and area for this pin.'),
           const SizedBox(height: 16),
           TextFormField(
             controller: _address,
@@ -791,13 +788,10 @@ class _StreetAddressDialogState extends State<_StreetAddressDialog> {
             maxLines: 2,
             decoration: const InputDecoration(
               labelText: 'Street address',
-              hintText: 'House number, street and area',
+              hintText: '12 Admiralty Way, Lekki, Lagos',
             ),
-            validator: (value) =>
-                value == null ||
-                    value.trim().isEmpty ||
-                    _coordinateLabel.hasMatch(value)
-                ? 'Enter a street address.'
+            validator: (value) => value == null || !isReadableAddress(value)
+                ? 'Enter the street name and area.'
                 : null,
           ),
         ],
