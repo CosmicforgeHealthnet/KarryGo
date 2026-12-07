@@ -139,6 +139,7 @@ const (
 )
 
 type Service struct {
+	receiverContacts ReceiverContactResolver
 	repository       Repository
 	storage          ProofStorage
 	events           TripEventPublisher
@@ -213,6 +214,13 @@ func tripNotifyData(trip *Trip) map[string]interface{} {
 }
 
 func (s *Service) HandleRequestAccepted(ctx context.Context, event RequestAcceptedEvent) (*Trip, error) {
+	if source, ok := s.repository.(commerceAcceptedSource); ok {
+		var err error
+		event, err = resolveAcceptedCommerceReceiver(ctx, event, source, s.receiverContacts)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := validateAcceptedEvent(event); err != nil {
 		return nil, err
 	}

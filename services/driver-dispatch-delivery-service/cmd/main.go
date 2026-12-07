@@ -249,6 +249,7 @@ func main() {
 		WithManagedSettlement(
 			tripfeature.ManagedSettlementConfig{Enabled: cfg.DispatchManagedSettlementEnabled},
 			managedHandoff)
+	tripService.WithReceiverContactResolver(tripfeature.NewCustomerReceiverContact(cfg.CustomerServiceURL, cfg.CustomerServiceSecret, cfg.ExternalServiceTimeout))
 	tripfeature.StartSubscribers(ctx, redisClient, tripService)
 
 	// Rider request push: real notification-service sender when configured,
@@ -426,6 +427,7 @@ func main() {
 	}
 
 	engine := router.New(cfg, db, redisClient, authService, requestService, tripService, bookingService, mediaClient)
+	go tripService.RunAcceptedCommerceRecovery(ctx, 15*time.Second)
 	ownerAdmin, err := adminresources.Runtime(ctx, db)
 	if err != nil {
 		log.Fatal("Dispatch owner admin configuration invalid")
