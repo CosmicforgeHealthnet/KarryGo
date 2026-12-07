@@ -14,6 +14,7 @@ import '../../../commerce/ui/commerce_scope.dart';
 import '../../../dispatch/state/dispatch_booking_controller.dart';
 import '../../../dispatch/ui/dispatch_flow_screen.dart';
 import '../../../hauling/data/places_api.dart';
+import '../../../../shared/location_address.dart';
 import '../../../hauling/state/hauling_booking_controller.dart';
 import '../../../hauling/ui/hauling_flow_screen.dart';
 import '../../../notifications/state/notification_controller.dart';
@@ -53,7 +54,8 @@ class CustomerHomeTab extends StatefulWidget {
   final PlacesApi placesApi;
   final WalletApi? walletApi;
   final VoidCallback? onWallet;
-  final VoidCallback? onNotifications, onProfile, onTrips, onSavedPlaces;
+  final VoidCallback? onNotifications, onProfile, onTrips;
+  final Future<void> Function()? onSavedPlaces;
 
   /// Drives the unread badge on the header bell.
   final NotificationController? notificationController;
@@ -104,20 +106,63 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
         : authApi.getSavedLocations(accessToken: token);
   }
 
-  void _rideTo(BuildContext context, SavedLocation place) {
-    // Same resume rule as the ride tile: never wipe a ride in progress.
-    final booking = taxiController.state.activeBooking;
-    if (booking == null || booking.status.isTerminal) {
-      taxiController.reset();
-      taxiController.startTaxiFlow();
-      taxiController.selectMode(TaxiRideMode.ride);
-      taxiController.setDropoff(
-        address: place.address,
-        lat: place.latitude,
-        lng: place.longitude,
-      );
+  bool _openingSavedPlace = false;
+
+  Future<void> _manageSavedPlaces() async {
+    await widget.onSavedPlaces?.call();
+    if (!mounted) return;
+    setState(() {
+      _placesToken = null;
+      _loadPlaces();
+    });
+  }
+
+  Future<void> _rideTo(BuildContext context, SavedLocation place) async {
+    if (_openingSavedPlace) return;
+    _openingSavedPlace = true;
+    try {
+      var address = place.address;
+      final booking = taxiController.state.activeBooking;
+      if (booking == null || booking.status.isTerminal) {
+        if (!isReadableAddress(address)) {
+          try {
+            address =
+                await widget.placesApi
+                    .reverseGeocode(place.latitude, place.longitude)
+                    .timeout(const Duration(seconds: 6)) ??
+                '';
+          } catch (_) {
+            address = '';
+          }
+          if (!mounted || !context.mounted) return;
+          if (!isReadableAddress(address)) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Update this saved address using Manage, then try again.',
+                ),
+              ),
+            );
+            return;
+          }
+        }
+        if (!mounted || !context.mounted) return;
+        final current = taxiController.state.activeBooking;
+        if (current == null || current.status.isTerminal) {
+          taxiController.reset();
+          taxiController.startTaxiFlow();
+          taxiController.selectMode(TaxiRideMode.ride);
+          taxiController.setDropoff(
+            address: address,
+            lat: place.latitude,
+            lng: place.longitude,
+          );
+        }
+      }
+      if (mounted && context.mounted) _openTaxiFlow(context);
+    } finally {
+      _openingSavedPlace = false;
     }
-    _openTaxiFlow(context);
   }
 
   void _openCommerce(BuildContext context, CommerceDomain domain) {
@@ -244,7 +289,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
               walletApi: walletApi,
               token: state.session!.accessToken,
               places: _places,
-              onPlaces: widget.onSavedPlaces,
+              onPlaces: _manageSavedPlaces,
               onPlaceSelected: (place) => _rideTo(context, place),
               onWallet: widget.onWallet,
             ),
@@ -263,7 +308,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
       onNotifications: widget.onNotifications,
       onProfile: widget.onProfile,
       onTrips: widget.onTrips,
-      onSavedPlaces: widget.onSavedPlaces,
+      onSavedPlaces: _manageSavedPlaces,
       onServiceTap: (index) => _onServiceTap(context, index),
       activeBookings: ListenableBuilder(
         listenable: Listenable.merge([

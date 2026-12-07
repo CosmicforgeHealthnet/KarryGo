@@ -33,28 +33,41 @@ void main() {
     );
     SavedLocation? selected;
     var managed = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: HomePersonalSection(
-              authApi: CustomerAuthApi(config: config, client: client),
-              walletApi: WalletApi(config: config, client: client),
-              token: 'test-session',
-              places: Future.value([place]),
-              onPlaces: () => managed++,
-              onPlaceSelected: (value) => selected = value,
-            ),
+    Widget page(List<SavedLocation> saved) => MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: HomePersonalSection(
+            authApi: CustomerAuthApi(config: config, client: client),
+            walletApi: WalletApi(config: config, client: client),
+            token: 'test-session',
+            places: Future.value(saved),
+            onPlaces: () => managed++,
+            onPlaceSelected: (value) => selected = value,
           ),
         ),
       ),
     );
+    await tester.pumpWidget(page([place]));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Work'));
     expect(selected, same(place));
     expect(managed, 0);
     await tester.tap(find.text('Manage'));
     expect(managed, 1);
+    const updated = SavedLocation(
+      id: 'work',
+      title: 'Work',
+      address: 'Updated street address',
+      latitude: 6.4475,
+      longitude: 3.4724,
+      description: '',
+    );
+    await tester.pumpWidget(page([updated]));
+    await tester.pumpAndSettle();
+    expect(find.text('Updated street address'), findsOneWidget);
+    expect(find.text(place.address), findsNothing);
+    await tester.tap(find.text('Work'));
+    expect(selected, same(updated));
     expect(tester.takeException(), isNull);
   });
 }

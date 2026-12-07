@@ -39,6 +39,18 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant HomePersonalSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.token != oldWidget.token) {
+      _load();
+    } else if (widget.places != oldWidget.places) {
+      _places =
+          widget.places ??
+          widget.authApi.getSavedLocations(accessToken: widget.token);
+    }
+  }
+
   void _load() {
     _places =
         widget.places ??

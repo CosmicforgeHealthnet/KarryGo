@@ -200,15 +200,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             onRegisterServiceLauncher: (open) => _openService = open,
             onSavedPlaces: session == null
                 ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => SavedLocationsScreen(
-                        session: session,
-                        api: widget.authApi,
-                        placesApi: widget.placesApi,
+                : () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => SavedLocationsScreen(
+                          session: session,
+                          api: widget.authApi,
+                          placesApi: widget.placesApi,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
             state: widget.state,
             controller: widget.controller,
             haulingController: widget.haulingController,
