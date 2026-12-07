@@ -18,6 +18,7 @@ import '../../../hauling/state/hauling_booking_controller.dart';
 import '../../../hauling/ui/hauling_flow_screen.dart';
 import '../../../notifications/state/notification_controller.dart';
 import '../../../taxi/state/taxi_booking_controller.dart';
+import '../../../taxi/models/taxi_models.dart';
 import '../../../taxi/ui/taxi_flow_screen.dart';
 import '../widgets/customer_home_content.dart';
 
@@ -105,9 +106,11 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
 
   void _rideTo(BuildContext context, SavedLocation place) {
     // Same resume rule as the ride tile: never wipe a ride in progress.
-    if (taxiController.state.status == TaxiFlowStatus.idle) {
+    final booking = taxiController.state.activeBooking;
+    if (booking == null || booking.status.isTerminal) {
       taxiController.reset();
       taxiController.startTaxiFlow();
+      taxiController.selectMode(TaxiRideMode.ride);
       taxiController.setDropoff(
         address: place.address,
         lat: place.latitude,
@@ -242,6 +245,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
               token: state.session!.accessToken,
               places: _places,
               onPlaces: widget.onSavedPlaces,
+              onPlaceSelected: (place) => _rideTo(context, place),
               onWallet: widget.onWallet,
             ),
       firstName: state.session?.customer.firstName ?? state.profileFirstName,

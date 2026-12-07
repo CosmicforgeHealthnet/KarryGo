@@ -1,4 +1,6 @@
-String dashboardLabel(Object? value) => (value?.toString() ?? '')
+String dashboardLabel(Object? value) => value == 'SENT_TO_VENDOR'
+    ? 'Awaiting acceptance'
+    : (value?.toString() ?? '')
     .toLowerCase()
     .split('_')
     .map(

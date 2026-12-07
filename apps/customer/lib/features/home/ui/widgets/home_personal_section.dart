@@ -14,6 +14,7 @@ class HomePersonalSection extends StatefulWidget {
     required this.token,
     this.places,
     this.onPlaces,
+    this.onPlaceSelected,
     this.onWallet,
   });
   final CustomerAuthApi authApi;
@@ -24,6 +25,7 @@ class HomePersonalSection extends StatefulWidget {
   /// absent.
   final Future<List<SavedLocation>>? places;
   final VoidCallback? onPlaces, onWallet;
+  final ValueChanged<SavedLocation>? onPlaceSelected;
   @override
   State<HomePersonalSection> createState() => _HomePersonalSectionState();
 }
@@ -52,7 +54,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
         children: [
           Expanded(
             child: Text(
-              'Your usual places',
+              'Saved places',
               style: TextStyle(
                 color: customerColor(
                   context,
@@ -110,7 +112,13 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
               for (var i = 0; i < places.length.clamp(0, 2); i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 9),
-                  child: _place(places[i].title, places[i].address),
+                  child: _place(
+                    places[i].title,
+                    places[i].address,
+                    onTap: widget.onPlaceSelected == null
+                        ? widget.onPlaces
+                        : () => widget.onPlaceSelected!(places[i]),
+                  ),
                 ),
             ],
           );
@@ -190,74 +198,75 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
       ),
     ],
   );
-  Widget _place(String title, String address) => Material(
-    color: customerColor(
-      context,
-      Colors.white,
-      role: CustomerColorRole.surface,
-    ),
-    borderRadius: BorderRadius.circular(18),
-    child: InkWell(
-      onTap: widget.onPlaces,
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Row(
-          children: [
-            CustomerIcon(
-              title.toLowerCase() == 'home'
-                  ? CustomerSymbol.home
-                  : CustomerSymbol.pin,
-              size: 23,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: customerColor(
-                        context,
-                        Color(0xFF092339),
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    address,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: customerColor(
-                        context,
-                        Color(0xFF677784),
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            CustomerIcon(
-              CustomerSymbol.arrow,
-              size: 17,
-              color: customerColor(
-                context,
-                Color(0xFF677784),
-                role: CustomerColorRole.foreground,
-              ),
-            ),
-          ],
+  Widget _place(String title, String address, {VoidCallback? onTap}) =>
+      Material(
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
         ),
-      ),
-    ),
-  );
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap ?? widget.onPlaces,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.all(15),
+            child: Row(
+              children: [
+                CustomerIcon(
+                  title.toLowerCase() == 'home'
+                      ? CustomerSymbol.home
+                      : CustomerSymbol.pin,
+                  size: 23,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: customerColor(
+                            context,
+                            Color(0xFF092339),
+                            role: CustomerColorRole.foreground,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: customerColor(
+                            context,
+                            Color(0xFF677784),
+                            role: CustomerColorRole.foreground,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                CustomerIcon(
+                  CustomerSymbol.arrow,
+                  size: 17,
+                  color: customerColor(
+                    context,
+                    Color(0xFF677784),
+                    role: CustomerColorRole.foreground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
   Widget _retry(String message, VoidCallback retry) => Row(
     children: [
       Expanded(
