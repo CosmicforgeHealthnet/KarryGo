@@ -130,68 +130,22 @@ class _SplashScreen extends StatelessWidget {
   const _SplashScreen();
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: (KarryamColors.navy).forSurface(context),
-    body: DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(.9, .6),
-          radius: .9,
-          colors: [
-            (Color(0xFF0A424F)).forSurface(context),
-            (KarryamColors.navy).forSurface(context),
-          ],
-        ),
-      ),
-      child: SafeArea(
+    backgroundColor: KarryamColors.navy.forSurface(context),
+    body: SafeArea(
+      child: Center(
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const KarryamLogo(width: 252),
-                    const SizedBox(height: 25),
-                    Text(
-                      'FOR YOUR BUSINESS',
-                      style: TextStyle(
-                        fontSize: 12,
-                        letterSpacing: 3,
-                        color: (KarryamColors.border).forInk(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            const KarryamLogo(width: 220),
+            const SizedBox(height: 28),
             SizedBox.square(
               dimension: 20,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: (KarryamColors.teal).forInk(context),
+                color: KarryamColors.teal.forInk(context),
                 semanticsLabel: 'Starting Karryam',
               ),
             ),
-            const SizedBox(height: 28),
-            Text(
-              'MOVEMENT INTELLIGENCE\nFOR A BRIGHTER TOMORROW',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10,
-                height: 1.7,
-                letterSpacing: 1.4,
-                color: (KarryamColors.border).forInk(context),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'A CosmicForge Brand',
-              style: TextStyle(
-                fontSize: 10,
-                color: (KarryamColors.gray).forInk(context),
-              ),
-            ),
-            const SizedBox(height: 36),
           ],
         ),
       ),

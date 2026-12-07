@@ -174,10 +174,10 @@ class FoodRestaurantCard extends StatelessWidget {
                   ),
                   child: Text(
                     store.canOrder
-                        ? 'Taking orders'
+                        ? 'Open now'
                         : store.isOpen
                         ? 'Orders paused'
-                        : 'Closed',
+                        : 'Closed now',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

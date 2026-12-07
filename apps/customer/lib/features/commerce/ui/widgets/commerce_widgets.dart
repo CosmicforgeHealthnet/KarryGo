@@ -412,10 +412,10 @@ class StorefrontCard extends StatelessWidget {
                         ),
                         child: Text(
                           s.canOrder
-                              ? 'Taking orders'
+                              ? 'Open now'
                               : s.isOpen
                               ? 'Orders paused'
-                              : 'Closed',
+                              : 'Closed now',
                           style: TextStyle(
                             color: customerColor(
                               context,

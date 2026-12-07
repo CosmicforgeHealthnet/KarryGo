@@ -11,7 +11,7 @@ import 'commerce_fixes_test.dart' as fixture;
 
 void main() {
   testWidgets(
-    'an empty capability does not prevent switching to an orderable menu',
+    'opening a store skips an empty category to show its populated menu',
     (tester) async {
       final requests = <http.Request>[];
       final controller = await fixture.buildController((request) {
@@ -70,9 +70,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Nothing on the menu right now'), findsOneWidget);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Restaurant menu'));
-      await tester.pumpAndSettle();
       expect(
         requests
             .where((r) => r.url.path.endsWith('/catalogue'))
@@ -81,6 +78,12 @@ void main() {
       );
       expect(find.text('Regression Jollof'), findsOneWidget);
       expect(find.text('Nothing on the menu right now'), findsNothing);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Fast food'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing on the menu right now'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Restaurant menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Regression Jollof'), findsOneWidget);
     },
   );
 }

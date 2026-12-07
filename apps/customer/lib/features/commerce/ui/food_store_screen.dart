@@ -39,7 +39,7 @@ class _FoodStoreScreenState extends State<FoodStoreScreen> {
   late String _capability = widget.storefront.capabilities.isNotEmpty
       ? widget.storefront.capabilities.first
       : 'RESTAURANT';
-  late Future<FoodCatalogue> _catalogue = _load();
+  late Future<FoodCatalogue> _catalogue = _load(chooseAvailableCategory: true);
   late final _menuSearch = TextEditingController(text: widget.initialQuery);
   String? _section;
   @override
@@ -48,14 +48,34 @@ class _FoodStoreScreenState extends State<FoodStoreScreen> {
     super.dispose();
   }
 
-  Future<FoodCatalogue> _load() async {
+  Future<FoodCatalogue> _load({bool chooseAvailableCategory = false}) async {
     final token = widget.scope.controller.accessToken();
     if (token == null) throw 'Please sign in again.';
-    return widget.scope.controller.api.getFoodCatalogue(
-      accessToken: token,
-      branchId: widget.storefront.branchId,
-      capability: _capability,
+    Future<FoodCatalogue> fetch(String capability) =>
+        widget.scope.controller.api.getFoodCatalogue(
+          accessToken: token,
+          branchId: widget.storefront.branchId,
+          capability: capability,
+        );
+    final catalogue = await fetch(_capability);
+    bool hasItems(FoodCatalogue value) => value.menus.any(
+      (menu) => menu.sections.any((section) => section.items.isNotEmpty),
     );
+    if (chooseAvailableCategory && !hasItems(catalogue)) {
+      for (final capability in widget.storefront.capabilities) {
+        if (capability == _capability) continue;
+        try {
+          final alternative = await fetch(capability);
+          if (hasItems(alternative)) {
+            _capability = capability;
+            return alternative;
+          }
+        } catch (_) {
+          // Keep the loaded menu available if another category cannot load.
+        }
+      }
+    }
+    return catalogue;
   }
 
   void _reload() {
@@ -423,10 +443,10 @@ class _StoreHeader extends StatelessWidget {
           ),
           Text(
             storefront.canOrder
-                ? 'Taking orders'
+                ? 'Open now'
                 : storefront.isOpen
                 ? 'Orders paused'
-                : 'Closed',
+                : 'Closed now',
             style: TextStyle(
               fontSize: 14,
               color: storefront.canOrder
@@ -443,10 +463,12 @@ class _StoreHeader extends StatelessWidget {
         ],
       ),
       if (!storefront.canOrder)
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 12),
           child: JourneyNotice(
-            'Ordering is paused. You can still browse the menu.',
+            storefront.isOpen
+                ? 'This store has paused orders. You can still browse the menu.'
+                : 'This store is not open right now. You can still browse the menu.',
             tone: JourneyTone.warning,
           ),
         ),

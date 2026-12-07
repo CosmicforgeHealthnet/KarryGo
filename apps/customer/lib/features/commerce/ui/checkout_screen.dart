@@ -303,6 +303,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           contentPadding: EdgeInsets.zero,
           leading: const CustomerIcon(CustomerSymbol.pin, size: 24),
           title: const Text('Delivery address', style: TextStyle(fontSize: 13)),
+          trailing: TextButton(
+            onPressed: () async {
+              if (await _leave() && mounted) Navigator.of(context).pop();
+            },
+            child: const Text('Change address'),
+          ),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 5),
             child: Text(

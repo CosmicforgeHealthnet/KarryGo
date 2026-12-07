@@ -575,6 +575,12 @@ void main() {
       await tester.tap(find.descendant(of: nav, matching: find.text('Orders')));
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Food & shop orders'));
+      await tester.pumpAndSettle();
+      expect(find.text('My orders'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: nav, matching: find.text('Home')));
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byKey(const ValueKey('home-alerts-button')));

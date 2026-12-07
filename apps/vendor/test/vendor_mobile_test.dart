@@ -309,12 +309,12 @@ void main() {
     final runtime = mockRuntime();
     await tester.pumpWidget(VendorMobileApp(runtime: runtime));
     await tester.pumpAndSettle();
-    expect(find.text('Explore Karryam'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
     expect(tester.takeException(), isNull);
     final background = tester
         .widget<Scaffold>(find.byType(Scaffold))
         .backgroundColor;
-    await tester.tap(find.text('Explore Karryam'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('Continue'), findsOneWidget);
     expect(

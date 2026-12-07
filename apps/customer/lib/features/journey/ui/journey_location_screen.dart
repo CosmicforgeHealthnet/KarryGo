@@ -128,10 +128,10 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
           ? 'Book a truck'
           : widget.delivery
           ? 'Send a parcel'
-          : 'Where are we going?',
+          : 'Book a ride',
       subtitle: widget.delivery
-          ? 'Where are we collecting and delivering?'
-          : 'Choose your stops. Then find the ride that suits you.',
+          ? 'Choose pickup and delivery addresses.'
+          : 'Choose pickup and destination addresses.',
       step: 1,
       steps: widget.truck ? 4 : 3,
       onBack: widget.onBack,

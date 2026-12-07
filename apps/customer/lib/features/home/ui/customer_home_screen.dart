@@ -1,3 +1,5 @@
+import '../../commerce/ui/orders_screen.dart';
+import '../../commerce/ui/commerce_scope.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../wallet/ui/customer_wallet_screen.dart';
 import '../../profile/ui/saved_locations/saved_locations_screen.dart';
@@ -73,7 +75,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+      backgroundColor: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -86,7 +92,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
-                  color: customerColor(context, const Color(0xFF0B1F44), role: CustomerColorRole.foreground),
+                  color: customerColor(
+                    context,
+                    const Color(0xFF0B1F44),
+                    role: CustomerColorRole.foreground,
+                  ),
                 ),
               ),
               const SizedBox(height: 18),
@@ -110,11 +120,23 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                 width: 56,
                                 height: 56,
                                 decoration: BoxDecoration(
-                                  color: customerColor(context, const Color(0xFFE6F9F6), role: CustomerColorRole.brandSurface),
+                                  color: customerColor(
+                                    context,
+                                    const Color(0xFFE6F9F6),
+                                    role: CustomerColorRole.brandSurface,
+                                  ),
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                                 child: Center(
-                                  child: CustomerIcon(symbol, size: 26, color: customerColor(context, const Color(0xFF007D6D), role: CustomerColorRole.foreground)),
+                                  child: CustomerIcon(
+                                    symbol,
+                                    size: 26,
+                                    color: customerColor(
+                                      context,
+                                      const Color(0xFF007D6D),
+                                      role: CustomerColorRole.foreground,
+                                    ),
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -123,7 +145,11 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
-                                  color: customerColor(context, const Color(0xFF0B1F44), role: CustomerColorRole.foreground),
+                                  color: customerColor(
+                                    context,
+                                    const Color(0xFF0B1F44),
+                                    role: CustomerColorRole.foreground,
+                                  ),
                                 ),
                               ),
                             ],
@@ -139,6 +165,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       ),
     );
   }
+
   void _selectTab(int index) {
     setState(() => _selectedIndex = index);
     if (index == 1) {
@@ -192,6 +219,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             placesApi: widget.placesApi,
           ),
           CustomerTripsTab(
+            onCommerceOrders: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => OrdersScreen(
+                  scope: CommerceScope(
+                    controller: widget.commerceController,
+                    authApi: widget.authApi,
+                    placesApi: widget.placesApi,
+                  ),
+                ),
+              ),
+            ),
             controller: widget.haulingController,
             dispatchController: widget.dispatchController,
             taxiController: widget.taxiController,
@@ -248,7 +286,11 @@ class _ProfilePlaceholder extends StatelessWidget {
       ),
       body: Center(
         child: CircularProgressIndicator(
-          color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
+          color: customerColor(
+            context,
+            CustomerFigmaColors.primary,
+            role: CustomerColorRole.surface,
+          ),
         ),
       ),
     );

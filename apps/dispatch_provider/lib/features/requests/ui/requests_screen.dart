@@ -63,8 +63,8 @@ class _RequestsScreenState extends State<RequestsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DeliveryCollectionHeader(
-            title: 'Opportunities',
-            subtitle: 'Choose your next delivery.',
+            title: 'Delivery requests',
+            subtitle: 'Accept a request to start a delivery.',
             action: IconButton(
               tooltip: 'Refresh opportunities',
               onPressed: _ctrl.isLoading ? null : _load,
@@ -80,7 +80,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                   _OpportunityTab.all: 'All',
                   _OpportunityTab.nearby: 'Under 5 km',
                   _OpportunityTab.assignments: 'Assignments',
-                  _OpportunityTab.commerce: 'Commerce',
+                  _OpportunityTab.commerce: 'Business offers',
                 }.entries)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -135,7 +135,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                 : EmptyStory.search,
             title: _tab == _OpportunityTab.all
                 ? 'No requests right now'
-                : 'No matching opportunities',
+                : 'No matching deliveries',
             message: _tab == _OpportunityTab.all
                 ? 'Available delivery requests will appear here.'
                 : 'Try another category or refresh the list.',

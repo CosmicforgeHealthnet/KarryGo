@@ -29,12 +29,14 @@ class CustomerTripsTab extends StatefulWidget {
     required this.dispatchController,
     required this.taxiController,
     required this.placesApi,
+    this.onCommerceOrders,
   });
 
   final HaulingBookingController controller;
   final DispatchBookingController dispatchController;
   final TaxiBookingController taxiController;
   final PlacesApi placesApi;
+  final VoidCallback? onCommerceOrders;
 
   @override
   State<CustomerTripsTab> createState() => _CustomerTripsTabState();
@@ -375,9 +377,18 @@ class _CustomerTripsTabState extends State<CustomerTripsTab>
                     ),
                   ),
                 const CustomerTabHeader(
-                  title: 'Trips',
-                  subtitle: 'Your rides and deliveries, all together.',
+                  title: 'Orders',
+                  subtitle: 'Your rides, deliveries and purchases.',
                 ),
+                if (widget.onCommerceOrders != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+                    child: OutlinedButton.icon(
+                      onPressed: widget.onCommerceOrders,
+                      icon: const Icon(Icons.shopping_bag_outlined),
+                      label: const Text('Food & shop orders'),
+                    ),
+                  ),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -486,7 +497,11 @@ class _CustomerTripsTabState extends State<CustomerTripsTab>
         )
         .toList();
     return RefreshIndicator(
-      color: customerColor(context, const Color(0xFF438773), role: CustomerColorRole.surface),
+      color: customerColor(
+        context,
+        const Color(0xFF438773),
+        role: CustomerColorRole.surface,
+      ),
       onRefresh: _load,
       child: filtered.isEmpty
           ? _EmptyOrLoading(loaded: _loadedOnce, message: emptyText)
