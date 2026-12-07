@@ -20,7 +20,11 @@ def configure(path):
     lines.extend(key+'='+value for key,value in changes.items())
     fd,name=tempfile.mkstemp(prefix='.routing-',dir=path.parent)
     try:
-        os.fchmod(fd,path.stat().st_mode & 0o777)
+        original=path.stat()
+        os.fchmod(fd,original.st_mode & 0o777)
+        created=os.fstat(fd)
+        if (created.st_uid,created.st_gid)!=(original.st_uid,original.st_gid):
+            os.fchown(fd,original.st_uid,original.st_gid)
         with os.fdopen(fd,'w') as output:output.write('\n'.join(lines)+'\n')
         os.replace(name,path)
     finally:
