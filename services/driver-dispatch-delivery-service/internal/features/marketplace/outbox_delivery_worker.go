@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"sort"
 	"time"
 
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/observability"
@@ -117,6 +118,7 @@ func (w *OutboxWorker) RunOnce(ctx context.Context) (returnedResult OutboxResult
 	}); err != nil {
 		return result, err
 	}
+	orderOutboxRows(claimed)
 	result.Claimed = len(claimed)
 
 	for index := range claimed {
@@ -155,7 +157,7 @@ func (w *OutboxWorker) deliverOne(ctx context.Context, row OutboxRow) (result De
 		logging.Structured("info", "dispatch_event_delivery", map[string]any{"event_id": row.ID, "attempt": row.AttemptCount, "outcome": observability.Bounded(string(result), "ACCEPTED", "DUPLICATE", "REJECTED", "UNKNOWN", "RETRYABLE")})
 	}()
 	if !w.deliverer.Configured() {
-		// Not the event's fault — leave it queued rather than burning attempts
+		// Not the event's fault â€” leave it queued rather than burning attempts
 		// against a target that does not exist yet.
 		return DeliveryRetryable, w.repo.MarkDeliveryFailed(ctx, w.repo.db, row.ID,
 			"delivery_target_not_configured", w.config.backoffFor(row.AttemptCount),
@@ -256,4 +258,21 @@ func (w *OutboxWorker) Run(ctx context.Context, interval time.Duration) error {
 			}
 		}
 	}
+}
+
+// UPDATE ... RETURNING does not preserve the claim CTE ordering. Deliver the
+// committed facts in creation order so pickup precedes delivery in each batch.
+func orderOutboxRows(rows []OutboxRow) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
+			if rows[i].AggregateID != rows[j].AggregateID {
+				return rows[i].AggregateID < rows[j].AggregateID
+			}
+			if rows[i].AggregateVersion != rows[j].AggregateVersion {
+				return rows[i].AggregateVersion < rows[j].AggregateVersion
+			}
+			return rows[i].ID < rows[j].ID
+		}
+		return rows[i].CreatedAt.Before(rows[j].CreatedAt)
+	})
 }

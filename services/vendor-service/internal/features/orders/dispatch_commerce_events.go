@@ -15,6 +15,8 @@ import (
 // DispatchCommerceEvent is the authenticated, versioned lifecycle envelope
 // delivered from Dispatch's transactional outbox.
 type DispatchCommerceEvent struct {
+	CorrelationID    string          `json:"correlationId,omitempty"`
+	CausationID      string          `json:"causationId,omitempty"`
 	EventID          string          `json:"eventId"`
 	EventType        string          `json:"eventType"`
 	SchemaVersion    int             `json:"schemaVersion"`
@@ -141,7 +143,7 @@ func (s *Service) ApplyDispatchCommerceEvent(ctx context.Context, envelope Dispa
 			})
 		}
 		if _, _, err = s.ApplyLogisticsEvent(ctx, event); err != nil {
-			return err
+			return dispatchProgressError(event.EventType, err)
 		}
 	}
 	return nil
@@ -301,4 +303,18 @@ func hashDispatchPayload(raw json.RawMessage) string {
 	}
 	sum := sha256.Sum256(canonical)
 	return hex.EncodeToString(sum[:])
+}
+
+// A valid source fact can arrive before its prerequisite pickup event. Keep
+// it retryable; declaring the envelope invalid would strand a delivered order.
+var errDispatchProgressPending = errors.New("dispatch progress prerequisite pending")
+
+func dispatchProgressError(eventType string, err error) error {
+	if errors.Is(err, ErrOrderConflict) {
+		switch eventType {
+		case "PICKED_UP", "DELIVERING", "DELIVERED":
+			return errDispatchProgressPending
+		}
+	}
+	return err
 }
