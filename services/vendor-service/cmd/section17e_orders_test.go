@@ -635,9 +635,21 @@ func TestSection17EOrders_VendorOrdersRunIndependentlyAndParentAggregates(t *tes
 		orders.TransitionReady, orders.TransitionHandover,
 		orders.TransitionDeliver, orders.TransitionComplete,
 	} {
-		current, aggregate, err = fixture.service.Advance(
-			ctx, actorA, current.ID, step, "", current.Version,
-		)
+		if step == orders.TransitionDeliver {
+			// Receiver-verified rider execution projects delivery; a generic
+			// vendor status command is no longer delivery evidence.
+			if _, _, refusal := fixture.service.Advance(ctx, actorA, current.ID, step, "", current.Version); !errors.Is(refusal, orders.ErrDeliveryVerificationRequired) {
+				t.Fatalf("manual delivery must be refused: %v", refusal)
+			}
+			err = fixture.service.ProjectVendorMissionAction(ctx, actorA.VendorID, actorA.StaffID, []string{current.ID}, "COMPLETE_DELIVERY")
+			if err == nil {
+				current, err = fixture.service.GetForVendor(ctx, actorA, current.ID)
+			}
+		} else {
+			current, aggregate, err = fixture.service.Advance(
+				ctx, actorA, current.ID, step, "", current.Version,
+			)
+		}
 		if err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}
