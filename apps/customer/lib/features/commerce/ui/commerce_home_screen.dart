@@ -66,7 +66,20 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
   Future<void> _chooseLocation() async {
     final picked = await showLocationPicker(context, widget.scope);
     if (picked == null) return;
-    widget.scope.controller.setLocation(picked);
+    final controller = widget.scope.controller;
+    final cart = controller.cart(_domain);
+    if (cart != null &&
+        cart.isEditable &&
+        picked.savedLocationId != null &&
+        cart.deliveryAddress?.sourceAddressRef != picked.savedLocationId) {
+      if (!await controller.setDeliveryAddress(
+        _domain,
+        picked.savedLocationId!,
+      )) {
+        return;
+      }
+    }
+    controller.setLocation(picked);
     await widget.scope.controller.loadStorefronts(_domain);
   }
 

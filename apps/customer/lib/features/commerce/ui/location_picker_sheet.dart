@@ -1,3 +1,5 @@
+import '../../profile/ui/saved_locations/saved_location_map_picker_screen.dart';
+import '../../../shared/location_address.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../mock/customer_mock_scope.dart';
 import 'package:flutter/material.dart';
@@ -82,24 +84,65 @@ class _LocationPickerState extends State<_LocationPicker> {
         throw 'Allow location access to use your current location.';
       }
       final position = await Geolocator.getCurrentPosition();
-      final label = await widget.scope.placesApi.reverseGeocode(
-        position.latitude,
-        position.longitude,
-      );
+      String? label;
+      try {
+        label = await widget.scope.placesApi.reverseGeocode(
+          position.latitude,
+          position.longitude,
+        );
+      } catch (_) {
+        // Keep the real GPS pin when address lookup is unavailable.
+      }
       if (!mounted) return;
-      Navigator.of(context).pop(
-        BrowseLocation(
-          latitude: position.latitude,
-          longitude: position.longitude,
-          label: label ?? 'Current location',
+      final session = widget.scope.controller.session;
+      if (session == null) return;
+      final saved = await Navigator.of(context).push<Object?>(
+        MaterialPageRoute(
+          builder: (_) => SavedLocationFormScreen(
+            session: session,
+            api: widget.scope.authApi,
+            placesApi: widget.scope.placesApi,
+            initialLocation: SavedLocationPickResult(
+              address: label != null && isReadableAddress(label) ? label : '',
+              latitude: position.latitude,
+              longitude: position.longitude,
+            ),
+          ),
         ),
       );
+      if (!mounted) return;
+      if (saved is SavedLocation) {
+        Navigator.of(context).pop(browseLocationFor(saved));
+      }
     } catch (error) {
+      if (!mounted) return;
       setState(
         () => _error = error is String ? error : 'Could not get your location.',
       );
     } finally {
       if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _chooseSaved(SavedLocation location) async {
+    if (isReadableAddress(location.address)) {
+      Navigator.of(context).pop(browseLocationFor(location));
+      return;
+    }
+    final session = widget.scope.controller.session;
+    if (session == null) return;
+    final saved = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute(
+        builder: (_) => SavedLocationFormScreen(
+          session: session,
+          api: widget.scope.authApi,
+          placesApi: widget.scope.placesApi,
+          existing: location,
+        ),
+      ),
+    );
+    if (mounted && saved is SavedLocation) {
+      Navigator.of(context).pop(browseLocationFor(saved));
     }
   }
 
@@ -215,9 +258,7 @@ class _LocationPickerState extends State<_LocationPicker> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            onTap: () => Navigator.of(
-                              context,
-                            ).pop(browseLocationFor(location)),
+                            onTap: () => _chooseSaved(location),
                           ),
                       ],
                     );

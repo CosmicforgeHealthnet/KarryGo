@@ -1,3 +1,4 @@
+import 'package:customer/features/profile/ui/saved_locations/saved_location_map_picker_screen.dart';
 import 'dart:convert';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:customer/features/auth/data/customer_auth_api.dart';
@@ -14,6 +15,7 @@ void main() {
     WidgetTester tester,
     List<http.Request> requests, {
     SavedLocation? existing,
+    SavedLocationPickResult? initialLocation,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -48,11 +50,38 @@ void main() {
           ),
           placesApi: const PlacesApi(apiKey: ''),
           existing: existing,
+          initialLocation: initialLocation,
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'confirmed current address saves the real GPS pin as a new place',
+    (tester) async {
+      final requests = <http.Request>[];
+      await openForm(
+        tester,
+        requests,
+        initialLocation: const SavedLocationPickResult(
+          address: '12 Market Road, Ibadan',
+          latitude: 7.401,
+          longitude: 3.901,
+        ),
+      );
+      expect(find.text('Confirm delivery address'), findsOneWidget);
+      final save = find.widgetWithText(FilledButton, 'Save place');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'POST');
+      final body = jsonDecode(requests.single.body);
+      expect(body['latitude'], 7.401);
+      expect(body['longitude'], 3.901);
+      expect(body['address'], '12 Market Road, Ibadan');
+    },
+  );
 
   testWidgets(
     'coordinate-only saved place needs a street address and keeps its pin',

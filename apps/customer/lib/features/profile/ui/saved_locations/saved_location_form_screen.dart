@@ -22,12 +22,14 @@ class SavedLocationFormScreen extends StatefulWidget {
     required this.api,
     required this.placesApi,
     this.existing,
+    this.initialLocation,
   });
 
   final CustomerSession session;
   final CustomerAuthApi api;
   final PlacesApi placesApi;
   final SavedLocation? existing;
+  final SavedLocationPickResult? initialLocation;
 
   @override
   State<SavedLocationFormScreen> createState() =>
@@ -62,23 +64,36 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
     super.initState();
     final existing = widget.existing;
     final mock = widget.placesApi is MockPlacesApi;
+    final initial = widget.initialLocation;
     _titleCtrl = TextEditingController(
-      text: existing?.title ?? (mock ? 'Gym' : ''),
+      text:
+          existing?.title ??
+          (initial != null
+              ? 'Current location'
+              : mock
+              ? 'Gym'
+              : ''),
     );
     _addressCtrl = TextEditingController(
-      text: existing?.address ?? (mock ? '12 Admiralty Way, Lekki, Lagos' : ''),
+      text:
+          existing?.address ??
+          initial?.address ??
+          (mock ? '12 Admiralty Way, Lekki, Lagos' : ''),
     );
     _descriptionCtrl = TextEditingController(
       text: existing?.description ?? (mock ? 'Main entrance' : ''),
     );
     _address =
-        existing?.address ?? (mock ? '12 Admiralty Way, Lekki, Lagos' : '');
+        existing?.address ??
+        initial?.address ??
+        (mock ? '12 Admiralty Way, Lekki, Lagos' : '');
     if (!isReadableAddress(_address)) {
       _address = '';
       _addressCtrl.clear();
     }
-    _latitude = existing?.latitude ?? (mock ? 6.4474 : 0);
-    _longitude = existing?.longitude ?? (mock ? 3.4723 : 0);
+    _latitude = existing?.latitude ?? initial?.latitude ?? (mock ? 6.4474 : 0);
+    _longitude =
+        existing?.longitude ?? initial?.longitude ?? (mock ? 3.4723 : 0);
   }
 
   @override
@@ -186,7 +201,11 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
 
   @override
   Widget build(BuildContext context) => JourneyPage(
-    title: _isEdit ? 'A familiar place.' : 'Somewhere you know.',
+    title: widget.initialLocation != null
+        ? 'Confirm delivery address'
+        : _isEdit
+        ? 'A familiar place.'
+        : 'Somewhere you know.',
     subtitle:
         'Give this place a name. We will keep the address ready for your next booking.',
     onBack: _saving || _deleting ? null : () => Navigator.pop(context),

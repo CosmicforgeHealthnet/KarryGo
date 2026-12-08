@@ -1,11 +1,11 @@
+import 'location_picker_sheet.dart';
+import '../../../shared/location_address.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../../shared/design/customer_journey.dart';
 import '../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
-import '../../auth/models/customer_auth_models.dart';
-import '../../profile/ui/saved_locations/saved_location_form_screen.dart';
 import '../models/cart.dart';
 import '../state/commerce_controller.dart';
 import 'food/food_cart_photo.dart';
@@ -45,8 +45,8 @@ class _CartScreenState extends State<CartScreen> {
     final saved = controller.location?.savedLocationId;
     if (cart != null &&
         cart.isEditable &&
-        cart.deliveryAddress == null &&
-        saved != null) {
+        saved != null &&
+        cart.deliveryAddress?.sourceAddressRef != saved) {
       await controller.setDeliveryAddress(_domain, saved);
     }
   }
@@ -61,69 +61,13 @@ class _CartScreenState extends State<CartScreen> {
 
   Future<void> _chooseAddress() async {
     final controller = widget.scope.controller;
-    final saved = await controller.loadSavedLocations();
-    if (!mounted) return;
-    final picked = await showModalBottomSheet<Object>(
-      context: context,
-      backgroundColor: customerColor(
-        context,
-        Colors.white,
-        role: CustomerColorRole.surface,
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text(
-              'Delivery address',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            for (final location in saved)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const CustomerIcon(CustomerSymbol.pin),
-                title: Text(
-                  location.title.isNotEmpty ? location.title : location.address,
-                ),
-                subtitle: Text(
-                  location.address,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: () => Navigator.pop(context, location),
-              ),
-            const SizedBox(height: 8),
-            FigmaSecondaryButton(
-              label: 'Add a new address',
-              onPressed: () => Navigator.pop(context, 'new'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || picked == null) return;
-    SavedLocation? location = picked is SavedLocation ? picked : null;
-    if (picked == 'new') {
-      final session = controller.session;
-      if (session == null) return;
-      final created = await Navigator.of(context).push<Object?>(
-        MaterialPageRoute(
-          builder: (_) => SavedLocationFormScreen(
-            session: session,
-            api: widget.scope.authApi,
-            placesApi: widget.scope.placesApi,
-          ),
-        ),
-      );
-      location = created is SavedLocation ? created : null;
-    }
-    if (location != null) {
-      await controller.setDeliveryAddress(_domain, location.id);
+    final picked = await showLocationPicker(context, widget.scope);
+    if (!mounted || picked?.savedLocationId == null) return;
+    if (await controller.setDeliveryAddress(
+      _domain,
+      picked!.savedLocationId!,
+    )) {
+      controller.setLocation(picked);
     }
   }
 
@@ -226,12 +170,17 @@ class _CartScreenState extends State<CartScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: FigmaPrimaryButton(
-                      label: cart.deliveryAddress == null
-                          ? 'Add a delivery address'
+                      label:
+                          cart.deliveryAddress == null ||
+                              !isReadableAddress(cart.deliveryAddress!.address)
+                          ? 'Confirm delivery address'
                           : 'Checkout',
                       onPressed: busy
                           ? null
-                          : cart.deliveryAddress == null
+                          : cart.deliveryAddress == null ||
+                                !isReadableAddress(
+                                  cart.deliveryAddress!.address,
+                                )
                           ? _chooseAddress
                           : () => Navigator.of(context).push(
                               MaterialPageRoute(
