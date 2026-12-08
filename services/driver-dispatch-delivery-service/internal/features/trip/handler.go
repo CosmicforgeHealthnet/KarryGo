@@ -36,6 +36,7 @@ func RegisterRoutes(engine *gin.Engine, tokens *authusecases.TokenUsecase, handl
 	trips.POST("/:id/start", handler.StartTrip)
 	trips.POST("/:id/proof", handler.SubmitProof)
 	trips.GET("/:id/proof", handler.GetProof)
+	trips.GET("/:id/proof/:kind", handler.GetProofFile)
 	trips.POST("/:id/complete", handler.CompleteTrip)
 	trips.POST("/:id/cancel", handler.CancelTrip)
 	trips.POST("/:id/rate-customer", handler.RateCustomer)
@@ -358,4 +359,16 @@ func requireDispatchProviderRole() gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+func (h *Handler) GetProofFile(c *gin.Context) {
+	file, contentType, err := h.service.OpenProviderProof(c.Request.Context(), c.Param("id"), authhttp.DispatchRiderID(c), c.Param("kind"))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	defer file.Close()
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.DataFromReader(http.StatusOK, -1, contentType, file, nil)
 }

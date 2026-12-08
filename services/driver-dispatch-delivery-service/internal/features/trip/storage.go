@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -200,4 +201,44 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// OpenProofFile reads only a file within the owner's exact trip proof directory.
+func (s *LocalProofStorage) OpenProofFile(providerID, tripID, reference string) (io.ReadCloser, string, error) {
+	if !strings.HasPrefix(reference, "local-private://") {
+		return nil, "", os.ErrNotExist
+	}
+	objectPath := strings.TrimPrefix(reference, "local-private://")
+	prefix := "trips/" + providerID + "/" + tripID + "/proof/"
+	if !strings.HasPrefix(objectPath, prefix) {
+		return nil, "", os.ErrNotExist
+	}
+	name := strings.TrimPrefix(objectPath, prefix)
+	if name == "" || name == "." || filepath.Base(name) != name || strings.ContainsAny(name, "/\\") {
+		return nil, "", os.ErrNotExist
+	}
+	clean, err := cleanProofStoragePath(objectPath)
+	if err != nil {
+		return nil, "", os.ErrNotExist
+	}
+	file, err := os.Open(filepath.Join(s.rootDir, filepath.FromSlash(clean)))
+	if err != nil {
+		return nil, "", err
+	}
+	header := make([]byte, 512)
+	n, err := file.Read(header)
+	if err != nil && err != io.EOF {
+		file.Close()
+		return nil, "", err
+	}
+	contentType := http.DetectContentType(header[:n])
+	if contentType != "image/jpeg" && contentType != "image/png" {
+		file.Close()
+		return nil, "", os.ErrNotExist
+	}
+	if _, err = file.Seek(0, io.SeekStart); err != nil {
+		file.Close()
+		return nil, "", err
+	}
+	return file, contentType, nil
 }

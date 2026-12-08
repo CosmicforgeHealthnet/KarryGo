@@ -1202,3 +1202,29 @@ func (s *Service) RateCustomer(ctx context.Context, tripID, providerID string, i
 
 	return rating, nil
 }
+
+// OpenProviderProof checks trip ownership before selecting its stored evidence reference.
+func (s *Service) OpenProviderProof(ctx context.Context, tripID, providerID, kind string) (io.ReadCloser, string, error) {
+	if kind != "photo" && kind != "signature" {
+		return nil, "", apperrors.NotFound("Evidence file not found.", nil)
+	}
+	proof, err := s.GetProviderProof(ctx, tripID, providerID)
+	if err != nil {
+		return nil, "", err
+	}
+	reference := proof.PhotoRef
+	if kind == "signature" {
+		reference = proof.SignatureRef
+	}
+	reader, ok := s.storage.(interface {
+		OpenProofFile(string, string, string) (io.ReadCloser, string, error)
+	})
+	if !ok {
+		return nil, "", apperrors.NotFound("Evidence file not available here.", nil)
+	}
+	file, contentType, err := reader.OpenProofFile(providerID, tripID, reference)
+	if err != nil {
+		return nil, "", apperrors.NotFound("Evidence file not found.", nil)
+	}
+	return file, contentType, nil
+}
