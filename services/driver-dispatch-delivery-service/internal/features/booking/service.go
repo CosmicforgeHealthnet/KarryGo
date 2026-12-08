@@ -822,6 +822,9 @@ func (s *Service) VerifyDriverAtPickup(ctx context.Context, customerID, id, code
 	if err != nil {
 		return BookingView{}, err
 	}
+	if kind := strings.ToLower(strings.TrimSpace(state.Booking.PackageType)); kind == "commerce" || kind == "commerce_manifest" {
+		return BookingView{}, apperrors.Forbidden("The shop confirms pickup for this order.", nil)
+	}
 	if s.trips == nil {
 		return BookingView{}, apperrors.Unavailable("Driver verification is temporarily unavailable.", nil)
 	}

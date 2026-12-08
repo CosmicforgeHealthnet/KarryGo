@@ -37,7 +37,8 @@ func (s *Service) settleOrRefundTerminalLeg(ctx context.Context, vendor VendorOr
 			if policyErr != nil {
 				return policyErr
 			}
-			record, policyErr := s.ensureAndExecuteRefundDecision(ctx, vendor, vendor.LogisticsMissionRef, "commerce-cancel-refund-"+vendor.ID, decision, true)
+			refundKey := cancellationRefundKey(vendor.ID, decision)
+			record, policyErr := s.ensureAndExecuteRefundDecision(ctx, vendor, vendor.LogisticsMissionRef, refundKey, decision, true)
 			if policyErr != nil || decision.SupportRequired {
 				return policyErr
 			}
@@ -175,4 +176,13 @@ func (s *Service) recoverTerminalPaymentLegs(ctx context.Context, limit int) (in
 		}
 	}
 	return count, nil
+}
+
+// Keep historical review evidence immutable while recovering shop cancellations
+// incorrectly sent to review. Wallet deduplicates this correction across retries.
+func cancellationRefundKey(vendorOrderID string, decision RefundPolicyDecision) string {
+	if decision.ReasonCode == "VENDOR_CANCELLED_BEFORE_HANDOVER" && decision.Automatic {
+		return "commerce-shop-cancel-refund-" + vendorOrderID
+	}
+	return "commerce-cancel-refund-" + vendorOrderID
 }

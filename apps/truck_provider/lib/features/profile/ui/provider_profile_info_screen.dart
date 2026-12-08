@@ -173,6 +173,9 @@ class _ProviderProfileInfoScreenState extends State<ProviderProfileInfoScreen> {
                               onPressed: _uploadingPhoto ? null : _changePhoto,
                               style: FilledButton.styleFrom(
                                 backgroundColor: kProviderGreen,
+                                // The theme's default minimum is full-width, which is
+                                // unbounded inside this Row and breaks layout.
+                                minimumSize: const Size(0, 40),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                                 padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
                               ),
@@ -188,6 +191,9 @@ class _ProviderProfileInfoScreenState extends State<ProviderProfileInfoScreen> {
                               },
                               style: FilledButton.styleFrom(
                                 backgroundColor: kProviderGreenSoft,
+                                // The theme's default minimum is full-width, which is
+                                // unbounded inside this Row and breaks layout.
+                                minimumSize: const Size(0, 40),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                                 padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
                               ),

@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/provider_appearance.dart';
+import '../core/tour/provider_tour_store.dart';
 import '../core/theme/karryam_theme.dart';
 import '../core/widgets/karryam_ui.dart';
 import '../features/referrals/data/referral_api.dart';
@@ -70,6 +72,13 @@ class _TruckProviderAppState extends State<TruckProviderApp>
   late final ProviderWalletApi _walletApi;
   late final ProviderSupportApi _supportApi;
   late final MediaUploadService _mediaUploadService;
+
+  // First-login spotlight tour (real shared-prefs flag; replayable from Profile).
+  late final AppTourController _tourController = AppTourController(
+    tourId: 'home.v1',
+    scope: 'truck.home.tour',
+    store: PrefsProviderTourStore(),
+  );
 
   bool _pushRegistered = false;
   StreamSubscription<String>? _fcmTokenRefreshSub;
@@ -258,6 +267,7 @@ class _TruckProviderAppState extends State<TruckProviderApp>
     _referralController.dispose();
     _tripsController.dispose();
     _notificationController.dispose();
+    _tourController.dispose();
     providerAppearance.removeListener(_onAppearanceChanged);
     _authApi.close();
     _providerApi.close();
@@ -378,6 +388,7 @@ class _TruckProviderAppState extends State<TruckProviderApp>
               tripsController: _tripsController,
               notificationController: _notificationController,
               tabRequests: _homeTabRequest,
+              tourController: _tourController,
             ),
           };
         },

@@ -58,6 +58,10 @@ class AppConfig {
     'SUPPORT_API_BASE_URL',
   );
 
+  static const _configuredReferralBaseUrl = String.fromEnvironment(
+    'REFERRAL_API_BASE_URL',
+  );
+
   /// Fallback when no dart-define is supplied.
   /// This dev machine's LAN IP, so a physical Android phone on the same Wi-Fi
   /// reaches the backend without adb-reverse tunnels. Note this is a bare
@@ -74,6 +78,10 @@ class AppConfig {
   /// support-dispute-service (disputes + live chat).
   static const developmentDefaultSupportBaseUrl =
       'http://192.168.1.112:8107/api/v1/support-disputes';
+
+  /// referral-service (code, dashboard). Accepts the rider's own login token.
+  static const developmentDefaultReferralBaseUrl =
+      'http://192.168.1.112:8114/api/v1/referrals';
 
   /// The resolved backend base URL.  dart-define always wins; falls back to
   /// [developmentDefaultApiBaseUrl] when not set.
@@ -104,6 +112,13 @@ class AppConfig {
     final configured = _configuredSupportBaseUrl.trim();
     if (configured.isNotEmpty) return _stripTrailingSlashes(configured);
     return developmentDefaultSupportBaseUrl;
+  }
+
+  /// The resolved referral-service base URL.
+  static String get referralBaseUrl {
+    final configured = _configuredReferralBaseUrl.trim();
+    if (configured.isNotEmpty) return _stripTrailingSlashes(configured);
+    return developmentDefaultReferralBaseUrl;
   }
 
   /// Short human-readable label describing which backend mode is active.

@@ -1,0 +1,74 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Customer assigned rider avatar",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/customer/dispatch/bookings/{id}/rider-avatar": {
+      "get": {
+        "operationId": "getCustomerAssignedRiderAvatar",
+        "description": "Returns the assigned rider photo for an owned active delivery. Private media references are resolved server-side.",
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assigned rider photo. Cache-Control: private, no-store.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Customer authentication required"
+          },
+          "404": {
+            "description": "Booking or photo unavailable"
+          },
+          "409": {
+            "description": "No active assigned rider"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "CustomerBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

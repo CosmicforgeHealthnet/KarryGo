@@ -154,3 +154,35 @@ func TestCommerceRefundRequestRejectsReleasedRecoveryOverflow(t *testing.T) {
 		t.Fatal("overflowing released recovery sources were accepted")
 	}
 }
+
+func TestShopCancellationRefundsUndeliveredPreparedOrder(t *testing.T) {
+	for _, status := range []VendorStatus{VendorStatusPreparing, VendorStatusReadyForPickup, VendorStatusReady} {
+		order := refundTestOrder()
+		order.Domain = "FOOD"
+		order.CancelledBy = string(CancelByVendor)
+		d, err := EvaluateCommerceRefundPolicy(RefundPolicyInput{Trigger: RefundTriggerVendorCancelled, Order: order, PreviousStatus: status, MaxAuthorizedMinor: 7500})
+		if err != nil || !d.Automatic || d.SupportRequired || d.CustomerRefundMinor != 7500 || d.Action != RefundActionAllocation {
+			t.Fatalf("status=%s decision=%+v err=%v", status, d, err)
+		}
+		if cancellationRefundKey(order.ID, d) != "commerce-shop-cancel-refund-vo-a" {
+			t.Fatal("correction must have a stable separate identity")
+		}
+	}
+}
+func TestCustomerCancellationOfPreparedFoodStillRequiresReview(t *testing.T) {
+	order := refundTestOrder()
+	order.Domain = "FOOD"
+	order.CancelledBy = string(CancelByCustomer)
+	d, err := EvaluateCommerceRefundPolicy(RefundPolicyInput{Trigger: RefundTriggerVendorCancelled, Order: order, PreviousStatus: VendorStatusReadyForPickup, MaxAuthorizedMinor: 7500})
+	if err != nil || d.Automatic || !d.SupportRequired || d.OutputMinor() != 0 {
+		t.Fatalf("decision=%+v err=%v", d, err)
+	}
+}
+func TestShopCancellationCannotAutomaticallyRefundDeliveredGoods(t *testing.T) {
+	order := refundTestOrder()
+	order.CancelledBy = string(CancelByVendor)
+	d, err := EvaluateCommerceRefundPolicy(RefundPolicyInput{Trigger: RefundTriggerVendorCancelled, Order: order, PreviousStatus: VendorStatusDelivered, MaxAuthorizedMinor: 7500})
+	if err != nil || d.Automatic || !d.SupportRequired {
+		t.Fatalf("decision=%+v err=%v", d, err)
+	}
+}

@@ -154,7 +154,7 @@ func EvaluateCommerceRefundPolicy(input RefundPolicyInput) (RefundPolicyDecision
 	base := RefundPolicyDecision{PolicyVersion: policyVersion, Trigger: input.Trigger, PlanVersion: input.PlanVersion}
 	switch input.Trigger {
 	case RefundTriggerVendorRejected, RefundTriggerVendorCancelled, RefundTriggerNoProvider:
-		if !beforePreparation(input.PreviousStatus) {
+		if !beforePreparation(input.PreviousStatus) && !shopCancelledBeforeHandover(input) {
 			base.Action, base.ReasonCode, base.SupportRequired = RefundActionSupport, "VALUE_CONSUMPTION_REQUIRES_REVIEW", true
 			if input.Trigger == RefundTriggerNoProvider {
 				base.ReasonCode = "NO_PROVIDER_AFTER_PREPARATION"
@@ -176,6 +176,9 @@ func EvaluateCommerceRefundPolicy(input RefundPolicyInput) (RefundPolicyDecision
 			decision.ReasonCode = "NO_PROVIDER_PREPARATION_NOT_STARTED"
 		default:
 			decision.ReasonCode = "VENDOR_CANCELLED_PREPARATION_NOT_STARTED"
+			if shopCancelledBeforeHandover(input) && !beforePreparation(input.PreviousStatus) {
+				decision.ReasonCode = "VENDOR_CANCELLED_BEFORE_HANDOVER"
+			}
 		}
 		return decision, decision.Validate()
 
@@ -350,6 +353,20 @@ func checkedMinorSum(values ...int64) (int64, bool) {
 // that was cancelled or rejected outright.
 func terminalRefundTrigger(trigger RefundPolicyTrigger) bool {
 	return trigger == RefundTriggerVendorCancelled || trigger == RefundTriggerVendorRejected || trigger == RefundTriggerNoProvider
+}
+
+// A shop withdrawing undelivered goods must not charge the customer for
+// preparation. Customer withdrawal and post-handover disputes remain distinct.
+func shopCancelledBeforeHandover(input RefundPolicyInput) bool {
+	if input.Trigger != RefundTriggerVendorCancelled || input.Order.CancelledBy != string(CancelByVendor) {
+		return false
+	}
+	switch input.PreviousStatus {
+	case VendorStatusCreated, VendorStatusPendingPayment, VendorStatusPaid, VendorStatusSentToVendor, VendorStatusAccepted,
+		VendorStatusPreparing, VendorStatusPicking, VendorStatusSubstitutionReq, VendorStatusAwaitingCustomer, VendorStatusPacking, VendorStatusReadyForPickup, VendorStatusReady:
+		return true
+	}
+	return false
 }
 
 func beforePreparation(status VendorStatus) bool {

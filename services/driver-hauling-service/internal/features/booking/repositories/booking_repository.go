@@ -560,9 +560,23 @@ func (r *PostgresBookingRepository) MarkDelivered(ctx context.Context, id, proof
 }
 
 func (r *PostgresBookingRepository) MarkCompleted(ctx context.Context, id string) (bookingmodels.Booking, error) {
+	// The provider's trip total is recounted in the same statement, so the
+	// figure on their profile cannot drift from the trips they completed. The
+	// recount reads the pre-update snapshot, which excludes this booking --
+	// hence the +1.
 	row := r.db.QueryRow(ctx, `
-		UPDATE haulage_bookings SET status=$2, completed_at=now(), updated_at=now()
-		WHERE id=$1 AND status=$3 RETURNING `+bookingSelectCols,
+		WITH done AS (
+			UPDATE haulage_bookings SET status=$2, completed_at=now(), updated_at=now()
+			WHERE id=$1 AND status=$3 RETURNING *
+		), counted AS (
+			UPDATE truck_providers tp
+			SET total_trips = (
+				SELECT count(*) FROM haulage_bookings hb
+				WHERE hb.provider_id = tp.id AND hb.status = $2
+			) + 1, updated_at = now()
+			FROM done WHERE tp.id = done.provider_id
+		)
+		SELECT `+bookingSelectCols+` FROM done`,
 		id, bookingmodels.StatusCompleted, bookingmodels.StatusDelivered)
 	return scanBookingNotFound(row)
 }
@@ -738,10 +752,25 @@ func (r *PostgresBookingRepository) CreateReview(ctx context.Context, rev bookin
 	if rev.ID == "" {
 		rev.ID = uuid.NewString()
 	}
+	// The provider's public rating is re-averaged in the same statement. The
+	// average reads the pre-insert snapshot, so the new review is added in by
+	// hand. Without this a review was stored but never moved the rating.
 	row := r.db.QueryRow(ctx, `
-		INSERT INTO booking_reviews (id, booking_id, customer_id, provider_id, rating, review_text, recommends_driver)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
-		RETURNING id::text, booking_id::text, customer_id::text, provider_id::text, rating, review_text, recommends_driver, created_at
+		WITH added AS (
+			INSERT INTO booking_reviews (id, booking_id, customer_id, provider_id, rating, review_text, recommends_driver)
+			VALUES ($1,$2,$3,$4,$5,$6,$7)
+			RETURNING id, booking_id, customer_id, provider_id, rating, review_text, recommends_driver, created_at
+		), rated AS (
+			UPDATE truck_providers tp
+			SET rating = ROUND((
+				(SELECT COALESCE(SUM(br.rating), 0) FROM booking_reviews br WHERE br.provider_id = tp.id) + added.rating
+			)::numeric / (
+				(SELECT count(*) FROM booking_reviews br WHERE br.provider_id = tp.id) + 1
+			), 2), updated_at = now()
+			FROM added WHERE tp.id = added.provider_id
+		)
+		SELECT id::text, booking_id::text, customer_id::text, provider_id::text, rating, review_text, recommends_driver, created_at
+		FROM added
 	`, rev.ID, rev.BookingID, rev.CustomerID, rev.ProviderID, rev.Rating, rev.ReviewText, rev.RecommendsDriver)
 
 	var out bookingmodels.BookingReview

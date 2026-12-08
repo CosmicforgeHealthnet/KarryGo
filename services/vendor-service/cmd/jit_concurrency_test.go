@@ -299,3 +299,27 @@ func assertAtMostOneCreatePerSlot(t *testing.T, env *jitEnv) {
 		}
 	}
 }
+
+// Evaluation must not return an in-flight create to COMMIT_DUE. That would
+// allow another worker to send the same mission while the first is waiting.
+func TestJITRace_EvaluationPreservesInFlightCommit(t *testing.T) {
+	env := newJITEnv(t, false, 4)
+	env.activate(t)
+	env.readiness.setReady(env.now.Add(-time.Minute), readiness.StateReady)
+	for _, current := range env.orchestrations(t) {
+		_, err := env.fixture.env.pool.Exec(context.Background(), `UPDATE vendor_fulfilment_orchestrations SET state='COMMITTING' WHERE id=$1`, current.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := env.orchestr.Evaluate(context.Background(), current.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.State != orchestration.StateCommitting {
+			t.Fatalf("in-flight commit changed to %s", got.State)
+		}
+	}
+	if env.missions.createCount() != 0 {
+		t.Fatalf("evaluation duplicated an in-flight create")
+	}
+}
