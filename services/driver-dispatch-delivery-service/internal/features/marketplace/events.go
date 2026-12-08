@@ -28,33 +28,45 @@ const (
 	// WP6.3–6.4. New types rather than overloads: trip.status_changed.v1
 	// cannot carry confirmation or failure detail, and publishing a failure as
 	// trip.completed.v1 would tell every consumer the opposite of the truth.
-	EventTripRecipientConfirmed = "trip.recipient_confirmed.v1"
-	EventTripDeliveryFailed     = "trip.delivery_failed.v1"
-	EventCommerceMissionCreated = "commerce.mission.created.v1"
-	EventCommerceMissionChanged = "commerce.mission.changed.v1"
-	EventCommerceStopChanged    = "commerce.stop.changed.v1"
-	EventCommerceParcelChanged  = "commerce.parcel.changed.v1"
+	EventTripRecipientConfirmed            = "trip.recipient_confirmed.v1"
+	EventTripDeliveryFailed                = "trip.delivery_failed.v1"
+	EventCommerceMissionCreated            = "commerce.mission.created.v1"
+	EventCommerceMissionChanged            = "commerce.mission.changed.v1"
+	EventCommerceStopChanged               = "commerce.stop.changed.v1"
+	EventCommerceParcelChanged             = "commerce.parcel.changed.v1"
+	EventCommerceEvidenceRecorded          = "commerce.evidence.recorded.v1"
+	EventCommerceExceptionReported         = "commerce.exception.reported.v1"
+	EventCommerceReturnStarted             = "commerce.return.started.v1"
+	EventCommerceReturnCompleted           = "commerce.return.completed.v1"
+	EventCommerceProviderTransferStarted   = "commerce.provider_transfer.started.v1"
+	EventCommerceProviderTransferCompleted = "commerce.provider_transfer.completed.v1"
 )
 
 // KnownEventTypes is the closed set of types this service publishes.
 var KnownEventTypes = map[string]bool{
-	EventRequestOffered:            true,
-	EventRequestUpdated:            true,
-	EventRequestReserved:           true,
-	EventRequestReservationRelease: true,
-	EventRequestExpired:            true,
-	EventRequestCancelled:          true,
-	EventTripCreated:               true,
-	EventTripStatusChanged:         true,
-	EventTripCompleted:             true,
-	EventTripCancelled:             true,
-	EventProofCompleted:            true,
-	EventTripRecipientConfirmed:    true,
-	EventTripDeliveryFailed:        true,
-	EventCommerceMissionCreated:    true,
-	EventCommerceMissionChanged:    true,
-	EventCommerceStopChanged:       true,
-	EventCommerceParcelChanged:     true,
+	EventRequestOffered:                    true,
+	EventRequestUpdated:                    true,
+	EventRequestReserved:                   true,
+	EventRequestReservationRelease:         true,
+	EventRequestExpired:                    true,
+	EventRequestCancelled:                  true,
+	EventTripCreated:                       true,
+	EventTripStatusChanged:                 true,
+	EventTripCompleted:                     true,
+	EventTripCancelled:                     true,
+	EventProofCompleted:                    true,
+	EventTripRecipientConfirmed:            true,
+	EventTripDeliveryFailed:                true,
+	EventCommerceMissionCreated:            true,
+	EventCommerceMissionChanged:            true,
+	EventCommerceStopChanged:               true,
+	EventCommerceParcelChanged:             true,
+	EventCommerceEvidenceRecorded:          true,
+	EventCommerceExceptionReported:         true,
+	EventCommerceReturnStarted:             true,
+	EventCommerceReturnCompleted:           true,
+	EventCommerceProviderTransferStarted:   true,
+	EventCommerceProviderTransferCompleted: true,
 }
 
 // Envelope is the wire format delivered to consumers.

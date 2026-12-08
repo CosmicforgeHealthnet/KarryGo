@@ -2,7 +2,10 @@ package commercemission
 
 import (
 	"context"
+	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/marketplace"
 	"cosmicforge/logistics/services/dispatch-delivery-service/internal/features/securehandover"
+	"cosmicforge/logistics/shared/go/custodyops"
+	"cosmicforge/logistics/shared/go/dispatchcommerce"
 	"cosmicforge/logistics/shared/go/handover"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -139,7 +142,12 @@ func TestCompletePickupWithoutOptionalMediaPersistsAndReplays(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	repo := NewRepository(pool)
+	custody := custodyops.NewRepository(pool, "DISPATCH")
+	registration := custodyRegistration(f.missionRef, "parent-1", "register-fixture", "fixture-correlation", []dispatchcommerce.PickupStop{{StopRef: "stop-1", ManifestRef: "manifest-1", ManifestVersion: 3, VendorRef: "vendor-1", BranchRef: "branch-1"}}, []dispatchcommerce.Parcel{{ParcelRef: f.parcelRef, PickupStopRef: "stop-1", PackageCount: 1, WeightGrams: 1000}})
+	if _, err := custody.RegisterMission(ctx, registration); err != nil {
+		t.Fatal(err)
+	}
+	repo := NewRepository(pool).WithCustody(custody, nil).WithTargetEventEmitter(marketplace.NewLegacyEventEmitter(marketplace.NewRepository(pool), true))
 	command := EvidenceCommand{OperationRef: "pickup-evidence", Type: EvidencePickup, ParcelRefs: []string{f.parcelRef}, ManifestRef: "manifest-1", ManifestVersion: 3, PackageCount: 1, CapturedAt: time.Now().UTC()}
 	delivery, err := securehandover.NewCompatibilityCodeRecord([]byte("isolated-pickup-test-secret"), handover.BuildChallengeID("dispatch", handover.StepDelivery, f.tripA), time.Now().UTC())
 	if err != nil {
