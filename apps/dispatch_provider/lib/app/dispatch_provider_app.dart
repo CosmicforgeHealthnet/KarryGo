@@ -8,8 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import '../core/config.dart';
 import '../core/app_mode.dart';
+import '../core/tour/dispatch_tour_store.dart';
 import '../core/network/mode_http_client.dart';
 import '../core/network/provider_session.dart';
 import 'package:http/http.dart' as http;
@@ -51,6 +53,8 @@ import '../features/availability/data/availability_api.dart';
 import '../features/availability/state/availability_controller.dart';
 import '../features/disputes/data/rider_support_api.dart';
 import '../features/disputes/state/rider_dispute_controller.dart';
+import '../features/referrals/data/referral_api.dart';
+import '../features/referrals/state/referral_controller.dart';
 import '../features/notifications/data/firebase_push.dart';
 import '../features/notifications/data/rider_notification_api.dart';
 import '../features/notifications/data/rider_realtime_listener.dart';
@@ -154,7 +158,16 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
   late final RiderNotificationApi _notificationApi;
   late final RiderNotificationController _notificationController;
   late final RiderDisputeController _disputeController;
+  late final RiderReferralController _referralController;
   RiderRealtimeListener? _realtimeListener;
+
+  // First-login spotlight tour (real secure-storage flag; replayable from Account).
+  late final AppTourController _tourController = AppTourController(
+    tourId: 'home.v1',
+    scope: 'dispatch.home.tour',
+    store: SecureDispatchTourStore(),
+  );
+
   StreamSubscription<String>? _fcmTokenRefreshSub;
   StreamSubscription<dynamic>? _fcmForegroundSub;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
@@ -239,6 +252,13 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
     _disputeController = RiderDisputeController(
       api: RiderSupportApi(
         config: ApiCoreConfig(baseUrl: AppConfig.supportBaseUrl),
+        client: authenticatedClient,
+      ),
+      accessToken: () => _authController.accessToken,
+    );
+    _referralController = RiderReferralController(
+      api: ReferralApi(
+        ApiCoreConfig(baseUrl: AppConfig.referralBaseUrl),
         client: authenticatedClient,
       ),
       accessToken: () => _authController.accessToken,
@@ -729,9 +749,11 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
         tripsController: _tripsController,
         walletController: _walletController,
         disputeController: _disputeController,
+        referralController: _referralController,
         onLogout: _handleLogout,
         onAccountDeleted: _handleAccountDeleted,
         onOpenNotifications: _openNotifications,
+        tourController: _tourController,
       ),
 
       // ── Legacy routes (not in active flow) ────────────────────────────────
@@ -1117,6 +1139,7 @@ class _DispatchProviderAppState extends State<_DispatchSessionApp> {
     _availabilityController.stopTracking();
     _requestsController.dispose();
     _offlineUpdates.dispose();
+    _tourController.dispose();
     _authenticatedClient.close();
     super.dispose();
   }

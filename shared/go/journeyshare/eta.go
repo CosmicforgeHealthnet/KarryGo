@@ -114,7 +114,10 @@ func (s StraightLineEstimator) Duration(_ context.Context, from, to geo.Point) t
 // pair of ~100 m cells for TTL, because apps ask every few seconds and the
 // answer barely changes in that time.
 type RouteEstimator struct {
-	Client   *routing.Client
+	Client interface {
+		routing.Fetcher
+		Enabled() bool
+	}
 	Mode     routing.TravelMode
 	Fallback Estimator
 	TTL      time.Duration

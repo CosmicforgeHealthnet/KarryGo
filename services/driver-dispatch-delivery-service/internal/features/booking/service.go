@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -162,7 +163,9 @@ type Service struct {
 	now                func() time.Time
 	// routes fetches road geometry for the live map and the progress bar.
 	// nil disables route fetching; consumers then fall back to straight lines.
-	routes routing.Fetcher
+	routeRecoveryMu sync.Mutex
+	routeRecoveryAt map[string]time.Time
+	routes          routing.Fetcher
 	// etaEstimator gives pickup and drop-off ETAs on location reads.
 	etaEstimator journeyshare.Estimator
 	// tripLocation is the trip-bound point projection (the same reader the
@@ -560,6 +563,7 @@ func (s *Service) GetBooking(ctx context.Context, customerID, id string) (Bookin
 		return BookingView{}, err
 	}
 	view := state.View()
+	s.recoverTrackingRoutes(view)
 	if reader, ok := s.repository.(bookingOperationsReader); ok {
 		projection, projectionErr := reader.GetBookingOperations(ctx, state.Booking.ID)
 		if projectionErr != nil {
@@ -817,6 +821,9 @@ func (s *Service) VerifyDriverAtPickup(ctx context.Context, customerID, id, code
 	state, err := s.getOwnedBooking(ctx, customerID, id)
 	if err != nil {
 		return BookingView{}, err
+	}
+	if kind := strings.ToLower(strings.TrimSpace(state.Booking.PackageType)); kind == "commerce" || kind == "commerce_manifest" {
+		return BookingView{}, apperrors.Forbidden("The shop confirms pickup for this order.", nil)
 	}
 	if s.trips == nil {
 		return BookingView{}, apperrors.Unavailable("Driver verification is temporarily unavailable.", nil)

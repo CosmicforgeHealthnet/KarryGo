@@ -18,7 +18,6 @@
 # key                             | dockerfile                               | home                      | container                         | port | env_file         | migrate | db_url_var
 api-gateway                       | shared                                   | api-gateway               | karrygo-api-gateway               | 8080 | public-gateway.env | builtin | -
 partner-web-service               | shared                                   | partner-web-service       | karrygo-partner-web-service       | 8080 | partner.env      | script  | API_GATEWAY_DATABASE_URL
-media-file-service                | shared                                   | media-file-service        | karrygo-media-file-service        | 8109 | media.env        | builtin | -
 notification-service              | services/notification-service/Dockerfile | notification-service      | karrygo-notification-service      | 8106 | notification.service.env | builtin | -
 driver-dispatch-delivery-service  | shared                                   | dispatch-delivery-service | karrygo-dispatch-delivery-service | 8103 | dispatch.env     | script  | DISPATCH_DELIVERY_DATABASE_URL
 payment-wallet-service            | shared                                   | payment-wallet-service    | karrygo-payment-wallet-service    | 8105 | wallet.env       | script  | PAYMENT_WALLET_DATABASE_URL
@@ -34,3 +33,9 @@ admin-backoffice-service          | shared                                   | a
 
 analytics-service                  | shared                                   | analytics-service         | karrygo-analytics-service         | 8111 | analytics.env    | builtin | -
 communication-service             | shared                                   | communication-service     | karrygo-communication-service     | 8116 | communication.env | builtin | -
+#
+# Retired 2026-12-04: media-file-service. Media is served by CF Media
+# (CosmicforgeHealthnet/COSMICFORGE-MEDIA, ADR 0002), which joins karrygo-net
+# with the aliases karrygo-media-file-service and media-file-service on port
+# 8109. Do not re-add a row here: a deploy would recreate the old container and
+# clash with that alias. Callers keep their media URL/token settings unchanged.

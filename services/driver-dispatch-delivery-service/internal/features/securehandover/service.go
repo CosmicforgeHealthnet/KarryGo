@@ -220,6 +220,9 @@ func (s *Service) VerifyPickupByCustomer(ctx context.Context, customerID, bookin
 	if err != nil {
 		return Challenge{}, mapError(err)
 	}
+	if context.SourceType != "CUSTOMER" {
+		return Challenge{}, apperrors.Forbidden("The pickup source confirms handover for this delivery.", nil)
+	}
 	if strings.TrimSpace(context.ReceiverRef) == "" {
 		return Challenge{}, apperrors.New(412, "RECEIVER_SECURE_CHANNEL_REQUIRED", "Receiver requires a supported verified channel before pickup custody.", nil)
 	}

@@ -1,3 +1,4 @@
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 
 import '../../fuel/fuel_prompt.dart';
@@ -38,6 +39,7 @@ class ProviderHomeScreen extends StatefulWidget {
     required this.tripsController,
     required this.notificationController,
     this.tabRequests,
+    this.tourController,
   });
 
   final ProviderAuthController authController;
@@ -55,6 +57,9 @@ class ProviderHomeScreen extends StatefulWidget {
   /// Tabs requested from outside the shell (a tapped push notification).
   final ValueNotifier<int?>? tabRequests;
 
+  /// Drives the first-login spotlight tour + replay. Null disables the tour.
+  final AppTourController? tourController;
+
   @override
   State<ProviderHomeScreen> createState() => _ProviderHomeScreenState();
 }
@@ -62,12 +67,37 @@ class ProviderHomeScreen extends StatefulWidget {
 class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
   int _tabIndex = 0;
 
+  static const _tourTheme = TourTheme(
+    tooltipBackground: Color(0xFF0B1F44),
+    tooltipText: Colors.white,
+    actionColor: Color(0xFF22A84A),
+    skipTextColor: Color(0xFFCBD5E1),
+    overlayColor: Color(0xFF07122B),
+    overlayOpacity: 0.82,
+  );
+  final _onlineTourKey = GlobalKey();
+  final _requestsTourKey = GlobalKey();
+  final _earningsTourKey = GlobalKey();
+  final _profileTourKey = GlobalKey();
+  List<GlobalKey> get _tourKeys =>
+      [_onlineTourKey, _requestsTourKey, _earningsTourKey, _profileTourKey];
+
   @override
   void initState() {
     super.initState();
     widget.tabRequests?.addListener(_onTabRequested);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequested());
     widget.homeController.onWentOnline = _promptFuelPrice;
+
+    final tour = widget.tourController;
+    if (tour != null) {
+      tour.register(_tourTheme);
+      tour.addListener(_onTourSignal);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        tour.autoStartIfFirstTime(_tourKeys);
+      });
+    }
   }
 
   @override
@@ -76,7 +106,20 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
       widget.homeController.onWentOnline = null;
     }
     widget.tabRequests?.removeListener(_onTabRequested);
+    widget.tourController
+      ?..removeListener(_onTourSignal)
+      ..disposeScope();
     super.dispose();
+  }
+
+  void _onTourSignal() {
+    final tour = widget.tourController;
+    if (tour == null || !tour.takeReplayRequest()) return;
+    setState(() => _tabIndex = 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      tour.start(_tourKeys);
+    });
   }
 
   void _onTabRequested() {
@@ -191,6 +234,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
                 onNotificationsTap: _openNotifications,
                 onViewRequests: () => _onTabTap(1),
                 onViewEarnings: () => _onTabTap(3),
+                tourTheme: widget.tourController == null ? null : _tourTheme,
+                tourScope: widget.tourController?.scope,
+                onlineTourKey: widget.tourController == null ? null : _onlineTourKey,
               ),
               ProviderRequestsScreen(
                 homeController: widget.homeController,
@@ -210,6 +256,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
                 withdrawalController: widget.withdrawalController,
                 referralController: widget.referralController,
                 onReportFuel: () => showFuelPriceSheet(context, report: widget.homeController.reportFuelPrice),
+                onReplayTour: widget.tourController == null
+                    ? null
+                    : () => widget.tourController!.requestReplay(),
               ),
             ],
           ),
@@ -217,6 +266,11 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen> {
             selectedIndex: _tabIndex,
             pendingCount: pendingCount,
             onTap: _onTabTap,
+            tourTheme: widget.tourController == null ? null : _tourTheme,
+            tourScope: widget.tourController?.scope,
+            requestsTourKey: widget.tourController == null ? null : _requestsTourKey,
+            earningsTourKey: widget.tourController == null ? null : _earningsTourKey,
+            profileTourKey: widget.tourController == null ? null : _profileTourKey,
           ),
         );
       },
@@ -231,11 +285,19 @@ class _ProviderBottomNav extends StatelessWidget {
     required this.selectedIndex,
     required this.pendingCount,
     required this.onTap,
+    this.tourTheme,
+    this.tourScope,
+    this.requestsTourKey,
+    this.earningsTourKey,
+    this.profileTourKey,
   });
 
   final int selectedIndex;
   final int pendingCount;
   final ValueChanged<int> onTap;
+  final TourTheme? tourTheme;
+  final String? tourScope;
+  final GlobalKey? requestsTourKey, earningsTourKey, profileTourKey;
 
   static final _items = <(_NavIcon, String)>[
     (_NavIcon.icon(Icons.home_rounded), 'Home'),
@@ -244,6 +306,35 @@ class _ProviderBottomNav extends StatelessWidget {
     (_NavIcon.icon(Icons.account_balance_wallet_rounded), 'Earnings'),
     (_NavIcon.icon(Icons.person_rounded), 'Profile'),
   ];
+
+  static const _tourCopy = <int, (String, String)>{
+    1: ('Requests', 'New haulage requests arrive here when you are online.'),
+    3: ('Earnings', 'Track what you earn and withdraw to your bank account.'),
+    4: ('Profile', 'Your profile, documents and settings — replay this tour here too.'),
+  };
+
+  GlobalKey? _tourKeyFor(int index) => switch (index) {
+    1 => requestsTourKey,
+    3 => earningsTourKey,
+    4 => profileTourKey,
+    _ => null,
+  };
+
+  Widget _wrapTour(int index, Widget child) {
+    final theme = tourTheme;
+    final key = _tourKeyFor(index);
+    final copy = _tourCopy[index];
+    if (theme == null || key == null || copy == null) return child;
+    return TourTarget(
+      tourKey: key,
+      scope: tourScope,
+      theme: theme,
+      title: copy.$1,
+      description: copy.$2,
+      targetBorderRadius: BorderRadius.circular(14),
+      child: child,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -260,12 +351,15 @@ class _ProviderBottomNav extends StatelessWidget {
             children: [
               for (var i = 0; i < _items.length; i++)
                 Expanded(
-                  child: _NavItem(
-                    icon: _items[i].$1,
-                    label: _items[i].$2,
-                    selected: selectedIndex == i,
-                    badge: i == 1 && pendingCount > 0 ? pendingCount : null,
-                    onTap: () => onTap(i),
+                  child: _wrapTour(
+                    i,
+                    _NavItem(
+                      icon: _items[i].$1,
+                      label: _items[i].$2,
+                      selected: selectedIndex == i,
+                      badge: i == 1 && pendingCount > 0 ? pendingCount : null,
+                      onTap: () => onTap(i),
+                    ),
                   ),
                 ),
             ],
