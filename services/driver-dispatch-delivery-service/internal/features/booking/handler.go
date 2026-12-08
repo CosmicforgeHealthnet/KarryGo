@@ -2,6 +2,7 @@ package booking
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -25,7 +26,12 @@ type RiderContactReader interface {
 	GetRiderContact(ctx context.Context, providerID string) (profile.RiderContact, error)
 }
 
+type RiderAvatarReader interface {
+	OpenAvatar(string, string) (io.ReadCloser, string, error)
+}
+
 type Handler struct {
+	avatars     RiderAvatarReader
 	service     *Service
 	riders      RiderProfileReader
 	trackTokens *TrackTokenSigner
@@ -44,6 +50,11 @@ func (h *Handler) WithInAppContact(on bool) *Handler {
 // WithTrackTokens enables POST /bookings/:id/track-token.
 func (h *Handler) WithTrackTokens(signer *TrackTokenSigner) *Handler {
 	h.trackTokens = signer
+	return h
+}
+
+func (h *Handler) WithRiderAvatars(reader any) *Handler {
+	h.avatars, _ = reader.(RiderAvatarReader)
 	return h
 }
 
@@ -69,6 +80,7 @@ func RegisterRoutes(engine *gin.Engine, customerSigner *sharedauth.TokenSigner, 
 	authed.GET("/bookings/:id/review", handler.GetReview)
 	authed.GET("/bookings/:id/location", handler.GetLocation)
 	authed.GET("/bookings/:id/rider-contact", handler.GetRiderContact)
+	authed.GET("/bookings/:id/rider-avatar", handler.GetRiderAvatar)
 	authed.POST("/bookings/:id/track-token", handler.IssueTrackToken)
 	authed.POST("/bookings/:id/verify-driver", handler.VerifyDriverAtPickup)
 	authed.GET("/bookings/:id/verification-code", handler.GetVerificationCode)
@@ -295,6 +307,42 @@ func (h *Handler) GetRider(c *gin.Context) {
 		return
 	}
 	apiresponse.RespondSuccess(c, http.StatusOK, "Rider profile fetched.", result)
+}
+
+// GetRiderAvatar exposes only the assigned rider's avatar to the active booking owner.
+// A provider id or storage path is never accepted from the caller.
+func (h *Handler) GetRiderAvatar(c *gin.Context) {
+	customer, ok := customerID(c)
+	if !ok {
+		return
+	}
+	provider, err := h.service.ResolveRiderContactTarget(c.Request.Context(), customer, c.Param("id"))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	if h.avatars == nil || h.riders == nil {
+		httpx.Abort(c, apperrors.NotFound("Rider photo unavailable.", nil))
+		return
+	}
+	rider, err := h.riders.GetPublicProfile(c.Request.Context(), provider)
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	if rider.ProfilePhotoURL == nil {
+		httpx.Abort(c, apperrors.NotFound("Rider photo unavailable.", nil))
+		return
+	}
+	file, contentType, err := h.avatars.OpenAvatar(provider, *rider.ProfilePhotoURL)
+	if err != nil {
+		httpx.Abort(c, apperrors.NotFound("Rider photo unavailable.", nil))
+		return
+	}
+	defer file.Close()
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.DataFromReader(http.StatusOK, -1, contentType, file, nil)
 }
 
 // GetRiderContact returns the assigned rider's name and phone, only to the

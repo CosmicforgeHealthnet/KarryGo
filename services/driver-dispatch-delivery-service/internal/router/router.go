@@ -681,7 +681,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 		bookingfeature.RegisterRoutes(
 			engine,
 			customerSigner,
-			bookingfeature.NewHandler(bookingService, profileService).WithTrackTokens(trackTokens).WithInAppContact(cfg.CommunicationURL != ""),
+			bookingfeature.NewHandler(bookingService, profileService).WithRiderAvatars(avatarUploader).WithTrackTokens(trackTokens).WithInAppContact(cfg.CommunicationURL != ""),
 		)
 		// Live-track websocket for the customer's trip map. Needs Redis for
 		// the rider location pub/sub; without it the app keeps polling

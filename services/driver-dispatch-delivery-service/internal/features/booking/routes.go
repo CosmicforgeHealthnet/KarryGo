@@ -77,3 +77,34 @@ func (s *Service) fetchPickupRoute(bookingID, providerID string, pickup geo.Poin
 		}
 	}()
 }
+
+// Commerce-created bookings can bypass the direct booking route hook. Recover
+// missing geometry on an owned active read, with bounded retries and no fare write.
+func (s *Service) recoverTrackingRoutes(view BookingView) {
+	if s.routes == nil || view.ProviderID == "" || view.Status == "completed" || view.Status == "cancelled" ||
+		(view.RoutePickupPolyline != "" && view.RouteDropoffPolyline != "") {
+		return
+	}
+	now := s.now()
+	s.routeRecoveryMu.Lock()
+	if s.routeRecoveryAt == nil {
+		s.routeRecoveryAt = map[string]time.Time{}
+	}
+	if last, ok := s.routeRecoveryAt[view.ID]; ok && now.Sub(last) < time.Minute {
+		s.routeRecoveryMu.Unlock()
+		return
+	}
+	for id, last := range s.routeRecoveryAt {
+		if now.Sub(last) > 10*time.Minute {
+			delete(s.routeRecoveryAt, id)
+		}
+	}
+	s.routeRecoveryAt[view.ID] = now
+	s.routeRecoveryMu.Unlock()
+	if view.RouteDropoffPolyline == "" {
+		s.fetchDropoffRoute(view.ID, geo.Point{Lat: view.PickupLat, Lng: view.PickupLng}, geo.Point{Lat: view.DropoffLat, Lng: view.DropoffLng})
+	}
+	if view.RoutePickupPolyline == "" {
+		s.fetchPickupRoute(view.ID, view.ProviderID, geo.Point{Lat: view.PickupLat, Lng: view.PickupLng})
+	}
+}

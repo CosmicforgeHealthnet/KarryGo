@@ -301,6 +301,13 @@ func main() {
 		go commerceRuntime.RunRecoveryWorker(ctx, 10*time.Second)
 	}
 
+	var trackingRoutes interface {
+		routing.Fetcher
+		Enabled() bool
+	} = routing.New(cfg.RoutesAPIKey)
+	if cfg.RouteProvider == "osrm" && cfg.RouteServiceURL != "" {
+		trackingRoutes = routing.NewOSRM(cfg.RouteServiceURL)
+	}
 	bookingService := bookingfeature.NewService(
 		bookingfeature.NewPostgresRepository(db),
 		requestService,
@@ -312,11 +319,11 @@ func main() {
 		// routesClient is nil unless DISPATCH_ROUTES_API_KEY is set, in which
 		// case routes are never fetched and the apps fall back to
 		// straight-line geometry.
-	).WithNotifier(bookingNotifier).WithRoutes(routing.New(cfg.RoutesAPIKey)).
+	).WithNotifier(bookingNotifier).WithRoutes(trackingRoutes).
 		// Pickup and drop-off ETAs: road routes when DISPATCH_ROUTES_API_KEY is
 		// set, otherwise a straight-line estimate at bike speeds.
 		WithETAEstimator(&journeyshare.RouteEstimator{
-			Client: routing.New(cfg.RoutesAPIKey), Mode: routing.TravelModeTwoWheeler,
+			Client: trackingRoutes, Mode: routing.TravelModeTwoWheeler,
 			Fallback: journeyshare.StraightLineEstimator{SpeedKmh: 25, RoadFactor: 1.3},
 		})
 	bookingService.WithCommerceSettlement(bookingfeature.NewWalletCommerceSettlementClient(walletClient))
