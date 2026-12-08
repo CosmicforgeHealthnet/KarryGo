@@ -157,6 +157,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      widget.availabilityController.loadAvailability();
       widget.tripsController.loadActiveTrip();
       widget.requestsController.loadRequests();
     }

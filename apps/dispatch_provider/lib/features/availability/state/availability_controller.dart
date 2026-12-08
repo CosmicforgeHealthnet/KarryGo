@@ -89,10 +89,26 @@ class AvailabilityController extends ChangeNotifier {
   void _startLocationUpdates() {
     _positionSub?.cancel();
 
-    const settings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 10,
-    );
+    // A visible foreground service keeps the online session discoverable
+    // while the rider switches apps or locks the screen. Going offline
+    // cancels this subscription and stops the service.
+    final LocationSettings settings =
+        defaultTargetPlatform == TargetPlatform.android
+        ? AndroidSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 10,
+            intervalDuration: const Duration(seconds: 10),
+            foregroundNotificationConfig: const ForegroundNotificationConfig(
+              notificationTitle: 'KarryGo Driver is online',
+              notificationText:
+                  'Location is active for delivery requests and trips.',
+              enableWakeLock: true,
+            ),
+          )
+        : const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 10,
+          );
 
     _positionSub = Geolocator.getPositionStream(locationSettings: settings)
         .listen(
@@ -228,6 +244,8 @@ class AvailabilityController extends ChangeNotifier {
         _debugLog('[AVAIL] loaded: status=${data.status}');
         if (data.isOnline && _positionSub == null) {
           _startLocationUpdates();
+        } else if (!data.isOnline) {
+          _stopLocationUpdates();
         }
       },
       failure: (error) {

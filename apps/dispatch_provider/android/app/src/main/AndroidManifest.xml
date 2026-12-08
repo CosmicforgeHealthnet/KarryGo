@@ -3,9 +3,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Camera capture -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Foreground location for GPS tracking while app is open -->
+    <!-- Visible location service while the rider is online or on a trip. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Media access: Android 13+ (API 33+) -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <!-- Media access: Android 12 and below -->
