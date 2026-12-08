@@ -362,27 +362,9 @@ class _CatalogueEditorState extends State<CatalogueEditor> {
                 ),
               ],
             ),
-          if (!widget.sheet) ...[
+          if (!widget.sheet && widget.helper != null) ...[
             Text(
-              widget.entityLabel != null
-                  ? title
-                  : widget.record == null
-                  ? 'Make it yours.'
-                  : 'Every detail matters.',
-              style: const TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -1,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              widget.helper ??
-                  (widget.resource.kind == CatalogueKind.products
-                      ? 'Create the product first, then add its variants and branch listings.'
-                      : widget.resource.kind == CatalogueKind.items
-                      ? 'Keep names, prices and food information clear for your customers.'
-                      : 'Your changes are saved to your catalogue.'),
+              widget.helper!,
               style: TextStyle(color: KarryamColors.indigo.forInk(context)),
             ),
             const SizedBox(height: 12),

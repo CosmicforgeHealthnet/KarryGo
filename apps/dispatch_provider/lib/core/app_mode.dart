@@ -10,14 +10,10 @@ enum MockEntry { introduction, setup, dashboard }
 /// Store builds always connect to the real account, including upgrades from a
 /// debug installation that persisted a demo preference.
 AppMode resolveAppMode({required bool releaseBuild, String? storedMode}) =>
-    releaseBuild || storedMode == 'live' ? AppMode.live : AppMode.mock;
+    AppMode.live;
 
-/// Global runtime switch between MOCK and LIVE modes.
-///
-/// Persisted in [FlutterSecureStorage] so it survives hot restart, hot reload,
-/// and cold app launch — matching the ThemeController pattern.
-///
-/// Load via [load] in main() before runApp(). Toggle via [toggle] or [setMode].
+/// Real account connection. Old preview preferences are discarded at startup.
+/// In-memory mock transports are available only through explicit test setup.
 class AppModeConfig extends ChangeNotifier {
   AppModeConfig._();
   static final AppModeConfig instance = AppModeConfig._();
@@ -36,42 +32,31 @@ class AppModeConfig extends ChangeNotifier {
   int get previewRevision => _previewRevision;
   Future<void> _pendingSave = Future.value();
 
-  AppMode _current = AppMode.mock;
-  AppMode get current =>
-      resolveAppMode(releaseBuild: kReleaseMode, storedMode: _current.name);
+  bool _testMode = false;
+  AppMode _current = AppMode.live;
+  AppMode get current => _testMode && !kReleaseMode ? _current : AppMode.live;
   bool get isMock => current == AppMode.mock;
   bool get isLive => current == AppMode.live;
 
   /// Loads the persisted mode. Call this before runApp().
   Future<void> load() async {
-    if (kReleaseMode) {
-      _current = AppMode.live;
+    if (_testMode && !kReleaseMode) {
+      await _pendingSave;
       return;
     }
+    _current = AppMode.live;
     try {
       await _pendingSave;
-      final entry = await _storage.read(key: _entryKey);
-      _mockEntry = MockEntry.values.firstWhere(
-        (e) => e.name == entry,
-        orElse: () => MockEntry.introduction,
-      );
-      final journey = await _storage.read(key: _journeyKey);
-      _mockJourney = journey == null
-          ? {}
-          : Map<String, dynamic>.from(jsonDecode(journey) as Map);
-      final raw = await _storage.read(key: _storageKey);
-      final parsed = _parse(raw);
-      if (parsed != _current) {
-        _current = parsed;
-        notifyListeners();
-      }
+      await _storage.delete(key: _entryKey);
+      await _storage.delete(key: _journeyKey);
+      await _storage.write(key: _storageKey, value: 'live');
     } catch (_) {
-      // Storage unavailable — keep the default (mock).
+      /* Real accounts remain the default if storage is unavailable. */
     }
   }
 
   Future<void> setMode(AppMode mode, {MockEntry? mockEntry}) async {
-    if (kReleaseMode && mode == AppMode.mock) return;
+    if ((!_testMode || kReleaseMode) && mode == AppMode.mock) return;
     final restartPreview = mode == AppMode.mock && mockEntry != null;
     if (_current == mode && !restartPreview) return;
     Future<void>? reset;
@@ -104,6 +89,7 @@ class AppModeConfig extends ChangeNotifier {
 
   @visibleForTesting
   void resetMemoryForTesting() {
+    _testMode = true;
     _pendingSave = Future.value();
     _mockJourney = {};
     _mockEntry = MockEntry.introduction;
@@ -114,7 +100,4 @@ class AppModeConfig extends ChangeNotifier {
   void toggle() {
     setMode(isMock ? AppMode.live : AppMode.mock);
   }
-
-  AppMode _parse(String? raw) =>
-      resolveAppMode(releaseBuild: kReleaseMode, storedMode: raw);
 }

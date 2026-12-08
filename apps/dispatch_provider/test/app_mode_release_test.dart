@@ -15,7 +15,7 @@ void main() {
     },
   );
 
-  test('debug builds retain deliberate demo and live selections', () {
+  test('debug installs also ignore old demo selections', () {
     expect(
       resolveAppMode(releaseBuild: false, storedMode: 'live'),
       AppMode.live,
@@ -23,7 +23,7 @@ void main() {
     for (final saved in <String?>[null, 'mock', '', 'invalid']) {
       expect(
         resolveAppMode(releaseBuild: false, storedMode: saved),
-        AppMode.mock,
+        AppMode.live,
       );
     }
   });

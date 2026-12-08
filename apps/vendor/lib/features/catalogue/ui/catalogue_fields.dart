@@ -119,7 +119,7 @@ List<CatalogueField> catalogueFields(
       description,
       const CatalogueField(
         'base_price_minor',
-        'Base price',
+        'Price',
         type: CatalogueInput.money,
         required: true,
         section: 'Pricing',
@@ -141,7 +141,7 @@ List<CatalogueField> catalogueFields(
       name,
       const CatalogueField(
         'price_override_minor',
-        'Price override',
+        'Price for this option',
         type: CatalogueInput.money,
         section: 'Pricing',
       ),
@@ -151,14 +151,14 @@ List<CatalogueField> catalogueFields(
       description,
       const CatalogueField(
         'min_select',
-        'Minimum selections',
+        'Choose at least',
         type: CatalogueInput.integer,
         required: true,
         section: 'Selection rules',
       ),
       const CatalogueField(
         'max_select',
-        'Maximum selections',
+        'Choose up to',
         type: CatalogueInput.integer,
         required: true,
         min: 1,
@@ -169,7 +169,7 @@ List<CatalogueField> catalogueFields(
       name,
       const CatalogueField(
         'price_delta_minor',
-        'Price adjustment',
+        'Extra charge',
         type: CatalogueInput.money,
         required: true,
         section: 'Pricing',

@@ -59,15 +59,6 @@ class SettingsHub extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SettingsLink(
-        'My access',
-        Icons.verified_user_outlined,
-        color: KarryamColors.tealInk.forInk(context),
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(CurrentAccessScreen(runtime: runtime)),
-        ),
-      ),
       const SizedBox(height: 16),
       const SettingsHeading('Business settings'),
       SettingsCard(
@@ -102,19 +93,16 @@ class SettingsHub extends StatelessWidget {
       const SizedBox(height: 24),
       for (final kind in [
         SettingsKind.profile,
-        SettingsKind.brands,
         SettingsKind.branches,
-        SettingsKind.capabilities,
         SettingsKind.staff,
-        SettingsKind.roles,
       ])
         SettingsLink(
           switch (kind) {
-            SettingsKind.profile => 'Business profile',
+            SettingsKind.profile => 'Business details',
             SettingsKind.brands => 'Brands',
-            SettingsKind.branches => 'Branches',
+            SettingsKind.branches => 'Branches & opening hours',
             SettingsKind.capabilities => 'Business types',
-            SettingsKind.staff => 'Team',
+            SettingsKind.staff => 'Staff',
             SettingsKind.roles => 'Roles & permissions',
           },
           settingsIcon(kind),
@@ -123,103 +111,147 @@ class SettingsHub extends StatelessWidget {
         ),
       const SizedBox(height: 12),
       SettingsLink(
-        'Customers & relationships',
+        'Customers',
         Icons.people_outline_rounded,
         onTap: () =>
             Navigator.push(context, setupRoute<void>(CrmHub(runtime: runtime))),
       ),
-      SettingsLink(
-        'Pastry & bakery',
-        Icons.bakery_dining_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(PastryHub(runtime: runtime)),
-        ),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: const Text('Stock & kitchen tools'),
+        subtitle: const Text('Ingredients, recipes and bulk food preparation'),
+        children: [
+          SettingsLink(
+            'Pastry & bakery',
+            Icons.bakery_dining_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(PastryHub(runtime: runtime)),
+            ),
+          ),
+          SettingsLink(
+            'Cloud kitchen',
+            Icons.soup_kitchen_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(CloudKitchenHub(runtime: runtime)),
+            ),
+          ),
+          SettingsLink(
+            'Ingredients & supplies',
+            Icons.restaurant_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(ProductionMaterialsHub(runtime: runtime)),
+            ),
+          ),
+          SettingsLink(
+            'Kitchen preparation',
+            Icons.precision_manufacturing_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(ProductionOperationsScreen(runtime: runtime)),
+            ),
+          ),
+          SettingsLink(
+            'Bulk food preparation',
+            Icons.soup_kitchen_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(ProductionBatchesScreen(runtime: runtime)),
+            ),
+          ),
+          SettingsLink(
+            'Preparation costs',
+            Icons.calculate_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(CostWorkspaceScreen(runtime: runtime)),
+            ),
+          ),
+          SettingsLink(
+            'Recipes',
+            Icons.menu_book_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(RecipesWorkspaceScreen(runtime: runtime)),
+            ),
+          ),
+          SettingsLink(
+            'Buy supplies',
+            Icons.inventory_2_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(PurchasingHub(runtime: runtime)),
+            ),
+          ),
+        ],
       ),
       SettingsLink(
-        'Cloud kitchen',
-        Icons.soup_kitchen_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(CloudKitchenHub(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Production materials',
-        Icons.restaurant_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(ProductionMaterialsHub(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Production operations',
-        Icons.precision_manufacturing_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(ProductionOperationsScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Production batches',
-        Icons.soup_kitchen_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(ProductionBatchesScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Production costs',
-        Icons.calculate_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(CostWorkspaceScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Recipes',
-        Icons.menu_book_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(RecipesWorkspaceScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Purchasing',
-        Icons.inventory_2_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(PurchasingHub(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Promotions',
+        'Discounts & offers',
         Icons.confirmation_number_outlined,
         onTap: () => Navigator.push(
           context,
           setupRoute<void>(PromotionsWorkspaceScreen(runtime: runtime)),
         ),
       ),
-      SettingsLink(
-        'Vendor deliveries',
-        Icons.local_shipping_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(VendorMissionsScreen(runtime: runtime)),
-        ),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: const Text('Your delivery staff'),
+        subtitle: const Text('Manage orders delivered by your own team'),
+        children: [
+          SettingsLink(
+            'Staff deliveries',
+            Icons.local_shipping_outlined,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(VendorMissionsScreen(runtime: runtime)),
+            ),
+          ),
+          SettingsLink(
+            'My delivery jobs',
+            Icons.delivery_dining_rounded,
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(RiderWorkspaceScreen(runtime: runtime)),
+            ),
+          ),
+        ],
+      ),
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: const Text('More business settings'),
+        subtitle: const Text('Brands, business types and staff permissions'),
+        children: [
+          SettingsLink(
+            'My permissions',
+            Icons.verified_user_outlined,
+            color: KarryamColors.tealInk.forInk(context),
+            onTap: () => Navigator.push(
+              context,
+              setupRoute<void>(CurrentAccessScreen(runtime: runtime)),
+            ),
+          ),
+          for (final kind in [
+            SettingsKind.brands,
+            SettingsKind.capabilities,
+            SettingsKind.roles,
+          ])
+            SettingsLink(
+              switch (kind) {
+                SettingsKind.brands => 'Brands',
+                SettingsKind.capabilities => 'What your business sells',
+                _ => 'Staff permissions',
+              },
+              settingsIcon(kind),
+              onTap: () => _open(context, kind),
+            ),
+        ],
       ),
       SettingsLink(
-        'My rider workspace',
-        Icons.delivery_dining_rounded,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(RiderWorkspaceScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Business setup',
+        'Verification & bank details',
         Icons.verified_user_outlined,
-        subtitle: 'Verification & bank details',
+        subtitle: 'Keep your account ready to receive orders',
         onTap: onSetup,
       ),
       SettingsLink(

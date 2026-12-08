@@ -133,7 +133,7 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) unawaited(checkForChanges());
   }
 
-  Future<void> _loadPreview(ChatThread t) async {
+  Future<bool> _loadPreview(ChatThread t) async {
     try {
       final token = await session.clientToken();
       final latest = await session.api.messages(
@@ -148,8 +148,10 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
         t.conversationId,
       );
     } catch (_) {
-      // A chat whose preview cannot be read still lists; it shows no preview.
+      // A failed preview must not claim delivery to this device.
+      return false;
     }
+    return true;
   }
 
   void _sort() {
@@ -166,7 +168,24 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onFrame(RealtimeFrame frame) {
     final id = frame.conversationId;
-    if (id == null || frame.type != 'event') return;
+    if (id == null) return;
+    if (frame.type == 'subscribed') {
+      final thread = byConversation(id);
+      final position = (frame.raw['afterEventSequence'] as num?)?.toInt();
+      if (thread != null && position != null && position > 0) {
+        unawaited(
+          _loadPreview(thread).then((received) {
+            if (received && !_disposed) session.realtime.ack(id, position);
+          }),
+        );
+      }
+      return;
+    }
+    if (frame.type != 'event') return;
+    // Receiving a message in the inbox counts as delivered, even when its
+    // conversation is not open. Reading it remains a separate room action.
+    final sequence = frame.eventSequence;
+    if (sequence != null) session.realtime.ack(id, sequence);
     if (frame.eventType == 'message.created') {
       final thread = byConversation(id);
       if (thread == null) {

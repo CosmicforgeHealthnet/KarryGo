@@ -726,12 +726,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     );
   }
 
-  Future<void> _quickAdd() async {
+  Future<void> _quickAdd({bool? foodOnly}) async {
     if (_quickOpening) return;
     setState(() => _quickOpening = true);
     try {
-      var food = c.food && !c.shop;
-      if (c.food && c.shop) {
+      var food = foodOnly ?? (c.food && !c.shop);
+      if (foodOnly == null && c.food && c.shop) {
         final selection = await _quickPick('What are you adding?', [
           {'id': 'food', 'name': 'Food item'},
           {'id': 'shop', 'name': 'Shop product'},
@@ -771,7 +771,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           if (!mounted) return;
           if (sections.error != null) throw StateError(sections.error!);
           section = await _quickPick(
-            'Choose a section',
+            'Choose a food category',
             sections.rows.where((r) => r['status'] != 'ARCHIVED').toList(),
           );
         } finally {
@@ -787,15 +787,36 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         );
       }
       if (!mounted) return;
-      await orderPage<void>(
-        context,
-        CatalogueScreen(
+      final editor = CatalogueController(widget.runtime.backend, resource);
+      try {
+        final choices = await catalogueChoices(widget.runtime, resource, null);
+        if (!mounted) return;
+        final added = await openCatalogueEditor(
+          context,
           runtime: widget.runtime,
           resource: resource,
           currency: c.business['currency']?.toString() ?? 'NGN',
-          createOnOpen: true,
-        ),
-      );
+          choices: choices,
+          entityLabel: food ? 'food' : 'product',
+          onSave: (body) => editor.write(
+            'POST',
+            resource.collection,
+            resource.parameters,
+            body,
+          ),
+          errorMessage: () => editor.error,
+          canSave: () => editor.allowed('POST', resource.collection),
+        );
+        if (mounted && added == true) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(food ? 'Food added to your menu' : 'Product added'),
+            ),
+          );
+        }
+      } finally {
+        editor.dispose();
+      }
       if (mounted) await c.loadCatalogue();
     } catch (e) {
       if (mounted) {
@@ -1133,7 +1154,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final records = type == 'Food' ? c.menus : c.products;
     final key = type == 'Food' ? 'menus' : 'products';
     return [
-      _heading('Catalogue', 'Manage your menus and products.'),
+      _heading(
+        type == 'Food' ? 'Your menu' : 'Your products',
+        type == 'Food'
+            ? 'Add food, change prices and mark items as available.'
+            : 'Add products, update prices and check stock.',
+      ),
       if (c.errors['capabilities'] != null)
         _notice(
           'Business types unavailable',
@@ -1196,11 +1222,20 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           ),
         const SizedBox(height: 18),
         FilledButton.icon(
+          onPressed: _quickOpening
+              ? null
+              : () => _quickAdd(foodOnly: type == 'Food'),
+          icon: const Icon(Icons.add_rounded),
+          label: Text(type == 'Food' ? 'Add food' : 'Add product'),
+        ),
+        TextButton.icon(
           onPressed: () => _catalogueWorkspace(
             type == 'Food' ? CatalogueKind.menus : CatalogueKind.products,
           ),
           icon: const Icon(Icons.edit_note_rounded),
-          label: Text(type == 'Food' ? 'Manage menus' : 'Manage products'),
+          label: Text(
+            type == 'Food' ? 'Manage menus & categories' : 'Manage products',
+          ),
         ),
         const SizedBox(height: 10),
         Wrap(
@@ -1210,7 +1245,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               TextButton.icon(
                 onPressed: () => _catalogueWorkspace(CatalogueKind.groups),
                 icon: const Icon(Icons.tune_rounded),
-                label: const Text('Modifier groups'),
+                label: const Text('Extras & add-ons'),
               ),
             if (type != 'Food')
               TextButton.icon(
@@ -1372,7 +1407,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      food ? 'View menu sections' : 'View product variants',
+                      food ? 'View food categories' : 'View product variants',
                       style: TextStyle(
                         fontSize: 11,
                         color: KarryamColors.indigo.forInk(context),

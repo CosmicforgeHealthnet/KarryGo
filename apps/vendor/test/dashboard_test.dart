@@ -1,3 +1,5 @@
+import 'package:vendor/features/catalogue/ui/catalogue_editor.dart';
+import 'package:vendor/features/catalogue/ui/catalogue_screen.dart';
 import 'support/mock_vendor_runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +45,34 @@ Future<void> flush(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Add food opens one form without extra catalogue screens', (
+    tester,
+  ) async {
+    final r = (await tester.runAsync(dashboardRuntime))!;
+    addTearDown(r.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: vendorTheme(),
+        home: VendorWorkspaceScreen(runtime: r, onSettings: () {}),
+      ),
+    );
+    await flush(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Catalogue'),
+      ),
+    );
+    await flush(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Add food'));
+    await flush(tester);
+    expect(find.byType(CatalogueEditor), findsOneWidget);
+    expect(find.byType(CatalogueScreen), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Add food'), findsOneWidget);
+    expect(find.text('Make it yours.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('wallet money preserves integer minor units', () {
     expect(dashboardMoney(28465000, 'NGN'), 'NGN 284,650.00');
     expect(dashboardMoney(-125, 'NGN'), '-NGN 1.25');
@@ -162,9 +192,9 @@ void main() {
     expect(find.text('Food menus'), findsOneWidget);
     await tester.tap(find.text('Everyday favourites'));
     await flush(tester);
-    expect(find.text('Manage menu sections'), findsOneWidget);
+    expect(find.text('Manage food categories'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Manage menu sections'))).pop();
+    Navigator.of(tester.element(find.text('Manage food categories'))).pop();
     await flush(tester);
     await tester.tap(find.text('Shop products'));
     await tester.pumpAndSettle();
@@ -172,20 +202,20 @@ void main() {
     await flush(tester);
     // Product details are longer than a small phone, so scroll to the link.
     await tester.scrollUntilVisible(
-      find.text('Manage variants'),
+      find.text('Manage sizes & options'),
       220,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Manage variants'), findsOneWidget);
+    expect(find.text('Manage sizes & options'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Manage variants'))).pop();
+    Navigator.of(tester.element(find.text('Manage sizes & options'))).pop();
     await flush(tester);
     expect(tester.takeException(), isNull);
     await tab('Finance');
     expect(find.text('Finance'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tab('More');
-    expect(find.text('Business setup'), findsOneWidget);
+    expect(find.text('Verification & bank details'), findsOneWidget);
     await tester.ensureVisible(find.text('Switch branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Switch branch'));

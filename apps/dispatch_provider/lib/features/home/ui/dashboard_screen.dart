@@ -1,3 +1,4 @@
+import '../../../shared/widgets/dispatch_icon.dart';
 import '../../fuel/fuel_prompt.dart';
 import '../../../core/app_mode.dart';
 import '../../missions/ui/delivery_operations_screen.dart';
@@ -1254,27 +1255,25 @@ class _DashboardScreenState extends State<DashboardScreen>
               );
             }
             return LayoutBuilder(
-              builder: (context, constraints) => Stack(
-                fit: StackFit.expand,
+              builder: (context, constraints) => Column(
                 children: [
-                  IndexedStack(
-                    sizing: StackFit.expand,
-                    index: _index,
-                    children: [
-                      for (var i = 0; i < _screens.length; i++)
-                        _visitedTabs.contains(i)
-                            ? _screens[i]
-                            : const SizedBox.shrink(),
-                    ],
+                  Expanded(
+                    child: IndexedStack(
+                      sizing: StackFit.expand,
+                      index: _index,
+                      children: [
+                        for (var i = 0; i < _screens.length; i++)
+                          _visitedTabs.contains(i)
+                              ? _screens[i]
+                              : const SizedBox.shrink(),
+                      ],
+                    ),
                   ),
                   if (isHome)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
+                    Flexible(
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          maxHeight: constraints.maxHeight * .7,
+                          maxHeight: constraints.maxHeight * .55,
                         ),
                         child: SingleChildScrollView(
                           child: ValueListenableBuilder<bool>(
@@ -1337,11 +1336,11 @@ class _BottomNav extends StatelessWidget {
   final ValueChanged<int> onChanged;
 
   static const _items = [
-    _NavItem(icon: Icons.home_rounded, label: 'Home'),
-    _NavItem(icon: Icons.swap_vert_rounded, label: 'Opportunities'),
-    _NavItem(icon: Icons.calendar_month_outlined, label: 'Activity'),
-    _NavItem(icon: Icons.account_balance_wallet_outlined, label: 'Wallet'),
-    _NavItem(icon: Icons.person_outline_rounded, label: 'Account'),
+    _NavItem(icon: DispatchSymbol.home, label: 'Home'),
+    _NavItem(icon: DispatchSymbol.requests, label: 'Requests'),
+    _NavItem(icon: DispatchSymbol.activity, label: 'Activity'),
+    _NavItem(icon: DispatchSymbol.wallet, label: 'Wallet'),
+    _NavItem(icon: DispatchSymbol.account, label: 'Account'),
   ];
 
   @override
@@ -1361,32 +1360,44 @@ class _BottomNav extends StatelessWidget {
             final isActive = i == index;
             final item = _items[i];
             final color = isActive ? colors.brandTeal600 : colors.textMuted;
-            return Semantics(
-              selected: isActive,
-              button: true,
-              label: item.label,
-              child: InkWell(
-                onTap: () => onChanged(i),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      height: 28,
-                      width: 48,
-                      child: Icon(item.icon, size: 24, color: color),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: isActive
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: color,
+            return Expanded(
+              child: Semantics(
+                selected: isActive,
+                button: true,
+                label: item.label,
+                child: InkWell(
+                  onTap: () => onChanged(i),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        height: 28,
+                        width: 48,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          decoration: BoxDecoration(
+                            color: isActive
+                                ? colors.brandTeal600.withValues(alpha: .12)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          alignment: Alignment.center,
+                          child: DispatchIcon(item.icon, color: color),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 3),
+                      Text(
+                        item.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: isActive
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -1399,6 +1410,6 @@ class _BottomNav extends StatelessWidget {
 
 class _NavItem {
   const _NavItem({required this.icon, required this.label});
-  final IconData icon;
+  final DispatchSymbol icon;
   final String label;
 }
