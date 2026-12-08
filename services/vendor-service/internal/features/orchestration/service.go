@@ -226,6 +226,11 @@ func (s *Service) Evaluate(ctx context.Context, id string) (Orchestration, error
 	if err != nil {
 		return Orchestration{}, err
 	}
+	// A create is already in flight. Only its owner may finish or mark it
+	// for reconciliation; another evaluation must never re-open its window.
+	if current.State == StateCommitting {
+		return current, nil
+	}
 	if current.State.Terminal() {
 		return current, nil
 	}
