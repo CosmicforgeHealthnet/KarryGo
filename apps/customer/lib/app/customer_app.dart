@@ -3,6 +3,7 @@ import '../core/customer_appearance.dart';
 import 'dart:async';
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../features/mock/customer_mock_backend.dart';
@@ -10,6 +11,7 @@ import '../features/mock/customer_mock_scope.dart';
 
 import '../core/config/customer_app_config.dart';
 import '../core/cosmicforge_logistics_app_theme.dart';
+import '../core/tour/customer_tour_store.dart';
 import '../features/auth/data/customer_auth_api.dart';
 import '../features/auth/data/customer_session_store.dart';
 import '../features/auth/models/customer_auth_models.dart';
@@ -88,6 +90,17 @@ class _CustomerAppState extends State<CustomerApp> {
   late final PlacesApi _placesApi;
   late final NotificationApi _notificationApi;
   late final NotificationController _notificationController;
+  // First-login spotlight tour. A real secure-storage flag in production; a
+  // pre-seeded in-memory flag in preview/tests so the overlay never auto-opens
+  // there (it can still be replayed from Profile).
+  static const _tourId = 'home.v1';
+  late final AppTourController _tourController = AppTourController(
+    tourId: _tourId,
+    scope: 'customer.home.tour',
+    store: widget.preview
+        ? MemoryTourStore(seen: {_tourId})
+        : SecureCustomerTourStore(),
+  );
   StreamSubscription<String>? _fcmTokenRefreshSub;
   StreamSubscription<dynamic>? _fcmForegroundSub;
 
@@ -124,6 +137,7 @@ class _CustomerAppState extends State<CustomerApp> {
     _commerceController.dispose();
     _taxiController.dispose();
     _notificationController.dispose();
+    _tourController.dispose();
     _notificationApi.close();
     if (widget.mockBackend == null) _mockBackend?.dispose();
     _supportApi.close();
@@ -277,6 +291,7 @@ class _CustomerAppState extends State<CustomerApp> {
                     commerceController: _commerceController,
                     placesApi: _placesApi,
                     notificationController: _notificationController,
+                    tourController: _tourController,
                   ),
                 };
                 return AnimatedSwitcher(

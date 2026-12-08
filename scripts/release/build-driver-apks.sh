@@ -53,6 +53,7 @@ build_app() {
         "DISPATCH_PROVIDER_WALLET_BASE_URL=$GATEWAY/api/v1/payment-wallet"
         "NOTIFICATION_WS_URL=$WS_URL"
         "SUPPORT_API_BASE_URL=$GATEWAY/api/v1/support-disputes"
+        "REFERRAL_API_BASE_URL=$GATEWAY/api/v1/referrals"
       ) ;;
     *) echo "Unknown app: $name (use taxi, truck or dispatch)" >&2; exit 1 ;;
   esac

@@ -67,6 +67,7 @@ jobs:
         id: pick
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
           REQUESTED: ${{ inputs.services }}
           HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
           USER_: ${{ secrets.STAGING_DEPLOY_USER }}
@@ -74,6 +75,17 @@ jobs:
           KNOWN: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
+          # An inventory-only release must not run recovery reconciliation or
+          # provisioning. Never skip a mixed application/deployment push.
+          if [[ "$EVENT" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] &&
+             git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA" &&
+             files=$(git -c core.quotePath=true diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA") &&
+             grep -Fxq 'scripts/platform/staging-evidence.sh' <<< "$files" &&
+             ! grep -Ev '^(scripts/platform/staging-evidence[.]sh|[.]github/workflows/(deploy-staging-auto|platform-staging-evidence)[.]yml)$' <<< "$files" >/dev/null; then
+            echo 'evidence_only=true' >> "$GITHUB_OUTPUT"
+            echo 'STAGING_RUNTIME_EVIDENCE_ONLY: no reconciliation or provisioning'
+            exit 0
+          fi
           [[ "$HOST" =~ ^[A-Za-z0-9.-]+$ && "$USER_" =~ ^[a-z_][a-z0-9_-]*$ ]]
           allowed=$(python3 deploy/platform/bin/reconcile-staging.py targets)
           if [ "$EVENT" = workflow_dispatch ]; then
@@ -403,7 +415,7 @@ jobs:
           fi
 
       - name: Verify the whole staging runtime matches this commit
-        if: always() && steps.pick.outcome == 'success'
+        if: always() && steps.pick.outcome == 'success' && steps.pick.outputs.evidence_only != 'true'
         env:
           HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
           USER_: ${{ secrets.STAGING_DEPLOY_USER }}
