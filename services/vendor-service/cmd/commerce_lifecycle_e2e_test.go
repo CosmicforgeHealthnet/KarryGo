@@ -920,3 +920,33 @@ func TestCommerceLifecycleE2E_ShopSubstitutionThroughCompletion(t *testing.T) {
 		})
 	}
 }
+
+func TestCommerceLifecycleE2E_ShopCancelsPreparedFoodRefundsOnce(t *testing.T) {
+	env := newSection17BEnv(t, 15*time.Minute)
+	item := env.seedFoodItem("Cancellation test meal", 350000)
+	_, err := env.pool.Exec(context.Background(), `INSERT INTO food_item_logistics_profiles(item_id,business_id,temperature_class,package_size_class,approx_weight_grams) VALUES($1,$2,'HOT','SMALL',900)`, item.ItemID, env.businessA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	customer := env.customer("shop_cancels_prepared")
+	run := runToPaidOrder(t, env, customer, env.seedFoodCart(customer, item, 1), env.foodBranch)
+	vendorOrder := run.order.VendorOrders[0]
+	wallet := newCommerceWallet(run.wallet.fakeAuthority, run.order)
+	run.service.SetPaymentAuthority(orders.PaymentOptions{Authority: lifecycleCommerceWallet{wallet, run.wallet}})
+	run.advance(t, vendorOrder.ID, orders.TransitionAccept)
+	run.assignRider(t, vendorOrder.ID)
+	run.advance(t, vendorOrder.ID, orders.TransitionPreparing)
+	run.advance(t, vendorOrder.ID, orders.TransitionCancel)
+	for range 2 {
+		if _, err = run.service.RecoverPayments(context.Background(), orders.RecoveryLimits{Batch: 20}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if wallet.refunded[vendorOrder.ID] != vendorOrder.CustomerPayableMinor || wallet.refundCalls != 1 {
+		t.Fatalf("refund=%d calls=%d want full %d exactly once", wallet.refunded[vendorOrder.ID], wallet.refundCalls, vendorOrder.CustomerPayableMinor)
+	}
+	current, err := orders.NewStore(env.pool).GetVendorOrderForCustomer(context.Background(), customer, vendorOrder.ID)
+	if err != nil || current.Status != orders.VendorStatusCancelled || current.RefundState != "REFUNDED" {
+		t.Fatalf("order=%+v error=%v", current, err)
+	}
+}
