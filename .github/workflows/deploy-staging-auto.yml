@@ -103,6 +103,22 @@ jobs:
           echo "services=$picked" >> "$GITHUB_OUTPUT"
           echo "Deploying: ${picked:-nothing}"
 
+      - name: Read the HQ staging Karryam contract pin
+        if: contains(format(' {0} ', steps.pick.outputs.services), ' admin-backoffice-service ')
+        uses: actions/checkout@v4
+        with:
+          repository: CosmicforgeHealthnet/centralize-admin
+          ref: staging
+          path: _hq-contract
+          persist-credentials: false
+          sparse-checkout: services/karryam-admin/src/bridge/contracts
+
+      - name: Require parity before staging Backoffice changes
+        if: contains(format(' {0} ', steps.pick.outputs.services), ' admin-backoffice-service ')
+        run: |
+          python3 scripts/release/check_hq_bridge_contract.py . _hq-contract/services/karryam-admin/src/bridge/contracts
+          printf 'HQ_CONTRACT_COMMIT %s\n' "$(git -C _hq-contract rev-parse HEAD)"
+
       - name: Early VPS prerequisite check (read only)
         id: preflight
         if: steps.pick.outputs.services != ''
