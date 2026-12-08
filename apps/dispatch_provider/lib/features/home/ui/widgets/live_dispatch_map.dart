@@ -1,14 +1,13 @@
-import 'dart:math' as math;
-import 'route_geometry.dart';
-import 'driver_pin.dart';
-import '../../../../shared/widgets/journey_icon.dart';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
-
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../../core/theme/theme_extensions.dart';
+import '../../../../shared/widgets/journey_icon.dart';
 import '../../../availability/data/availability_models.dart';
 import '../../../trips/data/trip_model.dart';
+import 'route_geometry.dart';
+import 'driver_pin.dart';
+import 'google_route_bounds.dart';
 
 class LiveDispatchMap extends StatefulWidget {
   const LiveDispatchMap({
@@ -20,40 +19,80 @@ class LiveDispatchMap extends StatefulWidget {
     required this.stale,
     this.onRefreshLocation,
   });
-  final bool demo;
-  final bool online;
+  final bool demo, online, stale;
   final ProviderLocation? location;
   final TripModel? trip;
-  final bool stale;
   final Future<String?> Function()? onRefreshLocation;
   @override
   State<LiveDispatchMap> createState() => _LiveDispatchMapState();
 }
 
-class _LiveDispatchMapState extends State<LiveDispatchMap>
-    with TickerProviderStateMixin {
-  final _map = MapController();
-  late final AnimationController _cameraMotion;
-  late final AnimationController _positionMotion;
-  LatLng? _previousPosition;
+class _LiveDispatchMapState extends State<LiveDispatchMap> {
+  GoogleMapController? _map;
+  BitmapDescriptor? _riderIcon;
+  bool _locating = false;
+  LatLng? get _rider => widget.location == null
+      ? null
+      : LatLng(widget.location!.lat, widget.location!.lng);
+  LatLng? get _pickup =>
+      widget.trip?.pickupLat == null || widget.trip?.pickupLng == null
+      ? null
+      : LatLng(widget.trip!.pickupLat!, widget.trip!.pickupLng!);
+  LatLng? get _dropoff =>
+      widget.trip?.dropoffLat == null || widget.trip?.dropoffLng == null
+      ? null
+      : LatLng(widget.trip!.dropoffLat!, widget.trip!.dropoffLng!);
+
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncMotion();
+  void initState() {
+    super.initState();
+    if (!widget.demo) _createRiderIcon();
   }
 
-  void _syncMotion() {
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _positionMotion.stop();
-      _positionMotion.value = 1;
-      return;
-    }
-    if (widget.demo &&
-        widget.trip != null &&
-        widget.trip!.statusCode != TripStatusCode.arrivedPickup) {
-      _positionMotion.duration = const Duration(seconds: 24);
-      _positionMotion.repeat(reverse: true);
-    }
+  Future<void> _createRiderIcon() async {
+    const scale = 3.0, size = 42.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(scale);
+    canvas.drawCircle(const Offset(21, 21), 20, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      const Offset(21, 21),
+      19,
+      Paint()
+        ..color = const Color(0xFF00A99D)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    final icon = Icons.two_wheeler_rounded;
+    final text = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: 26,
+          color: const Color(0xFF009B90),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    text.paint(
+      canvas,
+      Offset((size - text.width) / 2, (size - text.height) / 2),
+    );
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(126, 126);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    picture.dispose();
+    if (mounted && bytes != null)
+      setState(
+        () => _riderIcon = BitmapDescriptor.bytes(
+          bytes.buffer.asUint8List(),
+          imagePixelRatio: scale,
+          width: size,
+          height: size,
+        ),
+      );
   }
 
   @override
@@ -61,388 +100,174 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
     super.didUpdateWidget(old);
     if (old.trip?.id != widget.trip?.id ||
         old.trip?.statusCode != widget.trip?.statusCode) {
-      _positionMotion.stop();
-      _positionMotion.value = 0;
-      _syncMotion();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _ready) _fitTrip();
+        if (mounted) _fitTrip();
+      });
+    } else if (old.location == null && _rider != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _center();
       });
     }
-    if (!widget.demo &&
-        widget.location != null &&
-        (old.location?.lat != widget.location!.lat ||
-            old.location?.lng != widget.location!.lng)) {
-      if (_ready &&
-          widget.trip == null &&
-          (old.location == null ||
-              const Distance().as(
-                    LengthUnit.Kilometer,
-                    _map.camera.center,
-                    LatLng(widget.location!.lat, widget.location!.lng),
-                  ) >
-                  20)) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && widget.location != null) {
-            _recenter(LatLng(widget.location!.lat, widget.location!.lng));
-          }
-        });
-      }
-      _previousPosition = old.location == null
-          ? null
-          : LatLng(old.location!.lat, old.location!.lng);
-      _positionMotion.duration = const Duration(milliseconds: 850);
-      if (!MediaQuery.disableAnimationsOf(context))
-        _positionMotion.forward(from: 0);
-    }
+  }
+
+  void _center() {
+    final point = _rider ?? _pickup ?? _dropoff;
+    if (point != null)
+      _map?.animateCamera(
+        CameraUpdate.newCameraPosition(
+          CameraPosition(target: point, zoom: 15.5),
+        ),
+      );
   }
 
   void _fitTrip() {
-    final t = widget.trip;
-    if (t?.pickupLat == null ||
-        t?.pickupLng == null ||
-        t?.dropoffLat == null ||
-        t?.dropoffLng == null)
-      return;
     final points = [
-      LatLng(t!.pickupLat!, t.pickupLng!),
-      LatLng(t.dropoffLat!, t.dropoffLng!),
+      if (_pickup != null) _pickup!,
+      if (_dropoff != null) _dropoff!,
+      if (_rider != null) _rider!,
     ];
-    if (!widget.demo && widget.location != null)
-      points.add(LatLng(widget.location!.lat, widget.location!.lng));
-    final height = _map.camera.nonRotatedSize.height;
-    _map.fitCamera(
-      CameraFit.coordinates(
-        coordinates: points,
-        padding: EdgeInsets.fromLTRB(
-          70,
-          math.min(200, height * .35),
-          120,
-          math.min(230, height * .4),
-        ),
-        maxZoom: 16,
-      ),
+    if (points.length < 2) {
+      _center();
+      return;
+    }
+    _map?.animateCamera(
+      CameraUpdate.newLatLngBounds(dispatchRouteBounds(points), 56),
     );
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _positionMotion = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 850),
-    );
-    _cameraMotion = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 550),
-    );
-  }
-
-  bool _refreshingLocation = false;
   Future<void> _locate() async {
-    if (_refreshingLocation) return;
-    setState(() => _refreshingLocation = true);
+    if (_locating) return;
+    setState(() => _locating = true);
     final error = await widget.onRefreshLocation?.call();
     if (!mounted) return;
-    setState(() => _refreshingLocation = false);
+    setState(() => _locating = false);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
-    final location = widget.location;
-    if (location != null) {
-      _recenter(LatLng(location.lat, location.lng));
-    }
-    if (error != null) {
+    _center();
+    if (error != null)
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(error)));
-    }
-  }
-
-  bool _ready = false;
-  bool _tileError = false;
-  int _tileGeneration = 0;
-  void _recenter(LatLng point) {
-    if (!_ready) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _map.rotate(0);
-      _map.move(point, 15.5);
-      return;
-    }
-    _cameraMotion.stop();
-    final from = _map.camera.center;
-    final zoom = _map.camera.zoom;
-    final rotation = _map.camera.rotation;
-    void frame() {
-      final t = Curves.easeOutCubic.transform(_cameraMotion.value);
-      _map.move(
-        LatLng(
-          from.latitude + (point.latitude - from.latitude) * t,
-          from.longitude + (point.longitude - from.longitude) * t,
-        ),
-        zoom + (15.5 - zoom) * t,
-      );
-      _map.rotate(rotation * (1 - t));
-    }
-
-    _cameraMotion.addListener(frame);
-    _cameraMotion
-        .forward(from: 0)
-        .whenCompleteOrCancel(() => _cameraMotion.removeListener(frame));
   }
 
   @override
   void dispose() {
-    _positionMotion.dispose();
-    _cameraMotion.dispose();
-    _map.dispose();
+    _map?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.palette;
-    final location = widget.location;
-    final trip = widget.trip;
-    final rider = widget.demo
-        ? const LatLng(6.6018, 3.3515)
-        : location == null
-        ? null
-        : LatLng(location.lat, location.lng);
-    final pickup = trip?.pickupLat == null || trip?.pickupLng == null
-        ? null
-        : LatLng(trip!.pickupLat!, trip.pickupLng!);
-    final dropoff = trip?.dropoffLat == null || trip?.dropoffLng == null
-        ? null
-        : LatLng(trip!.dropoffLat!, trip.dropoffLng!);
-    final started =
-        trip?.statusCode == TripStatusCode.inProgress ||
-        trip?.statusCode == TripStatusCode.proofSubmitted;
-    final route = decodeRoutePolyline(
-      started ? trip?.routeDropoffPolyline : trip?.routePickupPolyline,
-    );
-    final demoStart = pickup == null
-        ? null
-        : LatLng(pickup.latitude + .004, pickup.longitude - .003);
-    final demoPath = pickup == null || dropoff == null
-        ? <LatLng>[]
-        : started
-        ? [pickup, LatLng(pickup.latitude, dropoff.longitude), dropoff]
-        : [
-            demoStart!,
-            LatLng(pickup.latitude + .002, pickup.longitude),
-            pickup,
-          ];
-    final visibleRoute = widget.demo ? demoPath : route;
-    final center = rider ?? pickup ?? dropoff;
-    if (center == null) {
-      return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const JourneyIcon(JourneySymbol.route, size: 64),
-              const SizedBox(height: 16),
-              Text(
-                'Your delivery area',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Turn on Location to see your delivery area.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.textMuted, height: 1.5),
-              ),
-              const SizedBox(height: 12),
-              TextButton.icon(
-                onPressed: _refreshingLocation ? null : _locate,
-                icon: const Icon(Icons.my_location_rounded),
-                label: Text(
-                  _refreshingLocation
-                      ? 'Finding your location...'
-                      : 'Use my location',
-                ),
-              ),
-            ],
-          ),
-        ),
+    if (widget.demo)
+      return const Center(
+        child: SizedBox.square(dimension: 42, child: DriverPin()),
       );
-    }
-    Marker marker(LatLng point, IconData icon, Color color, String label) =>
-        Marker(
-          point: point,
-          width: 100,
-          height: 62,
-          child: Tooltip(
-            message: label,
-            child: Container(
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: color, width: 2),
-                boxShadow: c.cardShadow,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  JourneyIcon(
-                    label == 'Pickup'
-                        ? JourneySymbol.parcel
-                        : JourneySymbol.route,
-                    color: color,
-                    size: 22,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-    return Stack(
-      children: [
-        FlutterMap(
-          mapController: _map,
-          options: MapOptions(
-            initialCenter: center,
-            initialZoom: 15.5,
-            backgroundColor: c.surfaceElevated,
-            onMapReady: () {
-              _ready = true;
-              if (widget.trip != null) _fitTrip();
-            },
-          ),
+    final center = _rider ?? _pickup ?? _dropoff;
+    if (center == null)
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            TileLayer(
-              key: ValueKey(_tileGeneration),
-              tileBuilder: context.isDark ? darkModeTileBuilder : null,
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName:
-                  'com.cosmicforge.logistics.dispatchprovider',
-              errorTileCallback: (_, __, ___) {
-                if (mounted && !_tileError)
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) setState(() => _tileError = true);
-                  });
-              },
-            ),
-            if (visibleRoute.length > 1)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: visibleRoute,
-                    color: c.surface,
-                    strokeWidth: 9,
-                  ),
-                  Polyline(
-                    points: visibleRoute,
-                    color: c.brandTeal600,
-                    strokeWidth: 5,
-                  ),
-                ],
-              ),
-            MarkerLayer(
-              markers: [
-                if (pickup != null)
-                  marker(
-                    pickup,
-                    Icons.inventory_2_outlined,
-                    c.brandTeal600,
-                    'Pickup',
-                  ),
-                if (dropoff != null)
-                  marker(dropoff, Icons.flag_outlined, c.info, 'Destination'),
-              ],
-            ),
-            AnimatedBuilder(
-              animation: _positionMotion,
-              builder: (context, _) {
-                LatLng? position = rider;
-
-                if (widget.demo && pickup != null && dropoff != null) {
-                  if (trip?.statusCode == TripStatusCode.arrivedPickup) {
-                    position = pickup;
-                  } else {
-                    final progress =
-                        _positionMotion.value * (demoPath.length - 1);
-                    final segment = progress.floor().clamp(
-                      0,
-                      demoPath.length - 2,
-                    );
-                    final fraction = progress - segment;
-                    final a = demoPath[segment], b = demoPath[segment + 1];
-                    position = LatLng(
-                      a.latitude + (b.latitude - a.latitude) * fraction,
-                      a.longitude + (b.longitude - a.longitude) * fraction,
-                    );
-                  }
-                } else if (_previousPosition != null && rider != null) {
-                  final t = Curves.easeOutCubic.transform(
-                    _positionMotion.value,
-                  );
-                  position = LatLng(
-                    _previousPosition!.latitude +
-                        (rider.latitude - _previousPosition!.latitude) * t,
-                    _previousPosition!.longitude +
-                        (rider.longitude - _previousPosition!.longitude) * t,
-                  );
-                }
-                return MarkerLayer(
-                  markers: [
-                    if (position != null)
-                      Marker(
-                        point: position,
-                        width: 42,
-                        height: 42,
-                        rotate: true,
-                        child: DriverPin(online: widget.online),
-                      ),
-                  ],
-                );
-              },
-            ),
-            const SimpleAttributionWidget(
-              alignment: Alignment.bottomLeft,
-              source: Text(
-                'OpenStreetMap contributors',
-                style: TextStyle(fontSize: 9),
+            const JourneyIcon(JourneySymbol.route, size: 48),
+            const SizedBox(height: 12),
+            const Text('Your delivery area'),
+            TextButton.icon(
+              onPressed: _locating ? null : _locate,
+              icon: const Icon(Icons.my_location_rounded),
+              label: Text(
+                _locating ? 'Finding your location...' : 'Use my location',
               ),
             ),
           ],
         ),
+      );
+    final started =
+        widget.trip?.statusCode == TripStatusCode.inProgress ||
+        widget.trip?.statusCode == TripStatusCode.proofSubmitted;
+    final route = decodeRoutePolyline(
+      started
+          ? widget.trip?.routeDropoffPolyline
+          : widget.trip?.routePickupPolyline,
+    ).map((p) => LatLng(p.latitude, p.longitude)).toList();
+    return Stack(
+      children: [
+        GoogleMap(
+          initialCameraPosition: CameraPosition(target: center, zoom: 15.5),
+          cloudMapId: null,
+          myLocationEnabled: false,
+          myLocationButtonEnabled: false,
+          zoomControlsEnabled: false,
+          mapToolbarEnabled: false,
+          compassEnabled: false,
+          padding: const EdgeInsets.only(bottom: 4),
+          markers: {
+            if (_rider != null)
+              Marker(
+                markerId: const MarkerId('rider'),
+                position: _rider!,
+                anchor: const Offset(.5, .5),
+                icon:
+                    _riderIcon ??
+                    BitmapDescriptor.defaultMarkerWithHue(
+                      BitmapDescriptor.hueAzure,
+                    ),
+                infoWindow: const InfoWindow(title: 'Your location'),
+                zIndexInt: 2,
+              ),
+            if (_pickup != null)
+              Marker(
+                markerId: const MarkerId('pickup'),
+                position: _pickup!,
+                icon: BitmapDescriptor.defaultMarkerWithHue(
+                  BitmapDescriptor.hueGreen,
+                ),
+                infoWindow: const InfoWindow(title: 'Pickup'),
+              ),
+            if (_dropoff != null)
+              Marker(
+                markerId: const MarkerId('destination'),
+                position: _dropoff!,
+                icon: BitmapDescriptor.defaultMarkerWithHue(
+                  BitmapDescriptor.hueOrange,
+                ),
+                infoWindow: const InfoWindow(title: 'Destination'),
+              ),
+          },
+          polylines: {
+            if (route.length > 1)
+              Polyline(
+                polylineId: const PolylineId('road-route'),
+                points: route,
+                color: c.brandTeal600,
+                width: 5,
+              ),
+          },
+          onMapCreated: (controller) {
+            _map = controller;
+            if (widget.trip != null) _fitTrip();
+          },
+        ),
         Positioned(
           right: 16,
-          bottom: 24,
+          bottom: 32,
           child: Material(
             color: c.surface,
             elevation: 3,
-            shadowColor: Colors.black26,
             borderRadius: BorderRadius.circular(18),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (trip != null)
+                if (widget.trip != null)
                   IconButton(
                     tooltip: 'Show pickup and destination',
                     onPressed: _fitTrip,
                     icon: const Icon(Icons.route_outlined),
                   ),
                 IconButton(
-                  tooltip: 'Reset map bearing',
-                  onPressed: () {
-                    if (_ready) _map.rotate(0);
-                  },
-                  icon: const Icon(Icons.explore_outlined),
-                ),
-                IconButton(
                   tooltip: 'Centre on your location',
-                  onPressed: _refreshingLocation ? null : _locate,
-                  icon: _refreshingLocation
+                  onPressed: _locating ? null : _locate,
+                  icon: _locating
                       ? const SizedBox.square(
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
@@ -453,53 +278,6 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
             ),
           ),
         ),
-        if (trip != null && !widget.demo && route.isEmpty)
-          Positioned(
-            left: 16,
-            right: 80,
-            top: 16,
-            child: Material(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Text(
-                  'Road route unavailable. Pickup and destination are shown.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ),
-          ),
-        if (_tileError)
-          Positioned(
-            left: 16,
-            right: 80,
-            bottom: 24,
-            child: Material(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Map could not load.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    TextButton(
-                      onPressed: () => setState(() {
-                        _tileError = false;
-                        _tileGeneration++;
-                      }),
-                      child: const Text('Retry map'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         if (widget.stale)
           Positioned(
             left: 16,
@@ -508,12 +286,9 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
             child: Material(
               color: c.warningSoft,
               borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  'Location is out of date',
-                  style: TextStyle(color: c.text),
-                ),
+              child: const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('Location is out of date'),
               ),
             ),
           ),
