@@ -108,6 +108,7 @@ class PlanGroup {
 class PlanMission {
   const PlanMission({
     required this.service,
+    this.authority = '',
     required this.vehicleClass,
     required this.estimatedMinutes,
     required this.customerMinor,
@@ -115,13 +116,21 @@ class PlanMission {
 
   factory PlanMission.fromJson(Map<String, dynamic> json) => PlanMission(
     service: readString(json, 'service'),
+    authority: readString(json, 'authority'),
     vehicleClass: readString(json, 'vehicle_class'),
     estimatedMinutes: readInt(json, 'estimated_minutes'),
     customerMinor: readInt(readMap(json, 'funding'), 'customer_minor'),
   );
 
   final String service;
+  final String authority;
   final String vehicleClass;
+
+  bool get isVendorDelivery =>
+      authority == 'VENDOR_OWN_DELIVERY' || service == 'VENDOR_OWN_DELIVERY';
+  bool get isPlatformDelivery =>
+      authority == 'PLATFORM_LOGISTICS' ||
+      ['DISPATCH', 'TAXI', 'HAULING'].contains(service);
   final int estimatedMinutes;
   final int customerMinor;
 }

@@ -75,6 +75,8 @@ List<OrderAction> availableOrderActions(JsonObject order) {
       .where(
         (action) =>
             action.statuses.contains(order['status']) &&
+            !(order['delivery_responsibility'] == 'VENDOR_OWN_DELIVERY' &&
+                action.route == 'delivered') &&
             (!action.executorOnly ||
                 [
                   'VENDOR_OWN_DELIVERY',

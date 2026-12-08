@@ -1,3 +1,4 @@
+import 'widgets/checkout_delivery_summary.dart';
 import '../../../shared/design/customer_colors.dart';
 import 'food/food_cart_photo.dart';
 import '../../../shared/design/customer_journey.dart';
@@ -366,6 +367,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
         const Divider(),
         const SizedBox(height: 18),
+        CheckoutDeliverySummary(missions: checkout.plan?.missions ?? const []),
+        const SizedBox(height: 20),
         const Text(
           'Delivery speed',
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),

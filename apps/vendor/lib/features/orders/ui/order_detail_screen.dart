@@ -1,3 +1,4 @@
+import '../../delivery/ui/vendor_missions_screen.dart';
 import '../../chat/ui/order_chat_section.dart';
 import '../../readiness/ui/order_readiness_screen.dart';
 import '../../../core/ui/vendor_toast.dart';
@@ -683,6 +684,52 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   )
                                 else
                                   for (final row in c.picking) _picking(row),
+                              ],
+                            ),
+                          ),
+                        if (order['delivery_responsibility'] ==
+                                'VENDOR_OWN_DELIVERY' &&
+                            ![
+                              'COMPLETED',
+                              'CANCELLED',
+                              'REJECTED',
+                              'DELIVERED',
+                            ].contains(order['status']))
+                          OrderSection(
+                            title: 'Your shop handles delivery',
+                            icon: Icons.delivery_dining_outlined,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Use your own delivery person. Assign them in delivery details and verify receipt with the customer?s delivery code.',
+                                ),
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  icon: const Icon(Icons.arrow_forward_rounded),
+                                  label: const Text('Manage delivery'),
+                                  onPressed: c.busy || c.loading
+                                      ? null
+                                      : () async {
+                                          final mission =
+                                              order['effective_logistics_mission_ref'] ??
+                                              order['logistics_mission_ref'];
+                                          await Navigator.push(
+                                            context,
+                                            setupRoute<void>(
+                                              VendorMissionsScreen(
+                                                runtime: widget.runtime,
+                                                id:
+                                                    mission is String &&
+                                                        mission.isNotEmpty
+                                                    ? mission
+                                                    : null,
+                                              ),
+                                            ),
+                                          );
+                                          if (mounted) await c.load();
+                                        },
+                                ),
                               ],
                             ),
                           ),
