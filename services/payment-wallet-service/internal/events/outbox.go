@@ -149,7 +149,7 @@ func (r *OutboxRepository) MarkPublished(ctx context.Context, owner string, id s
 	tag, err := r.db.Exec(ctx, `
 		UPDATE finance_outbox SET
 			status = $1, published_at = now(), lease_owner = NULL, lease_expires_at = NULL
-		WHERE id = $2 AND lease_owner = $3`,
+		WHERE id = $2 AND lease_owner = $3 AND lease_expires_at > now()`,
 		OutboxStatusPublished, id, owner,
 	)
 	if err != nil {
@@ -172,7 +172,7 @@ func (r *OutboxRepository) MarkFailed(ctx context.Context, owner string, id stri
 			available_at = now() + make_interval(secs => LEAST(300, power(2, attempts + 1))),
 			lease_owner = NULL,
 			lease_expires_at = NULL
-		WHERE id = $4 AND lease_owner = $5`,
+		WHERE id = $4 AND lease_owner = $5 AND lease_expires_at > now()`,
 		RedactError(publishErr), maxAttempts, OutboxStatusDeadLettered, id, owner,
 	)
 	if err != nil {

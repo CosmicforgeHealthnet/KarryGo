@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type WorkerConfig struct {
@@ -47,19 +49,32 @@ func (w *Worker) RunPass(ctx context.Context) error {
 		return ErrPublisherNotConfigured
 	}
 	_, _ = w.repo.RecoverExpiredLeases(ctx)
-	records, err := w.repo.ClaimBatch(ctx, w.config.Owner, w.config.Lease, w.config.BatchSize)
+	// Each claim gets its own owner token, even across overlapping workers
+	// configured with the same logical owner.
+	claim := w.config.Owner + ":" + uuid.NewString()
+	records, err := w.repo.ClaimBatch(ctx, claim, w.config.Lease, w.config.BatchSize)
 	if err != nil {
 		return err
 	}
 	var passErr error
 	for _, record := range records {
-		if err := w.publisher.Publish(ctx, record); err != nil {
-			if markErr := w.repo.MarkFailed(ctx, w.config.Owner, record.ID, err, w.config.MaxAttempts); markErr != nil {
+		if record.LeaseExpiresAt == nil || !time.Now().Before(*record.LeaseExpiresAt) {
+			continue
+		}
+		delivery, cancel := context.WithDeadline(ctx, *record.LeaseExpiresAt)
+		err := w.publisher.Publish(delivery, record)
+		cancel()
+		if err != nil {
+			maxAttempts := w.config.MaxAttempts
+			if errors.Is(err, errConsumerConflict) {
+				maxAttempts = 1
+			}
+			if markErr := w.repo.MarkFailed(ctx, claim, record.ID, err, maxAttempts); markErr != nil {
 				passErr = errors.Join(passErr, markErr)
 			}
 			continue
 		}
-		if err := w.repo.MarkPublished(ctx, w.config.Owner, record.ID); err != nil {
+		if err := w.repo.MarkPublished(ctx, claim, record.ID); err != nil {
 			passErr = errors.Join(passErr, err)
 		}
 	}
