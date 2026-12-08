@@ -344,7 +344,7 @@ func (r *Repository) CompletePickup(ctx context.Context, providerID, missionRef,
 	if _, err = tx.Exec(ctx, `UPDATE commerce_mission_stops SET manifest_frozen_at=COALESCE(manifest_frozen_at,$3),handover_evidence=jsonb_build_object('evidence_id',$4::text,'manifest_ref',manifest_ref,'manifest_version',manifest_version) WHERE commerce_mission_id=$1::uuid AND stop_ref=$2`, missionID, stopRef, now, recorded.ID); err != nil {
 		return dispatchcommerce.Mission{}, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE commerce_mission_parcels p SET manifest_frozen_at=COALESCE(manifest_frozen_at,$3) FROM commerce_mission_stops s WHERE p.stop_id=s.id AND s.commerce_mission_id=$1::uuid AND s.stop_ref=$2`, missionID, stopRef, now); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE commerce_mission_parcels p SET manifest_frozen_at=COALESCE(p.manifest_frozen_at,$3) FROM commerce_mission_stops s WHERE p.stop_id=s.id AND s.commerce_mission_id=$1::uuid AND s.stop_ref=$2`, missionID, stopRef, now); err != nil {
 		return dispatchcommerce.Mission{}, err
 	}
 	if err = r.collectCustodyTx(ctx, tx, missionID, stopRef, providerID, operation, recorded.ID, providerID, nextVersion); err != nil {

@@ -164,7 +164,7 @@ func insertEvidenceTx(ctx context.Context, tx pgx.Tx, missionID, missionRef, sto
 		id,commerce_mission_id,stop_id,operation_ref,evidence_type,actor_type,actor_ref,
 		parcel_refs,manifest_ref,manifest_version,package_count,captured_at,latitude,longitude,
 		media_refs,description,reason_code,source_version,created_at)
-		VALUES($1::uuid,$2::uuid,NULLIF($3,'')::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+		VALUES($1::uuid,$2::uuid,NULLIF($3,'')::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,COALESCE($15::text[],'{}'::text[]),$16,$17,$18,$19)`,
 		id, missionID, stopID, command.OperationRef, string(command.Type), actorType, actorRef,
 		command.ParcelRefs, command.ManifestRef, command.ManifestVersion, command.PackageCount,
 		command.CapturedAt, command.Latitude, command.Longitude, command.MediaRefs,
