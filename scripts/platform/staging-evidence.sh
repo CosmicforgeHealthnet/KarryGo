@@ -106,6 +106,23 @@ for key in "${services[@]}"; do
 
   # Migration bookkeeping in the service's own database container.
   if [ "$(docker inspect -f '{{.State.Running}}' "$db" 2>/dev/null)" = true ]; then
+    if [ "$key" = admin-backoffice-service ]; then
+      # Only policy metadata. No document, trust material, or business rows.
+      if ! docker exec -i "$db" sh -c 'psql -X -qAt -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}" -v ON_ERROR_STOP=1 -f -' 2>/dev/null <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SELECT 'BRIDGE_POLICY_ACCEPTED ' || json_build_object('id', policy_id, 'version', version,
+  'checksum', checksum, 'accepted_at', accepted_at)::text FROM admin_policy_revisions ORDER BY policy_id;
+SELECT 'BRIDGE_PRINCIPALS ' || json_build_object(
+  'current', count(*) FILTER (WHERE revoked_at IS NULL AND expires_at > now()),
+  'next_expiry', min(expires_at) FILTER (WHERE revoked_at IS NULL AND expires_at > now()))::text
+  FROM admin_remote_principals WHERE product = 'karryam';
+ROLLBACK;
+SQL
+      then
+        echo "BRIDGE_POLICY_ACCEPTED unavailable"
+      fi
+    fi
     # One read-only block: for every table whose name contains "migration",
     # report its row count and the greatest value of its first version-like
     # column. SQL travels on stdin so the shell never expands it.
