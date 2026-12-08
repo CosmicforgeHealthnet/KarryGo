@@ -308,7 +308,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await saveFrame('home-active-trip-small');
-    await tester.tap(find.text('View delivery'));
+    await tester.tap(find.text('Open delivery'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     final handoverScroll = find

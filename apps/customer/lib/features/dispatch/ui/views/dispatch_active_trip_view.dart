@@ -9,7 +9,7 @@ import '../../../../shared/trip/trip_safety_actions.dart';
 import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
 
 import '../../../../shared/widgets/figma_customer_widgets.dart';
-import '../../../../shared/widgets/trip_eta_row.dart';
+import '../widgets/delivery_tracking_card.dart';
 import '../../../hauling/ui/widgets/hauling_map_widget.dart';
 import '../../../hauling/ui/widgets/live_trip_scope.dart';
 import '../../../hauling/ui/widgets/hauling_trip_sheet_widgets.dart';
@@ -82,142 +82,234 @@ class DispatchActiveTripView extends StatelessWidget {
       DispatchBookingStatus.arrivedAtPickup,
     ].contains(booking.status);
 
-    return JourneyPage(
-      title: _heading(booking),
-      subtitle: _subtitle(booking.status),
-      onBack: () => Navigator.maybePop(context),
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: SizedBox(
-            height: 240,
-            child: HaulingMapWidget(
-              pickupLatLng: pickupLatLng,
-              dropoffLatLng: dropoffLatLng,
-              driverLatLng: riderLatLng,
-              liveTrack: tracking.controller,
-              routePolyline: booking.activeRoutePolyline,
+    final inDelivery = !booking.status.isBeforePickup;
+    final status = booking.status == DispatchBookingStatus.arrivedAtPickup
+        ? 'Your rider is at pickup'
+        : inDelivery
+        ? 'Your delivery is on the way'
+        : 'Your rider is on the way';
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F7F6),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        title: const Text(
+          'Delivery tracking',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            flex: 6,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: HaulingMapWidget(
+                    pickupLatLng: pickupLatLng,
+                    dropoffLatLng: dropoffLatLng,
+                    driverLatLng: riderLatLng,
+                    liveTrack: tracking.controller,
+                    routePolyline: booking.activeRoutePolyline,
+                    showDirectConnection: false,
+                    modernTracking: true,
+                  ),
+                ),
+                Positioned(
+                  top: 16,
+                  left: 16,
+                  right: 16,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 13,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: .06),
+                          blurRadius: 20,
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.local_shipping_outlined,
+                          color: Color(0xFF007F78),
+                          size: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                status,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                inDelivery
+                                    ? 'Heading to your delivery address'
+                                    : booking.status ==
+                                          DispatchBookingStatus.arrivedAtPickup
+                                    ? booking.isShopDelivery
+                                          ? 'The shop is handing your order to the rider'
+                                          : 'Your rider is ready to collect'
+                                    : 'Heading to the pickup point',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF647778),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (booking.activeRoutePolyline == null ||
+                    booking.activeRoutePolyline!.isEmpty)
+                  Positioned(
+                    left: 16,
+                    bottom: 18,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'Road route unavailable',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF647778),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-        ),
-        const SizedBox(height: 24),
-        JourneyCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (state.providerSnapshot != null)
-                HaulingDriverProfileBlock(provider: state.providerSnapshot!)
-              else
-                const SizedBox(height: 64),
-              const SizedBox(height: 18),
-
-              HaulingTripStatsRow(
-                distanceKm: booking.distanceKm,
-                fareKobo: booking.displayFareKobo > 0
-                    ? booking.displayFareKobo
-                    : null,
-              ),
-              const SizedBox(height: 18),
-
-              HaulingTripProgressSlider(
-                progress: tracking.progress.legFraction,
-                showTruck: _tripStarted,
-              ),
-              if (state.providerLocation?.pickupEta != null ||
-                  state.providerLocation?.dropoffEta != null) ...[
-                const SizedBox(height: 16),
-                TripEtaRow(
-                  pickupEta: state.providerLocation?.pickupEta,
-                  dropoffEta: state.providerLocation?.dropoffEta,
-                ),
-              ],
-              const SizedBox(height: 20),
-
-              if (booking.status == DispatchBookingStatus.arrivedAtPickup) ...[
-                _PickupVerificationSection(
-                  controller: controller,
-                  verified: state.pickupVerified,
-                  isLoading: state.isLoading,
-                ),
-                const SizedBox(height: 20),
-              ],
-
-              if (booking.status == DispatchBookingStatus.inTransit) ...[
-                CosmicforgeLogisticsVerificationCodeCard(
-                  title: 'Delivery verification code',
-                  subtitle:
-                      'Share this code with your rider to confirm delivery.',
-                  code: state.deliveryVerification?.code,
-                  expiresAt: state.deliveryVerification?.expiresAt,
-                  onResend: controller.resendDeliveryCode,
-                  canResend: !state.isResendingCode,
-                ),
-                const SizedBox(height: 20),
-              ],
-
-              if (state.error != null) ...[
-                JourneyNotice(state.error!, tone: JourneyTone.error),
-                const SizedBox(height: 10),
-              ],
-
-              if (_tripStarted) ...[
-                // In-app Message and Call once the delivery's chat exists;
-                // the phone call only until chat is switched on.
-                DriverContact(
-                  label: 'Message rider',
-                  reference: booking.providerId == null
-                      ? null
-                      : '${booking.id}:${booking.providerId}',
-                  fallback: riderPhone == null
-                      ? const SizedBox.shrink()
-                      : HaulingPillButton(
-                          label: 'Call Rider',
-                          onPressed: () => callPhone(context, riderPhone),
-                        ),
-                ),
-                const SizedBox(height: 16),
-                _TripActionCircles(
-                  onShare: () => _shareTrip(context, booking),
-                  onReport: () => _report(context),
-                  onSos: () => _sos(context),
-                ),
-              ] else
-                Row(
-                  children: [
-                    if (riderPhone != null || booking.providerId != null)
-                      Expanded(
-                        child: DriverContact(
-                          label: 'Message rider',
-                          reference: booking.providerId == null
-                              ? null
-                              : '${booking.id}:${booking.providerId}',
-                          fallback: riderPhone == null
-                              ? const SizedBox.shrink()
-                              : HaulingPillButton(
-                                  label: 'Call Rider',
-                                  onPressed: () =>
-                                      callPhone(context, riderPhone),
-                                ),
-                        ),
-                      ),
-                    if ((riderPhone != null || booking.providerId != null) &&
-                        canCancel)
-                      const SizedBox(width: 12),
-                    if (canCancel)
-                      Expanded(
-                        child: HaulingPillButton(
-                          label: 'Cancel Delivery',
-                          background: const Color(0xFFF8E5E0),
-                          isLoading: state.isLoading,
-                          onPressed: () => _confirmCancel(context),
-                        ),
-                      ),
+          Expanded(
+            flex: 6,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DeliveryTrackingCard(
+                    provider: state.providerSnapshot,
+                    avatarUrl: controller.riderAvatarUrl,
+                    imageHeaders: controller.riderImageHeaders,
+                    pickup: booking.pickupAddress,
+                    dropoff: booking.dropoffAddress,
+                    inDelivery: inDelivery,
+                    fareKobo: booking.displayFareKobo,
+                    pickupEta: state.providerLocation?.pickupEta,
+                    dropoffEta: state.providerLocation?.dropoffEta,
+                  ),
+                  const SizedBox(height: 16),
+                  if (!booking.isShopDelivery &&
+                      booking.status ==
+                          DispatchBookingStatus.arrivedAtPickup) ...[
+                    _PickupVerificationSection(
+                      controller: controller,
+                      verified: state.pickupVerified,
+                      isLoading: state.isLoading,
+                    ),
+                    const SizedBox(height: 20),
                   ],
-                ),
-            ],
+
+                  if (booking.status == DispatchBookingStatus.inTransit) ...[
+                    CosmicforgeLogisticsVerificationCodeCard(
+                      title: 'Delivery verification code',
+                      subtitle:
+                          'Share this code with your rider to confirm delivery.',
+                      code: state.deliveryVerification?.code,
+                      expiresAt: state.deliveryVerification?.expiresAt,
+                      onResend: controller.resendDeliveryCode,
+                      canResend: !state.isResendingCode,
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  if (state.error != null) ...[
+                    JourneyNotice(state.error!, tone: JourneyTone.error),
+                    const SizedBox(height: 10),
+                  ],
+
+                  if (_tripStarted) ...[
+                    // In-app Message and Call once the delivery's chat exists;
+                    // the phone call only until chat is switched on.
+                    DriverContact(
+                      label: 'Message rider',
+                      reference: booking.providerId == null
+                          ? null
+                          : '${booking.id}:${booking.providerId}',
+                      fallback: riderPhone == null
+                          ? const SizedBox.shrink()
+                          : HaulingPillButton(
+                              label: 'Call Rider',
+                              onPressed: () => callPhone(context, riderPhone),
+                            ),
+                    ),
+                    const SizedBox(height: 16),
+                    _TripActionCircles(
+                      onShare: () => _shareTrip(context, booking),
+                      onReport: () => _report(context),
+                      onSos: () => _sos(context),
+                    ),
+                  ] else
+                    Row(
+                      children: [
+                        if (riderPhone != null || booking.providerId != null)
+                          Expanded(
+                            child: DriverContact(
+                              label: 'Message rider',
+                              reference: booking.providerId == null
+                                  ? null
+                                  : '${booking.id}:${booking.providerId}',
+                              fallback: riderPhone == null
+                                  ? const SizedBox.shrink()
+                                  : HaulingPillButton(
+                                      label: 'Call Rider',
+                                      onPressed: () =>
+                                          callPhone(context, riderPhone),
+                                    ),
+                            ),
+                          ),
+                        if ((riderPhone != null ||
+                                booking.providerId != null) &&
+                            canCancel)
+                          const SizedBox(width: 12),
+                        if (canCancel)
+                          Expanded(
+                            child: HaulingPillButton(
+                              label: 'Cancel Delivery',
+                              background: const Color(0xFFF8E5E0),
+                              isLoading: state.isLoading,
+                              onPressed: () => _confirmCancel(context),
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

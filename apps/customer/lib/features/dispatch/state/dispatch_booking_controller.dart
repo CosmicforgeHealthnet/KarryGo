@@ -675,6 +675,13 @@ class DispatchBookingController extends ChangeNotifier {
   /// flow (the funding screen wires its own controller from these).
   WalletApi get walletApi => _walletApi;
   String? get accessTokenForWallet => _accessToken();
+  String? get riderAvatarUrl => _state.activeBooking == null
+      ? null
+      : _api.riderAvatarUrl(_state.activeBooking!.id);
+  Map<String, String> get riderImageHeaders => {
+    'Authorization': 'Bearer ${_accessToken() ?? ''}',
+  };
+
   String get customerEmail {
     final s = _auth.state;
     return s.profileEmail.trim().isNotEmpty

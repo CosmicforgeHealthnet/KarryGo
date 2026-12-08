@@ -1,6 +1,5 @@
 import '../../../../shared/widgets/journey_icon.dart';
 import 'home_feedback.dart';
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -11,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../home_screen.dart';
 import '../../../../core/theme/theme_extensions.dart';
 import '../../../../features/trips/state/trips_controller.dart';
+import '../../../../features/trips/data/trip_model.dart';
 import 'trip_stats.dart';
 import 'customer_verification_sheet.dart';
 
@@ -35,7 +35,6 @@ class TripCompletedScreen extends StatefulWidget {
 }
 
 class _TripCompletedScreenState extends State<TripCompletedScreen> {
-  int _rating = 0;
   File? _proofFile;
   String? _proofFileName;
   final List<Offset> _signaturePoints = [];
@@ -82,67 +81,99 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
   }
 
   Future<void> _confirm() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await _confirmDelivery();
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _confirmDelivery() async {
     final tripId = widget.tripId;
     final controller = widget.tripsController;
 
     if (tripId != null && controller != null) {
-      if (_proofFile == null) {
-        setState(
-          () => _submitError =
-              'Please attach proof of delivery before confirming.',
-        );
-        return;
-      }
-      final signaturePng = await _renderSignaturePng();
+      // Read persisted state before retrying: evidence may already be saved
+      // even when a subsequent confirmation or completion request failed.
+      var proofSaved = false;
+      var loaded = false;
+      var completed = false;
+      final current = await controller.loadTrip(tripId);
       if (!mounted) return;
-      if (signaturePng == null) {
-        setState(
-          () =>
-              _submitError = 'Please have the receiver sign before confirming.',
-        );
+      current.when(
+        success: (trip) {
+          loaded = true;
+          proofSaved = trip.statusCode == TripStatusCode.proofSubmitted;
+          completed = trip.statusCode == TripStatusCode.completed;
+        },
+        failure: (error) => setState(() => _submitError = error.message),
+      );
+      if (!loaded) return;
+      if (completed) {
+        widget.onConfirm();
         return;
       }
-      if (widget.request.receiverName.isEmpty ||
-          widget.request.receiverPhone.isEmpty) {
-        setState(
-          () => _submitError =
-              'Receiver details are missing for this trip. Contact support.',
+      if (!proofSaved) {
+        if (_proofFile == null) {
+          setState(
+            () => _submitError =
+                'Please attach proof of delivery before confirming.',
+          );
+          return;
+        }
+        final signaturePng = await _renderSignaturePng();
+        if (!mounted) return;
+        if (signaturePng == null) {
+          setState(
+            () => _submitError =
+                'Please have the receiver sign before confirming.',
+          );
+          return;
+        }
+        if (widget.request.receiverName.isEmpty ||
+            widget.request.receiverPhone.isEmpty) {
+          setState(
+            () => _submitError =
+                'Receiver details are missing for this trip. Contact support.',
+          );
+          return;
+        }
+
+        final code = await showCustomerVerificationSheet(context);
+        if (code == null || code.isEmpty || !mounted) return;
+
+        setState(() {
+          _isSubmitting = true;
+          _submitError = null;
+        });
+
+        // ── Step 1: submit proof (photo + signature + code) ────────────────
+        final proofResult = await controller.submitProof(
+          id: tripId,
+          photoPath: _proofFile!.path,
+          signaturePng: signaturePng,
+          receiverName: widget.request.receiverName,
+          receiverPhone: widget.request.receiverPhone,
+          code: code,
         );
-        return;
-      }
-
-      final code = await showCustomerVerificationSheet(context);
-      if (code == null || code.isEmpty || !mounted) return;
-
-      setState(() {
-        _isSubmitting = true;
-        _submitError = null;
-      });
-
-      // ── Step 1: submit proof (photo + signature + code) ────────────────
-      final proofResult = await controller.submitProof(
-        id: tripId,
-        photoPath: _proofFile!.path,
-        signaturePng: signaturePng,
-        receiverName: widget.request.receiverName,
-        receiverPhone: widget.request.receiverPhone,
-        code: code,
-      );
-      if (!mounted) return;
-      bool proofOk = false;
-      proofResult.when(
-        success: (_) => proofOk = true,
-        failure: (err) => setState(() => _submitError = err.message),
-      );
-      if (!proofOk) {
-        showHomeFeedback(
-          context,
-          title: 'Could not save handover proof',
-          message: _submitError ?? 'Please try again.',
-          error: true,
+        if (!mounted) return;
+        bool proofOk = false;
+        proofResult.when(
+          success: (_) => proofOk = true,
+          failure: (err) => setState(() => _submitError = err.message),
         );
-        setState(() => _isSubmitting = false);
-        return;
+        if (!proofOk) {
+          showHomeFeedback(
+            context,
+            title: 'Could not save handover proof',
+            message: _submitError ?? 'Please try again.',
+            error: true,
+          );
+          setState(() => _isSubmitting = false);
+          return;
+        }
       }
 
       // ── Step 2: confirm recipient (secure-handover authority) ──────────
@@ -151,11 +182,10 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
       // doesn't have the route — treat as not required.
       final confirmResult = await controller.confirmRecipient(
         id: tripId,
-        verificationMethod: 'code',
+        verificationMethod: 'OTP',
         recipientContact: widget.request.receiverPhone,
         expectedSourceVersion: 0,
-        idempotencyKey:
-            'confirm-$tripId-${DateTime.now().microsecondsSinceEpoch}',
+        idempotencyKey: 'recipient-confirmation-$tripId',
       );
       if (!mounted) return;
       bool confirmOk = true;
@@ -206,13 +236,6 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
           error: true,
         );
         return;
-      }
-
-      // ── Step 4: rate the customer (fire-and-forget) ────────────────────
-      // The rating was captured on this screen. Send it now, before we pop.
-      // Failure here must not block the rider from finishing.
-      if (_rating > 0) {
-        unawaited(controller.rateCustomer(id: tripId, score: _rating));
       }
 
       setState(() => _isSubmitting = false);
@@ -638,30 +661,6 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
                       child: const Text('Clear signature'),
                     ),
                   ),
-
-                // ── Rate this delivery ──────────────────────────────
-                const SizedBox(height: 20),
-                _SectionLabel(label: 'Rate this delivery', colors: colors),
-                const SizedBox(height: 10),
-                Row(
-                  children: List.generate(5, (i) {
-                    final filled = i < _rating;
-                    return GestureDetector(
-                      onTap: () => setState(() => _rating = i + 1),
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Icon(
-                          filled
-                              ? Icons.star_rounded
-                              : Icons.star_outline_rounded,
-                          size: 32,
-                          color: filled ? colors.warning : colors.navy40,
-                        ),
-                      ),
-                    );
-                  }),
-                ),
               ],
 
               // ── Error ─────────────────────────────────────────────
@@ -799,12 +798,17 @@ class _MetaRow extends StatelessWidget {
             color: colors.textMuted,
           ),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: colors.text,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            softWrap: true,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: colors.text,
+            ),
           ),
         ),
       ],

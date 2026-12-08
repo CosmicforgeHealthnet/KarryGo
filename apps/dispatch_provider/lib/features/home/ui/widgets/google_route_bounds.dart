@@ -11,13 +11,13 @@ LatLngBounds dispatchRouteBounds(List<LatLng> points) {
     west = math.min(west, p.longitude);
     east = math.max(east, p.longitude);
   }
-  if (north - south < .0002) {
-    south = (south - .0001).clamp(-90, 90);
-    north = (north + .0001).clamp(-90, 90);
+  if (north - south < .004) {
+    south = ((north + south) / 2 - .002).clamp(-90, 90);
+    north = (south + .004).clamp(-90, 90);
   }
-  if (east - west < .0002) {
-    west = (west - .0001).clamp(-180, 180);
-    east = (east + .0001).clamp(-180, 180);
+  if (east - west < .004) {
+    west = ((east + west) / 2 - .002).clamp(-180, 180);
+    east = (west + .004).clamp(-180, 180);
   }
   return LatLngBounds(
     southwest: LatLng(south, west),

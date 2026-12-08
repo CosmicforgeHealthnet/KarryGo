@@ -1303,7 +1303,17 @@ class _DashboardScreenState extends State<DashboardScreen>
                                             ? 'Pickup verification'
                                             : 'Head to pickup',
                                         statusText:
-                                            'Open instructions and delivery actions',
+                                            tripState == TripState.tripStarted
+                                            ? widget
+                                                      .tripsController
+                                                      .activeTrip
+                                                      ?.dropoffAddress ??
+                                                  'Delivery address'
+                                            : widget
+                                                      .tripsController
+                                                      .activeTrip
+                                                      ?.pickupAddress ??
+                                                  'Pickup address',
                                         onExpand: _openTripWorkspace,
                                       )
                                     : _buildSheet(tripState, request),

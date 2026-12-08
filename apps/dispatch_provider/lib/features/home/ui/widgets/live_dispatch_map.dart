@@ -1,4 +1,4 @@
-import 'dart:ui' as ui;
+import '../../../../shared/widgets/tracking_map_style.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../../core/theme/theme_extensions.dart';
@@ -29,7 +29,7 @@ class LiveDispatchMap extends StatefulWidget {
 
 class _LiveDispatchMapState extends State<LiveDispatchMap> {
   GoogleMapController? _map;
-  BitmapDescriptor? _riderIcon;
+  BitmapDescriptor? _riderIcon, _pickupIcon, _dropoffIcon;
   bool _locating = false;
   LatLng? get _rider => widget.location == null
       ? null
@@ -50,49 +50,17 @@ class _LiveDispatchMapState extends State<LiveDispatchMap> {
   }
 
   Future<void> _createRiderIcon() async {
-    const scale = 3.0, size = 42.0;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)..scale(scale);
-    canvas.drawCircle(const Offset(21, 21), 20, Paint()..color = Colors.white);
-    canvas.drawCircle(
-      const Offset(21, 21),
-      19,
-      Paint()
-        ..color = const Color(0xFF00A99D)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    final icon = Icons.two_wheeler_rounded;
-    final text = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(
-          fontFamily: icon.fontFamily,
-          package: icon.fontPackage,
-          fontSize: 26,
-          color: const Color(0xFF009B90),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    text.paint(
-      canvas,
-      Offset((size - text.width) / 2, (size - text.height) / 2),
-    );
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(126, 126);
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    picture.dispose();
-    if (mounted && bytes != null)
-      setState(
-        () => _riderIcon = BitmapDescriptor.bytes(
-          bytes.buffer.asUint8List(),
-          imagePixelRatio: scale,
-          width: size,
-          height: size,
-        ),
-      );
+    final icons = await Future.wait([
+      trackingMarker(color: const Color(0xFF007F78)),
+      trackingMarker(label: 'Pickup', color: const Color(0xFF102D39)),
+      trackingMarker(label: 'Drop-off', color: const Color(0xFF007F78)),
+    ]);
+    if (mounted)
+      setState(() {
+        _riderIcon = icons[0];
+        _pickupIcon = icons[1];
+        _dropoffIcon = icons[2];
+      });
   }
 
   @override
@@ -105,7 +73,13 @@ class _LiveDispatchMapState extends State<LiveDispatchMap> {
       });
     } else if (old.location == null && _rider != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _center();
+        if (mounted) {
+          if (widget.trip != null) {
+            _fitTrip();
+          } else {
+            _center();
+          }
+        }
       });
     }
   }
@@ -131,7 +105,7 @@ class _LiveDispatchMapState extends State<LiveDispatchMap> {
       return;
     }
     _map?.animateCamera(
-      CameraUpdate.newLatLngBounds(dispatchRouteBounds(points), 56),
+      CameraUpdate.newLatLngBounds(dispatchRouteBounds(points), 90),
     );
   }
 
@@ -195,6 +169,7 @@ class _LiveDispatchMapState extends State<LiveDispatchMap> {
         GoogleMap(
           initialCameraPosition: CameraPosition(target: center, zoom: 15.5),
           cloudMapId: null,
+          style: trackingMapStyle,
           myLocationEnabled: false,
           myLocationButtonEnabled: false,
           zoomControlsEnabled: false,
@@ -213,35 +188,40 @@ class _LiveDispatchMapState extends State<LiveDispatchMap> {
                       BitmapDescriptor.hueAzure,
                     ),
                 infoWindow: const InfoWindow(title: 'Your location'),
-                zIndexInt: 2,
+                rotation: widget.location?.heading ?? 0,
+                zIndexInt: 3,
               ),
             if (_pickup != null)
               Marker(
                 markerId: const MarkerId('pickup'),
                 position: _pickup!,
-                icon: BitmapDescriptor.defaultMarkerWithHue(
-                  BitmapDescriptor.hueGreen,
-                ),
+                anchor: const Offset(.9, 1),
+                icon: _pickupIcon ?? BitmapDescriptor.defaultMarker,
                 infoWindow: const InfoWindow(title: 'Pickup'),
               ),
             if (_dropoff != null)
               Marker(
                 markerId: const MarkerId('destination'),
                 position: _dropoff!,
-                icon: BitmapDescriptor.defaultMarkerWithHue(
-                  BitmapDescriptor.hueOrange,
-                ),
+                anchor: const Offset(.1, 1),
+                icon: _dropoffIcon ?? BitmapDescriptor.defaultMarker,
                 infoWindow: const InfoWindow(title: 'Destination'),
               ),
           },
           polylines: {
             if (route.length > 1)
               Polyline(
-                polylineId: const PolylineId('road-route'),
+                polylineId: const PolylineId('route-outline'),
                 points: route,
-                color: c.brandTeal600,
-                width: 5,
+                color: Colors.white,
+                width: 8,
               ),
+            Polyline(
+              polylineId: const PolylineId('road-route'),
+              points: route,
+              color: c.brandTeal600,
+              width: 5,
+            ),
           },
           onMapCreated: (controller) {
             _map = controller;
