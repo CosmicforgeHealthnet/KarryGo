@@ -6,6 +6,7 @@ import '../../../shared/widgets/dispatch_screen_frame.dart';
 import 'widgets/home_feedback.dart';
 import 'widgets/trip_peek_bar.dart';
 import '../../../shared/widgets/async_content.dart';
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 
@@ -32,6 +33,7 @@ import '../../verification/state/verification_controller.dart';
 import '../../vehicle/state/vehicle_controller.dart';
 import '../../availability/state/availability_controller.dart';
 import '../../disputes/state/rider_dispute_controller.dart';
+import '../../referrals/state/referral_controller.dart';
 
 class DashboardScreen extends StatefulWidget {
   final ProviderProfileController profileController;
@@ -42,9 +44,13 @@ class DashboardScreen extends StatefulWidget {
   final TripsController tripsController;
   final WalletController walletController;
   final RiderDisputeController? disputeController;
+  final RiderReferralController? referralController;
   final VoidCallback? onLogout;
   final VoidCallback? onAccountDeleted;
   final VoidCallback? onOpenNotifications;
+
+  /// Drives the first-login spotlight tour + replay. Null disables the tour.
+  final AppTourController? tourController;
 
   const DashboardScreen({
     super.key,
@@ -56,9 +62,11 @@ class DashboardScreen extends StatefulWidget {
     required this.tripsController,
     required this.walletController,
     this.disputeController,
+    this.referralController,
     this.onLogout,
     this.onAccountDeleted,
     this.onOpenNotifications,
+    this.tourController,
   });
 
   @override
@@ -84,6 +92,22 @@ class _DashboardScreenState extends State<DashboardScreen>
   late final List<Widget> _screens;
 
   static const int _activityTabIndex = 2;
+
+  // First-login spotlight tour targets (online button + nav tabs).
+  static const _tourTheme = TourTheme(
+    tooltipBackground: Color(0xFF0B1F44),
+    tooltipText: Colors.white,
+    actionColor: Color(0xFF22A84A),
+    skipTextColor: Color(0xFFCBD5E1),
+    overlayColor: Color(0xFF07122B),
+    overlayOpacity: 0.82,
+  );
+  final _onlineTourKey = GlobalKey();
+  final _opportunitiesTourKey = GlobalKey();
+  final _walletTourKey = GlobalKey();
+  final _accountTourKey = GlobalKey();
+  List<GlobalKey> get _tourKeys =>
+      [_onlineTourKey, _opportunitiesTourKey, _walletTourKey, _accountTourKey];
 
   /// Backend-whitelisted reason codes for POST /trips/:id/fail. The backend
   /// derives retry eligibility from the code — never sent from the client.
@@ -125,18 +149,46 @@ class _DashboardScreenState extends State<DashboardScreen>
         vehicleController: widget.vehicleController,
         disputeController: widget.disputeController,
         walletController: widget.walletController,
+        referralController: widget.referralController,
         onLogout: widget.onLogout,
         onAccountDeleted: widget.onAccountDeleted,
         onReportFuel: () => showFuelPriceSheet(
           context,
           report: widget.availabilityController.reportFuelPrice,
         ),
+        onReplayTour: widget.tourController == null
+            ? null
+            : () => widget.tourController!.requestReplay(),
       ),
     ];
     _loadActiveTrip();
     widget.requestsController.startPolling();
     widget.tripsController.startActivePolling();
     widget.tripsController.addListener(_syncTripStateFromController);
+
+    final tour = widget.tourController;
+    if (tour != null) {
+      tour.register(_tourTheme);
+      tour.addListener(_onTourSignal);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        tour.autoStartIfFirstTime(_tourKeys);
+      });
+    }
+  }
+
+  void _onTourSignal() {
+    final tour = widget.tourController;
+    if (tour == null || !tour.takeReplayRequest()) return;
+    // Replay starts from Home where the online button + nav targets live.
+    setState(() {
+      _index = 0;
+      _visitedTabs.add(0);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      tour.start(_tourKeys);
+    });
   }
 
   @override
@@ -145,6 +197,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     widget.requestsController.stopPolling();
     widget.tripsController.stopActivePolling();
     widget.tripsController.removeListener(_syncTripStateFromController);
+    widget.tourController
+      ?..removeListener(_onTourSignal)
+      ..disposeScope();
     _actionBusy.dispose();
     _tripStateNotifier.dispose();
     _activeRequestNotifier.dispose();
@@ -1074,6 +1129,9 @@ class _DashboardScreenState extends State<DashboardScreen>
         TripState.offline => OfflineSheet(
           onGoOnline: () => _handleGoOnline(),
           busy: widget.availabilityController.isChangingStatus,
+          tourTheme: widget.tourController == null ? null : _tourTheme,
+          tourScope: widget.tourController?.scope,
+          onlineTourKey: widget.tourController == null ? null : _onlineTourKey,
         ),
 
         TripState.online => ListenableBuilder(
@@ -1321,7 +1379,19 @@ class _DashboardScreenState extends State<DashboardScreen>
           valueListenable: _tripStateNotifier,
           builder: (context, state, _) => state == TripState.tripCompleted
               ? const SizedBox.shrink()
-              : _BottomNav(index: _index, onChanged: _onTabChanged),
+              : _BottomNav(
+                  index: _index,
+                  onChanged: _onTabChanged,
+                  tourTheme: widget.tourController == null ? null : _tourTheme,
+                  tourScope: widget.tourController?.scope,
+                  tourKeys: widget.tourController == null
+                      ? const {}
+                      : {
+                          1: _opportunitiesTourKey,
+                          3: _walletTourKey,
+                          4: _accountTourKey,
+                        },
+                ),
         ),
       ),
     );
@@ -1331,10 +1401,19 @@ class _DashboardScreenState extends State<DashboardScreen>
 // ─── Bottom navigation ──────────────────────────────────────────────────────
 
 class _BottomNav extends StatelessWidget {
-  const _BottomNav({required this.index, required this.onChanged});
+  const _BottomNav({
+    required this.index,
+    required this.onChanged,
+    this.tourTheme,
+    this.tourScope,
+    this.tourKeys = const {},
+  });
 
   final int index;
   final ValueChanged<int> onChanged;
+  final TourTheme? tourTheme;
+  final String? tourScope;
+  final Map<int, GlobalKey> tourKeys;
 
   static const _items = [
     _NavItem(icon: Icons.home_rounded, label: 'Home'),
@@ -1343,6 +1422,12 @@ class _BottomNav extends StatelessWidget {
     _NavItem(icon: Icons.account_balance_wallet_outlined, label: 'Wallet'),
     _NavItem(icon: Icons.person_outline_rounded, label: 'Account'),
   ];
+
+  static const _tourCopy = <int, String>{
+    1: 'Browse and claim available delivery opportunities here.',
+    3: 'Track earnings and withdraw to your bank account.',
+    4: 'Your profile, documents and settings — replay this tour here too.',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -1361,7 +1446,7 @@ class _BottomNav extends StatelessWidget {
             final isActive = i == index;
             final item = _items[i];
             final color = isActive ? colors.brandTeal600 : colors.textMuted;
-            return Semantics(
+            final tile = Semantics(
               selected: isActive,
               button: true,
               label: item.label,
@@ -1389,6 +1474,20 @@ class _BottomNav extends StatelessWidget {
                   ],
                 ),
               ),
+            );
+            final theme = tourTheme;
+            final tourKey = tourKeys[i];
+            if (theme == null || tourKey == null) {
+              return tile;
+            }
+            return TourTarget(
+              tourKey: tourKey,
+              scope: tourScope,
+              theme: theme,
+              title: item.label,
+              description: _tourCopy[i] ?? '',
+              targetBorderRadius: BorderRadius.circular(12),
+              child: tile,
             );
           }),
         ),

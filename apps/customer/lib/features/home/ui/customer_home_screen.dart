@@ -1,3 +1,4 @@
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../wallet/ui/customer_wallet_screen.dart';
 import '../../profile/ui/saved_locations/saved_locations_screen.dart';
@@ -38,6 +39,7 @@ class CustomerHomeScreen extends StatefulWidget {
     required this.commerceController,
     required this.placesApi,
     required this.notificationController,
+    this.tourController,
   });
 
   final CustomerAuthController controller;
@@ -53,6 +55,10 @@ class CustomerHomeScreen extends StatefulWidget {
   final PlacesApi placesApi;
   final NotificationController notificationController;
 
+  /// Drives the first-login spotlight tour + replay. Null disables the tour
+  /// (e.g. in widget tests / mock previews).
+  final AppTourController? tourController;
+
   @override
   State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
 }
@@ -60,6 +66,55 @@ class CustomerHomeScreen extends StatefulWidget {
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   int _selectedIndex = 0;
   void Function(int index)? _openService;
+
+  // Spotlight coach-mark targets on the always-mounted bottom bar.
+  static const _tourTheme = TourTheme(
+    tooltipBackground: Color(0xFF0B1F44),
+    tooltipText: Colors.white,
+    actionColor: Color(0xFF00C2A8),
+    skipTextColor: Color(0xFFCBD5E1),
+    overlayColor: Color(0xFF05124D),
+    overlayOpacity: 0.82,
+  );
+  final _servicesTourKey = GlobalKey();
+  final _ordersTourKey = GlobalKey();
+  final _walletTourKey = GlobalKey();
+  final _profileTourKey = GlobalKey();
+  List<GlobalKey> get _tourKeys =>
+      [_servicesTourKey, _ordersTourKey, _walletTourKey, _profileTourKey];
+
+  @override
+  void initState() {
+    super.initState();
+    final tour = widget.tourController;
+    if (tour != null) {
+      tour.register(_tourTheme);
+      tour.addListener(_onTourSignal);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        tour.autoStartIfFirstTime(_tourKeys);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.tourController
+      ?..removeListener(_onTourSignal)
+      ..disposeScope();
+    super.dispose();
+  }
+
+  void _onTourSignal() {
+    final tour = widget.tourController;
+    if (tour == null || !tour.takeReplayRequest()) return;
+    // Replay runs on the home tab where the targets live.
+    setState(() => _selectedIndex = 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      tour.start(_tourKeys);
+    });
+  }
 
   /// The bottom bar's centre button: every service, one tap away.
   void _showServices() {
@@ -219,6 +274,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                   mediaUploadService: widget.mediaUploadService,
                   placesApi: widget.placesApi,
                   isTabView: true,
+                  onReplayTour: widget.tourController == null
+                      ? null
+                      : () => widget.tourController!.requestReplay(),
                 ),
         ],
       ),
@@ -229,6 +287,12 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           alertsBadgeCount: widget.notificationController.unreadCount,
           onTap: _selectTab,
           onServices: _showServices,
+          tourTheme: widget.tourController == null ? null : _tourTheme,
+          tourScope: widget.tourController?.scope,
+          servicesTourKey: widget.tourController == null ? null : _servicesTourKey,
+          ordersTourKey: widget.tourController == null ? null : _ordersTourKey,
+          walletTourKey: widget.tourController == null ? null : _walletTourKey,
+          profileTourKey: widget.tourController == null ? null : _profileTourKey,
         ),
       ),
     );
