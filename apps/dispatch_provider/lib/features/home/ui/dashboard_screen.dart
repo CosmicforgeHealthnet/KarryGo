@@ -1270,44 +1270,42 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ),
                   ),
                   if (isHome)
-                    Flexible(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: constraints.maxHeight * .55,
-                        ),
-                        child: SingleChildScrollView(
-                          child: ValueListenableBuilder<bool>(
-                            valueListenable: _sheetCollapsedNotifier,
-                            builder: (context, collapsed, _) =>
-                                ValueListenableBuilder<RequestModel?>(
-                                  valueListenable: _activeRequestNotifier,
-                                  builder: (context, request, _) =>
-                                      (tripState == TripState.arriving ||
-                                          tripState ==
-                                              TripState.arrivedAtPickup ||
-                                          tripState == TripState.tripStarted)
-                                      ? TripPeekBar(
-                                          stage:
-                                              tripState == TripState.tripStarted
-                                              ? 3
-                                              : tripState ==
-                                                    TripState.arrivedAtPickup
-                                              ? 2
-                                              : 1,
-                                          title:
-                                              tripState == TripState.tripStarted
-                                              ? 'Delivery in progress'
-                                              : tripState ==
-                                                    TripState.arrivedAtPickup
-                                              ? 'Pickup verification'
-                                              : 'Head to pickup',
-                                          statusText:
-                                              'Open instructions and delivery actions',
-                                          onExpand: _openTripWorkspace,
-                                        )
-                                      : _buildSheet(tripState, request),
-                                ),
-                          ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxHeight * .55,
+                      ),
+                      child: SingleChildScrollView(
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: _sheetCollapsedNotifier,
+                          builder: (context, collapsed, _) =>
+                              ValueListenableBuilder<RequestModel?>(
+                                valueListenable: _activeRequestNotifier,
+                                builder: (context, request, _) =>
+                                    (tripState == TripState.arriving ||
+                                        tripState ==
+                                            TripState.arrivedAtPickup ||
+                                        tripState == TripState.tripStarted)
+                                    ? TripPeekBar(
+                                        stage:
+                                            tripState == TripState.tripStarted
+                                            ? 3
+                                            : tripState ==
+                                                  TripState.arrivedAtPickup
+                                            ? 2
+                                            : 1,
+                                        title:
+                                            tripState == TripState.tripStarted
+                                            ? 'Delivery in progress'
+                                            : tripState ==
+                                                  TripState.arrivedAtPickup
+                                            ? 'Pickup verification'
+                                            : 'Head to pickup',
+                                        statusText:
+                                            'Open instructions and delivery actions',
+                                        onExpand: _openTripWorkspace,
+                                      )
+                                    : _buildSheet(tripState, request),
+                              ),
                         ),
                       ),
                     ),

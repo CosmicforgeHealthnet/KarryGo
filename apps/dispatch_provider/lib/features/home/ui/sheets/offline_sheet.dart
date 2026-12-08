@@ -41,12 +41,12 @@ class OfflineSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Ready when you are.',
+                      'You are offline',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'You are currently offline',
+                      'Go online to receive delivery requests',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
