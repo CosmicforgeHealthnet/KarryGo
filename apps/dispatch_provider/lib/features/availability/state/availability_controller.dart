@@ -250,8 +250,9 @@ class AvailabilityController extends ChangeNotifier {
     var position = _lastPosition;
     if (position == null) {
       try {
-        position = await Geolocator.getCurrentPosition()
-            .timeout(const Duration(seconds: 10));
+        position = await Geolocator.getCurrentPosition().timeout(
+          const Duration(seconds: 10),
+        );
       } catch (_) {
         return 'We need your location to know which area this price is for.';
       }
@@ -409,6 +410,7 @@ class AvailabilityController extends ChangeNotifier {
         _debugLog('[AVAIL] now offline: status=${data.status}');
       },
       failure: (error) {
+        if (isOnline) _startLocationUpdates();
         _errorMessage = error.message;
         _debugLog(
           '[AVAIL] goOffline failed: ${error.message} code=${error.code}',
@@ -449,6 +451,42 @@ class AvailabilityController extends ChangeNotifier {
   }
 
   // ── Location ──────────────────────────────────────────────────────────────
+
+  Future<String?> refreshLocation() async {
+    if (AppModeConfig.instance.isMock) return null;
+    try {
+      final permissionError = await _ensureLocationPermission();
+      if (permissionError != null) return permissionError;
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      _lastPosition = pos;
+      _lastLocation = ProviderLocation(
+        lat: pos.latitude,
+        lng: pos.longitude,
+        heading: pos.heading,
+        speed: pos.speed,
+        accuracy: pos.accuracy,
+        updatedAt: pos.timestamp,
+      );
+      notifyListeners();
+      if (!isOnline) return null;
+      final result = await sendLocation(
+        lat: pos.latitude,
+        lng: pos.longitude,
+        heading: pos.heading,
+        speed: pos.speed,
+        accuracy: pos.accuracy,
+        observedAt: pos.timestamp,
+      );
+      return result.when(success: (_) => null, failure: (e) => e.message);
+    } catch (_) {
+      return 'Could not get your location. Check Location is on and try again.';
+    }
+  }
 
   Future<ApiResult<ProviderLocation>> sendLocation({
     required double lat,
@@ -560,7 +598,7 @@ class AvailabilityController extends ChangeNotifier {
       success: (loc) {
         _lastLocation = loc;
         notifyListeners();
-        _debugLog('[LOCATION] loaded: lat=${loc.lat} lng=${loc.lng}');
+        _debugLog('[LOCATION] saved location loaded');
       },
       failure: (error) {
         _debugLog('[LOCATION] loadLocation failed: ${error.message}');

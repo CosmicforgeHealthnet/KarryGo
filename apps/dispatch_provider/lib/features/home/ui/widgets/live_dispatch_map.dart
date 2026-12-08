@@ -18,12 +18,14 @@ class LiveDispatchMap extends StatefulWidget {
     this.online = false,
     this.trip,
     required this.stale,
+    this.onRefreshLocation,
   });
   final bool demo;
   final bool online;
   final ProviderLocation? location;
   final TripModel? trip;
   final bool stale;
+  final Future<String?> Function()? onRefreshLocation;
   @override
   State<LiveDispatchMap> createState() => _LiveDispatchMapState();
 }
@@ -70,6 +72,21 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
         widget.location != null &&
         (old.location?.lat != widget.location!.lat ||
             old.location?.lng != widget.location!.lng)) {
+      if (_ready &&
+          widget.trip == null &&
+          (old.location == null ||
+              const Distance().as(
+                    LengthUnit.Kilometer,
+                    _map.camera.center,
+                    LatLng(widget.location!.lat, widget.location!.lng),
+                  ) >
+                  20)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.location != null) {
+            _recenter(LatLng(widget.location!.lat, widget.location!.lng));
+          }
+        });
+      }
       _previousPosition = old.location == null
           ? null
           : LatLng(old.location!.lat, old.location!.lng);
@@ -118,6 +135,26 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
       vsync: this,
       duration: const Duration(milliseconds: 550),
     );
+  }
+
+  bool _refreshingLocation = false;
+  Future<void> _locate() async {
+    if (_refreshingLocation) return;
+    setState(() => _refreshingLocation = true);
+    final error = await widget.onRefreshLocation?.call();
+    if (!mounted) return;
+    setState(() => _refreshingLocation = false);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final location = widget.location;
+    if (location != null) {
+      _recenter(LatLng(location.lat, location.lng));
+    }
+    if (error != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
   }
 
   bool _ready = false;
@@ -211,9 +248,19 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
               ),
               const SizedBox(height: 8),
               Text(
-                'Nearby requests appear when you go online.',
+                'Turn on Location to see your delivery area.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.textMuted, height: 1.5),
+              ),
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: _refreshingLocation ? null : _locate,
+                icon: const Icon(Icons.my_location_rounded),
+                label: Text(
+                  _refreshingLocation
+                      ? 'Finding your location...'
+                      : 'Use my location',
+                ),
               ),
             ],
           ),
@@ -316,7 +363,7 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
               animation: _positionMotion,
               builder: (context, _) {
                 LatLng? position = rider;
-                double bearing = widget.location?.heading ?? 0;
+
                 if (widget.demo && pickup != null && dropoff != null) {
                   if (trip?.statusCode == TripStatusCode.arrivedPickup) {
                     position = pickup;
@@ -333,15 +380,6 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
                       a.latitude + (b.latitude - a.latitude) * fraction,
                       a.longitude + (b.longitude - a.longitude) * fraction,
                     );
-                    bearing =
-                        math.atan2(
-                          b.longitude - a.longitude,
-                          b.latitude - a.latitude,
-                        ) *
-                        180 /
-                        math.pi;
-                    if (_positionMotion.status == AnimationStatus.reverse)
-                      bearing += 180;
                   }
                 } else if (_previousPosition != null && rider != null) {
                   final t = Curves.easeOutCubic.transform(
@@ -359,28 +397,27 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
                     if (position != null)
                       Marker(
                         point: position,
-                        width: 90,
-                        height: 90,
+                        width: 42,
+                        height: 42,
                         rotate: true,
-                        child: Transform.rotate(
-                          angle: bearing * math.pi / 180,
-                          child: DriverPin(online: widget.online),
-                        ),
+                        child: DriverPin(online: widget.online),
                       ),
                   ],
                 );
               },
             ),
-            const RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution('OpenStreetMap contributors'),
-              ],
+            const SimpleAttributionWidget(
+              alignment: Alignment.bottomLeft,
+              source: Text(
+                'OpenStreetMap contributors',
+                style: TextStyle(fontSize: 9),
+              ),
             ),
           ],
         ),
         Positioned(
           right: 16,
-          bottom: 260,
+          bottom: 24,
           child: Material(
             color: c.surface,
             elevation: 3,
@@ -404,8 +441,13 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
                 ),
                 IconButton(
                   tooltip: 'Centre on your location',
-                  onPressed: rider == null ? null : () => _recenter(rider),
-                  icon: const Icon(Icons.my_location_rounded),
+                  onPressed: _refreshingLocation ? null : _locate,
+                  icon: _refreshingLocation
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location_rounded),
                 ),
               ],
             ),
@@ -415,7 +457,7 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
           Positioned(
             left: 16,
             right: 80,
-            top: 190,
+            top: 16,
             child: Material(
               color: c.surface,
               borderRadius: BorderRadius.circular(14),
@@ -432,7 +474,7 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
           Positioned(
             left: 16,
             right: 80,
-            bottom: 270,
+            bottom: 24,
             child: Material(
               color: c.surface,
               borderRadius: BorderRadius.circular(16),
@@ -458,28 +500,11 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
               ),
             ),
           ),
-        Positioned(
-          left: 20,
-          right: 90,
-          bottom: 235,
-          child: IgnorePointer(
-            child: Text(
-              widget.demo
-                  ? 'Demo route / \u00a9 OpenStreetMap contributors'
-                  : '\u00a9 OpenStreetMap contributors',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: c.textMuted,
-                fontSize: 9,
-                letterSpacing: 1.3,
-              ),
-            ),
-          ),
-        ),
         if (widget.stale)
           Positioned(
             left: 16,
             right: 76,
-            top: 190,
+            top: 16,
             child: Material(
               color: c.warningSoft,
               borderRadius: BorderRadius.circular(14),

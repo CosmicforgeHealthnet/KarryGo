@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../profile/state/provider_profile_controller.dart';
+import '../../../shared/widgets/dispatch_icon.dart';
 import '../../../shared/widgets/async_content.dart';
 import '../../offline/ui/offline_updates_screen.dart';
 
@@ -42,6 +44,7 @@ class HomeScreen extends StatefulWidget {
     this.todayEarningsDisplay = '—',
     this.acceptanceRateDisplay = '—',
     this.avatarImageProvider,
+    this.profileController,
   });
 
   final ValueNotifier<TripState> tripStateNotifier;
@@ -60,6 +63,7 @@ class HomeScreen extends StatefulWidget {
   final String todayEarningsDisplay;
   final String acceptanceRateDisplay;
   final ImageProvider? avatarImageProvider;
+  final ProviderProfileController? profileController;
 
   @override
   HomeScreenState createState() => HomeScreenState();
@@ -76,8 +80,12 @@ class HomeScreenState extends State<HomeScreen> {
     widget.activeRequestNotifier.addListener(_onNotifierChanged);
     widget.availabilityController.addListener(_onNotifierChanged);
     widget.tripsController?.addListener(_onNotifierChanged);
+    widget.profileController?.addListener(_onNotifierChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadInitialAvailability();
+      if (mounted) {
+        _loadInitialAvailability();
+        widget.availabilityController.refreshLocation();
+      }
     });
   }
 
@@ -87,6 +95,7 @@ class HomeScreenState extends State<HomeScreen> {
     widget.activeRequestNotifier.removeListener(_onNotifierChanged);
     widget.availabilityController.removeListener(_onNotifierChanged);
     widget.tripsController?.removeListener(_onNotifierChanged);
+    widget.profileController?.removeListener(_onNotifierChanged);
     super.dispose();
   }
 
@@ -143,7 +152,10 @@ class HomeScreenState extends State<HomeScreen> {
                     HomeHeaderBar(
                       onOpenAccount: widget.onOpenAccount,
                       onOpenNotifications: widget.onOpenNotifications,
-                      avatarImageProvider: widget.avatarImageProvider,
+                      riderName: widget.profileController?.profile?.fullName,
+                      avatarImageProvider:
+                          widget.profileController?.avatarImageProvider ??
+                          widget.avatarImageProvider,
                       onOpenDelivery: widget.tripsController?.activeTrip == null
                           ? null
                           : widget.onOpenTrip ??
@@ -168,7 +180,11 @@ class HomeScreenState extends State<HomeScreen> {
                         padding: const EdgeInsets.only(top: 8),
                         child: Row(
                           children: [
-                            Icon(Icons.circle, size: 8, color: c.success),
+                            DispatchIcon(
+                              DispatchSymbol.broadcast,
+                              size: 22,
+                              color: c.success,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -181,6 +197,9 @@ class HomeScreenState extends State<HomeScreen> {
                                 onPressed: changing
                                     ? null
                                     : widget.onToggleStatus,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: c.danger,
+                                ),
                                 child: const Text('Go offline'),
                               ),
                           ],
@@ -210,6 +229,8 @@ class HomeScreenState extends State<HomeScreen> {
                 location: widget.availabilityController.lastLocation,
                 trip: widget.tripsController?.activeTrip,
                 stale: widget.availabilityController.hasStaleLocation,
+                onRefreshLocation:
+                    widget.availabilityController.refreshLocation,
               ),
             ),
           ],

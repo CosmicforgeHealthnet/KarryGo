@@ -143,8 +143,8 @@ class _UpdateProfilePhotoScreenState extends State<UpdateProfilePhotoScreen> {
         fit: BoxFit.cover,
       );
     } else if (existingUrl != null && existingUrl.isNotEmpty) {
-      content = Image.network(
-        existingUrl,
+      content = Image(
+        image: widget.profileController.avatarImageProvider!,
         width: size,
         height: size,
         fit: BoxFit.cover,

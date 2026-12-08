@@ -7,11 +7,13 @@ class HomeHeaderBar extends StatelessWidget {
   const HomeHeaderBar({
     super.key,
     this.avatarImageProvider,
+    this.riderName,
     this.onOpenNotifications,
     this.onOpenDelivery,
     this.onOpenAccount,
   });
   final ImageProvider? avatarImageProvider;
+  final String? riderName;
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onOpenDelivery;
   final VoidCallback? onOpenAccount;
@@ -35,7 +37,11 @@ class HomeHeaderBar extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            'Deliveries',
+            riderName?.trim().isNotEmpty == true
+                ? 'Hi, ${riderName!.trim().split(RegExp(r"\s+")).first}'
+                : 'Hi there',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleLarge,
           ),
         ),

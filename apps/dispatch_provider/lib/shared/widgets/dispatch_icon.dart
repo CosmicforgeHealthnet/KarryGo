@@ -1,7 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-enum DispatchSymbol { home, requests, activity, wallet, account, parcel, bell }
+enum DispatchSymbol {
+  home,
+  requests,
+  activity,
+  wallet,
+  account,
+  parcel,
+  bell,
+  broadcast,
+}
 
 class DispatchIcon extends StatelessWidget {
   const DispatchIcon(this.symbol, {super.key, this.size = 24, this.color});
@@ -9,6 +18,8 @@ class DispatchIcon extends StatelessWidget {
   final double size;
   final Color? color;
   static const _paths = {
+    DispatchSymbol.broadcast:
+        '<circle cx="12" cy="12" r="2"/><path d="M7.1 7.1a7 7 0 0 0 0 9.8M16.9 7.1a7 7 0 0 1 0 9.8M3.6 3.6a12 12 0 0 0 0 16.8M20.4 3.6a12 12 0 0 1 0 16.8"/>',
     DispatchSymbol.home:
         '<path d="m3.5 10 8.5-7 8.5 7v9a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2Z"/><path d="M9 21v-7h6v7"/>',
     DispatchSymbol.requests:

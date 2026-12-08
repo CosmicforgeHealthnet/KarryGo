@@ -103,6 +103,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     WidgetsBinding.instance.addObserver(this);
     _screens = [
       HomeScreen(
+        profileController: widget.profileController,
         tripsController: widget.tripsController,
         tripStateNotifier: _tripStateNotifier,
         activeRequestNotifier: _activeRequestNotifier,
