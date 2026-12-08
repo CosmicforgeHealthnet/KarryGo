@@ -45,7 +45,7 @@ Future<void> flush(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Add food opens one form without extra catalogue screens', (
+  testWidgets('Add food saves from one form without extra catalogue screens', (
     tester,
   ) async {
     final r = (await tester.runAsync(dashboardRuntime))!;
@@ -70,6 +70,17 @@ void main() {
     expect(find.byType(CatalogueScreen), findsNothing);
     expect(find.widgetWithText(FilledButton, 'Add food'), findsOneWidget);
     expect(find.text('Make it yours.'), findsNothing);
+    await tester.enterText(find.byType(TextFormField).at(0), 'Test lunch');
+    await tester.enterText(find.byType(TextFormField).at(2), '100');
+    await flush(tester);
+    final save = find.widgetWithText(FilledButton, 'Add food');
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await flush(tester);
+    expect(find.byType(CatalogueEditor), findsNothing);
+    expect(find.text('Food added to your menu'), findsOneWidget);
+
     expect(tester.takeException(), isNull);
   });
 

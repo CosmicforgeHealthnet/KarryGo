@@ -20,7 +20,25 @@ class HomeHeaderBar extends StatelessWidget {
     final c = context.palette;
     return Row(
       children: [
-        const Spacer(),
+        IconButton(
+          tooltip: 'Your account',
+          onPressed: onOpenAccount,
+          icon: CircleAvatar(
+            radius: 19,
+            backgroundColor: c.surfaceElevated,
+            backgroundImage: avatarImageProvider,
+            child: avatarImageProvider == null
+                ? DispatchIcon(DispatchSymbol.account, size: 22, color: c.text)
+                : null,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Deliveries',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
         if (onOpenDelivery != null)
           IconButton(
             tooltip: 'Current delivery',
@@ -39,18 +57,6 @@ class HomeHeaderBar extends StatelessWidget {
           tooltip: 'Notifications',
           onPressed: onOpenNotifications,
           icon: const DispatchIcon(DispatchSymbol.bell),
-        ),
-        IconButton(
-          tooltip: 'Your account',
-          onPressed: onOpenAccount,
-          icon: CircleAvatar(
-            radius: 19,
-            backgroundColor: c.surfaceElevated,
-            backgroundImage: avatarImageProvider,
-            child: avatarImageProvider == null
-                ? DispatchIcon(DispatchSymbol.account, size: 22, color: c.text)
-                : null,
-          ),
         ),
       ],
     );

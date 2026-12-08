@@ -198,20 +198,20 @@ class _LiveDispatchMapState extends State<LiveDispatchMap>
     final center = rider ?? pickup ?? dropoff;
     if (center == null) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const JourneyIcon(JourneySymbol.route, size: 64),
               const SizedBox(height: 16),
               Text(
-                'Your route starts here',
+                'Your delivery area',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
               Text(
-                'Go online to share your location and see nearby opportunities.',
+                'Nearby requests appear when you go online.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.textMuted, height: 1.5),
               ),

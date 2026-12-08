@@ -726,28 +726,36 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               ],
                             ),
                           ),
-                        OrderSection(
-                          title: 'Preparation',
-                          icon: Icons.soup_kitchen_outlined,
-                          child: OutlinedButton.icon(
-                            onPressed: c.busy || c.loading || c.stale
-                                ? null
-                                : () async {
-                                    await Navigator.push(
-                                      context,
-                                      setupRoute<void>(
-                                        OrderReadinessScreen(
-                                          runtime: widget.runtime,
-                                          order: order,
+                        if ([
+                          'ACCEPTED',
+                          'PREPARING',
+                          'READY',
+                          'READY_FOR_PICKUP',
+                        ].contains(order['status']))
+                          OrderSection(
+                            title: 'Food preparation',
+                            icon: Icons.soup_kitchen_outlined,
+                            child: OutlinedButton.icon(
+                              onPressed: c.busy || c.loading || c.stale
+                                  ? null
+                                  : () async {
+                                      await Navigator.push(
+                                        context,
+                                        setupRoute<void>(
+                                          OrderReadinessScreen(
+                                            runtime: widget.runtime,
+                                            order: order,
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                    if (mounted) await c.load();
-                                  },
-                            icon: const Icon(Icons.timelapse_rounded),
-                            label: const Text('Preparation and ready time'),
+                                      );
+                                      if (mounted) await c.load();
+                                    },
+                              icon: const Icon(Icons.timelapse_rounded),
+                              label: const Text(
+                                'Set ready time or report a delay',
+                              ),
+                            ),
                           ),
-                        ),
                         if (widget.runtime.chat case final hub?)
                           OrderChatSection(hub: hub, vendorOrderId: widget.id),
                         OrderSection(

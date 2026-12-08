@@ -789,6 +789,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       if (!mounted) return;
       final editor = CatalogueController(widget.runtime.backend, resource);
       try {
+        await editor.load();
+        if (!mounted) return;
+        if (editor.error != null) throw StateError(editor.error!);
         final choices = await catalogueChoices(widget.runtime, resource, null);
         if (!mounted) return;
         final added = await openCatalogueEditor(
