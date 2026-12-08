@@ -84,7 +84,11 @@ class _CartScreenState extends State<CartScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _ReceiverSheet(current: cart.receiver),
+      builder: (_) => _ReceiverSheet(
+        current: cart.receiver,
+        customerName: widget.scope.controller.customerName,
+        customerPhone: widget.scope.controller.customerPhone,
+      ),
     );
     if (result == null) return;
     final controller = widget.scope.controller;
@@ -174,6 +178,9 @@ class _CartScreenState extends State<CartScreen> {
                           cart.deliveryAddress == null ||
                               !isReadableAddress(cart.deliveryAddress!.address)
                           ? 'Confirm delivery address'
+                          : cart.receiver == null &&
+                                controller.customerPhone.isEmpty
+                          ? 'Add delivery contact'
                           : 'Checkout',
                       onPressed: busy
                           ? null
@@ -182,6 +189,9 @@ class _CartScreenState extends State<CartScreen> {
                                   cart.deliveryAddress!.address,
                                 )
                           ? _chooseAddress
+                          : cart.receiver == null &&
+                                controller.customerPhone.isEmpty
+                          ? () => _editReceiver(cart)
                           : () => Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => CheckoutScreen(
@@ -249,7 +259,12 @@ class _CartScreenState extends State<CartScreen> {
             cart.receiver?.name ?? 'Receiving it myself',
             style: const TextStyle(fontSize: 14),
           ),
-          subtitle: cart.receiver == null ? null : Text(cart.receiver!.phone),
+          subtitle: Text(
+            cart.receiver?.phone ??
+                (controller.customerPhone.isEmpty
+                    ? 'Add a phone number for this delivery'
+                    : controller.customerPhone),
+          ),
           trailing: Text(
             'Change',
             style: TextStyle(
@@ -485,9 +500,14 @@ class _SummaryRow extends StatelessWidget {
 
 /// Who receives the delivery: the customer, or someone they name.
 class _ReceiverSheet extends StatefulWidget {
-  const _ReceiverSheet({required this.current});
+  const _ReceiverSheet({
+    required this.current,
+    required this.customerName,
+    required this.customerPhone,
+  });
 
   final CartReceiver? current;
+  final String customerName, customerPhone;
 
   @override
   State<_ReceiverSheet> createState() => _ReceiverSheetState();
@@ -495,12 +515,20 @@ class _ReceiverSheet extends StatefulWidget {
 
 class _ReceiverSheetState extends State<_ReceiverSheet> {
   late bool _someoneElse = widget.current != null;
-  late final _name = TextEditingController(text: widget.current?.name);
-  late final _phone = TextEditingController(text: widget.current?.phone);
+  late final _name = TextEditingController(
+    text: widget.current?.name ?? widget.customerName,
+  );
+  late final _phone = TextEditingController(
+    text: widget.current?.phone ?? widget.customerPhone,
+  );
 
+  bool get _needsFields => _someoneElse || widget.customerPhone.isEmpty;
   bool get _valid =>
-      !_someoneElse ||
-      (_name.text.trim().isNotEmpty && _phone.text.trim().length >= 7);
+      !_needsFields ||
+      (_name.text.trim().isNotEmpty &&
+          RegExp(
+            r'^(?:0[789][01]\d{8}|(?:\+?234)[789][01]\d{8})$',
+          ).hasMatch(_phone.text.replaceAll(RegExp(r'[\s()-]'), '')));
 
   @override
   void dispose() {
@@ -532,12 +560,17 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
             onChanged: (value) => setState(() => _someoneElse = value),
             title: (someoneElse) => someoneElse ? 'Someone else' : 'Me',
           ),
-          if (_someoneElse) ...[
-            FigmaTextField(controller: _name, label: 'Their name'),
+          if (_needsFields) ...[
+            FigmaTextField(
+              controller: _name,
+              label: _someoneElse ? 'Their name' : 'Your name',
+            ),
             const SizedBox(height: 12),
             FigmaTextField(
               controller: _phone,
-              label: 'Their phone number',
+              label: _someoneElse
+                  ? 'Their phone number'
+                  : 'Your delivery phone number',
               keyboardType: TextInputType.phone,
             ),
           ],
@@ -548,7 +581,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
               label: 'Save',
               onPressed: _valid
                   ? () => Navigator.of(context).pop(
-                      _someoneElse
+                      _needsFields
                           ? (name: _name.text.trim(), phone: _phone.text.trim())
                           : (name: '', phone: ''),
                     )

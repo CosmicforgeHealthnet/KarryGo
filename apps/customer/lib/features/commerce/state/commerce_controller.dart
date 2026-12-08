@@ -655,6 +655,16 @@ class CommerceController extends ChangeNotifier {
   Future<void> beginCheckout(CommerceDomain domain) async {
     final cart = _carts[domain];
     if (cart == null || cart.isEmpty || _checkout.busy) return;
+    if (cart.receiver == null && customerPhone.isEmpty) {
+      _emitCheckout(
+        CheckoutState(
+          step: CheckoutStep.failed,
+          domain: domain,
+          error: 'Add a delivery phone number in your cart before checkout.',
+        ),
+      );
+      return;
+    }
     _checkoutKey = CommerceApi.newIdempotencyKey();
     _checkout = CheckoutState(
       step: CheckoutStep.validating,
