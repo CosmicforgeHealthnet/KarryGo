@@ -99,11 +99,15 @@ class _CustomerHomeMapState extends State<CustomerHomeMap> {
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
         ),
-      );
+      ).timeout(const Duration(seconds: 15));
       if (!_controller.isCompleted) return;
       final ctrl = await _controller.future;
       await ctrl.animateCamera(
         CameraUpdate.newLatLngZoom(LatLng(pos.latitude, pos.longitude), 15.5),
+      );
+    } on TimeoutException {
+      _showSnack(
+        'Location took too long. Make sure GPS is on and you are outdoors.',
       );
     } catch (_) {
       _showSnack('Could not get your location. Try again.');
@@ -162,7 +166,11 @@ class _LocateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
+      color: customerColor(
+        context,
+        CustomerFigmaColors.primary,
+        role: CustomerColorRole.surface,
+      ),
       shape: const CircleBorder(),
       elevation: 4,
       child: InkWell(
@@ -176,7 +184,11 @@ class _LocateButton extends StatelessWidget {
                   padding: EdgeInsets.all(14),
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+                    color: customerColor(
+                      context,
+                      Colors.white,
+                      role: CustomerColorRole.surface,
+                    ),
                   ),
                 )
               : Icon(

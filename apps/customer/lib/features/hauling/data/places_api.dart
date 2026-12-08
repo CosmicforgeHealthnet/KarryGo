@@ -36,6 +36,7 @@ class PlacesApi {
   final DeviceAddressLookup? deviceAddressLookup;
   final DevicePlaceSearch? devicePlaceSearch;
 
+  /// Autocomplete using the Places API (New).
   Future<List<PlaceSuggestion>> autocomplete(String query) async {
     if (query.trim().isEmpty) return const [];
     try {
@@ -122,6 +123,7 @@ class PlacesApi {
         .toList();
   }
 
+  /// Fetch coordinates for a place using the Places API (New).
   Future<({double lat, double lng})?> getLatLng(String placeId) async {
     if (placeId.startsWith('device:')) {
       final parts = placeId.substring(7).split(',');

@@ -204,7 +204,7 @@ class _SavedLocationMapPickerScreenState
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
         ),
-      );
+      ).timeout(const Duration(seconds: 15));
       if (!mounted) return;
       final latLng = LatLng(pos.latitude, pos.longitude);
       final address =
@@ -217,6 +217,10 @@ class _SavedLocationMapPickerScreenState
         _searchCtrl.text = address;
       });
       await _animateTo(latLng);
+    } on TimeoutException {
+      _showSnack(
+        'Location took too long. Make sure GPS is on and you are outdoors.',
+      );
     } catch (_) {
       _showSnack('Could not get your location. Try again.');
     } finally {
