@@ -111,6 +111,9 @@ func TestPostgresFleetStaffMembershipSuspendReinstateThroughOwnStateMachine(t *t
 	e.importContext("organization-staff", member)
 	e.importContext("organization-staff", owner)
 
+	if _, err := e.run(e.command("organization-staff", member, "SUSPEND_MEMBERSHIP", 1, "")); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatal("suspension without HQ approval", err)
+	}
 	if _, err := e.run(e.command("organization-staff", member, "SUSPEND_MEMBERSHIP", 7, "staff-b")); !errors.Is(err, admincommand.ErrConflict) {
 		t.Fatal("stale version accepted", err)
 	}

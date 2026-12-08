@@ -199,9 +199,8 @@ func TestPostgresLoginBlockRevokesSessionsAndRefusesOTPAndRefresh(t *testing.T) 
 		t.Fatal("fresh customer standing", v, s)
 	}
 	restrict := h.cmd("RESTRICT_ACCOUNT", 0, map[string]string{"restriction": "LOGIN_BLOCKED"}, "")
-	// No second approval is required (owner decision 2026-12-05).
-	if _, err := restrict.Validate(Spec(), time.Now()); err != nil {
-		t.Fatal("restriction refused without a second approval", err)
+	if _, err := h.exec(restrict); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatal("approval-required restriction accepted without approval", err)
 	}
 	h.approve(&restrict, h.actor.Staff)
 	if _, err := h.exec(restrict); !errors.Is(err, adminpolicy.ErrDenied) {
@@ -443,8 +442,8 @@ func TestPostgresPrivacyRequestLifecycleAndConsentWithdrawal(t *testing.T) {
 	}
 	h.mustExec(h.cmd("ACCEPT_PRIVACY_REQUEST", 1, map[string]string{"due_on": time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")}, caseRef))
 	fulfil := h.cmd("FULFIL_PRIVACY_REQUEST", 2, map[string]string{"evidence_ref": "consent-log-7"}, caseRef)
-	if _, err := fulfil.Validate(Spec(), time.Now()); err != nil {
-		t.Fatal("fulfilment refused without a second approval", err)
+	if _, err := h.exec(fulfil); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatal("fulfilment without approval", err)
 	}
 	h.approve(&fulfil, "staff-b")
 	done := h.mustExec(fulfil)

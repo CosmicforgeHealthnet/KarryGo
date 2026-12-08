@@ -625,7 +625,10 @@ func TestCampaignAdminCommandsThroughOwnerLedger(t *testing.T) {
 	if receipt, err = service.Execute(ctx, actor, "case-1", scope, terms); err != nil || receipt.RecordedVersion != 2 {
 		t.Fatalf("terms %+v %v", receipt, err)
 	}
-	// A carried HQ approval must not be the executor's own.
+	// Activation without an HQ approval is refused before the owner runs.
+	if _, err = service.Execute(ctx, actor, "case-1", scope, command("ACTIVATE_CAMPAIGN", 2, nil)); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatalf("unapproved activation: %v", err)
+	}
 	selfApproved := approve(command("ACTIVATE_CAMPAIGN", 2, nil))
 	selfApproved.Approval.ApproverRef = actor.Staff
 	if _, err = service.Execute(ctx, actor, "case-1", scope, selfApproved); err == nil {
@@ -634,15 +637,14 @@ func TestCampaignAdminCommandsThroughOwnerLedger(t *testing.T) {
 	if receipt, err = service.Execute(ctx, actor, "case-1", scope, approve(command("ACTIVATE_CAMPAIGN", 2, nil))); err != nil || receipt.ResultingState != "ACTIVE" || receipt.ApprovalID == "" {
 		t.Fatalf("approved activation %+v %v", receipt, err)
 	}
-	// No second approval is required (owner decision 2026-12-05).
-	if receipt, err = service.Execute(ctx, actor, "case-1", scope, command("INCREASE_CAMPAIGN_BUDGET", 3, map[string]string{"amount_kobo": "5000"})); err != nil || receipt.ApprovalID != "" {
-		t.Fatalf("budget increase without a second approval %+v %v", receipt, err)
+	if _, err = service.Execute(ctx, actor, "case-1", scope, command("INCREASE_CAMPAIGN_BUDGET", 3, map[string]string{"amount_kobo": "5000"})); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatalf("unapproved budget increase: %v", err)
 	}
-	if receipt, err = service.Execute(ctx, actor, "case-1", scope, command("PAUSE_CAMPAIGN", 4, nil)); err != nil || receipt.ResultingState != "PAUSED" {
+	if receipt, err = service.Execute(ctx, actor, "case-1", scope, command("PAUSE_CAMPAIGN", 3, nil)); err != nil || receipt.ResultingState != "PAUSED" {
 		t.Fatalf("pause %+v %v", receipt, err)
 	}
 	// An illegal transition is a domain refusal, not a version conflict.
-	if _, err = service.Execute(ctx, actor, "case-1", scope, command("PAUSE_CAMPAIGN", 5, nil)); !errors.Is(err, admincommand.ErrConflict) && !errors.Is(err, admincommand.ErrRejected) {
+	if _, err = service.Execute(ctx, actor, "case-1", scope, command("PAUSE_CAMPAIGN", 4, nil)); !errors.Is(err, admincommand.ErrConflict) && !errors.Is(err, admincommand.ErrRejected) {
 		t.Fatalf("double pause: %v", err)
 	}
 	history, err := service.History(ctx, actor, "case-1", scope, "programmes", programmeID)
@@ -652,7 +654,7 @@ func TestCampaignAdminCommandsThroughOwnerLedger(t *testing.T) {
 			mine++
 		}
 	}
-	if err != nil || mine != 5 || history.CurrentState != "ACTIVE" {
+	if err != nil || mine != 4 || history.CurrentState != "ACTIVE" {
 		t.Fatalf("history %+v %v", history, err)
 	}
 
@@ -669,7 +671,7 @@ func TestCampaignAdminCommandsThroughOwnerLedger(t *testing.T) {
 	if err := adminowner.ValidateResource(resource, adminowner.ReferralProfile().Definitions["campaigns"], true); err != nil {
 		t.Fatalf("campaign projection violates the contract: %v %+v", err, resource)
 	}
-	if resource.Label == nil || *resource.Label != "HQ campaign" || *resource.Status != "PAUSED" || *resource.SourceVersion != 5 || len(resource.Timeline) != 5 {
+	if resource.Label == nil || *resource.Label != "HQ campaign" || *resource.Status != "PAUSED" || *resource.SourceVersion != 4 || len(resource.Timeline) != 4 {
 		t.Fatalf("campaign resource %+v", resource)
 	}
 	for _, d := range resource.Dimensions {

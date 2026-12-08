@@ -392,10 +392,8 @@ func TestRestrictProviderSuspendOnlineRequiresApprovalAndReallyBlocks(t *testing
 		t.Fatal("seed not online")
 	}
 	restrict := e.cmd(KindProviders, provider, "", "RESTRICT_PROVIDER", 0, map[string]string{"restriction": "SUSPEND_ONLINE"})
-	// No second approval is required (owner decision 2026-12-05); a carried
-	// self-approval is still refused.
-	if _, err := restrict.Validate(e.svc.Spec, time.Now()); err != nil {
-		t.Fatal("restriction refused without a second approval", err)
+	if _, err := e.run(restrict); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatal("restriction without approval", err)
 	}
 	e.approve(&restrict, e.actor.Staff)
 	if _, err := e.run(restrict); !errors.Is(err, adminpolicy.ErrDenied) {

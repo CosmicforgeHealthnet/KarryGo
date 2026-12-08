@@ -181,13 +181,16 @@ func TestVerificationSecureAdminOwnerBoundary(t *testing.T) {
 		t.Fatalf("stale version accepted: %v", err)
 	}
 
-	// APPROVE_CASE needs a future expiry. No second approval is required
-	// (owner decision 2026-12-05): the reviewer with the permission decides.
+	// APPROVE_CASE needs an independent approval and a future expiry.
+	unapproved := h.command(caseID, "APPROVE_CASE", version, map[string]string{"expires_on": time.Now().AddDate(1, 0, 0).Format("2006-01-02")})
+	if _, err := h.service.Execute(ctx, reviewerActor, "case-1", h.scope, unapproved); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatalf("unapproved approval accepted: %v", err)
+	}
 	past := approve(h.command(caseID, "APPROVE_CASE", version, map[string]string{"expires_on": time.Now().AddDate(0, 0, -1).Format("2006-01-02")}), reviewer, "independent-reviewer", h.scope)
 	if _, err := h.service.Execute(ctx, reviewerActor, "case-1", h.scope, past); !errors.Is(err, admincommand.ErrRejected) {
 		t.Fatalf("past expiry accepted: %v", err)
 	}
-	approval := h.command(caseID, "APPROVE_CASE", version, map[string]string{"expires_on": time.Now().AddDate(1, 0, 0).Format("2006-01-02")})
+	approval := approve(h.command(caseID, "APPROVE_CASE", version, map[string]string{"expires_on": time.Now().AddDate(1, 0, 0).Format("2006-01-02")}), reviewer, "independent-reviewer", h.scope)
 	receipt, err := h.service.Execute(ctx, reviewerActor, "case-1", h.scope, approval)
 	if err != nil || receipt.PriorState != "IN_PROGRESS" || receipt.ResultingState != "VERIFIED" || receipt.RecordedVersion != version+1 {
 		t.Fatalf("approval failed: %+v %v", receipt, err)

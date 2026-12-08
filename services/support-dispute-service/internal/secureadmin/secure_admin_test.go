@@ -553,7 +553,9 @@ func TestSupportDisputeResolutionAndRemedy(t *testing.T) {
 	respondent, complainant := dispute(), dispute()
 
 	resolve := h.command("disputes", respondent.ID, "RESOLVE_DISPUTE", h.version("disputes", respondent.ID), map[string]string{"outcome": "FAVOUR_RESPONDENT"})
-	// A carried approval must not be the executor's own.
+	if _, err := h.exec(h.staff, resolve); err == nil {
+		t.Fatal("dispute resolved without HQ approval")
+	}
 	self := resolve
 	h.approve(&self, h.staff)
 	if _, err := h.exec(h.staff, self); err == nil {
@@ -571,9 +573,8 @@ func TestSupportDisputeResolutionAndRemedy(t *testing.T) {
 		t.Fatal("refused remedy changed the dispute")
 	}
 
-	// No second approval is required (owner decision 2026-12-05): the HQ
-	// staff member resolves and records the remedy directly.
 	won := h.command("disputes", complainant.ID, "RESOLVE_DISPUTE", h.version("disputes", complainant.ID), map[string]string{"outcome": "FAVOUR_COMPLAINANT"})
+	h.approve(&won, "independent-support-reviewer")
 	h.mustExec(won, "FAVOUR_COMPLAINANT")
 	again := h.command("disputes", complainant.ID, "RESOLVE_DISPUTE", h.version("disputes", complainant.ID), map[string]string{"outcome": "SPLIT"})
 	h.approve(&again, "independent-support-reviewer")
@@ -582,6 +583,7 @@ func TestSupportDisputeResolutionAndRemedy(t *testing.T) {
 	}
 	operation := uuid.NewString()
 	record := h.command("disputes", complainant.ID, "RECORD_DISPUTE_REMEDY", h.version("disputes", complainant.ID), map[string]string{"wallet_operation_id": operation, "amount_minor": "250000"})
+	h.approve(&record, "independent-support-reviewer")
 	h.mustExec(record, "FAVOUR_COMPLAINANT")
 	twice := h.command("disputes", complainant.ID, "RECORD_DISPUTE_REMEDY", h.version("disputes", complainant.ID), map[string]string{"wallet_operation_id": uuid.NewString(), "amount_minor": "1"})
 	h.approve(&twice, "independent-support-reviewer")
