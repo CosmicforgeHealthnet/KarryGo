@@ -10,7 +10,7 @@
 #   - settings files are never opened; only their owner and mode are read
 #     (stat), which is what the deploy preflight checks;
 #   - database queries are read-only SELECTs on migration bookkeeping tables;
-#   - container inspection prints image ids, revision labels, state and health.
+#   - container inspection prints image ids, digests, revision labels, state and health.
 set -uo pipefail
 PLATFORM="$1"; shift
 cd "$PLATFORM" || exit 1
@@ -42,13 +42,18 @@ for key in "${services[@]}"; do
   # Running containers for this service: everything under its karrygo-<home>
   # prefix (api, worker, db, redis, helpers).
   prefix="karrygo-${SVC_HOME%-service}"
-  for c in $(docker ps -a --format '{{.Names}}' | grep -E "^${prefix}(-|$)|^${SVC_CONTAINER}$" | sort -u); do
+  db="${prefix}-db"
+  if [ "$key" = admin-backoffice-service ]; then
+    db=karrygo-admin-db
+  fi
+  for c in $(docker ps -a --format '{{.Names}}' | grep -E "^${prefix}(-|$)|^${SVC_CONTAINER}$|^${db}$" | sort -u); do
     img="$(docker inspect -f '{{.Image}}' "$c" 2>/dev/null)"
     rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$img" 2>/dev/null)"
+    digests="$(docker image inspect -f '{{join .RepoDigests ","}}' "$img" 2>/dev/null)"
     state="$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null)"
     health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}' "$c" 2>/dev/null)"
     started="$(docker inspect -f '{{.State.StartedAt}}' "$c" 2>/dev/null)"
-    echo "CONTAINER name=$c state=$state health=$health revision=${rev:-unknown} started=$started"
+    echo "CONTAINER name=$c state=$state health=$health revision=${rev:-unknown} image_id=${img:-unknown} digests=${digests:-unknown} started=$started"
     # Databases, caches and stopped containers have no service trust or
     # access log to report.
     case "$c" in *-db|*-redis|*-redis-*) continue ;; esac
@@ -100,8 +105,24 @@ for key in "${services[@]}"; do
   echo "RELEASE image=${release:-none}"
 
   # Migration bookkeeping in the service's own database container.
-  db="karrygo-${SVC_HOME%-service}-db"
   if [ "$(docker inspect -f '{{.State.Running}}' "$db" 2>/dev/null)" = true ]; then
+    if [ "$key" = admin-backoffice-service ]; then
+      # Only policy metadata. No document, trust material, or business rows.
+      if ! docker exec -i "$db" sh -c 'psql -X -qAt -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}" -v ON_ERROR_STOP=1 -f -' 2>/dev/null <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SELECT 'BRIDGE_POLICY_ACCEPTED ' || json_build_object('id', policy_id, 'version', version,
+  'checksum', checksum, 'accepted_at', accepted_at)::text FROM admin_policy_revisions ORDER BY policy_id;
+SELECT 'BRIDGE_PRINCIPALS ' || json_build_object(
+  'current', count(*) FILTER (WHERE revoked_at IS NULL AND expires_at > now()),
+  'next_expiry', min(expires_at) FILTER (WHERE revoked_at IS NULL AND expires_at > now()))::text
+  FROM admin_remote_principals WHERE product = 'karryam';
+ROLLBACK;
+SQL
+      then
+        echo "BRIDGE_POLICY_ACCEPTED unavailable"
+      fi
+    fi
     # One read-only block: for every table whose name contains "migration",
     # report its row count and the greatest value of its first version-like
     # column. SQL travels on stdin so the shell never expands it.
