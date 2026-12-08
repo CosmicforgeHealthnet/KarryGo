@@ -507,6 +507,9 @@ class TaxiTracking {
     this.driverLat,
     this.driverLng,
     this.driverHeading,
+    this.updatedAt,
+    this.receivedAt,
+    this.locationState,
   });
 
   final DateTime? pickupEta;
@@ -514,8 +517,21 @@ class TaxiTracking {
   final double? driverLat;
   final double? driverLng;
   final double? driverHeading;
+  final DateTime? updatedAt, receivedAt;
+  final String? locationState;
 
-  bool get hasDriverLocation => driverLat != null && driverLng != null;
+  bool get hasDriverLocation =>
+      driverLat != null &&
+      driverLng != null &&
+      driverLat!.isFinite &&
+      driverLng!.isFinite &&
+      driverLat!.abs() <= 90 &&
+      driverLng!.abs() <= 180 &&
+      !(driverLat == 0 && driverLng == 0);
+  bool get isLocationStale =>
+      locationState?.toUpperCase() == 'STALE' ||
+      ((updatedAt ?? receivedAt) != null &&
+          DateTime.now().difference((updatedAt ?? receivedAt)!).inSeconds > 45);
 
   factory TaxiTracking.fromJson(Map<String, dynamic> json, {DateTime? now}) {
     final base = now ?? DateTime.now();
@@ -539,6 +555,13 @@ class TaxiTracking {
       driverLat: coord('lat'),
       driverLng: coord('lng'),
       driverHeading: coord('heading'),
+      updatedAt: location is Map
+          ? DateTime.tryParse(location['updated_at']?.toString() ?? '')
+          : null,
+      receivedAt: base,
+      locationState:
+          json['location_state']?.toString() ??
+          (location is Map ? location['state']?.toString() : null),
     );
   }
 }

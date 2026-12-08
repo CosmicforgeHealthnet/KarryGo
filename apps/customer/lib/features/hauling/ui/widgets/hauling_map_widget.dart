@@ -23,6 +23,7 @@ class HaulingMapWidget extends StatefulWidget {
     this.initialCenter,
     this.liveTrack,
     this.routePolyline,
+    this.showDirectConnection = true,
   });
 
   final LatLng? pickupLatLng;
@@ -41,6 +42,7 @@ class HaulingMapWidget extends StatefulWidget {
   /// Encoded road route for the active leg. Empty falls back to the dashed
   /// straight line between pickup and drop-off.
   final String? routePolyline;
+  final bool showDirectConnection;
 
   @override
   State<HaulingMapWidget> createState() => _HaulingMapWidgetState();
@@ -178,7 +180,9 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
 
     // No route geometry (no routing key configured, or not fetched yet):
     // the original dashed straight line.
-    if (widget.pickupLatLng == null || widget.dropoffLatLng == null) {
+    if (!widget.showDirectConnection ||
+        widget.pickupLatLng == null ||
+        widget.dropoffLatLng == null) {
       return const {};
     }
     return {

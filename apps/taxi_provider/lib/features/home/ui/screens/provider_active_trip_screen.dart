@@ -4,6 +4,7 @@ import '../../../../core/widgets/driver_state_art.dart';
 import '../../../../core/theme/karryam_theme.dart';
 import '../../../../core/widgets/driver_code_sheet.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/format/money_format.dart';
 import '../../models/provider_booking.dart';
@@ -237,6 +238,25 @@ class ProviderActiveTripScreen extends StatelessWidget {
     _ => '',
   };
 
+  Future<void> _navigate(BuildContext context, ProviderBooking booking) async {
+    final stop = booking.status == BookingStatus.inProgress
+        ? booking.dropoff
+        : booking.pickup;
+    if (stop == null) return;
+    final uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination': '${stop.lat},${stop.lng}',
+      'travelmode': 'driving',
+    });
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+    if (context.mounted)
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open navigation. Try again.')),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = controller.state;
@@ -314,6 +334,16 @@ class ProviderActiveTripScreen extends StatelessWidget {
                   if (booking.awaitingPickupVerification ||
                       booking.awaitingDeliveryVerification)
                     DriverStateArt(kind: DriverArt.verifying, height: 100),
+                  OutlinedButton.icon(
+                    onPressed: () => _navigate(context, booking),
+                    icon: const Icon(Icons.navigation_outlined),
+                    label: Text(
+                      booking.status == BookingStatus.inProgress
+                          ? 'Navigate to destination'
+                          : 'Navigate to pickup',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   _Card(child: RouteSummary(booking: booking)),
                   SizedBox(height: 12),
                   _Card(child: JobStatsRow(booking: booking)),

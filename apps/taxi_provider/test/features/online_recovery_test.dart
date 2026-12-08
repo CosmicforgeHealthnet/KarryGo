@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:taxi_provider/features/auth/data/provider_auth_api.dart';
@@ -86,6 +88,35 @@ void main() {
   late ProviderHomeController home;
 
   setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('flutter.baseflow.com/permissions/methods'),
+          (call) async => call.method == 'requestPermissions'
+              ? {Permission.locationWhenInUse.value: 1}
+              : 1,
+        );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('flutter.baseflow.com/geolocator'),
+          (call) async {
+            if (call.method == 'isLocationServiceEnabled') return true;
+            if (call.method == 'checkPermission' ||
+                call.method == 'requestPermission')
+              return 3;
+            if (call.method == 'getCurrentPosition')
+              return {
+                'latitude': 6.5,
+                'longitude': 3.4,
+                'timestamp': DateTime.now().millisecondsSinceEpoch,
+                'accuracy': 5.0,
+                'altitude': 0.0,
+                'heading': 0.0,
+                'speed': 0.0,
+                'speed_accuracy': 0.0,
+              };
+            return null;
+          },
+        );
     server = _FakeServer();
     final client = MockClient(server.handle);
     authApi = ProviderAuthApi(config: config, client: client);
@@ -105,6 +136,20 @@ void main() {
     authApi.close();
   });
 
+  test('no location permission never sends substitute coordinates', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('flutter.baseflow.com/permissions/methods'),
+          (call) async => call.method == 'requestPermissions'
+              ? {Permission.locationWhenInUse.value: 0}
+              : 0,
+        );
+    await home.setOnline(true);
+    expect(server.goOnlineCalls, 0);
+    expect(home.state.online, isFalse);
+    expect(home.state.error, contains('Location'));
+  });
+
   test('returning to the app restores an expired online status', () async {
     await home.setOnline(true);
     expect(home.state.online, isTrue);
@@ -119,21 +164,25 @@ void main() {
     expect(home.state.error, isNull);
   });
 
-  test('shows offline with the reason when going back online is refused',
-      () async {
-    await home.setOnline(true);
-    server.online = false;
-    server.refuseGoOnline = 'We do not operate in this area yet.';
+  test(
+    'shows offline with the reason when going back online is refused',
+    () async {
+      await home.setOnline(true);
+      server.online = false;
+      server.refuseGoOnline = 'We do not operate in this area yet.';
 
-    await home.resync();
+      await home.resync();
 
-    expect(home.state.online, isFalse,
-        reason: 'never show online while the server says offline');
-    expect(home.state.error, contains('We do not operate in this area yet.'));
-  });
+      expect(
+        home.state.online,
+        isFalse,
+        reason: 'never show online while the server says offline',
+      );
+      expect(home.state.error, contains('We do not operate in this area yet.'));
+    },
+  );
 
-  test('stays online without re-registering when the server agrees',
-      () async {
+  test('stays online without re-registering when the server agrees', () async {
     await home.setOnline(true);
     await home.resync();
     expect(server.goOnlineCalls, 1);

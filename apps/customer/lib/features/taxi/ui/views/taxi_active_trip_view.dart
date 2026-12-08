@@ -11,11 +11,11 @@ import '../../../../shared/widgets/trip_eta_row.dart';
 import '../../models/taxi_models.dart';
 import '../../state/taxi_booking_controller.dart';
 import '../widgets/taxi_flow_helpers.dart';
+import '../widgets/taxi_live_map.dart';
 
 /// The live ride: driver assigned through to arrival at the destination.
 ///
-/// The redesign tracks the ride through its status ladder and ETAs rather
-/// than a map; the controller still exposes the driver's position.
+/// Live driver map, trip status and pickup verification for the active ride.
 
 class TaxiActiveTripView extends StatelessWidget {
   const TaxiActiveTripView({
@@ -76,7 +76,10 @@ class TaxiActiveTripView extends StatelessWidget {
       onAction: _canCancel ? () => _confirmCancel(context) : null,
       busy: state.isLoading,
       children: [
-        const JourneyCard(child: Center(child: JourneyVehicleArt(size: 240))),
+        if (booking != null &&
+            !booking.status.isSearching &&
+            booking.status != TaxiBookingStatus.scheduled)
+          TaxiLiveMap(booking: booking, tracking: state.tracking),
         const SizedBox(height: 24),
         if (booking != null) ...[
           _DriverCard(
