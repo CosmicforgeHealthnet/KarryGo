@@ -294,6 +294,19 @@ func (r *lifecycleRun) advance(t *testing.T, vendorOrderID string, transitions .
 		if err != nil {
 			t.Fatal(err)
 		}
+		if order.DeliveryResponsibility == orders.DeliveryVendorOwn &&
+			(transition == orders.TransitionDelivered || transition == orders.TransitionDeliver) {
+			// Completion is reported by the receiver-verified rider workflow,
+			// not asserted through the generic vendor status endpoint.
+			err = r.service.ProjectVendorMissionAction(context.Background(), r.env.businessA, r.env.staffA, []string{vendorOrderID}, "COMPLETE_DELIVERY")
+			if err == nil {
+				current, err = r.service.GetForVendor(context.Background(), r.actor(), vendorOrderID)
+			}
+			if err != nil {
+				t.Fatalf("verified delivery projection: %v", err)
+			}
+			continue
+		}
 		if current, _, err = r.service.Advance(context.Background(), r.actor(), vendorOrderID, transition, "", order.Version); err != nil {
 			t.Fatalf("%s from %s: %v", transition, order.Status, err)
 		}

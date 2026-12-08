@@ -450,6 +450,13 @@ func (s *Service) Advance(
 		return VendorOrder{}, ParentOrder{}, ErrOrderNotFound
 	}
 
+	// Only the canonical rider workflow may project a vendor-owned delivery
+	// after receiver verification. The generic vendor action carries no code.
+	if current.DeliveryResponsibility == DeliveryVendorOwn &&
+		(transition == TransitionDelivered || transition == TransitionDeliver) {
+		return VendorOrder{}, ParentOrder{}, ErrDeliveryVerificationRequired
+	}
+
 	request := TransitionRequest{
 		VendorOrderID:   current.ID,
 		ExpectedVersion: expectedVersion,

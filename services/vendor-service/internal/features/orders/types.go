@@ -200,7 +200,8 @@ var (
 
 	ErrVersionConflict = errors.New("commerce order changed since it was read")
 	// ErrAwaitingProvider refuses food preparation before a rider accepts.
-	ErrAwaitingProvider = errors.New("commerce order is waiting for a rider")
+	ErrAwaitingProvider             = errors.New("commerce order is waiting for a rider")
+	ErrDeliveryVerificationRequired = errors.New("customer delivery verification is required")
 
 	// ErrNotAttributable is returned rather than guessing. A vendor-funded
 	// benefit that names no vendor cannot be split across vendors without one

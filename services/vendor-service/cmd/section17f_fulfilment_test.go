@@ -457,7 +457,15 @@ func TestSection17FFulfilment_StockIsFinalizedPerAllocationOnly(t *testing.T) {
 		orders.TransitionAccept, orders.TransitionPreparing, orders.TransitionReady,
 		orders.TransitionHandover, orders.TransitionDeliver, orders.TransitionComplete,
 	} {
-		current, _, err = fixture.service.Advance(ctx, actorA, current.ID, step, "", current.Version)
+		if step == orders.TransitionDeliver {
+			// Delivery is projected only after the rider's receiver verification.
+			err = fixture.service.ProjectVendorMissionAction(ctx, actorA.VendorID, actorA.StaffID, []string{current.ID}, "COMPLETE_DELIVERY")
+			if err == nil {
+				current, err = fixture.service.GetForVendor(ctx, actorA, current.ID)
+			}
+		} else {
+			current, _, err = fixture.service.Advance(ctx, actorA, current.ID, step, "", current.Version)
+		}
 		if err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}

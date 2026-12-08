@@ -159,7 +159,7 @@ func scanPolicy(row rowScanner) (Policy, error) {
 		policy.OperatingTimezone = "UTC"
 	}
 	if policy.Mode == "" {
-		policy.Mode = ModeVendor
+		policy.Mode = ModePlatform
 	}
 	if policy.FeeRule == "" {
 		policy.FeeRule = FeeDistanceTier
@@ -413,7 +413,10 @@ func (s *Service) UpsertPolicy(
 	currency := strings.ToUpper(strings.TrimSpace(in.Currency))
 	mode := in.Mode
 	if mode == "" {
-		mode = ModeVendor
+		mode = ModePlatform
+		if existed {
+			mode = before.Mode
+		}
 	}
 	feeRule := in.FeeRule
 	if feeRule == "" {
