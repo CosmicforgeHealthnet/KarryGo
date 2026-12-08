@@ -180,17 +180,24 @@ class HomeScreenState extends State<HomeScreen> {
                         padding: const EdgeInsets.only(top: 8),
                         child: Row(
                           children: [
-                            DispatchIcon(
-                              DispatchSymbol.broadcast,
-                              size: 22,
-                              color: c.success,
+                            Semantics(
+                              label: 'Online',
+                              child: DispatchIcon(
+                                DispatchSymbol.broadcast,
+                                size: 22,
+                                color: c.success,
+                              ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text(
-                                onDelivery ? 'Delivery in progress' : 'Online',
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
+                              child: onDelivery
+                                  ? Text(
+                                      'Delivery in progress',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodyMedium,
+                                    )
+                                  : const SizedBox.shrink(),
                             ),
                             if (!onDelivery)
                               TextButton(
