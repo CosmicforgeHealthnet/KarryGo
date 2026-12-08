@@ -184,3 +184,29 @@ func sanitizeAvatarFilename(filename string) string {
 	}
 	return safe
 }
+
+// OpenAvatar reads only the authenticated rider's profile photo from private storage.
+func (u *localAvatarUploader) OpenAvatar(providerID, reference string) (io.ReadCloser, string, error) {
+	if !strings.HasPrefix(reference, "local-private://") {
+		return nil, "", os.ErrNotExist
+	}
+	objectPath := strings.TrimPrefix(reference, "local-private://")
+	prefix := "profiles/" + providerID + "/"
+	if !strings.HasPrefix(objectPath, prefix) {
+		return nil, "", os.ErrNotExist
+	}
+	name := strings.TrimPrefix(objectPath, prefix)
+	if filepath.Base(name) != name || strings.ContainsAny(name, "/\\") || !strings.HasPrefix(name, "avatar_") ||
+		!(strings.HasSuffix(name, ".jpg") || strings.HasSuffix(name, ".png")) {
+		return nil, "", os.ErrNotExist
+	}
+	clean, err := cleanAvatarStoragePath(objectPath)
+	if err != nil {
+		return nil, "", os.ErrNotExist
+	}
+	file, err := os.Open(filepath.Join(u.rootDir, filepath.FromSlash(clean)))
+	if err != nil {
+		return nil, "", err
+	}
+	return file, avatarContentTypeFromPath(name), nil
+}

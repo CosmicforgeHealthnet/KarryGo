@@ -48,6 +48,7 @@ func RegisterRoutes(engine *gin.Engine, tokens *authusecases.TokenUsecase, handl
 	protected.GET("/settings", handler.GetSettings)
 	protected.PATCH("/settings", handler.UpdateSettings)
 	protected.POST("/me/avatar", handler.UploadAvatar)
+	protected.GET("/me/avatar", handler.GetAvatar)
 	protected.DELETE("/me", handler.DeleteMe)
 }
 
@@ -383,4 +384,30 @@ func (l *ipRateLimiter) handle(c *gin.Context) {
 		return
 	}
 	c.Next()
+}
+
+// GetAvatar serves the owner's current private avatar, never a caller-supplied path.
+func (h *Handler) GetAvatar(c *gin.Context) {
+	auth := authFromContext(c)
+	profile, err := h.service.GetMe(c.Request.Context(), auth)
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	reader, ok := h.uploader.(interface {
+		OpenAvatar(string, string) (io.ReadCloser, string, error)
+	})
+	if !ok || profile.ProfilePhotoURL == nil {
+		httpx.Abort(c, apperrors.NotFound("Profile photo not found.", nil))
+		return
+	}
+	file, contentType, err := reader.OpenAvatar(auth.ProviderID, *profile.ProfilePhotoURL)
+	if err != nil {
+		httpx.Abort(c, apperrors.NotFound("Profile photo not found.", nil))
+		return
+	}
+	defer file.Close()
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.DataFromReader(http.StatusOK, -1, contentType, file, nil)
 }
