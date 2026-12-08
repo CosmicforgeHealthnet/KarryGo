@@ -31,6 +31,7 @@ class ProviderProfileScreen extends StatefulWidget {
     required this.withdrawalController,
     this.referralController,
     this.onReportFuel,
+    this.onReplayTour,
   });
 
   final ProviderAuthController authController;
@@ -45,6 +46,9 @@ class ProviderProfileScreen extends StatefulWidget {
 
   /// Opens the fuel price sheet; the row is hidden when null.
   final VoidCallback? onReportFuel;
+
+  /// Replays the first-login guided tour on the home tab. Row hidden when null.
+  final VoidCallback? onReplayTour;
 
   @override
   State<ProviderProfileScreen> createState() => _ProviderProfileScreenState();
@@ -271,6 +275,13 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
                     const SizedBox(height: 10),
                     KGroup(
                       children: [
+                        if (widget.onReplayTour != null)
+                          KListRow(
+                            icon: Icons.map_outlined,
+                            title: 'Take the app tour',
+                            subtitle: 'Replay the quick guide to getting around',
+                            onTap: widget.onReplayTour!,
+                          ),
                         KListRow(
                           icon: Icons.headset_mic_outlined,
                           title: 'Support',

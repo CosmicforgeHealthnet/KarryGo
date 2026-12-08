@@ -28,6 +28,7 @@ class CustomerProfileTab extends StatelessWidget {
     required this.mediaUploadService,
     required this.placesApi,
     required this.onProfileUpdated,
+    this.onReplayTour,
   });
 
   final CustomerProfile profile;
@@ -38,6 +39,9 @@ class CustomerProfileTab extends StatelessWidget {
   final MediaUploadService mediaUploadService;
   final PlacesApi placesApi;
   final ValueChanged<CustomerProfile> onProfileUpdated;
+
+  /// Replays the first-login guided tour on the home tab. Hidden when null.
+  final VoidCallback? onReplayTour;
 
   void _support(BuildContext context) => Navigator.of(context).push(
     ProfileRoute<void>(
@@ -178,6 +182,13 @@ class CustomerProfileTab extends StatelessWidget {
           description: 'Get help with your account or a trip',
           onTap: () => _support(context),
         ),
+        if (onReplayTour != null)
+          CustomerProfileMenuItem(
+            icon: CustomerSymbol.info,
+            label: 'Take the app tour',
+            description: 'Replay the quick guide to getting around',
+            onTap: onReplayTour!,
+          ),
         const SizedBox(height: 18),
         Align(
           alignment: Alignment.centerLeft,

@@ -1,3 +1,4 @@
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/format/money_format.dart';
@@ -23,6 +24,9 @@ class ProviderDashboardScreen extends StatefulWidget {
     this.onNotificationsTap,
     this.onViewRequests,
     this.onViewEarnings,
+    this.tourTheme,
+    this.tourScope,
+    this.onlineTourKey,
   });
 
   final ProviderAuthController authController;
@@ -32,6 +36,11 @@ class ProviderDashboardScreen extends StatefulWidget {
   final VoidCallback? onNotificationsTap;
   final VoidCallback? onViewRequests;
   final VoidCallback? onViewEarnings;
+
+  /// First-login tour: spotlight the online/offline control. Null disables it.
+  final TourTheme? tourTheme;
+  final String? tourScope;
+  final GlobalKey? onlineTourKey;
 
   @override
   State<ProviderDashboardScreen> createState() =>
@@ -46,6 +55,26 @@ class _ProviderDashboardScreenState extends State<ProviderDashboardScreen> {
     if (earnings != null && !earnings.hasLoaded && !earnings.isLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) => earnings.load());
     }
+  }
+
+  /// Wraps [child] as a tour coach-mark when a theme + key are supplied.
+  Widget _maybeTourTarget({
+    required GlobalKey? tourKey,
+    required String title,
+    required String description,
+    required Widget child,
+  }) {
+    final theme = widget.tourTheme;
+    if (theme == null || tourKey == null) return child;
+    return TourTarget(
+      tourKey: tourKey,
+      scope: widget.tourScope,
+      theme: theme,
+      title: title,
+      description: description,
+      targetBorderRadius: BorderRadius.circular(16),
+      child: child,
+    );
   }
 
   void _openRequest(ProviderBooking booking) {
@@ -163,20 +192,25 @@ class _ProviderDashboardScreenState extends State<ProviderDashboardScreen> {
                         : const KStatusChip('Offline', tone: KTone.neutral),
                   ),
                   const SizedBox(height: 18),
-                  if (state.isOnline)
-                    KSecondaryButton(
-                      label: 'Go offline',
-                      icon: Icons.power_settings_new_rounded,
-                      loading: state.isLoading && state.pendingRequests.isEmpty,
-                      onPressed: widget.homeController.goOffline,
-                    )
-                  else
-                    KPrimaryButton(
-                      label: 'Go online',
-                      icon: Icons.bolt_rounded,
-                      loading: state.isLoading,
-                      onPressed: widget.homeController.goOnline,
-                    ),
+                  _maybeTourTarget(
+                    tourKey: widget.onlineTourKey,
+                    title: 'Go online',
+                    description:
+                        'Flip this on to start receiving haulage requests near you. Go offline anytime to stop.',
+                    child: state.isOnline
+                        ? KSecondaryButton(
+                            label: 'Go offline',
+                            icon: Icons.power_settings_new_rounded,
+                            loading: state.isLoading && state.pendingRequests.isEmpty,
+                            onPressed: widget.homeController.goOffline,
+                          )
+                        : KPrimaryButton(
+                            label: 'Go online',
+                            icon: Icons.bolt_rounded,
+                            loading: state.isLoading,
+                            onPressed: widget.homeController.goOnline,
+                          ),
+                  ),
                   if (state.error != null) ...[
                     const SizedBox(height: 12),
                     KNotice(state.error!, tone: KTone.danger),

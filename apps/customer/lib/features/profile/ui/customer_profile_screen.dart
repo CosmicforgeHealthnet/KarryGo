@@ -27,6 +27,7 @@ class CustomerProfileScreen extends StatefulWidget {
     required this.placesApi,
     this.onProfileUpdated,
     this.isTabView = false,
+    this.onReplayTour,
   });
 
   final CustomerSession session;
@@ -38,6 +39,9 @@ class CustomerProfileScreen extends StatefulWidget {
   final PlacesApi placesApi;
   final ValueChanged<CustomerProfile>? onProfileUpdated;
   final bool isTabView;
+
+  /// Replays the first-login guided tour on the home tab. Hidden when null.
+  final VoidCallback? onReplayTour;
 
   @override
   State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
@@ -115,6 +119,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     controller: widget.controller,
                     mediaUploadService: widget.mediaUploadService,
                     placesApi: widget.placesApi,
+                    onReplayTour: widget.onReplayTour,
                     onProfileUpdated: (profile) {
                       setState(() => _profile = profile);
                       // Keep the live session in step (e.g. a newly

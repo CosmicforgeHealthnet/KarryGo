@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/theme_extensions.dart';
 import '../../disputes/state/rider_dispute_controller.dart';
+import '../../referrals/state/referral_controller.dart';
+import '../../referrals/ui/referral_screen.dart';
 import '../../vehicle/state/vehicle_controller.dart';
 import '../../vehicle/ui/bike_list_screen.dart';
 import '../../verification/state/verification_controller.dart';
@@ -25,11 +27,15 @@ class ProfileScreen extends StatefulWidget {
   final VehicleController vehicleController;
   final RiderDisputeController? disputeController;
   final WalletController? walletController;
+  final RiderReferralController? referralController;
   final VoidCallback? onLogout;
   final VoidCallback? onAccountDeleted;
 
   /// Opens the fuel price sheet; the row is hidden when null.
   final VoidCallback? onReportFuel;
+
+  /// Replays the first-login guided tour on the home tab. Row hidden when null.
+  final VoidCallback? onReplayTour;
 
   const ProfileScreen({
     super.key,
@@ -38,9 +44,11 @@ class ProfileScreen extends StatefulWidget {
     required this.vehicleController,
     this.disputeController,
     this.walletController,
+    this.referralController,
     this.onLogout,
     this.onAccountDeleted,
     this.onReportFuel,
+    this.onReplayTour,
   });
 
   @override
@@ -89,6 +97,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (_) => GuarantorInformationScreen(
           profileController: widget.profileController,
         ),
+      ),
+    );
+  }
+
+  void _openReferrals() {
+    final controller = widget.referralController;
+    if (controller == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RiderReferralScreen(controller: controller),
       ),
     );
   }
@@ -316,6 +334,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               subtitle: 'What you paid per litre today',
                               symbol: JourneySymbol.route,
                               onTap: widget.onReportFuel!,
+                            ),
+                          if (widget.referralController != null)
+                            AccountMenuTile(
+                              title: 'Refer and earn',
+                              subtitle: 'Your code, referrals and rewards',
+                              symbol: JourneySymbol.transfer,
+                              onTap: _openReferrals,
+                            ),
+                          if (widget.onReplayTour != null)
+                            AccountMenuTile(
+                              title: 'Take the app tour',
+                              subtitle: 'Replay the quick guide to getting around',
+                              symbol: JourneySymbol.route,
+                              onTap: widget.onReplayTour!,
                             ),
                           AccountMenuTile(
                             title: 'Settings and support',

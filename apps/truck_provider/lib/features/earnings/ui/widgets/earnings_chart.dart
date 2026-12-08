@@ -154,8 +154,13 @@ class _ChartPainter extends CustomPainter {
       final p1 = pts[i];
       final p2 = pts[i + 1];
       final p3 = i + 2 < pts.length ? pts[i + 2] : pts[i + 1];
-      final c1 = Offset(p1.dx + (p2.dx - p0.dx) / 6, p1.dy + (p2.dy - p0.dy) / 6);
-      final c2 = Offset(p2.dx - (p3.dx - p1.dx) / 6, p2.dy - (p3.dy - p1.dy) / 6);
+      // Control points are held between the segment's own two heights. An
+      // unclamped spline overshoots beside a tall peak and draws the line
+      // below the zero baseline, as if a month had negative earnings.
+      final lo = p1.dy < p2.dy ? p1.dy : p2.dy;
+      final hi = p1.dy < p2.dy ? p2.dy : p1.dy;
+      final c1 = Offset(p1.dx + (p2.dx - p0.dx) / 6, (p1.dy + (p2.dy - p0.dy) / 6).clamp(lo, hi));
+      final c2 = Offset(p2.dx - (p3.dx - p1.dx) / 6, (p2.dy - (p3.dy - p1.dy) / 6).clamp(lo, hi));
       path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
     }
     return path;
