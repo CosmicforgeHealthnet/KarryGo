@@ -228,7 +228,10 @@ func (s *Service) CreateFromQuote(
 
 	parent, created, err := s.store.createGuarded(ctx, source, plan, source.Lines, now, s.customerStanding)
 	if errors.Is(err, ErrQuoteNotOrderable) {
-		return ParentOrder{}, false, NewQuoteNotOrderableFailure("order_snapshot_invalid")
+		if QuoteNotOrderableReason(err) == "unclassified" {
+			return ParentOrder{}, false, NewQuoteNotOrderableFailure("order_snapshot_invalid")
+		}
+		return ParentOrder{}, false, err
 	}
 	return parent, created, err
 }
