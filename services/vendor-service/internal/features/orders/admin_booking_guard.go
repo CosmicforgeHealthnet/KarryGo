@@ -37,7 +37,7 @@ func guardAdministrativeBookability(ctx context.Context, tx pgx.Tx, source Quote
 	for _, line := range source.Lines {
 		group, ok := groups[line.QuoteGroupRef]
 		if !ok {
-			return ErrQuoteNotOrderable
+			return NewQuoteNotOrderableFailure("administrative_quote_group_missing")
 		}
 		switch line.Domain {
 		case "FOOD":
@@ -71,7 +71,7 @@ func guardAdministrativeBookability(ctx context.Context, tx pgx.Tx, source Quote
 				return err
 			}
 			if administered {
-				return ErrQuoteNotOrderable
+				return NewQuoteNotOrderableFailure("administrative_" + t.kind + "_removed")
 			}
 			continue
 		}
@@ -79,7 +79,7 @@ func guardAdministrativeBookability(ctx context.Context, tx pgx.Tx, source Quote
 			return err
 		}
 		if state != "ACTIVE" {
-			return ErrQuoteNotOrderable
+			return NewQuoteNotOrderableFailure("administrative_" + t.kind + "_not_active")
 		}
 	}
 	for _, group := range groups {
@@ -88,7 +88,7 @@ func guardAdministrativeBookability(ctx context.Context, tx pgx.Tx, source Quote
 			return err
 		}
 		if !eligible {
-			return ErrQuoteNotOrderable
+			return NewQuoteNotOrderableFailure("administrative_branch_domain_unavailable")
 		}
 	}
 	return nil
