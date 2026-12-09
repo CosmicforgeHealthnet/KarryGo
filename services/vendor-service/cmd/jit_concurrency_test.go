@@ -18,6 +18,7 @@ import (
 	"time"
 
 	readiness "cosmicforge/logistics/services/vendor-service/internal/features/fulfilment_readiness"
+	"cosmicforge/logistics/services/vendor-service/internal/features/fulfilmentgroup"
 	"cosmicforge/logistics/services/vendor-service/internal/features/orchestration"
 )
 
@@ -307,7 +308,7 @@ func TestJITRace_EvaluationPreservesInFlightCommit(t *testing.T) {
 	env.activate(t)
 	env.readiness.setReady(env.now.Add(-time.Minute), readiness.StateReady)
 	for _, current := range env.orchestrations(t) {
-		_, err := env.fixture.env.pool.Exec(context.Background(), `UPDATE vendor_fulfilment_orchestrations SET state='COMMITTING' WHERE id=$1`, current.ID)
+		_, err := env.fixture.env.pool.Exec(context.Background(), `UPDATE vendor_fulfilment_orchestrations SET state='COMMITTING', selected_authority=$2 WHERE id=$1`, current.ID, fulfilmentgroup.AuthorityDispatch)
 		if err != nil {
 			t.Fatal(err)
 		}
