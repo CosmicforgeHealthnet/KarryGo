@@ -81,6 +81,21 @@ for key in "${services[@]}"; do
       next unless defined $r && $r =~ m{/internal/};
       print "$m $r $s\n"' 2>/dev/null | sort | uniq -c | sort -rn | head -20 |
       while read -r n m r s; do echo "INTERNAL_HTTP container=$c method=$m route=$r status=$s count=$n"; done
+    if [ "$key" = vendor-service ]; then
+      # This event contains only a hashed request ID, a route template and a
+      # bounded reason code; never print request bodies, quote IDs or customer data.
+      docker logs --since 30m "$c" 2>&1 | perl -ne '
+        next unless /"event":"commerce_quote_not_orderable"/;
+        my ($t) = /"timestamp":"([^"]+)"/;
+        my ($id) = /"request_id":"([^"]+)"/;
+        my ($r) = /"route":"([^"]+)"/;
+        my ($reason) = /"reason":"([^"]+)"/;
+        next unless defined $reason;
+        print "QUOTE_REJECTION at=" . ($t // "unknown") .
+          " request_id=" . ($id // "unknown") .
+          " route=" . ($r // "unknown") .
+          " reason=$reason\n"' 2>/dev/null
+    fi
   done
   # Media only: private-object encryption at rest (FLEET-7h.c). Reports the
   # backend, whether keys are configured (yes/no, never the value) and, for
