@@ -10,6 +10,7 @@ import (
 	"context"
 	handoverintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/handover"
 	"cosmicforge/logistics/shared/go/customerstanding"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -193,7 +194,7 @@ func (s *Service) CreateFromQuote(
 	quoteID = strings.TrimSpace(quoteID)
 	fingerprint = strings.TrimSpace(fingerprint)
 	if customerID == "" || quoteID == "" || fingerprint == "" {
-		return ParentOrder{}, false, ErrQuoteNotOrderable
+		return ParentOrder{}, false, NewQuoteNotOrderableFailure("missing_checkout_identity")
 	}
 
 	// Read an already committed agreement before consulting mutable standing or
@@ -205,6 +206,9 @@ func (s *Service) CreateFromQuote(
 
 	source, err := s.quotes.LoadApprovedQuote(ctx, customerID, quoteID, now)
 	if err != nil {
+		if errors.Is(err, ErrQuoteNotOrderable) && QuoteNotOrderableReason(err) == "unclassified" {
+			return ParentOrder{}, false, NewQuoteNotOrderableFailure("quote_source_invalid")
+		}
 		return ParentOrder{}, false, err
 	}
 	if source.QuoteFingerprint != fingerprint {
@@ -216,10 +220,17 @@ func (s *Service) CreateFromQuote(
 
 	plan, err := ComputeAllocation(source)
 	if err != nil {
+		if errors.Is(err, ErrQuoteNotOrderable) {
+			return ParentOrder{}, false, NewQuoteNotOrderableFailure("quote_allocation_invalid")
+		}
 		return ParentOrder{}, false, err
 	}
 
-	return s.store.createGuarded(ctx, source, plan, source.Lines, now, s.customerStanding)
+	parent, created, err := s.store.createGuarded(ctx, source, plan, source.Lines, now, s.customerStanding)
+	if errors.Is(err, ErrQuoteNotOrderable) {
+		return ParentOrder{}, false, NewQuoteNotOrderableFailure("order_snapshot_invalid")
+	}
+	return parent, created, err
 }
 
 // GetForCustomer reads one of the customer's own purchases.

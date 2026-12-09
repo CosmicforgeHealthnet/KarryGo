@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -100,7 +101,7 @@ func (a *section17EQuoteAuthority) LoadApprovedQuote(
 		return orders.QuoteSource{}, err
 	}
 	if changeCart {
-		return orders.QuoteSource{}, orders.ErrQuoteNotOrderable
+		return orders.QuoteSource{}, orders.NewQuoteNotOrderableFailure("order_change_quote")
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return orders.QuoteSource{}, err
@@ -164,13 +165,17 @@ func loadSection17EQuoteSource(
 		&source.DiscountTotalMinor, &source.SubsidyTotalMinor, &source.FinalPayableMinor,
 		&source.MaxAuthorizedTotalMinor, &fundingJSON, &disclosureJSON)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return orders.QuoteSource{}, orders.ErrQuoteNotOrderable
+		reason, diagnosticErr := section17EQuoteEvidenceFailure(ctx, q, quoteID, customerID, now)
+		if diagnosticErr != nil {
+			return orders.QuoteSource{}, diagnosticErr
+		}
+		return orders.QuoteSource{}, orders.NewQuoteNotOrderableFailure(reason)
 	}
 	if err != nil {
 		return orders.QuoteSource{}, err
 	}
 	if approvedAt == nil {
-		return orders.QuoteSource{}, orders.ErrQuoteNotOrderable
+		return orders.QuoteSource{}, orders.NewQuoteNotOrderableFailure("approval_timestamp_missing")
 	}
 	source.ApprovedAt = *approvedAt
 
@@ -193,9 +198,104 @@ func loadSection17EQuoteSource(
 		return orders.QuoteSource{}, err
 	}
 	if len(source.Groups) == 0 || len(source.Lines) == 0 {
-		return orders.QuoteSource{}, orders.ErrQuoteNotOrderable
+		return orders.QuoteSource{}, orders.NewQuoteNotOrderableFailure("quote_content_missing")
 	}
 	return source, nil
+}
+
+func section17EQuoteEvidenceFailure(
+	ctx context.Context,
+	q section17EQueryer,
+	quoteID, customerID string,
+	now time.Time,
+) (string, error) {
+	var (
+		approvalExists, sessionExists, planExists                   bool
+		quoteUnexpired, sessionValid, sessionRevisionMatches        bool
+		cartMatches, sessionUnexpired, planValid                    bool
+		planSessionMatches, planRevisionMatches, planVersionMatches bool
+		planUnexpired                                               bool
+	)
+	err := q.QueryRow(ctx, `
+		SELECT a.quote_id IS NOT NULL,
+		       s.id IS NOT NULL,
+		       p.id IS NOT NULL,
+		       COALESCE(q.expires_at>$3,FALSE),
+		       COALESCE(s.status='VALIDATED' AND s.failure_code='' AND s.replacement_source_session_id IS NULL,FALSE),
+		       COALESCE(s.validation_revision=q.checkout_validation_revision,FALSE),
+		       COALESCE(s.cart_id=q.cart_id AND s.cart_version=q.cart_version,FALSE),
+		       COALESCE(s.expires_at>$3,FALSE),
+		       COALESCE(p.status='PLANNED' AND p.failure_code='',FALSE),
+		       COALESCE(p.checkout_session_id=q.checkout_session_id AND p.checkout_validation_revision=q.checkout_validation_revision,FALSE),
+		       COALESCE(p.plan_revision=q.fulfilment_plan_revision,FALSE),
+		       COALESCE(p.version=q.fulfilment_plan_version,FALSE),
+		       COALESCE(p.expires_at>$3,FALSE)
+		  FROM commerce_quotes q
+		  LEFT JOIN commerce_quote_approvals a
+		    ON a.quote_id=q.id AND a.customer_id=q.customer_id
+		  LEFT JOIN commerce_checkout_sessions s
+		    ON s.id=q.checkout_session_id AND s.customer_id=q.customer_id
+		  LEFT JOIN commerce_fulfilment_plans p
+		    ON p.id=q.fulfilment_plan_id AND p.customer_id=q.customer_id
+		 WHERE q.id=$1 AND q.customer_id=$2`,
+		quoteID, customerID, now).Scan(
+		&approvalExists, &sessionExists, &planExists, &quoteUnexpired,
+		&sessionValid, &sessionRevisionMatches, &cartMatches, &sessionUnexpired,
+		&planValid, &planSessionMatches, &planRevisionMatches, &planVersionMatches,
+		&planUnexpired)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "quote_not_found_for_customer", nil
+	}
+	if err != nil {
+		return "", err
+	}
+
+	var failures []string
+	if !approvalExists {
+		failures = append(failures, "approval_missing")
+	}
+	if !quoteUnexpired {
+		failures = append(failures, "quote_expired")
+	}
+	if !sessionExists {
+		failures = append(failures, "checkout_session_missing")
+	} else {
+		if !sessionValid {
+			failures = append(failures, "checkout_not_validated")
+		}
+		if !sessionRevisionMatches {
+			failures = append(failures, "checkout_revision_changed")
+		}
+		if !cartMatches {
+			failures = append(failures, "checkout_cart_changed")
+		}
+		if !sessionUnexpired {
+			failures = append(failures, "checkout_session_expired")
+		}
+	}
+	if !planExists {
+		failures = append(failures, "fulfilment_plan_missing")
+	} else {
+		if !planValid {
+			failures = append(failures, "fulfilment_plan_not_planned")
+		}
+		if !planSessionMatches {
+			failures = append(failures, "fulfilment_checkout_changed")
+		}
+		if !planRevisionMatches {
+			failures = append(failures, "fulfilment_revision_changed")
+		}
+		if !planVersionMatches {
+			failures = append(failures, "fulfilment_version_changed")
+		}
+		if !planUnexpired {
+			failures = append(failures, "fulfilment_plan_expired")
+		}
+	}
+	if len(failures) == 0 {
+		return "quote_evidence_join_mismatch", nil
+	}
+	return strings.Join(failures, ","), nil
 }
 
 // loadSection17EReceiver snapshots the delivery contact.
@@ -292,10 +392,10 @@ func loadSection17EGroups(
 		// the whole creation rather than producing an order nobody can honour.
 		group.ReservationRequired = requiresReservation
 		if requiresReservation && reservationStatus != "RESERVED" {
-			return nil, orders.ErrQuoteNotOrderable
+			return nil, orders.NewQuoteNotOrderableFailure("stock_reservation_not_held")
 		}
 		if !requiresReservation && reservationStatus != "NOT_REQUIRED" {
-			return nil, orders.ErrQuoteNotOrderable
+			return nil, orders.NewQuoteNotOrderableFailure("unexpected_stock_reservation")
 		}
 
 		group.DeliveryResponsibility = section17EResponsibility(authority, group.DeliveryGrossMinor)

@@ -24,6 +24,7 @@ import (
 	"cosmicforge/logistics/shared/go/apperrors"
 	sharedauth "cosmicforge/logistics/shared/go/auth"
 	"cosmicforge/logistics/shared/go/httpx"
+	"cosmicforge/logistics/shared/go/logging"
 )
 
 const maxOrderCommandBody = 8 << 10
@@ -299,6 +300,7 @@ func (h *Handler) createOrder(c *gin.Context) {
 		c.Request.Context(), customerID, c.Param("quoteId"), request.QuoteFingerprint,
 	)
 	if err != nil {
+		logQuoteNotOrderableFailure(c, err)
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
@@ -428,6 +430,7 @@ func (h *Handler) startPayment(c *gin.Context) {
 		c.Request.Context(), customerID, c.Param("quoteId"), request.QuoteFingerprint,
 	)
 	if err != nil {
+		logQuoteNotOrderableFailure(c, err)
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
@@ -437,6 +440,17 @@ func (h *Handler) startPayment(c *gin.Context) {
 		"order":   order,
 		"payment": operation,
 	}})
+}
+
+func logQuoteNotOrderableFailure(c *gin.Context, err error) {
+	if !errors.Is(err, ErrQuoteNotOrderable) {
+		return
+	}
+	logging.Structured("warn", "commerce_quote_not_orderable", map[string]any{
+		"request_id": httpx.LogRequestID(c),
+		"route":      c.FullPath(),
+		"reason":     QuoteNotOrderableReason(err),
+	})
 }
 
 func (h *Handler) getPayment(c *gin.Context) {

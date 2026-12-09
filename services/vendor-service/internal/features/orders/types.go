@@ -217,6 +217,30 @@ var (
 	ErrDisabled = errors.New("commerce order orchestration is not enabled")
 )
 
+type QuoteNotOrderableFailure struct {
+	Reason string
+}
+
+func (e *QuoteNotOrderableFailure) Error() string {
+	return ErrQuoteNotOrderable.Error()
+}
+
+func (e *QuoteNotOrderableFailure) Unwrap() error {
+	return ErrQuoteNotOrderable
+}
+
+func NewQuoteNotOrderableFailure(reason string) error {
+	return &QuoteNotOrderableFailure{Reason: reason}
+}
+
+func QuoteNotOrderableReason(err error) string {
+	var failure *QuoteNotOrderableFailure
+	if errors.As(err, &failure) && failure.Reason != "" {
+		return failure.Reason
+	}
+	return "unclassified"
+}
+
 // -----------------------------------------------------------------------------
 // Source evidence
 // -----------------------------------------------------------------------------

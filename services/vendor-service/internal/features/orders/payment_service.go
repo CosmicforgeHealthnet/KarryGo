@@ -101,7 +101,7 @@ func (s *Service) StartPayment(
 	quoteID = strings.TrimSpace(quoteID)
 	fingerprint = strings.TrimSpace(fingerprint)
 	if customerID == "" || quoteID == "" || fingerprint == "" {
-		return ParentOrder{}, PaymentOperation{}, ErrQuoteNotOrderable
+		return ParentOrder{}, PaymentOperation{}, NewQuoteNotOrderableFailure("missing_checkout_identity")
 	}
 
 	// Creating the order first is what gives each leg a real VendorOrder to
