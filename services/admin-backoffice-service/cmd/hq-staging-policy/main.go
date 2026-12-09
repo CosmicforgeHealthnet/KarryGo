@@ -28,6 +28,20 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "lifecycle-scope" {
+		if err := printApprovedScope(os.Args[2:], time.Now().UTC()); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "lifecycle" {
+		if err := runLifecycle(os.Args[2:], time.Now().UTC()); err != nil {
+			fmt.Fprintln(os.Stderr, "KARRYAM_LIFECYCLE_ALERT:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "renew-existing" || os.Args[1] == "reissue-expired") {
 		if err := stageSuccessor(os.Args[1], os.Args[2:], time.Now().UTC()); err != nil {
 			fmt.Fprintln(os.Stderr, "hq-staging-policy "+os.Args[1]+":", err)

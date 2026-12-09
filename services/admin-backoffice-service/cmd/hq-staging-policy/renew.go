@@ -88,7 +88,7 @@ func expiredReadPilot(raw []byte, now time.Time, version int64, approval string)
 	var document adminpolicy.Document
 	if len(raw) > adminpolicy.MaxDocumentBytes || json.Unmarshal(raw, &envelope) != nil ||
 		json.Unmarshal(envelope.Document, &document) != nil ||
-		document.ID != "karryam-staging-operations-readonly" || document.Version != version || version < 1 ||
+		document.ID != readPilotID || document.Version != version || version < 1 ||
 		document.ExpiresAt.After(now) || approval == "" || approval == document.ApprovalReference {
 		return adminpolicy.Document{}, errors.New("an expired staging read pilot, its accepted revision and a fresh owner approval reference are required")
 	}

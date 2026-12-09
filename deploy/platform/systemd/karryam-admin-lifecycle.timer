@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Karryam staging policy and workload renewal every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
