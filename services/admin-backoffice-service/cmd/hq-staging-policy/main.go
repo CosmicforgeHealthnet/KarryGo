@@ -28,9 +28,9 @@ import (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "renew-existing" {
-		if err := renewExisting(os.Args[2:], time.Now().UTC()); err != nil {
-			fmt.Fprintln(os.Stderr, "hq-staging-policy renew-existing:", err)
+	if len(os.Args) > 1 && (os.Args[1] == "renew-existing" || os.Args[1] == "reissue-expired") {
+		if err := stageSuccessor(os.Args[1], os.Args[2:], time.Now().UTC()); err != nil {
+			fmt.Fprintln(os.Stderr, "hq-staging-policy "+os.Args[1]+":", err)
 			os.Exit(1)
 		}
 		return

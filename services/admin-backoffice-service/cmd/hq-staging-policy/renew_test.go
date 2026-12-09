@@ -18,7 +18,7 @@ func TestRenewalPreservesAlreadyAcceptedRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc, err := Build(Options{
-		ID: "test-policy", Environment: adminpolicy.Production, Version: 4, ApprovalReference: "test-approval",
+		ID: "karryam-staging-operations-readonly", Environment: adminpolicy.Production, Version: 4, ApprovalReference: "test-approval",
 		EffectiveAt: now.Add(-29 * 24 * time.Hour), ExpiresAt: now.Add(24 * time.Hour),
 		Scopes:   []adminpolicy.Scope{{Product: "karryam", Market: "NG", Zone: "LAG", Organization: "org", Tenant: "tenant"}},
 		Purposes: []string{"event-sync"}, MediaMaxGrantSeconds: 240,
@@ -72,6 +72,43 @@ func TestRenewalPreservesAlreadyAcceptedRules(t *testing.T) {
 			}
 		})
 	}
+	t.Run("expired read pilot needs fresh approval and preserves its rules", func(t *testing.T) {
+		recoveryTime := now.Add(48 * time.Hour)
+		for _, invalid := range []struct {
+			at      time.Time
+			version int64
+			ref     string
+		}{
+			{now, 4, "fresh-approval"},
+			{recoveryTime, 3, "fresh-approval"},
+			{recoveryTime, 4, "test-approval"},
+			{recoveryTime, 4, ""},
+		} {
+			if _, err := expiredReadPilot(raw, invalid.at, invalid.version, invalid.ref); err == nil {
+				t.Fatal("accepted invalid expired policy reissue")
+			}
+		}
+		historical, err := expiredReadPilot(raw, recoveryTime, 4, "fresh-approval")
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidate, err := successorCandidate(raw, key, accepted, historical.EffectiveAt, recoveryTime, deadline, "fresh-approval")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(candidate, &envelope); err != nil {
+			t.Fatal(err)
+		}
+		var reissued adminpolicy.Document
+		if err := json.Unmarshal(envelope.Document, &reissued); err != nil {
+			t.Fatal(err)
+		}
+		historical.Version++
+		historical.EffectiveAt, historical.ExpiresAt, historical.ApprovalReference = recoveryTime, deadline, "fresh-approval"
+		if !reflect.DeepEqual(reissued, historical) {
+			t.Fatal("expired-policy reissue changed fields outside version, dates and approval")
+		}
+	})
 	_, other, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
