@@ -14,6 +14,30 @@ with mock.patch.dict(sys.modules, {"fcntl": types.ModuleType("fcntl")}):
     spec.loader.exec_module(promotion)
 
 
+class KarryamPolicyMountTest(unittest.TestCase):
+    def test_resolves_only_the_innermost_readonly_configured_policy_mount(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory).resolve()
+            source = root / "policy.json"
+            source.write_text("{}")
+            source.chmod(0o444)
+            service = "karrygo-payment-wallet-service"
+            destination = "/run/karryam/policy.json"
+            container = {
+                "Name": "/" + service, "State": {"Running": True}, "Id": "wallet-id",
+                "Config": {"Env": ["APP_ENV=staging", "WALLET_ADMIN_ACCESS_POLICY_FILE=" + destination]},
+                "Mounts": [{"Type": "volume", "RW": False, "Source": str(root), "Destination": "/run/karryam"}],
+            }
+            target = {"container": service, "source": str(source), "destination": destination}
+            with mock.patch.object(promotion, "ROOTS", (root,)), \
+                    mock.patch.object(promotion, "docker", side_effect=lambda *_: json.dumps([container])):
+                path, _, identity, paths = promotion.check_target(target)
+                self.assertEqual((path, identity, paths), (source, "wallet-id", {destination}))
+                container["Mounts"].append({"Type": "bind", "RW": True, "Source": str(source), "Destination": destination})
+                with self.assertRaisesRegex(ValueError, "read-only"):
+                    promotion.check_target(target)
+
+
 class KarryamPolicyPromotionTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
