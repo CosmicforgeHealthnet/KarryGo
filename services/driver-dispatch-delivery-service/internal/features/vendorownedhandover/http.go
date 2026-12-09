@@ -48,6 +48,20 @@ func RegisterReceiverCredentialRead(engine *gin.Engine, h *Handler, customerSign
 
 	receiver := engine.Group("/api/v1/customer/vendor-owned/missions")
 	receiver.Use(sharedauth.BearerMiddleware(customerSigner, "customer", "customer"))
+	receiver.GET("/:missionRef/handover/delivery/credential", func(c *gin.Context) {
+		claims, ok := sharedauth.ClaimsFromContext(c)
+		if !ok || claims.Subject == "" {
+			httpx.Abort(c, apperrors.Unauthorized("Receiver authentication is required.", nil))
+			return
+		}
+		result, err := h.service.ReadCurrentCredential(c, c.Param("missionRef"), Delivery, claims.Subject)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+	})
 	receiver.GET("/:missionRef/handover/delivery/:challengeRef/credential", func(c *gin.Context) {
 		claims, ok := sharedauth.ClaimsFromContext(c)
 		if !ok || claims.Subject == "" {

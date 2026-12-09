@@ -75,7 +75,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>We use your location to find nearby drivers and estimate prices.</string>
 	<key>GMSApiKey</key>
-	<string>AIzaSyAW-L1mC7We7M41u148dBCLFAklBjfNeZ8</string>
+	<string>AIzaSyDEvRezN-psTqEQqpEHVKhfn_zXz-5Znes</string>
 
 	<key>UIBackgroundModes</key>
 	<array>
