@@ -70,26 +70,25 @@ class CustomerHomeContent extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  ClipRect(
-                    child: SizedBox(
-                      width: 30,
-                      height: 30 * 304 / 371,
-                      child: OverflowBox(
-                        alignment: Alignment.centerLeft,
-                        minWidth: 30 * 1221 / 371,
-                        maxWidth: 30 * 1221 / 371,
-                        child: Image.asset(
-                          'assets/branding/karryam-logo.png',
-                          width: 30 * 1221 / 371,
-                          excludeFromSemantics: true,
-                        ),
-                      ),
+                  InkWell(
+                    key: const ValueKey('home-profile-button'),
+                    onTap: onProfile,
+                    customBorder: const CircleBorder(),
+                    child: CustomerProfileAvatar(
+                      key: const ValueKey('home-profile-avatar'),
+                      photoUrl: profilePhotoUrl,
+                      size: 40,
+                      borderRadius: 20,
                     ),
                   ),
-                  const SizedBox(width: 9),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Karryam',
+                      firstName.trim().isEmpty
+                          ? 'Hi there'
+                          : 'Hi, ${firstName.trim()}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 22,
                         color: customerColor(
@@ -140,17 +139,6 @@ class CustomerHomeContent extends StatelessWidget {
                       child: const CustomerIcon(CustomerSymbol.bell),
                     ),
                   ),
-                  IconButton(
-                    key: const ValueKey('home-profile-button'),
-                    tooltip: 'Profile',
-                    onPressed: onProfile,
-                    icon: CustomerProfileAvatar(
-                      key: const ValueKey('home-profile-avatar'),
-                      photoUrl: profilePhotoUrl,
-                      size: 32,
-                      borderRadius: 16,
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -162,20 +150,6 @@ class CustomerHomeContent extends StatelessWidget {
                     key: const PageStorageKey('customer-home-scroll'),
                     padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                     children: [
-                      Text(
-                        firstName.trim().isEmpty
-                            ? 'Welcome to Karryam.'
-                            : 'Good to see you, ${firstName.trim()}.',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: customerColor(
-                            context,
-                            _muted,
-                            role: CustomerColorRole.foreground,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
                       Text(
                         'What do you need today?',
                         style: TextStyle(
