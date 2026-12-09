@@ -1,0 +1,55 @@
+import base64
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+path = Path(__file__).resolve().parents[2] / "deploy/platform/bin/recover-karryam-read-pilot.py"
+spec = importlib.util.spec_from_file_location("read_pilot_recovery", path)
+recovery = importlib.util.module_from_spec(spec)
+with mock.patch.dict(sys.modules, {"fcntl": types.ModuleType("fcntl")}):
+    spec.loader.exec_module(recovery)
+
+
+class ReadPilotRecoveryTest(unittest.TestCase):
+    def test_hashes_exact_signed_bytes_in_any_envelope_order(self):
+        doc = b'{ "version":4, "name":"\\u0041" }'
+        raw = b' {"key_id":"kid","signature":"value", "document": ' + doc + b'}\n'
+        decoded, payload, checksum = recovery.parse_policy(raw)
+        self.assertEqual(decoded["document"]["name"], "A")
+        self.assertEqual(payload, doc)
+        self.assertEqual(checksum, hashlib.sha256(doc).hexdigest())
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            recovery.parse_policy(b'{"document":{},"signature":"s","key_id":"k","document":{}}')
+
+    @unittest.skipUnless(shutil.which("openssl"), "requires OpenSSL")
+    def test_protected_signature_check_refuses_changed_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scratch = Path(directory)
+            key, msg, sig = (scratch / n for n in ("secret.pem", "input", "signature"))
+            recovery.execute("openssl", "genpkey", "-algorithm", "Ed25519", "-out", str(key))
+            pub = recovery.execute("openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER")[-32:]
+            doc = b'{"version":4,"rules":["approved"]}'
+            msg.write_bytes(b"karryam-admin-owner-policy-v1\n" + doc)
+            recovery.execute("openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key),
+                             "-in", str(msg), "-out", str(sig))
+            encode = lambda raw: base64.urlsafe_b64encode(raw).decode().rstrip("=")
+            envelope = b'{"document":' + doc + b',"key_id":"kid","signature":"' + encode(sig.read_bytes()).encode() + b'"}'
+            keys = json.dumps({"kid": encode(pub)})
+            verified, checksum = recovery.check_signature(envelope, keys, scratch)
+            self.assertEqual(verified["rules"], ["approved"])
+            self.assertEqual(checksum, hashlib.sha256(doc).hexdigest())
+            with self.assertRaisesRegex(RuntimeError, "openssl"):
+                recovery.check_signature(envelope.replace(b'approved', b'widened'), keys, scratch)
+
+    def test_only_approved_lifecycle_fields_may_change(self):
+        previous = {"version": 3, "id": recovery.POLICY, "rules": ["a"], "approval_reference": "old"}
+        current = dict(previous, version=4, approval_reference=recovery.APPROVAL, expires_at="later")
+        self.assertEqual(recovery.stable(current), recovery.stable(previous))
+        self.assertNotEqual(recovery.stable(dict(current, rules=["b"])), recovery.stable(previous))
