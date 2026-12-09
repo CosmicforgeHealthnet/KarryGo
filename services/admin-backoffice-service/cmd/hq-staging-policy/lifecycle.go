@@ -21,6 +21,7 @@ import (
 
 	"cosmicforge/logistics/services/admin-backoffice-service/internal/config"
 	"cosmicforge/logistics/shared/go/adminpolicy"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -223,7 +224,7 @@ func approvedWorkload(cert *x509.Certificate, chain, roots *x509.CertPool, grant
 	return workloadGrant{}, time.Time{}, errors.New("workload certificate is outside the renewal authorization")
 }
 
-func renewWorkload(ctx context.Context, db *pgx.Conn, w workloadGrant, deadline, now time.Time) (time.Time, string, error) {
+func renewWorkload(ctx context.Context, db *pgx.Conn, w workloadGrant, deadline, now time.Time, policyVersion int64, authorizationDigest string) (time.Time, string, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return time.Time{}, "", err
@@ -253,6 +254,20 @@ func renewWorkload(ctx context.Context, db *pgx.Conn, w workloadGrant, deadline,
 	}
 	if err != nil {
 		return time.Time{}, "", err
+	}
+	if action != "enrollment_current" {
+		// Commit expiry and append-only evidence together. A failed audit insert
+		// leaves the enrollment unchanged.
+		_, err = tx.Exec(ctx, `INSERT INTO admin_audit_entries
+			(correlation_id,product,principal,staff_ref,permission,policy_version,target_service,target_ref,
+			 request_type,market,organization,reason_code,outcome,source_version,operation_status,evidence_ref)
+			VALUES ($1,'karryam',$2,'karryam-lifecycle','bridge.workload.renew',$3,'admin-backoffice-service',$4,
+			 'credential_lifecycle','system','system','AUTHORIZED_RENEWAL','SUCCESS',$5,$6,$7)`,
+			uuid.New(), config.HQPrincipal, fmt.Sprint(policyVersion), w.SHA256, policyVersion, action,
+			authorizationDigest+"/"+current.UTC().Format(time.RFC3339))
+		if err != nil {
+			return time.Time{}, "", err
+		}
 	}
 	return current, action, tx.Commit(ctx)
 }
@@ -444,7 +459,7 @@ func runLifecycle(args []string, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		until, action, err := renewWorkload(ctx, db, workload, enrollmentDeadline(doc, grant, validityEnd, now), now)
+		until, action, err := renewWorkload(ctx, db, workload, enrollmentDeadline(doc, grant, validityEnd, now), now, doc.Version, authorizationDigest)
 		if err != nil {
 			return errors.New("approved workload enrollment could not be maintained")
 		}

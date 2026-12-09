@@ -154,7 +154,11 @@ def promote(input_):
     probe(cfg, policy(raw)["version"])
     # Keep a protected previous-policy record for audit and forward recovery.
     archive = STATE / ("applied-policy-" + str(policy(raw)["version"]) + ".json")
-    os.replace(JOURNAL, archive)
+    if archive.exists():
+        need(root_file(archive) == root_file(JOURNAL), "protected policy audit already has different evidence")
+    else:
+        os.link(JOURNAL, archive)
+    JOURNAL.unlink()
     flush_directory(STATE)
 
 

@@ -171,32 +171,58 @@ func TestLifecycleEnrollmentPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, `CREATE TEMP TABLE admin_remote_principals (
 		principal text, certificate_sha256 text, product text, workload_uri text,
 		audience text, expires_at timestamptz NOT NULL, revoked_at timestamptz,
-		PRIMARY KEY (principal, certificate_sha256))`); err != nil {
+		PRIMARY KEY (principal, certificate_sha256));
+		CREATE TEMP TABLE admin_audit_entries (
+		correlation_id uuid, product text, principal text, staff_ref text, permission text,
+		policy_version text, target_service text, target_ref text, request_type text, market text,
+		organization text, reason_code text, outcome text, source_version bigint,
+		operation_status text, evidence_ref text CHECK (evidence_ref <> '')
+		)`); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	w := testGrant(now).Workloads[0]
 	w.AllowNew = true
 	initial := now.Add(48 * time.Hour)
-	if got, action, err := renewWorkload(ctx, db, w, initial, now); err != nil || action != "workload_pre_enrolled" || !got.Equal(initial) {
+	if got, action, err := renewWorkload(ctx, db, w, initial, now, 3, "approved-grant"); err != nil || action != "workload_pre_enrolled" || !got.Equal(initial) {
 		t.Fatalf("pre-enrollment: %s %s %v", got, action, err)
 	}
 	next := now.Add(25 * 24 * time.Hour)
-	if got, action, err := renewWorkload(ctx, db, w, next, now); err != nil || action != "workload_enrollment_renewed" || !got.Equal(next) {
+	if got, action, err := renewWorkload(ctx, db, w, next, now, 3, "approved-grant"); err != nil || action != "workload_enrollment_renewed" || !got.Equal(next) {
 		t.Fatalf("renewal: %s %s %v", got, action, err)
 	}
-	if got, action, err := renewWorkload(ctx, db, w, next, now); err != nil || action != "enrollment_current" || !got.Equal(next) {
+	if got, action, err := renewWorkload(ctx, db, w, next, now, 3, "approved-grant"); err != nil || action != "enrollment_current" || !got.Equal(next) {
 		t.Fatalf("repeat: %s %s %v", got, action, err)
+	}
+	var auditCount int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM admin_audit_entries").Scan(&auditCount); err != nil || auditCount != 2 {
+		t.Fatalf("audit count %d, error %v", auditCount, err)
+	}
+	noAudit := w
+	noAudit.SHA256 = strings.Repeat("d", 64)
+	if _, err := db.Exec(ctx, "DROP TABLE pg_temp.admin_audit_entries"); err != nil {
+		t.Fatal(err)
+	}
+	// A temporary audit table shadows whatever real schema the test DSN has.
+	if _, err := db.Exec(ctx, "CREATE TEMP TABLE admin_audit_entries (broken text)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := renewWorkload(ctx, db, noAudit, next, now, 3, "approved-grant"); err == nil {
+		t.Fatal("enrollment silently bypassed missing audit storage")
+	}
+	var written bool
+	if err := db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM admin_remote_principals WHERE certificate_sha256=$1)", noAudit.SHA256).Scan(&written); err != nil || written {
+		t.Fatal("enrollment committed without its audit record")
 	}
 	bad := w
 	bad.Audience = "different"
-	if _, _, err := renewWorkload(ctx, db, bad, next, now); err == nil {
+	if _, _, err := renewWorkload(ctx, db, bad, next, now, 3, "approved-grant"); err == nil {
 		t.Fatal("mismatched audience accepted")
 	}
 	if _, err := db.Exec(ctx, "UPDATE admin_remote_principals SET revoked_at=now()"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := renewWorkload(ctx, db, w, next, now); err == nil {
+	if _, _, err := renewWorkload(ctx, db, w, next, now, 3, "approved-grant"); err == nil {
 		t.Fatal("revoked enrollment was renewed")
 	}
 }
