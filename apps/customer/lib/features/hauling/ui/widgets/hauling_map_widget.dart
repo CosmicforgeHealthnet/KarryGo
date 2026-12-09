@@ -223,6 +223,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
             markerId: const MarkerId('rider'),
             position: vehicle.toGoogleMaps(),
             anchor: const Offset(.5, .5),
+            flat: true,
             icon: _riderIcon ?? BitmapDescriptor.defaultMarker,
             rotation: widget.liveTrack?.renderedBearing ?? 0,
             zIndexInt: 3,
