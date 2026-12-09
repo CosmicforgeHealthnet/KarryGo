@@ -8,13 +8,15 @@
 -- rejected the whole file; documented once already on this platform, must
 -- not recur here.
 
--- ─── Market + operating zone (Lagos) ───────────────────────────────────────
+-- ─── Markets + operating zones (Lagos, Ibadan) ──────────────────────────────
 INSERT INTO markets (id, country, name, code) VALUES
-  ('a0000000-0000-4000-8000-000000000001', 'NG', 'Lagos', 'NG-LAG')
+  ('a0000000-0000-4000-8000-000000000001', 'NG', 'Lagos',  'NG-LAG'),
+  ('a0000000-0000-4000-8000-000000000003', 'NG', 'Ibadan', 'NG-IBD')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO operating_zones (id, market_id, name, code, center_lat, center_lng, supported_classes, match_radius_km) VALUES
-  ('a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'Lagos Mainland', 'NG-LAG-MAIN', 6.52, 3.37, '{economy,comfort,xl}', 25.00)
+  ('a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'Lagos Mainland', 'NG-LAG-MAIN', 6.52,   3.37,  '{economy,comfort,xl}', 25.00),
+  ('a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000003', 'Ibadan Central', 'NG-IBD-CENT', 7.3775, 3.9470, '{economy,comfort,xl}', 20.00)
 ON CONFLICT (id) DO NOTHING;
 
 -- ─── Providers spanning every addendum §11.1 compliance dimension ──────────
