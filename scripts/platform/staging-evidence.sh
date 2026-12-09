@@ -26,6 +26,31 @@ services=("$@")
 echo "EVIDENCE host=$(hostname) at=$(date -u +%Y-%m-%dT%H:%M:%SZ) account=$(id -un)"
 
 for key in "${services[@]}"; do
+  if [ "$key" = vendor-service ]; then
+    c=karrygo-vendor-api-staging
+    img="$(docker inspect -f '{{.Image}}' "$c" 2>/dev/null)"
+    rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$img" 2>/dev/null)"
+    state="$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null)"
+    health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}' "$c" 2>/dev/null)"
+    started="$(docker inspect -f '{{.State.StartedAt}}' "$c" 2>/dev/null)"
+    echo "== SERVICE vendor-service"
+    echo "CONTAINER name=$c state=${state:-unknown} health=${health:-unknown} revision=${rev:-unknown} started=${started:-unknown}"
+    if [ "$state" = running ]; then
+      # Only the bounded, privacy-safe diagnostic fields are emitted.
+      docker logs --since 30m "$c" 2>&1 | perl -ne '
+        next unless /"event":"commerce_quote_not_orderable"/;
+        my ($t) = /"timestamp":"([^"]+)"/;
+        my ($id) = /"request_id":"([^"]+)"/;
+        my ($r) = /"route":"([^"]+)"/;
+        my ($reason) = /"reason":"([^"]+)"/;
+        next unless defined $reason;
+        print "QUOTE_REJECTION at=" . ($t // "unknown") .
+          " request_id=" . ($id // "unknown") .
+          " route=" . ($r // "unknown") .
+          " reason=$reason\n"' 2>/dev/null
+    fi
+    continue
+  fi
   ( load_service "$key" ) >/dev/null 2>&1 || { echo "SERVICE $key unknown"; continue; }
   load_service "$key"
   echo "== SERVICE $key"
@@ -81,21 +106,6 @@ for key in "${services[@]}"; do
       next unless defined $r && $r =~ m{/internal/};
       print "$m $r $s\n"' 2>/dev/null | sort | uniq -c | sort -rn | head -20 |
       while read -r n m r s; do echo "INTERNAL_HTTP container=$c method=$m route=$r status=$s count=$n"; done
-    if [ "$key" = vendor-service ]; then
-      # This event contains only a hashed request ID, a route template and a
-      # bounded reason code; never print request bodies, quote IDs or customer data.
-      docker logs --since 30m "$c" 2>&1 | perl -ne '
-        next unless /"event":"commerce_quote_not_orderable"/;
-        my ($t) = /"timestamp":"([^"]+)"/;
-        my ($id) = /"request_id":"([^"]+)"/;
-        my ($r) = /"route":"([^"]+)"/;
-        my ($reason) = /"reason":"([^"]+)"/;
-        next unless defined $reason;
-        print "QUOTE_REJECTION at=" . ($t // "unknown") .
-          " request_id=" . ($id // "unknown") .
-          " route=" . ($r // "unknown") .
-          " reason=$reason\n"' 2>/dev/null
-    fi
   done
   # Media only: private-object encryption at rest (FLEET-7h.c). Reports the
   # backend, whether keys are configured (yes/no, never the value) and, for
