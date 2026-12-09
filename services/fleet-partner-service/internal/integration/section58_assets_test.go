@@ -240,7 +240,7 @@ func TestSection58_AssetReserveRoute(t *testing.T) {
 	owner := seedApprovalMember(t, f.pool, f.org, "rol_system_owner", "reserve-owner")
 	none := seedApprovalMember(t, f.pool, f.org, "", "reserve-none")
 	a := f.asset(t, "S58-ROUTE")
-	body := map[string]any{"from": time.Now().UTC().Format(time.RFC3339), "to": time.Now().UTC().Add(time.Hour).Format(time.RFC3339), "purpose": "audit visit"}
+	body := map[string]any{"from": f.now.Format(time.RFC3339), "to": f.now.Add(time.Hour).Format(time.RFC3339), "purpose": "audit visit"}
 	if code, _ := section18Call(t, router, "POST", "/assets/"+a.ID+"/reserve", f.org, none, body, 0); code != 403 {
 		t.Fatalf("reserve without permission = %d", code)
 	}
