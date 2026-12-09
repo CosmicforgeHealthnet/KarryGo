@@ -751,7 +751,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 const Text(
                                   'The delivery provider controls collection and delivery progress. Refresh for the latest update.',
                                 ),
-                                if (order['status'] == 'READY' &&
+                                if (const [
+                                      'READY',
+                                      'READY_FOR_PICKUP',
+                                    ].contains(order['status']) &&
                                     order['logistics_mission_ref']
                                             ?.toString()
                                             .isNotEmpty ==
@@ -766,7 +769,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                         Icons.verified_user_outlined,
                                       ),
                                       label: const Text(
-                                        'Verify pickup handover',
+                                        "Verify the rider's pickup code",
                                       ),
                                     ),
                                   ),

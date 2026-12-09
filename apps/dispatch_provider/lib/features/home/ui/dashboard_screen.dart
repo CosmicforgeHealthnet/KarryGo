@@ -555,13 +555,19 @@ class _DashboardScreenState extends State<DashboardScreen>
     _openTripWorkspace();
   }
 
+  // Food and shop orders are collected from the restaurant, whose staff
+  // verify the rider; parcels are collected from the customer who sent them.
+  String get _pickupParty => widget.tripsController.activeTrip?.mission != null
+      ? 'restaurant'
+      : 'customer';
+
   String _peekStatusFor(TripState state) {
     switch (state) {
       case TripState.arriving:
         final eta = _etaMinutes(_activeRequestNotifier.value?.distanceKm);
         return '$eta min · on the way to pickup';
       case TripState.arrivedAtPickup:
-        return 'Arrived · show the customer your code';
+        return 'Arrived · show the $_pickupParty your code';
       case TripState.tripStarted:
         final eta = _etaMinutes(_activeRequestNotifier.value?.distanceKm);
         return '$eta min · on the way to drop-off';
@@ -750,7 +756,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         showHomeFeedback(
           context,
           title: 'Pickup reached',
-          message: 'Show the pickup code to the customer for verification.',
+          message:
+              'Show the pickup code to the $_pickupParty for verification.',
           action: 'View pickup code',
         );
       },
@@ -778,7 +785,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       showHomeFeedback(
         context,
         title: 'Pickup verification needed',
-        message: 'Waiting for the customer to verify your pickup code.',
+        message: 'Waiting for the $_pickupParty to verify your pickup code.',
         warning: true,
         action: 'View pickup',
       );
@@ -1136,8 +1143,8 @@ class _DashboardScreenState extends State<DashboardScreen>
               request: activeRequest!,
               title: 'Arrived at Pickup',
               subtitle: verified
-                  ? 'Customer verified you. You can start the trip.'
-                  : 'Show the code below to the customer. Start Trip unlocks '
+                  ? '${_pickupParty[0].toUpperCase()}${_pickupParty.substring(1)} verified you. You can start the trip.'
+                  : 'Show the code below to the $_pickupParty. Start Trip unlocks '
                         'once they verify you.',
               showCall: true,
               primaryLabel: verified ? 'Start Trip' : 'Awaiting verification',
@@ -1154,7 +1161,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   PickupCodeCard(
-                    title: 'Show this code to the customer',
+                    title: 'Show this code to the $_pickupParty',
                     subtitle:
                         'They will scan or enter it to verify you before pickup.',
                     code: widget.tripsController.pickupCredential?.code,
