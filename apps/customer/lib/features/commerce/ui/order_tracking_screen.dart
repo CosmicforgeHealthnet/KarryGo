@@ -377,6 +377,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     };
     final cancelled =
         vendorOrder.status == 'CANCELLED' || vendorOrder.status == 'REJECTED';
+    // The progress bar already names the current step; the pill is kept only
+    // where there is no bar or the order needs attention.
+    final showProgress = !cancelled && vendorOrder.delivery?.isReturn != true;
+    final showPill = !showProgress || tone != PillTone.neutral;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: CommerceCard(
@@ -394,14 +398,16 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: StatusPill(vendorOrder.statusLabel, tone: tone),
-                ),
+                if (showPill) ...[
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: StatusPill(vendorOrder.statusLabel, tone: tone),
+                  ),
+                ],
               ],
             ),
-            if (!cancelled && vendorOrder.delivery?.isReturn != true) ...[
-              const SizedBox(height: 12),
+            if (showProgress) ...[
+              const SizedBox(height: 16),
               _Progress(
                 step: vendorOrder.progressStep,
                 status: vendorOrder.status,
@@ -706,117 +712,82 @@ class _Progress extends StatelessWidget {
   const _Progress({required this.step, this.status = ''});
   final int step;
   final String status;
+
+  static const _labels = [
+    'Order placed',
+    'Accepted by the shop',
+    'Being prepared',
+    'Ready for pickup',
+    'On the way',
+    'Delivered',
+  ];
+
   @override
   Widget build(BuildContext context) {
-    const labels = [
-      'Placed',
-      'Accepted by the shop',
-      'Being prepared',
-      'Ready for pickup',
-      'With your rider',
-      'Delivered',
-    ];
     final current = switch (status) {
       'DELIVERED' || 'COMPLETED' => 5,
       'HANDED_OVER' || 'PICKED_UP' || 'DELIVERING' => 4,
       'READY' || 'READY_FOR_PICKUP' => 3,
       _ => step.clamp(0, 2),
     };
+    final done = customerColor(
+      context,
+      foodGreen,
+      role: CustomerColorRole.foreground,
+    );
+    final todo = customerColor(
+      context,
+      const Color(0xFFE4EAE3),
+      role: CustomerColorRole.border,
+    );
+    final last = current == _labels.length - 1;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (var i = 0; i < labels.length; i++)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 30,
-                child: Column(
-                  children: [
-                    Container(
-                      width: 21,
-                      height: 21,
-                      decoration: BoxDecoration(
-                        color: customerColor(
-                          context,
-                          i < current
-                              ? const Color(0xFFE2F1E6)
-                              : i == current
-                              ? foodGreen
-                              : const Color(0xFFF1F4F0),
-                          role: CustomerColorRole.surface,
-                        ),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: customerColor(
-                            context,
-                            i <= current
-                                ? const Color(0xFF6B9A82)
-                                : const Color(0xFFDDE5DB),
-                            role: CustomerColorRole.border,
-                          ),
-                        ),
-                      ),
-                      child: i < current
-                          ? CustomerIcon(
-                              CustomerSymbol.check,
-                              size: 15,
-                              color: customerColor(
-                                context,
-                                foodGreen,
-                                role: CustomerColorRole.foreground,
-                              ),
-                            )
-                          : i == current
-                          ? Center(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: customerColor(
-                                    context,
-                                    Colors.white,
-                                    role: CustomerColorRole.surface,
-                                  ),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: SizedBox(width: 6, height: 6),
-                              ),
-                            )
-                          : null,
-                    ),
-                    if (i < labels.length - 1)
-                      Container(
-                        width: 1,
-                        height: 20,
-                        color: customerColor(
-                          context,
-                          const Color(0xFFDDE5DB),
-                          role: CustomerColorRole.surface,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
+        Row(
+          children: [
+            for (var i = 0; i < _labels.length; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 1, bottom: 18),
-                  child: Text(
-                    labels[i],
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: i == current
-                          ? FontWeight.w700
-                          : FontWeight.w400,
-                      color: customerColor(
-                        context,
-                        i <= current ? journeyInk : journeyMuted,
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: i <= current ? done : todo,
+                    borderRadius: BorderRadius.circular(3),
                   ),
                 ),
               ),
             ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          _labels[current],
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: customerColor(
+              context,
+              journeyInk,
+              role: CustomerColorRole.foreground,
+            ),
           ),
+        ),
+        if (!last) ...[
+          const SizedBox(height: 2),
+          Text(
+            'Next: ${_labels[current + 1].toLowerCase()}',
+            style: TextStyle(
+              fontSize: 13,
+              color: customerColor(
+                context,
+                journeyMuted,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -846,7 +817,7 @@ class _Banner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!compact) ...[
+          if (!compact && warning) ...[
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -857,17 +828,15 @@ class _Banner extends StatelessWidget {
                 ),
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: warning
-                  ? CustomerIcon(
-                      CustomerSymbol.alert,
-                      size: 28,
-                      color: customerColor(
-                        context,
-                        Color(0xFF91652B),
-                        role: CustomerColorRole.foreground,
-                      ),
-                    )
-                  : const FoodSymbol('receipt', size: 28),
+              child: CustomerIcon(
+                CustomerSymbol.alert,
+                size: 28,
+                color: customerColor(
+                  context,
+                  Color(0xFF91652B),
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
             ),
             const SizedBox(height: 18),
           ],
