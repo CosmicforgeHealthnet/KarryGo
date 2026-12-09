@@ -1269,6 +1269,12 @@ func (s *Store) Transition(
 	if tag.RowsAffected() != 1 {
 		return VendorOrder{}, ParentOrder{}, ErrVersionConflict
 	}
+	if (request.Transition == TransitionReady || request.Transition == TransitionReadyForPickup) &&
+		current.DeliveryResponsibility == DeliveryPlatform {
+		if err = s.applyVendorOrderReadyETATx(ctx, tx, current.ID, parentID, current.Version+1, now); err != nil {
+			return VendorOrder{}, ParentOrder{}, err
+		}
+	}
 	if outcome.Status == VendorStatusCancelled {
 		// Cancellation is terminal for the substitution workflow as well. Do
 		// this under the same vendor-order lock so a late customer decision or

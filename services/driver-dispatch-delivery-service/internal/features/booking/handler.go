@@ -73,6 +73,8 @@ func RegisterRoutes(engine *gin.Engine, customerSigner *sharedauth.TokenSigner, 
 	authed.POST("/bookings/:id/verify-driver", handler.VerifyDriverAtPickup)
 	authed.GET("/bookings/:id/verification-code", handler.GetVerificationCode)
 	authed.POST("/bookings/:id/verification-code/resend", handler.ResendVerificationCode)
+	authed.GET("/commerce-missions/:missionRef/verification-code", handler.GetCommerceVerificationCode)
+	authed.POST("/commerce-missions/:missionRef/verification-code/resend", handler.ResendCommerceVerificationCode)
 	authed.GET("/providers/:id", handler.GetRider)
 }
 
@@ -264,6 +266,32 @@ func (h *Handler) GetVerificationCode(c *gin.Context) {
 		return
 	}
 	apiresponse.RespondSuccess(c, http.StatusOK, "Verification code fetched.", result)
+}
+
+func (h *Handler) GetCommerceVerificationCode(c *gin.Context) {
+	customer, ok := customerID(c)
+	if !ok {
+		return
+	}
+	result, err := h.service.GetCommerceVerificationCode(c.Request.Context(), customer, c.Param("missionRef"), c.Query("step"))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	apiresponse.RespondSuccess(c, http.StatusOK, "Verification code fetched.", result)
+}
+
+func (h *Handler) ResendCommerceVerificationCode(c *gin.Context) {
+	customer, ok := customerID(c)
+	if !ok {
+		return
+	}
+	result, err := h.service.ResendCommerceVerificationCode(c.Request.Context(), customer, c.Param("missionRef"), c.Query("step"))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	apiresponse.RespondSuccess(c, http.StatusOK, "Verification code resent.", result)
 }
 
 // ResendVerificationCode regenerates the customer's own delivery

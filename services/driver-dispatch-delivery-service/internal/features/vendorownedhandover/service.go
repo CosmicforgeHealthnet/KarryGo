@@ -86,6 +86,30 @@ func (s *Service) ReadCredential(ctx context.Context, mission, ref string, stage
 	}
 	return CredentialView{ChallengeRef: record.ChallengeRef, Version: record.Version, OTP: record.Code, QRToken: record.QRToken, ExpiresAt: record.ExpiresAt}, nil
 }
+
+func (s *Service) ReadCurrentDeliveryCredential(ctx context.Context, mission, holder string) (CredentialView, error) {
+	if !s.Enabled() {
+		return CredentialView{}, ErrDisabled
+	}
+	if s.limiter == nil {
+		return CredentialView{}, ErrDisabled
+	}
+	if err := s.limiter.Allow(ctx, "vendor-owned:credential-read:"+mission+":"+holder, 12, time.Minute); err != nil {
+		return CredentialView{}, ErrRateLimited
+	}
+	record, err := s.repo.ReadCurrentDeliveryCredential(ctx, mission, holder)
+	if err != nil {
+		return CredentialView{}, err
+	}
+	return CredentialView{
+		ChallengeRef: record.ChallengeRef,
+		Version:      record.Version,
+		OTP:          record.Code,
+		QRToken:      record.QRToken,
+		ExpiresAt:    record.ExpiresAt,
+	}, nil
+}
+
 func (s *Service) Confirm(ctx context.Context, c ConfirmCommand, caller, correlation string) (Observation, error) {
 	if !s.Enabled() {
 		return Observation{}, ErrDisabled

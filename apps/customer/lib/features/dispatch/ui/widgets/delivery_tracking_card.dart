@@ -199,7 +199,7 @@ class DeliveryTrackingCard extends StatelessWidget {
                 fontSize: 10,
                 letterSpacing: 1,
                 fontWeight: FontWeight.w700,
-                color: active ? color : const Color(0xFF82918F),
+                color: active ? color : const Color(0xFF53615F),
               ),
             ),
             const SizedBox(height: 3),

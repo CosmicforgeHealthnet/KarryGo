@@ -134,11 +134,11 @@ func (r *Repository) Read(ctx context.Context, mission string, stage Stage) (Obs
 // until they are rotated by the existing resend contract.
 func (r *Repository) ReadCredential(ctx context.Context, mission, ref string, stage Stage, holder string) (sharedhandover.CodeRecord, error) {
 	var record sharedhandover.CodeRecord
-	var status, provider, receiver, branch string
-	err := r.db.QueryRow(ctx, `SELECT h.challenge_ref,h.version,h.provider_ref,h.receiver_ref,h.otp_keyed_hash,h.qr_keyed_hash,h.expires_at,h.status,m.provider_ref,m.receiver_ref,m.branch_id
+	var status, provider, receiver, branch, missionStatus string
+	err := r.db.QueryRow(ctx, `SELECT h.challenge_ref,h.version,h.provider_ref,h.receiver_ref,h.otp_keyed_hash,h.qr_keyed_hash,h.expires_at,h.status,m.provider_ref,m.receiver_ref,m.branch_id,m.status
 		FROM dispatch_vendor_handover_challenges h JOIN dispatch_vendor_delivery_missions m ON m.mission_ref=h.mission_ref
 		WHERE h.mission_ref=$1 AND h.challenge_ref=$2 AND h.stage=$3`, mission, ref, stage).
-		Scan(&record.ChallengeRef, &record.Version, &record.ProviderID, &record.OwnerID, &record.Hash, &record.QRHash, &record.ExpiresAt, &status, &provider, &receiver, &branch)
+		Scan(&record.ChallengeRef, &record.Version, &record.ProviderID, &record.OwnerID, &record.Hash, &record.QRHash, &record.ExpiresAt, &status, &provider, &receiver, &branch, &missionStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sharedhandover.CodeRecord{}, ErrNotFound
 	}
@@ -150,6 +150,7 @@ func (r *Repository) ReadCredential(ctx context.Context, mission, ref string, st
 		expectedOwner = branch
 	}
 	if status != "ACTIVE" || !record.ExpiresAt.After(time.Now().UTC()) || provider != record.ProviderID || expectedOwner != record.OwnerID ||
+		(stage == Delivery && missionStatus != "DELIVERY_REQUIRED") ||
 		(stage == Delivery && holder != receiver) || (stage != Delivery && holder != provider) {
 		return sharedhandover.CodeRecord{}, ErrNotFound
 	}
@@ -159,6 +160,24 @@ func (r *Repository) ReadCredential(ctx context.Context, mission, ref string, st
 		return sharedhandover.CodeRecord{}, ErrConflict
 	}
 	return result, nil
+}
+
+func (r *Repository) ReadCurrentDeliveryCredential(ctx context.Context, mission, holder string) (sharedhandover.CodeRecord, error) {
+	var challengeRef string
+	err := r.db.QueryRow(ctx, `SELECT h.challenge_ref
+		FROM dispatch_vendor_handover_challenges h
+		JOIN dispatch_vendor_delivery_missions m ON m.mission_ref=h.mission_ref
+		WHERE h.mission_ref=$1 AND h.stage=$2 AND h.receiver_ref=$3
+		  AND m.receiver_ref=$3 AND h.status='ACTIVE' AND h.expires_at>now()
+		  AND m.status='DELIVERY_REQUIRED'
+		ORDER BY h.version DESC LIMIT 1`, mission, Delivery, holder).Scan(&challengeRef)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sharedhandover.CodeRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return sharedhandover.CodeRecord{}, err
+	}
+	return r.ReadCredential(ctx, mission, challengeRef, Delivery, holder)
 }
 
 func readTx(ctx context.Context, tx pgx.Tx, mission string, stage Stage) (Observation, error) {
@@ -334,21 +353,29 @@ func (r *Repository) IssueReturn(ctx context.Context, mission, operationRef, cor
 }
 
 func (r *Repository) Resend(ctx context.Context, mission string, stage Stage, provider, operation, caller, correlation string, now time.Time) (secretIssue, error) {
+	return r.resend(ctx, mission, stage, provider, "", operation, caller, correlation, now)
+}
+
+func (r *Repository) resend(ctx context.Context, mission string, stage Stage, provider, receiverHolder, operation, caller, correlation string, now time.Time) (secretIssue, error) {
 	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return secretIssue{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	var oldRef, mProvider, receiver, phone, manifest, status string
+	var oldRef, mProvider, receiver, phone, manifest, status, missionStatus string
 	var manifestVersion int64
 	var resends, maxResends int
 	var cooldown time.Time
-	err = tx.QueryRow(ctx, `SELECT h.challenge_ref,m.provider_ref,m.receiver_ref,m.receiver_phone,h.manifest_ref,h.status,h.manifest_version,h.resend_count,h.max_resends,h.resend_cooldown_until FROM dispatch_vendor_delivery_missions m JOIN dispatch_vendor_handover_challenges h ON h.mission_ref=m.mission_ref WHERE m.mission_ref=$1 AND h.stage=$2 ORDER BY h.version DESC LIMIT 1 FOR UPDATE OF m,h`, mission, stage).Scan(&oldRef, &mProvider, &receiver, &phone, &manifest, &status, &manifestVersion, &resends, &maxResends, &cooldown)
+	err = tx.QueryRow(ctx, `SELECT h.challenge_ref,m.provider_ref,m.receiver_ref,m.receiver_phone,h.manifest_ref,h.status,h.manifest_version,h.resend_count,h.max_resends,h.resend_cooldown_until,m.status FROM dispatch_vendor_delivery_missions m JOIN dispatch_vendor_handover_challenges h ON h.mission_ref=m.mission_ref WHERE m.mission_ref=$1 AND h.stage=$2 ORDER BY h.version DESC LIMIT 1 FOR UPDATE OF m,h`, mission, stage).Scan(&oldRef, &mProvider, &receiver, &phone, &manifest, &status, &manifestVersion, &resends, &maxResends, &cooldown, &missionStatus)
 	if err != nil {
 		return secretIssue{}, ErrNotFound
 	}
+	if receiverHolder != "" && (stage != Delivery || receiver != receiverHolder || missionStatus != "DELIVERY_REQUIRED") {
+		return secretIssue{}, ErrNotFound
+	}
 	recoverNotification := status == "INVALIDATED"
-	if (status != "ACTIVE" && !recoverNotification) || mProvider != provider || resends >= maxResends || (!recoverNotification && now.Before(cooldown)) {
+	if (status != "ACTIVE" && !recoverNotification) || (provider != "" && mProvider != provider) ||
+		resends >= maxResends || (!recoverNotification && now.Before(cooldown)) {
 		return secretIssue{}, ErrConflict
 	}
 	_, err = tx.Exec(ctx, `UPDATE dispatch_vendor_handover_challenges SET status='INVALIDATED',invalidated_at=$2,invalidated_reason='RESEND',updated_at=$2 WHERE challenge_ref=$1`, oldRef, now)

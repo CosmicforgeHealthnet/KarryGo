@@ -59,7 +59,7 @@ Plain-language UI/UX requirements generated from Vendor Service's backend/produc
 
 ## Section 5 â€” Authentication, Sessions and Staff IAM (implemented)
 
-Backing routes: see [API_ROUTE_REGISTER.md](API_ROUTE_REGISTER.md). Reminder: this is Vendor-staff login, completely separate from the (not-yet-existing) logistics pickup/delivery handover OTP/QR â€” never merge these two concepts in any screen or copy.
+Backing routes: see [API_ROUTE_REGISTER.md](API_ROUTE_REGISTER.md). Reminder: this is Vendor-staff login, completely separate from the implemented logistics pickup/delivery handover OTP/QR â€” never merge these two concepts in any screen or copy. Handover credentials belong to the owning execution authority; Vendor verifies pickup and the rider verifies the customer-held delivery code.
 
 ### AUTH
 

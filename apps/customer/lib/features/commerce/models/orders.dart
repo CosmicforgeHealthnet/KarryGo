@@ -42,7 +42,7 @@ class VendorOrderLine {
   final List<String> imageUrls;
 }
 
-/// The rider assigned to a vendor order's platform delivery.
+/// The rider assigned to a vendor order's delivery.
 class OrderRider {
   const OrderRider({required this.firstName, this.contactMasked, this.vehicle});
 
@@ -60,11 +60,13 @@ class OrderRider {
   String get displayName => firstName.isEmpty ? 'Your rider' : firstName;
 }
 
-/// Platform rider progress for one vendor order. Absent for the shop's own
-/// delivery, pickup orders, and before any rider search exists.
+/// Delivery progress for one vendor order. Absent for pickup orders or before
+/// the order has an active delivery assignment.
 class OrderDelivery {
   const OrderDelivery({
     required this.status,
+    this.deliveryType = '',
+    this.missionRef = '',
     this.rider,
     this.assignedAt,
     this.arrivedAtPickupAt,
@@ -79,6 +81,8 @@ class OrderDelivery {
     final rider = readMap(json, 'rider');
     return OrderDelivery(
       status: readString(json, 'status'),
+      deliveryType: readString(json, 'delivery_type'),
+      missionRef: readString(json, 'mission_ref'),
       rider: rider.isEmpty ? null : OrderRider.fromJson(rider),
       assignedAt: readTime(json, 'assigned_at'),
       arrivedAtPickupAt: readTime(json, 'arrived_at_pickup_at'),
@@ -105,8 +109,12 @@ class OrderDelivery {
   static const failed = 'failed';
   static const returning = 'returning';
   static const returned = 'returned';
+  static const platformDelivery = 'PLATFORM';
+  static const vendorOwnedDelivery = 'VENDOR_OWN';
 
   final String status;
+  final String deliveryType;
+  final String missionRef;
   final OrderRider? rider;
   final DateTime? assignedAt;
   final DateTime? arrivedAtPickupAt;
@@ -125,6 +133,8 @@ class OrderDelivery {
   bool get isReturning => status == returning;
   bool get isReturned => status == returned;
   bool get isReturn => isReturning || isReturned;
+  bool get canShowDeliveryCode =>
+      status == pickedUp && missionRef.isNotEmpty;
 
   /// How far an active delivery has got; -1 when not active.
   int get rank => switch (status) {

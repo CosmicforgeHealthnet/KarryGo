@@ -8,7 +8,7 @@ Plain-language backend contract handoff for the future frontend team (Vendor Flu
 
 ## âš ï¸ VENDOR AUTH OTP != LOGISTICS HANDOVER OTP/QR
 
-These are two completely separate credential systems. The routes below (`/auth/*`) authenticate a Vendor staff member logging into the Vendor app. They have nothing to do with, and must never be used for, confirming a pickup or delivery custody handover between a logistics provider and a vendor/customer â€” that capability does not exist in the platform yet at all (see [architecture/07_EXISTING_OTP_QR_INTEGRATION.md](architecture/07_EXISTING_OTP_QR_INTEGRATION.md)). **The frontend team must never call a Vendor login/step-up OTP route to confirm delivery custody, and must never expect a delivery-handover credential to authenticate a Vendor staff session.**
+These are separate credential systems. The routes below (`/auth/*`) authenticate a Vendor staff member logging into the Vendor app; logistics handover uses the owning execution authority's separate credential and verification routes. For Commerce pickup, the provider presents the credential and Vendor verifies it. At delivery, the customer holds the credential and the provider verifies it. This applies to both platform delivery and Dispatch's distinct VendorMission custody authority for vendor-owned delivery. **Never use a Vendor login/step-up OTP to confirm custody, or a handover credential to authenticate a Vendor staff session.** See [architecture/07_EXISTING_OTP_QR_INTEGRATION.md](architecture/07_EXISTING_OTP_QR_INTEGRATION.md) for authority ownership and rollout gates.
 
 ## Section 5 â€” Authentication, Sessions and Staff IAM (full contract)
 
@@ -146,9 +146,9 @@ All routes below require vendor bearer auth and no step-up grant. GETs remain re
 
 List responses use `data.items` plus `data.pagination {limit, offset, has_more}`. Supported query parameters are `limit` (1-100), `offset`, allowlisted `status`, `capability_type`, `brand_id`, `search` (maximum 100 characters), `sort`, and `direction=asc|desc` where applicable. Treat 400 as malformed/unknown input, 401 as sign-in required, 403 as permission/scope denial, 404 as absent from this business scope, 409 as lifecycle/version/idempotency conflict, 422 as validation feedback, and 503 as a rollout/kill-switch gate. Reuse the same idempotency key only for a byte-equivalent retry; a changed request with the same key returns 409.
 
-## Known dependency: pickup/delivery handover confirmation
+## Pickup/delivery handover confirmation
 
-**PENDING_EXTERNAL_DEPENDENCY â€” LOGISTICS OTP/QR.** Any frontend flow depending on a receiver-facing OTP/QR confirmation step cannot be specified yet â€” the credential does not exist anywhere in the platform (see [architecture/07_EXISTING_OTP_QR_INTEGRATION.md](architecture/07_EXISTING_OTP_QR_INTEGRATION.md)). This blocks only the final confirmed-handover step of platform-delivery order tracking; it does not block cart, checkout, order-status display, or vendor-side order management screens, none of which depend on it.
+Secure OTP/QR custody handover is implemented by the execution authority, not Vendor Service. For platform delivery and vendor-owned delivery, the customer app shows the receiver-held delivery code only after pickup; the rider verifies it at handover. The Vendor app verifies the provider-held pickup credential before releasing the order. The customer receiver route is account-scoped and must not accept a receiver or challenge reference from the caller. Keep the rollout flags and fail-closed behavior described in [architecture/07_EXISTING_OTP_QR_INTEGRATION.md](architecture/07_EXISTING_OTP_QR_INTEGRATION.md); do not introduce a local fallback.
 
 ## Known dependency: Vendor admin review surface
 

@@ -330,6 +330,8 @@ const (
 // CustomerDelivery is one vendor order's delivery progress.
 type CustomerDelivery struct {
 	Status            string         `json:"status"`
+	DeliveryType      string         `json:"delivery_type"`
+	MissionRef        string         `json:"mission_ref,omitempty"`
 	Rider             *CustomerRider `json:"rider,omitempty"`
 	AssignedAt        *time.Time     `json:"assigned_at,omitempty"`
 	ArrivedAtPickupAt *time.Time     `json:"arrived_at_pickup_at,omitempty"`
@@ -387,7 +389,7 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 	if order.DeliveryResponsibility != DeliveryPlatform || len(facts) == 0 {
 		return nil
 	}
-	view := &CustomerDelivery{}
+	view := &CustomerDelivery{DeliveryType: "PLATFORM"}
 	var rider *CustomerRider
 	var mission string
 	at := func(t time.Time) *time.Time { value := t.UTC(); return &value }
@@ -459,11 +461,14 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 		return nil
 	}
 	active := view.Status == DeliveryAssigned || view.Status == DeliveryAtPickup || view.Status == DeliveryPickedUp
-	if active && !order.Status.Terminal() && rider != nil {
-		view.Rider = rider
-		if mission != "" {
+	if active && !order.Status.Terminal() {
+		view.MissionRef = mission
+		if rider != nil {
+			view.Rider = rider
 			// Same reference platform_rider_chat.go opens the chat under.
-			view.ChatReference = "dsp-" + mission
+			if mission != "" {
+				view.ChatReference = "dsp-" + mission
+			}
 		}
 	}
 	return view
@@ -579,7 +584,7 @@ func (s *Store) ownRiderDeliveries(ctx context.Context, vendorOrderIDs []string)
 // ownRiderDelivery shapes one own-rider mission for the customer. The chat
 // reference is the mission, as fulfilmentgroup/rider_chat.go opens it.
 func ownRiderDelivery(missionID, status, business string, assignedAt *time.Time, updatedAt time.Time) *CustomerDelivery {
-	view := &CustomerDelivery{Status: DeliveryAssigned, AssignedAt: assignedAt, ChatReference: missionID}
+	view := &CustomerDelivery{Status: DeliveryAssigned, DeliveryType: "VENDOR_OWN", MissionRef: missionID, AssignedAt: assignedAt, ChatReference: missionID}
 	if status == "CUSTODY_TRANSFERRED" || status == "OUT_FOR_DELIVERY" {
 		view.Status = DeliveryPickedUp
 	}

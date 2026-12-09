@@ -60,15 +60,26 @@ func TestEveryPlatformAuthorityDescribesTheSameDirections(t *testing.T) {
 	}
 }
 
-// Vendor-owned delivery has no platform credential: the vendor's own staff
-// carry the goods, so describing a holder and a verifier would be inventing
-// parties that do not exist in that flow.
-func TestVendorOwnDeliveryHasNoCredentialDirection(t *testing.T) {
-	observed, err := observationFor("VENDOR_OWN_DELIVERY", "PICKUP", custodychain.Direction{})
+func TestVendorOwnDeliveryUsesTheCanonicalCustodyDirections(t *testing.T) {
+	pickup, err := observationFor("VENDOR_OWN_DELIVERY", "PICKUP", custodychain.Direction{})
 	if err != nil {
-		t.Fatalf("validate: %v", err)
+		t.Fatalf("validate pickup: %v", err)
 	}
-	if observed.Direction.Purpose != "" || observed.Direction.Holder != "" {
-		t.Fatalf("a vendor-owned handover claimed a platform credential: %+v", observed.Direction)
+	if pickup.Direction.Purpose != custodychain.PurposeCommercePickup ||
+		pickup.Direction.Holder != custodychain.RoleProvider ||
+		pickup.Direction.Verifier != custodychain.RoleVendorSender ||
+		!pickup.Direction.Consistent() {
+		t.Fatalf("unexpected vendor-owned pickup direction: %+v", pickup.Direction)
+	}
+
+	delivery, err := observationFor("VENDOR_OWN_DELIVERY", "DELIVERY", custodychain.Direction{})
+	if err != nil {
+		t.Fatalf("validate delivery: %v", err)
+	}
+	if delivery.Direction.Purpose != custodychain.PurposeDelivery ||
+		delivery.Direction.Holder != custodychain.RoleReceiver ||
+		delivery.Direction.Verifier != custodychain.RoleProvider ||
+		!delivery.Direction.Consistent() {
+		t.Fatalf("unexpected vendor-owned delivery direction: %+v", delivery.Direction)
 	}
 }

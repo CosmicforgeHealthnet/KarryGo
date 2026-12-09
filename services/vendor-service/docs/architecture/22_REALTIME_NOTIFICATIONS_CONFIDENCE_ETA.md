@@ -30,6 +30,12 @@ Missing route provider, evidence version, observation time or positive route
 duration fails closed to no new ETA. The accepted FASTEST/BALANCED/SAVER
 promise remains the SLA boundary; the prediction never rewrites it.
 
+When a platform-delivered VendorOrder transitions to `READY` or
+`READY_FOR_PICKUP`, Orders recalculates the current mission ETA in the same
+transaction and marks vendor readiness as actual. The arrival window therefore
+stops waiting for food preparation (or shop picking) while retaining provider,
+pickup-handling and route time.
+
 Confidence is LOW before assignment, MEDIUM after assignment and HIGH only
 after custody with fresh route evidence. Stale routes, reassignment and
 operational exceptions reduce confidence to LOW. Delivery records an ACTUAL

@@ -27,6 +27,7 @@ func TestCustomerDeliveryFollowsTheRiderThroughTheDelivery(t *testing.T) {
 	start := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	rider := map[string]any{"state": "ASSIGNED", "providerFirstName": "Bisi", "providerContactMasked": "+234******0002", "vehicleLabel": "Red Honda (KJA1)"}
 	facts := []deliveryFact{deliveryFactAt("MISSION_CREATED", start, nil)}
+	facts[0].MissionRef = "dcm_commerce_mission"
 
 	view := deriveCustomerDelivery(platformOrder(VendorStatusPreparing), facts)
 	if view == nil || view.Status != DeliverySearching || view.Rider != nil {
@@ -46,7 +47,8 @@ func TestCustomerDeliveryFollowsTheRiderThroughTheDelivery(t *testing.T) {
 	}
 
 	facts = append(facts, deliveryFactAt("PICKED_UP", start.Add(8*time.Minute), nil), deliveryFactAt("DELIVERING", start.Add(9*time.Minute), nil))
-	if view = deriveCustomerDelivery(platformOrder(VendorStatusDelivering), facts); view.Status != DeliveryPickedUp || view.PickedUpAt == nil || !view.PickedUpAt.Equal(start.Add(8*time.Minute)) {
+	if view = deriveCustomerDelivery(platformOrder(VendorStatusDelivering), facts); view.Status != DeliveryPickedUp || view.PickedUpAt == nil || !view.PickedUpAt.Equal(start.Add(8*time.Minute)) ||
+		view.DeliveryType != "PLATFORM" || view.MissionRef != "dcm_commerce_mission" {
 		t.Fatalf("picked up: %+v", view)
 	}
 
@@ -71,6 +73,17 @@ func TestCustomerDeliveryNeverRegressesOnStaleOrDuplicateFacts(t *testing.T) {
 	view := deriveCustomerDelivery(platformOrder(VendorStatusPickedUp), facts)
 	if view.Status != DeliveryPickedUp || view.AssignedAt == nil || !view.AssignedAt.Equal(start) {
 		t.Fatalf("stale facts moved the delivery backwards: %+v", view)
+	}
+}
+
+func TestCustomerDeliveryCodeReferenceDoesNotDependOnRiderProfile(t *testing.T) {
+	fact := deliveryFactAt("PICKED_UP", time.Now(), nil)
+	fact.MissionRef = "dcm_without_rider_snapshot"
+
+	view := deriveCustomerDelivery(platformOrder(VendorStatusPickedUp), []deliveryFact{fact})
+	if view == nil || view.Status != DeliveryPickedUp || view.Rider != nil ||
+		view.MissionRef != "dcm_without_rider_snapshot" {
+		t.Fatalf("delivery code reference should survive a missing rider profile: %+v", view)
 	}
 }
 

@@ -35,6 +35,31 @@ type fakeRepo struct {
 	operations   *BookingOperationsProjection
 }
 
+type fakeCommerceMissionCodeRepo struct {
+	*fakeRepo
+	missionRef string
+	customerID string
+	bookingID  string
+	tripStatus string
+	found      bool
+}
+
+func (r *fakeCommerceMissionCodeRepo) CommerceMissionBookingForCustomer(_ context.Context, customerID, missionRef string) (string, bool, error) {
+	if !r.found || customerID != r.customerID || missionRef != r.missionRef {
+		return "", false, nil
+	}
+	return r.bookingID, true, nil
+}
+
+func (r *fakeCommerceMissionCodeRepo) GetWithDerivedState(ctx context.Context, id string) (DerivedState, bool, error) {
+	state, found, err := r.fakeRepo.GetWithDerivedState(ctx, id)
+	if found {
+		state.DeliveryCode = "654321"
+		state.TripStatus = r.tripStatus
+	}
+	return state, found, err
+}
+
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
 		bookings:     map[string]*Booking{},
@@ -419,8 +444,69 @@ func (e *noopEvents) PublishBookingCancelled(_ context.Context, bookingID, _ str
 	return nil
 }
 
-func newTestService(repo *fakeRepo, broadcast *fakeBroadcast, trips *fakeTrips, live *fakeLive, payments *fakePayments) *Service {
+func newTestService(repo Repository, broadcast *fakeBroadcast, trips *fakeTrips, live *fakeLive, payments *fakePayments) *Service {
 	return NewService(repo, broadcast, trips, live, payments, &noopEvents{}, 10)
+}
+
+func TestCommerceDeliveryCodeResolvesOnlyTheCustomersMission(t *testing.T) {
+	base := newFakeRepo()
+	bookingID := uuid.NewString()
+	base.bookings[bookingID] = &Booking{ID: bookingID, CustomerID: testCustomer}
+	repo := &fakeCommerceMissionCodeRepo{
+		fakeRepo: base, missionRef: "dcm_mission", customerID: testCustomer,
+		bookingID: bookingID, tripStatus: "in_progress", found: true,
+	}
+	service := newTestService(repo, &fakeBroadcast{repo: base}, &fakeTrips{}, &fakeLive{}, &fakePayments{})
+
+	code, err := service.GetCommerceVerificationCode(context.Background(), testCustomer, "dcm_mission", "delivery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code.Code != "654321" {
+		t.Fatalf("delivery code=%q", code.Code)
+	}
+
+	if _, err = service.GetCommerceVerificationCode(context.Background(), "another-customer", "dcm_mission", "delivery"); err == nil {
+		t.Fatal("another customer's mission was readable")
+	}
+	if _, err = service.GetCommerceVerificationCode(context.Background(), testCustomer, "dcm_mission", "pickup"); err == nil {
+		t.Fatal("customer could read the rider's pickup credential")
+	}
+}
+
+func TestCommerceDeliveryCodeIsUnavailableOutsideTrip(t *testing.T) {
+	base := newFakeRepo()
+	bookingID := uuid.NewString()
+	base.bookings[bookingID] = &Booking{ID: bookingID, CustomerID: testCustomer}
+	repo := &fakeCommerceMissionCodeRepo{
+		fakeRepo: base, missionRef: "dcm_mission", customerID: testCustomer,
+		bookingID: bookingID, tripStatus: "completed", found: true,
+	}
+	service := newTestService(repo, &fakeBroadcast{repo: base}, &fakeTrips{}, &fakeLive{}, &fakePayments{})
+
+	if _, err := service.GetCommerceVerificationCode(context.Background(), testCustomer, "dcm_mission", "delivery"); err == nil {
+		t.Fatal("completed delivery returned a stale code")
+	}
+}
+
+func TestResendCommerceDeliveryCodeUsesTheResolvedBooking(t *testing.T) {
+	base := newFakeRepo()
+	bookingID := uuid.NewString()
+	base.bookings[bookingID] = &Booking{ID: bookingID, CustomerID: testCustomer}
+	repo := &fakeCommerceMissionCodeRepo{
+		fakeRepo: base, missionRef: "dcm_mission", customerID: testCustomer,
+		bookingID: bookingID, tripStatus: "in_progress", found: true,
+	}
+	trips := &fakeTrips{resendDeliveryCode: handover.CodeRecord{Code: "654321", Attempts: 0}}
+	service := newTestService(repo, &fakeBroadcast{repo: base}, trips, &fakeLive{}, &fakePayments{})
+
+	code, err := service.ResendCommerceVerificationCode(context.Background(), testCustomer, "dcm_mission", "delivery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code.Code != "654321" || len(trips.resentBookings) != 1 || trips.resentBookings[0] != bookingID {
+		t.Fatalf("code=%+v resent=%v", code, trips.resentBookings)
+	}
 }
 
 const testCustomer = "11111111-1111-1111-1111-111111111111"

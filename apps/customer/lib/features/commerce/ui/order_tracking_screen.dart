@@ -6,12 +6,13 @@ import 'food/food_cart_photo.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../core/config/customer_app_config.dart';
 import '../models/orders.dart';
+import 'commerce_delivery_code_card.dart';
 import '../models/storefront.dart';
 import '../state/commerce_order_controller.dart';
 import '../../chat/ui/order_chat_actions.dart';
 import 'cart_screen.dart';
-import 'own_rider_delivery_code.dart';
 import 'commerce_scope.dart';
 import 'delivery_change_sheet.dart';
 import 'report_problem_screen.dart';
@@ -230,15 +231,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         ),
         if (order.activeRider case final rider?)
           _riderCard(rider, order.activeDelivery?.chatReference),
-        // The vendor's own rider checks this code at the door.
-        if (order.activeDelivery case final delivery?
-            when delivery.status == OrderDelivery.pickedUp &&
-                (delivery.chatReference ?? '').startsWith('cvm_'))
-          OwnRiderDeliveryCode(
-            key: ValueKey(delivery.chatReference),
-            missionRef: delivery.chatReference!,
-            accessToken: widget.scope.controller.accessToken,
-          ),
+        ..._deliveryCodeCards(order),
         if (eta != null && eta.available && !order.isTerminal)
           _Banner(
             icon: Icons.schedule,
@@ -353,6 +346,26 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         ],
       ],
     );
+  }
+
+  List<Widget> _deliveryCodeCards(ParentOrder order) {
+    final seenMissions = <String>{};
+    return [
+      for (final vendorOrder in order.vendorOrders)
+        if (vendorOrder.delivery case final delivery?
+            when delivery.canShowDeliveryCode &&
+                seenMissions.add(delivery.missionRef) &&
+                (delivery.deliveryType == OrderDelivery.platformDelivery ||
+                    delivery.deliveryType == OrderDelivery.vendorOwnedDelivery))
+          CommerceDeliveryCodeCard(
+            key: ValueKey(delivery.missionRef),
+            missionRef: delivery.missionRef,
+            accessToken: widget.scope.controller.accessToken,
+            apiBaseUrl: CustomerAppConfig.fromEnvironment().dispatchApiBaseUrl,
+            vendorOwned:
+                delivery.deliveryType == OrderDelivery.vendorOwnedDelivery,
+          ),
+    ];
   }
 
   Widget _vendorOrderCard(VendorOrder vendorOrder) {

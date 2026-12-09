@@ -95,7 +95,11 @@ class DispatchActiveTripView extends StatelessWidget {
         surfaceTintColor: Colors.white,
         title: const Text(
           'Delivery tracking',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF102D39),
+          ),
         ),
       ),
       body: Column(
@@ -151,6 +155,7 @@ class DispatchActiveTripView extends StatelessWidget {
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 15,
+                                  color: Color(0xFF102D39),
                                 ),
                               ),
                               const SizedBox(height: 3),
@@ -165,7 +170,7 @@ class DispatchActiveTripView extends StatelessWidget {
                                     : 'Heading to the pickup point',
                                 style: const TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF647778),
+                                  color: Color(0xFF455A5C),
                                 ),
                               ),
                             ],

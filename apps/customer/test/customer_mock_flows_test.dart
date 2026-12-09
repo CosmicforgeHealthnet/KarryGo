@@ -288,6 +288,14 @@ void main() {
           );
           expect(drinks.items.single.productName, 'Orange juice');
         }
+        expect(
+          await commerce.setReceiver(
+            domain,
+            name: 'Ada Okafor',
+            phone: '+2348012345678',
+          ),
+          true,
+        );
         await commerce.beginCheckout(domain);
         expect(commerce.checkout.step, CheckoutStep.review);
         await commerce.placeOrder();
