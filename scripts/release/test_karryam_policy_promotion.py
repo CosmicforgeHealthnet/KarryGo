@@ -24,12 +24,12 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
         self.candidate = self.root / "candidate.json"
         self.journal = self.root / "pending.json"
         self.owner_service = "karrygo-taxi-service"
-        self.targets = [{"container": self.owner_service, "source": str(self.owner)},
-                        {"container": promotion.BRIDGE, "source": str(self.bridge)}]
+        self.targets = [{"container": self.owner_service, "source": str(self.owner), "destination": "/run/owner.json"},
+                        {"container": promotion.BRIDGE, "source": str(self.bridge), "destination": "/run/bridge.json"}]
         cfg = self.root / "config"
         cfg.write_text(json.dumps({"targets": self.targets}))
         doc = {"id": promotion.POLICY_ID, "version": 3, "expires_at": "2099-01-01T00:00:00Z",
-               "rules": ["approved"]}
+               "rules": [{"owner": "driver-taxi-service", "purpose": "approved"}]}
         for mounted in [self.owner, self.bridge]:
             mounted.write_text(json.dumps({"document": doc}))
         doc["version"] = 4
@@ -38,7 +38,8 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
         self.docker = mock.Mock(return_value=b"healthy")
         for patch in (
             mock.patch.object(promotion, "root_file", pathlib.Path.read_bytes),
-            mock.patch.object(promotion, "check_target", lambda t: (pathlib.Path(t["source"]), pathlib.Path(t["source"]).stat(), "id-" + t["container"])),
+            mock.patch.object(promotion, "check_target", lambda t: (pathlib.Path(t["source"]), pathlib.Path(t["source"]).stat(),
+                                                                    "id-" + t["container"], {t["destination"]})),
             mock.patch.object(promotion, "write_atomic", lambda p, b, *_: p.write_bytes(b)),
             mock.patch.object(promotion, "flush_directory"),
             mock.patch.object(promotion, "STATE", self.root),
@@ -80,6 +81,17 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
         self.docker.assert_not_called()
         self.probe.assert_not_called()
 
+    def test_refuses_a_protected_policy_when_its_owner_mount_is_missing(self):
+        for path in (self.owner, self.bridge, self.candidate):
+            value = json.loads(path.read_text())
+            value["document"]["rules"].append({"owner": "payment-wallet-service", "purpose": "approved"})
+            path.write_text(json.dumps(value))
+        with self.assertRaisesRegex(ValueError, "exactly cover"):
+            promotion.promote(str(self.candidate))
+        self.assertFalse(self.journal.exists())
+        self.docker.assert_not_called()
+        self.probe.assert_not_called()
+
     def test_changed_authorization_holds_pending_promotion(self):
         self.docker.side_effect = OSError("interrupted")
         with self.assertRaises(OSError):
@@ -94,7 +106,7 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
         with self.assertRaises(OSError):
             promotion.promote(str(self.candidate))
         with mock.patch.object(promotion, "check_target", lambda t: (
-            pathlib.Path(t["source"]), pathlib.Path(t["source"]).stat(), "replaced-" + t["container"]
+            pathlib.Path(t["source"]), pathlib.Path(t["source"]).stat(), "replaced-" + t["container"], {t["destination"]}
         )):
             with self.assertRaisesRegex(ValueError, "identity"):
                 promotion.promote("--resume")

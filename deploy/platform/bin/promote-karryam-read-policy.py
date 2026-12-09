@@ -18,10 +18,26 @@ STATE = pathlib.Path("/var/lib/karryam-admin-lifecycle")
 JOURNAL = STATE / "pending-policy.json"
 LOCK = "/run/lock/cf-product-admin-staging.lock"
 BRIDGE = "karrygo-admin-backoffice-service"
-CONSUMERS = {
-    BRIDGE, "karrygo-taxi-service", "karrygo-support-dispute-service",
-    "karrygo-verification-staging", "karrygo-notification-service",
+OWNER_CONTAINERS = {
+    "admin-backoffice-service": BRIDGE,
+    "driver-taxi-service": "karrygo-taxi-service",
+    "support-dispute-service": "karrygo-support-dispute-service",
+    "verification-compliance-service": "karrygo-verification-staging",
+    "notification-service": "karrygo-notification-service",
+    "vendor-service": "karrygo-vendor-api-staging",
+    "referral-service": "karrygo-referral-service",
+    "customer-service": "karrygo-customer-service",
+    "fleet-partner-service": "karrygo-fleet-partner-api",
+    "driver-dispatch-delivery-service": "karrygo-dispatch-delivery-service",
+    "driver-hauling-service": "karrygo-hauling-service",
+    "payment-wallet-service": "karrygo-payment-wallet-service",
+    "pricing-service": "karrygo-pricing-service",
+    "partner-web-service": "karrygo-partner-web-service",
+    "analytics-service": "karrygo-analytics-service",
 }
+CONSUMERS = frozenset(OWNER_CONTAINERS.values())
+ROOTS = tuple(map(pathlib.Path, ("/opt/karrygo", "/etc/karrygo", "/srv/cosmicforge/staging",
+                                "/etc/cosmicforge/staging", "/var/lib/docker/volumes")))
 POLICY_ID = "karryam-staging-operations-readonly"
 
 
@@ -66,10 +82,11 @@ def docker(*args):
 
 def check_target(target):
     name, source, destination = target["container"], pathlib.Path(target["source"]), target["destination"]
-    need(name in CONSUMERS and destination.startswith("/run/") and pathlib.Path(destination).name.endswith(".json"),
+    path = pathlib.PurePosixPath(destination)
+    need(name in CONSUMERS and path.is_absolute() and ".." not in path.parts and path.name.endswith(".json"),
          "unknown Karryam policy consumer or destination")
     need(source.is_absolute() and source.resolve() == source
-         and (source.is_relative_to("/opt/karrygo") or source.is_relative_to("/srv/cosmicforge/staging")),
+         and any(source.is_relative_to(root) for root in ROOTS),
          "unapproved Karryam policy path")
     meta = source.lstat()
     need(stat.S_ISREG(meta.st_mode) and not meta.st_mode & 0o022, "unprotected mounted policy path")
@@ -77,9 +94,32 @@ def check_target(target):
     need(current["Name"] == "/" + name and current["State"]["Running"]
          and [v for v in current["Config"]["Env"] if v.startswith("APP_ENV=")] == ["APP_ENV=staging"],
          "consumer is not the expected running staging container")
-    need(any(m["Type"] == "bind" and not m["RW"] and m["Source"] == str(source) and m["Destination"] == destination
-             for m in current["Mounts"]), "expected read-only policy mount was not found")
-    return source, meta, current['Id']
+    env = {v.split("=", 1)[1] for v in current["Config"]["Env"]
+           if "=" in v and v.split("=", 1)[0].endswith("ADMIN_ACCESS_POLICY_FILE") and v.split("=", 1)[1]}
+    need(destination in env, "target is not a configured policy file")
+    mounts = sorted((m for m in current["Mounts"] if path.is_relative_to(m["Destination"])),
+                    key=lambda m: len(pathlib.PurePosixPath(m["Destination"]).parts), reverse=True)
+    need(mounts, "expected policy mount was not found")
+    mount = mounts[0]
+    need(mount["Type"] in {"bind", "volume"} and not mount["RW"] and
+         pathlib.Path(mount["Source"]) / path.relative_to(mount["Destination"]) == source,
+         "expected read-only policy mount was not found")
+    return source, meta, current["Id"], env
+
+
+def check_targets(targets):
+    files, identities, paths = {}, {}, {}
+    for target in targets:
+        paths.setdefault(target["container"], set()).add(target["destination"])
+    need(sum(map(len, paths.values())) == len(targets), "duplicate policy target")
+    for target in targets:
+        name = target["container"]
+        source, meta, identity, configured_paths = check_target(target)
+        need(identities.setdefault(name, identity) == identity, "policy consumer was replaced during verification")
+        files[source] = meta
+        need(paths[name] == configured_paths,
+             "configured targets do not exactly cover a consumer's policy files")
+    return files, identities
 
 
 def policy(raw):
@@ -88,6 +128,13 @@ def policy(raw):
 
 def stable_scope(doc):
     return {k: v for k, v in doc.items() if k not in {"version", "effective_at", "expires_at"}}
+
+
+def verify_consumers(candidate, names):
+    owners = {rule["owner"] for rule in candidate["rules"]}
+    need(owners <= OWNER_CONTAINERS.keys(), "policy references an unknown Karryam owner")
+    expected = {BRIDGE, *(OWNER_CONTAINERS[owner] for owner in owners)}
+    need(set(names) == expected, "configured consumers do not exactly cover the signed policy owners")
 
 
 def probe(cfg, expected_revision):
@@ -102,12 +149,10 @@ def promote(input_):
     need(re.fullmatch(r"[a-f0-9]{64}", authorization), "verified lifecycle authorization required")
     cfg = json.loads(root_file(CONFIG))
     targets = cfg["targets"]
-    names = [target["container"] for target in targets]
-    need(len(names) == len(set(names)) and BRIDGE in names and len(names) >= 2,
+    names = {target["container"] for target in targets}
+    need(names <= CONSUMERS and BRIDGE in names,
          "approved Bridge and owner consumers are required")
-    mounts = [check_target(target) for target in targets]
-    files = {path: meta for path, meta, _ in mounts}
-    identities = {name: mount[2] for name, mount in zip(names, mounts, strict=True)}
+    files, identities = check_targets(targets)
     if input_ == "--resume" and not JOURNAL.exists():
         return
     if JOURNAL.exists():
@@ -117,6 +162,7 @@ def promote(input_):
              and saved["container_ids"] == identities,
              "policy consumer configuration, container identity or authorization changed during promotion")
         raw, old = saved["candidate"].encode(), saved["previous"].encode()
+        verify_consumers(policy(raw), names)
     else:
         raw = root_file(pathlib.Path(input_))
         old = next(iter(files)).read_bytes()
@@ -124,6 +170,7 @@ def promote(input_):
         baseline, candidate = policy(old), policy(raw)
         need(baseline["id"] == POLICY_ID and stable_scope(baseline) == stable_scope(candidate)
              and candidate["version"] == baseline["version"] + 1, "candidate changes policy scope or revision")
+        verify_consumers(candidate, names)
         probe(cfg, baseline["version"])
         saved = {"targets": targets, "candidate": raw.decode(), "previous": old.decode(),
                  "authorization": authorization, "container_ids": identities, "restarted": []}
@@ -135,21 +182,21 @@ def promote(input_):
         if path.read_bytes() != raw:
             write_atomic(path, raw, stat.S_IMODE(meta.st_mode), meta.st_uid, meta.st_gid)
     # Owners must be ready to accept the new policy before the Bridge loads it.
-    for name in sorted(names, key=lambda n: n == BRIDGE):
+    for name in sorted(names, key=lambda n: (n == BRIDGE, n)):
         if name in saved["restarted"]:
             continue
         container_id = identities[name]
         docker("restart", container_id)
         for _ in range(24):
             status = docker("inspect", "-f", "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}", container_id)
-            if status.strip() == b"healthy":
+            if status.strip() in (b"healthy", b"running"):
                 break
             time.sleep(3)
         else:
             raise ValueError("policy consumer failed readiness")
         saved["restarted"].append(name)
         write_atomic(JOURNAL, json.dumps(saved).encode(), 0o600)
-    need([check_target(target)[2] for target in targets] == list(identities.values()),
+    need(check_targets(targets)[1] == identities,
          "policy consumer was replaced during promotion")
     probe(cfg, policy(raw)["version"])
     # Keep a protected previous-policy record for audit and forward recovery.
