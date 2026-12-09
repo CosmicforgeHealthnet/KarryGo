@@ -9,7 +9,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Karryam lets you choose photos of your driver documents and profile picture.</string>
 	<key>GMSApiKey</key>
-	<string>AIzaSyDEvRezN-psTqEQqpEHVKhfn_zXz-5Znes</string>
+	<string>$(GOOGLE_MAPS_API_KEY)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
