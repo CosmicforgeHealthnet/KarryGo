@@ -38,7 +38,7 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
         self.docker = mock.Mock(return_value=b"healthy")
         for patch in (
             mock.patch.object(promotion, "root_file", pathlib.Path.read_bytes),
-            mock.patch.object(promotion, "check_target", lambda t: (pathlib.Path(t["source"]), pathlib.Path(t["source"]).stat())),
+            mock.patch.object(promotion, "check_target", lambda t: (pathlib.Path(t["source"]), pathlib.Path(t["source"]).stat(), "id-" + t["container"])),
             mock.patch.object(promotion, "write_atomic", lambda p, b, *_: p.write_bytes(b)),
             mock.patch.object(promotion, "flush_directory"),
             mock.patch.object(promotion, "STATE", self.root),
@@ -53,7 +53,7 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
 
     def test_resume_reuses_candidate_and_does_not_restart_completed_owner(self):
         def stop_in_bridge(*args):
-            if args == ("restart", promotion.BRIDGE):
+            if args == ("restart", "id-" + promotion.BRIDGE):
                 raise OSError("interrupted")
             return b"healthy"
 
@@ -63,8 +63,8 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
         self.assertTrue(self.journal.exists())
         self.docker.reset_mock(side_effect=True)
         promotion.promote("--resume")
-        self.docker.assert_any_call("restart", promotion.BRIDGE)
-        self.assertNotIn(mock.call("restart", self.owner_service), self.docker.call_args_list)
+        self.docker.assert_any_call("restart", "id-" + promotion.BRIDGE)
+        self.assertNotIn(mock.call("restart", "id-" + self.owner_service), self.docker.call_args_list)
         self.assertFalse(self.journal.exists())
         self.assertEqual(self.bridge.read_bytes(), self.candidate.read_bytes())
         self.assertEqual(self.owner.read_bytes(), self.candidate.read_bytes())
@@ -86,5 +86,16 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
             promotion.promote(str(self.candidate))
         with mock.patch.dict(promotion.os.environ, {"KARRYAM_RENEWAL_AUTHORIZATION_SHA256": "b" * 64}):
             with self.assertRaisesRegex(ValueError, "authorization changed"):
+                promotion.promote("--resume")
+        self.assertTrue(self.journal.exists())
+
+    def test_replacement_during_interruption_holds_pending_promotion(self):
+        self.docker.side_effect = OSError("interrupted")
+        with self.assertRaises(OSError):
+            promotion.promote(str(self.candidate))
+        with mock.patch.object(promotion, "check_target", lambda t: (
+            pathlib.Path(t["source"]), pathlib.Path(t["source"]).stat(), "replaced-" + t["container"]
+        )):
+            with self.assertRaisesRegex(ValueError, "identity"):
                 promotion.promote("--resume")
         self.assertTrue(self.journal.exists())

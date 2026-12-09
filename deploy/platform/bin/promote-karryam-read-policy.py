@@ -79,7 +79,7 @@ def check_target(target):
          "consumer is not the expected running staging container")
     need(any(m["Type"] == "bind" and not m["RW"] and m["Source"] == str(source) and m["Destination"] == destination
              for m in current["Mounts"]), "expected read-only policy mount was not found")
-    return source, meta
+    return source, meta, current['Id']
 
 
 def policy(raw):
@@ -105,14 +105,17 @@ def promote(input_):
     names = [target["container"] for target in targets]
     need(len(names) == len(set(names)) and BRIDGE in names and len(names) >= 2,
          "approved Bridge and owner consumers are required")
-    files = {path: meta for path, meta in (check_target(target) for target in targets)}
+    mounts = [check_target(target) for target in targets]
+    files = {path: meta for path, meta, _ in mounts}
+    identities = {name: mount[2] for name, mount in zip(names, mounts, strict=True)}
     if input_ == "--resume" and not JOURNAL.exists():
         return
     if JOURNAL.exists():
         need(input_ == "--resume", "resume the pending policy first")
         saved = json.loads(root_file(JOURNAL))
-        need(saved["targets"] == targets and saved["authorization"] == authorization,
-             "policy consumer configuration or authorization changed during promotion")
+        need(saved["targets"] == targets and saved["authorization"] == authorization
+             and saved["container_ids"] == identities,
+             "policy consumer configuration, container identity or authorization changed during promotion")
         raw, old = saved["candidate"].encode(), saved["previous"].encode()
     else:
         raw = root_file(pathlib.Path(input_))
@@ -123,7 +126,7 @@ def promote(input_):
              and candidate["version"] == baseline["version"] + 1, "candidate changes policy scope or revision")
         probe(cfg, baseline["version"])
         saved = {"targets": targets, "candidate": raw.decode(), "previous": old.decode(),
-                 "authorization": authorization, "restarted": []}
+                 "authorization": authorization, "container_ids": identities, "restarted": []}
         write_atomic(JOURNAL, json.dumps(saved).encode(), 0o600)
     end = datetime.datetime.fromisoformat(policy(raw)["expires_at"].replace("Z", "+00:00"))
     need(end > datetime.datetime.now(datetime.timezone.utc), "pending candidate expired")
@@ -135,9 +138,10 @@ def promote(input_):
     for name in sorted(names, key=lambda n: n == BRIDGE):
         if name in saved["restarted"]:
             continue
-        docker("restart", name)
+        container_id = identities[name]
+        docker("restart", container_id)
         for _ in range(24):
-            status = docker("inspect", "-f", "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}", name)
+            status = docker("inspect", "-f", "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}", container_id)
             if status.strip() == b"healthy":
                 break
             time.sleep(3)
@@ -145,6 +149,8 @@ def promote(input_):
             raise ValueError("policy consumer failed readiness")
         saved["restarted"].append(name)
         write_atomic(JOURNAL, json.dumps(saved).encode(), 0o600)
+    need([check_target(target)[2] for target in targets] == list(identities.values()),
+         "policy consumer was replaced during promotion")
     probe(cfg, policy(raw)["version"])
     # Keep a protected previous-policy record for audit and forward recovery.
     archive = STATE / ("applied-policy-" + str(policy(raw)["version"]) + ".json")

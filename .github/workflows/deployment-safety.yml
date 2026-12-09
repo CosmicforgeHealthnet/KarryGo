@@ -25,8 +25,15 @@ jobs:
         run: python -m unittest discover -s scripts/release -p 'test_*.py' -v
       - name: Shell syntax
         run: bash -n deploy/platform/bin/backup.sh deploy/platform/bin/deploy-service.sh deploy/platform/bin/rollback.sh deploy/platform/bin/install-smtp-worker.sh scripts/platform/staging-pairing.sh scripts/platform/dispatch-070-transition.sh deploy/platform/bin/staging-special.sh deploy/platform/bin/dispatch-forward-migrate.sh deploy/platform/bin/auto-deploy-one.sh deploy/platform/bin/reapply-settings.sh deploy/platform/bin/runtime-inventory.sh scripts/release/test-dispatch-forward-migrate.sh
-      - name: Validate outgoing-only worker systemd units (no execution)
-        run: systemd-analyze verify deploy/platform/systemd/karrygo-smtp-worker.service deploy/platform/systemd/karrygo-smtp-worker.timer
+      - name: Validate staging worker systemd units (no execution)
+        run: |
+          systemd-analyze verify deploy/platform/systemd/karrygo-smtp-worker.service deploy/platform/systemd/karrygo-smtp-worker.timer
+          # The installed executable is intentionally absent from the runner.
+          # Supply its path with a disposable copy of the unit for validation.
+          scratch="$(mktemp -d)"
+          cp deploy/platform/systemd/karryam-admin-lifecycle{,-alert}.service deploy/platform/systemd/karryam-admin-lifecycle.timer "$scratch/"
+          sed -i 's|^ExecStart=/usr/local/lib/karryam-admin-lifecycle/hq-staging-policy .*|ExecStart=/usr/bin/true|' "$scratch/karryam-admin-lifecycle.service"
+          systemd-analyze verify "$scratch"/karryam-admin-lifecycle{,-alert}.service "$scratch/karryam-admin-lifecycle.timer"
       - uses: actions/upload-artifact@v4
         with:
           name: disposable-restore-test-evidence
