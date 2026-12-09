@@ -123,16 +123,13 @@ class StagingPairingKeygenTest(unittest.TestCase):
         self.assertNotIn("PAYMENT_WALLET_FINANCE_OUTBOX_ENABLED", self.wallet_env.read_text())
         self.assertEqual(oct(self.media_env.stat().st_mode & 0o777), "0o600")
 
-    def test_committed_pairings_include_media_keygen(self):
+    def test_committed_pairings_leave_retired_media_keys_unset(self):
         desired = (ROOT / "deploy" / "platform" / "staging-pairings.txt").read_text()
-        self.assertIn(f"KEYGEN media-file-service {MEDIA_VAR} 32", desired.splitlines())
-        # The whole committed file parses; services without a settings file
-        # here are BLOCKED, and the media key is still generated.
+        self.assertNotIn(f"KEYGEN media-file-service {MEDIA_VAR} 32", desired.splitlines())
         result = self.run_pairing(desired)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("Refusing", result.stdout + result.stderr)
-        self.assert_valid_key(self.media_value())
-
+        self.assertNotIn(MEDIA_VAR, self.media_env.read_text())
 
     def test_verification_allowlist_keeps_existing_callers_and_adds_fleet(self):
         # Staging refused every Fleet company submission (403) because the
