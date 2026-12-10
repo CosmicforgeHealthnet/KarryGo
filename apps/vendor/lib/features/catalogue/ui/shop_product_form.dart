@@ -121,32 +121,15 @@ class _ShopProductFormState extends State<_ShopProductForm> {
   }
 
   Future<void> _newCategory() async {
-    final controller = TextEditingController();
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('New category'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'e.g. Drinks'),
-          onSubmitted: (v) => Navigator.pop(context, v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+      builder: (context) => const _NewCategoryDialog(),
     );
-    controller.dispose();
     if (name == null || name.isEmpty || !mounted) return;
+    await _createCategory(name);
+  }
+
+  Future<void> _createCategory(String name) async {
     try {
       final created = await _send(
         'POST',
@@ -414,6 +397,19 @@ class _ShopProductFormState extends State<_ShopProductForm> {
                 ),
                 const SizedBox(height: 24),
                 _Label('Category'),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    _categories.isEmpty
+                        ? 'Where this shows in your shop, like an aisle. Tap New to create one, e.g. Drinks.'
+                        : 'Where this shows in your shop, like an aisle. Tap one to choose it.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -422,7 +418,7 @@ class _ShopProductFormState extends State<_ShopProductForm> {
                       ChoiceChip(
                         label: Text(c['name'].toString()),
                         selected: _categoryId == c['id'],
-                        showCheckmark: false,
+                        showCheckmark: true,
                         onSelected: _productId != null
                             ? null
                             : (_) => setState(
@@ -431,7 +427,7 @@ class _ShopProductFormState extends State<_ShopProductForm> {
                       ),
                     ActionChip(
                       avatar: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('New'),
+                      label: const Text('New category'),
                       onPressed: _productId != null ? null : _newCategory,
                     ),
                   ],
@@ -686,5 +682,56 @@ class _Label extends StatelessWidget {
         color: Theme.of(context).colorScheme.onSurface,
       ),
     ),
+  );
+}
+
+class _NewCategoryDialog extends StatefulWidget {
+  const _NewCategoryDialog();
+  @override
+  State<_NewCategoryDialog> createState() => _NewCategoryDialogState();
+}
+
+class _NewCategoryDialogState extends State<_NewCategoryDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.pop(context, _controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('New category'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'A group of similar products, like an aisle.',
+          style: TextStyle(
+            fontSize: 13,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(hintText: 'e.g. Drinks'),
+          onSubmitted: (_) => _submit(),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('Create')),
+    ],
   );
 }

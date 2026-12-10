@@ -729,11 +729,15 @@ class CatalogueDetailScreen extends StatefulWidget {
     required this.resource,
     required this.row,
     required this.currency,
+    this.openPhotos = false,
   });
   final VendorRuntime runtime;
   final CatalogueResource resource;
   final JsonObject row;
   final String currency;
+
+  /// Open the photo picker as soon as the product has loaded.
+  final bool openPhotos;
   @override
   State<CatalogueDetailScreen> createState() => _CatalogueDetailScreenState();
 }
@@ -741,8 +745,8 @@ class CatalogueDetailScreen extends StatefulWidget {
 class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
   late final c = CatalogueController(widget.runtime.backend, widget.resource);
   JsonObject? record;
-  String? error;
-  bool loading = true, presenting = false;
+  String? error, categoryName;
+  bool loading = true, presenting = false, _photosOpened = false;
   @override
   void initState() {
     super.initState();
@@ -765,10 +769,27 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
     try {
       final row = await c.read(widget.row);
       if (mounted) setState(() => record = row);
+      if (widget.resource.kind == CatalogueKind.products &&
+          row['category_ref'] != null) {
+        try {
+          final category = await c.api.request(
+            'GET',
+            '/api/v1/vendor/shop/categories/{categoryId}',
+            pathParameters: {'categoryId': row['category_ref'].toString()},
+          );
+          if (mounted) {
+            setState(() => categoryName = category.object['name']?.toString());
+          }
+        } catch (_) {}
+      }
     } catch (e) {
       error = CatalogueController.message(e);
     }
     if (mounted) setState(() => loading = false);
+    if (widget.openPhotos && !_photosOpened && record != null && mounted) {
+      _photosOpened = true;
+      await _media();
+    }
   }
 
   Future<void> _edit() async {
@@ -1060,9 +1081,17 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                       _load,
                     ),
                   const SizedBox(height: 22),
+                  if (widget.resource.kind == CatalogueKind.products)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: _detailFact(
+                        'Category',
+                        categoryName ?? 'Not set',
+                        Icons.category_outlined,
+                      ),
+                    ),
                   if ({
                     CatalogueKind.items,
-                    CatalogueKind.products,
                     CatalogueKind.shopVariants,
                   }.contains(widget.resource.kind))
                     Padding(
@@ -1154,7 +1183,6 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                   if ({
                     CatalogueKind.menus,
                     CatalogueKind.items,
-                    CatalogueKind.products,
                     CatalogueKind.shopVariants,
                     CatalogueKind.listings,
                   }.contains(widget.resource.kind))
@@ -1227,12 +1255,6 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                         },
                       ),
                     ),
-                  if (widget.resource.kind == CatalogueKind.products)
-                    _detailFact(
-                      'Product class',
-                      dashboardLabel(record!['product_class']),
-                      Icons.category_outlined,
-                    ),
                   if (widget.resource.kind == CatalogueKind.groups)
                     _detailFact(
                       'Selection rules',
@@ -1253,7 +1275,9 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                             size: 30,
                           ),
                           title: Text(
-                            'Manage ${child.title.toLowerCase()}',
+                            child.kind == CatalogueKind.shopVariants
+                                ? 'Sizes & prices'
+                                : 'Manage ${child.title.toLowerCase()}',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(switch (child.kind) {
@@ -1262,7 +1286,7 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                             CatalogueKind.foodVariants =>
                               'Sizes, portions and price overrides.',
                             CatalogueKind.shopVariants =>
-                              'Packs, prices and handling requirements.',
+                              'Change prices or add another size.',
                             _ => 'Add and organise the available options.',
                           }),
                           trailing: Icon(
@@ -1282,6 +1306,29 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                             if (mounted) _load();
                           },
                         ),
+                      ),
+                    ),
+                  if (widget.resource.kind == CatalogueKind.products)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 18),
+                      child: SettingsLink(
+                        'More settings',
+                        Icons.tune_rounded,
+                        subtitle: 'Packaging, units and other details.',
+                        onTap: () async {
+                          await orderPage<void>(
+                            context,
+                            AdvancedCatalogueHub(
+                              runtime: widget.runtime,
+                              kind: widget.resource.kind,
+                              record: record!,
+                              currency: widget.currency,
+                              branchId: widget.resource.branchId,
+                              writable: widget.resource.writable,
+                            ),
+                          );
+                          if (mounted) _load();
+                        },
                       ),
                     ),
                   const SizedBox(height: 24),

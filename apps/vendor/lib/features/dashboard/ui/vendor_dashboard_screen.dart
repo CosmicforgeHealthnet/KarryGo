@@ -1468,6 +1468,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 ),
                 row: row,
                 currency: c.business['currency']?.toString() ?? 'NGN',
+                openPhotos: true,
               ),
             );
           },
