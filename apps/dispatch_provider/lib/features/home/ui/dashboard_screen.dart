@@ -567,6 +567,9 @@ class _DashboardScreenState extends State<DashboardScreen>
   // which kind a trip is, so ask the commerce pickup once per trip.
   bool _commerceTrip = false;
   String? _commerceCheckedTrip;
+  // The trip whose kind is known; until then the pickup sheet waits rather
+  // than briefly showing the parcel code.
+  String? _commerceResolvedTrip;
 
   Future<void> _checkCommerceTrip(String tripId) async {
     if (_commerceCheckedTrip == tripId || !AppModeConfig.instance.isLive) {
@@ -590,9 +593,11 @@ class _DashboardScreenState extends State<DashboardScreen>
     } catch (_) {
       _commerceCheckedTrip = null;
     }
-    if (mounted && commerce != _commerceTrip) {
-      setState(() => _commerceTrip = commerce);
-    }
+    if (!mounted) return;
+    setState(() {
+      _commerceTrip = commerce;
+      if (_commerceCheckedTrip == tripId) _commerceResolvedTrip = tripId;
+    });
   }
 
   void _openRestaurantPickup() {
@@ -1186,6 +1191,25 @@ class _DashboardScreenState extends State<DashboardScreen>
             if (tripId != null && _commerceCheckedTrip != tripId) {
               WidgetsBinding.instance.addPostFrameCallback(
                 (_) => _checkCommerceTrip(tripId),
+              );
+            }
+            if (AppModeConfig.instance.isLive &&
+                tripId != null &&
+                _commerceResolvedTrip != tripId) {
+              return TripSheet(
+                request: activeRequest!,
+                title: 'Arrived at pickup',
+                subtitle: 'Getting your pickup details…',
+                showCall: true,
+                primaryLabel: 'Please wait',
+                primaryEnabled: false,
+                secondaryLabel: 'Cancel Trip',
+                onPrimary: () {},
+                busy: true,
+                onSecondary: () => _runTripAction(_handleCancelTrip),
+                collapsed: _sheetCollapsedNotifier.value,
+                onToggleCollapse: _toggleSheetCollapsed,
+                peekStatusText: _peekStatusFor(tripState),
               );
             }
             if (_commerceTrip) {
