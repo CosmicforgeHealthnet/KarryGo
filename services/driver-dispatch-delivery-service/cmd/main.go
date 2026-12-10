@@ -350,6 +350,7 @@ func main() {
 			log.Printf("DISPATCH_PRICING_SHADOW_ENABLED is set but DISPATCH_PRICING_URL or DISPATCH_PRICING_SECRET is empty: pricing shadow is off")
 		}
 	}
+	tripService.WithRouteRecovery(bookingService.RecoverRoutesForBooking)
 	tripService.WithSettlementReconciler(bookingService, tripfeature.SettlementRetryPolicy{
 		Lease: cfg.ExternalOperationLease, MaxAttempts: cfg.ExternalOperationRetryLimit,
 		BaseBackoff: cfg.ExternalOperationBackoffBase, MaxBackoff: cfg.ExternalOperationBackoffMax,

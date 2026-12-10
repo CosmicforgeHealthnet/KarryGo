@@ -83,6 +83,20 @@ func (s *Service) WithCommerceMissions(sync CommerceMissionSync) *Service {
 	return s
 }
 
+// WithRouteRecovery lets a rider's trip read fill in a booking's missing road
+// route; the next read then carries it.
+func (s *Service) WithRouteRecovery(recover func(context.Context, string)) *Service {
+	s.routeRecovery = recover
+	return s
+}
+
+func (s *Service) recoverRoutes(ctx context.Context, trip *Trip) {
+	if s.routeRecovery != nil && trip != nil &&
+		(trip.RoutePickupPolyline == "" || trip.RouteDropoffPolyline == "") {
+		s.routeRecovery(ctx, trip.BookingID)
+	}
+}
+
 // syncCommerce is best-effort by design: the trip transition is already
 // committed and must not be reported as failed because a follow-on projection
 // stumbled. The commerce recovery worker re-runs the same idempotent sync.
@@ -139,6 +153,7 @@ const (
 )
 
 type Service struct {
+	routeRecovery    func(context.Context, string)
 	receiverContacts ReceiverContactResolver
 	repository       Repository
 	storage          ProofStorage
@@ -402,6 +417,7 @@ func (s *Service) GetProviderActiveTrip(ctx context.Context, providerID string) 
 	if err != nil {
 		return nil, err
 	}
+	s.recoverRoutes(ctx, trip)
 	if trip == nil {
 		return nil, apperrors.NotFound("Active trip not found.", nil)
 	}
@@ -438,6 +454,7 @@ func (s *Service) GetProviderTripDetail(ctx context.Context, tripID, providerID 
 	if err != nil {
 		return nil, err
 	}
+	s.recoverRoutes(ctx, trip)
 	result := &TripDetailResponse{Trip: *trip, StateLog: logs, Proof: proof}
 	if reader, ok := s.repository.(providerMissionProjectionRepository); ok {
 		mission, projectionErr := reader.GetProviderMissionProjection(ctx, tripID, providerID)
