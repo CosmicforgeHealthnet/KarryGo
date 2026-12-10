@@ -342,6 +342,9 @@ type CustomerDelivery struct {
 	// ChatReference names the customer's chat with the current rider, set
 	// only while the rider is shown.
 	ChatReference string `json:"chat_reference,omitempty"`
+	// MissionRef is the delivery mission the customer's app resolves for the
+	// live map and the delivery code.
+	MissionRef string `json:"mission_ref,omitempty"`
 }
 
 // CustomerRider is the limited rider view shared while a delivery is active.
@@ -460,6 +463,7 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 	if view.Status == "" {
 		return nil
 	}
+	view.MissionRef = mission
 	active := view.Status == DeliveryAssigned || view.Status == DeliveryAtPickup || view.Status == DeliveryPickedUp
 	if active && !order.Status.Terminal() && rider != nil {
 		view.Rider = rider
