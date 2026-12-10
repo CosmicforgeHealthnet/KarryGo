@@ -26,6 +26,7 @@ import 'dashboard_format.dart';
 export 'dashboard_format.dart';
 import '../../catalogue/ui/catalogue_screen.dart';
 import '../../catalogue/ui/shop_product_form.dart';
+import '../../media/ui/vendor_media_screen.dart';
 import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
@@ -1338,6 +1339,21 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 MockCataloguePhoto(
                   name: row['name']?.toString() ?? '',
                   id: row['id'].toString(),
+                )
+              else if (!food &&
+                  (row['media_refs'] as List? ?? []).isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: SizedBox(
+                    width: 54,
+                    height: 54,
+                    child: MediaPreview(
+                      runtime: widget.runtime,
+                      targetType: 'SHOP_PRODUCT',
+                      targetRef: row['id'].toString(),
+                      ref: (row['media_refs'] as List).first.toString(),
+                    ),
+                  ),
                 )
               else
                 Container(
