@@ -43,13 +43,43 @@ class CommerceDeliveryHandoverApi {
   final String dispatchApiBaseUrl;
   final http.Client? _client;
 
+  static final Map<String, String> _bookings = {};
+
+  /// The Dispatch booking behind a restaurant or shop delivery. Its booking
+  /// routes carry the delivery code, the rider's location and live tracking.
+  Future<String> bookingFor({
+    required String missionRef,
+    required String accessToken,
+  }) async {
+    final known = _bookings[missionRef];
+    if (known != null) return known;
+    final data = await _request(
+      'GET',
+      '/commerce-missions/${Uri.encodeComponent(missionRef)}/booking',
+      accessToken: accessToken,
+      requireCode: false,
+    );
+    final id = (data['booking_id'] ?? '').toString();
+    if (id.isEmpty) {
+      throw const CommerceDeliveryCodeException(
+        404,
+        'Delivery details are not available yet.',
+      );
+    }
+    return _bookings[missionRef] = id;
+  }
+
   Future<CommerceDeliveryCode> getPlatformCode({
     required String missionRef,
     required String accessToken,
   }) async {
+    final booking = await bookingFor(
+      missionRef: missionRef,
+      accessToken: accessToken,
+    );
     final data = await _request(
       'GET',
-      '/commerce-missions/${Uri.encodeComponent(missionRef)}/verification-code',
+      '/bookings/${Uri.encodeComponent(booking)}/verification-code',
       accessToken: accessToken,
       query: const {'step': 'delivery'},
     );
@@ -60,9 +90,13 @@ class CommerceDeliveryHandoverApi {
     required String missionRef,
     required String accessToken,
   }) async {
+    final booking = await bookingFor(
+      missionRef: missionRef,
+      accessToken: accessToken,
+    );
     final data = await _request(
       'POST',
-      '/commerce-missions/${Uri.encodeComponent(missionRef)}/verification-code/resend',
+      '/bookings/${Uri.encodeComponent(booking)}/verification-code/resend',
       accessToken: accessToken,
       query: const {'step': 'delivery'},
     );
@@ -76,7 +110,7 @@ class CommerceDeliveryHandoverApi {
     final data = await _request(
       'GET',
       '/api/v1/customer/vendor-owned/missions/'
-      '${Uri.encodeComponent(missionRef)}/handover/delivery/credential',
+          '${Uri.encodeComponent(missionRef)}/handover/delivery/credential',
       accessToken: accessToken,
       fromOrigin: true,
     );
@@ -89,6 +123,7 @@ class CommerceDeliveryHandoverApi {
     required String accessToken,
     Map<String, String> query = const {},
     bool fromOrigin = false,
+    bool requireCode = true,
   }) async {
     final base = Uri.parse(dispatchApiBaseUrl);
     final basePath = base.path.endsWith('/')
@@ -138,7 +173,8 @@ class CommerceDeliveryHandoverApi {
       );
     }
     final result = Map<String, dynamic>.from(data);
-    if ((result['code'] ?? result['otp'] ?? '').toString().isEmpty) {
+    if (requireCode &&
+        (result['code'] ?? result['otp'] ?? '').toString().isEmpty) {
       throw CommerceDeliveryCodeException(
         response.statusCode,
         'The delivery service did not return a code.',

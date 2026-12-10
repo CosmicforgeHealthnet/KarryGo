@@ -32,12 +32,21 @@ void main() {
   });
 
   test(
-    'reads the delivery code through the customer-scoped mission route',
+    'reads the delivery code through the booking the customer owns',
     () async {
       late http.Request captured;
       final api = CommerceDeliveryHandoverApi(
         dispatchApiBaseUrl: baseUrl,
         client: MockClient((request) async {
+          if (request.url.path.endsWith('/booking')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {'booking_id': 'bk_1'},
+              }),
+              200,
+            );
+          }
           captured = request;
           return http.Response(
             jsonEncode({
@@ -61,7 +70,7 @@ void main() {
       expect(captured.method, 'GET');
       expect(
         captured.url.path,
-        '/api/v1/customer/dispatch/commerce-missions/dcm_123/verification-code',
+        '/api/v1/customer/dispatch/bookings/bk_1/verification-code',
       );
       expect(captured.url.queryParameters, {'step': 'delivery'});
       expect(captured.headers['authorization'], 'Bearer customer-token');
@@ -72,12 +81,21 @@ void main() {
   );
 
   test(
-    'resends through the same scoped route and parses the replacement code',
+    'resends through the same booking and parses the replacement code',
     () async {
       late http.Request captured;
       final api = CommerceDeliveryHandoverApi(
         dispatchApiBaseUrl: baseUrl,
         client: MockClient((request) async {
+          if (request.url.path.endsWith('/booking')) {
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'data': {'booking_id': 'bk_1'},
+              }),
+              200,
+            );
+          }
           captured = request;
           return http.Response(
             jsonEncode({
@@ -97,7 +115,7 @@ void main() {
       expect(captured.method, 'POST');
       expect(
         captured.url.path,
-        '/api/v1/customer/dispatch/commerce-missions/dcm_123/verification-code/resend',
+        '/api/v1/customer/dispatch/bookings/bk_1/verification-code/resend',
       );
       expect(captured.url.queryParameters, {'step': 'delivery'});
       expect(code.code, '654321');
@@ -115,10 +133,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'success': true,
-              'data': {
-                'otp': '987654',
-                'expires_at': '2026-10-01T10:15:00Z',
-              },
+              'data': {'otp': '987654', 'expires_at': '2026-10-01T10:15:00Z'},
             }),
             200,
           );
