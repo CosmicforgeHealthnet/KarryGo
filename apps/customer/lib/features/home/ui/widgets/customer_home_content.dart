@@ -153,7 +153,7 @@ class CustomerHomeContent extends StatelessWidget {
                       Text(
                         'What do you need today?',
                         style: TextStyle(
-                          fontSize: 29,
+                          fontSize: 24,
                           height: 1.17,
                           letterSpacing: -.9,
                           color: customerColor(

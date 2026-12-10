@@ -13,7 +13,7 @@ String money(int minor) => formatKobo(minor);
 const _titleStyle = TextStyle(
   color: CustomerFigmaColors.text,
   fontWeight: FontWeight.w700,
-  fontSize: 22,
+  fontSize: 18,
 );
 
 /// Plain white app bar used across the commerce screens.

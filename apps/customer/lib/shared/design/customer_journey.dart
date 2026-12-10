@@ -9,7 +9,7 @@ const journeyInk = Color(0xFF092339),
     journeyMuted = Color(0xFF5B706C);
 const journeyTitle = TextStyle(
   fontFamily: 'Inter',
-  fontSize: 30,
+  fontSize: 24,
   fontWeight: FontWeight.w700,
   height: 1.15,
   letterSpacing: -.9,
@@ -979,7 +979,7 @@ Future<bool> showJourneyConfirm(
                         style: customerTextStyle(
                           context,
                           journeyTitle,
-                        ).copyWith(fontSize: 26),
+                        ).copyWith(fontSize: 20),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
@@ -1053,7 +1053,7 @@ Future<void> showJourneyResponse(
                   style: customerTextStyle(
                     sheetContext,
                     journeyTitle,
-                  ).copyWith(fontSize: 25),
+                  ).copyWith(fontSize: 20),
                 ),
                 const SizedBox(height: 10),
                 Text(

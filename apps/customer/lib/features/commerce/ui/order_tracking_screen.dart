@@ -394,7 +394,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     _storeName(vendorOrder),
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 20,
+                      fontSize: 17,
                     ),
                   ),
                 ),
@@ -845,7 +845,7 @@ class _Banner extends StatelessWidget {
             style: customerTextStyle(
               context,
               journeyTitle,
-            ).copyWith(fontSize: compact ? 21 : 30),
+            ).copyWith(fontSize: compact ? 17 : 24),
           ),
           if (body != null) ...[
             const SizedBox(height: 11),
