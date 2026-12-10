@@ -86,6 +86,7 @@ func RegisterRoutes(engine *gin.Engine, customerSigner *sharedauth.TokenSigner, 
 	authed.GET("/bookings/:id/verification-code", handler.GetVerificationCode)
 	authed.POST("/bookings/:id/verification-code/resend", handler.ResendVerificationCode)
 	authed.GET("/providers/:id", handler.GetRider)
+	authed.GET("/commerce-missions/:missionRef/booking", handler.GetCommerceBooking)
 }
 
 func customerID(c *gin.Context) (string, bool) {
