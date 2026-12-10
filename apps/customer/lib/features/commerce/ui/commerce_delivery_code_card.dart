@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/commerce_delivery_handover_api.dart';
 import 'widgets/commerce_widgets.dart';
@@ -177,13 +178,30 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
                   ),
                   const SizedBox(height: 6),
                   if (code != null && !expired) ...[
-                    Text(
-                      code.code,
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 6,
-                          ),
+                    Row(
+                      children: [
+                        Text(
+                          code.code,
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 6,
+                              ),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: 'Copy code',
+                          icon: const Icon(Icons.copy_rounded, size: 20),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: code.code));
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                              const SnackBar(
+                                content: Text('Delivery code copied'),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     const Text(
