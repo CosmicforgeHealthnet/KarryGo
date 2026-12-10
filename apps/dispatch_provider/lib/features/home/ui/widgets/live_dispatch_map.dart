@@ -195,7 +195,7 @@ class _LiveDispatchMapState extends State<LiveDispatchMap> {
               Marker(
                 markerId: const MarkerId('pickup'),
                 position: _pickup!,
-                anchor: const Offset(.9, 1),
+                anchor: const Offset(.5, .5),
                 icon: _pickupIcon ?? BitmapDescriptor.defaultMarker,
                 infoWindow: const InfoWindow(title: 'Pickup'),
               ),
@@ -203,7 +203,7 @@ class _LiveDispatchMapState extends State<LiveDispatchMap> {
               Marker(
                 markerId: const MarkerId('destination'),
                 position: _dropoff!,
-                anchor: const Offset(.1, 1),
+                anchor: const Offset(.5, .5),
                 icon: _dropoffIcon ?? BitmapDescriptor.defaultMarker,
                 infoWindow: const InfoWindow(title: 'Destination'),
               ),

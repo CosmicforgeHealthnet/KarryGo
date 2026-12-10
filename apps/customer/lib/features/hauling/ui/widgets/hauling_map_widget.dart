@@ -206,7 +206,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
           Marker(
             markerId: const MarkerId('pickup'),
             position: widget.pickupLatLng!,
-            anchor: const Offset(.9, 1),
+            anchor: const Offset(.5, .5),
             icon: _pickupIcon ?? BitmapDescriptor.defaultMarker,
             infoWindow: const InfoWindow(title: 'Pickup'),
           ),
@@ -214,7 +214,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
           Marker(
             markerId: const MarkerId('dropoff'),
             position: widget.dropoffLatLng!,
-            anchor: const Offset(.1, 1),
+            anchor: const Offset(.5, .5),
             icon: _dropoffIcon ?? BitmapDescriptor.defaultMarker,
             infoWindow: const InfoWindow(title: 'Drop-off'),
           ),
@@ -263,7 +263,23 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
   Set<Polyline> _buildPolylines() {
     // A real road route, split into covered and remaining at the vehicle.
     if (_route.length >= 2) {
-      return buildRoutePolylines(route: _route, vehicle: _vehiclePosition());
+      return {
+        Polyline(
+          polylineId: const PolylineId('route-outline'),
+          points: _route.map((p) => p.toGoogleMaps()).toList(),
+          color: const Color(0xFF004E49),
+          width: 9,
+          zIndex: 0,
+        ),
+        for (final line in buildRoutePolylines(
+          route: _route,
+          vehicle: _vehiclePosition(),
+          remainingColor: const Color(0xFF00A396),
+          travelledColor: const Color(0xFFB9C6C4),
+          width: 6,
+        ))
+          line.copyWith(zIndexParam: 1),
+      };
     }
 
     // No route geometry (no routing key configured, or not fetched yet):

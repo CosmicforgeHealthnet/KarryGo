@@ -11,50 +11,50 @@ Future<BitmapDescriptor> trackingMarker({
 }) async {
   const scale = 3.0;
   if (label == null) return _vehicleMarker(color, scale);
-  const size = Size(100, 50);
+  return _stopPin(dropoff: label != 'Pickup', scale: scale);
+}
+
+/// A compact stop pin centred on the exact point: pickup is a ringed dot,
+/// drop-off a dark disc with a square, as ride apps mark them.
+Future<BitmapDescriptor> _stopPin({
+  required bool dropoff,
+  required double scale,
+}) async {
+  const size = Size(30, 30);
+  const c = Offset(15, 15);
+  const brand = Color(0xFF007F78);
+  const ink = Color(0xFF102D39);
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..scale(scale);
-  final rect = RRect.fromRectAndRadius(
-    Rect.fromLTWH(2, 2, size.width - 4, size.height - 6),
-    const Radius.circular(15),
-  );
-  canvas.drawShadow(
-    Path()..addRRect(rect),
-    Colors.black.withValues(alpha: .25),
-    3,
-    true,
-  );
-  canvas.drawRRect(rect, Paint()..color = Colors.white);
-  canvas.drawRRect(
-    rect,
+  canvas.drawCircle(
+    c.translate(0, 1),
+    11,
     Paint()
-      ..color = color.withValues(alpha: .2)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1,
+      ..color = Colors.black.withValues(alpha: .22)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
   );
-  canvas.drawCircle(const Offset(15, 16), 4, Paint()..color = color);
-  final text = TextPainter(
-    text: TextSpan(
-      text: label,
-      style: TextStyle(
-        fontFamily: 'Roboto',
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        color: color,
+  if (dropoff) {
+    canvas.drawCircle(c, 11, Paint()..color = Colors.white);
+    canvas.drawCircle(c, 9, Paint()..color = ink);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: c, width: 7, height: 7),
+        const Radius.circular(1.5),
       ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  text.paint(canvas, Offset(26, (30 - text.height) / 2 + 2));
-  final stemX = label == 'Pickup' ? 90.0 : 10.0;
-  canvas.drawLine(
-    Offset(stemX, 30),
-    Offset(stemX, 46),
-    Paint()
-      ..color = color
-      ..strokeWidth = 2,
-  );
-  canvas.drawCircle(Offset(stemX, 46), 3, Paint()..color = color);
+      Paint()..color = Colors.white,
+    );
+  } else {
+    canvas.drawCircle(c, 11, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      c,
+      7.5,
+      Paint()
+        ..color = brand
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5,
+    );
+    canvas.drawCircle(c, 2.6, Paint()..color = brand);
+  }
   final picture = recorder.endRecording();
   final bitmap = await picture.toImage(
     (size.width * scale).round(),
