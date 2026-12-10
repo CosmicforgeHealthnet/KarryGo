@@ -1,3 +1,4 @@
+import 'food_live_map.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../../shared/design/customer_journey.dart';
 import '../../../shared/design/customer_icons.dart';
@@ -231,6 +232,15 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         ),
         if (order.activeRider case final rider?)
           _riderCard(rider, order.activeDelivery?.chatReference),
+        if (order.activeDelivery case final delivery?
+            when delivery.deliveryType == OrderDelivery.platformDelivery &&
+                delivery.missionRef.isNotEmpty &&
+                !order.isTerminal)
+          FoodLiveMap(
+            key: ValueKey('map-${delivery.missionRef}'),
+            missionRef: delivery.missionRef,
+            accessToken: widget.scope.controller.accessToken,
+          ),
         ..._deliveryCodeCards(order),
         if (eta != null && eta.available && !order.isTerminal)
           _Banner(
