@@ -1227,6 +1227,8 @@ class DispatchBookingController extends ChangeNotifier {
       if (status == DispatchBookingStatus.inTransit &&
           _state.deliveryVerification == null) {
         unawaited(_fetchDeliveryCode());
+      } else if (status == DispatchBookingStatus.inTransit) {
+        _renewExpiredDeliveryCode();
       }
       return;
     }
@@ -1332,6 +1334,23 @@ class DispatchBookingController extends ChangeNotifier {
     } finally {
       _deliveryCodeInFlight = false;
     }
+  }
+
+  // Codes expire after a few minutes, often before the rider arrives; renew
+  // an expired one for the customer (at most every 30 seconds).
+  DateTime? _lastCodeRenewal;
+  void _renewExpiredDeliveryCode() {
+    final expires = _state.deliveryVerification?.expiresAt;
+    final now = DateTime.now();
+    if (expires == null || expires.isAfter(now) || _state.isResendingCode) {
+      return;
+    }
+    if (_lastCodeRenewal != null &&
+        now.difference(_lastCodeRenewal!) < const Duration(seconds: 30)) {
+      return;
+    }
+    _lastCodeRenewal = now;
+    unawaited(resendDeliveryCode());
   }
 
   Future<void> resendDeliveryCode() async {
