@@ -344,6 +344,9 @@ func main() {
 		DB: db, Scopes: shopScopeAdapter{evaluator: evaluator},
 		Audit: shopAuditAdapter{recorder: auditRecorder}, Events: events.NewDomainPublisher(outboxRepo),
 		Flags: shopFlags,
+		// Checkout reserves Shop stock from generic Inventory; customers and
+		// vendors must see the same numbers.
+		GenericStock: true,
 		Media: func() shop.MediaAuthority {
 			if cfg.MediaURL == "" || cfg.MediaSecret == "" {
 				return nil

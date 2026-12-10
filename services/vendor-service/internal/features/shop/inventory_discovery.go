@@ -117,7 +117,7 @@ func (s *Service) ListInventoryBalances(ctx context.Context, actor Actor, scope 
 	if err := s.requireBranchScope(scope, branchID); err != nil {
 		return nil, err
 	}
-	query := strings.Replace(effectiveAvailabilityQuery(), "s.variant_id=$3", "TRUE", 1)
+	query := strings.Replace(s.availabilityQuery(), "b.variant_id=$3", "TRUE", 1)
 	rows, err := s.db.Query(ctx, query, actor.VendorID, branchID)
 	if err != nil {
 		return nil, err
@@ -233,33 +233,117 @@ func (s *Service) InventoryRevision(ctx context.Context, actor Actor, scope Scop
 	return revision, updated, err
 }
 
-// Stock numbers come from generic Inventory (Section 14), the record checkout
-// reserves from and vendors count into. Each Shop stock basis shares its ID
-// with its generic inventory item, so the Shop identity rows map straight
-// across; an item that has never held stock reads as zero.
-//
-// Reading the legacy Shop balances here showed customers stock that checkout
-// could not reserve, and hid stock that it could.
+// availabilityQuery and availabilitiesQuery read stock from generic Inventory
+// when the service is wired to it, and from the legacy Shop ledger otherwise.
+func (s *Service) availabilityQuery() string {
+	if s.genericStock {
+		return genericAvailabilityQuery()
+	}
+	return effectiveAvailabilityQuery()
+}
+
+func (s *Service) availabilitiesQuery() string {
+	if s.genericStock {
+		return genericAvailabilitiesQuery()
+	}
+	return effectiveAvailabilitiesQuery()
+}
+
+// Generic Inventory (Section 14) is the record checkout reserves from and
+// vendors count into. Each Shop stock basis shares its ID with its generic
+// inventory item, so the Shop identity rows map straight across; an item that
+// has never held stock reads as zero. Reading the legacy Shop ledger instead
+// shows customers stock checkout cannot reserve, and hides stock it can.
 const genericAvailabilityColumns = `
-	s.branch_id,s.listing_id,s.variant_id,s.id,
+	b.branch_id,b.listing_id,b.variant_id,b.id,
 	COALESCE(ib.on_hand_quantity,0),
 	GREATEST(0,COALESCE(ib.on_hand_quantity,0)-COALESCE(ib.reserved_quantity,0)-COALESCE(ib.quarantined_quantity,0)),
 	COALESCE(ib.reserved_quantity,0),COALESCE(ib.quarantined_quantity,0),
 	COALESCE(ib.in_transit_quantity,0),COALESCE(ib.backorder_quantity,0),
 	COALESCE(r.revision,0)
-	FROM shop_inventory_stock_bases s
-	LEFT JOIN inventory_balances ib ON ib.business_id=s.business_id AND ib.branch_id=s.branch_id AND ib.inventory_item_id=s.id
-	LEFT JOIN inventory_revisions r ON r.business_id=s.business_id AND r.branch_id=s.branch_id`
+	FROM shop_inventory_stock_bases b
+	LEFT JOIN inventory_balances ib ON ib.business_id=b.business_id AND ib.branch_id=b.branch_id AND ib.inventory_item_id=b.id
+	LEFT JOIN inventory_revisions r ON r.business_id=b.business_id AND r.branch_id=b.branch_id`
+
+// ListInventoryBalances drops the variant filter by its text, so both readers
+// spell it the same way.
+func genericAvailabilityQuery() string {
+	return `SELECT` + genericAvailabilityColumns + `
+	WHERE b.business_id=$1 AND b.branch_id=$2 AND b.status='ACTIVE' AND b.variant_id=$3`
+}
+
+func genericAvailabilitiesQuery() string {
+	return `SELECT` + genericAvailabilityColumns + `
+	WHERE b.business_id=$1 AND b.branch_id=$2 AND b.status='ACTIVE' AND b.variant_id=ANY($3)`
+}
 
 func effectiveAvailabilityQuery() string {
-	return `SELECT` + genericAvailabilityColumns + `
-	WHERE s.business_id=$1 AND s.branch_id=$2 AND s.status='ACTIVE' AND s.variant_id=$3`
+	return `
+	SELECT b.branch_id,s.listing_id,b.variant_id,b.stock_basis_id,b.on_hand_quantity,
+	COALESCE(valid.sellable,0),COALESCE(active_res.reserved,0),b.quarantined_quantity,b.in_transit_quantity,b.backorder_quantity,
+	COALESCE(r.revision,0)
+	FROM shop_inventory_balances b
+	JOIN shop_inventory_stock_bases s ON s.id=b.stock_basis_id AND s.business_id=b.business_id
+	LEFT JOIN shop_inventory_revisions r ON r.business_id=b.business_id AND r.branch_id=b.branch_id
+	LEFT JOIN LATERAL (
+		SELECT COALESCE(sum(GREATEST(0,l.on_hand_quantity-l.quarantined_quantity-
+			COALESCE((SELECT sum(a.quantity) FROM shop_inventory_reservation_allocations a
+			JOIN shop_inventory_reservation_lines rl ON rl.id=a.reservation_line_id AND rl.business_id=a.business_id
+			JOIN shop_inventory_reservations rv ON rv.id=rl.reservation_id AND rv.business_id=rl.business_id
+			WHERE a.business_id=l.business_id AND a.lot_id=l.id AND a.status='HELD' AND rl.status='HELD'
+			AND rv.status IN ('HELD','CONFIRMED') AND (rv.expires_at IS NULL OR rv.expires_at>now())),0))),0) sellable
+		FROM shop_inventory_lots l WHERE l.business_id=b.business_id AND l.stock_basis_id=b.stock_basis_id
+		AND l.on_hand_quantity>0 AND l.status='ACTIVE' AND (l.expires_at IS NULL OR l.expires_at>now())
+	) valid ON true
+	LEFT JOIN LATERAL (
+		SELECT COALESCE(sum(a.quantity),0) reserved FROM shop_inventory_reservation_allocations a
+		JOIN shop_inventory_reservation_lines rl ON rl.id=a.reservation_line_id AND rl.business_id=a.business_id
+		JOIN shop_inventory_reservations rv ON rv.id=rl.reservation_id AND rv.business_id=rl.business_id
+		WHERE a.business_id=b.business_id AND rl.stock_basis_id=b.stock_basis_id AND a.status='HELD' AND rl.status='HELD'
+		AND rv.status IN ('HELD','CONFIRMED') AND (rv.expires_at IS NULL OR rv.expires_at>now())
+	) active_res ON true
+	WHERE b.business_id=$1 AND b.branch_id=$2 AND b.variant_id=$3`
 }
 
 // effectiveAvailabilitiesQuery resolves a bounded discovery page as one set.
+// Keeping the target balances materialized prevents PostgreSQL's generic
+// prepared-statement plan from re-running a lot scan once per variant at scale.
 func effectiveAvailabilitiesQuery() string {
-	return `SELECT` + genericAvailabilityColumns + `
-	WHERE s.business_id=$1 AND s.branch_id=$2 AND s.status='ACTIVE' AND s.variant_id=ANY($3)`
+	return `
+	WITH target AS MATERIALIZED (
+		SELECT b.branch_id,s.listing_id,b.variant_id,b.stock_basis_id,b.on_hand_quantity,
+			b.quarantined_quantity,b.in_transit_quantity,b.backorder_quantity
+		FROM shop_inventory_balances b
+		JOIN shop_inventory_stock_bases s ON s.id=b.stock_basis_id AND s.business_id=b.business_id
+		WHERE b.business_id=$1 AND b.branch_id=$2 AND b.variant_id=ANY($3)
+	), active_allocations AS MATERIALIZED (
+		SELECT rl.stock_basis_id,a.lot_id,sum(a.quantity) quantity
+		FROM shop_inventory_reservation_allocations a
+		JOIN shop_inventory_reservation_lines rl ON rl.id=a.reservation_line_id AND rl.business_id=a.business_id
+		JOIN shop_inventory_reservations rv ON rv.id=rl.reservation_id AND rv.business_id=rl.business_id
+		JOIN target t ON t.stock_basis_id=rl.stock_basis_id
+		WHERE a.business_id=$1 AND a.status='HELD' AND rl.status='HELD'
+			AND rv.status IN ('HELD','CONFIRMED') AND (rv.expires_at IS NULL OR rv.expires_at>now())
+		GROUP BY rl.stock_basis_id,a.lot_id
+	), valid_lots AS (
+		SELECT l.stock_basis_id,
+			COALESCE(sum(GREATEST(0,l.on_hand_quantity-l.quarantined_quantity-COALESCE(a.quantity,0))),0) sellable
+		FROM shop_inventory_lots l
+		JOIN target t ON t.stock_basis_id=l.stock_basis_id
+		LEFT JOIN active_allocations a ON a.stock_basis_id=l.stock_basis_id AND a.lot_id=l.id
+		WHERE l.business_id=$1 AND l.on_hand_quantity>0 AND l.status='ACTIVE' AND (l.expires_at IS NULL OR l.expires_at>now())
+		GROUP BY l.stock_basis_id
+	), active_reserved AS (
+		SELECT stock_basis_id,COALESCE(sum(quantity),0) reserved
+		FROM active_allocations GROUP BY stock_basis_id
+	)
+	SELECT t.branch_id,t.listing_id,t.variant_id,t.stock_basis_id,t.on_hand_quantity,
+		COALESCE(v.sellable,0),COALESCE(a.reserved,0),t.quarantined_quantity,t.in_transit_quantity,t.backorder_quantity,
+		COALESCE(r.revision,0)
+	FROM target t
+	LEFT JOIN valid_lots v ON v.stock_basis_id=t.stock_basis_id
+	LEFT JOIN active_reserved a ON a.stock_basis_id=t.stock_basis_id
+	LEFT JOIN shop_inventory_revisions r ON r.business_id=$1 AND r.branch_id=t.branch_id`
 }
 
 func (s *Service) EffectiveAvailability(ctx context.Context, actor Actor, scope Scope, branchID, variantID string) (InventoryAvailability, error) {
@@ -267,7 +351,7 @@ func (s *Service) EffectiveAvailability(ctx context.Context, actor Actor, scope 
 		return InventoryAvailability{}, err
 	}
 	var out InventoryAvailability
-	err := s.db.QueryRow(ctx, effectiveAvailabilityQuery(), actor.VendorID, branchID, variantID).Scan(&out.BranchRef, &out.ListingRef, &out.VariantRef, &out.StockBasisRef, &out.PhysicalOnHand, &out.PhysicalAvailable, &out.ReservedQuantity, &out.QuarantinedQuantity, &out.InTransitQuantity, &out.BackorderQuantity, &out.InventoryRevision)
+	err := s.db.QueryRow(ctx, s.availabilityQuery(), actor.VendorID, branchID, variantID).Scan(&out.BranchRef, &out.ListingRef, &out.VariantRef, &out.StockBasisRef, &out.PhysicalOnHand, &out.PhysicalAvailable, &out.ReservedQuantity, &out.QuarantinedQuantity, &out.InTransitQuantity, &out.BackorderQuantity, &out.InventoryRevision)
 	if err != nil {
 		return out, mapDB(err, "Inventory balance", CodeStockBasisNotFound)
 	}
@@ -414,7 +498,7 @@ func (s *Service) DiscoverCatalogue(ctx context.Context, actor Actor, scope Scop
 		items[i].Sellability = SellabilityResult{ReasonCode: "INVENTORY_CONVERSION_UNRESOLVED", EvaluatedAt: s.now()}
 	}
 	if len(variantIDs) > 0 {
-		availabilityRows, queryErr := tx.Query(ctx, effectiveAvailabilitiesQuery(), actor.VendorID, branchID, variantIDs)
+		availabilityRows, queryErr := tx.Query(ctx, s.availabilitiesQuery(), actor.VendorID, branchID, variantIDs)
 		if queryErr != nil {
 			return nil, false, 0, 0, queryErr
 		}
