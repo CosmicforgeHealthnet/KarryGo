@@ -1,6 +1,9 @@
 import '../../../shared/widgets/dispatch_icon.dart';
 import '../../fuel/fuel_prompt.dart';
 import '../../../core/app_mode.dart';
+import '../../../core/config.dart';
+import '../../../core/network/provider_session.dart';
+import '../../missions/data/provider_operations_api.dart';
 import '../../missions/ui/delivery_operations_screen.dart';
 import '../../../shared/widgets/journey_icon.dart';
 import '../../../shared/widgets/dispatch_screen_frame.dart';
@@ -557,9 +560,50 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   // Food and shop orders are collected from the restaurant, whose staff
   // verify the rider; parcels are collected from the customer who sent them.
-  String get _pickupParty => widget.tripsController.activeTrip?.mission != null
-      ? 'restaurant'
-      : 'customer';
+  String get _pickupParty => _commerceTrip ? 'restaurant' : 'customer';
+
+  // Restaurant and shop orders are collected through Dispatch's commerce
+  // pickup, whose code the restaurant verifies. The trip read does not say
+  // which kind a trip is, so ask the commerce pickup once per trip.
+  bool _commerceTrip = false;
+  String? _commerceCheckedTrip;
+
+  Future<void> _checkCommerceTrip(String tripId) async {
+    if (_commerceCheckedTrip == tripId || !AppModeConfig.instance.isLive) {
+      return;
+    }
+    _commerceCheckedTrip = tripId;
+    final session = ProviderSession.of(context);
+    final api = ProviderOperationsApi(
+      origin: AppConfig.apiBaseUrl,
+      client: session.client,
+      token: session.accessToken,
+    );
+    var commerce = false;
+    try {
+      await api.read(
+        '/api/v1/provider/commerce-missions/by-trip/${Uri.encodeComponent(tripId)}',
+      );
+      commerce = true;
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) _commerceCheckedTrip = null;
+    } catch (_) {
+      _commerceCheckedTrip = null;
+    }
+    if (mounted && commerce != _commerceTrip) {
+      setState(() => _commerceTrip = commerce);
+    }
+  }
+
+  void _openRestaurantPickup() {
+    final id = _activeTripId;
+    if (id == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DeliveryOperationsScreen(tripId: id),
+      ),
+    );
+  }
 
   String _peekStatusFor(TripState state) {
     switch (state) {
@@ -1138,6 +1182,31 @@ class _DashboardScreenState extends State<DashboardScreen>
           builder: (context, _) {
             final verified =
                 widget.tripsController.pickupCredential?.verified ?? false;
+            final tripId = _activeTripId;
+            if (tripId != null && _commerceCheckedTrip != tripId) {
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _checkCommerceTrip(tripId),
+              );
+            }
+            if (_commerceTrip) {
+              return TripSheet(
+                request: activeRequest!,
+                title: 'Arrived at the restaurant',
+                subtitle:
+                    'Open the restaurant pickup to get your code. Staff verify it '
+                    'before handing over the order.',
+                showCall: true,
+                primaryLabel: 'Open restaurant pickup',
+                primaryEnabled: true,
+                secondaryLabel: 'Cancel Trip',
+                onPrimary: _openRestaurantPickup,
+                busy: _actionBusy.value,
+                onSecondary: () => _runTripAction(_handleCancelTrip),
+                collapsed: _sheetCollapsedNotifier.value,
+                onToggleCollapse: _toggleSheetCollapsed,
+                peekStatusText: _peekStatusFor(tripState),
+              );
+            }
 
             return TripSheet(
               request: activeRequest!,
