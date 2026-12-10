@@ -14,6 +14,7 @@ import '../../orders/ui/order_form_sheet.dart';
 import '../state/catalogue_controller.dart';
 import '../state/catalogue_resource.dart';
 import 'catalogue_editor.dart';
+import 'shop_stock_card.dart';
 import 'advanced_screen.dart';
 import 'catalogue_tools_screen.dart';
 import '../state/advanced_resource.dart';
@@ -1088,6 +1089,20 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                         'Category',
                         categoryName ?? 'Not set',
                         Icons.category_outlined,
+                      ),
+                    ),
+                  if (widget.resource.kind == CatalogueKind.products &&
+                      (widget.resource.branchId ??
+                              widget.runtime.backend.scope.branchId) !=
+                          null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: ShopStockCard(
+                        runtime: widget.runtime,
+                        branchId:
+                            widget.resource.branchId ??
+                            widget.runtime.backend.scope.branchId!,
+                        productId: record!['id'].toString(),
                       ),
                     ),
                   if ({

@@ -31,7 +31,6 @@ import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
 import '../../finance/ui/finance_panel.dart';
-import '../../inventory/ui/stock_screen.dart';
 
 class VendorDashboardScreen extends StatefulWidget {
   const VendorDashboardScreen({
@@ -637,18 +636,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         const SizedBox(height: 10),
         DashboardAction(
           title: 'Update stock',
-          subtitle: 'Manage quantities for this branch',
+          subtitle: 'See what is left and add or remove stock',
           icon: Icons.inventory_2_outlined,
           iconColor: const Color(0xFFB27318),
-          onTap: () => orderPage<void>(
-            context,
-            StockScreen(
-              runtime: widget.runtime,
-              branchId: c.branchId!,
-              branchName:
-                  c.branch!['display_name']?.toString() ?? 'Your branch',
-            ),
-          ),
+          onTap: () {
+            setState(() => _catalogueType = 'Shop');
+            _select(2);
+          },
         ),
       ] else if (c.food && !c.restricted.contains('capabilities')) ...[
         const SizedBox(height: 10),
@@ -1532,24 +1526,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               'Rename or reorder your aisles',
               () => _catalogueWorkspace(CatalogueKind.categories),
             ),
-            if (c.branchId != null)
-              tile(
-                Icons.inventory_2_outlined,
-                'Stock records',
-                'Deliveries, counts, damaged items and transfers',
-                () => Navigator.push(
-                  context,
-                  setupRoute<void>(
-                    StockScreen(
-                      runtime: widget.runtime,
-                      branchId: c.branchId!,
-                      branchName:
-                          c.branch?['display_name']?.toString() ??
-                          'Your branch',
-                    ),
-                  ),
-                ),
-              ),
             if (c.branchId != null)
               tile(
                 Icons.storefront_rounded,
