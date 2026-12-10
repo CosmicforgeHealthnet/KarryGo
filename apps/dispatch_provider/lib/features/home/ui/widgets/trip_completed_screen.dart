@@ -324,140 +324,74 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
 
               const SizedBox(height: 24),
 
-              // ── Info banner ────────────────────────────────────────
-              if (_needsHandover)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.warningSoft,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: colors.warning.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 18,
-                        color: colors.warning,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Ensure the receiver confirms the package '
-                          'immediately before you leave.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.4,
-                            fontWeight: FontWeight.w600,
-                            color: colors.warning,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              if (_needsHandover) const SizedBox(height: 20),
-
-              // ── Delivery summary card ─────────────────────────────
+              // ── Deliver to ─────────────────────────────────────────
+              _SectionLabel(label: 'Deliver to', colors: colors),
+              const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.all(16),
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: colors.surface,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: colors.divider),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: colors.navy10,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.person_rounded,
-                            size: 24,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            widget.request.customerName,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: colors.text,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      _receiverName,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: colors.text,
+                        letterSpacing: -0.2,
+                      ),
                     ),
-                    const SizedBox(height: 12),
+                    if (widget.request.receiverPhone.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.request.receiverPhone,
+                        style: TextStyle(fontSize: 14, color: colors.textMuted),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
                     TripStats(request: widget.request),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Container(height: 1, color: colors.divider),
                     const SizedBox(height: 12),
-                    _MetaRow(
-                      label: 'Booking ID',
-                      value: widget.request.bookingId.isNotEmpty
-                          ? widget.request.bookingId
-                          : '—',
-                    ),
-                    const SizedBox(height: 6),
-                    _MetaRow(
-                      label: 'Date',
-                      value: _formatDate(widget.request.createdAt),
+                    Text(
+                      [
+                        if (widget.request.bookingId.isNotEmpty)
+                          '#${widget.request.bookingId.split('-').first.toUpperCase()}',
+                        _formatDate(widget.request.createdAt),
+                      ].join('  ·  '),
+                      style: TextStyle(fontSize: 12, color: colors.textMuted),
                     ),
                   ],
                 ),
               ),
-
-              // ── Receiver info ─────────────────────────────────────
-              if (widget.request.receiverName.isNotEmpty ||
-                  widget.request.receiverPhone.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                _SectionLabel(label: 'Receiver', colors: colors),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: colors.divider),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _InfoField(
-                        label: 'Full name',
-                        value: widget.request.receiverName.isNotEmpty
-                            ? widget.request.receiverName
-                            : '—',
+              if (_needsHandover) ...[
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: colors.textMuted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Have the receiver confirm before you leave.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: colors.textMuted,
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      _InfoField(
-                        label: 'Phone number',
-                        value: widget.request.receiverPhone.isNotEmpty
-                            ? widget.request.receiverPhone
-                            : '—',
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
 
@@ -738,6 +672,13 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
     );
   }
 
+  String get _receiverName {
+    final r = widget.request;
+    if (r.receiverName.isNotEmpty) return r.receiverName;
+    if (r.customerName.isNotEmpty) return r.customerName;
+    return 'Receiver';
+  }
+
   static String _formatDate(DateTime dt) {
     const months = [
       'Jan',
@@ -775,78 +716,6 @@ class _SectionLabel extends StatelessWidget {
         color: colors.text,
         letterSpacing: -0.2,
       ),
-    );
-  }
-}
-
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: colors.textMuted,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            softWrap: true,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: colors.text,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _InfoField extends StatelessWidget {
-  const _InfoField({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: colors.textMuted,
-            letterSpacing: 0.2,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: colors.text,
-            letterSpacing: -0.1,
-          ),
-        ),
-      ],
     );
   }
 }
