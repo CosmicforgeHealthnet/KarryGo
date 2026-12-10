@@ -437,7 +437,29 @@ class _CatalogueScreenState extends State<CatalogueScreen> {
                   action: 'Try again',
                   onAction: () => c.load(),
                 ),
-              if (!c.loading && c.error == null && c.rows.isEmpty)
+              if (!c.loading &&
+                  c.error == null &&
+                  c.rows.isEmpty &&
+                  widget.resource.kind == CatalogueKind.categories)
+                _ShopCategoriesStart(
+                  busy: c.busy,
+                  onPick: (name) async {
+                    final saved = await c.write(
+                      'POST',
+                      widget.resource.collection,
+                      widget.resource.parameters,
+                      {'name': name},
+                    );
+                    if (saved) await c.load();
+                  },
+                  onCustom: () => _edit(),
+                )
+              else if (!c.loading &&
+                  c.error == null &&
+                  c.rows.isEmpty &&
+                  widget.resource.kind == CatalogueKind.products)
+                _ShopSetupGuide(onAdd: () => _edit())
+              else if (!c.loading && c.error == null && c.rows.isEmpty)
                 DashboardEmptyState(
                   story: widget.resource.food
                       ? EmptyStory.menu
@@ -1714,6 +1736,188 @@ class CatalogueEntry extends StatelessWidget {
                 ),
                 child: Row(children: [...actions]),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// First run of a shop's products: the four setup steps in plain words, so a
+/// new vendor knows what to do and in which order.
+class _ShopSetupGuide extends StatelessWidget {
+  const _ShopSetupGuide({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  static const _steps = [
+    (
+      'Create categories',
+      'Group your items like shop aisles: Drinks, Rice & grains, Cleaning.',
+    ),
+    ('Add products', 'The items you sell, e.g. Peak Milk 400g.'),
+    ('Add sizes', 'Each pack size you sell, e.g. 400g and 900g.'),
+    ('Set price and stock', 'At your branch. Customers can then buy it.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Set up your shop in 4 steps',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 18),
+            for (var i = 0; i < _steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: scheme.primaryContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _steps[i].$1,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _steps[i].$2,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: onAdd,
+                child: const Text('Add your first product'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// First run of a shop's categories: common aisles to add with one tap, or
+/// a custom name.
+class _ShopCategoriesStart extends StatelessWidget {
+  const _ShopCategoriesStart({
+    required this.busy,
+    required this.onPick,
+    required this.onCustom,
+  });
+
+  final bool busy;
+  final ValueChanged<String> onPick;
+  final VoidCallback onCustom;
+
+  static const _suggestions = [
+    'Drinks',
+    'Rice & grains',
+    'Noodles & pasta',
+    'Cooking oil',
+    'Spices & seasoning',
+    'Snacks',
+    'Dairy',
+    'Frozen',
+    'Cleaning',
+    'Toiletries',
+    'Baby',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Start with your aisles',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Categories group your products, like aisles in a shop. Tap to add any that fit.',
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 8,
+              runSpacing: 10,
+              children: [
+                for (final name in _suggestions)
+                  ActionChip(
+                    label: Text(name),
+                    avatar: const Icon(Icons.add_rounded, size: 18),
+                    onPressed: busy ? null : () => onPick(name),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextButton(
+              onPressed: busy ? null : onCustom,
+              child: const Text('Add a different category'),
+            ),
           ],
         ),
       ),
