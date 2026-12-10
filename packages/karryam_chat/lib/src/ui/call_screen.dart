@@ -62,7 +62,7 @@ class _CallScreenState extends State<CallScreen> {
   String get _status {
     switch (c.phase) {
       case CallPhase.outgoing:
-        return 'Calling…';
+        return c.remoteRinging ? 'Ringing…' : 'Calling…';
       case CallPhase.incoming:
         return 'Incoming voice call';
       case CallPhase.connecting:

@@ -43,7 +43,11 @@ class CallController extends ChangeNotifier {
   }
 
   int _failures = 0;
-  Timer? _ringTimeout, _clearEnded;
+  Timer? _ringTimeout, _clearEnded, _invitationWatch;
+
+  /// The callee's phone is ringing (CF Meet's call.ringing), so the caller
+  /// sees "Ringing…" rather than "Calling…".
+  bool remoteRinging = false;
 
   bool get busy => phase != CallPhase.idle && phase != CallPhase.ended;
 
@@ -131,6 +135,11 @@ class CallController extends ChangeNotifier {
     }
     if (id == null || id != callId) return;
     switch (type) {
+      case 'call.ringing':
+        if (phase == CallPhase.outgoing && !remoteRinging) {
+          remoteRinging = true;
+          notifyListeners();
+        }
       case 'call.answered':
       case 'call.connected':
         if (phase == CallPhase.outgoing || phase == CallPhase.connecting) {
@@ -153,6 +162,31 @@ class CallController extends ChangeNotifier {
     }
   }
 
+  /// While a call rings here, re-check the invitation every few seconds, so a
+  /// caller who hangs up is reflected even if the live event was missed.
+  void _watchInvitation(CallInvitation invitation) {
+    _invitationWatch?.cancel();
+    _invitationWatch = Timer.periodic(const Duration(seconds: 3), (t) async {
+      if (phase != CallPhase.incoming || callId != invitation.callId) {
+        t.cancel();
+        return;
+      }
+      try {
+        final endpoint = await session.callingEndpoint();
+        final offers = await session.api.invitations(endpoint.signaling);
+        final live = offers.any(
+          (o) =>
+              o.callId == invitation.callId &&
+              o.actionable &&
+              o.expiresAt.isAfter(DateTime.now()),
+        );
+        if (!live && phase == CallPhase.incoming) _finish('Missed call');
+      } catch (_) {
+        // A failed check leaves the ring alone; the next check retries.
+      }
+    });
+  }
+
   Future<void> _recover() async {
     if (busy) return;
     try {
@@ -173,6 +207,7 @@ class CallController extends ChangeNotifier {
     peerName = name;
     phase = CallPhase.incoming;
     endedReason = null;
+    _watchInvitation(invitation);
     _ringTimeout?.cancel();
     _ringTimeout = Timer(
       invitation.expiresAt.difference(DateTime.now()) +
@@ -190,6 +225,7 @@ class CallController extends ChangeNotifier {
   Future<void> call(ChatThread thread) async {
     if (busy) return;
     phase = CallPhase.outgoing;
+    remoteRinging = false;
     peerName = thread.counterpartName;
     endedReason = null;
     muted = false;
@@ -310,6 +346,8 @@ class CallController extends ChangeNotifier {
   void _finish(String reason) {
     if (phase == CallPhase.idle || phase == CallPhase.ended) return;
     _ringTimeout?.cancel();
+    _invitationWatch?.cancel();
+    remoteRinging = false;
     phase = CallPhase.ended;
     endedReason = reason;
     final room = _room;
@@ -351,6 +389,7 @@ class CallController extends ChangeNotifier {
     _reconnect?.cancel();
     _ringTimeout?.cancel();
     _clearEnded?.cancel();
+    _invitationWatch?.cancel();
     super.dispose();
   }
 }
