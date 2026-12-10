@@ -137,7 +137,11 @@ class CommerceController extends ChangeNotifier {
         return <String, List<String>>{};
       }
     });
-    return (await catalogue)[itemRef] ?? const [];
+    final media = (await catalogue)[itemRef] ?? const <String>[];
+    // A photo added after the menu was first read must still appear, so an
+    // item without one is looked up again next time instead of staying blank.
+    if (media.isEmpty) _foodPhotos.remove(branchId);
+    return media;
   }
 
   final _shopPhotos = <String, Future<Map<String, List<String>>>>{};
@@ -165,7 +169,9 @@ class CommerceController extends ChangeNotifier {
         return <String, List<String>>{};
       }
     });
-    return (await data)[itemRef] ?? const [];
+    final media = (await data)[itemRef] ?? const <String>[];
+    if (media.isEmpty) _shopPhotos.remove(key);
+    return media;
   }
 
   bool _disposed = false;
