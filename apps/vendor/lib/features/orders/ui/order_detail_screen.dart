@@ -47,6 +47,38 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   void _update() {
     if (c.changed) widget.onChanged();
     if (mounted) setState(() {});
+    _checkPickup();
+  }
+
+  // The rider's pickup is verified once: after that the verify action is
+  // replaced by its outcome instead of staying on the screen.
+  String? _pickupStatus;
+  String? _pickupCheckedFor;
+
+  Future<void> _checkPickup() async {
+    final order = c.order;
+    final mission = order?['logistics_mission_ref']?.toString() ?? '';
+    final key = '${order?['status']}:$mission';
+    if (order == null ||
+        mission.isEmpty ||
+        !const ['READY', 'READY_FOR_PICKUP'].contains(order['status']) ||
+        _pickupCheckedFor == key) {
+      return;
+    }
+    _pickupCheckedFor = key;
+    try {
+      final response = await widget.runtime.backend.handoverApi
+          .getCommerceOrdersVendorOrderIdMissionsMissionIdHandoverStage(
+            vendorOrderId: widget.id,
+            missionId: mission,
+            stage: 'PICKUP',
+          );
+      if (mounted) {
+        setState(() => _pickupStatus = response.object['status']?.toString());
+      }
+    } catch (_) {
+      // The verify sheet reports read problems; the button stays available.
+    }
   }
 
   @override
@@ -464,6 +496,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
     );
     if (changed == true && mounted) {
+      setState(() => _pickupStatus = 'CONSUMED');
       c.changed = true;
       widget.onChanged();
       await c.load();
@@ -751,7 +784,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 const Text(
                                   'The delivery provider controls collection and delivery progress. Refresh for the latest update.',
                                 ),
-                                if (const [
+                                if (_pickupStatus == 'CONSUMED')
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 14),
+                                    child: Text(
+                                      'Pickup verified. The rider has your order.',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  )
+                                else if (const [
                                       'READY',
                                       'READY_FOR_PICKUP',
                                     ].contains(order['status']) &&
