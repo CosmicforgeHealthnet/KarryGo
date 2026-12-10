@@ -169,11 +169,21 @@ class RequestsController extends ChangeNotifier {
 
   Future<List<RequestModel>> _fetchAll(String token) async {
     final fetchGeneration = ++_fetchGeneration;
+    // A slow source must not hold back the others: each is given a few
+    // seconds, then counts as failed for this refresh (its last list is kept).
+    Future<ApiResult<List<RequestModel>>> bounded(
+      Future<ApiResult<List<RequestModel>>> call,
+    ) => call.timeout(
+      const Duration(seconds: 3),
+      onTimeout: () => const ApiFailure(
+        ApiException(code: 'timeout', message: 'This list is slow to load.'),
+      ),
+    );
     final results = await Future.wait<ApiResult<List<RequestModel>>>([
-      api.listBroadcasts(accessToken: token),
-      api.listAssignmentOffers(accessToken: token),
-      api.listOrganizationOffers(accessToken: token),
-      api.listCompanyAssignments(accessToken: token),
+      bounded(api.listBroadcasts(accessToken: token)),
+      bounded(api.listAssignmentOffers(accessToken: token)),
+      bounded(api.listOrganizationOffers(accessToken: token)),
+      bounded(api.listCompanyAssignments(accessToken: token)),
     ]);
 
     if (_disposed || fetchGeneration != _fetchGeneration) return requests;
