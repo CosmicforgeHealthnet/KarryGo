@@ -632,7 +632,7 @@ func (s *Service) UpdateBranch(ctx context.Context, actor Actor, businessID, id 
 		return Branch{}, err
 	}
 	defer tx.Rollback(ctx)
-	b, err := scanBranch(tx.QueryRow(ctx, `UPDATE vendor_branches SET brand_id=NULLIF($1,''),display_name=$2,address_line1=$3,address_line2=NULLIF($4,''),city=$5,region=$6,postal_code=NULLIF($7,''),country_code=$8,latitude=$9,longitude=$10,timezone=$11,updated_at=now(),version=version+1 WHERE id=$12 AND business_id=$13 AND version=$14 RETURNING `+branchCols, in.BrandID, in.DisplayName, in.Address.Line1, in.Address.Line2, in.Address.City, in.Address.Region, in.Address.PostalCode, in.Address.CountryCode, in.Latitude, in.Longitude, in.Timezone, id, actor.VendorID, expected))
+	b, err := scanBranch(tx.QueryRow(ctx, `UPDATE vendor_branches SET brand_id=NULLIF($1,''),display_name=$2,address_line1=$3,address_line2=NULLIF($4,''),city=$5,region=$6,postal_code=NULLIF($7,''),country_code=$8,latitude=$9,longitude=$10,timezone=COALESCE(NULLIF($11,''),timezone),updated_at=now(),version=version+1 WHERE id=$12 AND business_id=$13 AND version=$14 RETURNING `+branchCols, in.BrandID, in.DisplayName, in.Address.Line1, in.Address.Line2, in.Address.City, in.Address.Region, in.Address.PostalCode, in.Address.CountryCode, in.Latitude, in.Longitude, in.Timezone, id, actor.VendorID, expected))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Branch{}, conflict(err)
 	}
