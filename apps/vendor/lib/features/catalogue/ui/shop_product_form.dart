@@ -781,6 +781,29 @@ Future<void> setShopStock(
   required String branchId,
   required String itemId,
   required int quantity,
+}) {
+  // A branch holds one open count at a time, so quick taps wait their turn.
+  final next = _stockQueue
+      .catchError((_) {})
+      .then(
+        (_) => _setShopStock(
+          api,
+          branchId: branchId,
+          itemId: itemId,
+          quantity: quantity,
+        ),
+      );
+  _stockQueue = next;
+  return next;
+}
+
+Future<void> _stockQueue = Future.value();
+
+Future<void> _setShopStock(
+  VendorFeatureApi api, {
+  required String branchId,
+  required String itemId,
+  required int quantity,
 }) async {
   final count = (await api.request(
     'POST',
@@ -793,18 +816,30 @@ Future<void> setShopStock(
     command: VendorCommand.create(),
   )).object;
   final id = count['id'].toString();
-  await api.request(
-    'PUT',
-    '/api/v1/vendor/inventory/stocktakes/{stocktakeId}/items/{inventoryItemId}/count',
-    pathParameters: {'stocktakeId': id, 'inventoryItemId': itemId},
-    body: VendorPayload({'counted_quantity': quantity}),
-    command: VendorCommand.create(),
-  );
-  await api.request(
-    'POST',
-    '/api/v1/vendor/inventory/stocktakes/{stocktakeId}/post',
-    pathParameters: {'stocktakeId': id},
-    body: VendorPayload({}),
-    command: VendorCommand.create(),
-  );
+  try {
+    await api.request(
+      'PUT',
+      '/api/v1/vendor/inventory/stocktakes/{stocktakeId}/items/{inventoryItemId}/count',
+      pathParameters: {'stocktakeId': id, 'inventoryItemId': itemId},
+      body: VendorPayload({'counted_quantity': quantity}),
+      command: VendorCommand.create(),
+    );
+    await api.request(
+      'POST',
+      '/api/v1/vendor/inventory/stocktakes/{stocktakeId}/post',
+      pathParameters: {'stocktakeId': id},
+      command: VendorCommand.create(),
+    );
+  } catch (_) {
+    // A branch holds one open count at a time; never leave this one open.
+    try {
+      await api.request(
+        'POST',
+        '/api/v1/vendor/inventory/stocktakes/{stocktakeId}/cancel',
+        pathParameters: {'stocktakeId': id},
+        command: VendorCommand.create(),
+      );
+    } catch (_) {}
+    rethrow;
+  }
 }
