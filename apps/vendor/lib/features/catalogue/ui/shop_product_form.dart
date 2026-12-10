@@ -295,6 +295,8 @@ class _ShopProductFormState extends State<_ShopProductForm> {
             'variant_id': s.variantId,
             'operating_model': model,
             'retail_enabled': true,
+            // Out of stock stays visible, labelled, so customers know it exists.
+            'auto_hide_unavailable': false,
             'sell_unit_ids': [s.sellUnitId],
           },
         ))['id'].toString();
