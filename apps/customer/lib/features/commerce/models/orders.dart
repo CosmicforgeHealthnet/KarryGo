@@ -83,13 +83,18 @@ class OrderDelivery {
       status: readString(json, 'status'),
       deliveryType: readString(json, 'delivery_type'),
       // Older order reads carry the mission only inside the rider chat
-      // reference ("dsp-<mission>"); use it when mission_ref is absent.
+      // reference ("dsp-<mission>", or the cvm_ mission for the vendor's own
+      // riders); use it when mission_ref is absent.
       missionRef: readString(json, 'mission_ref').isNotEmpty
           ? readString(json, 'mission_ref')
           : (readOptionalString(json, 'chat_reference') ?? '').startsWith(
               'dsp-',
             )
           ? readOptionalString(json, 'chat_reference')!.substring(4)
+          : (readOptionalString(json, 'chat_reference') ?? '').startsWith(
+              'cvm_',
+            )
+          ? readOptionalString(json, 'chat_reference')!
           : '',
       rider: rider.isEmpty ? null : OrderRider.fromJson(rider),
       assignedAt: readTime(json, 'assigned_at'),
