@@ -25,6 +25,7 @@ import 'dashboard_empty_state.dart';
 import 'dashboard_format.dart';
 export 'dashboard_format.dart';
 import '../../catalogue/ui/catalogue_screen.dart';
+import '../../catalogue/ui/shop_product_form.dart';
 import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
@@ -1227,6 +1228,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         FilledButton.icon(
           onPressed: _quickOpening
               ? null
+              : type != 'Food' && c.branchId != null
+              ? _addShopProduct
               : () => _quickAdd(foodOnly: type == 'Food'),
           icon: const Icon(Icons.add_rounded),
           label: Text(type == 'Food' ? 'Add food' : 'Add product'),
@@ -1240,47 +1243,18 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             type == 'Food' ? 'Manage menus & categories' : 'Manage products',
           ),
         ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          children: [
-            if (type == 'Food')
-              TextButton.icon(
-                onPressed: () => _catalogueWorkspace(CatalogueKind.groups),
-                icon: const Icon(Icons.tune_rounded),
-                label: const Text('Extras & add-ons'),
-              ),
-            if (type != 'Food')
-              TextButton.icon(
-                onPressed: () => _catalogueWorkspace(CatalogueKind.categories),
-                icon: const Icon(Icons.category_outlined),
-                label: const Text('Categories'),
-              ),
-            if (type != 'Food' && c.branchId != null)
-              TextButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  setupRoute<void>(
-                    StockScreen(
-                      runtime: widget.runtime,
-                      branchId: c.branchId!,
-                      branchName:
-                          c.branch?['display_name']?.toString() ??
-                          'Your branch',
-                    ),
-                  ),
-                ),
-                icon: const Icon(Icons.inventory_2_outlined),
-                label: const Text('Inventory'),
-              ),
-            if (type != 'Food' && c.branchId != null)
-              TextButton.icon(
-                onPressed: () => _catalogueWorkspace(CatalogueKind.listings),
-                icon: const Icon(Icons.storefront_rounded),
-                label: const Text('Branch listings'),
-              ),
-          ],
-        ),
+        if (type == 'Food')
+          TextButton.icon(
+            onPressed: () => _catalogueWorkspace(CatalogueKind.groups),
+            icon: const Icon(Icons.tune_rounded),
+            label: const Text('Extras & add-ons'),
+          )
+        else
+          TextButton.icon(
+            onPressed: _shopTools,
+            icon: const Icon(Icons.more_horiz_rounded),
+            label: const Text('More tools'),
+          ),
         const SizedBox(height: 22),
         Text(
           type == 'Food'
@@ -1410,26 +1384,169 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      food ? 'View food categories' : 'View product variants',
+                      food ? 'View food categories' : _stockLabel(row),
                       style: TextStyle(
-                        fontSize: 11,
-                        color: KarryamColors.indigo.forInk(context),
+                        fontSize: 12,
+                        fontWeight: food ? FontWeight.w400 : FontWeight.w600,
+                        color: food
+                            ? KarryamColors.indigo.forInk(context)
+                            : _stockColor(row),
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(
-                Icons.arrow_forward_rounded,
-                color: KarryamColors.tealInk.forInk(context),
-                size: 19,
-              ),
+              if (!food && c.stock[row['id']]?.basisId != null)
+                _StockStepper(
+                  onMinus: (c.stock[row['id']]?.available ?? 0) > 0
+                      ? () => _changeStock(row, -1)
+                      : null,
+                  onPlus: () => _changeStock(row, 1),
+                )
+              else
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  color: KarryamColors.tealInk.forInk(context),
+                  size: 19,
+                ),
             ],
           ),
         ),
       ),
     ),
   );
+
+  String _stockLabel(JsonObject row) {
+    final entry = c.stock[row['id']];
+    if (entry == null) return 'Not on sale yet';
+    if (entry.available <= 0) return 'Out of stock';
+    return '${entry.available} left';
+  }
+
+  Color _stockColor(JsonObject row) {
+    final entry = c.stock[row['id']];
+    if (entry == null) return KarryamColors.indigo.forInk(context);
+    if (entry.available <= 0) return KarryamColors.error.forInk(context);
+    if (entry.available <= 5) return const Color(0xFF986000).forInk(context);
+    return KarryamColors.tealInk.forInk(context);
+  }
+
+  Future<void> _changeStock(JsonObject row, int delta) async {
+    final error = await c.changeStock(row['id'].toString(), delta);
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  Future<void> _addShopProduct() async {
+    final id = await openShopProductForm(
+      context,
+      runtime: widget.runtime,
+      branchId: c.branchId!,
+      currency: c.business['currency']?.toString() ?? 'NGN',
+    );
+    if (!mounted || id == null) return;
+    await c.loadCatalogue();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Product added. Customers can now buy it.'),
+        action: SnackBarAction(
+          label: 'Add photo',
+          onPressed: () {
+            final row = c.products.where((p) => p['id'] == id).firstOrNull;
+            if (row == null) return;
+            orderPage<void>(
+              context,
+              CatalogueDetailScreen(
+                runtime: widget.runtime,
+                resource: CatalogueResource(
+                  CatalogueKind.products,
+                  branchId: c.branchId,
+                ),
+                row: row,
+                currency: c.business['currency']?.toString() ?? 'NGN',
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _shopTools() async {
+    Widget tile(
+      IconData icon,
+      String title,
+      String subtitle,
+      VoidCallback onTap,
+    ) => ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+      leading: Icon(icon, color: KarryamColors.tealInk.forInk(context)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () {
+        Navigator.pop(context);
+        onTap();
+      },
+    );
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                'More tools',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+            ),
+            tile(
+              Icons.category_outlined,
+              'Categories',
+              'Rename or reorder your aisles',
+              () => _catalogueWorkspace(CatalogueKind.categories),
+            ),
+            if (c.branchId != null)
+              tile(
+                Icons.inventory_2_outlined,
+                'Stock records',
+                'Deliveries, counts, damaged items and transfers',
+                () => Navigator.push(
+                  context,
+                  setupRoute<void>(
+                    StockScreen(
+                      runtime: widget.runtime,
+                      branchId: c.branchId!,
+                      branchName:
+                          c.branch?['display_name']?.toString() ??
+                          'Your branch',
+                    ),
+                  ),
+                ),
+              ),
+            if (c.branchId != null)
+              tile(
+                Icons.storefront_rounded,
+                'Branch prices',
+                'Prices and order limits at this branch',
+                () => _catalogueWorkspace(CatalogueKind.listings),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<Widget> _more() => [
     SettingsHub(
       runtime: widget.runtime,
@@ -1471,4 +1588,35 @@ class _LoadingBlock extends StatelessWidget {
   const _LoadingBlock();
   @override
   Widget build(BuildContext context) => const PremiumSkeleton(rows: 2);
+}
+
+class _StockStepper extends StatelessWidget {
+  const _StockStepper({required this.onMinus, required this.onPlus});
+  final VoidCallback? onMinus, onPlus;
+  @override
+  Widget build(BuildContext context) {
+    Widget button(IconData icon, VoidCallback? onTap, String tip) => SizedBox(
+      width: 36,
+      height: 36,
+      child: IconButton(
+        tooltip: tip,
+        padding: EdgeInsets.zero,
+        onPressed: onTap,
+        icon: Icon(icon, size: 18),
+      ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFDDE9E2).forOutline(context)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          button(Icons.remove_rounded, onMinus, 'Remove one'),
+          button(Icons.add_rounded, onPlus, 'Add one'),
+        ],
+      ),
+    );
+  }
 }
