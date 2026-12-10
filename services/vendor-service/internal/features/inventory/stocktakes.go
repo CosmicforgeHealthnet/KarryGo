@@ -212,11 +212,16 @@ func (s *StockService) CreateStocktake(
 
 			query := `
                 SELECT
-                    inventory_item_id,
-                    on_hand_quantity
-                  FROM inventory_balances
-                 WHERE business_id=$1
-                   AND branch_id=$2
+                    i.id,
+                    COALESCE(b.on_hand_quantity, 0)
+                  FROM inventory_items i
+                  LEFT JOIN inventory_balances b
+                    ON b.business_id=i.business_id
+                   AND b.branch_id=i.branch_id
+                   AND b.inventory_item_id=i.id
+                 WHERE i.business_id=$1
+                   AND i.branch_id=$2
+                   AND i.status='ACTIVE'
             `
 
 			args :=
@@ -229,7 +234,7 @@ func (s *StockService) CreateStocktake(
 				StocktakeCycle {
 
 				query += `
-                   AND inventory_item_id = ANY($3)
+                   AND i.id = ANY($3)
                 `
 
 				args =
@@ -240,7 +245,7 @@ func (s *StockService) CreateStocktake(
 			}
 
 			query += `
-                 ORDER BY inventory_item_id
+                 ORDER BY i.id
             `
 
 			// The expected-quantity snapshot must be read to completion before
@@ -802,6 +807,13 @@ func (s *StockService) PostStocktake(
 
 				item :=
 					states[line.InventoryItemID]
+				if err := ensureBalanceTx(
+					ctx,
+					tx,
+					item,
+				); err != nil {
+					return err
+				}
 
 				if delta > 0 {
 					lotID, err :=
