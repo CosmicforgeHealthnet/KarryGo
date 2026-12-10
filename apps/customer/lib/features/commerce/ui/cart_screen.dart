@@ -285,7 +285,7 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               Expanded(
                 child: FigmaSecondaryButton(
-                  label: 'Find a cheaper basket',
+                  label: 'Compare prices',
                   onPressed: () {
                     if (!busy) {
                       showCheaperBasketSheet(
@@ -369,11 +369,22 @@ class _CartItemTile extends StatelessWidget {
   final VoidCallback onRemove;
   @override
   Widget build(BuildContext context) {
-    final details = [
-      if (item.variantName.isNotEmpty) item.variantName,
-      if (item.sellUnitName.isNotEmpty) item.sellUnitName,
+    // Each detail once: a size often repeats as its unit, or as the name.
+    final details = <String>[];
+    for (final part in [
+      item.variantName,
+      item.sellUnitName,
       for (final option in item.options) option.optionName,
-    ];
+    ]) {
+      final text = part.trim();
+      if (text.isEmpty ||
+          text.toLowerCase() == 'regular' ||
+          text.toLowerCase() == item.displayName.trim().toLowerCase() ||
+          details.any((d) => d.toLowerCase() == text.toLowerCase())) {
+        continue;
+      }
+      details.add(text);
+    }
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 16),
       decoration: BoxDecoration(

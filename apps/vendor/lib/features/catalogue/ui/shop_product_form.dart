@@ -48,10 +48,20 @@ class _ShopProductForm extends StatefulWidget {
 }
 
 class _ShopProductFormState extends State<_ShopProductForm> {
+  static const _weights = [
+    ('Under 1 kg', 700),
+    ('1 – 5 kg', 3000),
+    ('5 – 15 kg', 10000),
+    ('Over 15 kg', 25000),
+  ];
+
   final _name = TextEditingController();
   final _sizes = [_Size()];
   List<JsonObject> _categories = [];
   String? _categoryId, _error, _productId, _step;
+
+  /// Rough weight of one item, in grams. Riders need it to pick a vehicle.
+  int? _weight;
   int? _productVersion;
   bool _loading = true, _saving = false, _tried = false;
 
@@ -153,6 +163,7 @@ class _ShopProductFormState extends State<_ShopProductForm> {
   String? get _problem {
     if (_name.text.trim().isEmpty) return 'Enter the product name';
     if (_categoryId == null) return 'Choose a category';
+    if (_weight == null) return 'Choose how heavy one item is';
     for (var i = 0; i < _sizes.length; i++) {
       final s = _sizes[i];
       if (_sizes.length > 1 && s.name.text.trim().isEmpty) {
@@ -261,6 +272,7 @@ class _ShopProductFormState extends State<_ShopProductForm> {
             'package_level': 'EACH',
             'pack_quantity': 1,
             'retail_price_minor': price,
+            'net_weight_grams': _weight,
           },
         ))['id'].toString();
         s.sellUnitId ??= (await _send(
@@ -299,21 +311,11 @@ class _ShopProductFormState extends State<_ShopProductForm> {
           },
         ))['id'].toString();
         if (stock > 0 && !s.stocked) {
-          final receipt = await _send(
-            'POST',
-            '/api/v1/vendor/shop/inventory/receipts',
-            body: {
-              'branch_id': widget.branchId,
-              'lines': [
-                {'stock_basis_id': s.basisId, 'quantity': stock},
-              ],
-            },
-          );
-          await _send(
-            'POST',
-            '/api/v1/vendor/shop/inventory/receipts/{receiptId}/post',
-            params: {'receiptId': receipt['id'].toString()},
-            body: {},
+          await setShopStock(
+            widget.runtime.backend.inventoryApi,
+            branchId: widget.branchId,
+            itemId: s.basisId!,
+            quantity: stock,
           );
           s.stocked = true;
         }
@@ -439,6 +441,41 @@ class _ShopProductFormState extends State<_ShopProductForm> {
                       _categories.isEmpty
                           ? 'Tap New to create your first category, e.g. Drinks.'
                           : 'Choose a category.',
+                      style: TextStyle(fontSize: 12, color: scheme.error),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+                _Label('How heavy is one?'),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'So we send the right rider, bike or car.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (label, grams) in _weights)
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: _weight == grams,
+                        onSelected: _productId != null
+                            ? null
+                            : (_) => setState(() => _weight = grams),
+                      ),
+                  ],
+                ),
+                if (_tried && _weight == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Choose how heavy one item is.',
                       style: TextStyle(fontSize: 12, color: scheme.error),
                     ),
                   ),
@@ -733,5 +770,41 @@ class _NewCategoryDialogState extends State<_NewCategoryDialog> {
       ),
       FilledButton(onPressed: _submit, child: const Text('Create')),
     ],
+  );
+}
+
+/// Set how many of a shop item are in stock at a branch. A stock count is how
+/// a vendor states the number on the shelf; it lands in the same stock record
+/// checkout reserves from.
+Future<void> setShopStock(
+  VendorFeatureApi api, {
+  required String branchId,
+  required String itemId,
+  required int quantity,
+}) async {
+  final count = (await api.request(
+    'POST',
+    '/api/v1/vendor/inventory/stocktakes',
+    body: VendorPayload({
+      'branch_id': branchId,
+      'stocktake_type': 'CYCLE_COUNT',
+      'inventory_item_ids': [itemId],
+    }),
+    command: VendorCommand.create(),
+  )).object;
+  final id = count['id'].toString();
+  await api.request(
+    'PUT',
+    '/api/v1/vendor/inventory/stocktakes/{stocktakeId}/items/{inventoryItemId}/count',
+    pathParameters: {'stocktakeId': id, 'inventoryItemId': itemId},
+    body: VendorPayload({'counted_quantity': quantity}),
+    command: VendorCommand.create(),
+  );
+  await api.request(
+    'POST',
+    '/api/v1/vendor/inventory/stocktakes/{stocktakeId}/post',
+    pathParameters: {'stocktakeId': id},
+    body: VendorPayload({}),
+    command: VendorCommand.create(),
   );
 }

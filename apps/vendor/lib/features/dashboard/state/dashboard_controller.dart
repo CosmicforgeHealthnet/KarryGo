@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import '../../../app/vendor_app.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/network/vendor_command.dart';
+import '../../catalogue/ui/shop_product_form.dart';
 import '../../../core/network/vendor_response.dart';
 
 class DashboardController extends ChangeNotifier {
@@ -239,7 +239,7 @@ class DashboardController extends ChangeNotifier {
 
   /// Stock at this branch for each product: units available, and the stock
   /// record to adjust when the product has a single size.
-  Map<String, ({int available, String? basisId, int revision})> stock = {};
+  Map<String, ({int available, int onHand, String? basisId})> stock = {};
 
   Future<void> _loadStock(int generation) async {
     try {
@@ -256,35 +256,48 @@ class DashboardController extends ChangeNotifier {
           '/api/v1/vendor/shop/branches/{branchId}/inventory/balances',
           pathParameters: {'branchId': id},
         ),
+        app.inventoryApi.request(
+          'GET',
+          '/api/v1/vendor/inventory/branches/{branchId}/balances',
+          pathParameters: {'branchId': id},
+        ),
       ]);
       if (_disposed || generation != _generation) return;
       final productOf = {
         for (final l in rows(results[0].data, 'items'))
           l['id'].toString(): l['product_ref'].toString(),
       };
-      final balances = results[1].data;
+      // Shop stock records link each item to its product; the numbers come
+      // from the stock record checkout reserves from.
+      final links = results[1].data;
+      final live = {
+        for (final b in rows(results[2].data, 'items'))
+          b['inventory_item_id'].toString(): b,
+      };
       final grouped = <String, List<JsonObject>>{};
-      for (final b
-          in (balances is List ? balances : rows(balances, 'items')).map(
-            jsonObject,
-          )) {
+      for (final b in (links is List ? links : rows(links, 'items')).map(
+        jsonObject,
+      )) {
         final product = productOf[b['listing_ref']];
-        if (product != null) (grouped[product] ??= []).add(b);
+        final basis = b['stock_basis_ref']?.toString();
+        if (product == null || basis == null) continue;
+        (grouped[product] ??= []).add({
+          'stock_basis_ref': basis,
+          ...?live[basis],
+        });
       }
+      int sum(List<JsonObject> list, String key) => list.fold<int>(
+        0,
+        (total, b) => total + ((b[key] as num?)?.toInt() ?? 0),
+      );
       stock = {
         for (final e in grouped.entries)
           e.key: (
-            available: e.value.fold<int>(
-              0,
-              (sum, b) =>
-                  sum + ((b['physical_available'] as num?)?.toInt() ?? 0),
-            ),
+            available: sum(e.value, 'available'),
+            onHand: sum(e.value, 'on_hand'),
             basisId: e.value.length == 1
-                ? e.value.single['stock_basis_ref']?.toString()
+                ? e.value.single['stock_basis_ref'].toString()
                 : null,
-            revision: e.value.length == 1
-                ? (e.value.single['inventory_revision'] as num?)?.toInt() ?? 0
-                : 0,
           ),
       };
     } catch (_) {
@@ -299,21 +312,16 @@ class DashboardController extends ChangeNotifier {
     if (entry.available + delta < 0) return null;
     stock[productId] = (
       available: entry.available + delta,
+      onHand: entry.onHand + delta,
       basisId: entry.basisId,
-      revision: entry.revision + 1,
     );
     _notify();
     try {
-      await app.shopCatalogueApi.request(
-        'POST',
-        '/api/v1/vendor/shop/inventory/adjustments',
-        body: VendorPayload({
-          'stock_basis_id': entry.basisId,
-          'quantity_delta': delta,
-          'reason_code': delta > 0 ? 'FOUND_STOCK' : 'MANUAL_CORRECTION',
-          'expected_revision': entry.revision,
-        }),
-        command: VendorCommand.create(),
+      await setShopStock(
+        app.inventoryApi,
+        branchId: branchId!,
+        itemId: entry.basisId!,
+        quantity: entry.onHand + delta,
       );
       return null;
     } catch (e) {
