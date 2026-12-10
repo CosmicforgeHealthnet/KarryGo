@@ -121,10 +121,28 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
     });
     final expiry = code.expiresAt;
     if (expiry != null && expiry.isAfter(DateTime.now())) {
-      _expiryTimer = Timer(expiry.difference(DateTime.now()), () {
-        if (mounted) setState(() {});
-      });
+      _expiryTimer = Timer(expiry.difference(DateTime.now()), _renewExpired);
+    } else if (expiry != null) {
+      _renewExpired();
     }
+  }
+
+  // Codes expire after a few minutes, often before the rider arrives. A
+  // platform code is renewed for the customer instead of asking them to.
+  DateTime? _lastAutoRenew;
+
+  void _renewExpired() {
+    if (!mounted) return;
+    final now = DateTime.now();
+    final recent =
+        _lastAutoRenew != null &&
+        now.difference(_lastAutoRenew!) < const Duration(seconds: 30);
+    if (widget.vendorOwned || recent) {
+      setState(() {});
+      return;
+    }
+    _lastAutoRenew = now;
+    _resend();
   }
 
   Future<void> _resend() async {
