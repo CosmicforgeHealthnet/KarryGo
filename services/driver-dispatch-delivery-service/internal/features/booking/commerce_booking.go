@@ -24,11 +24,12 @@ type commerceBookingResolver interface {
 }
 
 // CommerceBookingFor returns the booking behind a commerce mission, only for
-// the customer who owns it. The mission is matched by either reference.
+// the customer who owns it. The mission is matched by any of its references,
+// including the plan slot the customer's order carries.
 func (r *PostgresRepository) CommerceBookingFor(ctx context.Context, customerID, missionRef string) (string, error) {
 	var bookingID string
 	err := r.db.QueryRow(ctx, `SELECT booking_id::text FROM commerce_missions
-		WHERE (canonical_ref=$2 OR mission_ref=$2) AND customer_id::text=$1
+		WHERE (canonical_ref=$2 OR mission_ref=$2 OR mission_slot_ref=$2) AND customer_id::text=$1
 		ORDER BY created_at DESC LIMIT 1`, customerID, missionRef).Scan(&bookingID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", apperrors.NotFound("Delivery was not found.", nil)
