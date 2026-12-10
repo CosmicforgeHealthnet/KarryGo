@@ -239,57 +239,112 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final reasons = groups
         .map((group) => deliveryReasonText(group.reasonCode))
         .toSet();
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Icon(
-          Icons.delivery_dining_outlined,
-          size: 56,
-          color: customerColor(
-            context,
-            CustomerFigmaColors.muted,
-            role: CustomerColorRole.foreground,
+    final muted = customerColor(
+      context,
+      CustomerFigmaColors.muted,
+      role: CustomerColorRole.foreground,
+    );
+    final others = [
+      for (final speed in DeliverySpeed.values)
+        if (speed != checkout.speed) speed,
+    ];
+    // One centred group: what happened, the speeds still worth trying, and a
+    // quiet way back. The screen stays balanced instead of top-heavy.
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight - 40),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: customerColor(
+                    context,
+                    const Color(0xFFEAF3F1),
+                    role: CustomerColorRole.surface,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.delivery_dining_outlined,
+                  size: 34,
+                  color: muted,
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'We cannot deliver this order',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              for (final reason
+                  in reasons.isEmpty ? {deliveryReasonText('')} : reasons)
+                Text(
+                  reason,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, height: 1.4, color: muted),
+                ),
+              if (others.isNotEmpty) ...[
+                const SizedBox(height: 28),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Try another delivery speed',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: muted,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                CommerceCard(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < others.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            others[i].label,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            others[i].detail,
+                            style: TextStyle(fontSize: 13, color: muted),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: muted,
+                          ),
+                          onTap: () => _controller.changeSpeed(others[i]),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              TextButton(
+                onPressed: () async {
+                  if (await _leave() && mounted) {
+                    Navigator.of(this.context).pop();
+                  }
+                },
+                child: const Text('Back to cart'),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        const Text(
-          'We cannot deliver this order',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        for (final reason
-            in reasons.isEmpty ? {deliveryReasonText('')} : reasons)
-          Text(
-            reason,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: customerColor(
-                context,
-                CustomerFigmaColors.muted,
-                role: CustomerColorRole.foreground,
-              ),
-            ),
-          ),
-        const SizedBox(height: 20),
-        const CommerceSectionTitle('Try another delivery speed'),
-        for (final speed in DeliverySpeed.values)
-          if (speed != checkout.speed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FigmaSecondaryButton(
-                label: speed.label,
-                onPressed: () => _controller.changeSpeed(speed),
-              ),
-            ),
-        const SizedBox(height: 8),
-        FigmaPrimaryButton(
-          label: 'Back to cart',
-          onPressed: () async {
-            if (await _leave() && mounted) Navigator.of(context).pop();
-          },
-        ),
-      ],
+      ),
     );
   }
 
