@@ -552,7 +552,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
         children: [
           const Text(
             'Who is receiving it?',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           ChoiceList<bool>(
             options: const [false, true],

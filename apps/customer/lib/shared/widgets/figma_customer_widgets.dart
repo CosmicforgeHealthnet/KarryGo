@@ -330,11 +330,30 @@ class FigmaTextField extends StatelessWidget {
               borderRadius: BorderRadius.circular(radius),
               borderSide: BorderSide.none,
             ),
+            // A visible edge, so a field always reads as something to type in.
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(radius),
-              borderSide: BorderSide.none,
+              borderSide: BorderSide(
+                color: customerColor(
+                  context,
+                  const Color(0xFFD5DEDB),
+                  role: CustomerColorRole.border,
+                ),
+              ),
             ),
-            focusedBorder: focusedBorder,
+            focusedBorder: isGrey
+                ? OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(radius),
+                    borderSide: BorderSide(
+                      color: customerColor(
+                        context,
+                        CustomerFigmaColors.primary,
+                        role: CustomerColorRole.border,
+                      ),
+                      width: 1.5,
+                    ),
+                  )
+                : focusedBorder,
           ),
         ),
       ],
