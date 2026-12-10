@@ -233,7 +233,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         if (order.activeRider case final rider?)
           _riderCard(rider, order.activeDelivery?.chatReference),
         if (order.activeDelivery case final delivery?
-            when delivery.deliveryType == OrderDelivery.platformDelivery &&
+            when delivery.isPlatform &&
                 delivery.missionRef.isNotEmpty &&
                 !order.isTerminal)
           FoodLiveMap(
@@ -365,15 +365,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         if (vendorOrder.delivery case final delivery?
             when delivery.canShowDeliveryCode &&
                 seenMissions.add(delivery.missionRef) &&
-                (delivery.deliveryType == OrderDelivery.platformDelivery ||
-                    delivery.deliveryType == OrderDelivery.vendorOwnedDelivery))
+                (delivery.isPlatform || delivery.isVendorOwned))
           CommerceDeliveryCodeCard(
             key: ValueKey(delivery.missionRef),
             missionRef: delivery.missionRef,
             accessToken: widget.scope.controller.accessToken,
             apiBaseUrl: CustomerAppConfig.fromEnvironment().dispatchApiBaseUrl,
-            vendorOwned:
-                delivery.deliveryType == OrderDelivery.vendorOwnedDelivery,
+            vendorOwned: delivery.isVendorOwned,
           ),
     ];
   }

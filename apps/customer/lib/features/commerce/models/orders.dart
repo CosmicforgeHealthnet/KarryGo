@@ -133,8 +133,16 @@ class OrderDelivery {
   bool get isReturning => status == returning;
   bool get isReturned => status == returned;
   bool get isReturn => isReturning || isReturned;
-  bool get canShowDeliveryCode =>
-      status == pickedUp && missionRef.isNotEmpty;
+  // The order read does not always name the delivery type; the vendor's own
+  // riders carry cvm_ mission references and Karryam riders everything else.
+  bool get isVendorOwned =>
+      deliveryType == vendorOwnedDelivery ||
+      (deliveryType.isEmpty && missionRef.startsWith('cvm_'));
+  bool get isPlatform =>
+      deliveryType == platformDelivery ||
+      (deliveryType.isEmpty && missionRef.isNotEmpty && !isVendorOwned);
+
+  bool get canShowDeliveryCode => status == pickedUp && missionRef.isNotEmpty;
 
   /// How far an active delivery has got; -1 when not active.
   int get rank => switch (status) {
