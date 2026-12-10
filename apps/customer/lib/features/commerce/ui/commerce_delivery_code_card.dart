@@ -1,10 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../data/commerce_delivery_handover_api.dart';
-import 'widgets/commerce_widgets.dart';
+import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 
 /// Shows the receiver's delivery code only while the rider is carrying the
 /// order. Pickup credentials remain in the vendor/provider handover screens.
@@ -38,9 +37,6 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
   Timer? _expiryTimer;
   bool _loading = false;
   bool _resending = false;
-
-  bool get _expired =>
-      _deliveryCode?.expiresAt?.isBefore(DateTime.now()) ?? false;
 
   @override
   void initState() {
@@ -177,99 +173,19 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
   @override
   Widget build(BuildContext context) {
     final code = _deliveryCode;
-    final expired = _expired;
-    final canResend =
-        !widget.vendorOwned && (expired || _error?.statusCode == 409);
+    final loadingFirst = code == null && (_loading || _error == null);
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-      child: CommerceCard(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Your delivery code',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 6),
-                  if (code != null && !expired) ...[
-                    Row(
-                      children: [
-                        Text(
-                          code.code,
-                          style: Theme.of(context).textTheme.headlineMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 6,
-                              ),
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          tooltip: 'Copy code',
-                          icon: const Icon(Icons.copy_rounded, size: 20),
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: code.code));
-                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                              const SnackBar(
-                                content: Text('Delivery code copied'),
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Give this code to your rider only after you receive your order.',
-                    ),
-                    if (code.expiresAt != null)
-                      Text(
-                        'Expires ${TimeOfDay.fromDateTime(code.expiresAt!.toLocal()).format(context)}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                  ] else if (expired)
-                    Text(
-                      widget.vendorOwned
-                          ? 'This code has expired. Ask the vendor to resend it.'
-                          : 'This code has expired. Request a new one.',
-                    )
-                  else if (_loading)
-                    const Text('Loading your delivery code...')
-                  else
-                    Text(
-                      _error?.statusCode == 404
-                          ? 'Your code will appear when the rider has collected your order.'
-                          : _error?.message ??
-                                'Your delivery code could not be loaded.',
-                    ),
-                  if (canResend) ...[
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: _resending ? null : _resend,
-                      child: Text(
-                        _resending ? 'Requesting…' : 'Request a new code',
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: 'Refresh code',
-              onPressed: _loading || _resending ? null : _load,
-              icon: _loading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
+      child: CosmicforgeLogisticsVerificationCodeCard(
+        title: 'Your delivery code',
+        subtitle:
+            'Give this code to your rider only after you receive your order.',
+        code: code?.code,
+        expiresAt: code?.expiresAt,
+        isLoading: loadingFirst || (_resending && code == null),
+        errorMessage: code == null ? _error?.message : null,
+        onResend: widget.vendorOwned ? null : _resend,
+        canResend: !_resending,
       ),
     );
   }
