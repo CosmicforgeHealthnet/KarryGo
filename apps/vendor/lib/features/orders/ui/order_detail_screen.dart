@@ -94,7 +94,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final preferred = switch (c.order?['status']) {
       'CREATED' || 'PAID' || 'SENT_TO_VENDOR' => 'accept',
       'ACCEPTED' => c.order?['domain'] == 'SHOP' ? 'picking' : 'preparing',
-      'PREPARING' => c.order?['domain'] == 'SHOP' ? 'picking' : 'ready',
+      // Food goes straight from preparing to ready for pickup.
+      'PREPARING' =>
+        c.order?['domain'] == 'SHOP' ? 'picking' : 'ready-for-pickup',
       'PICKING' => 'pack',
       'PACKING' => 'ready-for-pickup',
       'READY' || 'READY_FOR_PICKUP' => 'pickup',
@@ -103,7 +105,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       'DELIVERED' => 'complete',
       _ => '',
     };
-    return actions.where((a) => a.route == preferred).firstOrNull;
+    // One clear next step: the expected one, else the first valid move so an
+    // order in an unusual state is never left without a way forward.
+    return actions.where((a) => a.route == preferred).firstOrNull ??
+        actions.where((a) => !a.destructive).firstOrNull;
   }
 
   bool _presenting = false;
@@ -527,7 +532,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Widget build(BuildContext context) {
     final order = c.order;
     final destructive = actions.where((a) => a.destructive).toList();
-    final other = actions.where((a) => !a.destructive && a != primary).toList();
     return PopScope(
       canPop: !c.busy,
       child: Scaffold(
@@ -870,16 +874,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             label: const Text('Reports and issues'),
                           ),
                         ),
-                        if (other.isNotEmpty)
-                          OrderSection(
-                            title: 'Available actions',
-                            icon: Icons.touch_app_outlined,
-                            child: Column(
-                              children: [
-                                for (final action in other) _actionRow(action),
-                              ],
-                            ),
-                          ),
                       ],
                     ],
                   ),
@@ -955,54 +949,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   bool _can(OrderAction action) =>
       c.can('/api/v1/vendor/commerce/orders/{vendorOrderId}/${action.route}');
-  Widget _actionRow(OrderAction action) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: (KarryamColors.mint.withValues(alpha: .5)).forSurface(context),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: _can(action) ? () => _confirm(action) : null,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(
-                orderActionIcon(action.route),
-                color:
-                    (_can(action) ? KarryamColors.tealInk : KarryamColors.gray)
-                        .forInk(context),
-                size: 23,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      action.label,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      orderActionHint(action.route),
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: KarryamColors.tealInk.forInk(context),
-                size: 18,
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
   Widget _detail(IconData icon, String label, String value) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: Row(
