@@ -140,6 +140,13 @@ func rateLimitKeys(c *gin.Context) []string {
 		}
 	}
 	if caller := c.GetString(ServiceCallerKey); caller != "" {
+		// An authenticated service reading on behalf of one provider (a
+		// rider's assignments and offers) is bounded per provider. A single
+		// shared service bucket let one busy rider app throttle every rider's
+		// job list, so new requests reached riders late.
+		if provider := c.Param("providerId"); provider != "" {
+			return append(keys, "svc:"+caller+":provider:"+provider)
+		}
 		keys = append(keys, "svc:"+caller)
 	}
 	keys = append(keys, "ip:"+c.ClientIP())
