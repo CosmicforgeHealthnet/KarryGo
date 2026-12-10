@@ -243,12 +243,20 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           ),
         ..._deliveryCodeCards(order),
         if (eta != null && eta.available && !order.isTerminal)
-          _Banner(
-            icon: Icons.schedule,
-            tone: eta.delayed ? PillTone.warning : PillTone.neutral,
-            title: 'Arriving ${_window(eta)}',
-            body: eta.delayed ? 'Running a little late.' : null,
-          ),
+          // A window that has already passed is not shown as a promise.
+          eta.latest != null && eta.latest!.isBefore(DateTime.now())
+              ? const _Banner(
+                  icon: Icons.schedule,
+                  tone: PillTone.warning,
+                  title: 'Running late',
+                  body: 'Your order is on its way and will arrive soon.',
+                )
+              : _Banner(
+                  icon: Icons.schedule,
+                  tone: eta.delayed ? PillTone.warning : PillTone.neutral,
+                  title: 'Arriving ${_window(eta)}',
+                  body: eta.delayed ? 'Running a little late.' : null,
+                ),
         if (_order.error != null) InlineError(_order.error!),
         if (_order.change case final change?)
           if (change.awaitingApproval)
