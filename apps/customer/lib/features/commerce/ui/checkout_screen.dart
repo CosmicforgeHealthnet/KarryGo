@@ -218,11 +218,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             title: Text(line.displayName),
             subtitle: Text(
-              line.hasProblem
-                  ? (line.reasonDetail.isEmpty
-                        ? 'Not available'
-                        : '${line.reasonDetail}. You asked for ${line.quantity}.')
-                  : 'Price is now ${money(line.unitPriceMinor)}',
+              !line.hasProblem
+                  ? 'Price is now ${money(line.unitPriceMinor)}'
+                  // Only the stock reason is written for customers; any
+                  // other server detail is technical.
+                  : line.reasonCode == 'INSUFFICIENT_STOCK' &&
+                        line.reasonDetail.isNotEmpty
+                  ? '${line.reasonDetail}. You asked for ${line.quantity}.'
+                  : 'Not available right now',
             ),
           ),
         const SizedBox(height: 16),
