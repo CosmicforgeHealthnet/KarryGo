@@ -91,9 +91,27 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
 
   Widget _stop(String label, String value, bool pickup) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    leading: CustomerIcon(
-      pickup ? CustomerSymbol.pin : CustomerSymbol.arrow,
-      size: 22,
+    // A filled dot for where it starts, a ring for where it goes.
+    leading: Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+        shape: BoxShape.circle,
+      ),
+      child: Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: pickup ? Theme.of(context).colorScheme.primary : null,
+          border: Border.all(
+            color: Theme.of(context).colorScheme.primary,
+            width: 3,
+          ),
+        ),
+      ),
     ),
     title: Text(
       label,
@@ -105,7 +123,7 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
     subtitle: Padding(
       padding: const EdgeInsets.only(top: 5),
       child: Text(
-        isReadableAddress(value) ? value : 'Choose an address',
+        isReadableAddress(value) ? readableAddress(value) : 'Choose an address',
         style: TextStyle(
           fontSize: 16,
           height: 1.4,
