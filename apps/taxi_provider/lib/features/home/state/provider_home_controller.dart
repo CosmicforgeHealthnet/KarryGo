@@ -9,7 +9,9 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../auth/data/provider_auth_api.dart';
 import '../../auth/state/provider_auth_controller.dart';
 import '../../../core/alerts/request_alert.dart';
+import '../../../core/alerts/request_notification.dart';
 import '../../../core/location/online_location_tracker.dart';
+import '../../../core/format/money_format.dart';
 import '../data/provider_api.dart';
 import '../models/provider_booking.dart';
 
@@ -91,9 +93,11 @@ class ProviderHomeController extends ChangeNotifier {
   Timer? _pollTimer;
   Timer? _heartbeatTimer;
   final _requestAlert = RequestAlert();
+  final _requestNotification = RequestNotification();
   final _alertedRequestIds = <String>{};
   final _location = OnlineLocationTracker(appName: 'Karryam Driver');
   DateTime? _lastHeartbeatAt;
+  bool _backgroundAllowanceAsked = false;
 
   ProviderHomeState _state = const ProviderHomeState();
   ProviderHomeState get state => _state;
@@ -119,13 +123,24 @@ class ProviderHomeController extends ChangeNotifier {
     final waiting = {for (final b in next.offers) b.id};
     if (waiting.isEmpty || !next.online) {
       _requestAlert.stop();
+      unawaited(_requestNotification.cancel());
       return;
     }
     final fresh = waiting.difference(_alertedRequestIds);
     if (fresh.isNotEmpty) {
       _alertedRequestIds.addAll(fresh);
       _requestAlert.start();
+      unawaited(_showRequestNotification(next.offers));
     }
+  }
+
+  /// Mirrors the ringtone into the system tray, so a request is visible and
+  /// one tap away even when the driver is on another screen or has the phone
+  /// in a pocket. Describes the newest offer and says how many are waiting.
+  Future<void> _showRequestNotification(List<ProviderBooking> offers) async {
+    final text = requestNotificationText(offers);
+    if (text == null) return;
+    await _requestNotification.show(title: text.title, body: text.body);
   }
 
   String? _token() => _auth.state.accessToken;
@@ -268,6 +283,7 @@ class ProviderHomeController extends ChangeNotifier {
       if (next.online) {
         _startHeartbeat();
         _startPolling();
+        unawaited(_ensureBackgroundAllowance());
         onWentOnline?.call();
       } else {
         _stopHeartbeat();
@@ -277,6 +293,39 @@ class ProviderHomeController extends ChangeNotifier {
       // service's own message names the specific reason, so surface it
       // verbatim rather than a generic failure.
       _emit(_state.copyWith(isTogglingOnline: false, error: e.message));
+    }
+  }
+
+  /// Asks once to be exempt from battery optimisation.
+  ///
+  /// The location foreground service is not enough on its own. Several OEM
+  /// power managers (Honor/Huawei, Xiaomi, Oppo) demote a backgrounded app to
+  /// a cached, capability-less process even while it holds a foreground
+  /// service -- observed on an Honor handset as curProcState=CACHED_EMPTY with
+  /// the service still reporting isForeground=true. Dart timers then stop, the
+  /// heartbeat dies, and the server drops the driver from matching ~90 s later
+  /// while the app still says "Online". The exemption is what keeps the
+  /// process scheduled.
+  ///
+  /// Asked only once per session and never blocking: a driver who declines
+  /// still works normally with the app open, and is told what they lose.
+  Future<void> _ensureBackgroundAllowance() async {
+    if (_backgroundAllowanceAsked) return;
+    _backgroundAllowanceAsked = true;
+    try {
+      if (await Permission.ignoreBatteryOptimizations.isGranted) return;
+      final result = await Permission.ignoreBatteryOptimizations.request();
+      if (result.isGranted) return;
+      _emit(
+        _state.copyWith(
+          notice:
+              'Battery saver may stop requests reaching you when the app is in '
+              'the background. Allow unrestricted battery use for Karryam '
+              'Driver to keep receiving trips.',
+        ),
+      );
+    } catch (_) {
+      // No permission plugin (tests) or an OEM with no such setting.
     }
   }
 
@@ -601,8 +650,35 @@ class ProviderHomeController extends ChangeNotifier {
   @override
   void dispose() {
     _requestAlert.stop();
+    unawaited(_requestNotification.cancel());
     _stopPolling();
     _stopHeartbeat();
     super.dispose();
   }
+}
+
+/// The tray copy for a set of waiting offers, or null when none wait.
+///
+/// Pure so the wording can be pinned by a test without a notification plugin.
+({String title, String body})? requestNotificationText(
+  List<ProviderBooking> offers,
+) {
+  if (offers.isEmpty) return null;
+  final booking = offers.first;
+  final pickup = booking.pickup?.address ?? '';
+  final fare = booking.displayFareKobo;
+  final parts = <String>[
+    if (fare > 0) formatNaira(fare),
+    if (pickup.isNotEmpty) 'Pickup: $pickup',
+  ];
+  final extra = offers.length - 1;
+  if (extra > 0) {
+    parts.add(extra == 1 ? '1 more waiting' : '$extra more waiting');
+  }
+  return (
+    title: booking.isParcel ? 'New parcel request' : 'New trip request',
+    body: parts.isEmpty
+        ? 'Open Karryam Driver to accept or decline.'
+        : parts.join(' \u00b7 '),
+  );
 }
