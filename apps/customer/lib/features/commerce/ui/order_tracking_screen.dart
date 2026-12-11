@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../../../core/config/customer_app_config.dart';
 import '../data/commerce_delivery_handover_api.dart';
+import 'order_rating.dart';
 import '../models/orders.dart';
 import 'commerce_delivery_code_card.dart';
 import '../models/storefront.dart';
@@ -206,9 +207,26 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   Widget _body(ParentOrder order) {
     final eta = _order.eta;
     final cases = _order.openCases;
+    final delivered = order.vendorOrders
+        .where((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED')
+        .firstOrNull;
+    final ratedDelivery = delivered?.delivery;
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
       children: [
+        if (delivered != null)
+          OrderRatingCard(
+            key: ValueKey('rate-${order.id}'),
+            order: order,
+            api: widget.scope.controller.api,
+            accessToken: widget.scope.controller.accessToken,
+            missionRef:
+                ratedDelivery != null &&
+                    ratedDelivery.isPlatform &&
+                    ratedDelivery.missionRef.isNotEmpty
+                ? ratedDelivery.missionRef
+                : null,
+          ),
         _Banner(
           icon: order.anyNoRider
               ? Icons.info_outline

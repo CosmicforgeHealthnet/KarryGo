@@ -446,6 +446,68 @@ class CommerceApi {
         .toList(growable: false);
   }
 
+  /// The customer's own ratings on one order (one per shop or restaurant).
+  Future<List<Map<String, dynamic>>> orderReviews({
+    required String accessToken,
+    required String orderId,
+  }) async {
+    final data = await _send(
+      'GET',
+      '/orders/$orderId/reviews',
+      accessToken: accessToken,
+    );
+    final items = data['items'];
+    return items is List
+        ? items.whereType<Map>().map(Map<String, dynamic>.from).toList()
+        : const [];
+  }
+
+  /// Rates the shop or restaurant behind one delivered vendor order.
+  Future<void> submitOrderReview({
+    required String accessToken,
+    required String orderId,
+    required String vendorOrderId,
+    required int rating,
+    List<String> tags = const [],
+    String comment = '',
+  }) async {
+    await _send(
+      'POST',
+      '/orders/$orderId/reviews',
+      accessToken: accessToken,
+      idempotencyKey: newIdempotencyKey(),
+      body: {
+        'vendor_order_id': vendorOrderId,
+        'rating': rating,
+        'tags': tags,
+        'comment': comment,
+      },
+    );
+  }
+
+  /// Average rating and count for each rated branch.
+  Future<Map<String, ({double average, int count})>> branchRatings({
+    required String accessToken,
+    required List<String> branchIds,
+  }) async {
+    if (branchIds.isEmpty) return const {};
+    final data = await _send(
+      'GET',
+      '/branch-ratings',
+      accessToken: accessToken,
+      query: {'branch_ids': branchIds.take(100).join(',')},
+    );
+    final items = data['items'];
+    return {
+      if (items is List)
+        for (final item in items.whereType<Map>())
+          item['branch_id'].toString(): (
+            average: (item['average'] as num?)?.toDouble() ?? 0,
+            count: (item['count'] as num?)?.toInt() ?? 0,
+          ),
+    };
+  }
+
   Future<ParentOrder> getOrder({
     required String accessToken,
     required String orderId,
