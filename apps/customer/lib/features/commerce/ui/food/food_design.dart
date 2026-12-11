@@ -1,4 +1,5 @@
 import '../../data/commerce_media.dart';
+import '../store_rating.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -205,6 +206,8 @@ class FoodRestaurantCard extends StatelessWidget {
                   size: 19,
                   color: Theme.of(context).colorScheme.primary,
                 ),
+              const SizedBox(width: 8),
+              StoreRatingBadge(branchId: store.branchId),
             ],
           ),
           const SizedBox(height: 5),

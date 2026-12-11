@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../ui/store_rating.dart';
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/foundation.dart';
@@ -197,6 +198,7 @@ class CommerceController extends ChangeNotifier {
        _walletApi = walletApi,
        _checkoutMemory = checkoutMemory ?? const FlutterSecureStorage() {
     CommerceMedia.configure(apiBaseUrl: api.baseUrl, accessToken: accessToken);
+    StoreRatings.configure(api: api, accessToken: accessToken);
   }
 
   final CommerceApi _api;
