@@ -213,3 +213,23 @@ func (s *Service) readinessQuiet(ctx context.Context, current Orchestration) boo
 	}
 	return false
 }
+
+// EvaluateForOrder re-plans, now, every delivery that picks up from one vendor
+// order. It is the event-driven path; RunEvaluationPass remains the safety net
+// for anything this misses.
+func (s *Service) EvaluateForOrder(ctx context.Context, vendorOrderID string) error {
+	if s == nil || !s.jitEnabled {
+		return nil
+	}
+	ids, err := s.repo.MarkDueForOrder(ctx, vendorOrderID)
+	if err != nil {
+		return err
+	}
+	var first error
+	for _, id := range ids {
+		if _, err := s.Evaluate(ctx, id); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}

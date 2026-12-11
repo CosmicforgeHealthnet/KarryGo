@@ -449,6 +449,21 @@ func (s *Service) Advance(
 	reasonCode string,
 	expectedVersion int64,
 ) (VendorOrder, ParentOrder, error) {
+	order, parent, err := s.advance(ctx, actor, vendorOrderID, transition, reasonCode, expectedVersion)
+	if err == nil {
+		s.notifyOrderProgress(order.ID)
+	}
+	return order, parent, err
+}
+
+func (s *Service) advance(
+	ctx context.Context,
+	actor Actor,
+	vendorOrderID string,
+	transition Transition,
+	reasonCode string,
+	expectedVersion int64,
+) (VendorOrder, ParentOrder, error) {
 	scope, err := s.authorize(ctx, actor, PermOrdersManage)
 	if err != nil {
 		return VendorOrder{}, ParentOrder{}, err

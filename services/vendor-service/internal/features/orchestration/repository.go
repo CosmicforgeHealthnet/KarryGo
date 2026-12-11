@@ -430,3 +430,30 @@ func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
+
+// MarkDueForOrder makes every open orchestration that picks up from one vendor
+// order due now, and returns their ids. An order that just became ready must
+// not wait out the evaluation interval before its delivery is considered.
+func (r *Repository) MarkDueForOrder(ctx context.Context, vendorOrderID string) ([]string, error) {
+	rows, err := r.db.Query(ctx, `
+		UPDATE vendor_fulfilment_orchestrations o
+		   SET next_evaluation_at=now(), updated_at=now()
+		  FROM vendor_orchestration_pickups p
+		 WHERE p.orchestration_id=o.id
+		   AND p.vendor_order_id=$1
+		   AND o.state IN ('PENDING_REQUIREMENTS','PLANNED','WAITING_READINESS','WARM_MATCH','COMMIT_DUE')
+		RETURNING o.id`, vendorOrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

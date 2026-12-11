@@ -404,3 +404,25 @@ func classifyCommitFailure(err error) commitFailureClass {
 func PlanningDeadlineFor(execution MissionExecution) time.Time {
 	return execution.PromisedBy
 }
+
+// OrderProgressObserver is an optional LogisticsPlanner capability: it hears
+// that a vendor order changed state, so a delivery waiting on that order is
+// re-planned now instead of at the planner's next periodic pass. Without it,
+// the periodic pass still catches every order, just later.
+type OrderProgressObserver interface {
+	OrderProgressed(ctx context.Context, vendorOrderID string)
+}
+
+// notifyOrderProgress runs after the order change is committed and never holds
+// up the vendor's request: re-planning may call other services.
+func (s *Service) notifyOrderProgress(vendorOrderID string) {
+	observer, ok := s.logisticsPlanner.(OrderProgressObserver)
+	if !ok || observer == nil || strings.TrimSpace(vendorOrderID) == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		observer.OrderProgressed(ctx, vendorOrderID)
+	}()
+}
