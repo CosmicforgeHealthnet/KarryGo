@@ -1490,7 +1490,7 @@ func (s *Service) ListPriceHistory(ctx context.Context, actor Actor, scope Scope
 	}
 	return versions, hasMore, nil
 }
-
+
 // Listing stock modes.
 const (
 	StockTracked   = "TRACKED"
