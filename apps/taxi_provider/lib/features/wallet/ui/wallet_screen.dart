@@ -105,60 +105,44 @@ class _WalletScreenState extends State<WalletScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: KarryamColors.navy,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Available to withdraw',
-                          style: TextStyle(color: Color(0xFFCED2DA)),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          formatNaira(balance.availableKobo),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 32,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (balance.pendingKobo > 0) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            '${formatNaira(balance.pendingKobo)} pending',
-                            style: const TextStyle(color: Color(0xFFCED2DA)),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: balance.availableKobo <= 0
-                              ? null
-                              : () => _open(
-                                  WithdrawScreen(
-                                    api: widget.api,
-                                    availableKobo: balance.availableKobo,
-                                    accounts: accounts,
-                                  ),
-                                ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: KarryamColors.teal,
-                            foregroundColor: KarryamColors.navy,
-                          ),
-                          child: const Text('Withdraw'),
-                        ),
-                      ],
+                  _BalanceCard(
+                    availableKobo: balance.availableKobo,
+                    pendingKobo: balance.pendingKobo,
+                    // Withdrawing needs both money and somewhere to send it.
+                    // Opening the form with no account only to reject it at
+                    // the end wastes the driver's time, so the reason is said
+                    // up front instead.
+                    disabledReason: balance.availableKobo <= 0
+                        ? 'Earnings appear here once a trip is settled.'
+                        : accounts.isEmpty
+                        ? 'Add a payout account to withdraw.'
+                        : null,
+                    onWithdraw: () => _open(
+                      WithdrawScreen(
+                        api: widget.api,
+                        availableKobo: balance.availableKobo,
+                        accounts: accounts,
+                      ),
                     ),
                   ),
                   const KarryamSectionTitle('Payout accounts'),
                   if (accounts.isEmpty)
-                    Text(
-                      'Add a bank account to withdraw your earnings.',
-                      style: TextStyle(color: colors.textMuted),
+                    KarryamPanel(
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.account_balance_outlined,
+                            color: colors.textMuted,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Add a bank account to withdraw your earnings.',
+                              style: TextStyle(color: colors.textMuted),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   for (final account in accounts)
                     Padding(
@@ -167,9 +151,18 @@ class _WalletScreenState extends State<WalletScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
                         child: Row(
                           children: [
-                            Icon(
-                              Icons.account_balance_outlined,
-                              color: colors.primary,
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: colors.primaryTint,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(
+                                Icons.account_balance_outlined,
+                                size: 19,
+                                color: colors.primary,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -227,6 +220,141 @@ class _WalletScreenState extends State<WalletScreen> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// The wallet's hero card: what the driver has earned, and the one action on
+/// it.
+///
+/// It stays on the brand gradient in both themes. That is deliberate rather
+/// than an oversight: it is the one surface on the screen that should read as
+/// a balance rather than as another list row, and inverting it in light mode
+/// would leave the screen with no focal point. Everything around it is themed.
+class _BalanceCard extends StatelessWidget {
+  const _BalanceCard({
+    required this.availableKobo,
+    required this.pendingKobo,
+    required this.disabledReason,
+    required this.onWithdraw,
+  });
+
+  final int availableKobo;
+  final int pendingKobo;
+
+  /// Why withdrawing is unavailable, or null when it is available.
+  final String? disabledReason;
+  final VoidCallback onWithdraw;
+
+  @override
+  Widget build(BuildContext context) {
+    const faint = Color(0xFFCED2DA);
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: KarryamColors.of(context).radialBlue,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: KarryamColors.navy.withValues(alpha: .22),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 17,
+                color: KarryamColors.teal,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'AVAILABLE TO WITHDRAW',
+                style: TextStyle(
+                  color: faint,
+                  fontSize: 11,
+                  letterSpacing: 1.4,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              formatNaira(availableKobo),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 36,
+                fontWeight: FontWeight.w700,
+                height: 1.1,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          // Pending is always shown, including at zero. Hiding it meant a
+          // driver whose fare had not settled yet saw no sign the money
+          // existed, which reads as missing earnings rather than as a wait.
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.schedule_outlined,
+                  size: 15,
+                  color: faint,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    pendingKobo > 0
+                        ? '${formatNaira(pendingKobo)} still settling'
+                        : 'Nothing pending',
+                    style: const TextStyle(color: faint, fontSize: 12.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: disabledReason == null ? onWithdraw : null,
+              icon: const Icon(Icons.arrow_outward, size: 18),
+              label: const Text('Withdraw'),
+              style: FilledButton.styleFrom(
+                backgroundColor: KarryamColors.teal,
+                foregroundColor: KarryamColors.navy,
+                disabledBackgroundColor: Colors.white.withValues(alpha: .14),
+                disabledForegroundColor: faint,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+            ),
+          ),
+          if (disabledReason != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              disabledReason!,
+              style: const TextStyle(color: faint, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
