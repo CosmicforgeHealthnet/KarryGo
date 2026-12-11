@@ -5,6 +5,7 @@ import '../../../core/widgets/driver_state_art.dart';
 import '../../../core/theme/karryam_theme.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../app/driver_services.dart';
 import '../../auth/data/provider_auth_api.dart';
@@ -41,6 +42,7 @@ class ProviderProfileScreen extends StatefulWidget {
 class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
   List<ProviderVehicle> _vehicles = [];
   bool _loadingVehicles = true;
+  bool _savingPhoto = false;
 
   @override
   void initState() {
@@ -73,6 +75,92 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
       });
     }
   }
+
+  /// Picks a photo, uploads it through the taxi service, and saves it on the
+  /// driver's profile.
+  ///
+  /// The upload goes to POST /provider/uploads with purpose profile_photo, so
+  /// the file is forwarded under the service's own media credentials and none
+  /// ships in this app. Saving is a normal profile update: first_name is
+  /// required by the endpoint, so the current name is sent alongside the photo
+  /// rather than the photo alone, which would be refused.
+  Future<void> _changePhoto() async {
+    if (_savingPhoto) return;
+    final source = await _pickPhotoSource();
+    if (source == null || !mounted) return;
+
+    final XFile? file;
+    try {
+      file = await ImagePicker().pickImage(
+        source: source,
+        // The avatar renders at 64px. Full-resolution camera photos are several
+        // MB and would push past the service's 10 MB cap for no visible gain.
+        maxWidth: 1080,
+        maxHeight: 1080,
+        imageQuality: 85,
+      );
+    } catch (_) {
+      if (mounted) _notify('That photo could not be opened. Try another.');
+      return;
+    }
+    if (file == null || !mounted) return;
+
+    final provider = widget.authController.state.provider;
+    if (provider == null) return;
+
+    setState(() => _savingPhoto = true);
+    try {
+      final uploaded = await widget.services.onboarding.uploadPhoto(
+        file,
+        'profile_photo',
+      );
+      final updated = await widget.services.onboarding.saveProfile({
+        'first_name': provider.firstName,
+        'last_name': provider.lastName,
+        'profile_photo_url': uploaded.url,
+        'photo_asset_id': uploaded.id,
+      });
+      if (!mounted) return;
+      // Push it into the session so every screen showing the driver — not just
+      // this one — picks the new photo up.
+      widget.authController.applyProviderUpdate(updated);
+      setState(() => _savingPhoto = false);
+      _notify('Profile photo updated.');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _savingPhoto = false);
+      _notify(error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _savingPhoto = false);
+      _notify('Your photo could not be uploaded. Try again.');
+    }
+  }
+
+  Future<ImageSource?> _pickPhotoSource() => showModalBottomSheet<ImageSource>(
+    context: context,
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('Take a photo'),
+            onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Choose from gallery'),
+            onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _notify(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _confirmLogout() async {
     final confirmed = await showDialog<bool>(
@@ -131,7 +219,11 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
               ),
               const SizedBox(height: 24),
               if (provider != null) ...[
-                _DriverPass(provider: provider),
+                _DriverPass(
+                  provider: provider,
+                  onEditPhoto: _changePhoto,
+                  savingPhoto: _savingPhoto,
+                ),
                 _section('Your account'),
                 _panel(
                   Column(
@@ -464,8 +556,14 @@ String _status(String value) {
 }
 
 class _DriverPass extends StatelessWidget {
-  const _DriverPass({required this.provider});
+  const _DriverPass({
+    required this.provider,
+    required this.onEditPhoto,
+    required this.savingPhoto,
+  });
   final TaxiProvider provider;
+  final VoidCallback onEditPhoto;
+  final bool savingPhoto;
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(22),
@@ -502,18 +600,78 @@ class _DriverPass extends StatelessWidget {
           const SizedBox(height: 28),
           Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: provider.profilePhotoUrl?.isNotEmpty == true
-                      ? Image.network(
-                          provider.profilePhotoUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => _initial(),
+              Semantics(
+                button: true,
+                label: provider.profilePhotoUrl?.isNotEmpty == true
+                    ? 'Change profile photo'
+                    : 'Add a profile photo',
+                child: GestureDetector(
+                  onTap: savingPhoto ? null : onEditPhoto,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: SizedBox(
+                          width: 64,
+                          height: 64,
+                          child: provider.profilePhotoUrl?.isNotEmpty == true
+                              ? Image.network(
+                                  provider.profilePhotoUrl!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => _initial(),
+                                )
+                              : _initial(),
+                        ),
+                      ),
+                      // Covers the avatar while the upload is in flight, so a
+                      // second tap cannot start a competing upload and the
+                      // driver can see the photo has not been saved yet.
+                      if (savingPhoto)
+                        Positioned.fill(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: ColoredBox(
+                              color: Colors.black.withValues(alpha: .55),
+                              child: const Center(
+                                child: SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         )
-                      : _initial(),
+                      else
+                        // A camera badge is the only affordance saying the
+                        // avatar is editable; without it the tap target is
+                        // invisible and the feature may as well not exist.
+                        Positioned(
+                          right: -4,
+                          bottom: -4,
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: KarryamColors.teal,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: KarryamColors.navy,
+                                width: 2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.photo_camera_outlined,
+                              size: 13,
+                              color: Color(0xFF07243A),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 14),
