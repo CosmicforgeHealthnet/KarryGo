@@ -293,21 +293,32 @@ class ProviderHomeController extends ChangeNotifier {
   /// while the app still says "Online". The exemption is what keeps the
   /// process scheduled.
   ///
-  /// Asked only once per session and never blocking: a driver who declines
-  /// still works normally with the app open, and is told what they lose.
+  /// This tells the driver, once per session, and deliberately does NOT call
+  /// `Permission.ignoreBatteryOptimizations.request()`.
+  ///
+  /// That request launches a system Activity. Firing it from the go-online tap
+  /// threw the driver straight out of the app: observed on an Honor handset as
+  /// `appSwitch taxiprovider -> launcher` with `com.android.settings` started
+  /// and frozen behind it, leaving the driver on their home screen and still
+  /// offline. Losing the toggle you just pressed is a far worse outcome than
+  /// the background limitation this was meant to avoid.
+  ///
+  /// It also bought nothing measurable: with the exemption granted by hand on
+  /// that same handset, the app was still demoted to CACHED_EMPTY once
+  /// backgrounded and the heartbeat still stopped -- the OEM power manager
+  /// overrides it. So the exemption is surfaced as information the driver can
+  /// act on in system settings when they choose, not as a modal detour.
   Future<void> _ensureBackgroundAllowance() async {
     if (_backgroundAllowanceAsked) return;
     _backgroundAllowanceAsked = true;
     try {
       if (await Permission.ignoreBatteryOptimizations.isGranted) return;
-      final result = await Permission.ignoreBatteryOptimizations.request();
-      if (result.isGranted) return;
       _emit(
         _state.copyWith(
           notice:
-              'Battery saver may stop requests reaching you when the app is in '
-              'the background. Allow unrestricted battery use for Karryam '
-              'Driver to keep receiving trips.',
+              'Keep this screen open to receive trips. Some phones stop the '
+              'app in the background — allowing unrestricted battery use for '
+              'Karryam Driver in your phone settings helps.',
         ),
       );
     } catch (_) {
