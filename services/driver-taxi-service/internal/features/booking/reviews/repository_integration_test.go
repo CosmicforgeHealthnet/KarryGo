@@ -170,3 +170,87 @@ func TestPostgresRepository_GetForBookingEmptyWhenNoneSubmitted(t *testing.T) {
 		t.Errorf("len(all) = %d, want 0", len(all))
 	}
 }
+
+// providerRating reads the driver's stored public rating.
+func providerRating(t *testing.T, db *pgxpool.Pool, providerID string) (float64, bool) {
+	t.Helper()
+	var rating *float64
+	if err := db.QueryRow(context.Background(),
+		`SELECT rating FROM taxi_providers WHERE id = $1`, providerID).Scan(&rating); err != nil {
+		t.Fatalf("read rating: %v", err)
+	}
+	if rating == nil {
+		return 0, false
+	}
+	return *rating, true
+}
+
+// Regression: booking_reviews rows accumulated but taxi_providers.rating was
+// never written by anything in the service, so every driver read back as the
+// column default (5.00) no matter how they had actually been rated.
+func TestCreate_CustomerReviewRecomputesProviderRating(t *testing.T) {
+	db := reviewsTestDB(t)
+	repo := NewPostgresRepository(db)
+	bookingID, customerID, providerID := seedReviewsFixture(t, db)
+
+	// A second completed booking for the same driver, so the stored rating
+	// has to be a genuine average rather than a copy of one score.
+	secondBooking := uuid.NewString()
+	var marketID, zoneID string
+	if err := db.QueryRow(context.Background(),
+		`SELECT market_id::text, operating_zone_id::text FROM taxi_bookings WHERE id = $1`,
+		bookingID).Scan(&marketID, &zoneID); err != nil {
+		t.Fatalf("read fixture ids: %v", err)
+	}
+	mustExec(t, db, `
+		INSERT INTO taxi_bookings (id, customer_id, provider_id, market_id, operating_zone_id, vehicle_class, status, pricing_quote_reference)
+		VALUES ($1, $2, $3, $4, $5, 'economy', 'completed', 'quote-ref-test-2')
+	`, secondBooking, customerID, providerID, marketID, zoneID)
+	t.Cleanup(func() {
+		cctx := context.Background()
+		_, _ = db.Exec(cctx, `DELETE FROM booking_reviews WHERE booking_id = $1`, secondBooking)
+		_, _ = db.Exec(cctx, `DELETE FROM taxi_bookings WHERE id = $1`, secondBooking)
+	})
+
+	ctx := context.Background()
+	if _, err := repo.Create(ctx, Review{
+		BookingID: bookingID, Direction: DirectionCustomerToProvider,
+		CustomerID: customerID, ProviderID: providerID, Rating: 5,
+	}); err != nil {
+		t.Fatalf("create first review: %v", err)
+	}
+	if got, ok := providerRating(t, db, providerID); !ok || got != 5.00 {
+		t.Fatalf("after one 5-star review: rating = %v (set=%v), want 5.00", got, ok)
+	}
+
+	if _, err := repo.Create(ctx, Review{
+		BookingID: secondBooking, Direction: DirectionCustomerToProvider,
+		CustomerID: customerID, ProviderID: providerID, Rating: 2,
+	}); err != nil {
+		t.Fatalf("create second review: %v", err)
+	}
+	// (5 + 2) / 2 = 3.50 -- a real average, not the 5.00 default.
+	if got, _ := providerRating(t, db, providerID); got != 3.50 {
+		t.Fatalf("after 5-star and 2-star reviews: rating = %v, want 3.50", got)
+	}
+}
+
+// The driver rating the passenger must never move the driver's own score.
+func TestCreate_ProviderReviewLeavesProviderRatingAlone(t *testing.T) {
+	db := reviewsTestDB(t)
+	repo := NewPostgresRepository(db)
+	bookingID, customerID, providerID := seedReviewsFixture(t, db)
+
+	before, _ := providerRating(t, db, providerID)
+
+	if _, err := repo.Create(context.Background(), Review{
+		BookingID: bookingID, Direction: DirectionProviderToCustomer,
+		CustomerID: customerID, ProviderID: providerID, Rating: 1,
+	}); err != nil {
+		t.Fatalf("create provider_to_customer review: %v", err)
+	}
+
+	if after, _ := providerRating(t, db, providerID); after != before {
+		t.Fatalf("driver rating moved from %v to %v after rating a passenger", before, after)
+	}
+}

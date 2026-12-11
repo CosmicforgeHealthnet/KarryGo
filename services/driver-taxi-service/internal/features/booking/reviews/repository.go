@@ -46,12 +46,56 @@ func (r *PostgresRepository) Create(ctx context.Context, rev Review) (Review, er
 	if tags == nil {
 		tags = []string{}
 	}
-	row := r.db.QueryRow(ctx, `
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return Review{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	row := tx.QueryRow(ctx, `
 		INSERT INTO booking_reviews (booking_id, direction, customer_id, provider_id, rating, review_text, tags, recommends_driver)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING `+reviewColumns,
 		rev.BookingID, rev.Direction, rev.CustomerID, rev.ProviderID, rev.Rating, rev.ReviewText, tags, rev.RecommendsDriver)
-	return scanReview(row)
+	saved, err := scanReview(row)
+	if err != nil {
+		// The unique-violation this package deliberately does not interpret
+		// still has to reach the caller unwrapped, so it can keep mapping it
+		// to "you already reviewed this ride".
+		return Review{}, err
+	}
+
+	// Keep the driver's public rating in sync, in the same transaction as
+	// the review that changed it -- the identical fix dispatch already
+	// carries in its own InsertReview (booking/repository.go).
+	//
+	// Only customer_to_provider counts: the other direction is the driver
+	// rating the passenger, which must never move the driver's own score.
+	//
+	// Found live on staging: rows accumulated in booking_reviews but
+	// taxi_providers.rating was never written by anything, and the two
+	// read paths both COALESCE it to 5.00 -- so every driver displayed a
+	// flat "5.0 stars" to passengers whether or not they had ever been rated.
+	if saved.Direction == DirectionCustomerToProvider {
+		if _, err := tx.Exec(ctx, `
+			UPDATE taxi_providers
+			   SET rating = COALESCE((
+					SELECT ROUND(AVG(rating)::numeric, 2)
+					FROM booking_reviews
+					WHERE provider_id = $1 AND direction = $2
+				), 5.00),
+			       updated_at = now()
+			WHERE id = $1
+		`, saved.ProviderID, string(DirectionCustomerToProvider)); err != nil {
+			return Review{}, err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return Review{}, err
+	}
+	return saved, nil
 }
 
 func (r *PostgresRepository) GetForBooking(ctx context.Context, bookingID string) ([]Review, error) {

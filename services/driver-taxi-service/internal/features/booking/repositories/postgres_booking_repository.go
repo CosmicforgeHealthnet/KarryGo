@@ -491,6 +491,8 @@ func (r *PostgresBookingRepository) GetAssignedDriver(ctx context.Context, booki
 	var rating *float64
 	err := r.db.QueryRow(ctx, `
 		SELECT p.first_name, p.last_name, COALESCE(p.profile_photo_url, ''), p.rating, COALESCE(p.phone, ''),
+		       (SELECT count(*) FROM booking_reviews r
+		         WHERE r.provider_id = p.id AND r.direction = 'customer_to_provider'),
 		       COALESCE(v.make, ''), COALESCE(v.model, ''), COALESCE(v.color, ''),
 		       COALESCE(v.plate_number, ''), COALESCE(v.vehicle_class, b.vehicle_class)
 		  FROM taxi_bookings b
@@ -503,7 +505,7 @@ func (r *PostgresBookingRepository) GetAssignedDriver(ctx context.Context, booki
 		         ORDER BY created_at DESC
 		         LIMIT 1) v ON true
 		 WHERE b.id = $1`, bookingID,
-	).Scan(&d.FirstName, &d.LastName, &d.PhotoURL, &rating, &d.Phone,
+	).Scan(&d.FirstName, &d.LastName, &d.PhotoURL, &rating, &d.Phone, &d.RatingsCount,
 		&d.Make, &d.Model, &d.Colour, &d.Plate, &d.VehicleClass)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return bookingmodels.AssignedDriver{}, apperrors.NotFound("No driver has been assigned to this ride yet.", nil)
@@ -610,13 +612,33 @@ func (r *PostgresBookingRepository) MarkCompleted(ctx context.Context, exec Exec
 	if exec == nil {
 		exec = r.db
 	}
+	// taxi_providers.total_trips is incremented here, in the same statement
+	// that completes the ride, rather than anywhere else: the UPDATE's own
+	// `status = in_progress` guard means it can succeed at most once per
+	// booking, so the counter is exactly-once by construction and a replayed
+	// completion call cannot double-count. A data-modifying CTE is always
+	// executed to completion whether or not the primary query reads it, so
+	// the increment needs no surrounding transaction to be atomic with the
+	// completion -- which matters because MarkCompleted is called both with
+	// and without a caller-supplied Executor.
+	//
+	// Found live on staging: the column was declared and read in two
+	// repositories but never written anywhere in the service, so every
+	// driver's completed-trip count stayed at 0 forever.
 	row := exec.QueryRow(ctx, `
-		UPDATE taxi_bookings
-		   SET status = $1, completed_at = now(), updated_at = now(),
-		       actual_distance_km = $2, fare_final_kobo = $3
-		WHERE id = $4 AND provider_id = $5 AND status = $6
-		  AND delivery_verification_status <> 'pending'
-		RETURNING `+bookingColumns,
+		WITH done AS (
+			UPDATE taxi_bookings
+			   SET status = $1, completed_at = now(), updated_at = now(),
+			       actual_distance_km = $2, fare_final_kobo = $3
+			WHERE id = $4 AND provider_id = $5 AND status = $6
+			  AND delivery_verification_status <> 'pending'
+			RETURNING `+bookingColumns+`
+		), counted AS (
+			UPDATE taxi_providers
+			   SET total_trips = total_trips + 1, updated_at = now()
+			WHERE id = $5 AND EXISTS (SELECT 1 FROM done)
+		)
+		SELECT * FROM done`,
 		string(bookingmodels.StatusCompleted), actualDistanceKm, fareFinalKobo,
 		bookingID, providerID, string(bookingmodels.StatusInProgress),
 	)
