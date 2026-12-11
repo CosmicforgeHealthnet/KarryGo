@@ -241,6 +241,9 @@ class DashboardController extends ChangeNotifier {
   /// record to adjust when the product has a single size.
   Map<String, ({int available, int onHand, String? basisId})> stock = {};
 
+  /// Products whose stock is not counted, and whether each is sold out.
+  Map<String, bool> untracked = {};
+
   Future<void> _loadStock(int generation) async {
     try {
       final id = branchId!;
@@ -263,10 +266,20 @@ class DashboardController extends ChangeNotifier {
         ),
       ]);
       if (_disposed || generation != _generation) return;
+      final listings = rows(results[0].data, 'items');
       final productOf = {
-        for (final l in rows(results[0].data, 'items'))
+        for (final l in listings)
           l['id'].toString(): l['product_ref'].toString(),
       };
+      untracked = {};
+      for (final l in listings.where(
+        (l) => l['stock_tracking'] == 'UNTRACKED',
+      )) {
+        final product = l['product_ref'].toString();
+        // Sold out only when every untracked size is sold out.
+        untracked[product] =
+            (untracked[product] ?? true) && l['sold_out'] == true;
+      }
       // Shop stock records link each item to its product; the numbers come
       // from the stock record checkout reserves from.
       final links = results[1].data;

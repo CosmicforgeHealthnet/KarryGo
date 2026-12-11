@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
+import '../../../core/network/vendor_command.dart';
 import 'shop_product_form.dart';
 
 /// Stock at this branch for each size of one shop product, with − / + to
@@ -21,9 +22,19 @@ class ShopStockCard extends StatefulWidget {
 
 class _Row {
   _Row(this.name, this.itemId, this.onHand, this.available);
+  _Row.untracked(this.name, this.listingId, this.listingVersion, this.soldOut)
+    : itemId = '',
+      onHand = 0,
+      available = 0,
+      untracked = true;
   final String name, itemId;
   int onHand, available;
   bool busy = false;
+
+  // A size whose stock is not counted: always available until sold out.
+  bool untracked = false, soldOut = false;
+  String listingId = '';
+  int listingVersion = 0;
 }
 
 class _ShopStockCardState extends State<ShopStockCard> {
@@ -60,6 +71,12 @@ class _ShopStockCardState extends State<ShopStockCard> {
           '/api/v1/vendor/inventory/branches/{branchId}/balances',
           pathParameters: {'branchId': widget.branchId},
         ),
+        app.shopCatalogueApi.request(
+          'GET',
+          '/api/v1/vendor/shop/branches/{branchId}/listings',
+          pathParameters: {'branchId': widget.branchId},
+          query: {'product_id': widget.productId, 'limit': '50'},
+        ),
       ]);
       final names = {
         for (final v in _list(results[0].data))
@@ -70,6 +87,15 @@ class _ShopStockCardState extends State<ShopStockCard> {
           b['inventory_item_id'].toString(): b,
       };
       final rows = <_Row>[
+        for (final listing in _list(results[3].data))
+          if (listing['stock_tracking'] == 'UNTRACKED' &&
+              names.containsKey(listing['variant_ref']))
+            _Row.untracked(
+              names[listing['variant_ref']]!,
+              listing['id'].toString(),
+              (listing['version'] as num?)?.toInt() ?? 0,
+              listing['sold_out'] == true,
+            ),
         for (final link in _list(results[1].data))
           if (names.containsKey(link['variant_ref']) &&
               link['stock_basis_ref'] != null)
@@ -86,6 +112,43 @@ class _ShopStockCardState extends State<ShopStockCard> {
       if (mounted) {
         setState(() => _error = 'Stock could not be loaded. Pull to refresh.');
       }
+    }
+  }
+
+  Future<void> _setSoldOut(_Row row, bool soldOut) async {
+    if (row.busy) return;
+    setState(() {
+      row.busy = true;
+      row.soldOut = soldOut;
+    });
+    try {
+      final saved = (await widget.runtime.backend.shopCatalogueApi.request(
+        'PATCH',
+        '/api/v1/vendor/shop/listings/{listingId}',
+        pathParameters: {'listingId': row.listingId},
+        body: VendorPayload({
+          'sold_out': soldOut,
+          'expected_version': row.listingVersion,
+        }),
+        command: VendorCommand.create(),
+      )).object;
+      row.listingVersion =
+          (saved['version'] as num?)?.toInt() ?? row.listingVersion + 1;
+    } catch (e) {
+      if (mounted) {
+        setState(() => row.soldOut = !soldOut);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is ApiException
+                  ? e.message
+                  : 'This was not saved. Check your connection and try again.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => row.busy = false);
     }
   }
 
@@ -181,13 +244,20 @@ class _ShopStockCardState extends State<ShopStockCard> {
                               ),
                             ),
                           Text(
-                            row.available <= 0
+                            row.untracked
+                                ? (row.soldOut
+                                      ? 'Sold out'
+                                      : 'Always available')
+                                : row.available <= 0
                                 ? 'Out of stock'
                                 : '${row.available} left',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: row.available <= 0
+                              color:
+                                  (row.untracked
+                                      ? row.soldOut
+                                      : row.available <= 0)
                                   ? scheme.error
                                   : scheme.primary,
                             ),
@@ -195,19 +265,35 @@ class _ShopStockCardState extends State<ShopStockCard> {
                         ],
                       ),
                     ),
-                    IconButton.outlined(
-                      tooltip: 'Remove one',
-                      onPressed: row.busy || row.available <= 0
-                          ? null
-                          : () => _change(row, -1),
-                      icon: const Icon(Icons.remove_rounded, size: 18),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton.outlined(
-                      tooltip: 'Add one',
-                      onPressed: row.busy ? null : () => _change(row, 1),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                    ),
+                    if (row.untracked) ...[
+                      Text(
+                        'Sold out',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Switch(
+                        value: row.soldOut,
+                        onChanged: row.busy
+                            ? null
+                            : (value) => _setSoldOut(row, value),
+                      ),
+                    ] else ...[
+                      IconButton.outlined(
+                        tooltip: 'Remove one',
+                        onPressed: row.busy || row.available <= 0
+                            ? null
+                            : () => _change(row, -1),
+                        icon: const Icon(Icons.remove_rounded, size: 18),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton.outlined(
+                        tooltip: 'Add one',
+                        onPressed: row.busy ? null : () => _change(row, 1),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -1046,6 +1046,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "stock_tracking": {
+            "type": "string"
+          },
+          "sold_out": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "required": [],
@@ -2329,6 +2336,14 @@
           },
           "expected_version": {
             "type": "integer"
+          },
+          "stock_tracking": {
+            "type": "string",
+            "nullable": true
+          },
+          "sold_out": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "required": [],

@@ -1334,8 +1334,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                   name: row['name']?.toString() ?? '',
                   id: row['id'].toString(),
                 )
-              else if (!food &&
-                  (row['media_refs'] as List? ?? []).isNotEmpty)
+              else if (!food && (row['media_refs'] as List? ?? []).isNotEmpty)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
                   child: SizedBox(
@@ -1428,6 +1427,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   String _stockLabel(JsonObject row) {
     final entry = c.stock[row['id']];
+    final untracked = c.untracked[row['id']];
+    if (entry == null && untracked != null) {
+      return untracked ? 'Sold out' : 'Always available';
+    }
     if (entry == null) return 'Not on sale yet';
     if (entry.available <= 0) return 'Out of stock';
     return '${entry.available} left';
@@ -1435,6 +1438,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   Color _stockColor(JsonObject row) {
     final entry = c.stock[row['id']];
+    final untracked = c.untracked[row['id']];
+    if (entry == null && untracked != null) {
+      return (untracked ? KarryamColors.error : KarryamColors.tealInk).forInk(
+        context,
+      );
+    }
     if (entry == null) return KarryamColors.indigo.forInk(context);
     if (entry.available <= 0) return KarryamColors.error.forInk(context);
     if (entry.available <= 5) return const Color(0xFF986000).forInk(context);

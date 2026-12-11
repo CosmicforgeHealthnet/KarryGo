@@ -62,6 +62,10 @@ class _ShopProductFormState extends State<_ShopProductForm> {
 
   /// Rough weight of one item, in grams. Riders need it to pick a vehicle.
   int? _weight;
+
+  /// Count stock (customers cannot buy more than you have) or not (always
+  /// available until you mark it sold out, e.g. fresh market produce).
+  bool _countStock = true;
   int? _productVersion;
   bool _loading = true, _saving = false, _tried = false;
 
@@ -297,9 +301,11 @@ class _ShopProductFormState extends State<_ShopProductForm> {
             'retail_enabled': true,
             // Out of stock stays visible, labelled, so customers know it exists.
             'auto_hide_unavailable': false,
+            'stock_tracking': _countStock ? 'TRACKED' : 'UNTRACKED',
             'sell_unit_ids': [s.sellUnitId],
           },
         ))['id'].toString();
+        if (!_countStock) continue;
         _status('Saving stock…');
         s.basisId ??= (await _send(
           'PUT',
@@ -481,7 +487,38 @@ class _ShopProductFormState extends State<_ShopProductForm> {
                       style: TextStyle(fontSize: 12, color: scheme.error),
                     ),
                   ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: scheme.outlineVariant),
+                  ),
+                  child: SwitchListTile(
+                    value: _countStock,
+                    onChanged: _productId != null
+                        ? null
+                        : (value) => setState(() => _countStock = value),
+                    contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                    title: const Text(
+                      'Count stock',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _countStock
+                          ? 'Customers can only buy what you have.'
+                          : 'Always available. Mark it sold out when you run out.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
                 for (var i = 0; i < _sizes.length; i++)
                   _sizeCard(context, i, multi),
                 if (!_saving)
@@ -602,22 +639,24 @@ class _ShopProductFormState extends State<_ShopProductForm> {
             ],
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _Label('In stock'),
-              TextField(
-                controller: s.stock,
-                enabled: !s.stocked,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: _input(context, hint: '0', suffix: 'pcs'),
-              ),
-            ],
+        if (_countStock) ...[
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Label('In stock'),
+                TextField(
+                  controller: s.stock,
+                  enabled: !s.stocked,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: _input(context, hint: '0', suffix: 'pcs'),
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
     if (!multi) return fields;
