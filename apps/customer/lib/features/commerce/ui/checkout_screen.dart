@@ -530,6 +530,25 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       textCapitalization: TextCapitalization.characters,
                       decoration: InputDecoration(
                         hintText: 'Promo code',
+                        filled: true,
+                        fillColor: scheme.surfaceContainerHighest.withValues(
+                          alpha: .5,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: scheme.outlineVariant),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: scheme.primary,
+                            width: 1.6,
+                          ),
+                        ),
                         suffixIcon: TextButton(
                           onPressed: () {
                             _controller.applyCoupon(_coupon.text);

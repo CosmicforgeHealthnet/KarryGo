@@ -579,7 +579,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '#${widget.id}',
+                              '#${shortOrderId(widget.id)}',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -823,12 +823,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               ],
                             ),
                           ),
-                        if ([
-                          'ACCEPTED',
-                          'PREPARING',
-                          'READY',
-                          'READY_FOR_PICKUP',
-                        ].contains(order['status']))
+                        if (['ACCEPTED', 'PREPARING'].contains(order['status']))
                           OrderSection(
                             title: 'Food preparation',
                             icon: Icons.soup_kitchen_outlined,
@@ -1159,4 +1154,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         ? value.toString()
         : '${time.day}/${time.month}/${time.year} ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
   }
+}
+
+/// A short, readable order reference: the last 8 characters of the id,
+/// upper-cased (e.g. vor_9f3c...e21b -> #93C1E21B). The full id is still copied.
+String shortOrderId(String id) {
+  final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+  return (clean.length > 8 ? clean.substring(clean.length - 8) : clean)
+      .toUpperCase();
 }
