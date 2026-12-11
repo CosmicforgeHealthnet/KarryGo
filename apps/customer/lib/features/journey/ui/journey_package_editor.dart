@@ -66,7 +66,7 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
         type: _type.text,
         size: widget.freeSize ? _dimensions.text : _size,
         name: _name.text,
-        phone: _phone.text.isEmpty ? '' : '+234${_phone.text}',
+        phone: _phone.text.isEmpty ? '' : '+234${_national(_phone.text)}',
         fragile: _fragile,
         speed: _speed,
       ),
@@ -83,11 +83,15 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final ready =
-        (!widget.descriptionRequired || _description.text.trim().isNotEmpty) &&
-        _name.text.trim().isNotEmpty &&
-        _phone.text.length == 10 &&
-        (widget.freeSize || _size.isNotEmpty);
+    final missing = [
+      if (widget.descriptionRequired && _description.text.trim().isEmpty)
+        'describe the package',
+      if (!widget.freeSize && _size.isEmpty) 'choose a package size',
+      if (_name.text.trim().isEmpty) "add the receiver's name",
+      if (_national(_phone.text).length != 10)
+        "add the receiver's phone number",
+    ];
+    final ready = missing.isEmpty;
     return JourneyPage(
       title: widget.freeSize ? 'Receiver details' : 'Parcel details',
       subtitle: 'Package information and a contact for delivery.',
@@ -96,6 +100,21 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
       onBack: widget.onBack,
       action: 'Review delivery',
       onAction: ready ? widget.onContinue : null,
+      // Say what is still needed instead of leaving a silent grey button.
+      footer: ready
+          ? null
+          : Text(
+              'To continue, ${missing.join(', ')}.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: customerColor(
+                  context,
+                  journeyMuted,
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
+            ),
       busy: widget.busy,
       children: [
         if (!widget.freeSize) ...[
@@ -296,7 +315,8 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                 keyboardType: TextInputType.phone,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
+                  // 0801 234 5678 or 801 234 5678: both are the same number.
+                  LengthLimitingTextInputFormatter(11),
                 ],
                 onChanged: (_) => _emit(),
                 style: TextStyle(
