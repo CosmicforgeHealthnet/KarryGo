@@ -68,6 +68,7 @@ class DispatchActiveTripView extends StatelessWidget {
 
   Widget _buildScreen(BuildContext context, LiveTripTracking tracking) {
     final booking = state.activeBooking!;
+    final colors = Theme.of(context).colorScheme;
     final pickupLatLng = LatLng(booking.pickupLat, booking.pickupLng);
     final dropoffLatLng = LatLng(booking.dropoffLat, booking.dropoffLng);
     final riderLoc = state.providerLocation;
@@ -88,131 +89,122 @@ class DispatchActiveTripView extends StatelessWidget {
         : inDelivery
         ? 'Your delivery is on the way'
         : 'Your rider is on the way';
+    final etaAt = inDelivery
+        ? state.providerLocation?.dropoffEta
+        : state.providerLocation?.pickupEta;
+    final etaMinutes = etaAt == null
+        ? null
+        : (etaAt.difference(DateTime.now()).inSeconds / 60).ceil().clamp(
+            1,
+            600,
+          );
+    final detail = inDelivery
+        ? 'Heading to the delivery address'
+        : booking.status == DispatchBookingStatus.arrivedAtPickup
+        ? booking.isShopDelivery
+              ? 'The shop is handing your order to the rider'
+              : 'Your rider is ready to collect'
+        : 'Heading to the pickup point';
+    final step = switch (booking.status) {
+      DispatchBookingStatus.arrivedAtPickup => 1,
+      DispatchBookingStatus.inTransit => 2,
+      DispatchBookingStatus.delivered => 3,
+      _ => 0,
+    };
+    final noRoute = booking.activeRoutePolyline.isEmpty;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7F6),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: const Text(
-          'Delivery tracking',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF102D39),
-          ),
-        ),
-      ),
-      body: Column(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: Stack(
         children: [
-          Expanded(
-            flex: 6,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: HaulingMapWidget(
-                    pickupLatLng: pickupLatLng,
-                    dropoffLatLng: dropoffLatLng,
-                    driverLatLng: riderLatLng,
-                    liveTrack: tracking.controller,
-                    routePolyline: booking.activeRoutePolyline,
-                    showDirectConnection: false,
-                    modernTracking: true,
-                  ),
-                ),
-                Positioned(
-                  top: 16,
-                  left: 16,
-                  right: 16,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 13,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: .06),
-                          blurRadius: 20,
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.local_shipping_outlined,
-                          color: Color(0xFF007F78),
-                          size: 24,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                status,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                  color: Color(0xFF102D39),
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                inDelivery
-                                    ? 'Heading to your delivery address'
-                                    : booking.status ==
-                                          DispatchBookingStatus.arrivedAtPickup
-                                    ? booking.isShopDelivery
-                                          ? 'The shop is handing your order to the rider'
-                                          : 'Your rider is ready to collect'
-                                    : 'Heading to the pickup point',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF455A5C),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (booking.activeRoutePolyline == null ||
-                    booking.activeRoutePolyline!.isEmpty)
-                  Positioned(
-                    left: 16,
-                    bottom: 18,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        'Road route unavailable',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF647778),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+          // The map fills the screen; the trip lives in a sheet over it.
+          Positioned.fill(
+            bottom: MediaQuery.sizeOf(context).height * .38,
+            child: HaulingMapWidget(
+              pickupLatLng: pickupLatLng,
+              dropoffLatLng: dropoffLatLng,
+              driverLatLng: riderLatLng,
+              liveTrack: tracking.controller,
+              routePolyline: booking.activeRoutePolyline,
+              showDirectConnection: false,
+              modernTracking: true,
             ),
           ),
-          Expanded(
-            flex: 6,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Row(
                 children: [
+                  _MapButton(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Back',
+                    onTap: () => Navigator.of(context).maybePop(),
+                  ),
+                  const Spacer(),
+                  if (noRoute)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: _shadow,
+                      ),
+                      child: Text(
+                        'Road route unavailable',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          DraggableScrollableSheet(
+            initialChildSize: .46,
+            minChildSize: .3,
+            maxChildSize: .92,
+            builder: (context, scroll) => Container(
+              decoration: BoxDecoration(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .10),
+                    blurRadius: 24,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: ListView(
+                controller: scroll,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.outlineVariant,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _StatusHeader(
+                    title: status,
+                    detail: detail,
+                    etaMinutes: etaMinutes,
+                  ),
+                  const SizedBox(height: 14),
+                  _TripProgress(step: step),
+                  const SizedBox(height: 18),
                   DeliveryTrackingCard(
                     provider: state.providerSnapshot,
                     avatarUrl: controller.riderAvatarUrl,
@@ -224,39 +216,8 @@ class DispatchActiveTripView extends StatelessWidget {
                     pickupEta: state.providerLocation?.pickupEta,
                     dropoffEta: state.providerLocation?.dropoffEta,
                   ),
-                  const SizedBox(height: 16),
-                  if (!booking.isShopDelivery &&
-                      booking.status ==
-                          DispatchBookingStatus.arrivedAtPickup) ...[
-                    _PickupVerificationSection(
-                      controller: controller,
-                      verified: state.pickupVerified,
-                      isLoading: state.isLoading,
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-
-                  if (booking.status == DispatchBookingStatus.inTransit) ...[
-                    CosmicforgeLogisticsVerificationCodeCard(
-                      title: 'Delivery verification code',
-                      subtitle:
-                          'Share this code with your rider to confirm delivery.',
-                      code: state.deliveryVerification?.code,
-                      expiresAt: state.deliveryVerification?.expiresAt,
-                      onResend: controller.resendDeliveryCode,
-                      canResend: !state.isResendingCode,
-                    ),
-                    const SizedBox(height: 20),
-                  ],
-
-                  if (state.error != null) ...[
-                    JourneyNotice(state.error!, tone: JourneyTone.error),
-                    const SizedBox(height: 10),
-                  ],
-
-                  if (_tripStarted) ...[
-                    // In-app Message and Call once the delivery's chat exists;
-                    // the phone call only until chat is switched on.
+                  if (riderPhone != null || booking.providerId != null) ...[
+                    const SizedBox(height: 14),
                     DriverContact(
                       label: 'Message rider',
                       reference: booking.providerId == null
@@ -264,51 +225,64 @@ class DispatchActiveTripView extends StatelessWidget {
                           : '${booking.id}:${booking.providerId}',
                       fallback: riderPhone == null
                           ? const SizedBox.shrink()
-                          : HaulingPillButton(
-                              label: 'Call Rider',
+                          : FilledButton.icon(
                               onPressed: () => callPhone(context, riderPhone),
+                              icon: const Icon(Icons.call_rounded),
+                              label: const Text('Call rider'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(52),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
                             ),
                     ),
+                  ],
+                  if (!booking.isShopDelivery &&
+                      booking.status ==
+                          DispatchBookingStatus.arrivedAtPickup) ...[
                     const SizedBox(height: 16),
-                    _TripActionCircles(
-                      onShare: () => _shareTrip(context, booking),
-                      onReport: () => _report(context),
-                      onSos: () => _sos(context),
+                    _PickupVerificationSection(
+                      controller: controller,
+                      verified: state.pickupVerified,
+                      isLoading: state.isLoading,
                     ),
-                  ] else
-                    Row(
-                      children: [
-                        if (riderPhone != null || booking.providerId != null)
-                          Expanded(
-                            child: DriverContact(
-                              label: 'Message rider',
-                              reference: booking.providerId == null
-                                  ? null
-                                  : '${booking.id}:${booking.providerId}',
-                              fallback: riderPhone == null
-                                  ? const SizedBox.shrink()
-                                  : HaulingPillButton(
-                                      label: 'Call Rider',
-                                      onPressed: () =>
-                                          callPhone(context, riderPhone),
-                                    ),
-                            ),
-                          ),
-                        if ((riderPhone != null ||
-                                booking.providerId != null) &&
-                            canCancel)
-                          const SizedBox(width: 12),
-                        if (canCancel)
-                          Expanded(
-                            child: HaulingPillButton(
-                              label: 'Cancel Delivery',
-                              background: const Color(0xFFF8E5E0),
-                              isLoading: state.isLoading,
-                              onPressed: () => _confirmCancel(context),
-                            ),
-                          ),
-                      ],
+                  ],
+                  if (booking.status == DispatchBookingStatus.inTransit) ...[
+                    const SizedBox(height: 16),
+                    CosmicforgeLogisticsVerificationCodeCard(
+                      title: 'Delivery code',
+                      subtitle: 'Give this to your rider when they arrive.',
+                      code: state.deliveryVerification?.code,
+                      expiresAt: state.deliveryVerification?.expiresAt,
+                      onResend: controller.resendDeliveryCode,
+                      canResend: !state.isResendingCode,
                     ),
+                  ],
+                  if (state.error != null) ...[
+                    const SizedBox(height: 14),
+                    JourneyNotice(state.error!, tone: JourneyTone.error),
+                  ],
+                  const SizedBox(height: 18),
+                  _SafetyRow(
+                    onShare: () => _shareTrip(context, booking),
+                    onReport: () => _report(context),
+                    onSos: _tripStarted ? () => _sos(context) : null,
+                  ),
+                  if (canCancel) ...[
+                    const SizedBox(height: 6),
+                    Center(
+                      child: TextButton(
+                        onPressed: state.isLoading
+                            ? null
+                            : () => _confirmCancel(context),
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.error,
+                        ),
+                        child: const Text('Cancel delivery'),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -319,50 +293,6 @@ class DispatchActiveTripView extends StatelessWidget {
   }
 
   // ─── Copy ───────────────────────────────────────────────────────────────────
-
-  String _heading(DispatchBooking booking) {
-    switch (booking.status) {
-      case DispatchBookingStatus.accepted:
-      case DispatchBookingStatus.enRoutePickup:
-        final eta = _etaToPickupMinutes(booking);
-        if (eta != null) {
-          return 'Rider Assigned, arriving in $eta minute${eta == 1 ? '' : 's'}';
-        }
-        return 'Rider Assigned, arriving soon';
-      case DispatchBookingStatus.arrivedAtPickup:
-        return 'Rider has arrived.';
-      default:
-        return 'Package is on its way.';
-    }
-  }
-
-  String _subtitle(DispatchBookingStatus status) => switch (status) {
-    DispatchBookingStatus.accepted || DispatchBookingStatus.enRoutePickup =>
-      'The rider has accepted your request, they are on their way to the pickup.',
-    DispatchBookingStatus.arrivedAtPickup =>
-      'Your rider is at the pickup location.',
-    _ => 'Your package has been picked up and is heading to the receiver.',
-  };
-
-  /// Minutes for the rider to reach pickup, from the live location fix.
-  int? _etaToPickupMinutes(DispatchBooking booking) {
-    final serverEta = state.providerLocation?.pickupEta;
-    if (serverEta != null) {
-      return (serverEta.difference(DateTime.now()).inSeconds / 60).ceil().clamp(
-        1,
-        600,
-      );
-    }
-    final loc = state.providerLocation;
-    if (loc == null || !loc.hasFix) return null;
-    final km = haulingHaversineKm(
-      loc.lat,
-      loc.lng,
-      booking.pickupLat,
-      booking.pickupLng,
-    );
-    return haulingEtaMinutes(km);
-  }
 
   // ─── Actions ────────────────────────────────────────────────────────────────
 
@@ -477,8 +407,10 @@ class _PickupVerificationSection extends StatelessWidget {
     final code = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      // The sheet draws its own handle.
+      showDragHandle: false,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (_) => const CosmicforgeLogisticsCodeEntrySheet(
         title: 'Verify your rider',
@@ -500,116 +432,184 @@ class _PickupVerificationSection extends StatelessWidget {
   }
 }
 
-// ─── Share / Report / SOS circles ─────────────────────────────────────────────
+// ─── Small building blocks ──────────────────────────────────────────────────
 
-class _TripActionCircles extends StatelessWidget {
-  const _TripActionCircles({
-    required this.onShare,
-    required this.onReport,
-    required this.onSos,
+final _shadow = [
+  BoxShadow(
+    color: Colors.black.withValues(alpha: .10),
+    blurRadius: 16,
+    offset: const Offset(0, 4),
+  ),
+];
+
+class _MapButton extends StatelessWidget {
+  const _MapButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
   });
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
 
-  final VoidCallback onShare;
-  final VoidCallback onReport;
-  final VoidCallback onSos;
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+      shape: BoxShape.circle,
+      boxShadow: _shadow,
+    ),
+    child: IconButton(tooltip: tooltip, onPressed: onTap, icon: Icon(icon)),
+  );
+}
+
+class _StatusHeader extends StatelessWidget {
+  const _StatusHeader({
+    required this.title,
+    required this.detail,
+    required this.etaMinutes,
+  });
+  final String title, detail;
+  final int? etaMinutes;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _ActionCircle(
-          icon: Icons.shortcut,
-          iconColor: customerColor(
-            context,
-            CustomerFigmaColors.text,
-            role: CustomerColorRole.foreground,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 20,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.3,
+                  color: colors.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                detail,
+                style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
+              ),
+            ],
           ),
-          label: 'Share Delivery',
-          onTap: onShare,
         ),
-        _ActionCircle(
-          icon: Icons.warning_amber_rounded,
-          iconColor: customerColor(
-            context,
-            CustomerFigmaColors.text,
-            role: CustomerColorRole.foreground,
+        if (etaMinutes != null) ...[
+          const SizedBox(width: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  '$etaMinutes',
+                  style: TextStyle(
+                    fontSize: 20,
+                    height: 1,
+                    fontWeight: FontWeight.w800,
+                    color: colors.primary,
+                  ),
+                ),
+                Text(
+                  'min',
+                  style: TextStyle(fontSize: 11, color: colors.primary),
+                ),
+              ],
+            ),
           ),
-          label: 'Report',
-          onTap: onReport,
-        ),
-        _ActionCircle(
-          icon: Icons.power_settings_new,
-          iconColor: customerColor(
-            context,
-            const Color(0xFFA81717),
-            role: CustomerColorRole.foreground,
-          ),
-          label: 'SOS',
-          onTap: onSos,
-        ),
+        ],
       ],
     );
   }
 }
 
-class _ActionCircle extends StatelessWidget {
-  const _ActionCircle({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final VoidCallback onTap;
+/// Four steps: rider assigned, at pickup, on the way, delivered.
+class _TripProgress extends StatelessWidget {
+  const _TripProgress({required this.step});
+  final int step;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: customerColor(
-                context,
-                kHaulingCircleGrey,
-                role: CustomerColorRole.surface,
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        for (var i = 0; i < 4; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              height: 5,
+              decoration: BoxDecoration(
+                color: i <= step ? colors.primary : colors.outlineVariant,
+                borderRadius: BorderRadius.circular(4),
               ),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              icon,
-              size: 26,
-              color: customerColor(
-                context,
-                iconColor,
-                role: CustomerColorRole.foreground,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: TextStyle(
-              color: customerColor(
-                context,
-                CustomerFigmaColors.text,
-                role: CustomerColorRole.foreground,
-              ),
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
             ),
           ),
         ],
-      ),
+      ],
+    );
+  }
+}
+
+class _SafetyRow extends StatelessWidget {
+  const _SafetyRow({
+    required this.onShare,
+    required this.onReport,
+    required this.onSos,
+  });
+  final VoidCallback onShare, onReport;
+  final VoidCallback? onSos;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget chip(IconData icon, String label, VoidCallback onTap, Color tint) =>
+        Expanded(
+          child: Material(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  children: [
+                    Icon(icon, size: 22, color: tint),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    return Row(
+      children: [
+        chip(Icons.ios_share_rounded, 'Share', onShare, colors.primary),
+        const SizedBox(width: 10),
+        chip(Icons.flag_outlined, 'Report', onReport, colors.onSurfaceVariant),
+        if (onSos != null) ...[
+          const SizedBox(width: 10),
+          chip(Icons.sos_rounded, 'SOS', onSos!, colors.error),
+        ],
+      ],
     );
   }
 }

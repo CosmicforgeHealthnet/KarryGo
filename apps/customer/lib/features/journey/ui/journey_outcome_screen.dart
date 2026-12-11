@@ -56,6 +56,12 @@ class JourneyOutcomeScreen extends StatelessWidget {
               if (fare != null && fare! > 0) ...[
                 const SizedBox(height: 24),
                 Text(
+                  'Total paid',
+                  textAlign: TextAlign.center,
+                  style: customerTextStyle(context, journeyBody),
+                ),
+                const SizedBox(height: 4),
+                Text(
                   formatKobo(fare!),
                   textAlign: TextAlign.center,
                   style: const TextStyle(

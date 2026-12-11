@@ -1152,17 +1152,28 @@ class DispatchBookingController extends ChangeNotifier {
   Future<void> _applyBookingUpdate(DispatchBooking booking) async {
     final status = booking.status;
 
-    if (status.isTerminal) {
+    if (status.isTerminal && status != DispatchBookingStatus.completed) {
       _stopPolling();
-      final flowStatus = status == DispatchBookingStatus.completed
-          ? DispatchFlowStatus.completed
-          : DispatchFlowStatus.cancelled;
-      _emit(_state.copyWith(status: flowStatus, activeBooking: booking));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.cancelled,
+          activeBooking: booking,
+        ),
+      );
       unawaited(loadHistory());
       return;
     }
 
-    if (status == DispatchBookingStatus.delivered) {
+    // Delivered and completed both end the trip; the server can move from one
+    // to the other between two refreshes, so both offer the rating once.
+    if (status == DispatchBookingStatus.delivered ||
+        status == DispatchBookingStatus.completed) {
+      if (_state.status == DispatchFlowStatus.review ||
+          _state.status == DispatchFlowStatus.completed) {
+        _stopPolling();
+        _emit(_state.copyWith(activeBooking: booking));
+        return;
+      }
       _stopPolling();
       // The customer may already have reviewed this delivery (e.g. from the
       // Trips detail screen). Skip straight to completed instead of offering a

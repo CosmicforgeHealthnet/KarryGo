@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
 import '../../../core/config/customer_app_config.dart';
+import '../data/commerce_delivery_handover_api.dart';
 import '../models/orders.dart';
 import 'commerce_delivery_code_card.dart';
 import '../models/storefront.dart';
@@ -231,7 +232,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               : null,
         ),
         if (order.activeRider case final rider?)
-          _riderCard(rider, order.activeDelivery?.chatReference),
+          _riderCard(
+            rider,
+            order.activeDelivery?.chatReference,
+            order.activeDelivery?.isPlatform == true
+                ? order.activeDelivery?.missionRef
+                : null,
+          ),
         if (order.activeDelivery case final delivery?
             when delivery.isPlatform &&
                 delivery.missionRef.isNotEmpty &&
@@ -485,7 +492,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     );
   }
 
-  Widget _riderCard(OrderRider rider, String? chatReference) {
+  Widget _riderCard(
+    OrderRider rider,
+    String? chatReference, [
+    String? missionRef,
+  ]) {
     final muted = TextStyle(
       color: customerColor(
         context,
@@ -498,20 +509,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       child: CommerceCard(
         child: Row(
           children: [
-            CircleAvatar(
-              backgroundColor: customerColor(
-                context,
-                CustomerFigmaColors.primaryPale,
-                role: CustomerColorRole.surface,
-              ),
-              child: Icon(
-                Icons.two_wheeler_rounded,
-                color: customerColor(
-                  context,
-                  CustomerFigmaColors.darkGreenAlt,
-                  role: CustomerColorRole.foreground,
-                ),
-              ),
+            _RiderPhoto(
+              missionRef: missionRef,
+              accessToken: widget.scope.controller.accessToken,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -869,6 +869,74 @@ class _Banner extends StatelessWidget {
           ],
           if (action != null) ...[const SizedBox(height: 16), action!],
         ],
+      ),
+    );
+  }
+}
+
+/// The rider's photo for a KarryGo delivery, from the Dispatch booking behind
+/// it; the bike icon while it loads, or when there is no photo.
+class _RiderPhoto extends StatefulWidget {
+  const _RiderPhoto({required this.missionRef, required this.accessToken});
+  final String? missionRef;
+  final String? Function() accessToken;
+
+  @override
+  State<_RiderPhoto> createState() => _RiderPhotoState();
+}
+
+class _RiderPhotoState extends State<_RiderPhoto> {
+  String? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final mission = widget.missionRef;
+    final token = widget.accessToken();
+    if (mission == null || mission.isEmpty || token == null) return;
+    final base = CustomerAppConfig.fromEnvironment().dispatchApiBaseUrl;
+    try {
+      final booking = await CommerceDeliveryHandoverApi(
+        dispatchApiBaseUrl: base,
+      ).bookingFor(missionRef: mission, accessToken: token);
+      if (mounted && booking.isNotEmpty) {
+        setState(() => _url = '$base/bookings/$booking/rider-avatar');
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = CircleAvatar(
+      radius: 24,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.primaryPale,
+        role: CustomerColorRole.surface,
+      ),
+      child: Icon(
+        Icons.two_wheeler_rounded,
+        color: customerColor(
+          context,
+          CustomerFigmaColors.darkGreenAlt,
+          role: CustomerColorRole.foreground,
+        ),
+      ),
+    );
+    final url = _url;
+    if (url == null) return fallback;
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: 48,
+        height: 48,
+        fit: BoxFit.cover,
+        headers: {'Authorization': 'Bearer ${widget.accessToken() ?? ''}'},
+        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }

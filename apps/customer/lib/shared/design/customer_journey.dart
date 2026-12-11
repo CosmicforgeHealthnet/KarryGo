@@ -610,7 +610,7 @@ class JourneyRoute extends StatelessWidget {
   Widget build(BuildContext context) => JourneyCard(
     child: Column(
       children: [
-        _line(context, CustomerSymbol.home, 'PICKUP', pickup),
+        _line(context, CustomerSymbol.home, 'PICKUP', readableAddress(pickup)),
         Padding(
           padding: const EdgeInsets.fromLTRB(11, 8, 0, 8),
           child: Row(
@@ -629,7 +629,12 @@ class JourneyRoute extends StatelessWidget {
             ],
           ),
         ),
-        _line(context, CustomerSymbol.pin, 'DESTINATION', dropoff),
+        _line(
+          context,
+          CustomerSymbol.pin,
+          'DESTINATION',
+          readableAddress(dropoff),
+        ),
         if (onEdit != null)
           Align(
             alignment: Alignment.centerRight,
@@ -1126,4 +1131,20 @@ void showJourneyToast(
       ),
     ),
   );
+}
+
+/// An address as a person reads it: without a Google plus code
+/// ("RJ8V+53V") or the country, which add nothing inside Nigeria.
+String readableAddress(String address) {
+  final parts = address
+      .split(',')
+      .map((part) => part.trim())
+      .where(
+        (part) =>
+            part.isNotEmpty &&
+            !RegExp(r'^[A-Z0-9]{4,}\+[A-Z0-9]{2,}$').hasMatch(part) &&
+            part.toLowerCase() != 'nigeria',
+      )
+      .toList();
+  return parts.isEmpty ? address : parts.join(', ');
 }
