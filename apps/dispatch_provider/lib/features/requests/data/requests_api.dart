@@ -95,6 +95,8 @@ class RequestsApi {
     accessToken: accessToken,
     path: '/api/v1/provider/assignment-offers',
     logTag: 'REQUESTS:assignment',
+    // Not every server offers direct assignments yet; no list is no offers.
+    missingIsEmpty: true,
   );
 
   // ── Commerce: GET /api/v1/provider/organization-offers ───────────────────
@@ -126,6 +128,7 @@ class RequestsApi {
     required String path,
     required String logTag,
     String? listKey,
+    bool missingIsEmpty = false,
   }) async {
     final uri = config.uri(path);
     _debugLog('[$logTag] GET $uri');
@@ -134,6 +137,9 @@ class RequestsApi {
           .get(uri, headers: _getHeaders(accessToken))
           .timeout(const Duration(seconds: 15));
       _debugLog('[$logTag] status=${response.statusCode}');
+      if (missingIsEmpty && response.statusCode == 404) {
+        return const ApiSuccess(<RequestModel>[]);
+      }
 
       if (response.statusCode == 200) {
         final body = _tryDecode(response.body);

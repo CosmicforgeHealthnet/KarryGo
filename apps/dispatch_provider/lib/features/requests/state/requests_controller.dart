@@ -97,8 +97,16 @@ class RequestsController extends ChangeNotifier {
 
   void pokeRefresh() {
     if (_pollTimer == null) return;
+    // A push that lands while a refresh is already running must not be lost:
+    // that refresh started before the new request existed.
+    if (_pollInFlight || _isLoading) {
+      _pokePending = true;
+      return;
+    }
     _pollTick();
   }
+
+  bool _pokePending = false;
 
   Future<void> _pollTick() async {
     if (AppModeConfig.instance.isMock) return;
@@ -117,6 +125,10 @@ class RequestsController extends ChangeNotifier {
       _notify();
     } finally {
       _pollInFlight = false;
+      if (_pokePending && !_disposed) {
+        _pokePending = false;
+        unawaited(_pollTick());
+      }
     }
   }
 
