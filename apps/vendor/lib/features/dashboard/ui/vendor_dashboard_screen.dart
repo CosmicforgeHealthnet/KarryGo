@@ -62,6 +62,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     duration: const Duration(milliseconds: 220),
   );
   int _tab = 0;
+
+  // Shop products page: search text and stock filter.
+  String _productSearch = '';
+  bool _searching = false;
+  String _stockFilter = 'All';
   String _filter = 'All';
   String _catalogueType = 'Food';
   @override
@@ -257,6 +262,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             ),
           ),
         ),
+        floatingActionButton: _shopProductsTab
+            ? FloatingActionButton.extended(
+                onPressed: _quickOpening ? null : _addShopProduct,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add product'),
+              )
+            : null,
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
             border: Border(
@@ -1152,13 +1164,15 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         : 'Shop';
     final records = type == 'Food' ? c.menus : c.products;
     final key = type == 'Food' ? 'menus' : 'products';
+    final shopPage = type != 'Food';
     return [
-      _heading(
-        type == 'Food' ? 'Your menu' : 'Your products',
-        type == 'Food'
-            ? 'Add food, change prices and mark items as available.'
-            : 'Add products, update prices and check stock.',
-      ),
+      if (shopPage)
+        _productsHeader()
+      else
+        _heading(
+          'Your menu',
+          'Add food, change prices and mark items as available.',
+        ),
       if (c.errors['capabilities'] != null)
         _notice(
           'Business types unavailable',
@@ -1219,49 +1233,38 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                   setState(() => _catalogueType = values.single),
             ),
           ),
-        const SizedBox(height: 18),
-        FilledButton.icon(
-          onPressed: _quickOpening
-              ? null
-              : type != 'Food' && c.branchId != null
-              ? _addShopProduct
-              : () => _quickAdd(foodOnly: type == 'Food'),
-          icon: const Icon(Icons.add_rounded),
-          label: Text(type == 'Food' ? 'Add food' : 'Add product'),
-        ),
-        TextButton.icon(
-          onPressed: () => _catalogueWorkspace(
-            type == 'Food' ? CatalogueKind.menus : CatalogueKind.products,
+        if (!shopPage) ...[
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: _quickOpening ? null : () => _quickAdd(foodOnly: true),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add food'),
           ),
-          icon: const Icon(Icons.edit_note_rounded),
-          label: Text(
-            type == 'Food' ? 'Manage menus & categories' : 'Manage products',
+          TextButton.icon(
+            onPressed: () => _catalogueWorkspace(CatalogueKind.menus),
+            icon: const Icon(Icons.edit_note_rounded),
+            label: const Text('Manage menus & categories'),
           ),
-        ),
-        if (type == 'Food')
           TextButton.icon(
             onPressed: () => _catalogueWorkspace(CatalogueKind.groups),
             icon: const Icon(Icons.tune_rounded),
             label: const Text('Extras & add-ons'),
-          )
-        else
-          TextButton.icon(
-            onPressed: _shopTools,
-            icon: const Icon(Icons.more_horiz_rounded),
-            label: const Text('More tools'),
           ),
-        const SizedBox(height: 22),
-        Text(
-          type == 'Food'
-              ? 'Menus at ${c.branch?['display_name'] ?? 'your branch'}'
-              : 'Products across your business',
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -.4,
+          const SizedBox(height: 22),
+          Text(
+            'Menus at ${c.branch?['display_name'] ?? 'your branch'}',
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.4,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 8),
+        ] else ...[
+          const SizedBox(height: 14),
+          _stockFilters(),
+          const SizedBox(height: 16),
+        ],
         if (c.errors[key] != null)
           _notice(
             'Catalogue unavailable',
@@ -1273,13 +1276,163 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         else if (records.isEmpty)
           _notice(
             type == 'Food' ? 'No menus in this branch' : 'No products yet',
-            'Your saved catalogue entries will appear here.',
+            shopPage
+                ? 'Tap Add product to put your first item on sale.'
+                : 'Your saved catalogue entries will appear here.',
             Icons.widgets_outlined,
           )
+        else if (shopPage && _visibleProducts(records).isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Center(
+              child: Text(
+                'No products match.',
+                style: TextStyle(color: KarryamColors.indigo.forInk(context)),
+              ),
+            ),
+          )
         else
-          for (final row in records) _catalogueRow(row, type == 'Food'),
+          for (final row in shopPage ? _visibleProducts(records) : records)
+            _catalogueRow(row, !shopPage),
+        // Room so the floating Add product button never covers the last row.
+        if (shopPage) const SizedBox(height: 88),
       ],
     ];
+  }
+
+  bool get _shopProductsTab {
+    final food = c.food;
+    return _tab == 2 &&
+        c.shop &&
+        c.branchId != null &&
+        (!food || _catalogueType == 'Shop');
+  }
+
+  Widget _productsHeader() => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Your products',
+                style: TextStyle(
+                  fontSize: 30,
+                  height: 1.08,
+                  letterSpacing: -1.7,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: _searching ? 'Close search' : 'Search products',
+              onPressed: () => setState(() {
+                _searching = !_searching;
+                if (!_searching) _productSearch = '';
+              }),
+              icon: Icon(
+                _searching ? Icons.close_rounded : Icons.search_rounded,
+              ),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              icon: const Icon(Icons.more_horiz_rounded),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              onSelected: (value) => _catalogueWorkspace(
+                value == 'categories'
+                    ? CatalogueKind.categories
+                    : CatalogueKind.listings,
+              ),
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'categories',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.category_outlined),
+                    title: Text('Categories'),
+                  ),
+                ),
+                if (c.branchId != null)
+                  const PopupMenuItem(
+                    value: 'prices',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.storefront_rounded),
+                      title: Text('Branch prices'),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        if (_searching) ...[
+          const SizedBox(height: 12),
+          TextField(
+            autofocus: true,
+            onChanged: (value) => setState(() => _productSearch = value),
+            decoration: InputDecoration(
+              hintText: 'Search products',
+              prefixIcon: const Icon(Icons.search_rounded),
+              filled: true,
+              fillColor: Colors.white.forSurface(context),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _stockFilters() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        for (final filter in const [
+          'All',
+          'In stock',
+          'Running low',
+          'Sold out',
+        ])
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(filter),
+              selected: _stockFilter == filter,
+              showCheckmark: false,
+              onSelected: (_) => setState(() => _stockFilter = filter),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  List<JsonObject> _visibleProducts(List<JsonObject> records) {
+    final query = _productSearch.trim().toLowerCase();
+    return records.where((row) {
+      if (query.isNotEmpty &&
+          !(row['name']?.toString().toLowerCase().contains(query) ?? false)) {
+        return false;
+      }
+      final entry = c.stock[row['id']];
+      final untracked = c.untracked[row['id']];
+      final soldOut =
+          (entry != null && entry.available <= 0) ||
+          (entry == null && untracked == true);
+      return switch (_stockFilter) {
+        'In stock' => !soldOut && (entry != null || untracked == false),
+        'Running low' =>
+          entry != null && entry.available > 0 && entry.available <= 5,
+        'Sold out' => soldOut,
+        _ => true,
+      };
+    }).toList();
   }
 
   Future<void> _catalogueWorkspace(CatalogueKind kind) async {
@@ -1472,6 +1625,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Product added. Customers can now buy it.'),
+        duration: const Duration(seconds: 5),
+        persist: false,
+        showCloseIcon: true,
         action: SnackBarAction(
           label: 'Add photo',
           onPressed: () {
@@ -1491,59 +1647,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-
-  Future<void> _shopTools() async {
-    Widget tile(
-      IconData icon,
-      String title,
-      String subtitle,
-      VoidCallback onTap,
-    ) => ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      leading: Icon(icon, color: KarryamColors.tealInk.forInk(context)),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () {
-        Navigator.pop(context);
-        onTap();
-      },
-    );
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(
-                'More tools',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-            ),
-            tile(
-              Icons.category_outlined,
-              'Categories',
-              'Rename or reorder your aisles',
-              () => _catalogueWorkspace(CatalogueKind.categories),
-            ),
-            if (c.branchId != null)
-              tile(
-                Icons.storefront_rounded,
-                'Branch prices',
-                'Prices and order limits at this branch',
-                () => _catalogueWorkspace(CatalogueKind.listings),
-              ),
-            const SizedBox(height: 12),
-          ],
         ),
       ),
     );

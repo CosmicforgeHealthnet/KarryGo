@@ -7,6 +7,7 @@ import '../../../core/network/vendor_feature_api.dart';
 import '../../orders/ui/order_design.dart';
 import '../state/catalogue_controller.dart';
 import 'catalogue_fields.dart';
+import 'shop_stock_card.dart';
 
 /// One simple screen to put a shop product on sale: name, category, price and
 /// how many are in stock. Behind the scenes it creates the product, each size,
@@ -488,34 +489,22 @@ class _ShopProductFormState extends State<_ShopProductForm> {
                     ),
                   ),
                 const SizedBox(height: 24),
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: scheme.outlineVariant),
-                  ),
-                  child: SwitchListTile(
-                    value: _countStock,
-                    onChanged: _productId != null
-                        ? null
-                        : (value) => setState(() => _countStock = value),
-                    contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-                    title: const Text(
-                      'Count stock',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      _countStock
-                          ? 'Customers can only buy what you have.'
-                          : 'Always available. Mark it sold out when you run out.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                _Label('Stock'),
+                StockModeChoice(
+                  tracked: _countStock,
+                  onChanged: _productId != null
+                      ? null
+                      : (value) => setState(() => _countStock = value),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _countStock
+                      ? 'Customers can only buy what you have. Sales take it down automatically.'
+                      : 'Always available. Mark it sold out when you run out.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 24),
