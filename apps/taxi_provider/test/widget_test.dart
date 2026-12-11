@@ -34,7 +34,32 @@ void main() {
     expect(find.text('Continue'), findsOneWidget);
   });
 
-  testWidgets('submitting a phone number moves to the OTP screen', (
+  testWidgets('phone sign-in is offered but greyed out, and email is the '
+      'default', (tester) async {
+    final auth = buildAuth((request) async => http.Response('{}', 404));
+    await auth.initialize();
+
+    await tester.pumpWidget(TaxiProviderApp(authController: auth));
+    await tester.pumpAndSettle();
+
+    // Visible, so a driver expecting phone sign-in sees why it is missing,
+    // but not tappable: a phone code would need an SMS sender the platform
+    // does not have, so the OTP screen it leads to could never be passed.
+    final toggle = tester.widget<TextButton>(
+      find.ancestor(
+        of: find.text('Phone sign-in coming soon'),
+        matching: find.byType(TextButton),
+      ),
+    );
+    expect(toggle.onPressed, isNull);
+    expect(find.text('Use phone number instead'), findsNothing);
+    expect(
+      find.text('Sign in with the email address on your driver account.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('submitting a code request moves to the OTP screen', (
     tester,
   ) async {
     final auth = buildAuth((request) async {
@@ -59,7 +84,7 @@ void main() {
     await tester.pumpWidget(TaxiProviderApp(authController: auth));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).first, '08099990001');
+    await tester.enterText(find.byType(TextField).first, 'ada@example.com');
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
@@ -89,8 +114,6 @@ void main() {
     await tester.pumpWidget(TaxiProviderApp(authController: auth));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Use email address instead'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, ' Ada@Example.com ');
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
