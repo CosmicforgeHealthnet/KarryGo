@@ -3,7 +3,6 @@ import '../../scheduled_commerce/ui/scheduling_workspace_screen.dart';
 import '../../catalogue/state/catalogue_controller.dart';
 import '../../delivery/ui/vendor_missions_screen.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
-import '../../catalogue/ui/mock_catalogue_photo.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/settings_design.dart';
@@ -26,7 +25,8 @@ import 'dashboard_format.dart';
 export 'dashboard_format.dart';
 import '../../catalogue/ui/catalogue_screen.dart';
 import '../../catalogue/ui/shop_product_form.dart';
-import '../../media/ui/vendor_media_screen.dart';
+import '../state/catalogue_entries.dart';
+import 'catalogue_overview.dart';
 import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
@@ -62,11 +62,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     duration: const Duration(milliseconds: 220),
   );
   int _tab = 0;
-
-  // Shop products page: search text and stock filter.
-  String _productSearch = '';
-  bool _searching = false;
-  String _stockFilter = 'All';
   String _filter = 'All';
   String _catalogueType = 'Food';
   @override
@@ -262,13 +257,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             ),
           ),
         ),
-        floatingActionButton: _shopProductsTab
-            ? FloatingActionButton.extended(
-                onPressed: _quickOpening ? null : _addShopProduct,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Add product'),
-              )
-            : null,
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
             border: Border(
@@ -1162,18 +1150,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         : food
         ? 'Food'
         : 'Shop';
-    final records = type == 'Food' ? c.menus : c.products;
-    final key = type == 'Food' ? 'menus' : 'products';
-    final shopPage = type != 'Food';
-    return [
-      if (shopPage)
-        _productsHeader()
-      else
-        _heading(
-          'Your menu',
-          'Add food, change prices and mark items as available.',
-        ),
-      if (c.errors['capabilities'] != null)
+    final isFood = type == 'Food';
+    final key = isFood ? 'menus' : 'products';
+    final currency = c.business['currency']?.toString() ?? 'NGN';
+    if (c.errors['capabilities'] != null) {
+      return [
         _notice(
           'Business types unavailable',
           c.errors['capabilities']!,
@@ -1183,10 +1164,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           Icons.info_outline,
           error: true,
           retry: _refresh,
-        )
-      else if (c.loading || c.catalogueLoading)
-        const _LoadingBlock()
-      else if (!food && !c.shop)
+        ),
+      ];
+    }
+    if (c.loading || c.catalogueLoading) return const [_LoadingBlock()];
+    if (!food && !c.shop) {
+      return [
         _notice(
           'No catalogue available',
           'Review your business types to see your available catalogue.',
@@ -1194,245 +1177,129 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           retry: _setup,
           action: 'Review business types',
           story: EmptyStory.setup,
-        )
-      else ...[
-        if (food && c.shop)
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: 'Food',
-                  label: Text('Food menus'),
-                  icon: Icon(Icons.restaurant_rounded),
-                ),
-                ButtonSegment(
-                  value: 'Shop',
-                  label: Text('Shop products'),
-                  icon: Icon(Icons.shopping_bag_outlined),
-                ),
-              ],
-              selected: {_catalogueType},
-              showSelectedIcon: false,
-              style: ButtonStyle(
-                backgroundColor: WidgetStateProperty.resolveWith(
-                  (states) => states.contains(WidgetState.selected)
-                      ? Color(0xFFE0F8F1).forSurface(context)
-                      : Colors.white.forSurface(context),
-                ),
-                foregroundColor: WidgetStateProperty.resolveWith(
-                  (states) => states.contains(WidgetState.selected)
-                      ? KarryamColors.tealInk.forInk(context)
-                      : KarryamColors.indigo.forInk(context),
-                ),
-                side: WidgetStatePropertyAll(
-                  BorderSide(color: Color(0xFFDDE9E2).forOutline(context)),
-                ),
-              ),
-              onSelectionChanged: (values) =>
-                  setState(() => _catalogueType = values.single),
+        ),
+      ];
+    }
+    if (c.errors[key] != null) {
+      return [
+        _notice(
+          'Catalogue unavailable',
+          c.errors[key]!,
+          Icons.info_outline,
+          error: true,
+          retry: c.loadCatalogue,
+        ),
+      ];
+    }
+    final entries = isFood ? c.foodEntries : c.shopEntries;
+    (String, EntryTone) statusOf(CatalogueItem e) => isFood
+        ? (e.status, e.tone)
+        : shopStockStatus(c.stock[e.id], c.untracked[e.id]);
+    int count(EntryTone tone) =>
+        entries.where((e) => statusOf(e).$2 == tone).length;
+    return [
+      CatalogueOverview(
+        key: ValueKey(type),
+        runtime: widget.runtime,
+        title: isFood ? 'Menu' : 'Products',
+        searchHint: isFood ? 'Search your menu' : 'Search products',
+        currency: currency,
+        entries: entries,
+        statusOf: statusOf,
+        summaries: [
+          CatalogueSummary('Items', entries.length, null),
+          if (!isFood)
+            CatalogueSummary(
+              'Running low',
+              count(EntryTone.low),
+              EntryTone.low,
             ),
+          CatalogueSummary(
+            isFood ? 'Unavailable' : 'Sold out',
+            count(EntryTone.out),
+            EntryTone.out,
           ),
-        if (!shopPage) ...[
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: _quickOpening ? null : () => _quickAdd(foodOnly: true),
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add food'),
-          ),
-          TextButton.icon(
-            onPressed: () => _catalogueWorkspace(CatalogueKind.menus),
-            icon: const Icon(Icons.edit_note_rounded),
-            label: const Text('Manage menus & categories'),
-          ),
-          TextButton.icon(
-            onPressed: () => _catalogueWorkspace(CatalogueKind.groups),
-            icon: const Icon(Icons.tune_rounded),
-            label: const Text('Extras & add-ons'),
-          ),
-          const SizedBox(height: 22),
-          Text(
-            'Menus at ${c.branch?['display_name'] ?? 'your branch'}',
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -.4,
-            ),
-          ),
-          const SizedBox(height: 8),
-        ] else ...[
-          const SizedBox(height: 14),
-          _stockFilters(),
-          const SizedBox(height: 16),
         ],
-        if (c.errors[key] != null)
-          _notice(
-            'Catalogue unavailable',
-            c.errors[key]!,
-            Icons.info_outline,
-            error: true,
-            retry: c.loadCatalogue,
-          )
-        else if (records.isEmpty)
-          _notice(
-            type == 'Food' ? 'No menus in this branch' : 'No products yet',
-            shopPage
-                ? 'Tap Add product to put your first item on sale.'
-                : 'Your saved catalogue entries will appear here.',
-            Icons.widgets_outlined,
-          )
-        else if (shopPage && _visibleProducts(records).isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                'No products match.',
-                style: TextStyle(color: KarryamColors.indigo.forInk(context)),
-              ),
-            ),
-          )
-        else
-          for (final row in shopPage ? _visibleProducts(records) : records)
-            _catalogueRow(row, !shopPage),
-        // Room so the floating Add product button never covers the last row.
-        if (shopPage) const SizedBox(height: 88),
-      ],
+        actions: isFood
+            ? [
+                CatalogueMenuAction(
+                  'Menus & categories',
+                  Icons.menu_book_rounded,
+                  () => _catalogueWorkspace(CatalogueKind.menus),
+                ),
+                CatalogueMenuAction(
+                  'Extras & add-ons',
+                  Icons.tune_rounded,
+                  () => _catalogueWorkspace(CatalogueKind.groups),
+                ),
+              ]
+            : [
+                CatalogueMenuAction(
+                  'Categories',
+                  Icons.category_outlined,
+                  () => _catalogueWorkspace(CatalogueKind.categories),
+                ),
+                if (c.branchId != null)
+                  CatalogueMenuAction(
+                    'Branch prices',
+                    Icons.storefront_rounded,
+                    () => _catalogueWorkspace(CatalogueKind.listings),
+                  ),
+              ],
+        onAdd: _quickOpening
+            ? null
+            : isFood
+            ? () => _quickAdd(foodOnly: true)
+            : c.branchId == null
+            ? null
+            : _addShopProduct,
+        onOpen: _openEntry,
+        emptyTitle: isFood ? 'Your menu is empty' : 'No products yet',
+        emptyMessage: isFood
+            ? 'Tap Add to put your first dish on the menu.'
+            : 'Tap Add to put your first item on sale.',
+        typeSwitch: food && c.shop ? _catalogueTypeSwitch() : null,
+      ),
     ];
   }
 
-  bool get _shopProductsTab {
-    final food = c.food;
-    return _tab == 2 &&
-        c.shop &&
-        c.branchId != null &&
-        (!food || _catalogueType == 'Shop');
-  }
-
-  Widget _productsHeader() => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Your products',
-                style: TextStyle(
-                  fontSize: 30,
-                  height: 1.08,
-                  letterSpacing: -1.7,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: _searching ? 'Close search' : 'Search products',
-              onPressed: () => setState(() {
-                _searching = !_searching;
-                if (!_searching) _productSearch = '';
-              }),
-              icon: Icon(
-                _searching ? Icons.close_rounded : Icons.search_rounded,
-              ),
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'More',
-              icon: const Icon(Icons.more_horiz_rounded),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              onSelected: (value) => _catalogueWorkspace(
-                value == 'categories'
-                    ? CatalogueKind.categories
-                    : CatalogueKind.listings,
-              ),
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: 'categories',
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.category_outlined),
-                    title: Text('Categories'),
-                  ),
-                ),
-                if (c.branchId != null)
-                  const PopupMenuItem(
-                    value: 'prices',
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.storefront_rounded),
-                      title: Text('Branch prices'),
-                    ),
-                  ),
-              ],
-            ),
-          ],
+  Widget _catalogueTypeSwitch() => SizedBox(
+    width: double.infinity,
+    child: SegmentedButton<String>(
+      segments: const [
+        ButtonSegment(
+          value: 'Food',
+          label: Text('Food'),
+          icon: Icon(Icons.restaurant_rounded),
         ),
-        if (_searching) ...[
-          const SizedBox(height: 12),
-          TextField(
-            autofocus: true,
-            onChanged: (value) => setState(() => _productSearch = value),
-            decoration: InputDecoration(
-              hintText: 'Search products',
-              prefixIcon: const Icon(Icons.search_rounded),
-              filled: true,
-              fillColor: Colors.white.forSurface(context),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ],
+        ButtonSegment(
+          value: 'Shop',
+          label: Text('Shop'),
+          icon: Icon(Icons.shopping_bag_outlined),
+        ),
       ],
+      selected: {_catalogueType},
+      showSelectedIcon: false,
+      onSelectionChanged: (values) =>
+          setState(() => _catalogueType = values.single),
     ),
   );
 
-  Widget _stockFilters() => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        for (final filter in const [
-          'All',
-          'In stock',
-          'Running low',
-          'Sold out',
-        ])
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(filter),
-              selected: _stockFilter == filter,
-              showCheckmark: false,
-              onSelected: (_) => setState(() => _stockFilter = filter),
-            ),
-          ),
-      ],
-    ),
-  );
-
-  List<JsonObject> _visibleProducts(List<JsonObject> records) {
-    final query = _productSearch.trim().toLowerCase();
-    return records.where((row) {
-      if (query.isNotEmpty &&
-          !(row['name']?.toString().toLowerCase().contains(query) ?? false)) {
-        return false;
-      }
-      final entry = c.stock[row['id']];
-      final untracked = c.untracked[row['id']];
-      final soldOut =
-          (entry != null && entry.available <= 0) ||
-          (entry == null && untracked == true);
-      return switch (_stockFilter) {
-        'In stock' => !soldOut && (entry != null || untracked == false),
-        'Running low' =>
-          entry != null && entry.available > 0 && entry.available <= 5,
-        'Sold out' => soldOut,
-        _ => true,
-      };
-    }).toList();
+  Future<void> _openEntry(CatalogueItem entry) async {
+    await orderPage<void>(
+      context,
+      CatalogueDetailScreen(
+        runtime: widget.runtime,
+        resource: CatalogueResource(
+          entry.food ? CatalogueKind.items : CatalogueKind.products,
+          parameters: entry.parameters,
+          branchId: c.branchId,
+        ),
+        row: entry.row,
+        currency: c.business['currency']?.toString() ?? 'NGN',
+      ),
+    );
+    if (mounted) await c.loadCatalogue();
   }
 
   Future<void> _catalogueWorkspace(CatalogueKind kind) async {
@@ -1454,162 +1321,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ),
     );
     if (mounted) await c.loadCatalogue();
-  }
-
-  Widget _catalogueRow(JsonObject row, bool food) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Material(
-      color: Colors.white.forSurface(context),
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: () async {
-          await orderPage<void>(
-            context,
-            CatalogueDetailScreen(
-              runtime: widget.runtime,
-              resource: CatalogueResource(
-                food ? CatalogueKind.menus : CatalogueKind.products,
-                branchId: c.branchId,
-              ),
-              row: row,
-              currency: c.business['currency']?.toString() ?? 'NGN',
-            ),
-          );
-          if (mounted) await c.loadCatalogue();
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              if (widget.runtime.mode == VendorDataMode.mock)
-                MockCataloguePhoto(
-                  name: row['name']?.toString() ?? '',
-                  id: row['id'].toString(),
-                )
-              else if (!food && (row['media_refs'] as List? ?? []).isNotEmpty)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    width: 54,
-                    height: 54,
-                    child: MediaPreview(
-                      runtime: widget.runtime,
-                      targetType: 'SHOP_PRODUCT',
-                      targetRef: row['id'].toString(),
-                      ref: (row['media_refs'] as List).first.toString(),
-                    ),
-                  ),
-                )
-              else
-                Container(
-                  width: 48,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    color:
-                        (food
-                                ? const Color(0xFFFFF0DB)
-                                : const Color(0xFFE6F1FF))
-                            .forSurface(context),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(
-                    food
-                        ? Icons.restaurant_menu_rounded
-                        : Icons.shopping_bag_outlined,
-                    color:
-                        (food
-                                ? const Color(0xFFAE680C)
-                                : const Color(0xFF3475D5))
-                            .forInk(context),
-                  ),
-                ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      row['name']?.toString() ?? '',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      dashboardLabel(row['status']),
-                      style: TextStyle(
-                        color: (_orderColor(row['status'])).forInk(context),
-                        fontSize: 11,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      food ? 'View food categories' : _stockLabel(row),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: food ? FontWeight.w400 : FontWeight.w600,
-                        color: food
-                            ? KarryamColors.indigo.forInk(context)
-                            : _stockColor(row),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!food && c.stock[row['id']]?.basisId != null)
-                _StockStepper(
-                  onMinus: (c.stock[row['id']]?.available ?? 0) > 0
-                      ? () => _changeStock(row, -1)
-                      : null,
-                  onPlus: () => _changeStock(row, 1),
-                )
-              else
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  color: KarryamColors.tealInk.forInk(context),
-                  size: 19,
-                ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-
-  String _stockLabel(JsonObject row) {
-    final entry = c.stock[row['id']];
-    final untracked = c.untracked[row['id']];
-    if (entry == null && untracked != null) {
-      return untracked ? 'Sold out' : 'Always available';
-    }
-    if (entry == null) return 'Not on sale yet';
-    if (entry.available <= 0) return 'Out of stock';
-    return '${entry.available} left';
-  }
-
-  Color _stockColor(JsonObject row) {
-    final entry = c.stock[row['id']];
-    final untracked = c.untracked[row['id']];
-    if (entry == null && untracked != null) {
-      return (untracked ? KarryamColors.error : KarryamColors.tealInk).forInk(
-        context,
-      );
-    }
-    if (entry == null) return KarryamColors.indigo.forInk(context);
-    if (entry.available <= 0) return KarryamColors.error.forInk(context);
-    if (entry.available <= 5) return const Color(0xFF986000).forInk(context);
-    return KarryamColors.tealInk.forInk(context);
-  }
-
-  Future<void> _changeStock(JsonObject row, int delta) async {
-    final error = await c.changeStock(row['id'].toString(), delta);
-    if (error != null && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error)));
-    }
   }
 
   Future<void> _addShopProduct() async {
@@ -1693,35 +1404,4 @@ class _LoadingBlock extends StatelessWidget {
   const _LoadingBlock();
   @override
   Widget build(BuildContext context) => const PremiumSkeleton(rows: 2);
-}
-
-class _StockStepper extends StatelessWidget {
-  const _StockStepper({required this.onMinus, required this.onPlus});
-  final VoidCallback? onMinus, onPlus;
-  @override
-  Widget build(BuildContext context) {
-    Widget button(IconData icon, VoidCallback? onTap, String tip) => SizedBox(
-      width: 36,
-      height: 36,
-      child: IconButton(
-        tooltip: tip,
-        padding: EdgeInsets.zero,
-        onPressed: onTap,
-        icon: Icon(icon, size: 18),
-      ),
-    );
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFDDE9E2).forOutline(context)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          button(Icons.remove_rounded, onMinus, 'Remove one'),
-          button(Icons.add_rounded, onPlus, 'Add one'),
-        ],
-      ),
-    );
-  }
 }

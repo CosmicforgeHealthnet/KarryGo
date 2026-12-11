@@ -3,6 +3,7 @@ import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.da
 import '../../../app/vendor_app.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../catalogue/ui/shop_product_form.dart';
+import 'catalogue_entries.dart';
 import '../../../core/network/vendor_response.dart';
 
 class DashboardController extends ChangeNotifier {
@@ -232,10 +233,29 @@ class DashboardController extends ChangeNotifier {
       if (shop && branchId != null) _loadStock(generation),
     ]);
     if (_disposed || generation != _generation) return;
+    // One combined, sectioned list per catalogue for the Products and Menu
+    // screens. A failure here keeps the screens usable with the plain lists.
+    await Future.wait([
+      if (shop && errors['products'] == null)
+        loadShopEntries(
+          app,
+          products: products,
+          stock: stock,
+          untracked: untracked,
+        ).then((v) => shopEntries = v).catchError((_) => shopEntries = []),
+      if (food && errors['menus'] == null)
+        loadFoodEntries(
+          app,
+          menus: menus,
+        ).then((v) => foodEntries = v).catchError((_) => foodEntries = []),
+    ]);
+    if (_disposed || generation != _generation) return;
     catalogueLoading = false;
     catalogueLoaded = true;
     _notify();
   }
+
+  List<CatalogueItem> shopEntries = [], foodEntries = [];
 
   /// Stock at this branch for each product: units available, and the stock
   /// record to adjust when the product has a single size.
