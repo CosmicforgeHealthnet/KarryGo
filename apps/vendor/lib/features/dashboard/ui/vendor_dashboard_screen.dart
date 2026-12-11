@@ -1,4 +1,5 @@
 import 'package:karryam_chat/karryam_chat.dart';
+import '../../orders/ui/reviews_screen.dart';
 import '../../scheduled_commerce/ui/scheduling_workspace_screen.dart';
 import '../../catalogue/state/catalogue_controller.dart';
 import '../../delivery/ui/vendor_missions_screen.dart';
@@ -632,6 +633,24 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         iconColor: const Color(0xFF3775C5),
         onTap: () => _select(2),
       ),
+      if (c.branch != null) ...[
+        const SizedBox(height: 10),
+        DashboardAction(
+          title: 'Reviews',
+          subtitle: 'See how customers rate your orders',
+          icon: Icons.star_outline_rounded,
+          iconColor: const Color(0xFFB27318),
+          onTap: () => orderPage<void>(
+            context,
+            ReviewsScreen(
+              runtime: widget.runtime,
+              branchId: c.branchId!,
+              branchName:
+                  c.branch!['display_name']?.toString() ?? 'Your branch',
+            ),
+          ),
+        ),
+      ],
       if (c.shop && c.branch != null) ...[
         const SizedBox(height: 10),
         DashboardAction(
