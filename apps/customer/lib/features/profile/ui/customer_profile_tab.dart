@@ -179,54 +179,61 @@ class CustomerProfileTab extends StatelessWidget {
           description: 'Get help with your account or a trip',
           onTap: () => _support(context),
         ),
-        const SizedBox(height: 18),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () async {
-              final chat = ChatHubScope.maybeOf(context);
-              final confirmed = await showJourneyConfirm(
-                context,
-                title: 'Sign out?',
-                message:
-                    'You can sign in again with your phone number or email.',
-                action: 'Sign out',
-                destructive: true,
-              );
-              if (confirmed != true) return;
-              await chat?.hangUpCalls();
-              controller.logout();
-            },
-            icon: CustomerIcon(
-              CustomerSymbol.signOut,
+        const SizedBox(height: 24),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final chat = ChatHubScope.maybeOf(context);
+            final confirmed = await showJourneyConfirm(
+              context,
+              title: 'Sign out?',
+              message: 'You can sign in again with your phone number or email.',
+              action: 'Sign out',
+              destructive: true,
+            );
+            if (confirmed != true) return;
+            await chat?.hangUpCalls();
+            controller.logout();
+          },
+          icon: CustomerIcon(
+            CustomerSymbol.signOut,
+            color: customerColor(
+              context,
+              const Color(0xFFA34B51),
+              role: CustomerColorRole.foreground,
+            ),
+            accent: customerColor(
+              context,
+              const Color(0xFFA34B51),
+              role: CustomerColorRole.foreground,
+            ),
+            size: 20,
+          ),
+          label: const Text('Sign out'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: customerColor(
+              context,
+              const Color(0xFFA34B51),
+              role: CustomerColorRole.foreground,
+            ),
+            minimumSize: const Size(double.infinity, 52),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+            side: BorderSide(
               color: customerColor(
                 context,
-                Color(0xFFA34B51),
+                const Color(0xFFA34B51),
                 role: CustomerColorRole.foreground,
-              ),
-              accent: customerColor(
-                context,
-                Color(0xFFA34B51),
-                role: CustomerColorRole.foreground,
-              ),
-              size: 21,
+              ).withValues(alpha: .35),
             ),
-            label: Text(
-              'Sign out',
-              style: TextStyle(
-                color: customerColor(
-                  context,
-                  Color(0xFFA34B51),
-                  role: CustomerColorRole.foreground,
-                ),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
+        const SizedBox(height: 8),
+        Center(
           child: TextButton(
             onPressed: () async {
               final confirmed = await showJourneyConfirm(
@@ -256,16 +263,18 @@ class CustomerProfileTab extends StatelessWidget {
             child: Text(
               'Delete account',
               style: TextStyle(
+                fontSize: 13,
+                decoration: TextDecoration.underline,
                 color: customerColor(
                   context,
-                  Color(0xFFA34B51),
+                  journeyMuted,
                   role: CustomerColorRole.foreground,
                 ),
-                fontSize: 14,
               ),
             ),
           ),
         ),
+        const SizedBox(height: 8),
       ],
     ),
   );
