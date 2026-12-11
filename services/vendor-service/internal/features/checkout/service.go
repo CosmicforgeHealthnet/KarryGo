@@ -1183,7 +1183,7 @@ func (s *Service) markGroupReservationFailed(
 			ctx,
 			`
             UPDATE commerce_checkout_lines
-            SET status=$3,
+            SET validation_status=$3,
                 reason_code=$4,
                 reason_detail=$5
             WHERE id=$1
