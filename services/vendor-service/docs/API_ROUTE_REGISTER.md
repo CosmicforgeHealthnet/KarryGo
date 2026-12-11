@@ -1815,6 +1815,10 @@ resolution event and never accepts an amount or ledger instruction.
 | POST | /api/v1/commerce/orders/{orderId}/support-cases | Report a controlled issue | Customer owns CommerceOrder; idempotency fingerprint |
 | GET | /api/v1/commerce/orders/{orderId}/support-cases | List safe case projections | Customer owns CommerceOrder |
 | GET | /api/v1/commerce/orders/{orderId}/support-cases/{caseRef} | Read safe case projection | Customer + order + case scope |
+| POST | /api/v1/commerce/orders/{orderId}/reviews | Rate the shop or restaurant of a delivered vendor order | Customer owns CommerceOrder; one rating per vendor order |
+| GET | /api/v1/commerce/orders/{orderId}/reviews | List own ratings on the order | Customer owns CommerceOrder |
+| GET | /api/v1/commerce/branch-ratings | Store ratings for a list of branches | Authenticated customer; aggregate only |
+| GET | /api/v1/vendor/commerce/orders/reviews | Ratings for one branch | Authenticated Vendor business and branch scope |
 | POST | /api/v1/vendor/commerce/orders/{vendorOrderId}/support-cases | Report a controlled issue | Authenticated Vendor business scope |
 | GET | /api/v1/vendor/commerce/orders/{vendorOrderId}/support-cases | List safe case projections | Authenticated Vendor business scope |
 | POST | /api/v1/internal/vendor/commerce/support-case-resolutions | Apply versioned Support resolution | HMAC v2; exact `support-dispute-service` allowlist; replay-safe inbox |

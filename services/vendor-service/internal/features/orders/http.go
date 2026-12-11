@@ -672,6 +672,9 @@ func RegisterCustomerRoutes(
 	group.POST("/orders/:orderId/support-cases", handler.createCustomerSupportCase)
 	group.GET("/orders/:orderId/support-cases", handler.listCustomerSupportCases)
 	group.GET("/orders/:orderId/support-cases/:caseRef", handler.getCustomerSupportCase)
+	group.POST("/orders/:orderId/reviews", handler.submitReview)
+	group.GET("/orders/:orderId/reviews", handler.listOrderReviews)
+	group.GET("/branch-ratings", handler.branchRatings)
 	// A payment-capable order deployment is also the only deployment in which
 	// a commercial change can complete. The handler still fails closed with a
 	// dependency error if the quote authority was not wired, while the route
@@ -715,6 +718,7 @@ func RegisterVendorRoutes(root *gin.RouterGroup, service *Service, enabled bool,
 		group.Use(idempotency.CommandMiddleware(idempotencyStores[0]))
 	}
 	group.GET("", handler.listVendorOrders)
+	group.GET("/reviews", handler.listVendorReviews)
 	group.GET("/:vendorOrderId", handler.getVendorOrder)
 	group.POST("/:vendorOrderId/support-cases", handler.createVendorSupportCase)
 	group.GET("/:vendorOrderId/support-cases", handler.listVendorSupportCases)

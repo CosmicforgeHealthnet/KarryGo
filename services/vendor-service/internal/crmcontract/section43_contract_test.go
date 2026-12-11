@@ -333,7 +333,7 @@ func TestSection43AllOpenAPIDocumentsAreStructurallyValid(t *testing.T) {
 			}
 		}
 	}
-	if operations != 928 || len(operationIDs) != operations {
+	if operations != 932 || len(operationIDs) != operations {
 		t.Fatalf("OpenAPI inventory changed: operations=%d uniqueOperationIds=%d", operations, len(operationIDs))
 	}
 }

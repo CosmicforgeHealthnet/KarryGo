@@ -1,0 +1,237 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Commerce order reviews",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/commerce/orders/{orderId}/reviews": {
+      "get": {
+        "operationId": "commerce_order_reviews_openapi_get_api_v1_commerce_orders_orderId_reviews",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customer's own ratings on this order"
+          }
+        },
+        "summary": "List the customer's ratings on an owned CommerceOrder",
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "commerce_order_reviews_openapi_post_api_v1_commerce_orders_orderId_reviews",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Retry key. Same tenant/key/fingerprint replays the original result; a different fingerprint returns 409.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Rating recorded"
+          },
+          "409": {
+            "description": "Not delivered yet, or already rated"
+          }
+        },
+        "summary": "Rate the shop or restaurant of one delivered vendor order",
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/commerce/branch-ratings": {
+      "get": {
+        "operationId": "commerce_order_reviews_openapi_get_api_v1_commerce_branch_ratings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "branch_ids",
+            "required": true,
+            "description": "Comma-separated branch ids, at most 100.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Average rating and count per rated branch"
+          }
+        },
+        "summary": "Read store ratings for a list of branches",
+        "security": [
+          {
+            "CustomerBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/vendor/commerce/orders/reviews": {
+      "get": {
+        "operationId": "commerce_order_reviews_openapi_get_api_v1_vendor_commerce_orders_reviews",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "branch_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rating summary and recent reviews for the branch"
+          }
+        },
+        "summary": "List customer ratings for one branch in the acting Vendor scope"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "CustomerBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Customer Service access token; the customer is derived from the token, never from the request."
+      }
+    },
+    "schemas": {
+      "SubmitReview": {
+        "type": "object",
+        "required": [
+          "rating"
+        ],
+        "properties": {
+          "vendor_order_id": {
+            "type": "string",
+            "description": "Optional when the order has one vendor."
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "OrderReview": {
+        "type": "object",
+        "properties": {
+          "vendor_order_id": {
+            "type": "string"
+          },
+          "branch_id": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "comment": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RatingSummary": {
+        "type": "object",
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          },
+          "average": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "stars": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 5,
+            "maxItems": 5
+          }
+        }
+      }
+    }
+  }
+}
