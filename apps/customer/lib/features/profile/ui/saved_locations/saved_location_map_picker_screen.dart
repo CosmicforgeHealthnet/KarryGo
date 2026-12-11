@@ -12,6 +12,11 @@ import '../../../../shared/design/customer_icons.dart';
 import '../../../hauling/data/places_api.dart';
 
 /// Result returned by [SavedLocationMapPickerScreen] when the user confirms.
+/// Shown when neither reverse-lookup source can name a point. The pin is still
+/// valid — only its label is unknown — so this reads as a place rather than as
+/// an error, and never as raw coordinates.
+const String _pinnedLocationLabel = 'Pinned location';
+
 class SavedLocationPickResult {
   const SavedLocationPickResult({
     required this.address,
@@ -164,9 +169,12 @@ class _SavedLocationMapPickerScreenState
     );
     if (!mounted) return;
     setState(() {
-      _selectedAddress =
-          address ??
-          '${latLng.latitude.toStringAsFixed(5)}, ${latLng.longitude.toStringAsFixed(5)}';
+      // Never fall back to raw coordinates. "6.46980, 3.63630" is not an
+      // address: it tells the passenger nothing, and it is what they were
+      // shown whenever reverse lookup failed. A neutral label keeps the pin
+      // usable (the coordinates are still what gets sent) and reads as a
+      // place rather than as a malfunction.
+      _selectedAddress = address ?? _pinnedLocationLabel;
       _searchCtrl.text = _selectedAddress;
       _resolving = false;
     });

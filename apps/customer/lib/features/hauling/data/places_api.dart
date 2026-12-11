@@ -153,10 +153,79 @@ class PlacesApi {
   }
 
   /// Reverse-geocodes coordinates to a human-readable formatted address.
-  /// Uses the Geocoding API (separate from Places API).
-  /// Returns null on any failure so the caller can fall back to a generic label.
+  ///
+  /// Tries the Geocoding API first, then falls back to the Places API (New).
+  /// They are separate Google products with separate activation: autocomplete
+  /// and place details here use Places, so a key that powers search can still
+  /// have Geocoding switched off, and this method then returned null for every
+  /// pin. Callers show the raw latitude/longitude when that happens, which is
+  /// what a passenger saw instead of their pickup address. Places is already
+  /// enabled wherever search works, so the fallback fixes that without needing
+  /// another API turned on in the Cloud console.
+  ///
+  /// Returns null only when both fail, so callers still need a label for that.
   Future<String?> reverseGeocode(double lat, double lng) async {
     if (apiKey.isEmpty) return null;
+    return await _reverseGeocodeViaGeocoding(lat, lng) ??
+        await _reverseGeocodeViaPlaces(lat, lng);
+  }
+
+  /// Nearest known place to a point, used when Geocoding is unavailable.
+  ///
+  /// The radius is deliberately small: this answers "what is at this pin", so a
+  /// wide search would name a landmark streets away and read as the wrong
+  /// address. Returns the place's formatted address, not its display name — a
+  /// business name is not somewhere a driver can be sent.
+  Future<String?> _reverseGeocodeViaPlaces(double lat, double lng) async {
+    final uri = Uri.https('places.googleapis.com', '/v1/places:searchNearby');
+
+    late final http.Response response;
+    try {
+      response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': apiKey,
+              'X-Goog-FieldMask': 'places.formattedAddress',
+            },
+            body: jsonEncode({
+              'locationRestriction': {
+                'circle': {
+                  'center': {'latitude': lat, 'longitude': lng},
+                  'radius': 200.0,
+                },
+              },
+              'maxResultCount': 1,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (e) {
+      developer.log(
+        'Places reverse lookup network error',
+        name: 'PlacesApi',
+        error: e,
+      );
+      return null;
+    }
+    if (response.statusCode != 200) {
+      developer.log(
+        'Places reverse lookup failed: HTTP ${response.statusCode}',
+        name: 'PlacesApi',
+      );
+      return null;
+    }
+
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final places = body['places'] as List<dynamic>? ?? [];
+    if (places.isEmpty) return null;
+    final address =
+        (places.first as Map<String, dynamic>)['formattedAddress'] as String?;
+    if (address == null || address.trim().isEmpty) return null;
+    return address;
+  }
+
+  Future<String?> _reverseGeocodeViaGeocoding(double lat, double lng) async {
     final uri = Uri.https('maps.googleapis.com', '/maps/api/geocode/json', {
       'latlng': '$lat,$lng',
       'key': apiKey,
