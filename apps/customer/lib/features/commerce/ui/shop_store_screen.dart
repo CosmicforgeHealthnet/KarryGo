@@ -335,6 +335,7 @@ class _ShopItemTile extends StatelessWidget {
       'UNAVAILABLE' => 'Out of stock',
       'PREORDER' => 'Pre-order',
       'BACKORDER' => 'Back-order',
+      _ when item.onlyLeft != null => 'Only ${item.onlyLeft} left',
       _ => null,
     },
   );
@@ -453,6 +454,18 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (_item.onlyLeft != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Only ${_item.onlyLeft} left',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFB26A00),
+                            ),
+                          ),
+                        ),
                       if (_item.brand.isNotEmpty)
                         Text(
                           _item.brand,
@@ -548,7 +561,7 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                             step: unit.orderMultiple < 1
                                 ? 1
                                 : unit.orderMultiple,
-                            max: 100000,
+                            max: _item.onlyLeft ?? 100000,
                             onChanged: (v) => setState(() => _quantity = v),
                           ),
                         ),

@@ -187,8 +187,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         const SizedBox(height: 8),
         Text(
           switch (session?.failureCode) {
-            'STOCK_UNAVAILABLE' ||
-            'RESERVATION_FAILED' => 'Some items are no longer in stock.',
+            'STOCK_UNAVAILABLE' || 'RESERVATION_FAILED' =>
+              'The shop does not have enough of these. Change the amount in your cart.',
             'LINE_NOT_SELLABLE' => 'Some items are no longer on sale.',
             _ => 'Your cart changed since you added these items.',
           },
@@ -219,7 +219,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             title: Text(line.displayName),
             subtitle: Text(
               line.hasProblem
-                  ? 'Not available'
+                  ? (line.reasonDetail.isEmpty
+                        ? 'Not available'
+                        : '${line.reasonDetail}. You asked for ${line.quantity}.')
                   : 'Price is now ${money(line.unitPriceMinor)}',
             ),
           ),

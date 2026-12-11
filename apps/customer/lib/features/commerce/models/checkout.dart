@@ -8,6 +8,7 @@ class CheckoutLine {
     required this.quantity,
     required this.validationStatus,
     required this.reasonCode,
+    this.reasonDetail = '',
     required this.priceChanged,
     required this.unitPriceMinor,
   });
@@ -17,6 +18,7 @@ class CheckoutLine {
     quantity: readInt(json, 'quantity'),
     validationStatus: readString(json, 'validation_status'),
     reasonCode: readString(json, 'reason_code'),
+    reasonDetail: readString(json, 'reason_detail'),
     priceChanged: readBool(json, 'price_changed'),
     unitPriceMinor: readInt(json, 'unit_price_minor'),
   );
@@ -25,6 +27,9 @@ class CheckoutLine {
   final int quantity;
   final String validationStatus;
   final String reasonCode;
+
+  /// What is wrong, in words, e.g. "Only 1 left".
+  final String reasonDetail;
   final bool priceChanged;
   final int unitPriceMinor;
 
