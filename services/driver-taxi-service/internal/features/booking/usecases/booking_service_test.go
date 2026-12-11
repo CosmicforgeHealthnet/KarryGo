@@ -12,6 +12,7 @@ import (
 	bookingrepositories "cosmicforge/logistics/services/taxi-service/internal/features/booking/repositories"
 	marketmodels "cosmicforge/logistics/services/taxi-service/internal/features/markets/models"
 	availabilitymodels "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/models"
+	availabilityrepositories "cosmicforge/logistics/services/taxi-service/internal/features/provider_availability/repositories"
 	"cosmicforge/logistics/services/taxi-service/internal/pricing"
 	"cosmicforge/logistics/shared/go/apperrors"
 	"cosmicforge/logistics/shared/go/geo"
@@ -947,5 +948,79 @@ func TestCreateBooking_RejectsUnknownRidePurpose(t *testing.T) {
 	}))
 	if errCode(t, err) != apperrors.CodeValidationFailed {
 		t.Fatalf("code = %v, want validation_failed", errCode(t, err))
+	}
+}
+
+// ─── Fare tile availability ─────────────────────────────────────────────────
+
+func newServiceWithAvailability(
+	repo *fakeBookingRepo, markets *fakeMarkets, pc *fakePricing,
+	availability *fakeAvailabilityOps,
+) *BookingService {
+	return NewBookingService(Options{
+		Bookings: repo, Markets: markets, Pricing: pc,
+		OperationalState: fakeOperationalState{},
+		Availability:     availability,
+		Matching:         MatchingConfig{ExpandedRadiusKm: 20},
+	})
+}
+
+func tileFor(t *testing.T, tiles []FareTile, class string) FareTile {
+	t.Helper()
+	for _, tile := range tiles {
+		if tile.VehicleClass == class {
+			return tile
+		}
+	}
+	t.Fatalf("no tile for %s", class)
+	return FareTile{}
+}
+
+// A class the zone lists but nobody drives nearby must not be offered as if
+// it were bookable: the passenger would be charged a hold and then wait out
+// the whole search window for "no driver found".
+func TestEstimateFare_ClassWithNoNearbyDriverIsNotAvailable(t *testing.T) {
+	repo, markets, pc := newFakeBookingRepo(), newFakeMarkets(), newFakePricing()
+	svc := newServiceWithAvailability(repo, markets, pc, &fakeAvailabilityOps{
+		nearbyByClass: map[string][]availabilityrepositories.ProviderStatus{
+			"economy": {{ProviderID: "p1"}},
+		},
+	})
+
+	tiles, err := svc.EstimateFare(context.Background(), EstimateFareInput{
+		PickupLat: 1.0005, PickupLng: -9.9995, DropoffLat: 1.02, DropoffLng: -9.98,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !tileFor(t, tiles, "economy").Available {
+		t.Error("economy has a driver nearby but was reported unavailable")
+	}
+	if tileFor(t, tiles, "comfort").Available {
+		t.Error("comfort has no driver nearby but was reported available")
+	}
+	// Still priced, so the passenger sees what it would cost.
+	if tileFor(t, tiles, "comfort").FareKobo == 0 {
+		t.Error("an unavailable class should still carry its fare")
+	}
+}
+
+// An unreadable availability index must not hide every ride.
+func TestEstimateFare_AvailabilityFailureReportsClassesAsAvailable(t *testing.T) {
+	repo, markets, pc := newFakeBookingRepo(), newFakeMarkets(), newFakePricing()
+	svc := newServiceWithAvailability(repo, markets, pc, &fakeAvailabilityOps{
+		nearbyErr: errors.New("redis is down"),
+	})
+
+	tiles, err := svc.EstimateFare(context.Background(), EstimateFareInput{
+		PickupLat: 1.0005, PickupLng: -9.9995, DropoffLat: 1.02, DropoffLng: -9.98,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, tile := range tiles {
+		if !tile.Available {
+			t.Errorf("%s reported unavailable during an index failure", tile.VehicleClass)
+		}
 	}
 }

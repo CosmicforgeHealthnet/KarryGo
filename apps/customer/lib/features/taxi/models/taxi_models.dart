@@ -228,6 +228,7 @@ class TaxiFareTile {
     required this.distanceKm,
     required this.durationMin,
     required this.quoteReference,
+    this.available = true,
   });
 
   final String vehicleClass;
@@ -237,6 +238,12 @@ class TaxiFareTile {
   final int durationMin;
   final String quoteReference;
 
+  /// Whether a driver of this class is close enough to be offered the ride.
+  /// A class the area supports is not the same as a class someone drives
+  /// here right now. Defaults to true so an older service that does not send
+  /// the field behaves exactly as before.
+  final bool available;
+
   factory TaxiFareTile.fromJson(Map<String, dynamic> json) {
     return TaxiFareTile(
       vehicleClass: (json['vehicle_class'] as String?) ?? '',
@@ -245,6 +252,7 @@ class TaxiFareTile {
       distanceKm: (json['distance_km'] as num?)?.toDouble() ?? 0,
       durationMin: (json['duration_min'] as num?)?.toInt() ?? 0,
       quoteReference: (json['quote_reference'] as String?) ?? '',
+      available: (json['available'] as bool?) ?? true,
     );
   }
 }

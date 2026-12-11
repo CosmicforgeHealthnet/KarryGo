@@ -43,10 +43,18 @@ func (f *fakeOperationalStateStore) Transition(ctx context.Context, exec Executo
 
 type fakeAvailabilityOps struct {
 	online []availabilityrepositories.ProviderStatus
+	// nearbyByClass, when set, answers NearbyProviders per vehicle class.
+	// Left nil, no class has a nearby driver, which is what the matching
+	// tests here assume.
+	nearbyByClass map[string][]availabilityrepositories.ProviderStatus
+	nearbyErr     error
 }
 
 func (f *fakeAvailabilityOps) NearbyProviders(ctx context.Context, marketID, vehicleClass string, center geo.Point, radiusKm float64, limit int) ([]availabilityrepositories.ProviderStatus, error) {
-	return nil, nil
+	if f.nearbyErr != nil {
+		return nil, f.nearbyErr
+	}
+	return f.nearbyByClass[vehicleClass], nil
 }
 func (f *fakeAvailabilityOps) GetOnlineProviders(ctx context.Context) ([]availabilityrepositories.ProviderStatus, error) {
 	return f.online, nil
