@@ -273,6 +273,40 @@ func TestBuildLineOutcomeRefusesAShopLineWithNoReservationBasis(t *testing.T) {
 	}
 }
 
+// A vendor that chose not to count a listing's stock sells it with no hold.
+func TestBuildLineOutcomeAcceptsAnUntrackedShopLineWithoutAReservation(t *testing.T) {
+	t.Parallel()
+
+	outcome, err := buildLineOutcome(
+		cart.CartItem{
+			ID:           "citem-1",
+			Domain:       cart.DomainShop,
+			BusinessID:   "vendor-a",
+			BranchID:     "branch-1",
+			ItemRef:      "product-1",
+			Quantity:     2,
+			PricingBasis: cart.PricingBasisFixedUnit,
+		},
+		LineDecision{
+			Sellable:         true,
+			BusinessID:       "vendor-a",
+			BranchID:         "branch-1",
+			UnitPriceMinor:   500,
+			Currency:         "NGN",
+			ReservationBasis: BasisNone,
+			StockUntracked:   true,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if outcome.line.Status.Blocking() || outcome.requiresStock {
+		t.Fatalf("untracked line refused or held: status=%s reason=%s hold=%v",
+			outcome.line.Status, outcome.line.ReasonCode, outcome.requiresStock)
+	}
+}
+
 // Food reserves nothing in Section 17B, and that is not a defect in the line.
 func TestBuildLineOutcomeAcceptsAFoodLineWithoutAnyReservation(t *testing.T) {
 	t.Parallel()

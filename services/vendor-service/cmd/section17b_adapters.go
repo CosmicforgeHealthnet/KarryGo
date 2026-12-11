@@ -786,7 +786,10 @@ func (a *section17BShopAuthority) RevalidateShopLine(
 	}
 
 	if sellability.StockUntracked {
+		// Nothing to hold: say so explicitly, since an empty basis is
+		// treated as unknown and would send checkout looking for stock.
 		decision.StockUntracked = true
+		decision.ReservationBasis = checkout.BasisNone
 
 		return decision, nil
 	}
