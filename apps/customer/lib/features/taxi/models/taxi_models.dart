@@ -582,6 +582,7 @@ class TaxiDriverInfo {
     required this.displayName,
     this.photoUrl = '',
     this.rating,
+    this.ratingsCount,
     this.phone = '',
     this.make = '',
     this.model = '',
@@ -593,6 +594,15 @@ class TaxiDriverInfo {
   final String displayName;
   final String photoUrl;
   final double? rating;
+
+  /// How many passengers have rated this driver. The service withholds
+  /// [rating] entirely until this is above zero, so a driver nobody has
+  /// rated is never presented as a flawless one.
+  ///
+  /// Null means the service did not report it -- an older build that still
+  /// sends a default rating for an unrated driver. The count is then simply
+  /// not shown, rather than rendering a misleading "(0)" beside a rating.
+  final int? ratingsCount;
   final String phone;
   final String make;
   final String model;
@@ -617,6 +627,7 @@ class TaxiDriverInfo {
       displayName: str(driver, 'display_name'),
       photoUrl: str(driver, 'photo_url'),
       rating: (driver['rating'] as num?)?.toDouble(),
+      ratingsCount: (driver['ratings_count'] as num?)?.toInt(),
       phone: str(driver, 'phone'),
       make: str(vehicle, 'make'),
       model: str(vehicle, 'model'),
