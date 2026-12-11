@@ -81,13 +81,38 @@ class CustomerHomeBottomNav extends StatelessWidget {
                         onTap: onTap,
                       ),
                       _NavItem(
-                        symbol: CustomerSymbol.trips,
+                        symbol: CustomerSymbol.parcel,
                         label: 'Orders',
                         index: 1,
                         selected: selectedIndex,
                         onTap: onTap,
                       ),
-                      const SizedBox(width: 76),
+                      SizedBox(
+                        width: 76,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: ExcludeSemantics(
+                              child: Text(
+                                'Services',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  fontWeight: FontWeight.w500,
+                                  color: customerColor(
+                                    context,
+                                    const Color(0xFF5B677D),
+                                    role: CustomerColorRole.foreground,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       _NavItem(
                         symbol: CustomerSymbol.wallet,
                         label: 'Wallet',
@@ -106,7 +131,7 @@ class CustomerHomeBottomNav extends StatelessWidget {
                   ),
                 ),
                 Positioned(
-                  top: -14,
+                  top: -22,
                   child: Semantics(
                     button: true,
                     label: 'All services',
@@ -201,16 +226,6 @@ class _NavItem extends StatelessWidget {
                   height: 1.4,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                   color: color,
-                ),
-              ),
-              const SizedBox(height: 4),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                height: 3,
-                width: active ? 18 : 0,
-                decoration: BoxDecoration(
-                  color: teal,
-                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ],

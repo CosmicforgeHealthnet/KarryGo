@@ -54,213 +54,238 @@ class CustomerHomeContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final large = MediaQuery.textScalerOf(context).scale(14) > 20;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return ColoredBox(
       color: customerColor(context, _paper, role: CustomerColorRole.surface),
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Container(
-              key: const ValueKey('home-fixed-header'),
-              padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
-              color: customerColor(
-                context,
-                _paper,
-                role: CustomerColorRole.surface,
+      child: Column(
+        children: [
+          // Teal header with a soft curved bottom; text and icons are white
+          // on it in both themes.
+          Container(
+            key: const ValueKey('home-fixed-header'),
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(32),
               ),
-              child: Row(
-                children: [
-                  InkWell(
-                    key: const ValueKey('home-profile-button'),
-                    onTap: onProfile,
-                    customBorder: const CircleBorder(),
-                    child: CustomerProfileAvatar(
-                      key: const ValueKey('home-profile-avatar'),
-                      photoUrl: profilePhotoUrl,
-                      size: 40,
-                      borderRadius: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      firstName.trim().isEmpty
-                          ? 'Hi there'
-                          : 'Hi, ${firstName.trim()}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 22,
-                        color: customerColor(
-                          context,
-                          _ink,
-                          role: CustomerColorRole.foreground,
-                        ),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -.6,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Your carts',
-                    onPressed: onCarts,
-                    icon: Badge(
-                      isLabelVisible: cartCount > 0,
-                      label: Text(cartCount > 99 ? '99+' : '$cartCount'),
-                      backgroundColor: customerColor(
-                        context,
-                        const Color(0xFFBA3B3B),
-                        role: CustomerColorRole.surface,
-                      ),
-                      textColor: customerColor(
-                        context,
-                        Colors.white,
-                        role: CustomerColorRole.foreground,
-                      ),
-                      child: const CustomerIcon(CustomerSymbol.cart),
-                    ),
-                  ),
-                  if (ChatHubScope.maybeOf(context) case final chat?)
-                    ListenableBuilder(
-                      listenable: chat,
-                      // Only while signed in to chat; the header is tight on small phones.
-                      builder: (_, _) => chat.inbox == null
-                          ? const SizedBox.shrink()
-                          : ChatHeaderButton(hub: chat),
-                    ),
-                  IconButton(
-                    key: const ValueKey('home-alerts-button'),
-                    tooltip: 'Notifications',
-                    onPressed: onNotifications,
-                    icon: Badge(
-                      key: const ValueKey('home-alerts-badge'),
-                      isLabelVisible: alertCount > 0,
-                      label: Text(alertBadgeLabel(alertCount)),
-                      child: const CustomerIcon(CustomerSymbol.bell),
-                    ),
-                  ),
-                ],
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: dark
+                    ? const [Color(0xFF0B6E62), Color(0xFF085A50)]
+                    : const [Color(0xFF00A893), Color(0xFF00917F)],
               ),
             ),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: ListView(
-                    key: const PageStorageKey('customer-home-scroll'),
-                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 12, 24),
+                child: IconTheme.merge(
+                  data: const IconThemeData(color: Colors.white),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      Row(
+                        children: [
+                          InkWell(
+                            key: const ValueKey('home-profile-button'),
+                            onTap: onProfile,
+                            customBorder: const CircleBorder(),
+                            child: CustomerProfileAvatar(
+                              key: const ValueKey('home-profile-avatar'),
+                              photoUrl: profilePhotoUrl,
+                              size: 40,
+                              borderRadius: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              firstName.trim().isEmpty
+                                  ? 'Hi there'
+                                  : 'Hi, ${firstName.trim()}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -.6,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Your carts',
+                            onPressed: onCarts,
+                            icon: Badge(
+                              isLabelVisible: cartCount > 0,
+                              label: Text(
+                                cartCount > 99 ? '99+' : '$cartCount',
+                              ),
+                              backgroundColor: customerColor(
+                                context,
+                                const Color(0xFFBA3B3B),
+                                role: CustomerColorRole.surface,
+                              ),
+                              textColor: customerColor(
+                                context,
+                                Colors.white,
+                                role: CustomerColorRole.foreground,
+                              ),
+                              child: const CustomerIcon(
+                                CustomerSymbol.cart,
+                                color: Colors.white,
+                                accent: Colors.white,
+                              ),
+                            ),
+                          ),
+                          if (ChatHubScope.maybeOf(context) case final chat?)
+                            ListenableBuilder(
+                              listenable: chat,
+                              // Only while signed in to chat; the header is tight on small phones.
+                              builder: (_, _) => chat.inbox == null
+                                  ? const SizedBox.shrink()
+                                  : ChatHeaderButton(
+                                      hub: chat,
+                                      color: Colors.white,
+                                    ),
+                            ),
+                          IconButton(
+                            key: const ValueKey('home-alerts-button'),
+                            tooltip: 'Notifications',
+                            onPressed: onNotifications,
+                            icon: Badge(
+                              key: const ValueKey('home-alerts-badge'),
+                              isLabelVisible: alertCount > 0,
+                              label: Text(alertBadgeLabel(alertCount)),
+                              child: const CustomerIcon(
+                                CustomerSymbol.bell,
+                                color: Colors.white,
+                                accent: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
                         'What do you need today?',
                         style: TextStyle(
                           fontSize: 24,
                           height: 1.17,
-                          letterSpacing: -.9,
-                          color: customerColor(
-                            context,
-                            _ink,
-                            role: CustomerColorRole.foreground,
-                          ),
+                          letterSpacing: -.6,
+                          color: Colors.white,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      activeBookings,
-                      _WhereToCard(large: large, onTap: () => onServiceTap(0)),
-                      if (quickPlaces.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        _QuickPlaces(places: quickPlaces),
-                      ],
-                      const SizedBox(height: 22),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          const services = [
-                            (1, 'Send a parcel', 'Door to door', 'parcel'),
-                            (3, 'Order food', 'Find your favourites', 'food'),
-                            (
-                              4,
-                              'Shop groceries',
-                              'Your everyday essentials',
-                              'shop',
-                            ),
-                            (
-                              2,
-                              'Book a truck',
-                              'Room for bigger things',
-                              'truck',
-                            ),
-                          ];
-                          return Column(
-                            children: [
-                              for (
-                                var i = 0;
-                                i < services.length;
-                                i += large ? 1 : 2
-                              )
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: IntrinsicHeight(
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        for (
-                                          var j = i;
-                                          j < (large ? i + 1 : i + 2);
-                                          j++
-                                        ) ...[
-                                          if (j > i) const SizedBox(width: 12),
-                                          Expanded(
-                                            child: _ServiceTile(
-                                              title: services[j].$2,
-                                              subtitle: services[j].$3,
-                                              kind: services[j].$4,
-                                              onTap: () =>
-                                                  onServiceTap(services[j].$1),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-                      if (commerceSection != null) ...[
-                        const SizedBox(height: 10),
-                        commerceSection!,
-                      ],
-                      const SizedBox(height: 18),
-                      if (personalSection != null)
-                        personalSection!
-                      else
-                        _Shortcut(
-                          title: 'Your saved places',
-                          subtitle: 'Keep your usual stops close.',
-                          symbol: CustomerSymbol.pin,
-                          onTap: onSavedPlaces ?? onProfile,
-                        ),
-                      const SizedBox(height: 16),
-                      _Shortcut(
-                        title: 'Your activity',
-                        subtitle: 'Track, review or book again.',
-                        symbol: CustomerSymbol.trips,
-                        onTap: onTrips,
-                      ),
-                      if (preview && onPreviewSettings != null)
-                        TextButton(
-                          onPressed: onPreviewSettings,
-                          child: const Text('Mock controls'),
-                        ),
                     ],
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: ListView(
+                  key: const PageStorageKey('customer-home-scroll'),
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+                  children: [
+                    activeBookings,
+                    _WhereToCard(large: large, onTap: () => onServiceTap(0)),
+                    if (quickPlaces.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      _QuickPlaces(places: quickPlaces),
+                    ],
+                    const SizedBox(height: 22),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        const services = [
+                          (1, 'Send a parcel', 'Door to door', 'parcel'),
+                          (3, 'Order food', 'Find your favourites', 'food'),
+                          (
+                            4,
+                            'Shop groceries',
+                            'Your everyday essentials',
+                            'shop',
+                          ),
+                          (
+                            2,
+                            'Book a truck',
+                            'Room for bigger things',
+                            'truck',
+                          ),
+                        ];
+                        return Column(
+                          children: [
+                            for (
+                              var i = 0;
+                              i < services.length;
+                              i += large ? 1 : 2
+                            )
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (
+                                        var j = i;
+                                        j < (large ? i + 1 : i + 2);
+                                        j++
+                                      ) ...[
+                                        if (j > i) const SizedBox(width: 12),
+                                        Expanded(
+                                          child: _ServiceTile(
+                                            title: services[j].$2,
+                                            subtitle: services[j].$3,
+                                            kind: services[j].$4,
+                                            onTap: () =>
+                                                onServiceTap(services[j].$1),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    if (commerceSection != null) ...[
+                      const SizedBox(height: 10),
+                      commerceSection!,
+                    ],
+                    const SizedBox(height: 18),
+                    if (personalSection != null)
+                      personalSection!
+                    else
+                      _Shortcut(
+                        title: 'Your saved places',
+                        subtitle: 'Keep your usual stops close.',
+                        symbol: CustomerSymbol.pin,
+                        onTap: onSavedPlaces ?? onProfile,
+                      ),
+                    const SizedBox(height: 16),
+                    _Shortcut(
+                      title: 'Your activity',
+                      subtitle: 'Track, review or book again.',
+                      symbol: CustomerSymbol.trips,
+                      onTap: onTrips,
+                    ),
+                    if (preview && onPreviewSettings != null)
+                      TextButton(
+                        onPressed: onPreviewSettings,
+                        child: const Text('Mock controls'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -541,11 +566,16 @@ class _ServiceTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: HomeServiceArt(kind, width: 112),
+              Center(
+                child: Image.asset(
+                  'assets/home/$kind.png',
+                  width: 96,
+                  height: 96,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => HomeServiceArt(kind, width: 124),
+                ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               Text(
                 title,
                 style: TextStyle(

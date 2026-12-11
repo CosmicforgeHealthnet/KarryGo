@@ -97,6 +97,7 @@ flutter:
     - assets/figma/
     - assets/food/
     - assets/services/
+    - assets/home/
     - assets/branding/
     - assets/onboarding/everyday.png
     - assets/onboarding/ride.png
@@ -149,7 +150,7 @@ flutter_launcher_icons:
   android: true
   ios: true
   remove_alpha_ios: true
-  background_color_ios: "#D5DEFF"
-  adaptive_icon_background: "#D5DEFF"
-  adaptive_icon_foreground: "assets/launcher/app_icon.png"
+  background_color_ios: "#F3F6FB"
+  adaptive_icon_background: "#F3F6FB"
+  adaptive_icon_foreground: "assets/launcher/app_icon_foreground.png"
   min_sdk_android: 21
