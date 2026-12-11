@@ -1,4 +1,4 @@
-ARG GO_VERSION=1.26.11-alpine
+ARG GO_VERSION=1.26.12-alpine
 FROM golang:${GO_VERSION} AS build
 
 ARG SERVICE_DIR
