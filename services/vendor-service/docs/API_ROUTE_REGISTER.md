@@ -1010,6 +1010,8 @@ restocking signal only; they never create a purchase order.
 | POST | /api/v1/vendor/inventory/quarantines | Quarantine stock |
 | POST | /api/v1/vendor/inventory/quarantines/{quarantineId}/dispose | Dispose quarantined stock |
 | POST | /api/v1/vendor/inventory/quarantines/{quarantineId}/release | Release quarantined stock |
+| POST | /api/v1/vendor/inventory/receipts | Record a delivery as a draft receipt |
+| POST | /api/v1/vendor/inventory/receipts/{receiptId}/post | Post a received delivery onto the shelf |
 | POST | /api/v1/vendor/inventory/reservations | Create an all-or-nothing stock reservation |
 | GET | /api/v1/vendor/inventory/reservations/{reservationId} | Read a reservation |
 | POST | /api/v1/vendor/inventory/reservations/{reservationId}/cancel | Cancel a reservation |

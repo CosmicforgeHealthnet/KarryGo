@@ -1,8 +1,8 @@
 {
   "section": "43 - API Contract Families",
-  "productionRouteCount": 916,
-  "openapiOperationCount": 926,
-  "uniqueOpenapiRouteCount": 916,
+  "productionRouteCount": 918,
+  "openapiOperationCount": 928,
+  "uniqueOpenapiRouteCount": 918,
   "registeredRoutes": [
     "DELETE /api/v1/commerce/carts/{cartId}/delivery-address",
     "DELETE /api/v1/commerce/carts/{cartId}/items",
@@ -649,6 +649,8 @@
     "POST /api/v1/vendor/inventory/quarantines",
     "POST /api/v1/vendor/inventory/quarantines/{quarantineId}/dispose",
     "POST /api/v1/vendor/inventory/quarantines/{quarantineId}/release",
+    "POST /api/v1/vendor/inventory/receipts",
+    "POST /api/v1/vendor/inventory/receipts/{receiptId}/post",
     "POST /api/v1/vendor/inventory/reservations",
     "POST /api/v1/vendor/inventory/reservations/{reservationId}/cancel",
     "POST /api/v1/vendor/inventory/reservations/{reservationId}/commit",
@@ -1567,6 +1569,8 @@
     "POST /api/v1/vendor/inventory/quarantines",
     "POST /api/v1/vendor/inventory/quarantines/{quarantineId}/dispose",
     "POST /api/v1/vendor/inventory/quarantines/{quarantineId}/release",
+    "POST /api/v1/vendor/inventory/receipts",
+    "POST /api/v1/vendor/inventory/receipts/{receiptId}/post",
     "POST /api/v1/vendor/inventory/reservations",
     "POST /api/v1/vendor/inventory/reservations/{reservationId}/cancel",
     "POST /api/v1/vendor/inventory/reservations/{reservationId}/commit",
@@ -1857,7 +1861,7 @@
     "Vendor CRM": 122,
     "Vendor Catalogue": 162,
     "Vendor Delivery": 31,
-    "Vendor Inventory": 73,
+    "Vendor Inventory": 75,
     "Vendor Orders": 29,
     "Vendor Purchasing": 56
   },

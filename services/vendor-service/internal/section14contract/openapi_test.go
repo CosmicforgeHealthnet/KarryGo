@@ -35,7 +35,7 @@ const (
 
 	// The accepted Section 14 surface. These are assertions, not derived
 	// numbers: a new route has to be an intentional edit here as well.
-	expectedPublicRoutes   = 27
+	expectedPublicRoutes   = 29
 	expectedInternalRoutes = 7
 )
 
