@@ -53,6 +53,7 @@ dependencies:
   url_launcher: ^6.3.1
   flutter_ringtone_player: ^4.0.0+4
   vibration: ^3.2.1
+  flutter_local_notifications: ^19.4.2
   firebase_crashlytics: ^5.4.0
 
 dev_dependencies:

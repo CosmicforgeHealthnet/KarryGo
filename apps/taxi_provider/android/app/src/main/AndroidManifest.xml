@@ -12,12 +12,25 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Several OEM power managers freeze a backgrounded app even while it
+         holds a location foreground service, which kills the online
+         heartbeat and silently drops the driver from matching. Asked for
+         when going online. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
 
     <application
         android:label="Karryam Driver"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <meta-data android:name="com.google.android.geo.API_KEY" android:value="${GOOGLE_MAPS_API_KEY}"/>
+        <!-- Files FCM-delivered ride offers on the app's own HIGH-importance
+             channel (created in RequestNotification) instead of Firebase's
+             silent "Miscellaneous" fallback, so a request that arrives while
+             the app is killed still produces a heads-up banner with sound.
+             The id must match RequestNotification.channelId. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="ride_requests"/>
         <activity
             android:name=".MainActivity"
             android:exported="true"
