@@ -109,6 +109,16 @@
           },
           "wholesale_price_override_minor": {
             "$ref": "#/components/schemas/MinorMoney"
+          },
+          "stock_tracking": {
+            "type": "string",
+            "enum": [
+              "TRACKED",
+              "UNTRACKED"
+            ]
+          },
+          "sold_out": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -120,7 +130,9 @@
           "wholesale_enabled",
           "inventory_authority",
           "status",
-          "version"
+          "version",
+          "stock_tracking",
+          "sold_out"
         ],
         "type": "object"
       },
@@ -423,6 +435,19 @@
           "wholesale_override": {
             "$ref": "#/components/schemas/MinorMoney",
             "nullable": true
+          },
+          "stock_tracking": {
+            "type": "string",
+            "enum": [
+              "TRACKED",
+              "UNTRACKED"
+            ],
+            "description": "TRACKED counts stock and reserves it at checkout; UNTRACKED is always available until marked sold out."
+          },
+          "sold_out": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The vendor's own none-left switch."
           }
         },
         "required": [
@@ -2031,6 +2056,20 @@
           "wholesale_override": {
             "$ref": "#/components/schemas/MinorMoney",
             "nullable": true
+          },
+          "stock_tracking": {
+            "type": "string",
+            "enum": [
+              "TRACKED",
+              "UNTRACKED"
+            ],
+            "description": "TRACKED counts stock and reserves it at checkout; UNTRACKED is always available until marked sold out.",
+            "nullable": true
+          },
+          "sold_out": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The vendor's own none-left switch."
           }
         },
         "required": [

@@ -82,6 +82,11 @@ type LineDecision struct {
 	InventoryItemRef    string
 	ReservationBasis    ReservationBasis
 	ReservationQuantity int64
+
+	// StockUntracked is the vendor's explicit choice not to count this
+	// listing's stock. Such a line is sold without a reservation; a Shop line
+	// that merely lacks a stock record is still refused.
+	StockUntracked bool
 }
 
 // FoodAuthority revalidates one Food line against Section 9 authority.

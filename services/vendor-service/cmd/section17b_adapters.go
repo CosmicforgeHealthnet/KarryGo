@@ -785,6 +785,12 @@ func (a *section17BShopAuthority) RevalidateShopLine(
 		), nil
 	}
 
+	if sellability.StockUntracked {
+		decision.StockUntracked = true
+
+		return decision, nil
+	}
+
 	item, err := a.stock.ResolveShopVariantItem(
 		ctx,
 		businessID,

@@ -31,7 +31,13 @@ type SellabilityResult struct {
 	CatalogueRevision     int64                 `json:"catalogue_revision"`
 	InventoryRevision     int64                 `json:"inventory_revision"`
 	EvaluatedAt           time.Time             `json:"evaluated_at"`
+	// StockUntracked means the listing does not count stock: it is sold
+	// without a reservation until the vendor marks it sold out.
+	StockUntracked bool `json:"stock_untracked"`
 }
+
+// ReasonSoldOut is the vendor's own "none left" switch on a listing.
+const ReasonSoldOut = "SOLD_OUT"
 
 type DiscoverySellUnit struct {
 	ID                   string `json:"id"`
@@ -79,6 +85,8 @@ type DiscoveryItem struct {
 	HandlingFlags           []string                  `json:"handling_flags"`
 	FreshAttributes         []DiscoveryFreshAttribute `json:"fresh_attributes"`
 	AutoHideWhenUnavailable bool                      `json:"-"`
+	StockTracking           string                    `json:"-"`
+	SoldOut                 bool                      `json:"-"`
 }
 
 type DiscoveryOptions struct {
@@ -371,15 +379,15 @@ func (s *Service) ResolveSellability(ctx context.Context, actor Actor, scope Sco
 		result.ReasonCode = "SHOP_CAPABILITY_DISABLED"
 		return result, err
 	}
-	var listingID, listingStatus, productStatus, variantStatus, unitStatus string
-	var retailEnabled, wholesaleEnabled, unitEnabled bool
+	var listingID, listingStatus, productStatus, variantStatus, unitStatus, stockTracking string
+	var retailEnabled, wholesaleEnabled, unitEnabled, soldOut bool
 	var minimum, orderMultiple int64
-	err := s.db.QueryRow(ctx, `SELECT l.id,l.status,p.status,v.status,su.status,l.retail_enabled,l.wholesale_enabled,lu.enabled,l.minimum_order_quantity,l.order_multiple
+	err := s.db.QueryRow(ctx, `SELECT l.id,l.status,p.status,v.status,su.status,l.retail_enabled,l.wholesale_enabled,lu.enabled,l.minimum_order_quantity,l.order_multiple,l.stock_tracking,l.sold_out
 		FROM shop_branch_listings l JOIN shop_products p ON p.id=l.product_id AND p.business_id=l.business_id
 		JOIN shop_variants v ON v.id=l.variant_id AND v.business_id=l.business_id
 		JOIN shop_listing_sell_units lu ON lu.listing_id=l.id AND lu.business_id=l.business_id
 		JOIN shop_sell_units su ON su.id=lu.sell_unit_id AND su.business_id=lu.business_id
-		WHERE l.business_id=$1 AND l.branch_id=$2 AND l.variant_id=$3 AND su.id=$4`, actor.VendorID, branchID, variantID, sellUnitID).Scan(&listingID, &listingStatus, &productStatus, &variantStatus, &unitStatus, &retailEnabled, &wholesaleEnabled, &unitEnabled, &minimum, &orderMultiple)
+		WHERE l.business_id=$1 AND l.branch_id=$2 AND l.variant_id=$3 AND su.id=$4`, actor.VendorID, branchID, variantID, sellUnitID).Scan(&listingID, &listingStatus, &productStatus, &variantStatus, &unitStatus, &retailEnabled, &wholesaleEnabled, &unitEnabled, &minimum, &orderMultiple, &stockTracking, &soldOut)
 	if err != nil {
 		return result, mapDB(err, "Listing", CodeListingNotFound)
 	}
@@ -401,6 +409,18 @@ func (s *Service) ResolveSellability(ctx context.Context, actor Actor, scope Sco
 		reason = "MOQ_NOT_MET"
 	case quantity%orderMultiple != 0:
 		reason = "ORDER_MULTIPLE_INVALID"
+	}
+	if reason == "SELLABLE" && soldOut {
+		reason = ReasonSoldOut
+	}
+	if stockTracking == StockUntracked {
+		// No count to consult: the vendor's own sold-out switch is the answer.
+		result.Sellable = reason == "SELLABLE"
+		result.ReasonCode = reason
+		result.StockUntracked = true
+		catalogueRevision, _, _ := s.CatalogueRevision(ctx, actor, scope, branchID)
+		result.CatalogueRevision = catalogueRevision
+		return result, nil
 	}
 	availability, availabilityErr := s.EffectiveAvailability(ctx, actor, scope, branchID, variantID)
 	if availabilityErr != nil {
@@ -460,7 +480,7 @@ func (s *Service) DiscoverCatalogue(ctx context.Context, actor Actor, scope Scop
 	if _, err = tx.Exec(ctx, `SET LOCAL enable_nestloop = off`); err != nil {
 		return nil, false, 0, 0, err
 	}
-	rows, err := tx.Query(ctx, `SELECT c.id,c.name,p.id,p.name,COALESCE(p.brand,''),p.product_class,v.id,v.name,v.temperature_zone,l.id,COALESCE(l.operating_model,''),l.retail_enabled,l.wholesale_enabled,COALESCE(l.retail_price_override_minor,v.retail_price_minor),l.auto_hide_when_unavailable,ARRAY(SELECT m.media_ref FROM shop_product_media m WHERE m.product_id=p.id AND m.business_id=p.business_id ORDER BY m.position,m.id)
+	rows, err := tx.Query(ctx, `SELECT c.id,c.name,p.id,p.name,COALESCE(p.brand,''),p.product_class,v.id,v.name,v.temperature_zone,l.id,COALESCE(l.operating_model,''),l.retail_enabled,l.wholesale_enabled,COALESCE(l.retail_price_override_minor,v.retail_price_minor),l.auto_hide_when_unavailable,l.stock_tracking,l.sold_out,ARRAY(SELECT m.media_ref FROM shop_product_media m WHERE m.product_id=p.id AND m.business_id=p.business_id ORDER BY m.position,m.id)
 		FROM shop_branch_listings l JOIN shop_variants v ON v.id=l.variant_id AND v.business_id=l.business_id
 		JOIN shop_products p ON p.id=l.product_id AND p.business_id=l.business_id JOIN shop_categories c ON c.id=p.category_id AND c.business_id=p.business_id
 		WHERE l.business_id=$1 AND l.branch_id=$2 AND l.status='ACTIVE' AND p.status='ACTIVE' AND v.status='ACTIVE' AND c.status='ACTIVE'
@@ -475,7 +495,7 @@ func (s *Service) DiscoverCatalogue(ctx context.Context, actor Actor, scope Scop
 	var items []DiscoveryItem
 	for rows.Next() {
 		var item DiscoveryItem
-		if err = rows.Scan(&item.CategoryRef, &item.CategoryName, &item.ProductRef, &item.ProductName, &item.Brand, &item.ProductClass, &item.VariantRef, &item.VariantName, &item.TemperatureZone, &item.ListingRef, &item.OperatingModel, &item.RetailEnabled, &item.WholesaleEnabled, &item.StartingPriceMinor, &item.AutoHideWhenUnavailable, &item.MediaRefs); err != nil {
+		if err = rows.Scan(&item.CategoryRef, &item.CategoryName, &item.ProductRef, &item.ProductName, &item.Brand, &item.ProductClass, &item.VariantRef, &item.VariantName, &item.TemperatureZone, &item.ListingRef, &item.OperatingModel, &item.RetailEnabled, &item.WholesaleEnabled, &item.StartingPriceMinor, &item.AutoHideWhenUnavailable, &item.StockTracking, &item.SoldOut, &item.MediaRefs); err != nil {
 			return nil, false, 0, 0, err
 		}
 		items = append(items, item)
@@ -637,13 +657,31 @@ func (s *Service) DiscoverCatalogue(ctx context.Context, actor Actor, scope Scop
 			}
 		}
 	}
+	for i := range items {
+		item := &items[i]
+		switch {
+		case item.StockTracking == StockUntracked:
+			// Not counted: available until the vendor marks it sold out.
+			item.Sellability.StockUntracked = true
+			item.Sellability.Sellable = !item.SoldOut
+			item.Sellability.ReasonCode = "SELLABLE"
+			if item.SoldOut {
+				item.Sellability.ReasonCode = ReasonSoldOut
+			}
+		case item.SoldOut:
+			item.Sellability.Sellable = false
+			item.Sellability.ReasonCode = ReasonSoldOut
+		}
+	}
 	if options.InStockOnly || len(items) > 0 {
 		filtered := items[:0]
 		for _, item := range items {
 			if item.AutoHideWhenUnavailable && !item.Sellability.Sellable {
 				continue
 			}
-			if !options.InStockOnly || item.Sellability.Availability.PhysicalAvailable > 0 {
+			inStock := item.Sellability.Availability.PhysicalAvailable > 0 ||
+				(item.Sellability.StockUntracked && item.Sellability.Sellable)
+			if !options.InStockOnly || inStock {
 				filtered = append(filtered, item)
 			}
 		}

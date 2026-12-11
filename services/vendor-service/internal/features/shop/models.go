@@ -577,6 +577,11 @@ type BranchListing struct {
 	UpdatedAt            time.Time
 	ArchivedAt           *time.Time
 	Version              int64
+	// StockTracking is TRACKED (stock is counted and reserved at checkout) or
+	// UNTRACKED (always available until the vendor marks it sold out).
+	StockTracking string
+	// SoldOut is the vendor's own "none left" switch, for either mode.
+	SoldOut bool
 }
 
 // ListingSellUnit is one sell unit enabled for one branch listing, with its

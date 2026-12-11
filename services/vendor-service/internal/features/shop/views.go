@@ -355,6 +355,8 @@ type ListingView struct {
 	BackorderPolicy     string  `json:"backorder_policy"`
 	AutoHideUnavailable bool    `json:"auto_hide_when_unavailable"`
 	LogisticsAvailable  bool    `json:"logistics_available"`
+	StockTracking       string  `json:"stock_tracking"`
+	SoldOut             bool    `json:"sold_out"`
 	// InventoryAuthority names where availability actually lives. It is
 	// reported honestly as unavailable rather than as a fabricated zero,
 	// because Section 12B has not been implemented.
@@ -375,6 +377,7 @@ func ListingViewOf(l BranchListing) ListingView {
 		OrderMultiple: l.OrderMultiple, MaximumOrderQty: l.MaximumOrderQty,
 		PreorderPolicy: l.PreorderPolicy, BackorderPolicy: l.BackorderPolicy,
 		AutoHideUnavailable: l.AutoHideUnavailable, LogisticsAvailable: l.LogisticsAvailable,
+		StockTracking: l.StockTracking, SoldOut: l.SoldOut,
 		InventoryAuthority: "NOT_IMPLEMENTED", Status: l.Status, CreatedAt: l.CreatedAt,
 		UpdatedAt: l.UpdatedAt, ArchivedAt: l.ArchivedAt, Version: l.Version}
 }

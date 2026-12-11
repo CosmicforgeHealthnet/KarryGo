@@ -446,8 +446,9 @@ func buildLineOutcome(
 	if item.Domain != cart.DomainShop ||
 		decision.ReservationBasis == BasisNone {
 		// Food reserves nothing in Section 17B, and a Shop line whose basis
-		// the authority left empty is not silently treated as unstocked.
-		if item.Domain == cart.DomainShop {
+		// the authority left empty is not silently treated as unstocked,
+		// unless the vendor explicitly chose not to count its stock.
+		if item.Domain == cart.DomainShop && !decision.StockUntracked {
 			line.Status = LineInvalid
 			line.ReasonCode = ReasonReservationBasisUnknown
 			line.ReasonDetail = "This item's stock reservation basis could not be established authoritatively."

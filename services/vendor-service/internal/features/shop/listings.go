@@ -21,7 +21,8 @@ import (
 const listingCols = `id,business_id,branch_id,product_id,variant_id,COALESCE(operating_model,''),
 	retail_enabled,wholesale_enabled,retail_price_override_minor,wholesale_price_override_minor,
 	minimum_order_quantity,order_multiple,maximum_order_quantity,preorder_policy,backorder_policy,
-	auto_hide_when_unavailable,logistics_available,status,created_at,updated_at,archived_at,version`
+	auto_hide_when_unavailable,logistics_available,status,created_at,updated_at,archived_at,version,
+	stock_tracking,sold_out`
 
 func scanListing(row rowScanner) (BranchListing, error) {
 	var l BranchListing
@@ -29,7 +30,7 @@ func scanListing(row rowScanner) (BranchListing, error) {
 		&l.RetailEnabled, &l.WholesaleEnabled, &l.RetailOverrideMinor, &l.WholesaleOverrideMin,
 		&l.MinimumOrderQty, &l.OrderMultiple, &l.MaximumOrderQty, &l.PreorderPolicy, &l.BackorderPolicy,
 		&l.AutoHideUnavailable, &l.LogisticsAvailable, &l.Status, &l.CreatedAt, &l.UpdatedAt,
-		&l.ArchivedAt, &l.Version)
+		&l.ArchivedAt, &l.Version, &l.StockTracking, &l.SoldOut)
 	return l, err
 }
 
@@ -81,6 +82,9 @@ type CreateListingInput struct {
 	AutoHideUnavailable *bool
 	LogisticsAvailable  *bool
 	SellUnitIDs         []string
+	// StockTracking is TRACKED (the default) or UNTRACKED.
+	StockTracking string
+	SoldOut       *bool
 }
 
 // CreateListing lists one variant at one branch.
@@ -92,6 +96,10 @@ func (s *Service) CreateListing(ctx context.Context, actor Actor, scope Scope, b
 		return BranchListing{}, err
 	}
 	branch := strings.TrimSpace(branchID)
+	stockTracking, err := normalizeStockTracking(in.StockTracking)
+	if err != nil {
+		return BranchListing{}, err
+	}
 	retailEnabled := boolOrDefault(in.RetailEnabled, true)
 	wholesaleEnabled := boolOrDefault(in.WholesaleEnabled, false)
 	if !retailEnabled && !wholesaleEnabled {
@@ -173,13 +181,15 @@ func (s *Service) CreateListing(ctx context.Context, actor Actor, scope Scope, b
 				(id,business_id,branch_id,product_id,variant_id,operating_model,retail_enabled,
 				 wholesale_enabled,retail_price_override_minor,wholesale_price_override_minor,
 				 minimum_order_quantity,order_multiple,maximum_order_quantity,preorder_policy,
-				 backorder_policy,auto_hide_when_unavailable,logistics_available,status)
-			VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'ACTIVE')
+				 backorder_policy,auto_hide_when_unavailable,logistics_available,status,
+				 stock_tracking,sold_out)
+			VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'ACTIVE',$18,$19)
 			RETURNING `+listingCols,
 			newID("sbl_"), actor.VendorID, branch, product.ID, variant.ID, operatingModel,
 			retailEnabled, wholesaleEnabled, in.RetailOverride, in.WholesaleOverride,
 			minimum, multiple, maximum, preorder, backorder,
-			boolOrDefault(in.AutoHideUnavailable, true), boolOrDefault(in.LogisticsAvailable, true)))
+			boolOrDefault(in.AutoHideUnavailable, true), boolOrDefault(in.LogisticsAvailable, true),
+			stockTracking, boolOrDefault(in.SoldOut, false)))
 		if err != nil {
 			return mapDB(err, "Listing", CodeListingNotFound)
 		}
@@ -406,6 +416,8 @@ type UpdateListingInput struct {
 	LogisticsAvailable  *bool
 	SellUnitIDs         *[]string
 	Status              *string
+	StockTracking       *string
+	SoldOut             *bool
 	ExpectedVersion     int64
 }
 
@@ -458,6 +470,17 @@ func (s *Service) UpdateListing(ctx context.Context, actor Actor, scope Scope, l
 		minimum, multiple, maximum := current.MinimumOrderQty, current.OrderMultiple, current.MaximumOrderQty
 		preorder, backorder := current.PreorderPolicy, current.BackorderPolicy
 		autoHide, logistics, status := current.AutoHideUnavailable, current.LogisticsAvailable, current.Status
+		stockTracking, soldOut := current.StockTracking, current.SoldOut
+		if in.StockTracking != nil {
+			value, trackingErr := normalizeStockTracking(*in.StockTracking)
+			if trackingErr != nil {
+				return trackingErr
+			}
+			stockTracking = value
+		}
+		if in.SoldOut != nil {
+			soldOut = *in.SoldOut
+		}
 
 		if in.OperatingModel != nil {
 			value := strings.ToUpper(strings.TrimSpace(*in.OperatingModel))
@@ -554,11 +577,12 @@ func (s *Service) UpdateListing(ctx context.Context, actor Actor, scope Scope, l
 			    retail_price_override_minor=$6, wholesale_price_override_minor=$7,
 			    minimum_order_quantity=$8, order_multiple=$9, maximum_order_quantity=$10,
 			    preorder_policy=$11, backorder_policy=$12, auto_hide_when_unavailable=$13,
-			    logistics_available=$14, status=$15, updated_at=now(), version=version+1
+			    logistics_available=$14, status=$15, stock_tracking=$16, sold_out=$17,
+			    updated_at=now(), version=version+1
 			WHERE business_id=$1 AND id=$2 RETURNING `+listingCols,
 			actor.VendorID, current.ID, operatingModel, retailEnabled, wholesaleEnabled,
 			retailOverride, wholesaleOverride, minimum, multiple, maximum, preorder, backorder,
-			autoHide, logistics, status))
+			autoHide, logistics, status, stockTracking, soldOut))
 		if err != nil {
 			return mapDB(err, "Listing", CodeListingNotFound)
 		}
@@ -1465,4 +1489,21 @@ func (s *Service) ListPriceHistory(ctx context.Context, actor Actor, scope Scope
 		versions = versions[:limit]
 	}
 	return versions, hasMore, nil
+}
+
+// Listing stock modes.
+const (
+	StockTracked   = "TRACKED"
+	StockUntracked = "UNTRACKED"
+)
+
+func normalizeStockTracking(value string) (string, error) {
+	switch strings.ToUpper(strings.TrimSpace(value)) {
+	case "", StockTracked:
+		return StockTracked, nil
+	case StockUntracked:
+		return StockUntracked, nil
+	default:
+		return "", fieldError("stock_tracking", "Use TRACKED or UNTRACKED.")
+	}
 }
