@@ -1,5 +1,3 @@
-import '../../../chat/ui/order_chat_actions.dart';
-import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
@@ -11,11 +9,11 @@ import '../../../../shared/widgets/trip_eta_row.dart';
 import '../../models/taxi_models.dart';
 import '../../state/taxi_booking_controller.dart';
 import '../widgets/taxi_flow_helpers.dart';
-import '../widgets/taxi_live_map.dart';
 
 /// The live ride: driver assigned through to arrival at the destination.
 ///
-/// Live driver map, trip status and pickup verification for the active ride.
+/// The redesign tracks the ride through its status ladder and ETAs rather
+/// than a map; the controller still exposes the driver's position.
 
 class TaxiActiveTripView extends StatelessWidget {
   const TaxiActiveTripView({
@@ -66,6 +64,17 @@ class TaxiActiveTripView extends StatelessWidget {
     final status = booking?.status ?? TaxiBookingStatus.accepted;
     final showCode = booking?.pickupVerification == PickupVerification.pending;
     final isParcel = booking?.isParcel ?? state.rideMode.isParcel;
+    final showDeliveryCode =
+        isParcel &&
+        booking?.deliveryVerification == DeliveryVerification.pending;
+
+    // While a code is outstanding it is the only thing on this screen the
+    // passenger actually has to act on, so it comes before the ETAs and the
+    // decorative vehicle art stands down. The art costs ~264px at the top of
+    // a scroll view, which was enough to push the code below the fold -- the
+    // passenger had to scroll to find it, and once they had, the driver card
+    // identifying who they were handing it to had scrolled off the top.
+    final awaitingHandover = showCode || showDeliveryCode;
 
     return JourneyPage(
       title: status.activeTripHeading,
@@ -76,26 +85,12 @@ class TaxiActiveTripView extends StatelessWidget {
       onAction: _canCancel ? () => _confirmCancel(context) : null,
       busy: state.isLoading,
       children: [
-        if (booking != null &&
-            !booking.status.isSearching &&
-            booking.status != TaxiBookingStatus.scheduled)
-          TaxiLiveMap(booking: booking, tracking: state.tracking),
-        const SizedBox(height: 24),
-        if (booking != null) ...[
-          _DriverCard(
-            driver: state.driver,
-            // The in-app chat with this driver for this ride.
-            chatReference: booking.providerId == null
-                ? null
-                : '${booking.id}:${booking.providerId}',
-          ),
-          const SizedBox(height: 18),
+        if (!awaitingHandover) ...[
+          const JourneyCard(child: Center(child: JourneyVehicleArt(size: 240))),
+          const SizedBox(height: 24),
         ],
-        if (controller.pickupEta != null || controller.dropoffEta != null) ...[
-          TripEtaRow(
-            pickupEta: controller.pickupEta,
-            dropoffEta: controller.dropoffEta,
-          ),
+        if (booking != null) ...[
+          _DriverCard(driver: state.driver),
           const SizedBox(height: 18),
         ],
         // The handshake at the kerb: the passenger shows, the driver types.
@@ -159,8 +154,7 @@ class TaxiActiveTripView extends StatelessWidget {
 
         // The receiver's drop-off code. Fetched only once the package is
         // actually moving, so its short life starts near drop-off.
-        if (isParcel &&
-            booking?.deliveryVerification == DeliveryVerification.pending) ...[
+        if (showDeliveryCode) ...[
           CosmicforgeLogisticsVerificationCodeCard(
             title: 'Delivery code',
             subtitle:
@@ -170,6 +164,14 @@ class TaxiActiveTripView extends StatelessWidget {
             expiresAt: state.deliveryCredential?.expiresAt,
             onResend: controller.resendDeliveryCode,
             canResend: !state.isResendingDeliveryCode,
+          ),
+          const SizedBox(height: 18),
+        ],
+
+        if (controller.pickupEta != null || controller.dropoffEta != null) ...[
+          TripEtaRow(
+            pickupEta: controller.pickupEta,
+            dropoffEta: controller.dropoffEta,
           ),
           const SizedBox(height: 18),
         ],
@@ -376,11 +378,9 @@ class _Step extends StatelessWidget {
 /// Who is coming and in what car, with a call button once the service
 /// releases the driver's number (active trips only).
 class _DriverCard extends StatelessWidget {
-  const _DriverCard({required this.driver, this.chatReference});
+  const _DriverCard({required this.driver});
 
   final TaxiDriverInfo? driver;
-
-  final String? chatReference;
 
   @override
   Widget build(BuildContext context) {
@@ -395,12 +395,20 @@ class _DriverCard extends StatelessWidget {
       CustomerFigmaColors.muted,
       role: CustomerColorRole.foreground,
     );
+    // The service sends no rating until a passenger has actually given one,
+    // so an unrated driver is described as new rather than silently dropping
+    // the line -- an absent rating next to a plate reads as missing data.
     final details = d == null
         ? 'Finding your driver...'
         : [
             d.vehicleLine,
             d.plate,
-            if (d.rating != null) '${d.rating!.toStringAsFixed(1)} ★',
+            if (d.rating != null)
+              d.ratingsCount == null
+                  ? '${d.rating!.toStringAsFixed(1)} ★'
+                  : '${d.rating!.toStringAsFixed(1)} ★ (${d.ratingsCount})'
+            else
+              'New driver',
           ].where((v) => v.isNotEmpty).join(' · ');
 
     return JourneyCard(
@@ -440,53 +448,21 @@ class _DriverCard extends StatelessWidget {
               ],
             ),
           ),
-          _DriverContact(
-            reference: chatReference,
-            phoneFallback: d != null && d.phone.isNotEmpty
-                ? () => callPhone(context, d.phone)
-                : null,
-          ),
+          if (d != null && d.phone.isNotEmpty)
+            IconButton(
+              tooltip: 'Call driver',
+              icon: Icon(
+                Icons.call_rounded,
+                color: customerColor(
+                  context,
+                  CustomerFigmaColors.success,
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
+              onPressed: () => callPhone(context, d.phone),
+            ),
         ],
       ),
-    );
-  }
-}
-
-/// Message and Call the driver inside Karryam, without numbers on either
-/// side. Until the ride's chat exists (chat not switched on yet), the phone
-/// call stays, so a passenger is never left without a way to reach the
-/// driver.
-class _DriverContact extends StatelessWidget {
-  const _DriverContact({required this.reference, required this.phoneFallback});
-
-  final String? reference;
-  final VoidCallback? phoneFallback;
-
-  @override
-  Widget build(BuildContext context) {
-    final hub = ChatHubScope.maybeOf(context);
-    final phone = phoneFallback == null
-        ? const SizedBox.shrink()
-        : IconButton(
-            tooltip: 'Call driver',
-            icon: Icon(
-              Icons.call_rounded,
-              color: customerColor(
-                context,
-                CustomerFigmaColors.success,
-                role: CustomerColorRole.foreground,
-              ),
-            ),
-            onPressed: phoneFallback,
-          );
-    final ref = reference;
-    if (hub == null || ref == null) return phone;
-    return ListenableBuilder(
-      listenable: hub,
-      builder: (context, _) =>
-          hub.inbox?.byReference(ref, kind: 'CUSTOMER_DRIVER') == null
-          ? phone
-          : OrderChatActions(reference: ref, kind: 'CUSTOMER_DRIVER'),
     );
   }
 }
