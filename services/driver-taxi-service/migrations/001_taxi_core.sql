@@ -21,12 +21,17 @@ CREATE TABLE IF NOT EXISTS markets (
 -- A zone's coverage is modeled as a simple circle (center_lat/lng +
 -- match_radius_km) rather than a polygon: no PostGIS is installed and none is
 -- needed at this scale (per the booking-creation design note in the build
--- plan). match_radius_km serves double duty deliberately -- it is both "how
--- far this zone's coverage circle extends" (used to resolve which zone a
--- pickup point belongs to) and "how far the matcher searches for a driver
--- within it" (used later by matching). Keeping one column for both avoids two
--- radii that could be configured to disagree with no clear meaning for the
--- gap between them.
+-- plan). match_radius_km is "how far this zone's coverage circle extends", and
+-- is used to resolve which zone a point belongs to -- for a pickup, and for a
+-- driver going online.
+--
+-- Despite the column name it is NOT how far the matcher searches for a driver.
+-- Matching reads TAXI_MATCH_MAX_RADIUS_KM / TAXI_MATCH_EXPANDED_RADIUS_KM and
+-- measures driver-to-pickup (see internal/features/booking/usecases/matching.go
+-- findEligibleCandidates). The column was originally intended to serve both
+-- duties; only zone resolution was ever implemented against it, and the name
+-- has since misled debugging more than once -- a driver too far to be offered a
+-- ride looks like a zone-radius problem and is not.
 CREATE TABLE IF NOT EXISTS operating_zones (
     id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     -- ON DELETE CASCADE deliberately: a zone is a pure child configuration

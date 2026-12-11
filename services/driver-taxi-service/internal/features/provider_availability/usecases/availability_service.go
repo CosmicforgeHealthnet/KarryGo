@@ -450,15 +450,23 @@ type CustomerAvailability struct {
 
 // CheckAvailability counts drivers the passenger could actually be matched
 // with. When a pickup point is supplied it resolves the zone it falls in and
-// counts drivers of any bookable class within that zone's own radius;
+// counts drivers of any bookable class within the matcher's own search radius;
 // otherwise it falls back to everyone online anywhere.
+//
+// matchRadiusKm must be the radius the MATCHER uses (TAXI_MATCH_MAX_RADIUS_KM),
+// not the resolved zone's match_radius_km. The zone's radius decides which zone
+// a point belongs to and is typically much larger -- 25 km for Lagos against a
+// 10 km matcher radius -- so counting within it promised passengers drivers the
+// matcher would then never offer, and the ride failed with "No driver was found
+// nearby." after the search window expired. This endpoint has to answer the same
+// question matching will.
 //
 // A pickup point outside every mapped zone is reported as simply unavailable,
 // not as an error -- ResolveZone's NotFound is a legitimate "we do not serve
 // this area" signal here, not a fault, and this is a lightweight
 // polling-friendly endpoint that should not surface internal zone-resolution
 // failures as HTTP errors.
-func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.Point, fallbackRadiusKm float64) (CustomerAvailability, error) {
+func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.Point, matchRadiusKm float64) (CustomerAvailability, error) {
 	if center.HasFix() {
 		zone, err := s.markets.ResolveZone(ctx, center)
 		if err != nil {
@@ -467,7 +475,7 @@ func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.
 
 		var total int64
 		for _, class := range vehicleclass.Names() {
-			nearby, err := s.store.NearbyProviders(ctx, zone.MarketID, class, center, float64(zone.RadiusKm), 50)
+			nearby, err := s.store.NearbyProviders(ctx, zone.MarketID, class, center, matchRadiusKm, 50)
 			if err != nil {
 				return CustomerAvailability{}, apperrors.Unavailable("Availability could not be read.", err)
 			}
@@ -480,7 +488,7 @@ func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.
 		// An empty index is ambiguous: it also happens in the window after a
 		// deploy, before drivers have heartbeated into the new index. Fall back
 		// to scanning the authoritative online set — but keep applying the
-		// zone's own radius, because this answer gates a booking from THIS
+		// matcher's radius, because this answer gates a booking from THIS
 		// pickup point. Returning the global online count here would tell a
 		// passenger in Abuja that a ride is available when the only driver is
 		// in Lagos.
@@ -494,7 +502,7 @@ func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.
 			if !point.HasFix() {
 				continue
 			}
-			if geo.HaversineKm(center, point) <= float64(zone.RadiusKm) {
+			if geo.HaversineKm(center, point) <= matchRadiusKm {
 				withinRadius++
 			}
 		}

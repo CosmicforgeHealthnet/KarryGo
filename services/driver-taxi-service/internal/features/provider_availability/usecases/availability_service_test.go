@@ -494,6 +494,68 @@ func TestCheckAvailabilityFallbackStillAppliesRadius(t *testing.T) {
 	}
 }
 
+// Regression: CheckAvailability used to search the resolved zone's own
+// match_radius_km instead of the matcher's radius. A zone circle is deliberately
+// much larger than a match radius -- Lagos Mainland is 25km against a 10km
+// matcher default -- so the passenger was told a driver was available and the
+// ride then failed with "No driver was found nearby." once the search window
+// expired. The count must come from the radius the matcher will actually use.
+//
+// The driver here sits 18km from the pickup: inside the 25km zone (so they can
+// go online and the pickup resolves), outside the 10km matcher radius.
+func TestCheckAvailabilityUsesMatchRadiusNotZoneRadius(t *testing.T) {
+	const (
+		zoneRadiusKm  = 25.0
+		matchRadiusKm = 10.0
+	)
+	// ~18km east of the zone centre.
+	driverLat, driverLng := lagosLat, lagosLng+0.1627
+
+	for _, tc := range []struct {
+		name        string
+		nearbyEmpty bool
+	}{
+		{name: "index", nearbyEmpty: false},
+		{name: "scan fallback", nearbyEmpty: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			providers, vehicles := readyDriver()
+			store := newFakeStore()
+			store.nearbyEmpty = tc.nearbyEmpty
+
+			markets := newFakeMarkets()
+			markets.zone.RadiusKm = zoneRadiusKm
+			svc := NewAvailabilityService(store, newFakeOperationalStates(), providers, vehicles, markets, 90*time.Second)
+			ctx := context.Background()
+
+			if _, err := svc.SetAvailability(ctx, SetAvailabilityInput{
+				ProviderID: "driver-1", Status: "online", Lat: driverLat, Lng: driverLng,
+			}); err != nil {
+				t.Fatalf("the driver is inside the zone and must be able to go online: %v", err)
+			}
+
+			got, err := svc.CheckAvailability(ctx, geo.Point{Lat: lagosLat, Lng: lagosLng}, matchRadiusKm)
+			if err != nil {
+				t.Fatalf("CheckAvailability: %v", err)
+			}
+			if got.Available || got.Count != 0 {
+				t.Fatalf("a driver 18km away is outside the %.0fkm match radius and must not be reported available, got %+v", matchRadiusKm, got)
+			}
+
+			// Sanity: the same driver IS available once the caller asks with a
+			// radius that genuinely reaches them, so the test above is pinning
+			// the radius in use and not a dead code path.
+			reachable, err := svc.CheckAvailability(ctx, geo.Point{Lat: lagosLat, Lng: lagosLng}, 20)
+			if err != nil {
+				t.Fatalf("CheckAvailability: %v", err)
+			}
+			if !reachable.Available || reachable.Count != 1 {
+				t.Fatalf("a 20km radius should reach an 18km driver, got %+v", reachable)
+			}
+		})
+	}
+}
+
 func TestCheckAvailabilityWithoutPickupAsksIfServiceIsLive(t *testing.T) {
 	providers, vehicles := readyDriver()
 	store := newFakeStore()

@@ -17,12 +17,16 @@ type Market struct {
 }
 
 // Zone's coverage is a simple circle (Center + RadiusKm), not a polygon — no
-// PostGIS is installed and none is needed at this platform's scale. RadiusKm
-// serves double duty deliberately: it is both "how far this zone's coverage
-// extends" (used to resolve which zone a pickup point belongs to) and "how
-// far the matcher searches within it" (used by matching, phase B). One column
-// for both avoids two radii that could be configured to disagree with no
-// clear meaning for the gap between them.
+// PostGIS is installed and none is needed at this platform's scale. RadiusKm is
+// "how far this zone's coverage extends", and is used to resolve which zone a
+// point belongs to — for a booking's pickup, and for a driver going online.
+//
+// RadiusKm is NOT how far the matcher searches, despite the column being named
+// match_radius_km. Matching reads TAXI_MATCH_MAX_RADIUS_KM /
+// TAXI_MATCH_EXPANDED_RADIUS_KM and measures driver-to-pickup; see
+// booking/usecases/matching.go findEligibleCandidates. Do not reintroduce
+// RadiusKm as a search radius — provider_availability's CheckAvailability used
+// to, and reported drivers the matcher then refused to offer.
 type Zone struct {
 	ID                string
 	MarketID          string
