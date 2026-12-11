@@ -3,8 +3,15 @@ import '../../models/checkout.dart';
 
 /// Ownership comes from the quoted plan, never from the selected speed.
 class CheckoutDeliverySummary extends StatelessWidget {
-  const CheckoutDeliverySummary({super.key, required this.missions});
+  const CheckoutDeliverySummary({
+    super.key,
+    required this.missions,
+    this.compact = false,
+  });
   final List<PlanMission> missions;
+
+  /// One quiet line (icon and who delivers) instead of the full card.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +35,32 @@ class CheckoutDeliverySummary extends StatelessWidget {
         ? 'The shop uses its own delivery person. Its delivery fee is included in your total.'
         : 'A KarryGo rider collects from the shop and delivers to your address. The quoted delivery fee is included in your total.';
     final scheme = Theme.of(context).colorScheme;
+    if (compact) {
+      return Row(
+        children: [
+          Icon(
+            vendor && !platform
+                ? Icons.storefront_outlined
+                : Icons.delivery_dining_outlined,
+            size: 18,
+            color: scheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              !known
+                  ? title
+                  : vendor && !platform
+                  ? "The shop's own rider brings it to you"
+                  : vendor
+                  ? 'Shop and KarryGo riders bring it to you'
+                  : 'A KarryGo rider brings it to you',
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
