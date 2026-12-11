@@ -132,6 +132,8 @@ class _CatalogueOverviewState extends State<CatalogueOverview> {
         FilledButton.icon(
           onPressed: widget.onAdd,
           style: FilledButton.styleFrom(
+            // The app theme makes filled buttons full width; this is a pill.
+            minimumSize: const Size(0, 40),
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
             shape: const StadiumBorder(),

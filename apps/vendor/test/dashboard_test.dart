@@ -64,7 +64,8 @@ void main() {
       ),
     );
     await flush(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Add food'));
+    // The Menu screen's header Add pill opens the one-form food editor.
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await flush(tester);
     expect(find.byType(CatalogueEditor), findsOneWidget);
     expect(find.byType(CatalogueScreen), findsNothing);
@@ -200,26 +201,30 @@ void main() {
     Navigator.of(tester.element(find.text('Order details'))).pop();
     await tester.pumpAndSettle();
     await tab('Catalogue');
-    expect(find.text('Food menus'), findsOneWidget);
-    await tester.tap(find.text('Everyday favourites'));
+    // Food and shop share one layout: items grouped by category.
+    expect(find.text('Menu'), findsOneWidget);
+    expect(find.text('MAIN MEALS'), findsOneWidget);
+    await tester.ensureVisible(find.text('Smoky jollof rice'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Smoky jollof rice'));
     await flush(tester);
-    expect(find.text('Manage food categories'), findsOneWidget);
+    expect(find.byType(CatalogueDetailScreen), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Manage food categories'))).pop();
+    Navigator.of(tester.element(find.byType(CatalogueDetailScreen))).pop();
     await flush(tester);
-    await tester.tap(find.text('Shop products'));
+    await tester.tap(find.text('Shop'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Everyday grocery pack'));
     await flush(tester);
     // Product details are longer than a small phone, so scroll to the link.
     await tester.scrollUntilVisible(
-      find.text('Manage sizes & options'),
+      find.text('Sizes & prices'),
       220,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Manage sizes & options'), findsOneWidget);
+    expect(find.text('Sizes & prices'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Manage sizes & options'))).pop();
+    Navigator.of(tester.element(find.text('Sizes & prices'))).pop();
     await flush(tester);
     expect(tester.takeException(), isNull);
     await tab('Finance');
