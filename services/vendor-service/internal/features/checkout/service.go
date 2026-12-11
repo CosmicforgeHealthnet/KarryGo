@@ -3,6 +3,7 @@ package checkout
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -1057,6 +1058,7 @@ func (s *Service) coordinateReservations(
 				session,
 				group.ID,
 				ReasonStockUnavailable,
+				s.lineShortages(ctx, group),
 			); markErr != nil {
 				return Session{}, markErr
 			}
@@ -1146,6 +1148,7 @@ func (s *Service) markGroupReservationFailed(
 	session Session,
 	groupID string,
 	reasonCode string,
+	shortages map[string]string,
 ) error {
 	tx, err := s.store.db.Begin(ctx)
 
@@ -1173,6 +1176,27 @@ func (s *Service) markGroupReservationFailed(
 		reasonCode,
 	); err != nil {
 		return err
+	}
+
+	for lineID, detail := range shortages {
+		if _, err = tx.Exec(
+			ctx,
+			`
+            UPDATE commerce_checkout_lines
+            SET status=$3,
+                reason_code=$4,
+                reason_detail=$5
+            WHERE id=$1
+              AND session_id=$2
+            `,
+			lineID,
+			session.ID,
+			string(LineUnavailable),
+			ReasonInsufficientStock,
+			detail,
+		); err != nil {
+			return err
+		}
 	}
 
 	if err = appendEvent(
@@ -1921,4 +1945,40 @@ func (s *Service) markOrphaned(
 	)
 
 	return err
+}
+
+// StockShortageReader is an optional StockAuthority capability: how much of
+// one item a branch could sell right now. Checkout uses it only after a
+// refused reservation, to tell the customer which line is short and by how
+// much; a StockAuthority without it still refuses, just less precisely.
+type StockShortageReader interface {
+	Available(ctx context.Context, businessID, branchID, inventoryItemID string) (int64, error)
+}
+
+// ReasonInsufficientStock marks a line asking for more than the branch has.
+const ReasonInsufficientStock = "INSUFFICIENT_STOCK"
+
+// lineShortages reads current availability for each reserved line of a
+// refused group and describes the lines that cannot be met.
+func (s *Service) lineShortages(ctx context.Context, group Group) map[string]string {
+	reader, ok := s.stock.(StockShortageReader)
+	if !ok {
+		return nil
+	}
+	out := map[string]string{}
+	for _, line := range group.Lines {
+		if line.ReservationBasis == BasisNone || strings.TrimSpace(line.InventoryItemRef) == "" {
+			continue
+		}
+		available, err := reader.Available(ctx, group.BusinessID, group.BranchID, line.InventoryItemRef)
+		if err != nil || available >= line.ReservationQuantity {
+			continue
+		}
+		if available <= 0 {
+			out[line.ID] = "Out of stock"
+		} else {
+			out[line.ID] = fmt.Sprintf("Only %d left", available)
+		}
+	}
+	return out
 }

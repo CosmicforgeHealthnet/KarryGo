@@ -1086,3 +1086,28 @@ func (a *section17BStockAuthority) FindBySource(
 
 	return reservationID, nil
 }
+
+// Available reports how much of one inventory item a branch can sell now, so
+// a refused checkout can say which line is short and by how much.
+func (a *section17BStockAuthority) Available(
+	ctx context.Context,
+	businessID string,
+	branchID string,
+	inventoryItemID string,
+) (int64, error) {
+	if a == nil || a.stock == nil {
+		return 0, checkout.ErrDependencyMissing
+	}
+
+	balance, err := a.stock.Availability(
+		ctx,
+		section17BInventoryActor(businessID, "checkout-shortage"),
+		mustExactBranchScope(businessID, branchID),
+		inventoryItemID,
+	)
+	if err != nil {
+		return 0, err
+	}
+
+	return balance.AvailableQuantity, nil
+}
