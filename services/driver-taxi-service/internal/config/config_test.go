@@ -274,3 +274,23 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatal("TAXI_GOODS_DELIVERY_ENABLED must default to false")
 	}
 }
+
+// TestDefaultAcceptWindowGivesDriversTwoMinutes pins the matching window
+// defaults. Thirty seconds was not enough time for a driver to notice an
+// offer, read the route and decide, so offers were routinely lost to the
+// clock. The search window stays at twice the accept window so a passenger
+// is still offered to a second driver when the first lets it lapse.
+func TestDefaultAcceptWindowGivesDriversTwoMinutes(t *testing.T) {
+	t.Setenv("TAXI_BOOKING_MATCH_TIMEOUT", "")
+	t.Setenv("TAXI_BOOKING_SEARCH_WINDOW", "")
+	cfg := Load()
+	if cfg.BookingMatchTimeout != 120 {
+		t.Fatalf("accept window = %ds, want 120", cfg.BookingMatchTimeout)
+	}
+	if cfg.BookingSearchWindow != 240 {
+		t.Fatalf("search window = %ds, want 240", cfg.BookingSearchWindow)
+	}
+	if cfg.BookingSearchWindow < cfg.BookingMatchTimeout {
+		t.Fatal("search window must fit at least one whole offer")
+	}
+}

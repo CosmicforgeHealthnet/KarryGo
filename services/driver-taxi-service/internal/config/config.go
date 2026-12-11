@@ -422,8 +422,8 @@ func Load() Config {
 		TaxiFleetExecutionCallers:           splitCSV(getEnv("TAXI_FLEET_EXECUTION_CALLERS", "fleet-partner-service")),
 		TaxiFleetReservationTTL:             time.Duration(getEnvInt("TAXI_FLEET_RESERVATION_TTL_SECONDS", 300)) * time.Second,
 
-		BookingMatchTimeout: getEnvInt("TAXI_BOOKING_MATCH_TIMEOUT", 30),
-		BookingSearchWindow: getEnvInt("TAXI_BOOKING_SEARCH_WINDOW", 60),
+		BookingMatchTimeout: getEnvInt("TAXI_BOOKING_MATCH_TIMEOUT", 120),
+		BookingSearchWindow: getEnvInt("TAXI_BOOKING_SEARCH_WINDOW", 240),
 		// 90s and no higher. A longer TTL keeps force-quit drivers in the online
 		// set, where they are still dispatchable and can consume the entire
 		// search window before a reachable driver is ever offered the ride.

@@ -9,8 +9,13 @@ import 'package:vibration/vibration.dart';
 /// A request expires after its countdown, so a silent one is a missed job.
 /// The ring loops until [stop] (answered, gone, or the driver went offline)
 /// or [maxDuration], whichever comes first.
+///
+/// [maxDuration] tracks the server's per-offer accept window
+/// (TAXI_BOOKING_MATCH_TIMEOUT, 120 s). Capping it shorter would go quiet
+/// while the offer is still live and claimable, which is exactly when the
+/// driver most needs to hear it.
 class RequestAlert {
-  RequestAlert({this.maxDuration = const Duration(seconds: 30)});
+  RequestAlert({this.maxDuration = const Duration(seconds: 120)});
 
   final Duration maxDuration;
   final _player = FlutterRingtonePlayer();
