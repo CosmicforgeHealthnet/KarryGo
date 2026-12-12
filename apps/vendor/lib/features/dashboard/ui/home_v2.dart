@@ -110,12 +110,17 @@ class _V2OpenCardState extends State<V2OpenCard> {
     SettingsKind.branches,
   );
   static const _path = '$branchSettingsBase/operations-settings';
+
+  /// The last status seen per branch, so the card shows it at once when it
+  /// scrolls back into view and refreshes quietly behind it.
+  static final _known = <String, JsonObject>{};
   JsonObject? _record;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
+    _record = _known[widget.branch['id']];
     unawaited(_load());
   }
 
@@ -135,9 +140,11 @@ class _V2OpenCardState extends State<V2OpenCard> {
     try {
       await c.load();
       final r = await c.read(_path, parameters: c.params(widget.branch));
-      if (mounted) setState(() => _record = r.data == null ? {} : r.object);
+      final record = r.data == null ? <String, dynamic>{} : r.object;
+      _known['${widget.branch['id']}'] = record;
+      if (mounted) setState(() => _record = record);
     } catch (_) {
-      if (mounted) setState(() => _record = {});
+      if (mounted && _record == null) setState(() => _record = {});
     }
   }
 
@@ -168,8 +175,50 @@ class _V2OpenCardState extends State<V2OpenCard> {
     }
   }
 
+  /// First load only: the card's shape in soft placeholder bars.
+  Widget _placeholder(BuildContext context) {
+    Widget bar(double w, double h) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .55),
+        borderRadius: BorderRadius.circular(h / 2),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(22, 22, 18, 22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          colors: [
+            const Color(0xFFDDF6F1).forSurface(context),
+            const Color(0xFFB8EDE3).forSurface(context),
+          ],
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                bar(84, 14),
+                const SizedBox(height: 12),
+                bar(140, 34),
+                const SizedBox(height: 12),
+                bar(170, 14),
+              ],
+            ),
+          ),
+          bar(64, 36),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_record == null) return _placeholder(context);
     final open = _open;
     // Until the real status arrives, stay neutral rather than flash Closed.
     final calm = _record == null || open;
