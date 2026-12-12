@@ -209,7 +209,10 @@ class CustomerHomeContent extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                       children: [
                         activeBookings,
-                        _OffersStrip(onServiceTap: onServiceTap),
+                        _WhereToCard(
+                          large: large,
+                          onTap: () => onServiceTap(0),
+                        ),
                         if (quickPlaces.isNotEmpty) ...[
                           const SizedBox(height: 14),
                           _QuickPlaces(places: quickPlaces),
@@ -316,185 +319,150 @@ class HomeQuickPlace {
   final bool isHome;
 }
 
-/// A short, swipeable row of promotions, each leading to a real service.
-class _OffersStrip extends StatefulWidget {
-  const _OffersStrip({required this.onServiceTap});
-  final ValueChanged<int> onServiceTap;
-
-  @override
-  State<_OffersStrip> createState() => _OffersStripState();
-}
-
-class _OffersStripState extends State<_OffersStrip> {
-  final _pages = PageController(viewportFraction: .92);
-  int _page = 0;
-
-  static const _offers = [
-    (0, 'Ride anywhere in town', 'Get a car in minutes', 'Book a ride', 'ride'),
-    (3, 'Hungry?', 'Order from restaurants near you', 'Order food', 'food'),
-    (
-      1,
-      'Send it today',
-      'Parcels picked up at your door',
-      'Send a parcel',
-      'parcel',
-    ),
-  ];
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      SizedBox(
-        height: 140,
-        child: PageView.builder(
-          key: const ValueKey('home-where-to'),
-          controller: _pages,
-          padEnds: false,
-          itemCount: _offers.length,
-          onPageChanged: (i) => setState(() => _page = i),
-          itemBuilder: (context, i) => Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: _OfferCard(
-              offer: _offers[i],
-              onTap: () => widget.onServiceTap(_offers[i].$1),
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 10),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (var i = 0; i < _offers.length; i++)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: i == _page ? 18 : 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: i == _page
-                    ? const Color(0xFF00A893)
-                    : const Color(0xFFCFDAD6),
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-        ],
-      ),
-    ],
-  );
-}
-
-class _OfferCard extends StatelessWidget {
-  const _OfferCard({required this.offer, required this.onTap});
-  final (int, String, String, String, String) offer;
+/// Search-style entry to the ride flow: one calm field, not a hero banner.
+/// The banner at the top of home: brand message on the left, the lifestyle
+/// photo on the right, and a Book a ride button that opens ride booking.
+class _WhereToCard extends StatelessWidget {
+  const _WhereToCard({required this.large, required this.onTap});
+  final bool large;
   final VoidCallback onTap;
 
   static const _navy = Color(0xFF0B1F44);
+  static const _mint = Color(0xFFDCF8F4);
 
   @override
   Widget build(BuildContext context) {
-    final ride = offer.$5 == 'ride';
-    // The ride photo and mint tint are light in both themes, so the text
-    // stays navy on them.
+    // The photo is light in both themes, so the text stays navy on it.
     return Semantics(
-      button: true,
-      label: '${offer.$2}. ${offer.$3}. ${offer.$4}',
+      container: true,
+      label: 'Move smarter. Ride, shop and more, all in one platform.',
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Material(
-          color: const Color(0xFFDCF8F4),
-          child: InkWell(
-            onTap: onTap,
-            child: Stack(
-              children: [
-                if (ride)
-                  Positioned.fill(
-                    child: Image.asset(
-                      'assets/onboarding/ride-hero.jpg',
-                      fit: BoxFit.cover,
-                      alignment: Alignment.centerRight,
-                      excludeFromSemantics: true,
+        key: const ValueKey('home-where-to'),
+        borderRadius: BorderRadius.circular(22),
+        child: ColoredBox(
+          color: _mint,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/onboarding/ride-hero.jpg',
+                  fit: BoxFit.cover,
+                  alignment: Alignment.centerRight,
+                  excludeFromSemantics: true,
+                ),
+              ),
+              // Keeps the copy readable where it meets the photo.
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      stops: [0, .45, .62],
+                      colors: [
+                        Color(0xE6DCF8F4),
+                        Color(0x99DCF8F4),
+                        Color(0x00DCF8F4),
+                      ],
                     ),
-                  )
-                else
-                  Positioned(
-                    right: 14,
-                    bottom: 14,
-                    child: Image.asset(
-                      'assets/home/${offer.$5}.png',
-                      width: 92,
-                      height: 92,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
-                if (ride)
-                  const Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          stops: [0, .5, .7],
-                          colors: [
-                            Color(0xF2DCF8F4),
-                            Color(0xB3DCF8F4),
-                            Color(0x00DCF8F4),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 120, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        offer.$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -.3,
-                          color: _navy,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        offer.$3,
-                        maxLines: 2,
-                        style: const TextStyle(fontSize: 13, color: _navy),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _navy,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          offer.$4,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: large ? 200 : 236),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
+                  child: FractionallySizedBox(
+                    widthFactor: large ? 1 : .62,
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFC2F1E9),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Move Smarter',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF007D6D),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: 'Ride, Shop &\n'),
+                              TextSpan(
+                                text: 'More',
+                                style: TextStyle(color: Color(0xFF00A38C)),
+                              ),
+                            ],
+                          ),
+                          style: TextStyle(
+                            fontSize: 26,
+                            height: 1.12,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -.6,
+                            color: _navy,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'All in one platform',
+                          style: TextStyle(fontSize: 14, color: _navy),
+                        ),
+                        const SizedBox(height: 16),
+                        Material(
+                          color: _navy,
+                          borderRadius: BorderRadius.circular(999),
+                          child: InkWell(
+                            key: const ValueKey('home-book-ride'),
+                            onTap: onTap,
+                            borderRadius: BorderRadius.circular(999),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Book a ride',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 18,
+                                    color: Colors.white,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
