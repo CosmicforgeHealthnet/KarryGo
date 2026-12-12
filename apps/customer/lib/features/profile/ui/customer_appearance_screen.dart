@@ -27,7 +27,7 @@ class CustomerAppearanceScreen extends StatelessWidget {
             ),
             const SizedBox(height: 28),
             RadioGroup<ThemeMode>(
-              groupValue: appearance?.mode ?? ThemeMode.system,
+              groupValue: appearance?.mode ?? ThemeMode.light,
               onChanged: (value) async {
                 if (appearance == null || value == null) return;
                 final saved = await appearance.setMode(value);

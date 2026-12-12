@@ -6,7 +6,7 @@ class CustomerAppearanceController extends ChangeNotifier {
     : _storage = storage ?? const FlutterSecureStorage();
   final FlutterSecureStorage _storage;
   static const _key = 'customer.appearance';
-  ThemeMode _mode = ThemeMode.system;
+  ThemeMode _mode = ThemeMode.light;
   ThemeMode get mode => _mode;
   int _revision = 0;
   bool _disposed = false;
@@ -18,7 +18,7 @@ class CustomerAppearanceController extends ChangeNotifier {
       if (_disposed || revision != _revision) return;
       _mode = ThemeMode.values.firstWhere(
         (m) => m.name == saved,
-        orElse: () => ThemeMode.system,
+        orElse: () => ThemeMode.light,
       );
       notifyListeners();
     } catch (_) {
