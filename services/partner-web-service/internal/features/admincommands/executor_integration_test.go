@@ -209,6 +209,11 @@ func TestPartnerSecureAdminSuspendReinstateAndRevokeThroughOwnerLedger(t *testin
 	}
 
 	suspend := command("SUSPEND_PARTNER", "accounts", partner, 1, map[string]string{"reason": "SECURITY_INCIDENT"})
+	noApproval := suspend
+	noApproval.Approval = nil
+	if _, err := svc.Execute(ctx, actor, "case-1", scope, noApproval); err == nil {
+		t.Fatal("partner suspended without an approval")
+	}
 	selfApproved := command("SUSPEND_PARTNER", "accounts", partner, 1, map[string]string{"reason": "SECURITY_INCIDENT"})
 	selfApproved.Approval.ApproverRef = actor.Staff
 	if _, err := svc.Execute(ctx, actor, "case-1", scope, selfApproved); err == nil {
@@ -234,10 +239,7 @@ func TestPartnerSecureAdminSuspendReinstateAndRevokeThroughOwnerLedger(t *testin
 	if _, err := svc.Execute(ctx, actor, "case-1", scope, command("SUSPEND_PARTNER", "accounts", partner, 2, map[string]string{"reason": "ABUSE"})); !errors.Is(err, admincommand.ErrRejected) {
 		t.Fatalf("second suspension: %v", err)
 	}
-	// No second approval is required (owner decision 2026-12-05).
-	reinstate := command("REINSTATE_PARTNER", "accounts", partner, 2, nil)
-	reinstate.Approval = nil
-	if receipt, err = svc.Execute(ctx, actor, "case-1", scope, reinstate); err != nil || receipt.ResultingState != "ACTIVE" || receipt.ApprovalID != "" {
+	if receipt, err = svc.Execute(ctx, actor, "case-1", scope, command("REINSTATE_PARTNER", "accounts", partner, 2, nil)); err != nil || receipt.ResultingState != "ACTIVE" {
 		t.Fatalf("reinstate = %+v %v", receipt, err)
 	}
 	if err := verify(); err != nil {

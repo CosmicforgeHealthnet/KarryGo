@@ -38,14 +38,16 @@ func TestVendorSecureAdminMerchantPauseIsAuthorizedByHQNotVendorIAM(t *testing.T
 	if err := e.f.env.pool.QueryRow(ctx, `SELECT version FROM vendor_branches WHERE id=$1`, branch).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := e.svc.Execute(ctx, hq, "case-1", e.scope, cmd("PAUSE_BRANCH", "branches", branch, version, "")); err == nil {
+		t.Fatal("branch pause ran without an HQ approval")
+	}
 	if _, err := e.svc.Execute(ctx, hq, "case-1", e.scope, cmd("PAUSE_BRANCH", "branches", branch, version, hq.Staff)); err == nil {
 		t.Fatal("branch pause approved by its executor")
 	}
 	if _, err := e.svc.Execute(ctx, hq, "case-1", e.scope, cmd("PAUSE_BRANCH", "branches", branch, version+3, "hq-approver")); !errors.Is(err, admincommand.ErrConflict) {
 		t.Fatalf("stale version: %v", err)
 	}
-	// No second approval is required (owner decision 2026-12-05).
-	receipt, err := e.svc.Execute(ctx, hq, "case-1", e.scope, cmd("PAUSE_BRANCH", "branches", branch, version, ""))
+	receipt, err := e.svc.Execute(ctx, hq, "case-1", e.scope, cmd("PAUSE_BRANCH", "branches", branch, version, "hq-approver"))
 	if err != nil || receipt.ResultingState != "PAUSED" {
 		t.Fatalf("HQ branch pause without vendor IAM = %+v %v", receipt, err)
 	}
@@ -61,7 +63,7 @@ func TestVendorSecureAdminMerchantPauseIsAuthorizedByHQNotVendorIAM(t *testing.T
 		t.Fatalf("HQ merchant pause without vendor IAM = %+v %v", receipt, err)
 	}
 	var ledger int
-	if err := e.f.env.pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE approver_ref='hq-approver')*10+count(*) FILTER (WHERE approver_ref IS NULL) FROM admin_owner_command_decisions WHERE staff_ref=$1`, hq.Staff).Scan(&ledger); err != nil || ledger != 11 {
+	if err := e.f.env.pool.QueryRow(ctx, `SELECT count(*) FROM admin_owner_command_decisions WHERE staff_ref=$1 AND approver_ref='hq-approver'`, hq.Staff).Scan(&ledger); err != nil || ledger != 2 {
 		t.Fatalf("owner ledger rows for HQ staff = %d %v", ledger, err)
 	}
 	var events int

@@ -11,31 +11,35 @@ import (
 	"github.com/google/uuid"
 )
 
-// No owner action requires a second approval (owner decision 2026-12-05):
-// the HQ staff member holding the Centralized Admin permission runs it
-// directly. An approval is still accepted when carried, and must be well formed.
-func TestNoOwnerActionRequiresASecondApproval(t *testing.T) {
-	for _, spec := range Specs() {
-		for name, action := range spec.Actions {
-			if action.RequiresApproval {
-				t.Errorf("%s %s requires a second approval", spec.Owner, name)
+// Money and account-blocking actions need an HQ approval; content actions do
+// not. A missing approval is refused before any owner is called.
+func TestHQControlActionsDeclareApprovalForMoneyAndBlocking(t *testing.T) {
+	want := map[string]map[string]bool{
+		"payment-wallet-service":  {"RESTRICT_WALLET": true, "UNRESTRICT_WALLET": true, "ADJUST_WALLET": true, "RESET_TRANSACTION_PIN": true},
+		"support-dispute-service": {"CREATE_HELP_ARTICLE": false, "UPDATE_HELP_ARTICLE": false, "PUBLISH_HELP_ARTICLE": false, "UNPUBLISH_HELP_ARTICLE": false, "CREATE_HELP_CATEGORY": false, "UPDATE_HELP_CATEGORY": false, "RETIRE_HELP_CATEGORY": false, "RESTORE_HELP_CATEGORY": false},
+		"notification-service":    {"UPSERT_TEMPLATE": false, "DISABLE_TEMPLATE": false, "ENABLE_TEMPLATE": false, "RESEND_MESSAGE": false},
+	}
+	for owner, actions := range want {
+		spec, ok := ForOwner(owner)
+		if !ok {
+			t.Fatalf("%s has no command dictionary", owner)
+		}
+		for name, approval := range actions {
+			action, ok := spec.Actions[name]
+			if !ok || action.RequiresApproval != approval {
+				t.Fatalf("%s %s: present=%v approval=%v", owner, name, ok, action.RequiresApproval)
 			}
 		}
 	}
 	now := time.Now().UTC()
 	wallet := WalletSpec()
 	adjust := Command{ContractVersion: wallet.Contract, OperationID: uuid.NewString(), SubjectKind: "wallet-holders", SubjectID: uuid.NewString(), Action: "ADJUST_WALLET", ExpectedVersion: 1, IdempotencyKey: "k-1", ReasonCode: "GOODWILL_CREDIT", Params: map[string]string{"direction": "CREDIT", "amount_minor": "50000"}, RequestedAt: now}
+	if _, err := adjust.Validate(wallet, now); !errors.Is(err, ErrInvalid) {
+		t.Fatal("adjustment accepted without an HQ approval")
+	}
+	adjust.Approval = &Approval{ApprovalID: uuid.NewString(), ApproverRef: "hq-approver", IntentDigest: strings.Repeat("b", 64), ApprovedAt: now}
 	if _, err := adjust.Validate(wallet, now); err != nil {
-		t.Fatalf("adjustment without an approval refused: %v", err)
-	}
-	carried := adjust
-	carried.Approval = &Approval{ApprovalID: uuid.NewString(), ApproverRef: "hq-approver", IntentDigest: strings.Repeat("b", 64), ApprovedAt: now}
-	if _, err := carried.Validate(wallet, now); err != nil {
-		t.Fatalf("adjustment carrying an approval refused: %v", err)
-	}
-	carried.Approval = &Approval{ApprovalID: "not-a-uuid", ApproverRef: "hq-approver", IntentDigest: strings.Repeat("b", 64), ApprovedAt: now}
-	if _, err := carried.Validate(wallet, now); !errors.Is(err, ErrInvalid) {
-		t.Fatal("malformed carried approval accepted")
+		t.Fatalf("approved adjustment refused: %v", err)
 	}
 	for name, mutate := range map[string]func(*Command){
 		"zero-padded amount":  func(c *Command) { c.Params["amount_minor"] = "0050" },

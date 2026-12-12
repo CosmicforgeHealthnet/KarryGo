@@ -64,8 +64,8 @@ func TestPricingAdminBridgeUsesFixedSignedRoutesAndDeniesUnsupportedActions(t *t
 		want       int
 		call       bool
 	}{
-		// No second approval is required: the permitted HQ staff member runs the write.
-		{"no HQ approval", "pricing.policy.approve", config.DomainFlags{RemoteWrites: true, PricingWrites: true}, true, 200, true},
+		// Every Pricing write is R3/R4: without an HQ approval it never reaches the owner.
+		{"no HQ approval", "pricing.policy.approve", config.DomainFlags{RemoteWrites: true, PricingWrites: true}, true, 409, false},
 		{"domain flag off", "pricing.policy.approve", config.DomainFlags{RemoteWrites: true}, true, 503, false},
 		{"permission denied", "pricing.policy.read", config.DomainFlags{RemoteWrites: true, PricingWrites: true}, true, 403, false},
 		{"unconfigured", "pricing.policy.approve", config.DomainFlags{RemoteWrites: true, PricingWrites: true}, false, 503, false},
@@ -182,22 +182,8 @@ func TestPricingBridgeRequiresConsumesAndForwardsHQApproval(t *testing.T) {
 	if err := db.QueryRow(context.Background(), `SELECT status,source,kind FROM admin_hq_approvals WHERE id::text=$1`, approvalID).Scan(&status, &source, &kind); err != nil || status != "CONSUMED" || source != "HQ" || kind != "PRICING" {
 		t.Fatalf("approval row %s %s %s %v", status, source, kind, err)
 	}
-	// No second approval is required: without one the write runs directly and
-	// no HQ approval fields are forwarded (Pricing's own four-eye rule decides).
-	f.claims.HQApproval = nil
-	if response := approve("", "geo-approve-3", 3); response.Code != 200 {
-		t.Fatalf("direct write status %d: %s", response.Code, response.Body.String())
-	}
-	payload = lastPayload.Load().(map[string]any)
-	if _, carried := payload["hq_approval_id"]; carried || payload["performed_by"] != "staff-1" {
-		t.Fatalf("direct write forwarded an HQ approval: %#v", payload)
-	}
-	// A named approval the assertion does not carry is refused before Pricing.
-	before = calls.Load()
-	if response := approve(uuid.NewString(), "geo-approve-4", 3); response.Code != 409 || calls.Load() != before {
-		t.Fatalf("uncarried approval status %d", response.Code)
-	}
 	// Reads need no approval and stay inside the delegated market.
+	f.claims.HQApproval = nil
 	for _, path := range []string{"/pricing/geography/markets/NG/zones", "/pricing/quotes/pq-1", "/pricing/shadow/summary"} {
 		if response := invoke(f.b, f.request(t, http.MethodGet, path+"?"+query.Encode(), nil)); response.Code != 200 {
 			t.Fatalf("%s status %d: %s", path, response.Code, response.Body.String())
