@@ -347,11 +347,14 @@ func (s *AvailabilityService) Heartbeat(ctx context.Context, input SetAvailabili
 		return AvailabilityState{}, apperrors.Unavailable("Availability could not be read.", err)
 	}
 	if !ok {
-		// A distinct code so the driver app can tell "your online status
-		// expired" (e.g. the app was backgrounded past the online TTL) from a
-		// malformed heartbeat, and re-establish availability instead of
-		// silently showing the driver as online while no rides arrive.
-		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+		// The Redis key expired (the app was backgrounded past the online
+		// TTL). Instead of returning 400 and forcing a full round trip
+		// (app gets error → app calls setAvailability → server re-runs the
+		// go-online gate), recover inline: if the durable Postgres state
+		// says the driver is still available or mid-trip, re-establish the
+		// Redis key right here. This cuts the offline gap from ~2.5 minutes
+		// (one missed heartbeat cycle + recovery call) to zero.
+		return s.recoverFromExpiredKey(ctx, input, onTrip)
 	}
 
 	vehicleID := existing.VehicleID
@@ -384,6 +387,61 @@ func (s *AvailabilityService) Heartbeat(ctx context.Context, input SetAvailabili
 	return AvailabilityState{
 		Online:           true,
 		VehicleID:        vehicleID,
+		Lat:              input.Lat,
+		Lng:              input.Lng,
+		UpdatedAt:        time.Now().Unix(),
+		HeartbeatSeconds: HeartbeatIntervalSeconds(onTrip),
+	}, nil
+}
+
+// recoverFromExpiredKey re-establishes a driver's Redis presence when the
+// online TTL expired (typically because the OS suspended the app) but the
+// durable Postgres state still shows the driver as available or mid-trip.
+// A driver whose durable state is OFFLINE has explicitly gone offline and
+// should not be silently brought back.
+func (s *AvailabilityService) recoverFromExpiredKey(ctx context.Context, input SetAvailabilityInput, onTrip bool) (AvailabilityState, error) {
+	current, err := s.operationalState.Get(ctx, input.ProviderID)
+	if err != nil {
+		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+	}
+	if current.Current == availabilitymodels.StateOffline {
+		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+	}
+
+	vehicle, err := s.resolveVehicle(ctx, input.ProviderID, input.VehicleID)
+	if err != nil {
+		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+	}
+
+	zone, err := s.resolveZoneOrError(ctx, input.Lat, input.Lng)
+	if err != nil {
+		return AvailabilityState{}, err
+	}
+
+	discoverable := current.Current.Eligible()
+	status := availabilityrepositories.ProviderStatus{
+		ProviderID:   input.ProviderID,
+		VehicleID:    vehicle.ID,
+		MarketID:     zone.MarketID,
+		VehicleClass: vehicle.VehicleClass,
+		Lat:          input.Lat,
+		Lng:          input.Lng,
+		Heading:      input.Heading,
+		Speed:        input.Speed,
+		Accuracy:     input.Accuracy,
+	}
+
+	if err := s.store.SetOnline(ctx, status); err != nil {
+		return AvailabilityState{}, apperrors.Unavailable("Availability could not be updated.", err)
+	}
+	if !discoverable {
+		// Mid-trip drivers are indexed but hidden from matching.
+		_ = s.store.SetDiscoverable(ctx, input.ProviderID, zone.MarketID, vehicle.VehicleClass, false)
+	}
+
+	return AvailabilityState{
+		Online:           true,
+		VehicleID:        vehicle.ID,
 		Lat:              input.Lat,
 		Lng:              input.Lng,
 		UpdatedAt:        time.Now().Unix(),

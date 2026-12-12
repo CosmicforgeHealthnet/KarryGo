@@ -375,8 +375,8 @@ func TestSetAvailabilityRejectsUnknownStatus(t *testing.T) {
 }
 
 func TestHeartbeatRequiresBeingOnline(t *testing.T) {
-	// A heartbeat must not be able to put a driver back into the matching pool
-	// without passing the online gate.
+	// A heartbeat from a driver who never went online (durable state is
+	// OFFLINE) must still be refused, even with the auto-recovery path.
 	providers, vehicles := readyDriver()
 	svc := newSvc(newFakeStore(), providers, vehicles)
 
@@ -386,10 +386,84 @@ func TestHeartbeatRequiresBeingOnline(t *testing.T) {
 	if err == nil {
 		t.Fatal("a heartbeat from an offline driver must be refused")
 	}
-	// The driver app recognises this code to re-establish availability.
 	var appErr *apperrors.Error
 	if !errors.As(err, &appErr) || appErr.Code != CodeNotOnline {
 		t.Fatalf("want code %s, got %v", CodeNotOnline, err)
+	}
+}
+
+func TestHeartbeatRecoversExpiredKeyWhenDurablyAvailable(t *testing.T) {
+	// When Android suspends the app past the online TTL, the Redis key
+	// expires but the Postgres operational state stays AVAILABLE. The
+	// heartbeat should auto-recover instead of returning 400.
+	providers, vehicles := readyDriver()
+	store := newFakeStore()
+	opStates := newFakeOperationalStates()
+	svc := NewAvailabilityService(store, opStates, providers, vehicles, newFakeMarkets(), 90*time.Second)
+	ctx := context.Background()
+
+	// Go online (sets both Redis and operational state).
+	if _, err := svc.SetAvailability(ctx, SetAvailabilityInput{
+		ProviderID: "driver-1", Status: "online", Lat: lagosLat, Lng: lagosLng,
+	}); err != nil {
+		t.Fatalf("SetAvailability: %v", err)
+	}
+
+	// Simulate the Redis key expiring (app was backgrounded).
+	delete(store.statuses, "driver-1")
+
+	// The heartbeat should recover, not return 400.
+	state, err := svc.Heartbeat(ctx, SetAvailabilityInput{
+		ProviderID: "driver-1", Lat: lagosLat, Lng: lagosLng,
+	}, false)
+	if err != nil {
+		t.Fatalf("heartbeat should recover expired key, got: %v", err)
+	}
+	if !state.Online {
+		t.Fatal("recovered heartbeat should report online")
+	}
+
+	// The Redis key should be re-established.
+	if _, ok := store.statuses["driver-1"]; !ok {
+		t.Fatal("recovery should re-establish the Redis key")
+	}
+}
+
+func TestHeartbeatRecoversExpiredKeyMidTrip(t *testing.T) {
+	// A driver mid-trip whose key expired should also be recovered, but
+	// should NOT be discoverable (hidden from matching).
+	providers, vehicles := readyDriver()
+	store := newFakeStore()
+	opStates := newFakeOperationalStates()
+	svc := NewAvailabilityService(store, opStates, providers, vehicles, newFakeMarkets(), 90*time.Second)
+	ctx := context.Background()
+
+	// Go online then transition to ON_TRIP.
+	if _, err := svc.SetAvailability(ctx, SetAvailabilityInput{
+		ProviderID: "driver-1", Status: "online", Lat: lagosLat, Lng: lagosLng,
+	}); err != nil {
+		t.Fatalf("SetAvailability: %v", err)
+	}
+	current := opStates.byProvider["driver-1"]
+	opStates.byProvider["driver-1"] = availabilitymodels.State{
+		ProviderID: "driver-1", Current: availabilitymodels.StateOnTrip,
+		Version: current.Version,
+	}
+
+	// Simulate the Redis key expiring.
+	delete(store.statuses, "driver-1")
+
+	state, err := svc.Heartbeat(ctx, SetAvailabilityInput{
+		ProviderID: "driver-1", Lat: lagosLat, Lng: lagosLng,
+	}, true)
+	if err != nil {
+		t.Fatalf("heartbeat should recover mid-trip, got: %v", err)
+	}
+	if !state.Online {
+		t.Fatal("recovered mid-trip heartbeat should report online")
+	}
+	if state.HeartbeatSeconds != OnTripHeartbeatSeconds {
+		t.Fatalf("mid-trip heartbeat cadence should be %d, got %d", OnTripHeartbeatSeconds, state.HeartbeatSeconds)
 	}
 }
 
