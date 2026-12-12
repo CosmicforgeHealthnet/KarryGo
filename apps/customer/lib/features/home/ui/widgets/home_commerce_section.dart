@@ -1,18 +1,22 @@
 import '../../../../shared/design/customer_colors.dart';
+import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
+import '../../../commerce/models/orders.dart';
 import '../../../commerce/models/storefront.dart';
 import '../../../commerce/ui/commerce_scope.dart';
 import '../../../commerce/ui/food/food_design.dart';
 import '../../../commerce/ui/food_store_screen.dart';
 import '../../../commerce/ui/location_picker_sheet.dart';
 import '../../../commerce/ui/order_tracking_screen.dart';
+import '../../../commerce/ui/shop_store_screen.dart';
 import '../../../commerce/ui/store_rating.dart';
 import 'customer_home_content.dart';
 
 const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 
-/// Live content under the services: orders on their way, then restaurants
-/// near the customer. Carts live behind the header cart button.
+/// Live content under the services: orders on their way, a nudge to rate the
+/// last delivery, a quick way back to the last store, then stores nearby.
+/// Each block appears only when it has something real to show.
 class HomeCommerceSection extends StatefulWidget {
   const HomeCommerceSection({super.key, required this.scope});
   final CommerceScope scope;
@@ -21,6 +25,11 @@ class HomeCommerceSection extends StatefulWidget {
 }
 
 class _HomeCommerceSectionState extends State<HomeCommerceSection> {
+  /// The delivered order last checked for a review, and whether it still
+  /// needs one.
+  String? _checkedOrder;
+  bool _needsRating = false;
+
   @override
   void initState() {
     super.initState();
@@ -40,9 +49,73 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       if (saved.isEmpty || !mounted) return;
       controller.setLocation(browseLocationFor(saved.first));
     }
-    if (controller.storefronts(CommerceDomain.food).storefronts.isEmpty) {
-      await controller.loadStorefronts(CommerceDomain.food);
+    await Future.wait([
+      for (final domain in CommerceDomain.values)
+        if (controller.storefronts(domain).storefronts.isEmpty)
+          controller.loadStorefronts(domain),
+    ]);
+  }
+
+  /// The most recent order that reached the customer.
+  ParentOrder? _lastDelivered(List<ParentOrder> orders) {
+    final delivered =
+        orders
+            .where(
+              (o) => o.vendorOrders.any(
+                (v) => v.status == 'DELIVERED' || v.status == 'COMPLETED',
+              ),
+            )
+            .toList()
+          ..sort(
+            (a, b) => (b.createdAt ?? DateTime(0)).compareTo(
+              a.createdAt ?? DateTime(0),
+            ),
+          );
+    return delivered.firstOrNull;
+  }
+
+  Future<void> _checkRating(ParentOrder order) async {
+    if (_checkedOrder == order.id) return;
+    _checkedOrder = order.id;
+    final token = widget.scope.controller.accessToken();
+    if (token == null) return;
+    try {
+      final reviews = await widget.scope.controller.api.orderReviews(
+        accessToken: token,
+        orderId: order.id,
+      );
+      if (mounted) setState(() => _needsRating = reviews.isEmpty);
+    } catch (_) {}
+  }
+
+  Storefront? _store(String branchId) {
+    for (final domain in CommerceDomain.values) {
+      for (final s in widget.scope.controller.storefronts(domain).storefronts) {
+        if (s.branchId == branchId) return s;
+      }
     }
+    return null;
+  }
+
+  void _openStore(Storefront store, CommerceDomain domain) => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => domain == CommerceDomain.food
+          ? FoodStoreScreen(scope: widget.scope, storefront: store)
+          : ShopStoreScreen(scope: widget.scope, storefront: store),
+    ),
+  );
+
+  Future<void> _openOrder(ParentOrder order) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            OrderTrackingScreen(scope: widget.scope, orderId: order.id),
+      ),
+    );
+    _checkedOrder = null;
+    widget.scope.controller.loadOrders();
   }
 
   Widget _title(BuildContext context, String text) => Padding(
@@ -57,17 +130,49 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     ),
   );
 
+  Widget _row(List<Storefront> stores, CommerceDomain domain) => SizedBox(
+    height: 196,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      itemCount: stores.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 12),
+      itemBuilder: (context, i) => _NearbyCard(
+        store: stores[i],
+        shop: domain == CommerceDomain.shop,
+        onTap: () => _openStore(stores[i], domain),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.scope.controller,
     builder: (context, _) {
       final controller = widget.scope.controller;
       final active = controller.orders.where((o) => !o.isTerminal).toList();
-      final nearby = controller
+      final restaurants = controller
           .storefronts(CommerceDomain.food)
           .storefronts
           .take(8)
           .toList();
+      final shops = controller
+          .storefronts(CommerceDomain.shop)
+          .storefronts
+          .take(8)
+          .toList();
+      final last = _lastDelivered(controller.orders);
+      if (last != null) _checkRating(last);
+      final lastBranch = last?.vendorOrders.firstOrNull?.branchId ?? '';
+      final lastStore = lastBranch.isEmpty ? null : _store(lastBranch);
+      final lastDomain = last?.domain.toUpperCase() == 'SHOP'
+          ? CommerceDomain.shop
+          : CommerceDomain.food;
+      final storeName = lastStore == null
+          ? null
+          : (lastStore.brandName.isNotEmpty
+                ? lastStore.brandName
+                : lastStore.name);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -77,44 +182,30 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
               HomeBookingCard(
                 title: order.deliveryProgressTitle,
                 destination: order.address,
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => OrderTrackingScreen(
-                        scope: widget.scope,
-                        orderId: order.id,
-                      ),
-                    ),
-                  );
-                  controller.loadOrders();
-                },
+                onTap: () => _openOrder(order),
               ),
           ],
-          if (nearby.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            _title(context, 'Restaurants near you'),
-            SizedBox(
-              height: 196,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                itemCount: nearby.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
-                itemBuilder: (context, i) => _NearbyCard(
-                  store: nearby[i],
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => FoodStoreScreen(
-                        scope: widget.scope,
-                        storefront: nearby[i],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          if (last != null && _needsRating && _checkedOrder == last.id) ...[
+            _RateCard(storeName: storeName, onTap: () => _openOrder(last)),
+            const SizedBox(height: 16),
+          ],
+          if (last != null && lastStore != null) ...[
+            _OrderAgainCard(
+              store: lastStore,
+              name: storeName!,
+              shop: lastDomain == CommerceDomain.shop,
+              onTap: () => _openStore(lastStore, lastDomain),
             ),
+            const SizedBox(height: 22),
+          ],
+          if (restaurants.isNotEmpty) ...[
+            _title(context, 'Restaurants near you'),
+            _row(restaurants, CommerceDomain.food),
+            const SizedBox(height: 22),
+          ],
+          if (shops.isNotEmpty) ...[
+            _title(context, 'Shops near you'),
+            _row(shops, CommerceDomain.shop),
             const SizedBox(height: 18),
           ],
         ],
@@ -123,10 +214,181 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
   );
 }
 
+BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(
+  color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+  borderRadius: BorderRadius.circular(20),
+  border: Border.all(
+    color: customerColor(
+      context,
+      const Color(0xFFE6ECE8),
+      role: CustomerColorRole.border,
+    ),
+  ),
+);
+
+/// "How was your order from X?" with five stars that open the rating.
+class _RateCard extends StatelessWidget {
+  const _RateCard({required this.storeName, required this.onTap});
+  final String? storeName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Ink(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: _cardDecoration(context),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    storeName == null
+                        ? 'How was your last order?'
+                        : 'How was $storeName?',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: customerColor(
+                        context,
+                        _ink,
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Your rating helps others choose',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: customerColor(
+                        context,
+                        _muted,
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (var i = 0; i < 5; i++)
+              const Icon(
+                Icons.star_outline_rounded,
+                size: 24,
+                color: Color(0xFFF5A623),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The last store the customer ordered from, one tap back in.
+class _OrderAgainCard extends StatelessWidget {
+  const _OrderAgainCard({
+    required this.store,
+    required this.name,
+    required this.shop,
+    required this.onTap,
+  });
+  final Storefront store;
+  final String name;
+  final bool shop;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Ink(
+        padding: const EdgeInsets.all(10),
+        decoration: _cardDecoration(context),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: FoodPhoto(
+                refs: store.mediaRefs,
+                height: 64,
+                radius: 14,
+                label: name,
+                fallbackSymbol: shop
+                    ? CustomerSymbol.shop
+                    : CustomerSymbol.food,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Order again',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: customerColor(
+                        context,
+                        const Color(0xFF00917F),
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: customerColor(
+                        context,
+                        _ink,
+                        role: CustomerColorRole.foreground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  StoreRatingBadge(branchId: store.branchId),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: customerColor(
+                context,
+                _muted,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _NearbyCard extends StatelessWidget {
-  const _NearbyCard({required this.store, required this.onTap});
+  const _NearbyCard({
+    required this.store,
+    required this.onTap,
+    this.shop = false,
+  });
   final Storefront store;
   final VoidCallback onTap;
+  final bool shop;
 
   @override
   Widget build(BuildContext context) {
@@ -166,6 +428,9 @@ class _NearbyCard extends StatelessWidget {
                     height: 112,
                     radius: 0,
                     label: name,
+                    fallbackSymbol: shop
+                        ? CustomerSymbol.shop
+                        : CustomerSymbol.food,
                   ),
                   if (!store.isOpen || !store.acceptingOrders)
                     Positioned(
@@ -210,11 +475,11 @@ class _NearbyCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                padding: const EdgeInsets.fromLTRB(12, 5, 12, 0),
                 child: Row(
                   children: [
                     StoreRatingBadge(branchId: store.branchId),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         distance,

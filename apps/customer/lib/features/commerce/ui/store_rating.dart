@@ -27,6 +27,16 @@ class StoreRatings {
 
   static ({double average, int count})? of(String branchId) => _known[branchId];
 
+  /// Whether the server has answered for this store yet.
+  static bool loaded(String branchId) => _known.containsKey(branchId);
+
+  /// Drops a store's cached rating, after the customer rates it, and asks
+  /// again so open badges update.
+  static void forget(String branchId) {
+    _known.remove(branchId);
+    request(branchId);
+  }
+
   static Stream<void> get changes => _changes.stream;
 
   static void request(String branchId) {
@@ -84,7 +94,8 @@ class _StoreRatingBadgeState extends State<StoreRatingBadge> {
   @override
   Widget build(BuildContext context) {
     final rating = StoreRatings.of(widget.branchId);
-    if (rating == null || rating.count == 0) return const SizedBox.shrink();
+    if (!StoreRatings.loaded(widget.branchId)) return const SizedBox.shrink();
+    if (rating == null || rating.count == 0) return const _NewBadge();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -103,6 +114,41 @@ class _StoreRatingBadgeState extends State<StoreRatingBadge> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A store with no ratings yet: a small teal pill instead of an empty space.
+class _NewBadge extends StatelessWidget {
+  const _NewBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final teal = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF5FD6C4)
+        : const Color(0xFF00806F);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 3, 8, 3),
+      decoration: BoxDecoration(
+        color: teal.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.auto_awesome_rounded, size: 12, color: teal),
+          const SizedBox(width: 3),
+          Text(
+            'New',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: .2,
+              color: teal,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

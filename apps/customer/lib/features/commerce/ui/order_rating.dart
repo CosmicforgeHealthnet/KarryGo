@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'store_rating.dart';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -86,6 +87,7 @@ class _OrderRatingCardState extends State<OrderRatingCard> {
             tags: tags,
             comment: comment,
           );
+          StoreRatings.forget(vendorOrder.branchId);
           if (rider != null && widget.missionRef != null) {
             await _rateRider(token, widget.missionRef!, rider);
           }
