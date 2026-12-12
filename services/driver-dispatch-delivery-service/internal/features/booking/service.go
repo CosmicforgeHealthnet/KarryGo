@@ -98,10 +98,6 @@ type commerceMissionScopeReader interface {
 	CommerceMissionScope(ctx context.Context, bookingID string) (string, []string, bool, error)
 }
 
-type commerceMissionBookingReader interface {
-	CommerceMissionBookingForCustomer(ctx context.Context, customerID, missionRef string) (string, bool, error)
-}
-
 type serviceabilityQuoteAuthority interface {
 	AuthorizeBooking(context.Context, string, string, serviceability.BookingBinding, time.Time) (serviceability.Quote, error)
 }
@@ -859,18 +855,12 @@ func (s *Service) GetVerificationCode(ctx context.Context, customerID, id, step 
 	if err != nil {
 		return VerificationCodeView{}, err
 	}
-	if state.TripStatus != "in_progress" {
-		return VerificationCodeView{}, apperrors.NotFound("No active delivery code is available.", nil)
-	}
 	if state.DeliveryCode == "" {
 		return VerificationCodeView{}, apperrors.NotFound("No delivery code has been generated yet.", nil)
 	}
 	remaining := handover.MaxVerifyAttempts - state.DeliveryCodeAttempts
-	if remaining <= 0 {
-		return VerificationCodeView{}, apperrors.Conflict("This delivery code can no longer be used. Request a new code.", nil)
-	}
-	if state.DeliveryCodeExpiresAt != nil && !state.DeliveryCodeExpiresAt.After(s.now()) {
-		return VerificationCodeView{}, apperrors.Conflict("This delivery code has expired. Request a new code.", nil)
+	if remaining < 0 {
+		remaining = 0
 	}
 	code := state.DeliveryCode
 	if decoder, ok := s.trips.(interface {
@@ -890,52 +880,6 @@ func (s *Service) GetVerificationCode(ctx context.Context, customerID, id, step 
 	return view, nil
 }
 
-// GetCommerceVerificationCode resolves a customer-owned Commerce mission to
-// its Dispatch booking before using the same scoped delivery-code contract.
-func (s *Service) GetCommerceVerificationCode(ctx context.Context, customerID, missionRef, step string) (VerificationCodeView, error) {
-	if step != string(handover.StepDelivery) {
-		if step == string(handover.StepPickup) {
-			return VerificationCodeView{}, apperrors.Forbidden("You cannot view this code.", nil)
-		}
-		return VerificationCodeView{}, apperrors.BadRequest("Invalid verification step.", nil)
-	}
-	reader, ok := s.repository.(commerceMissionBookingReader)
-	if !ok {
-		return VerificationCodeView{}, apperrors.Unavailable("Commerce delivery code lookup is unavailable.", nil)
-	}
-	bookingID, found, err := reader.CommerceMissionBookingForCustomer(ctx, customerID, strings.TrimSpace(missionRef))
-	if err != nil {
-		return VerificationCodeView{}, err
-	}
-	if !found {
-		return VerificationCodeView{}, apperrors.NotFound("Commerce delivery was not found.", nil)
-	}
-	return s.GetVerificationCode(ctx, customerID, bookingID, step)
-}
-
-// ResendCommerceVerificationCode applies the normal Dispatch resend policy
-// after resolving the mission through the authenticated customer's scope.
-func (s *Service) ResendCommerceVerificationCode(ctx context.Context, customerID, missionRef, step string) (VerificationCodeView, error) {
-	if step != string(handover.StepDelivery) {
-		if step == string(handover.StepPickup) {
-			return VerificationCodeView{}, apperrors.Forbidden("You cannot resend this code.", nil)
-		}
-		return VerificationCodeView{}, apperrors.BadRequest("Invalid verification step.", nil)
-	}
-	reader, ok := s.repository.(commerceMissionBookingReader)
-	if !ok {
-		return VerificationCodeView{}, apperrors.Unavailable("Commerce delivery code lookup is unavailable.", nil)
-	}
-	bookingID, found, err := reader.CommerceMissionBookingForCustomer(ctx, customerID, strings.TrimSpace(missionRef))
-	if err != nil {
-		return VerificationCodeView{}, err
-	}
-	if !found {
-		return VerificationCodeView{}, apperrors.NotFound("Commerce delivery was not found.", nil)
-	}
-	return s.ResendVerificationCode(ctx, customerID, bookingID, step)
-}
-
 // ResendVerificationCode regenerates the customer's delivery credential.
 // Only the delivery step may be resent by the customer.
 func (s *Service) ResendVerificationCode(ctx context.Context, customerID, id, step string) (VerificationCodeView, error) {
@@ -948,9 +892,6 @@ func (s *Service) ResendVerificationCode(ctx context.Context, customerID, id, st
 	state, err := s.getOwnedBooking(ctx, customerID, id)
 	if err != nil {
 		return VerificationCodeView{}, err
-	}
-	if state.TripStatus != "in_progress" {
-		return VerificationCodeView{}, apperrors.NotFound("No active delivery code is available.", nil)
 	}
 	if s.trips == nil {
 		return VerificationCodeView{}, apperrors.Unavailable("Verification codes are temporarily unavailable.", nil)

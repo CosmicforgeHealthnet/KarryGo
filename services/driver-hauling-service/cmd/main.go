@@ -1,9 +1,6 @@
 package main
 
 import (
-	"cosmicforge/logistics/shared/go/commcontract/driverchat"
-	"cosmicforge/logistics/shared/go/commcontract"
-	haulchat "cosmicforge/logistics/services/hauling-service/internal/features/chat"
 	"context"
 	haulchat "cosmicforge/logistics/services/hauling-service/internal/features/chat"
 	"cosmicforge/logistics/services/hauling-service/internal/features/customershare"

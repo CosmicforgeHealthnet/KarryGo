@@ -196,17 +196,6 @@ func (r *PostgresRepository) CommerceMissionScope(ctx context.Context, bookingID
 	return parentID, vendorIDs, err == nil, err
 }
 
-func (r *PostgresRepository) CommerceMissionBookingForCustomer(ctx context.Context, customerID, missionRef string) (string, bool, error) {
-	var bookingID string
-	err := r.db.QueryRow(ctx, `SELECT booking_id::text FROM commerce_missions
-		WHERE canonical_ref=$1 AND customer_id=$2::uuid AND status='accepted' AND booking_id IS NOT NULL`,
-		missionRef, customerID).Scan(&bookingID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	return bookingID, err == nil, err
-}
-
 // CommerceDeliveryExecution reads who executed a commerce booking's completed
 // trip. The trip's execution_mode was fixed when the rider started it, so this
 // is a recorded fact, not a live Fleet lookup that an outage could turn into

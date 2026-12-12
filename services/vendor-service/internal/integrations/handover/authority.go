@@ -144,11 +144,17 @@ func validateObservation(o Observation, b Binding, stage string) (Observation, e
 	}
 }
 
-// directionFor describes the handover Vendor just observed. Vendor-owned
-// delivery uses Dispatch's custody authority too: Vendor verifies the
-// provider-held pickup credential, and the receiver-held delivery credential
-// is verified by that provider.
+// directionFor describes the handover Vendor just observed.
+//
+// Vendor-owned delivery has no platform credential at all: the vendor's own
+// staff carry the goods, so there is no provider to present anything and no
+// direction to state. Every platform authority runs the same two directions:
+// the provider holds the pickup credential and Vendor verifies it; the
+// receiver holds the delivery credential and the provider verifies it.
 func directionFor(authority, stage, missionRef string) custodychain.Direction {
+	if authority == "VENDOR_OWN_DELIVERY" {
+		return custodychain.Direction{}
+	}
 	purpose := custodychain.PurposeCommercePickup
 	if stage == "DELIVERY" {
 		purpose = custodychain.PurposeDelivery

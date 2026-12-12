@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -33,41 +32,10 @@ type etaSourceState struct {
 	OperationalException bool       `json:"operational_exception"`
 }
 
-func (state etaSourceState) input(
-	parentOrderID, fulfilmentGroupID, missionSlotRef string,
-	sourceVersion int64, sourceEventID, sourceAuthority string,
-	occurredAt time.Time, trigger ETATrigger,
-) ETAInput {
-	return ETAInput{
-		ParentOrderID: parentOrderID, FulfilmentGroupID: fulfilmentGroupID,
-		MissionSlotRef: missionSlotRef, PlanVersion: state.PlanVersion,
-		SourceVersion: sourceVersion, SourceEventID: sourceEventID,
-		SourceAuthority: sourceAuthority, SourceOccurredAt: occurredAt.UTC(), Trigger: trigger,
-		Mode: state.Mode, Domain: state.Domain, MissionState: state.MissionState,
-		PromisedLatest: state.PromisedLatest, ReadyFrom: state.ReadyFrom, ReadyTo: state.ReadyTo,
-		ActualReady: state.ActualReady, ProviderAssigned: state.ProviderAssigned,
-		ProviderArrived: state.ProviderArrived, PickedUp: state.PickedUp,
-		ProviderRef: state.ProviderRef, RouteSeconds: state.RouteSeconds,
-		RouteProvider: state.RouteProvider, RouteEvidenceVersion: state.RouteEvidenceVersion,
-		RouteObservedAt: state.RouteObservedAt, PickupStopCount: state.PickupStopCount,
-		CompletedPickupStops: state.CompletedPickupStops, OperationalException: state.OperationalException,
-	}
-}
-
 func isLogisticsSignalEvent(eventType string) bool {
 	switch strings.ToUpper(strings.TrimSpace(eventType)) {
 	case "MISSION_CREATED", "PROVIDER_ASSIGNED", "PROVIDER_REASSIGNED", "PROVIDER_ARRIVED",
 		"STOP_COMPLETED", "OPERATIONAL_EXCEPTION", "RETURNING":
-		return true
-	default:
-		return false
-	}
-}
-
-func vendorOrderActualReady(status VendorStatus) bool {
-	switch status {
-	case VendorStatusReady, VendorStatusReadyForPickup, VendorStatusHandedOver,
-		VendorStatusPickedUp, VendorStatusDelivering, VendorStatusDelivered, VendorStatusCompleted:
 		return true
 	default:
 		return false
@@ -163,7 +131,6 @@ func (s *Store) applyDispatchConfidenceETATx(ctx context.Context, tx pgx.Tx, eve
 	if state.Domain == "" {
 		state.Domain = order.Domain
 	}
-	state.ActualReady = state.ActualReady || vendorOrderActualReady(order.Status)
 	if state.ReadyFrom == nil || state.ReadyTo == nil {
 		var from, to *time.Time
 		if readErr := tx.QueryRow(ctx, `SELECT expected_window_start,expected_window_end
@@ -225,73 +192,21 @@ func (s *Store) applyDispatchConfidenceETATx(ctx context.Context, tx pgx.Tx, eve
 	if before, _, found := strings.Cut(sourceEventID, ":"); found {
 		sourceEventID = before
 	}
-	input := state.input(event.ParentOrderID, groupID, event.MissionRef,
-		event.SourceVersion, sourceEventID, strings.ToUpper(string(event.Source)),
-		event.OccurredAt, etaTriggerFor(eventType, payload.ReasonCode))
+	input := ETAInput{
+		ParentOrderID: event.ParentOrderID, FulfilmentGroupID: groupID, MissionSlotRef: event.MissionRef,
+		PlanVersion: state.PlanVersion, SourceVersion: event.SourceVersion, SourceEventID: sourceEventID,
+		SourceAuthority:  strings.ToUpper(string(event.Source)),
+		SourceOccurredAt: event.OccurredAt, Trigger: etaTriggerFor(eventType, payload.ReasonCode),
+		Mode: state.Mode, Domain: state.Domain, MissionState: state.MissionState,
+		PromisedLatest: state.PromisedLatest, ReadyFrom: state.ReadyFrom, ReadyTo: state.ReadyTo,
+		ActualReady: state.ActualReady, ProviderAssigned: state.ProviderAssigned,
+		ProviderArrived: state.ProviderArrived, PickedUp: state.PickedUp, ProviderRef: state.ProviderRef,
+		RouteSeconds: state.RouteSeconds, RouteProvider: state.RouteProvider,
+		RouteEvidenceVersion: state.RouteEvidenceVersion, RouteObservedAt: state.RouteObservedAt,
+		PickupStopCount: state.PickupStopCount, CompletedPickupStops: state.CompletedPickupStops,
+		OperationalException: state.OperationalException,
+	}
 	return s.applyConfidenceETATx(ctx, tx, input)
-}
-
-// applyVendorOrderReadyETATx removes the preparation portion from the customer
-// arrival projection in the same transaction that marks the order ready.
-func (s *Store) applyVendorOrderReadyETATx(
-	ctx context.Context,
-	tx pgx.Tx,
-	vendorOrderID, parentOrderID string,
-	sourceVersion int64,
-	occurredAt time.Time,
-) error {
-	rows, err := tx.Query(ctx, `SELECT DISTINCT e.mission_slot_ref,e.source_snapshot
-		FROM commerce_delivery_eta_current c JOIN commerce_delivery_eta_versions e ON e.id=c.eta_id
-		JOIN commerce_fulfilment_groups g ON g.parent_order_id=e.parent_order_id
-		JOIN commerce_fulfilment_plan_versions pv ON pv.id=g.current_plan_id
-		JOIN commerce_fulfilment_plan_missions pm ON pm.plan_id=pv.id AND pm.slot_ref=e.mission_slot_ref
-		JOIN commerce_fulfilment_plan_mission_parcels mp ON mp.plan_mission_id=pm.id
-		JOIN commerce_fulfilment_parcels fp ON fp.id=mp.parcel_id
-		WHERE e.parent_order_id=$1 AND fp.vendor_order_id=$2`, parentOrderID, vendorOrderID)
-	if err != nil {
-		return err
-	}
-	type target struct {
-		mission string
-		state   etaSourceState
-	}
-	var targets []target
-	for rows.Next() {
-		var mission string
-		var raw []byte
-		if err = rows.Scan(&mission, &raw); err != nil {
-			rows.Close()
-			return err
-		}
-		var state etaSourceState
-		if err = json.Unmarshal(raw, &state); err != nil {
-			rows.Close()
-			return ErrOrderConflict
-		}
-		targets = append(targets, target{mission: mission, state: state})
-	}
-	rows.Close()
-	if err = rows.Err(); err != nil {
-		return err
-	}
-	if len(targets) == 0 {
-		return nil
-	}
-
-	var groupID string
-	if err = tx.QueryRow(ctx, `SELECT id FROM commerce_fulfilment_groups WHERE parent_order_id=$1`, parentOrderID).Scan(&groupID); err != nil {
-		return err
-	}
-	for _, item := range targets {
-		item.state.ActualReady = true
-		input := item.state.input(parentOrderID, groupID, item.mission,
-			sourceVersion, fmt.Sprintf("vendor-order-ready:%s:%d", vendorOrderID, sourceVersion),
-			"VENDOR", occurredAt, TriggerVendorEarlyReady)
-		if _, _, err = s.applyConfidenceETATx(ctx, tx, input); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ProjectReadinessETA implements production.ETAReadinessProjector. The
@@ -345,9 +260,20 @@ func (s *Service) ProjectReadinessETA(ctx context.Context, tx pgx.Tx, vendorOrde
 		if delayed {
 			trigger = TriggerVendorDelay
 		}
-		_, _, err = s.store.applyConfidenceETATx(ctx, tx, item.state.input(
-			parentOrderID, groupID, item.mission, sourceVersion, sourceEventID,
-			"PRODUCTION", occurredAt, trigger))
+		_, _, err = s.store.applyConfidenceETATx(ctx, tx, ETAInput{
+			ParentOrderID: parentOrderID, FulfilmentGroupID: groupID, MissionSlotRef: item.mission,
+			PlanVersion: item.state.PlanVersion, SourceVersion: sourceVersion, SourceEventID: sourceEventID,
+			SourceAuthority: "PRODUCTION", SourceOccurredAt: occurredAt.UTC(), Trigger: trigger,
+			Mode: item.state.Mode, Domain: item.state.Domain, MissionState: item.state.MissionState,
+			PromisedLatest: item.state.PromisedLatest, ReadyFrom: item.state.ReadyFrom, ReadyTo: item.state.ReadyTo,
+			ActualReady: item.state.ActualReady, ProviderAssigned: item.state.ProviderAssigned,
+			ProviderArrived: item.state.ProviderArrived, PickedUp: item.state.PickedUp,
+			ProviderRef: item.state.ProviderRef, RouteSeconds: item.state.RouteSeconds,
+			RouteProvider: item.state.RouteProvider, RouteEvidenceVersion: item.state.RouteEvidenceVersion,
+			RouteObservedAt: item.state.RouteObservedAt, PickupStopCount: item.state.PickupStopCount,
+			CompletedPickupStops: item.state.CompletedPickupStops,
+			OperationalException: item.state.OperationalException,
+		})
 		if err != nil {
 			return err
 		}

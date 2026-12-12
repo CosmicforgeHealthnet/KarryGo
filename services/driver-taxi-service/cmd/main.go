@@ -1,8 +1,6 @@
 package main
 
 import (
-	"cosmicforge/logistics/shared/go/commcontract/driverchat"
-	"cosmicforge/logistics/shared/go/commcontract"
 	"context"
 	"cosmicforge/logistics/services/taxi-service/internal/features/admininterventions"
 	taxiadminread "cosmicforge/logistics/services/taxi-service/internal/features/adminread"

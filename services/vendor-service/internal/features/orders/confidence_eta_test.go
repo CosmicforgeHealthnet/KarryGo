@@ -50,53 +50,6 @@ func TestConfidenceETAProducesVersionedExplainableRange(t *testing.T) {
 	}
 }
 
-func TestConfidenceETAReadyFoodRemovesPreparationFromArrivalWindow(t *testing.T) {
-	in := etaFixture()
-	readyFrom, readyTo := in.SourceOccurredAt.Add(40*time.Minute), in.SourceOccurredAt.Add(60*time.Minute)
-	in.ReadyFrom, in.ReadyTo = &readyFrom, &readyTo
-	in.ProviderAssigned, in.ProviderRef = true, "provider_1"
-	before, err := CalculateConfidenceETA(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	in.ActualReady = true
-	in.SourceEventID = "vendor-order-ready"
-	in.SourceAuthority = "VENDOR"
-	in.Trigger = TriggerVendorEarlyReady
-	in.SourceOccurredAt = in.SourceOccurredAt.Add(30 * time.Minute)
-	after, err := CalculateConfidenceETA(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	preparation := after.Components[0]
-	if preparation.Kind != "FOOD_PREPARATION" || preparation.Source != "VENDOR_ACTUAL_READY" ||
-		preparation.EarliestSec != 0 || preparation.LatestSec != 0 {
-		t.Fatalf("ready food retained preparation time: %+v", preparation)
-	}
-	if !after.EarliestAt.Before(*before.EarliestAt) || !after.LatestAt.Before(*before.LatestAt) {
-		t.Fatalf("arrival window did not move earlier after readiness: before=%+v after=%+v", before, after)
-	}
-}
-
-func TestVendorOrderActualReadyStatuses(t *testing.T) {
-	for _, status := range []VendorStatus{
-		VendorStatusReady, VendorStatusReadyForPickup, VendorStatusHandedOver,
-		VendorStatusPickedUp, VendorStatusDelivering, VendorStatusDelivered, VendorStatusCompleted,
-	} {
-		if !vendorOrderActualReady(status) {
-			t.Errorf("%s should suppress remaining preparation time", status)
-		}
-	}
-	for _, status := range []VendorStatus{
-		VendorStatusCreated, VendorStatusAccepted, VendorStatusPreparing, VendorStatusPacking,
-	} {
-		if vendorOrderActualReady(status) {
-			t.Errorf("%s must retain its preparation estimate", status)
-		}
-	}
-}
-
 func TestConfidenceETAShopAndOperationalConfidenceTransitions(t *testing.T) {
 	in := etaFixture()
 	in.Domain = "SHOP"
