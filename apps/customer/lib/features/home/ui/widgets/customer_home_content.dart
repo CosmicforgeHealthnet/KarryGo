@@ -1,14 +1,13 @@
 import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../shared/design/customer_icons.dart';
 import '../../../profile/ui/customer_profile_tab.dart';
 import 'customer_home_bottom_nav.dart';
 import 'home_service_art.dart';
 
-const _ink = Color(0xFF092339),
-    _paper = Color(0xFFF8FAF8),
-    _muted = Color(0xFF677784);
+const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 
 class CustomerHomeContent extends StatelessWidget {
   const CustomerHomeContent({
@@ -55,237 +54,251 @@ class CustomerHomeContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final large = MediaQuery.textScalerOf(context).scale(14) > 20;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return ColoredBox(
-      color: customerColor(context, _paper, role: CustomerColorRole.surface),
-      child: Column(
-        children: [
-          // Teal header with a soft curved bottom; text and icons are white
-          // on it in both themes.
-          Container(
-            key: const ValueKey('home-fixed-header'),
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(32),
-              ),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: dark
-                    ? const [Color(0xFF0B6E62), Color(0xFF085A50)]
-                    : const [Color(0xFF00A893), Color(0xFF00917F)],
-              ),
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 12, 24),
-                child: IconTheme.merge(
-                  data: const IconThemeData(color: Colors.white),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+    // The header is teal in both themes, so the status bar is always light.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: IconButtonTheme(
+        // Header actions sit in soft round backgrounds on the teal.
+        data: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            backgroundColor: Colors.white.withValues(alpha: .16),
+            fixedSize: const Size(40, 40),
+            padding: EdgeInsets.zero,
+          ),
+        ),
+        child: ColoredBox(
+          color: customerColor(
+            context,
+            Colors.white,
+            role: CustomerColorRole.surface,
+          ),
+          child: Column(
+            children: [
+              // Teal header with a soft curved bottom; text and icons are white
+              // on it in both themes.
+              Container(
+                key: const ValueKey('home-fixed-header'),
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(32),
+                  ),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: dark
+                        ? const [Color(0xFF0B6E62), Color(0xFF085A50)]
+                        : const [Color(0xFF00A893), Color(0xFF00917F)],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 12, 20),
+                    child: IconTheme.merge(
+                      data: const IconThemeData(color: Colors.white),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          InkWell(
-                            key: const ValueKey('home-profile-button'),
-                            onTap: onProfile,
-                            customBorder: const CircleBorder(),
-                            child: CustomerProfileAvatar(
-                              key: const ValueKey('home-profile-avatar'),
-                              photoUrl: profilePhotoUrl,
-                              size: 40,
-                              borderRadius: 20,
-                            ),
+                          Row(
+                            children: [
+                              InkWell(
+                                key: const ValueKey('home-profile-button'),
+                                onTap: onProfile,
+                                customBorder: const CircleBorder(),
+                                child: CustomerProfileAvatar(
+                                  key: const ValueKey('home-profile-avatar'),
+                                  photoUrl: profilePhotoUrl,
+                                  size: 40,
+                                  borderRadius: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  firstName.trim().isEmpty
+                                      ? 'Hi there'
+                                      : 'Hi, ${firstName.trim()}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 22,
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -.6,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Your carts',
+                                onPressed: onCarts,
+                                icon: Badge(
+                                  isLabelVisible: cartCount > 0,
+                                  label: Text(
+                                    cartCount > 99 ? '99+' : '$cartCount',
+                                  ),
+                                  backgroundColor: customerColor(
+                                    context,
+                                    const Color(0xFFBA3B3B),
+                                    role: CustomerColorRole.surface,
+                                  ),
+                                  textColor: customerColor(
+                                    context,
+                                    Colors.white,
+                                    role: CustomerColorRole.foreground,
+                                  ),
+                                  child: const CustomerIcon(
+                                    CustomerSymbol.cart,
+                                    color: Colors.white,
+                                    accent: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              if (ChatHubScope.maybeOf(context)
+                                  case final chat?)
+                                ListenableBuilder(
+                                  listenable: chat,
+                                  // Only while signed in to chat; the header is tight on small phones.
+                                  builder: (_, _) => chat.inbox == null
+                                      ? const SizedBox.shrink()
+                                      : ChatHeaderButton(
+                                          hub: chat,
+                                          color: Colors.white,
+                                        ),
+                                ),
+                              IconButton(
+                                key: const ValueKey('home-alerts-button'),
+                                tooltip: 'Notifications',
+                                onPressed: onNotifications,
+                                icon: Badge(
+                                  key: const ValueKey('home-alerts-badge'),
+                                  isLabelVisible: alertCount > 0,
+                                  label: Text(alertBadgeLabel(alertCount)),
+                                  child: const CustomerIcon(
+                                    CustomerSymbol.bell,
+                                    color: Colors.white,
+                                    accent: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              firstName.trim().isEmpty
-                                  ? 'Hi there'
-                                  : 'Hi, ${firstName.trim()}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 22,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -.6,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Your carts',
-                            onPressed: onCarts,
-                            icon: Badge(
-                              isLabelVisible: cartCount > 0,
-                              label: Text(
-                                cartCount > 99 ? '99+' : '$cartCount',
-                              ),
-                              backgroundColor: customerColor(
-                                context,
-                                const Color(0xFFBA3B3B),
-                                role: CustomerColorRole.surface,
-                              ),
-                              textColor: customerColor(
-                                context,
-                                Colors.white,
-                                role: CustomerColorRole.foreground,
-                              ),
-                              child: const CustomerIcon(
-                                CustomerSymbol.cart,
-                                color: Colors.white,
-                                accent: Colors.white,
-                              ),
-                            ),
-                          ),
-                          if (ChatHubScope.maybeOf(context) case final chat?)
-                            ListenableBuilder(
-                              listenable: chat,
-                              // Only while signed in to chat; the header is tight on small phones.
-                              builder: (_, _) => chat.inbox == null
-                                  ? const SizedBox.shrink()
-                                  : ChatHeaderButton(
-                                      hub: chat,
-                                      color: Colors.white,
-                                    ),
-                            ),
-                          IconButton(
-                            key: const ValueKey('home-alerts-button'),
-                            tooltip: 'Notifications',
-                            onPressed: onNotifications,
-                            icon: Badge(
-                              key: const ValueKey('home-alerts-badge'),
-                              isLabelVisible: alertCount > 0,
-                              label: Text(alertBadgeLabel(alertCount)),
-                              child: const CustomerIcon(
-                                CustomerSymbol.bell,
-                                color: Colors.white,
-                                accent: Colors.white,
-                              ),
+                          const SizedBox(height: 14),
+                          Text(
+                            'What do you need today?',
+                            style: TextStyle(
+                              fontSize: 17,
+                              height: 1.3,
+                              color: Colors.white.withValues(alpha: .9),
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'What do you need today?',
-                        style: TextStyle(
-                          fontSize: 24,
-                          height: 1.17,
-                          letterSpacing: -.6,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: ListView(
-                  key: const PageStorageKey('customer-home-scroll'),
-                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
-                  children: [
-                    activeBookings,
-                    _WhereToCard(large: large, onTap: () => onServiceTap(0)),
-                    if (quickPlaces.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      _QuickPlaces(places: quickPlaces),
-                    ],
-                    const SizedBox(height: 22),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        const services = [
-                          (1, 'Send a parcel', 'Door to door', 'parcel'),
-                          (3, 'Order food', 'Find your favourites', 'food'),
-                          (
-                            4,
-                            'Shop groceries',
-                            'Your everyday essentials',
-                            'shop',
-                          ),
-                          (
-                            2,
-                            'Book a truck',
-                            'Room for bigger things',
-                            'truck',
-                          ),
-                        ];
-                        return Column(
-                          children: [
-                            for (
-                              var i = 0;
-                              i < services.length;
-                              i += large ? 1 : 2
-                            )
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: IntrinsicHeight(
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      for (
-                                        var j = i;
-                                        j < (large ? i + 1 : i + 2);
-                                        j++
-                                      ) ...[
-                                        if (j > i) const SizedBox(width: 12),
-                                        Expanded(
-                                          child: _ServiceTile(
-                                            title: services[j].$2,
-                                            subtitle: services[j].$3,
-                                            kind: services[j].$4,
-                                            onTap: () =>
-                                                onServiceTap(services[j].$1),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: ListView(
+                      key: const PageStorageKey('customer-home-scroll'),
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+                      children: [
+                        activeBookings,
+                        _OffersStrip(onServiceTap: onServiceTap),
+                        if (quickPlaces.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          _QuickPlaces(places: quickPlaces),
+                        ],
+                        const SizedBox(height: 20),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            const services = [
+                              (
+                                1,
+                                'Send a parcel',
+                                'Pickup and drop-off',
+                                'parcel',
                               ),
-                          ],
-                        );
-                      },
+                              (
+                                3,
+                                'Order food',
+                                'From restaurants near you',
+                                'food',
+                              ),
+                              (
+                                4,
+                                'Shop groceries',
+                                'Groceries and essentials',
+                                'shop',
+                              ),
+                              (2, 'Book a truck', 'Move big items', 'truck'),
+                            ];
+                            return Column(
+                              children: [
+                                for (
+                                  var i = 0;
+                                  i < services.length;
+                                  i += large ? 1 : 2
+                                )
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: IntrinsicHeight(
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          for (
+                                            var j = i;
+                                            j < (large ? i + 1 : i + 2);
+                                            j++
+                                          ) ...[
+                                            if (j > i)
+                                              const SizedBox(width: 12),
+                                            Expanded(
+                                              child: _ServiceTile(
+                                                title: services[j].$2,
+                                                subtitle: services[j].$3,
+                                                kind: services[j].$4,
+                                                onTap: () => onServiceTap(
+                                                  services[j].$1,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                        if (commerceSection != null) ...[
+                          const SizedBox(height: 12),
+                          commerceSection!,
+                        ],
+                        if (personalSection != null) ...[
+                          const SizedBox(height: 6),
+                          personalSection!,
+                        ],
+                        if (preview && onPreviewSettings != null)
+                          TextButton(
+                            onPressed: onPreviewSettings,
+                            child: const Text('Mock controls'),
+                          ),
+                      ],
                     ),
-                    if (commerceSection != null) ...[
-                      const SizedBox(height: 10),
-                      commerceSection!,
-                    ],
-                    const SizedBox(height: 18),
-                    if (personalSection != null)
-                      personalSection!
-                    else
-                      _Shortcut(
-                        title: 'Your saved places',
-                        subtitle: 'Keep your usual stops close.',
-                        symbol: CustomerSymbol.pin,
-                        onTap: onSavedPlaces ?? onProfile,
-                      ),
-                    const SizedBox(height: 16),
-                    _Shortcut(
-                      title: 'Your activity',
-                      subtitle: 'Track, review or book again.',
-                      symbol: CustomerSymbol.trips,
-                      onTap: onTrips,
-                    ),
-                    if (preview && onPreviewSettings != null)
-                      TextButton(
-                        onPressed: onPreviewSettings,
-                        child: const Text('Mock controls'),
-                      ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -303,150 +316,185 @@ class HomeQuickPlace {
   final bool isHome;
 }
 
-/// Search-style entry to the ride flow: one calm field, not a hero banner.
-/// The banner at the top of home: brand message on the left, the lifestyle
-/// photo on the right, and a Book a ride button that opens ride booking.
-class _WhereToCard extends StatelessWidget {
-  const _WhereToCard({required this.large, required this.onTap});
-  final bool large;
+/// A short, swipeable row of promotions, each leading to a real service.
+class _OffersStrip extends StatefulWidget {
+  const _OffersStrip({required this.onServiceTap});
+  final ValueChanged<int> onServiceTap;
+
+  @override
+  State<_OffersStrip> createState() => _OffersStripState();
+}
+
+class _OffersStripState extends State<_OffersStrip> {
+  final _pages = PageController(viewportFraction: .92);
+  int _page = 0;
+
+  static const _offers = [
+    (0, 'Ride anywhere in town', 'Get a car in minutes', 'Book a ride', 'ride'),
+    (3, 'Hungry?', 'Order from restaurants near you', 'Order food', 'food'),
+    (
+      1,
+      'Send it today',
+      'Parcels picked up at your door',
+      'Send a parcel',
+      'parcel',
+    ),
+  ];
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      SizedBox(
+        height: 140,
+        child: PageView.builder(
+          key: const ValueKey('home-where-to'),
+          controller: _pages,
+          padEnds: false,
+          itemCount: _offers.length,
+          onPageChanged: (i) => setState(() => _page = i),
+          itemBuilder: (context, i) => Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: _OfferCard(
+              offer: _offers[i],
+              onTap: () => widget.onServiceTap(_offers[i].$1),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < _offers.length; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: i == _page ? 18 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: i == _page
+                    ? const Color(0xFF00A893)
+                    : const Color(0xFFCFDAD6),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _OfferCard extends StatelessWidget {
+  const _OfferCard({required this.offer, required this.onTap});
+  final (int, String, String, String, String) offer;
   final VoidCallback onTap;
 
   static const _navy = Color(0xFF0B1F44);
-  static const _mint = Color(0xFFDCF8F4);
 
   @override
   Widget build(BuildContext context) {
-    // The photo is light in both themes, so the text stays navy on it.
+    final ride = offer.$5 == 'ride';
+    // The ride photo and mint tint are light in both themes, so the text
+    // stays navy on them.
     return Semantics(
-      container: true,
-      label: 'Move smarter. Ride, shop and more, all in one platform.',
+      button: true,
+      label: '${offer.$2}. ${offer.$3}. ${offer.$4}',
       child: ClipRRect(
-        key: const ValueKey('home-where-to'),
-        borderRadius: BorderRadius.circular(22),
-        child: ColoredBox(
-          color: _mint,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Image.asset(
-                  'assets/onboarding/ride-hero.jpg',
-                  fit: BoxFit.cover,
-                  alignment: Alignment.centerRight,
-                  excludeFromSemantics: true,
-                ),
-              ),
-              // Keeps the copy readable where it meets the photo.
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      stops: [0, .45, .62],
-                      colors: [
-                        Color(0xE6DCF8F4),
-                        Color(0x99DCF8F4),
-                        Color(0x00DCF8F4),
-                      ],
+        borderRadius: BorderRadius.circular(20),
+        child: Material(
+          color: const Color(0xFFDCF8F4),
+          child: InkWell(
+            onTap: onTap,
+            child: Stack(
+              children: [
+                if (ride)
+                  Positioned.fill(
+                    child: Image.asset(
+                      'assets/onboarding/ride-hero.jpg',
+                      fit: BoxFit.cover,
+                      alignment: Alignment.centerRight,
+                      excludeFromSemantics: true,
+                    ),
+                  )
+                else
+                  Positioned(
+                    right: 14,
+                    bottom: 14,
+                    child: Image.asset(
+                      'assets/home/${offer.$5}.png',
+                      width: 92,
+                      height: 92,
+                      excludeFromSemantics: true,
                     ),
                   ),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: BoxConstraints(minHeight: large ? 200 : 236),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
-                  child: FractionallySizedBox(
-                    widthFactor: large ? 1 : .62,
-                    alignment: Alignment.centerLeft,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFC2F1E9),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Text(
-                            'Move Smarter',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF007D6D),
-                            ),
-                          ),
+                if (ride)
+                  const Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          stops: [0, .5, .7],
+                          colors: [
+                            Color(0xF2DCF8F4),
+                            Color(0xB3DCF8F4),
+                            Color(0x00DCF8F4),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        const Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(text: 'Ride, Shop &\n'),
-                              TextSpan(
-                                text: 'More',
-                                style: TextStyle(color: Color(0xFF00A38C)),
-                              ),
-                            ],
-                          ),
-                          style: TextStyle(
-                            fontSize: 26,
-                            height: 1.12,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -.6,
-                            color: _navy,
-                          ),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 120, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        offer.$2,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.3,
+                          color: _navy,
                         ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'All in one platform',
-                          style: TextStyle(fontSize: 14, color: _navy),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        offer.$3,
+                        maxLines: 2,
+                        style: const TextStyle(fontSize: 13, color: _navy),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
                         ),
-                        const SizedBox(height: 16),
-                        Material(
+                        decoration: BoxDecoration(
                           color: _navy,
                           borderRadius: BorderRadius.circular(999),
-                          child: InkWell(
-                            key: const ValueKey('home-book-ride'),
-                            onTap: onTap,
-                            borderRadius: BorderRadius.circular(999),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 12,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Book a ride',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  SizedBox(width: 8),
-                                  Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 18,
-                                    color: Colors.white,
-                                  ),
-                                ],
-                              ),
-                            ),
+                        ),
+                        child: Text(
+                          offer.$4,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -474,6 +522,21 @@ class _QuickPlaces extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: Text(
+              'Ride to',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: customerColor(
+                  context,
+                  _muted,
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
+            ),
+          ),
           for (var i = 0; i < places.length; i++) ...[
             if (i > 0) const SizedBox(width: 8),
             Material(
@@ -547,12 +610,12 @@ class _ServiceTile extends StatelessWidget {
         Colors.white,
         role: CustomerColorRole.surface,
       ),
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
           decoration: BoxDecoration(
             border: Border.all(
               color: customerColor(
@@ -561,25 +624,37 @@ class _ServiceTile extends StatelessWidget {
                 role: CustomerColorRole.border,
               ),
             ),
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(20),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
+              Container(
+                height: 76,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: customerColor(
+                    context,
+                    const Color(0xFFF1F7F5),
+                    role: CustomerColorRole.surface,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 child: Image.asset(
                   'assets/home/$kind.png',
-                  width: 96,
-                  height: 96,
+                  width: 56,
+                  height: 56,
                   excludeFromSemantics: true,
-                  errorBuilder: (_, _, _) => HomeServiceArt(kind, width: 124),
+                  errorBuilder: (_, _, _) => HomeServiceArt(kind, width: 72),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
                   color: customerColor(
                     context,
@@ -588,12 +663,14 @@ class _ServiceTile extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 7),
+              const SizedBox(height: 3),
               Text(
                 subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
+                  fontSize: 12.5,
+                  height: 1.35,
                   color: customerColor(
                     context,
                     _muted,
@@ -607,72 +684,6 @@ class _ServiceTile extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Shortcut extends StatelessWidget {
-  const _Shortcut({
-    required this.title,
-    required this.subtitle,
-    required this.symbol,
-    this.onTap,
-  });
-  final String title, subtitle;
-  final CustomerSymbol symbol;
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) => Material(
-    color: customerColor(
-      context,
-      Colors.white,
-      role: CustomerColorRole.surface,
-    ),
-    borderRadius: BorderRadius.circular(20),
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          children: [
-            CustomerIcon(symbol),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: customerColor(
-                        context,
-                        _ink,
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: customerColor(
-                        context,
-                        _muted,
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const CustomerIcon(CustomerSymbol.arrow, size: 20),
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 class HomeBookingCard extends StatelessWidget {
