@@ -15,7 +15,7 @@ import '../../onboarding/ui/business_onboarding_screen.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/dashboard_controller.dart';
 import 'dashboard_catalogue_banner.dart';
-import 'home_pass.dart';
+import 'home_sections.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
 import 'dashboard_empty_state.dart';
@@ -191,9 +191,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     animation: Listenable.merge([c, widget.runtime]),
     builder: (context, _) => _withCalls(
       Scaffold(
-        backgroundColor: _tab == 0
-            ? passPaper(context)
-            : KarryamColors.canvas.forSurface(context),
+        backgroundColor: KarryamColors.canvas.forSurface(context),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -438,13 +436,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   );
 
   List<Widget> _home() => [
-    PassSign(
-      runtime: widget.runtime,
+    HomeGreeting(
       business: _businessName,
-      branch: c.branch,
+      branch: c.branch?['display_name']?.toString(),
       onSwitchBranch: c.branches.length > 1 ? _branches : null,
     ),
-    const SizedBox(height: 22),
+    const SizedBox(height: 16),
     if ({
       'PENDING_VERIFICATION',
       'PENDING_REVIEW',
@@ -574,46 +571,49 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         error: true,
         retry: _refresh,
       ),
-    const PassRule(),
-    PassDayStory(orders: c.orders),
-    const PassRule(),
+    if (c.branch != null)
+      HomeOpenSwitch(runtime: widget.runtime, branch: c.branch!),
+    HomeSectionTitle('Orders', onSeeAll: () => _select(1)),
     _resource(
       'orders',
-      PassTicketRail(
-        orders: _onThePass,
-        onOpen: (order) => _orderDetails(order['vendor_order_id'].toString()),
-        onSeeAll: () {
-          _filter = 'All';
+      HomeQueue(
+        counts: [
+          _incoming.length,
+          c.count(DashboardController.working),
+          c.count(DashboardController.ready),
+        ],
+        scheduled: c.orders.where(orderWaitingForSlot).length,
+        onSelect: (index) {
+          _filter = ['Incoming', 'In progress', 'Ready', 'Scheduled'][index];
           _select(1);
         },
       ),
     ),
+    if (_incoming.isNotEmpty) ...[
+      const SizedBox(height: 12),
+      for (final order in _incoming.take(3)) _order(order),
+    ],
     if (_lowStock().isNotEmpty) ...[
-      const SizedBox(height: 22),
+      const SizedBox(height: 12),
       _runningLow(_lowStock()),
     ],
-    const PassRule(),
+    const HomeSectionTitle('Today'),
+    HomeTodayStats(
+      runtime: widget.runtime,
+      orders: c.orders,
+      branchId: c.branchId,
+      onReviews: c.branch == null ? null : _openReviews,
+    ),
+    const HomeSectionTitle('Money'),
     _resource(
       'wallet',
-      PassTill(
+      HomeMoneyCard(
         availableMinor: c.wallet['available_kobo'],
         pendingMinor: c.wallet['pending_kobo'],
         visible: widget.runtime.balancesVisible,
         onToggleVisibility: widget.runtime.toggleBalances,
         onWithdraw: () => _select(3),
       ),
-    ),
-    const SizedBox(height: 26),
-    PassGuestBook(
-      runtime: widget.runtime,
-      branchId: c.branchId,
-      onReadAll: c.branch == null ? null : _openReviews,
-    ),
-    const SizedBox(height: 26),
-    PassDishOfTheWeek(
-      runtime: widget.runtime,
-      orders: c.orders,
-      catalogue: [...c.foodEntries, ...c.shopEntries],
     ),
     // Only while there is nothing to sell yet.
     if (!c.loading &&
@@ -628,29 +628,38 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         ),
       ),
     ],
-    const SizedBox(height: 12),
+    HomeSectionTitle(
+      'Recent orders',
+      onSeeAll: () {
+        _filter = 'All';
+        _select(1);
+      },
+    ),
+    _resource(
+      'orders',
+      c.orders.isEmpty
+          ? Container(
+              padding: const EdgeInsets.all(18),
+              decoration: homeCard(context),
+              child: Text(
+                'Your orders will show here once customers start buying.',
+                style: TextStyle(color: settingsMuted(context)),
+              ),
+            )
+          : Column(
+              children: [for (final order in c.orders.take(3)) _order(order)],
+            ),
+    ),
   ];
 
-  /// Every order still being worked: new first, then cooking, ready, and
-  /// scheduled ones waiting for their slot.
-  List<JsonObject> get _onThePass {
-    int rank(JsonObject o) => orderWaitingForSlot(o)
-        ? 3
-        : DashboardController.incoming.contains(o['status'])
-        ? 0
-        : DashboardController.working.contains(o['status'])
-        ? 1
-        : 2;
-    return c.orders
-        .where(
-          (o) =>
-              DashboardController.incoming.contains(o['status']) ||
-              DashboardController.working.contains(o['status']) ||
-              DashboardController.ready.contains(o['status']),
-        )
-        .toList()
-      ..sort((a, b) => rank(a).compareTo(rank(b)));
-  }
+  /// New orders that can be accepted now (scheduled ones wait their turn).
+  List<JsonObject> get _incoming => c.orders
+      .where(
+        (o) =>
+            DashboardController.incoming.contains(o['status']) &&
+            !orderWaitingForSlot(o),
+      )
+      .toList();
 
   /// Counted products at five or fewer, most urgent first. A product the
   /// vendor marked sold out themselves is their choice, not an alert.
