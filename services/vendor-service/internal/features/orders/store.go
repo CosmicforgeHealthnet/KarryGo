@@ -1070,7 +1070,29 @@ func (s *Store) ListVendorOrders(
 		}
 		orders = append(orders, order)
 	}
-	return orders, rows.Err()
+	rows.Close()
+	if err = rows.Err(); err != nil || len(orders) == 0 {
+		return orders, err
+	}
+
+	// The queue shows what each order contains, so read every listed order's
+	// lines in one query rather than one per order.
+	ids := make([]string, len(orders))
+	for i := range orders {
+		ids[i] = orders[i].ID
+	}
+	lines, owners, err := scanLines(ctx, s.db, `SELECT `+lineColumns+` WHERE l.vendor_order_id=ANY($1) ORDER BY l.vendor_order_id,l.cart_item_id,l.id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	byOrder := make(map[string][]OrderLine, len(orders))
+	for i := range lines {
+		byOrder[owners[i]] = append(byOrder[owners[i]], lines[i])
+	}
+	for i := range orders {
+		orders[i].Lines = byOrder[orders[i].ID]
+	}
+	return orders, nil
 }
 
 // -----------------------------------------------------------------------------
