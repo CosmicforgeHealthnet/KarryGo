@@ -45,24 +45,39 @@ class HomeHeaderBar extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
-        if (onOpenDelivery != null)
-          IconButton(
-            tooltip: 'Current delivery',
-            onPressed: onOpenDelivery,
-            icon: const DispatchIcon(DispatchSymbol.parcel),
+        // Header actions sit in soft round backgrounds, like the customer app.
+        IconButtonTheme(
+          data: IconButtonThemeData(
+            style: IconButton.styleFrom(
+              backgroundColor: c.brandTeal500.withValues(alpha: .10),
+              fixedSize: const Size(42, 42),
+              padding: EdgeInsets.zero,
+            ),
           ),
-        // Messages, only while chat is connected.
-        if (ChatHubScope.maybeOf(context) case final chat?)
-          ListenableBuilder(
-            listenable: chat,
-            builder: (_, _) => chat.inbox == null
-                ? const SizedBox.shrink()
-                : ChatHeaderButton(hub: chat),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (onOpenDelivery != null)
+                IconButton(
+                  tooltip: 'Current delivery',
+                  onPressed: onOpenDelivery,
+                  icon: const DispatchIcon(DispatchSymbol.parcel),
+                ),
+              // Messages, only while chat is connected.
+              if (ChatHubScope.maybeOf(context) case final chat?)
+                ListenableBuilder(
+                  listenable: chat,
+                  builder: (_, _) => chat.inbox == null
+                      ? const SizedBox.shrink()
+                      : ChatHeaderButton(hub: chat),
+                ),
+              IconButton(
+                tooltip: 'Notifications',
+                onPressed: onOpenNotifications,
+                icon: const DispatchIcon(DispatchSymbol.bell),
+              ),
+            ],
           ),
-        IconButton(
-          tooltip: 'Notifications',
-          onPressed: onOpenNotifications,
-          icon: const DispatchIcon(DispatchSymbol.bell),
         ),
       ],
     );
