@@ -28,8 +28,9 @@ class ChatHeaderButton extends StatelessWidget {
               ),
         icon: Badge(
           isLabelVisible: unread > 0,
-          backgroundColor: p.accent,
-          textColor: p.dark ? const Color(0xFF06231F) : Colors.white,
+          // Unread counts are red in every app.
+          backgroundColor: const Color(0xFFE5484D),
+          textColor: Colors.white,
           label: Text(unread > 99 ? '99+' : '$unread'),
           child: Icon(
             Icons.chat_bubble_outline_rounded,

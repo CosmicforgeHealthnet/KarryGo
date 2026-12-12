@@ -153,7 +153,9 @@ class _V2OpenCardState extends State<V2OpenCard> {
       'schema_version': 1,
       'accepting_new_orders': next,
       'pickup_enabled': record['pickup_enabled'] == true,
-      'expected_version': record['version'] ?? 0,
+      // The read may carry the version as a number or a string; the save
+      // contract wants an integer.
+      'expected_version': int.tryParse('${record['version'] ?? 0}') ?? 0,
     }, parameters: c.params(widget.branch));
     if (!mounted) return;
     setState(() => _saving = false);
@@ -161,7 +163,7 @@ class _V2OpenCardState extends State<V2OpenCard> {
       await _load();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(c.feedback ?? c.error ?? 'Not changed.')),
+        SnackBar(content: Text(c.error ?? c.feedback ?? 'Not changed.')),
       );
     }
   }
@@ -331,40 +333,134 @@ class _V2StatsState extends State<V2Stats> {
     List<double> line(List<double> v) =>
         v.where((x) => x > 0).length >= 2 ? v : const [];
 
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _StatCard(
-            icon: Icons.shopping_cart_rounded,
-            value: '${counts.last.toInt()}',
-            label: 'Orders today',
-            trend: trend(counts.last, soFar.length.toDouble()),
-            series: line(counts),
+    final salesTrend = trend(money.last, sales(soFar).toDouble());
+    final up = salesTrend?.startsWith('↑') ?? true;
+    return Column(
+      children: [
+        // Sales gets the full width: the number that matters most.
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: _card(context),
+          child: Stack(
+            children: [
+              if (line(money).isNotEmpty)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  width: 150,
+                  height: 64,
+                  child: CustomPaint(painter: _Spark(money, _teal)),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const _StatIcon(Icons.payments_rounded),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Sales today',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: _muted.forInk(context),
+                            ),
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              homeNaira(money.last.toInt()),
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -.5,
+                                color: _navy.forInk(context),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            salesTrend == null
+                                ? (money.last == 0
+                                      ? 'No sales yet today'
+                                      : 'First sales of the day')
+                                : '$salesTrend vs yesterday',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: salesTrend == null
+                                  ? FontWeight.w500
+                                  : FontWeight.w700,
+                              color: salesTrend == null
+                                  ? _muted.forInk(context)
+                                  : up
+                                  ? _up
+                                  : _down,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          _StatCard(
-            icon: Icons.payments_rounded,
-            value: homeNaira(money.last.toInt()),
-            label: 'Sales today',
-            trend: trend(money.last, sales(soFar).toDouble()),
-            series: line(money),
+        ),
+        const SizedBox(height: 12),
+        // Orders and rating share the next row, half each.
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _StatCard(
+                icon: Icons.shopping_cart_rounded,
+                value: '${counts.last.toInt()}',
+                label: 'Orders today',
+                trend: trend(counts.last, soFar.length.toDouble()),
+                note: counts.last == 0 ? 'None yet' : null,
+                series: const [],
+              ),
+              const SizedBox(width: 12),
+              _StatCard(
+                icon: Icons.star_rounded,
+                value: _rating == null ? 'New' : _rating!.toStringAsFixed(1),
+                label: 'Rating',
+                note: _reviews == 0
+                    ? 'No reviews yet'
+                    : '$_reviews review${_reviews == 1 ? '' : 's'}',
+                series: const [],
+                onTap: widget.onRating,
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          _StatCard(
-            icon: Icons.star_rounded,
-            value: _rating == null ? 'New' : _rating!.toStringAsFixed(1),
-            label: 'Rating',
-            note: _reviews == 0
-                ? 'No reviews yet'
-                : '$_reviews review${_reviews == 1 ? '' : 's'}',
-            series: const [],
-            onTap: widget.onRating,
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+}
+
+/// One icon size for every stat: a 44px tinted circle with a 22px glyph.
+class _StatIcon extends StatelessWidget {
+  const _StatIcon(this.icon);
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 44,
+    height: 44,
+    decoration: BoxDecoration(
+      color: _teal.withValues(alpha: .14),
+      shape: BoxShape.circle,
+    ),
+    child: Icon(
+      icon,
+      size: 22,
+      color: icon == Icons.star_rounded
+          ? const Color(0xFFF5A623)
+          : _teal.forInk(context),
+    ),
+  );
 }
 
 class _StatCard extends StatelessWidget {
@@ -412,21 +508,7 @@ class _StatCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: _teal.withValues(alpha: .14),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        icon,
-                        size: 24,
-                        color: icon == Icons.star_rounded
-                            ? const Color(0xFFF5A623)
-                            : _teal.forInk(context),
-                      ),
-                    ),
+                    _StatIcon(icon),
                     const SizedBox(height: 10),
                     FittedBox(
                       fit: BoxFit.scaleDown,
@@ -905,8 +987,23 @@ Widget _photo(
   List<CatalogueItem> catalogue,
   double iconSize,
 ) {
+  final lines = (order['lines'] as List? ?? const []).map(jsonObject).toList();
+  // Each line carries its item's current photo; use the first one.
+  for (final l in lines) {
+    final refs = (l['media_refs'] as List? ?? const []).map((e) => '$e');
+    final ref = refs.where((r) => r.isNotEmpty).firstOrNull;
+    final item = l['item_ref']?.toString() ?? '';
+    if (ref != null && item.isNotEmpty) {
+      return MediaPreview(
+        runtime: runtime,
+        targetType: order['domain'] == 'SHOP' ? 'SHOP_PRODUCT' : 'FOOD_ITEM',
+        targetRef: item,
+        ref: ref,
+      );
+    }
+  }
   CatalogueItem? match;
-  for (final l in (order['lines'] as List? ?? const []).map(jsonObject)) {
+  for (final l in lines) {
     final ref = l['item_ref']?.toString();
     final name = l['item_name']?.toString().trim().toLowerCase();
     match = catalogue

@@ -237,9 +237,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                                       const SizedBox(width: 4),
                                       Flexible(
                                         child: Text(
-                                          c.branch!['display_name']
-                                                  ?.toString() ??
-                                              '',
+                                          _branchShort,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -494,7 +492,19 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     ),
   );
 
-  List<Widget> _home() => [
+  /// "Yaba" from "Karryam Test Kitchen - Yaba": the business name is already
+  /// on the line above.
+  String get _branchShort {
+    final full = c.branch?['display_name']?.toString().trim() ?? '';
+    final cut = full.lastIndexOf(' - ');
+    return cut > 0 ? full.substring(cut + 3) : full;
+  }
+
+  List<Widget> _home() => c.loading
+      ? const [PremiumSkeleton(detail: true, rows: 3)]
+      : _homeContent();
+
+  List<Widget> _homeContent() => [
     if ({
       'PENDING_VERIFICATION',
       'PENDING_REVIEW',
