@@ -2,7 +2,6 @@ import '../../../../shared/widgets/tracking_map_style.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../../core/theme/theme_extensions.dart';
-import '../../../../shared/widgets/journey_icon.dart';
 import '../../../availability/data/availability_models.dart';
 import '../../../trips/data/trip_model.dart';
 import 'route_geometry.dart';
@@ -139,21 +138,70 @@ class _LiveDispatchMapState extends State<LiveDispatchMap> {
       );
     final center = _rider ?? _pickup ?? _dropoff;
     if (center == null)
+      // No position yet: say why it matters and offer one clear action.
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const JourneyIcon(JourneySymbol.route, size: 48),
-            const SizedBox(height: 12),
-            const Text('Your delivery area'),
-            TextButton.icon(
-              onPressed: _locating ? null : _locate,
-              icon: const Icon(Icons.my_location_rounded),
-              label: Text(
-                _locating ? 'Finding your location...' : 'Use my location',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 36),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 132,
+                height: 132,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: c.brandTeal500.withValues(alpha: .08),
+                ),
+                child: Container(
+                  width: 88,
+                  height: 88,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.brandTeal500.withValues(alpha: .16),
+                  ),
+                  child: Icon(
+                    Icons.location_on_rounded,
+                    size: 48,
+                    color: c.brandTeal600,
+                  ),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 22),
+              Text(
+                'Show your area on the map',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: c.text,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'We use your location to send you delivery requests nearby.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, height: 1.4, color: c.textMuted),
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: _locating ? null : _locate,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 46),
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  shape: const StadiumBorder(),
+                ),
+                icon: _locating
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location_rounded, size: 18),
+                label: Text(_locating ? 'Finding you...' : 'Use my location'),
+              ),
+            ],
+          ),
         ),
       );
     final started =
