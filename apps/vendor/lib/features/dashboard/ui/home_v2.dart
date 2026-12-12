@@ -171,7 +171,13 @@ class _V2OpenCardState extends State<V2OpenCard> {
   @override
   Widget build(BuildContext context) {
     final open = _open;
-    final dot = open ? _up : const Color(0xFFD97706);
+    // Until the real status arrives, stay neutral rather than flash Closed.
+    final calm = _record == null || open;
+    final dot = _record == null
+        ? _muted
+        : open
+        ? _up
+        : const Color(0xFFD97706);
     return Container(
       padding: const EdgeInsets.fromLTRB(22, 20, 18, 20),
       decoration: BoxDecoration(
@@ -179,7 +185,7 @@ class _V2OpenCardState extends State<V2OpenCard> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: open
+          colors: calm
               ? [
                   const Color(0xFFDDF6F1).forSurface(context),
                   const Color(0xFFB8EDE3).forSurface(context),
@@ -209,7 +215,7 @@ class _V2OpenCardState extends State<V2OpenCard> {
                     Flexible(
                       child: Text(
                         _record == null
-                            ? '…'
+                            ? 'Checking…'
                             : open
                             ? 'Open'
                             : 'Closed',
@@ -234,7 +240,11 @@ class _V2OpenCardState extends State<V2OpenCard> {
                   ],
                 ),
                 Text(
-                  open ? 'Accepting new orders' : 'Not taking new orders',
+                  _record == null
+                      ? 'Getting your status'
+                      : open
+                      ? 'Accepting new orders'
+                      : 'Not taking new orders',
                   style: TextStyle(
                     fontSize: 15,
                     color: _navy.withValues(alpha: .75).forInk(context),
@@ -243,15 +253,21 @@ class _V2OpenCardState extends State<V2OpenCard> {
               ],
             ),
           ),
-          Transform.scale(
-            scale: 1.25,
-            child: Switch(
-              value: open,
-              activeThumbColor: Colors.white,
-              activeTrackColor: _teal,
-              onChanged: _record == null || _saving ? null : _toggle,
+          if (_record == null)
+            const SizedBox.square(
+              dimension: 28,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            )
+          else
+            Transform.scale(
+              scale: 1.25,
+              child: Switch(
+                value: open,
+                activeThumbColor: Colors.white,
+                activeTrackColor: _teal,
+                onChanged: _record == null || _saving ? null : _toggle,
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -443,19 +459,20 @@ class _V2StatsState extends State<V2Stats> {
 
 /// One icon size for every stat: a 44px tinted circle with a 22px glyph.
 class _StatIcon extends StatelessWidget {
-  const _StatIcon(this.icon);
+  const _StatIcon(this.icon, {this.size = 52});
   final IconData icon;
+  final double size;
   @override
   Widget build(BuildContext context) => Container(
-    width: 44,
-    height: 44,
+    width: size,
+    height: size,
     decoration: BoxDecoration(
       color: _teal.withValues(alpha: .14),
       shape: BoxShape.circle,
     ),
     child: Icon(
       icon,
-      size: 22,
+      size: size * .5,
       color: icon == Icons.star_rounded
           ? const Color(0xFFF5A623)
           : _teal.forInk(context),
@@ -482,77 +499,56 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final up = trend?.startsWith('↑') ?? true;
+    // A small tile reads best centred: icon, number, label, then context.
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          clipBehavior: Clip.antiAlias,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
           decoration: _card(context),
-          child: Stack(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (series.length > 1 && series.any((v) => v > 0))
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 30,
-                  child: CustomPaint(painter: _Spark(series, _teal)),
-                ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  12,
-                  12,
-                  10,
-                  series.isEmpty ? 12 : 34,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _StatIcon(icon),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        value,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -.4,
-                          color: _navy.forInk(context),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: _muted.forInk(context),
-                      ),
-                    ),
-                    if (trend != null || note != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        trend ?? note!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: trend != null
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: trend == null
-                              ? _muted.forInk(context)
-                              : up
-                              ? _up
-                              : _down,
-                        ),
-                      ),
-                    ],
-                  ],
+              _StatIcon(icon, size: 52),
+              const SizedBox(height: 12),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.4,
+                    color: _navy.forInk(context),
+                  ),
                 ),
               ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, color: _muted.forInk(context)),
+              ),
+              if (trend != null || note != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  trend ?? note!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: trend != null
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: trend == null
+                        ? _muted.forInk(context)
+                        : up
+                        ? _up
+                        : _down,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
