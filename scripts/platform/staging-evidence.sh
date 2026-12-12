@@ -136,6 +136,8 @@ for key in "${services[@]}"; do
       if ! docker exec -i "$db" sh -c 'psql -X -qAt -U "$POSTGRES_USER" -d "${POSTGRES_DB:-$POSTGRES_USER}" -v ON_ERROR_STOP=1 -f -' 2>/dev/null <<'SQL'
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5s';
+SELECT 'BRIDGE_SCHEMA ' || json_build_object('head', max(version), 'applied', count(*),
+  'versions', COALESCE(json_agg(version ORDER BY version), '[]'::json))::text FROM admin_schema_versions;
 SELECT 'BRIDGE_POLICY_ACCEPTED ' || json_build_object('id', policy_id, 'version', version,
   'checksum', checksum, 'accepted_at', accepted_at)::text FROM admin_policy_revisions ORDER BY policy_id;
 SELECT 'BRIDGE_PRINCIPALS ' || json_build_object(
