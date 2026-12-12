@@ -475,12 +475,34 @@ class AvailabilityController extends ChangeNotifier {
     try {
       final permissionError = await _ensureLocationPermission();
       if (permissionError != null) return permissionError;
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 15),
-        ),
-      );
+      // Show the phone's last known position at once, then ask for a fresh
+      // fix. Indoors a strict high-accuracy fix often never arrives, so a
+      // fresh fix that times out falls back to the last known one.
+      final known = await Geolocator.getLastKnownPosition();
+      if (known != null && _lastLocation == null) {
+        _lastPosition = known;
+        _lastLocation = ProviderLocation(
+          lat: known.latitude,
+          lng: known.longitude,
+          heading: known.heading,
+          speed: known.speed,
+          accuracy: known.accuracy,
+          updatedAt: known.timestamp,
+        );
+        notifyListeners();
+      }
+      Position pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 25),
+          ),
+        );
+      } catch (_) {
+        if (known == null) rethrow;
+        pos = known;
+      }
       _lastPosition = pos;
       _lastLocation = ProviderLocation(
         lat: pos.latitude,
