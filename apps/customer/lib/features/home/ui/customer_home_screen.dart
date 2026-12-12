@@ -64,7 +64,8 @@ class CustomerHomeScreen extends StatefulWidget {
   State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
 }
 
-class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
+class _CustomerHomeScreenState extends State<CustomerHomeScreen>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
 
   // Spotlight coach-mark targets on the always-mounted bottom bar.
@@ -88,6 +89,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final tour = widget.tourController;
     if (tour != null) {
       tour.register(_tourTheme);
@@ -101,10 +103,21 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.tourController
       ?..removeListener(_onTourSignal)
       ..disposeScope();
     super.dispose();
+  }
+
+  // Coming back to the app refreshes stores and orders, so a restaurant
+  // that just closed or an order that just moved shows without a restart.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.commerceController.refreshStorefronts();
+      widget.commerceController.loadOrders();
+    }
   }
 
   void _onTourSignal() {

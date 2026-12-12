@@ -148,37 +148,40 @@ class _CommerceHomeScreenState extends State<CommerceHomeScreen> {
               ),
             ),
           ),
-          body: _domain == CommerceDomain.food
-              ? FoodDiscoveryView(
-                  controller: controller,
-                  scroll: _scroll,
-                  onLocation: _chooseLocation,
-                  onStore: _openStore,
-                  onSearch: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CommerceSearchScreen(
-                        scope: widget.scope,
-                        domain: _domain,
+          body: RefreshIndicator(
+            onRefresh: () => controller.loadStorefronts(_domain),
+            child: _domain == CommerceDomain.food
+                ? FoodDiscoveryView(
+                    controller: controller,
+                    scroll: _scroll,
+                    onLocation: _chooseLocation,
+                    onStore: _openStore,
+                    onSearch: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CommerceSearchScreen(
+                          scope: widget.scope,
+                          domain: _domain,
+                        ),
+                      ),
+                    ),
+                  )
+                : GroceryDiscoveryView(
+                    controller: controller,
+                    scroll: _scroll,
+                    onLocation: _chooseLocation,
+                    onStore: _openStore,
+                    onSearch: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CommerceSearchScreen(
+                          scope: widget.scope,
+                          domain: _domain,
+                        ),
                       ),
                     ),
                   ),
-                )
-              : GroceryDiscoveryView(
-                  controller: controller,
-                  scroll: _scroll,
-                  onLocation: _chooseLocation,
-                  onStore: _openStore,
-                  onSearch: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CommerceSearchScreen(
-                        scope: widget.scope,
-                        domain: _domain,
-                      ),
-                    ),
-                  ),
-                ),
+          ),
         );
       },
     );

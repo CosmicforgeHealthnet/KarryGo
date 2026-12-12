@@ -332,6 +332,13 @@ class CommerceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reloads every store list already shown, so open and closed are current.
+  Future<void> refreshStorefronts() async {
+    await Future.wait([
+      for (final domain in _storefronts.keys.toList()) loadStorefronts(domain),
+    ]);
+  }
+
   Future<void> loadStorefronts(CommerceDomain domain) async {
     final location = _location;
     if (location == null) return;

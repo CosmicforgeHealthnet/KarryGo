@@ -310,6 +310,10 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
       onTrips: widget.onTrips,
       onSavedPlaces: _manageSavedPlaces,
       onServiceTap: (index) => _onServiceTap(context, index),
+      onRefresh: () async {
+        await commerceController.refreshStorefronts();
+        await commerceController.loadOrders();
+      },
       activeBookings: ListenableBuilder(
         listenable: Listenable.merge([
           taxiController,

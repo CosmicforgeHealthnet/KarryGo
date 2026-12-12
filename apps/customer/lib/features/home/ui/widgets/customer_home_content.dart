@@ -28,6 +28,7 @@ class CustomerHomeContent extends StatelessWidget {
     this.alertCount = 0,
     this.profilePhotoUrl,
     this.quickPlaces = const [],
+    this.onRefresh,
   });
   final String firstName;
   final ValueChanged<int> onServiceTap;
@@ -44,6 +45,9 @@ class CustomerHomeContent extends StatelessWidget {
 
   /// Saved places offered as one-tap ride destinations under "Where to?".
   final List<HomeQuickPlace> quickPlaces;
+
+  /// Pull down to refresh stores and orders.
+  final Future<void> Function()? onRefresh;
   final VoidCallback? onPreviewSettings,
       onNotifications,
       onProfile,
@@ -204,97 +208,103 @@ class CustomerHomeContent extends StatelessWidget {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 680),
-                    child: ListView(
-                      key: const PageStorageKey('customer-home-scroll'),
-                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
-                      children: [
-                        activeBookings,
-                        _WhereToCard(
-                          large: large,
-                          onTap: () => onServiceTap(0),
-                        ),
-                        if (quickPlaces.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          _QuickPlaces(places: quickPlaces),
-                        ],
-                        const SizedBox(height: 20),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            const services = [
-                              (
-                                1,
-                                'Send a parcel',
-                                'Pickup and drop-off',
-                                'parcel',
-                              ),
-                              (
-                                3,
-                                'Order food',
-                                'From restaurants near you',
-                                'food',
-                              ),
-                              (
-                                4,
-                                'Shop groceries',
-                                'Groceries and essentials',
-                                'shop',
-                              ),
-                              (2, 'Book a truck', 'Move big items', 'truck'),
-                            ];
-                            return Column(
-                              children: [
-                                for (
-                                  var i = 0;
-                                  i < services.length;
-                                  i += large ? 1 : 2
-                                )
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: IntrinsicHeight(
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          for (
-                                            var j = i;
-                                            j < (large ? i + 1 : i + 2);
-                                            j++
-                                          ) ...[
-                                            if (j > i)
-                                              const SizedBox(width: 12),
-                                            Expanded(
-                                              child: _ServiceTile(
-                                                title: services[j].$2,
-                                                subtitle: services[j].$3,
-                                                kind: services[j].$4,
-                                                onTap: () => onServiceTap(
-                                                  services[j].$1,
+                    child: RefreshIndicator(
+                      onRefresh: onRefresh ?? () async {},
+                      child: ListView(
+                        key: const PageStorageKey('customer-home-scroll'),
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+                        children: [
+                          activeBookings,
+                          _WhereToCard(
+                            large: large,
+                            onTap: () => onServiceTap(0),
+                          ),
+                          if (quickPlaces.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _QuickPlaces(places: quickPlaces),
+                          ],
+                          const SizedBox(height: 20),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              const services = [
+                                (
+                                  1,
+                                  'Send a parcel',
+                                  'Pickup and drop-off',
+                                  'parcel',
+                                ),
+                                (
+                                  3,
+                                  'Order food',
+                                  'From restaurants near you',
+                                  'food',
+                                ),
+                                (
+                                  4,
+                                  'Shop groceries',
+                                  'Groceries and essentials',
+                                  'shop',
+                                ),
+                                (2, 'Book a truck', 'Move big items', 'truck'),
+                              ];
+                              return Column(
+                                children: [
+                                  for (
+                                    var i = 0;
+                                    i < services.length;
+                                    i += large ? 1 : 2
+                                  )
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: IntrinsicHeight(
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            for (
+                                              var j = i;
+                                              j < (large ? i + 1 : i + 2);
+                                              j++
+                                            ) ...[
+                                              if (j > i)
+                                                const SizedBox(width: 12),
+                                              Expanded(
+                                                child: _ServiceTile(
+                                                  title: services[j].$2,
+                                                  subtitle: services[j].$3,
+                                                  kind: services[j].$4,
+                                                  onTap: () => onServiceTap(
+                                                    services[j].$1,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
+                                            ],
                                           ],
-                                        ],
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                        if (commerceSection != null) ...[
-                          const SizedBox(height: 12),
-                          commerceSection!,
-                        ],
-                        if (personalSection != null) ...[
-                          const SizedBox(height: 6),
-                          personalSection!,
-                        ],
-                        if (preview && onPreviewSettings != null)
-                          TextButton(
-                            onPressed: onPreviewSettings,
-                            child: const Text('Mock controls'),
+                                ],
+                              );
+                            },
                           ),
-                      ],
+                          if (commerceSection != null) ...[
+                            const SizedBox(height: 12),
+                            commerceSection!,
+                          ],
+                          if (personalSection != null) ...[
+                            const SizedBox(height: 6),
+                            personalSection!,
+                          ],
+                          if (preview && onPreviewSettings != null)
+                            TextButton(
+                              onPressed: onPreviewSettings,
+                              child: const Text('Mock controls'),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
