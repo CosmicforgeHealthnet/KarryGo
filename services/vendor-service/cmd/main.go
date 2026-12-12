@@ -1379,6 +1379,11 @@ func main() {
 	// domain wiring is used by every mode. API instances never claim work. The
 	// global kill switch also stops new claims while leaving database-backed
 	// pending jobs, outbox rows, audit and reads untouched.
+	// The vendor's customer list is built from their orders.
+	if crmFlags.CRMEnabled && crmFlags.CustomerProjectionEnabled {
+		workers = append(workers, newCRMOrderFeed(db, crmService).Run)
+	}
+
 	workers = workersForProcess(cfg.ProcessMode, cfg.Flags.CommerceGlobalKillSwitch, workers)
 
 	vendorAdmin, adminErr := adminresources.Runtime(ctx, db)

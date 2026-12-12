@@ -13,6 +13,9 @@ type StoreAuthority interface {
 	Save(ctx context.Context, quote Quote, now time.Time) (Quote, error)
 	Get(ctx context.Context, customerID, quoteID string, now time.Time) (Quote, error)
 	Approve(ctx context.Context, customerID, quoteID, fingerprint string, scheduledFor *time.Time, now time.Time) (Quote, error)
+	// ClosedAt reports whether any branch in the quote is outside its
+	// opening hours at the given moment.
+	ClosedAt(ctx context.Context, quoteID string, at time.Time) (bool, error)
 }
 
 type NoPromotions struct{}
@@ -127,6 +130,19 @@ func (s *Service) ApproveFor(ctx context.Context, customerID, quoteID, fingerpri
 			return Quote{}, ErrScheduleOutOfRange
 		}
 		scheduledFor = &at
+	}
+	// The shop must be open when the order is placed, or for a scheduled
+	// order, when the kitchen starts on it ahead of the slot.
+	openAt := now
+	if scheduledFor != nil {
+		openAt = scheduledFor.Add(-30 * time.Minute)
+	}
+	closed, err := s.store.ClosedAt(ctx, strings.TrimSpace(quoteID), openAt)
+	if err != nil {
+		return Quote{}, err
+	}
+	if closed {
+		return Quote{}, ErrBranchClosed
 	}
 	return s.store.Approve(ctx, strings.TrimSpace(customerID), strings.TrimSpace(quoteID), strings.TrimSpace(fingerprint), scheduledFor, now)
 }

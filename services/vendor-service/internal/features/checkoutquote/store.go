@@ -626,6 +626,35 @@ func loadQuoteAdjustments(ctx context.Context, q queryer, quoteID string) ([]Adj
 	return values, rows.Err()
 }
 
+// ClosedAt is true when a branch in the quote has opening hours for that
+// weekday, in the branch's own timezone, and none of them covers the moment.
+// A day without hours does not restrict ordering; a day marked closed does.
+func (s *Store) ClosedAt(ctx context.Context, quoteID string, at time.Time) (bool, error) {
+	if s == nil || s.db == nil {
+		return false, ErrDependencyMissing
+	}
+	var closed bool
+	err := s.db.QueryRow(ctx, `
+		WITH local AS (
+			SELECT b.id AS branch_id, ($2::timestamptz AT TIME ZONE b.timezone) AS lt
+			  FROM vendor_branches b
+			 WHERE b.id IN (SELECT DISTINCT l.snapshot->>'branch_id'
+			                  FROM commerce_quote_lines l WHERE l.quote_id=$1))
+		SELECT EXISTS(
+			SELECT 1 FROM local
+			 WHERE EXISTS(SELECT 1 FROM vendor_branch_hours h
+			               WHERE h.branch_id=local.branch_id
+			                 AND h.weekday=EXTRACT(ISODOW FROM local.lt))
+			   AND NOT EXISTS(SELECT 1 FROM vendor_branch_hours h
+			                   WHERE h.branch_id=local.branch_id
+			                     AND h.weekday=EXTRACT(ISODOW FROM local.lt)
+			                     AND NOT h.is_closed
+			                     AND local.lt::time >= h.opens_at
+			                     AND local.lt::time < h.closes_at))`,
+		quoteID, at).Scan(&closed)
+	return closed, err
+}
+
 func (s *Store) Approve(ctx context.Context, customerID, quoteID, fingerprint string, scheduledFor *time.Time, now time.Time) (Quote, error) {
 	if s == nil || s.db == nil {
 		return Quote{}, ErrDependencyMissing

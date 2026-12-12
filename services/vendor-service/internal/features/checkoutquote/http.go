@@ -93,6 +93,9 @@ func quoteHTTPError(err error) error {
 		return apperrors.NotFound("Quote not found.", err)
 	case errors.Is(err, ErrQuoteExpired):
 		return apperrors.Conflict("This quote expired. Create and approve a new quote.", err)
+	case errors.Is(err, ErrBranchClosed):
+		return apperrors.New(409, "branch_closed",
+			"This shop is closed at that time. Choose Schedule to order for when it is open.", err)
 	case errors.Is(err, ErrScheduleOutOfRange):
 		return apperrors.BadRequest("Pick a delivery time at least 45 minutes from now and within 7 days.", err)
 	case errors.Is(err, ErrSourceNotQuotable):

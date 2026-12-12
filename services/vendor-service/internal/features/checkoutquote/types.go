@@ -70,6 +70,7 @@ var (
 	ErrDependencyMissing   = errors.New("required quote dependency is not connected")
 	ErrInvalidTTL          = errors.New("commerce quote ttl is invalid")
 	ErrScheduleOutOfRange  = errors.New("scheduled delivery time is out of range")
+	ErrBranchClosed        = errors.New("a branch in this quote is closed at the delivery time")
 )
 
 const (
