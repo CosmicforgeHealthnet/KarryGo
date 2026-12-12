@@ -1,6 +1,5 @@
 import 'package:karryam_chat/karryam_chat.dart';
 import '../../orders/ui/reviews_screen.dart';
-import '../../scheduled_commerce/ui/scheduling_workspace_screen.dart';
 import '../../catalogue/state/catalogue_controller.dart';
 import '../../delivery/ui/vendor_missions_screen.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
@@ -873,19 +872,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       _heading(
         'Orders',
         '${c.branch?['display_name'] ?? 'Selected branch'} / Latest 50 orders',
-      ),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: DashboardAction(
-          title: 'Scheduled orders',
-          subtitle: 'Upcoming deliveries and recurring meals',
-          icon: Icons.calendar_month_outlined,
-          iconColor: const Color(0xFF3775C5),
-          onTap: () => orderPage<void>(
-            context,
-            SchedulingWorkspaceScreen(runtime: widget.runtime),
-          ),
-        ),
       ),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
