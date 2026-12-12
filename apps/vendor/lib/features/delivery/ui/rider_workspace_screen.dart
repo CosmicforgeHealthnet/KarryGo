@@ -3,7 +3,6 @@ import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../dashboard/ui/dashboard_empty_state.dart';
@@ -11,7 +10,6 @@ import '../../settings/ui/settings_design.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/rider_workspace_controller.dart';
-import 'vendor_missions_screen.dart' show missionColor;
 
 String riderActionLabel(String action) => switch (action) {
   'acknowledge' => 'Accept assignment',
@@ -274,30 +272,19 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: missionColor(
-                    mission['status'],
-                  ).withValues(alpha: .10).forSurface(context),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(
-                  Icons.delivery_dining_rounded,
-                  size: 32,
-                  color: missionColor(mission['status']).forInk(context),
-                ),
-              ),
-              const SizedBox(width: 14),
               Expanded(
-                child: SettingsHeading(
+                child: Text(
                   dashboardLabel(stage),
-                  subtitle: dashboardLabel(mission['status']),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+              SettingsStatus(mission['status']),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           if (widget.id != null) ...[
             for (final stop in (mission['stops'] as List? ?? []).map(
               jsonObject,
@@ -351,9 +338,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
       canPop: !c.busy,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            widget.id == null ? 'My rider workspace' : 'Assigned delivery',
-          ),
+          title: Text(widget.id == null ? 'My delivery jobs' : 'Delivery job'),
           actions: [
             if (widget.id == null && widget.runtime.riderChat != null)
               ListenableBuilder(
@@ -363,7 +348,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                     : ChatHeaderButton(hub: widget.runtime.riderChat!),
               ),
             IconButton(
-              tooltip: 'Refresh rider workspace',
+              tooltip: 'Refresh',
               onPressed: c.busy || c.loading ? null : c.load,
               icon: const Icon(Icons.refresh_rounded),
             ),
@@ -409,7 +394,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                           c.availability == null
                               ? 'Set your availability'
                               : dashboardLabel(c.availability!['state']),
-                          subtitle: 'Your rider status',
+                          subtitle: 'Turn this on when you can take deliveries',
                         ),
                         const SizedBox(height: 16),
                         SettingsAction(

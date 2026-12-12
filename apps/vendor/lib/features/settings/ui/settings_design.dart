@@ -46,19 +46,22 @@ class SettingsAction extends StatelessWidget {
     this.busy = false,
     this.secondary = false,
     this.danger = false,
-    this.icon = Icons.arrow_forward_rounded,
+    this.icon,
   });
   final String label;
   final VoidCallback? onPressed;
   final bool busy, secondary, danger;
-  final IconData icon;
+
+  /// Kept for existing callers; buttons read cleaner as plain labels.
+  final IconData? icon;
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
     child: FilledButton(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 58),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        minimumSize: const Size(0, 54),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        elevation: 0,
         backgroundColor:
             (danger
                     ? KarryamColors.error.withValues(alpha: .08)
@@ -71,24 +74,17 @@ class SettingsAction extends StatelessWidget {
             : secondary
             ? KarryamColors.tealInk.forInk(context)
             : KarryamColors.navy,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       onPressed: busy ? null : onPressed,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (busy)
-            const SizedBox(
+      child: busy
+          ? const SizedBox(
               width: 20,
               height: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          else
-            Icon(icon, size: 20),
-          const SizedBox(width: 10),
-          Flexible(child: Text(label, textAlign: TextAlign.center)),
-        ],
-      ),
+          : Text(label, textAlign: TextAlign.center),
     ),
   );
 }
@@ -107,14 +103,10 @@ class SettingsCard extends StatelessWidget {
     child: Material(
       color: (color).forSurface(context),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(26),
-        side: BorderSide(
-          color: (KarryamColors.navy.withValues(
-            alpha: .04,
-          )).forOutline(context),
-        ),
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: const Color(0xFFE4E9EC).forOutline(context)),
       ),
-      child: Padding(padding: const EdgeInsets.all(22), child: child),
+      child: Padding(padding: const EdgeInsets.all(18), child: child),
     ),
   );
 }
@@ -181,21 +173,28 @@ class SettingsHeading extends StatelessWidget {
   final String? subtitle;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 24),
+    padding: const EdgeInsets.only(bottom: 20),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
           style: const TextStyle(
-            fontSize: 30,
+            fontSize: 24,
             fontWeight: FontWeight.w700,
-            letterSpacing: -1,
+            letterSpacing: -.5,
           ),
         ),
         if (subtitle?.isNotEmpty == true) ...[
-          const SizedBox(height: 8),
-          Text(subtitle!),
+          const SizedBox(height: 6),
+          Text(
+            subtitle!,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.4,
+              color: settingsMuted(context),
+            ),
+          ),
         ],
       ],
     ),
@@ -234,6 +233,12 @@ class SettingsFact extends StatelessWidget {
   );
 }
 
+/// Secondary text colour for settings screens, in both themes.
+Color settingsMuted(BuildContext context) =>
+    KarryamColors.indigo.forInk(context).withValues(alpha: .72);
+
+/// A tappable row: what it is, one line on what it is for, and a chevron.
+/// No icon box: the words carry the meaning.
 class SettingsLink extends StatelessWidget {
   const SettingsLink(
     this.title,
@@ -245,140 +250,173 @@ class SettingsLink extends StatelessWidget {
   });
   final String title;
   final String? subtitle;
+
+  /// Kept for existing callers; rows no longer draw it.
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: 10),
     child: Material(
       color: Colors.white.forSurface(context),
-      borderRadius: BorderRadius.circular(22),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: const Color(0xFFE4E9EC).forOutline(context)),
+      ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: SettingsRow(
+        title,
+        subtitle: subtitle,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: (color.withValues(alpha: .08)).forSurface(context),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(icon, color: (color).forInk(context), size: 23),
-              ),
-              const SizedBox(width: 15),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                      ),
-                    ),
-                    if (subtitle?.isNotEmpty == true) ...[
-                      const SizedBox(height: 4),
-                      Text(subtitle!, style: const TextStyle(fontSize: 12)),
-                    ],
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: Color(0xFF839497).forInk(context),
-                size: 21,
-              ),
-            ],
-          ),
-        ),
+        danger: color == KarryamColors.error,
       ),
     ),
   );
 }
 
+/// One line in a [SettingsGroup] or a [SettingsLink].
+class SettingsRow extends StatelessWidget {
+  const SettingsRow(
+    this.title, {
+    super.key,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.danger = false,
+  });
+  final String title;
+  final String? subtitle, trailing;
+  final VoidCallback? onTap;
+  final bool danger;
+  @override
+  Widget build(BuildContext context) {
+    final muted = settingsMuted(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 15, 12, 15),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      color: danger
+                          ? KarryamColors.error.forInk(context)
+                          : null,
+                    ),
+                  ),
+                  if (subtitle?.isNotEmpty == true) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: muted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              Text(trailing!, style: TextStyle(fontSize: 13, color: muted)),
+            ],
+            if (onTap != null && !danger)
+              Icon(
+                Icons.chevron_right_rounded,
+                color: const Color(0xFF9AA8AD).forInk(context),
+                size: 22,
+              )
+            else
+              const SizedBox(width: 6),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A titled block of rows in one card, divided by hairlines: the standard
+/// settings-list layout.
+class SettingsGroup extends StatelessWidget {
+  const SettingsGroup({super.key, this.title, required this.children});
+  final String? title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    final line = const Color(0xFFEDF1F2).forOutline(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(
+                title!.toUpperCase(),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: .6,
+                  color: settingsMuted(context),
+                ),
+              ),
+            ),
+          Material(
+            color: Colors.white.forSurface(context),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(
+                color: const Color(0xFFE4E9EC).forOutline(context),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) Divider(height: 1, indent: 18, color: line),
+                  children[i],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A small, quiet mark for the top of a settings screen.
 class SettingsEmblem extends StatelessWidget {
   const SettingsEmblem(this.kind, {super.key, this.size = 88});
   final SettingsKind kind;
   final double size;
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _SettingsPainter(
-          kind,
-          settingsAccent(kind).forInk(context),
-          Theme.of(context).colorScheme.surfaceContainerHighest,
+  Widget build(BuildContext context) {
+    final side = (size * .6).clamp(40.0, 56.0);
+    final accent = settingsAccent(kind).forInk(context);
+    return ExcludeSemantics(
+      child: Container(
+        width: side,
+        height: side,
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: .1),
+          borderRadius: BorderRadius.circular(side * .3),
         ),
-        child: Center(
-          child: Icon(
-            settingsIcon(kind),
-            size: size * .38,
-            color: (settingsAccent(kind)).forInk(context),
-          ),
-        ),
+        child: Icon(settingsIcon(kind), size: side * .48, color: accent),
       ),
-    ),
-  );
-}
-
-class _SettingsPainter extends CustomPainter {
-  _SettingsPainter(this.kind, this.color, this.surface);
-  final Color color, surface;
-  final SettingsKind kind;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final paint = Paint()..color = color.withValues(alpha: .08);
-    canvas.drawCircle(center, size.width * .47, paint);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: center,
-          width: size.width * .65,
-          height: size.height * .65,
-        ),
-        const Radius.circular(19),
-      ),
-      paint..color = surface,
-    );
-    final edge = Offset(size.width * .83, size.height * .2);
-    canvas.drawCircle(
-      edge,
-      size.width * .13,
-      paint..color = color.withValues(alpha: .14),
-    );
-    canvas.drawLine(
-      edge - const Offset(3, 0),
-      edge + const Offset(3, 0),
-      paint
-        ..color = color
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      edge - const Offset(0, 3),
-      edge + const Offset(0, 3),
-      paint,
-    );
-    canvas.drawCircle(
-      Offset(size.width * .16, size.height * .77),
-      size.width * .06,
-      paint..color = color.withValues(alpha: .24),
     );
   }
-
-  @override
-  bool shouldRepaint(_SettingsPainter oldDelegate) =>
-      kind != oldDelegate.kind ||
-      color != oldDelegate.color ||
-      surface != oldDelegate.surface;
 }
 
 Future<T?> settingsSheet<T>(

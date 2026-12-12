@@ -582,7 +582,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       'orders',
       DashboardQueue(
         counts: [
-          c.count(DashboardController.incoming),
+          c.orders
+              .where(
+                (o) =>
+                    DashboardController.incoming.contains(o['status']) &&
+                    !orderWaitingForSlot(o),
+              )
+              .length,
           c.count(DashboardController.working),
           c.count(DashboardController.ready),
         ],
@@ -592,6 +598,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         },
       ),
     ),
+    if (_lowStock().isNotEmpty) _runningLow(_lowStock()),
     if (!c.loading && c.errors['capabilities'] == null && (c.food || c.shop))
       DashboardCatalogueBanner(
         food: c.food,
@@ -621,6 +628,136 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             ),
     ),
   ];
+
+  /// Counted products at five or fewer, most urgent first. A product the
+  /// vendor marked sold out themselves is their choice, not an alert.
+  List<CatalogueItem> _lowStock() =>
+      c.shopEntries
+          .where(
+            (e) =>
+                (e.tone == EntryTone.low || e.tone == EntryTone.out) &&
+                e.status != 'Sold out',
+          )
+          .toList()
+        ..sort(
+          (a, b) => a.tone == b.tone ? 0 : (a.tone == EntryTone.out ? -1 : 1),
+        );
+
+  Widget _runningLow(List<CatalogueItem> items) {
+    const amber = Color(0xFFB27318);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Material(
+        color: Colors.white.forSurface(context),
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _select(2),
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: amber.forOutline(context).withValues(alpha: .3),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: amber.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(
+                        Icons.inventory_2_outlined,
+                        color: amber.forInk(context),
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            items.length == 1
+                                ? '1 product needs restocking'
+                                : '${items.length} products need restocking',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            "Customers can't buy more than you have.",
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: KarryamColors.indigo.forInk(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: KarryamColors.tealInk.forInk(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                for (final item in items.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        ),
+                        Text(
+                          item.status,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color:
+                                (item.tone == EntryTone.out
+                                        ? KarryamColors.error
+                                        : amber)
+                                    .forInk(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (items.length > 3)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      '+${items.length - 3} more',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: KarryamColors.indigo.forInk(context),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   bool _quickOpening = false;
 
   Widget _quickAccess() => Column(
@@ -865,9 +1002,17 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       'Cancelled' => {'CANCELLED', 'REJECTED'},
       _ => <String>{},
     };
-    final orders = c.orders
-        .where((order) => allowed.isEmpty || allowed.contains(order['status']))
-        .toList();
+    final orders = _filter == 'Scheduled'
+        ? (c.orders.where(orderWaitingForSlot).toList()..sort(
+            (a, b) => orderScheduledFor(a)!.compareTo(orderScheduledFor(b)!),
+          ))
+        : c.orders
+              .where(
+                (order) =>
+                    (allowed.isEmpty || allowed.contains(order['status'])) &&
+                    (_filter != 'Incoming' || !orderWaitingForSlot(order)),
+              )
+              .toList();
     return [
       _heading(
         'Orders',
@@ -880,6 +1025,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             for (final filter in [
               'All',
               'Incoming',
+              'Scheduled',
               'In progress',
               'Ready',
               'Delivery',
@@ -929,6 +1075,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     ? 'Your business is not active yet. Prepare your catalogue and track verification while you wait.'
                     : _filter == 'All'
                     ? 'Orders for this branch will appear here when they arrive.'
+                    : _filter == 'Scheduled'
+                    ? 'Orders customers booked for later show here. Each one moves to Incoming an hour before its delivery time.'
                     : 'There are no orders in this view. Check the full queue for other orders.',
                 Icons.receipt_long_outlined,
                 story: _filter == 'All'
@@ -1034,7 +1182,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            dashboardLabel(order['status']),
+                            orderWaitingForSlot(order)
+                                ? 'Scheduled · ${scheduleTimeLabel(orderScheduledFor(order)!)}'
+                                : dashboardLabel(order['status']),
                             style: TextStyle(
                               fontSize: 10,
                               color: (color).forInk(context),
@@ -1378,6 +1528,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       onSignOut: _signOut,
       onChanged: c.load,
       branchName: c.branch?['display_name']?.toString(),
+      food: c.food,
     ),
   ];
 }

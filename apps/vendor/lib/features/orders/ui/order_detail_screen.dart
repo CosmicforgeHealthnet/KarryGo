@@ -88,8 +88,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     super.dispose();
   }
 
-  List<OrderAction> get actions =>
-      c.order == null ? [] : availableOrderActions(c.order!);
+  List<OrderAction> get actions => c.order == null
+      ? []
+      : availableOrderActions(c.order!)
+            .where(
+              (a) =>
+                  !orderWaitingForSlot(c.order) ||
+                  !const {'accept', 'preparing'}.contains(a.route),
+            )
+            .toList();
   OrderAction? get primary {
     final preferred = switch (c.order?['status']) {
       'CREATED' || 'PAID' || 'SENT_TO_VENDOR' => 'accept',
@@ -634,6 +641,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           ),
                           child: OrderHero(order: order),
                         ),
+                        if (orderScheduledFor(order) case final at?
+                            when orderWaitingForSlot(order))
+                          _ScheduledNote(
+                            at: at,
+                            acceptFrom: orderAcceptFrom(order)!,
+                          ),
                         OrderSection(
                           title: 'Items in this order',
                           icon: order['domain'] == 'SHOP'
@@ -1162,4 +1175,55 @@ String shortOrderId(String id) {
   final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
   return (clean.length > 8 ? clean.substring(clean.length - 8) : clean)
       .toUpperCase();
+}
+
+class _ScheduledNote extends StatelessWidget {
+  const _ScheduledNote({required this.at, required this.acceptFrom});
+  final DateTime at, acceptFrom;
+
+  @override
+  Widget build(BuildContext context) {
+    final blue = const Color(0xFF3775C5).forInk(context);
+    final from = scheduleTimeLabel(acceptFrom);
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(
+          0xFF3775C5,
+        ).withValues(alpha: .08).forSurface(context),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.event_available_rounded, color: blue),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Scheduled for ${scheduleTimeLabel(at)}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Paid. You can accept and start it from ${from.substring(from.indexOf(',') + 2)}. It moves to Incoming then.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: KarryamColors.indigo.forInk(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
