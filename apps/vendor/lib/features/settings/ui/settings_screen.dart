@@ -62,6 +62,30 @@ class SettingsHub extends StatelessWidget {
   void _push(BuildContext context, Widget screen) =>
       Navigator.push(context, setupRoute<void>(screen));
 
+  /// Opens the store's main brand; a business without one starts by
+  /// creating it.
+  Future<void> _storeProfile(BuildContext context) async {
+    final brands = SettingsController(runtime.backend, SettingsKind.brands);
+    await brands.load();
+    brands.dispose();
+    if (!context.mounted) return;
+    if (brands.rows.isEmpty) {
+      await _open(context, SettingsKind.brands);
+      return;
+    }
+    await Navigator.push(
+      context,
+      setupRoute<void>(
+        SettingsRecordScreen(
+          runtime: runtime,
+          kind: SettingsKind.brands,
+          record: brands.rows.first,
+        ),
+      ),
+    );
+    await onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = business['trading_name']?.toString().isNotEmpty == true
@@ -110,9 +134,9 @@ class SettingsHub extends StatelessWidget {
           title: 'Your business',
           children: [
             SettingsRow(
-              'Business details',
-              subtitle: 'Name, logo and contact details customers see',
-              onTap: () => _open(context, SettingsKind.profile),
+              'Store profile',
+              subtitle: 'Your name, logo and cover photo customers see',
+              onTap: () => _storeProfile(context),
             ),
             SettingsRow(
               'Branches & opening hours',
@@ -190,8 +214,13 @@ class SettingsHub extends StatelessWidget {
               onTap: () => _open(context, SettingsKind.capabilities),
             ),
             SettingsRow(
-              'Brands',
-              subtitle: 'Separate names you trade under',
+              'Business details',
+              subtitle: 'Legal name, support contact and currency',
+              onTap: () => _open(context, SettingsKind.profile),
+            ),
+            SettingsRow(
+              'Other brand names',
+              subtitle: 'Only if you sell under more than one name',
               onTap: () => _open(context, SettingsKind.brands),
             ),
             SettingsRow(
@@ -824,9 +853,11 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
   Widget build(BuildContext context) {
     final row = _record;
     final status = row?['status'];
+    final store = widget.kind == SettingsKind.brands;
     return Scaffold(
+      backgroundColor: store ? KarryamColors.canvas.forSurface(context) : null,
       appBar: AppBar(
-        title: Text(c.title),
+        title: Text(store ? 'Store profile' : c.title),
         backgroundColor: KarryamColors.canvas.forSurface(context),
       ),
       body: AnimatedBuilder(
@@ -839,7 +870,55 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
             children: [
               if (_loading) const PremiumSkeleton(rows: 2),
               if (_error != null) SettingsNote(_error!),
-              if (row != null) ...[
+              if (row != null && store) ...[
+                _StoreHeader(runtime: widget.runtime, row: row),
+                const SizedBox(height: 18),
+                Text(
+                  row['display_name'].toString(),
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.5,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  row['description']?.toString().trim().isNotEmpty == true
+                      ? row['description'].toString()
+                      : 'Add a line about your food so customers know what to expect.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: settingsMuted(context),
+                  ),
+                ),
+                if (row['verification_state'] == 'VERIFIED') ...[
+                  const SizedBox(height: 10),
+                  const SettingsStatus('VERIFIED'),
+                ],
+                const SizedBox(height: 22),
+                SettingsAction(
+                  'Change photos',
+                  secondary: true,
+                  onPressed:
+                      !_loading &&
+                          _error == null &&
+                          c.allowed('PATCH', c.detail)
+                      ? _media
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                SettingsAction(
+                  'Edit name & description',
+                  onPressed:
+                      !_loading &&
+                          _error == null &&
+                          c.allowed('PATCH', c.detail)
+                      ? _edit
+                      : null,
+                ),
+              ],
+              if (row != null && !store) ...[
                 SettingsCard(
                   color: (settingsAccent(
                     widget.kind,
@@ -1001,6 +1080,87 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The store's cover photo with its logo over the corner, as customers see
+/// it. Empty slots say what to add.
+class _StoreHeader extends StatelessWidget {
+  const _StoreHeader({required this.runtime, required this.row});
+  final VendorRuntime runtime;
+  final JsonObject row;
+
+  String? _ref(String kind) =>
+      (row['media_refs'] as List? ?? [])
+              .map(jsonObject)
+              .where((e) => e['kind'] == kind)
+              .firstOrNull?['media_ref']
+          as String?;
+
+  Widget _empty(BuildContext context, String label) => Container(
+    color: const Color(0xFFE9EFED).forSurface(context),
+    alignment: Alignment.center,
+    child: Text(
+      label,
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 13, color: settingsMuted(context)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = _ref('COVER') ?? _ref('GALLERY');
+    final logo = _ref('LOGO');
+    final id = row['id'].toString();
+    return SizedBox(
+      height: 220,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            bottom: 36,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: cover == null
+                  ? _empty(
+                      context,
+                      'No cover photo yet.\nIt is the picture customers see first.',
+                    )
+                  : MediaPreview(
+                      runtime: runtime,
+                      targetType: 'BRAND',
+                      targetRef: id,
+                      ref: cover,
+                    ),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            bottom: 0,
+            child: Container(
+              width: 76,
+              height: 76,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Colors.white.forSurface(context),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(19),
+                child: logo == null
+                    ? _empty(context, 'Logo')
+                    : MediaPreview(
+                        runtime: runtime,
+                        targetType: 'BRAND',
+                        targetRef: id,
+                        ref: logo,
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
