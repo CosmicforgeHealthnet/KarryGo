@@ -275,7 +275,19 @@ def ensure_policy(scope_list, purposes):
         size = os.path.getsize(tmpname)
         require(0 < size <= MAX_POLICY_BYTES, "signed staging policy exceeds the 2 MiB policy bound; reduce zones/tenants")
         os.chmod(tmpname, 0o600)
-        os.replace(tmpname, policy)
+        # Write the restart marker before publishing a policy any consumer can
+        # mount. A failed/interrupted settings run must resume the reload.
+        pending = STATE / "policy-reload.pending"
+        with os.fdopen(os.open(pending, os.O_CREAT | os.O_WRONLY, 0o600), "wb") as marker:
+            marker.flush()
+            os.fsync(marker.fileno())
+        directory = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+            os.replace(tmpname, policy)
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     finally:
         if os.path.exists(tmpname):
             os.unlink(tmpname)
@@ -429,14 +441,22 @@ def wait_healthy(name, seconds=180):
 
 
 def restart_if_running(names):
-    """Policies are read at start: restart running consumers of a new policy."""
+    """Policies are read at start: restart every running staging consumer."""
     for name in names:
-        state = docker("inspect", "-f", "{{.State.Running}}", name).stdout.strip()
-        if state == "true":
-            mounts = docker("inspect", "-f", "{{range .Mounts}}{{println .Name}}{{end}}", name).stdout.split()
-            if any(m.startswith("karrygo-admin-hq-") for m in mounts):
-                ok = docker("restart", name).returncode == 0 and wait_healthy(name)
-                log(("ADMIN_HQ_RESTARTED " if ok else "ADMIN_HQ_RESTART_FAILED ") + name)
+        result = docker("inspect", name)
+        if result.returncode:
+            require("No such object" in result.stderr or "No such container" in result.stderr,
+                    "cannot inspect a staging policy consumer " + name)
+            continue
+        data = json.loads(result.stdout)[0]
+        if not data["State"]["Running"] or not any(
+                m.get("Destination") == MOUNT and m.get("Name", "").startswith("karrygo-admin-hq-")
+                for m in data["Mounts"]):
+            continue
+        require("APP_ENV=staging" in data["Config"]["Env"], "refusing to restart non-staging policy consumer " + name)
+        require(docker("restart", name).returncode == 0 and wait_healthy(name),
+                "policy reload failed on " + name + "; reload stays pending")
+        log("ADMIN_HQ_RESTARTED " + name)
 
 
 # ---------------------------------------------------------------- entry points
@@ -449,7 +469,7 @@ def prepare():
     rows = register()
     ensure_network()
     base = ensure_secrets()
-    changed = ensure_policy(scope_list, purposes)
+    ensure_policy(scope_list, purposes)
     policy = (STATE / "policy.json").read_bytes()
     keys = (STATE / "policy-keys.json").read_bytes()
     bridge_files = {"policy.json": policy, "policy-keys.json": keys}
@@ -461,8 +481,11 @@ def prepare():
             bridge_files[f"{owner}/{channel}.key"] = data
         sync_volume(owner_volume(owner), files)
     sync_volume(BRIDGE_VOLUME, bridge_files)
-    if changed:
+    pending = STATE / "policy-reload.pending"
+    if pending.exists():
         restart_if_running([BRIDGE_CONTAINER] + [rows[o]["container"] for o in OWNERS])
+        pending.unlink()
+        log("ADMIN_HQ_POLICY_RELOAD_COMPLETE")
     return rows
 
 

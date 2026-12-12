@@ -252,6 +252,36 @@ class AdminHQStagingTest(unittest.TestCase):
             hq.ensure_secrets()
         self.assertEqual(broken.read_text(), "short\n")
 
+    def test_pending_policy_reload_survives_failure_and_retries_with_same_policy(self):
+        hq.STATE.mkdir()
+        (hq.STATE / "policy.json").write_text("a signed policy")
+        (hq.STATE / "policy-keys.json").write_text("trusted keys")
+        pending = hq.STATE / "policy-reload.pending"
+        pending.touch()
+        rows = hq.register()
+        with mock.patch.object(hq, "require_staging_caller"), mock.patch.object(hq, "inputs", return_value=({}, [])), \
+                mock.patch.object(hq, "scopes", return_value=[]), mock.patch.object(hq, "ensure_network"), \
+                mock.patch.object(hq, "ensure_secrets", return_value=hq.STATE), mock.patch.object(hq, "ensure_policy", return_value=False), \
+                mock.patch.object(hq, "sync_volume"), mock.patch.object(hq, "CHANNELS", ()), \
+                mock.patch.object(hq, "restart_if_running", side_effect=[hq.Refused("reload failed"), None]) as restart:
+            with self.assertRaises(hq.Refused):
+                hq.prepare()
+            self.assertTrue(pending.exists())
+            hq.prepare()
+            self.assertFalse(pending.exists())
+            hq.prepare()
+            self.assertEqual(restart.call_count, 2)
+            restart.assert_called_with([hq.BRIDGE_CONTAINER] + [rows[o]["container"] for o in hq.OWNERS])
+
+    def test_policy_reload_refuses_non_staging_container(self):
+        state = [{"State": {"Running": True}, "Config": {"Env": ["APP_ENV=production"]},
+                  "Mounts": [{"Name": hq.BRIDGE_VOLUME, "Destination": hq.MOUNT}]}]
+        response = mock.Mock(returncode=0, stdout=json.dumps(state))
+        with mock.patch.object(hq, "docker", return_value=response) as docker:
+            with self.assertRaisesRegex(hq.Refused, "non-staging"):
+                hq.restart_if_running([hq.BRIDGE_CONTAINER])
+            docker.assert_called_once_with("inspect", hq.BRIDGE_CONTAINER)
+
     def test_owner_override_switches_only_admin_channels(self):
         values = {"APP_ENV": "staging"}
         data = hq.owner_override("customer-service", "CUSTOMER", values)
