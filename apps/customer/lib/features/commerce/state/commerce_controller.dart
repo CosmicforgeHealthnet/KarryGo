@@ -714,13 +714,7 @@ class CommerceController extends ChangeNotifier {
   /// Delivers at [at] instead of now; null goes back to as soon as possible.
   void setSchedule(DateTime? at) {
     if (_checkout.busy) return;
-    _emitCheckout(
-      _with(
-        scheduledFor: at,
-        clearSchedule: at == null,
-        error: _checkout.error,
-      ),
-    );
+    _emitCheckout(_with(scheduledFor: at, clearSchedule: at == null));
   }
 
   Future<void> changeSpeed(DeliverySpeed speed) async {
@@ -857,6 +851,15 @@ class CommerceController extends ChangeNotifier {
       _emitCheckout(_with(step: CheckoutStep.placed, order: order));
       unawaited(loadOrders());
     } catch (error) {
+      // Closed shop or a time that is no longer allowed: stay on checkout so
+      // the customer can pick another time and try again.
+      if (error is ApiException &&
+          (error.code.toLowerCase() == 'branch_closed' ||
+              (error.statusCode == 400 && _checkout.scheduledFor != null))) {
+        _approveKey = null;
+        _emitCheckout(_with(step: CheckoutStep.review, error: error.message));
+        return;
+      }
       _emitCheckout(
         _with(step: CheckoutStep.failed, error: errorMessage(error)),
       );
