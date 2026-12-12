@@ -28,6 +28,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "renew-existing" || os.Args[1] == "reissue-expired") {
+		if err := stageSuccessor(os.Args[1], os.Args[2:], time.Now().UTC()); err != nil {
+			fmt.Fprintln(os.Stderr, "hq-staging-policy "+os.Args[1]+":", err)
+			os.Exit(1)
+		}
+		return
+	}
 	var opts Options
 	var scopes, purposes, effective, expires, keyFile, analyticsFile, out, generateKey, publicOut string
 	flag.StringVar(&opts.ID, "id", "karryam-hq-staging-access", "policy id")
