@@ -33,7 +33,18 @@ WITH candidates AS (
 		COALESCE(NULLIF(b.trading_name, ''), b.legal_name) AS business_name,
 		COALESCE(vb.display_name, '') AS brand_name,
 		COALESCE(vb.description, '') AS brand_description,
-		COALESCE(vb.media_refs, '[]'::jsonb) AS media_refs,
+		-- The branch's own brand pictures, else its business's brand that has
+		-- some (a branch created before any brand was linked); cover first.
+		COALESCE((
+			SELECT jsonb_agg(m ORDER BY (m->>'kind') = 'COVER' DESC, ord)
+			  FROM jsonb_array_elements(COALESCE(
+			       NULLIF(vb.media_refs, '[]'::jsonb),
+			       (SELECT x.media_refs FROM vendor_brands x
+			         WHERE x.business_id = br.business_id
+			           AND jsonb_array_length(COALESCE(x.media_refs, '[]'::jsonb)) > 0
+			         ORDER BY x.created_at LIMIT 1),
+			       '[]'::jsonb)) WITH ORDINALITY AS e(m, ord)
+		), '[]'::jsonb) AS media_refs,
 		COALESCE(vb.verification_state = 'VERIFIED', false) AS verified_brand,
 		COALESCE(s.accepting_new_orders, false) AS accepting_orders,
 		COALESCE(s.pickup_enabled, false) AS pickup_enabled,
