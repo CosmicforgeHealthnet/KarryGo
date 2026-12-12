@@ -16,6 +16,7 @@ const readPath =
 const missionPath = '/api/v1/provider/commerce-missions/demo-commerce-mission';
 Future<ProviderOperationsApi> preparedDemo() async {
   FlutterSecureStorage.setMockInitialValues({});
+  AppModeConfig.instance.resetMemoryForTesting();
   await AppModeConfig.instance.setMode(AppMode.mock);
   final api = ProviderOperationsApi(
     origin: 'https://dispatch.test',

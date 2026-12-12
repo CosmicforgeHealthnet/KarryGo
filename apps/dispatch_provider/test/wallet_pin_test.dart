@@ -46,10 +46,7 @@ void main() {
         expect(request.url.path, '/api/v1/payment-wallet/provider/pin');
         expect(request.method, 'POST');
         sentBody = jsonDecode(request.body) as Map<String, dynamic>;
-        return http.Response(
-          jsonEncode({'success': true, 'data': {}}),
-          200,
-        );
+        return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
       }),
     );
 

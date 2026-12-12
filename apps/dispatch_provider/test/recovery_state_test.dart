@@ -21,6 +21,7 @@ void main() {
     await AppModeConfig.instance.setMode(AppMode.live);
   });
   tearDown(() async {
+    AppModeConfig.instance.resetMemoryForTesting();
     await AppModeConfig.instance.setMode(AppMode.mock);
   });
   http.Response response(dynamic data) =>

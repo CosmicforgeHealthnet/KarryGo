@@ -39,6 +39,7 @@ void main() {
           );
       FlutterSecureStorage.setMockInitialValues({});
       DispatchHomeMock.reset();
+      AppModeConfig.instance.resetMemoryForTesting();
       await AppModeConfig.instance.setMode(
         AppMode.mock,
         mockEntry: MockEntry.dashboard,
@@ -53,6 +54,11 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(const Duration(milliseconds: 500));
+      // The first-launch guided tour covers the screen; skip it as a user would.
+      if (find.text('Skip').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Skip'));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
       await tester.tap(find.text('Wallet').last);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));

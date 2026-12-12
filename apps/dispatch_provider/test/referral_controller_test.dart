@@ -115,35 +115,41 @@ void main() {
     expect(dashboard.referrals.last.isDriver, isFalse);
   });
 
-  test('surfaces the server message on failure and keeps no dashboard', () async {
-    final controller = buildController(
-      MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'success': false,
-            'error': {
-              'code': 'forbidden',
-              'message': 'Your referral account is blocked.',
-            },
-          }),
-          403,
-          headers: {'content-type': 'application/json'},
+  test(
+    'surfaces the server message on failure and keeps no dashboard',
+    () async {
+      final controller = buildController(
+        MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'success': false,
+              'error': {
+                'code': 'forbidden',
+                'message': 'Your referral account is blocked.',
+              },
+            }),
+            403,
+            headers: {'content-type': 'application/json'},
+          ),
         ),
-      ),
-    );
+      );
 
-    await controller.load();
+      await controller.load();
 
-    expect(controller.dashboard, isNull);
-    expect(controller.error, 'Your referral account is blocked.');
-  });
+      expect(controller.dashboard, isNull);
+      expect(controller.error, 'Your referral account is blocked.');
+    },
+  );
 
   test('does not call the service without a token', () async {
     var calls = 0;
-    final controller = buildController(MockClient((_) async {
-      calls++;
-      return http.Response('{}', 200);
-    }), token: null);
+    final controller = buildController(
+      MockClient((_) async {
+        calls++;
+        return http.Response('{}', 200);
+      }),
+      token: null,
+    );
 
     await controller.load();
 

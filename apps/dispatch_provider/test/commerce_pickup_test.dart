@@ -38,6 +38,7 @@ void main() {
     () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       FlutterSecureStorage.setMockInitialValues({});
+      AppModeConfig.instance.resetMemoryForTesting();
       await AppModeConfig.instance.setMode(AppMode.mock);
       final client = ModeHttpClient(
         inner: MockClient((_) async => throw StateError('Unexpected network')),
@@ -133,7 +134,7 @@ void main() {
       await tester.tap(find.text('I am at this pickup'));
       await tester.pumpAndSettle();
       expect(find.text('456789'), findsOneWidget);
-      expect(find.textContaining('sender verifies'), findsOneWidget);
+      expect(find.textContaining('verify this code'), findsOneWidget);
       expect(find.text('Confirm collection'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },

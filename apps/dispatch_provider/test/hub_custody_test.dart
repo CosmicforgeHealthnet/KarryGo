@@ -77,6 +77,7 @@ void main() {
     'Hub checkpoints require the approved hold, exact scan set and photo',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
+      AppModeConfig.instance.resetMemoryForTesting();
       await AppModeConfig.instance.setMode(AppMode.mock);
       final api = ProviderOperationsApi(
         origin: 'https://dispatch.test',

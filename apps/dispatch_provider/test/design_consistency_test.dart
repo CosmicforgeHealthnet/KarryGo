@@ -2,7 +2,6 @@ import 'package:dispatch_provider/features/home/ui/widgets/route_geometry.dart';
 import 'package:dispatch_provider/features/home/ui/sheets/incoming_requests_sheet.dart';
 import 'package:dispatch_provider/features/trips/data/trip_model.dart';
 import 'package:dispatch_provider/features/home/mock/dispatch_home_mock.dart';
-import 'package:dispatch_provider/features/home/ui/widgets/request_card.dart';
 import 'package:dispatch_provider/features/home/ui/sheets/offline_sheet.dart';
 import 'package:dispatch_provider/features/home/ui/widgets/live_dispatch_map.dart';
 import 'dart:async';
