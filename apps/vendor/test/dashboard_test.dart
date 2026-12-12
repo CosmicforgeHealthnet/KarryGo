@@ -1,5 +1,5 @@
 import 'package:vendor/features/catalogue/ui/catalogue_editor.dart';
-import 'package:vendor/features/dashboard/ui/home_sections.dart';
+import 'package:vendor/features/dashboard/ui/home_v2.dart';
 import 'package:vendor/features/catalogue/ui/catalogue_screen.dart';
 import 'support/mock_vendor_runtime.dart';
 import 'package:flutter/material.dart';
@@ -156,7 +156,12 @@ void main() {
     );
     await flush(tester);
     expect(find.byType(NavigationDestination), findsNWidgets(5));
-    expect(find.text('NGN 284,650.00'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.text('₦284,650'),
+      find.byKey(const PageStorageKey<String>('home')),
+      const Offset(0, -300),
+    );
+    expect(find.text('₦284,650'), findsOneWidget);
     expect(tester.takeException(), isNull);
     Future<void> tab(String label) async {
       await tester.tap(
@@ -177,7 +182,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('NGN 284,650.00'), findsOneWidget);
     await tab('Home');
-    expect(find.text('NGN 284,650.00'), findsOneWidget);
+    expect(find.text('₦284,650'), findsOneWidget);
 
     await tab('Orders');
     await tester.tap(find.text('#demo-order-1048'));
@@ -203,7 +208,7 @@ void main() {
     await tester.pumpAndSettle();
     await tab('Menu');
     // Food and shop share one layout: items grouped by category.
-    expect(find.text('Menu'), findsOneWidget);
+    expect(find.text('Menu'), findsWidgets);
     expect(find.text('MAIN MEALS'), findsOneWidget);
     await tester.ensureVisible(find.text('Smoky jollof rice'));
     await tester.pumpAndSettle();
@@ -240,7 +245,12 @@ void main() {
     await tester.tap(find.text('Lekki branch'));
     await flush(tester);
     await tab('Home');
-    expect(find.byType(HomeGreeting), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.byType(V2OpenCard),
+      find.byKey(const PageStorageKey<String>('home')),
+      const Offset(0, 300),
+    );
+    expect(find.byType(V2OpenCard), findsOneWidget);
     await tester.tap(find.byTooltip('Order activity'));
     await tester.pumpAndSettle();
     expect(find.text('Order activity'), findsOneWidget);

@@ -16,6 +16,8 @@ import '../../onboarding/ui/setup_design.dart';
 import '../state/dashboard_controller.dart';
 import 'dashboard_catalogue_banner.dart';
 import 'home_sections.dart';
+import 'home_v2.dart';
+import '../../../core/widgets/vendor_widgets.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
 import 'dashboard_empty_state.dart';
@@ -202,27 +204,97 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
                     child: Row(
                       children: [
-                        InkWell(
-                          onTap: () => _select(4),
-                          customBorder: const CircleBorder(),
-                          child: CircleAvatar(
-                            radius: 20,
-                            backgroundColor: KarryamColors.teal
-                                .withValues(alpha: .16)
-                                .forSurface(context),
-                            child: Text(
-                              _businessName.characters.first.toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: KarryamColors.tealInk.forInk(context),
+                        Container(
+                          width: 54,
+                          height: 54,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.white.forSurface(context),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: KarryamColors.navy.withValues(
+                                  alpha: .08,
+                                ),
+                                blurRadius: 14,
+                                offset: const Offset(0, 4),
                               ),
-                            ),
+                            ],
+                          ),
+                          child: const KarryamMark(size: 34),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _businessName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -.3,
+                                ),
+                              ),
+                              if (c.branch != null)
+                                InkWell(
+                                  onTap: c.branches.length > 1
+                                      ? _branches
+                                      : null,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.location_on_rounded,
+                                        size: 17,
+                                        color: KarryamColors.teal.forInk(
+                                          context,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          c.branch!['display_name']
+                                                  ?.toString() ??
+                                              '',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            color: KarryamColors.indigo.forInk(
+                                              context,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      if (c.branches.length > 1)
+                                        Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          size: 20,
+                                          color: KarryamColors.teal.forInk(
+                                            context,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         if (widget.runtime.chat case final hub?)
-                          ChatHeaderButton(hub: hub),
+                          Container(
+                            margin: const EdgeInsets.only(right: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(
+                                0xFFEFF3F6,
+                              ).forSurface(context),
+                              shape: BoxShape.circle,
+                            ),
+                            child: ChatHeaderButton(hub: hub),
+                          ),
                         IconButton(
                           onPressed: _activity,
                           tooltip: 'Order activity',
@@ -436,12 +508,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   );
 
   List<Widget> _home() => [
-    HomeGreeting(
-      business: _businessName,
-      branch: c.branch?['display_name']?.toString(),
-      onSwitchBranch: c.branches.length > 1 ? _branches : null,
-    ),
-    const SizedBox(height: 16),
     if ({
       'PENDING_VERIFICATION',
       'PENDING_REVIEW',
@@ -572,49 +638,74 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         retry: _refresh,
       ),
     if (c.branch != null)
-      HomeOpenSwitch(runtime: widget.runtime, branch: c.branch!),
-    HomeSectionTitle('Orders', onSeeAll: () => _select(1)),
-    _resource(
-      'orders',
-      HomeQueue(
-        counts: [
-          _incoming.length,
-          c.count(DashboardController.working),
-          c.count(DashboardController.ready),
-        ],
-        scheduled: c.orders.where(orderWaitingForSlot).length,
-        onSelect: (index) {
-          _filter = ['Incoming', 'In progress', 'Ready', 'Scheduled'][index];
-          _select(1);
-        },
-      ),
-    ),
-    if (_incoming.isNotEmpty) ...[
-      const SizedBox(height: 12),
-      for (final order in _incoming.take(3)) _order(order),
-    ],
-    if (_lowStock().isNotEmpty) ...[
-      const SizedBox(height: 12),
-      _runningLow(_lowStock()),
-    ],
-    const HomeSectionTitle('Today'),
-    HomeTodayStats(
+      V2OpenCard(runtime: widget.runtime, branch: c.branch!),
+    const SizedBox(height: 16),
+    V2Stats(
       runtime: widget.runtime,
       orders: c.orders,
       branchId: c.branchId,
-      onReviews: c.branch == null ? null : _openReviews,
+      onRating: c.branch == null ? null : _openReviews,
     ),
-    const HomeSectionTitle('Money'),
+    const SizedBox(height: 16),
     _resource(
       'wallet',
-      HomeMoneyCard(
+      V2Balance(
         availableMinor: c.wallet['available_kobo'],
         pendingMinor: c.wallet['pending_kobo'],
         visible: widget.runtime.balancesVisible,
-        onToggleVisibility: widget.runtime.toggleBalances,
+        onToggle: widget.runtime.toggleBalances,
         onWithdraw: () => _select(3),
       ),
     ),
+    if (_lowStock().isNotEmpty) ...[
+      const SizedBox(height: 16),
+      _runningLow(_lowStock()),
+    ],
+    V2Title(
+      'Live Orders',
+      onViewAll: () {
+        _filter = 'All';
+        _select(1);
+      },
+    ),
+    _resource(
+      'orders',
+      _live.isEmpty
+          ? Container(
+              padding: const EdgeInsets.all(20),
+              decoration: homeCard(context),
+              child: Text(
+                'No live orders right now. New orders will appear here.',
+                style: TextStyle(color: settingsMuted(context)),
+              ),
+            )
+          : Column(
+              children: [
+                for (final order in _live.take(4))
+                  V2LiveOrder(
+                    runtime: widget.runtime,
+                    order: order,
+                    catalogue: [...c.foodEntries, ...c.shopEntries],
+                    onOpen: () =>
+                        _orderDetails(order['vendor_order_id'].toString()),
+                  ),
+              ],
+            ),
+    ),
+    if (_recent.isNotEmpty) ...[
+      V2Title(
+        'Recent Orders',
+        onViewAll: () {
+          _filter = 'All';
+          _select(1);
+        },
+      ),
+      for (final order in _recent.take(3))
+        V2RecentOrder(
+          order: order,
+          onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+        ),
+    ],
     // Only while there is nothing to sell yet.
     if (!c.loading &&
         c.errors['capabilities'] == null &&
@@ -628,36 +719,26 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         ),
       ),
     ],
-    HomeSectionTitle(
-      'Recent orders',
-      onSeeAll: () {
-        _filter = 'All';
-        _select(1);
-      },
-    ),
-    _resource(
-      'orders',
-      c.orders.isEmpty
-          ? Container(
-              padding: const EdgeInsets.all(18),
-              decoration: homeCard(context),
-              child: Text(
-                'Your orders will show here once customers start buying.',
-                style: TextStyle(color: settingsMuted(context)),
-              ),
-            )
-          : Column(
-              children: [for (final order in c.orders.take(3)) _order(order)],
-            ),
-    ),
+    const SizedBox(height: 12),
   ];
 
-  /// New orders that can be accepted now (scheduled ones wait their turn).
-  List<JsonObject> get _incoming => c.orders
+  /// Orders still being worked, newest first.
+  List<JsonObject> get _live => c.orders
       .where(
         (o) =>
-            DashboardController.incoming.contains(o['status']) &&
-            !orderWaitingForSlot(o),
+            DashboardController.incoming.contains(o['status']) ||
+            DashboardController.working.contains(o['status']) ||
+            DashboardController.ready.contains(o['status']),
+      )
+      .toList();
+
+  /// Orders that are finished one way or another.
+  List<JsonObject> get _recent => c.orders
+      .where(
+        (o) =>
+            !DashboardController.incoming.contains(o['status']) &&
+            !DashboardController.working.contains(o['status']) &&
+            !DashboardController.ready.contains(o['status']),
       )
       .toList();
 
