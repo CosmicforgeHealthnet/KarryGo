@@ -494,7 +494,7 @@ func loadQuote(ctx context.Context, q queryer, customerID, quoteID string, now t
 		       q.max_product_subtotal_minor,q.delivery_subtotal_minor,q.fee_subtotal_minor,q.tax_subtotal_minor,
 		       q.discount_total_minor,q.subsidy_total_minor,q.final_payable_minor,q.quoted_total_minor,
 		       q.max_authorized_total_minor,q.funding_breakdown,q.price_disclosure_snapshot,q.created_at,
-		       a.approved_at
+		       a.approved_at,a.scheduled_for
 		  FROM commerce_quotes q LEFT JOIN commerce_quote_approvals a ON a.quote_id=q.id
 		 WHERE q.id=$1 AND q.customer_id=$2`, quoteID, customerID).Scan(
 		&quote.ID, &quote.QuoteVersion, &quote.QuoteFingerprint, &quote.MaterialFingerprint, &quote.CustomerID,
@@ -503,7 +503,7 @@ func loadQuote(ctx context.Context, q queryer, customerID, quoteID string, now t
 		&quote.SelectedFulfilmentMode, &addressJSON, &quote.ExpiresAt, &quote.ProductSubtotalMinor,
 		&quote.MaxProductSubtotalMinor, &quote.DeliverySubtotalMinor, &quote.FeeSubtotalMinor, &quote.TaxSubtotalMinor,
 		&quote.DiscountTotalMinor, &quote.SubsidyTotalMinor, &quote.FinalPayableMinor, &quote.QuotedTotalMinor,
-		&quote.MaxAuthorizedTotalMinor, &fundingJSON, &disclosureJSON, &quote.CreatedAt, &approvedAt)
+		&quote.MaxAuthorizedTotalMinor, &fundingJSON, &disclosureJSON, &quote.CreatedAt, &approvedAt, &quote.ScheduledFor)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Quote{}, ErrQuoteNotFound
 	}
@@ -626,7 +626,7 @@ func loadQuoteAdjustments(ctx context.Context, q queryer, quoteID string) ([]Adj
 	return values, rows.Err()
 }
 
-func (s *Store) Approve(ctx context.Context, customerID, quoteID, fingerprint string, now time.Time) (Quote, error) {
+func (s *Store) Approve(ctx context.Context, customerID, quoteID, fingerprint string, scheduledFor *time.Time, now time.Time) (Quote, error) {
 	if s == nil || s.db == nil {
 		return Quote{}, ErrDependencyMissing
 	}
@@ -701,7 +701,7 @@ func (s *Store) Approve(ctx context.Context, customerID, quoteID, fingerprint st
 	if currentSourceFingerprint != storedSourceFingerprint {
 		return Quote{}, ErrQuoteConflict
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO commerce_quote_approvals(id,quote_id,customer_id,quote_fingerprint,approved_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT (quote_id) DO NOTHING`, "cqp_"+uuid.NewString(), quoteID, customerID, fingerprint, now)
+	tag, err := tx.Exec(ctx, `INSERT INTO commerce_quote_approvals(id,quote_id,customer_id,quote_fingerprint,approved_at,scheduled_for) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (quote_id) DO NOTHING`, "cqp_"+uuid.NewString(), quoteID, customerID, fingerprint, now, scheduledFor)
 	if err != nil {
 		return Quote{}, err
 	}

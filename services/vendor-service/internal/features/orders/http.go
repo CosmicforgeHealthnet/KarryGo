@@ -158,6 +158,9 @@ func orderHTTPError(err error) error {
 	case errors.Is(err, ErrDeliveryVerificationRequired):
 		return apperrors.New(409, "delivery_verification_required",
 			"Open delivery details. The assigned delivery person must verify receipt using the customer's delivery code.", err)
+	case errors.Is(err, ErrScheduledNotYet):
+		return apperrors.New(409, "scheduled_not_yet",
+			"This is a scheduled order. You can accept it from one hour before the delivery time.", err)
 	case errors.Is(err, ErrAwaitingProvider):
 		return apperrors.New(409, "waiting_for_rider",
 			"No rider has accepted this order yet. Start preparing once a rider is assigned.", err)

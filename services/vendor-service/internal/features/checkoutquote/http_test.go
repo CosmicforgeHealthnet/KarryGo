@@ -58,7 +58,7 @@ func (s *httpQuoteStore) Get(_ context.Context, customerID, quoteID string, _ ti
 	return s.quote, nil
 }
 
-func (s *httpQuoteStore) Approve(_ context.Context, customerID, quoteID, fingerprint string, now time.Time) (Quote, error) {
+func (s *httpQuoteStore) Approve(_ context.Context, customerID, quoteID, fingerprint string, _ *time.Time, now time.Time) (Quote, error) {
 	if quoteID != s.quote.ID || customerID != s.quote.CustomerID {
 		return Quote{}, ErrQuoteNotFound
 	}

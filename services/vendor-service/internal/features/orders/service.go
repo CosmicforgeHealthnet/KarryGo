@@ -478,6 +478,10 @@ func (s *Service) advance(
 	if !scope.Covers(current.BranchID) {
 		return VendorOrder{}, ParentOrder{}, ErrOrderNotFound
 	}
+	if (transition == TransitionAccept || transition == TransitionPreparing) &&
+		!ScheduledOrderStartable(current, s.now()) {
+		return VendorOrder{}, ParentOrder{}, ErrScheduledNotYet
+	}
 
 	// Only the canonical rider workflow may project a vendor-owned delivery
 	// after receiver verification. The generic vendor action carries no code.

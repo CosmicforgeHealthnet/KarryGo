@@ -22,6 +22,16 @@ import (
 	"time"
 )
 
+// ScheduledStartLead is how long before a scheduled delivery time the vendor
+// may accept and start the order.
+const ScheduledStartLead = time.Hour
+
+// ScheduledOrderStartable reports whether the vendor may accept or start the
+// order now. An order for as soon as possible always may.
+func ScheduledOrderStartable(order VendorOrder, now time.Time) bool {
+	return order.ScheduledFor == nil || !now.Before(order.ScheduledFor.Add(-ScheduledStartLead))
+}
+
 // ErrMissionNotPlanned means the reference names no mission slot this service
 // owns. It is distinct from a transport failure: nothing should be retried.
 var ErrMissionNotPlanned = errors.New("orders: no planned mission for this reference")

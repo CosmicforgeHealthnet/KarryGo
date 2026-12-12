@@ -69,6 +69,7 @@ var (
 	ErrInvalidAdjustment   = errors.New("commercial adjustment is invalid")
 	ErrDependencyMissing   = errors.New("required quote dependency is not connected")
 	ErrInvalidTTL          = errors.New("commerce quote ttl is invalid")
+	ErrScheduleOutOfRange  = errors.New("scheduled delivery time is out of range")
 )
 
 const (
@@ -293,6 +294,8 @@ type Quote struct {
 
 	State      State      `json:"state"`
 	ApprovedAt *time.Time `json:"approved_at,omitempty"`
-	Expired    bool       `json:"expired"`
-	CreatedAt  time.Time  `json:"created_at"`
+	// ScheduledFor is the approved delivery time; nil means now.
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
+	Expired      bool       `json:"expired"`
+	CreatedAt    time.Time  `json:"created_at"`
 }

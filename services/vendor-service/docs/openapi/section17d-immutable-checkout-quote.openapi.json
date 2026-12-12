@@ -93,7 +93,10 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["quote_fingerprint"],
-        "properties": { "quote_fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+        "properties": {
+          "quote_fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "scheduled_for": { "type": "string", "format": "date-time", "description": "Deliver at this time instead of now: at least 45 minutes ahead and within 7 days." }
+        }
       },
       "MoneyBreakdown": {
         "type": "object",
@@ -144,6 +147,7 @@
           "commercial_adjustments": { "type": "array", "items": { "type": "object" } },
           "state": { "type": "string", "enum": ["QUOTED", "APPROVED", "EXPIRED"] },
           "approved_at": { "type": "string", "format": "date-time" },
+          "scheduled_for": { "type": "string", "format": "date-time" },
           "expired": { "type": "boolean" },
           "created_at": { "type": "string", "format": "date-time" }
         }

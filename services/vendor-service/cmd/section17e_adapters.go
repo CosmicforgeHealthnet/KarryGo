@@ -127,7 +127,7 @@ func loadSection17EQuoteSource(
 	// The join to commerce_quote_approvals is an inner condition of "orderable":
 	// an unapproved quote is not an agreement anybody committed to.
 	err := q.QueryRow(ctx, `
-		SELECT q.id,q.quote_version,q.quote_fingerprint,q.expires_at,a.approved_at,
+		SELECT q.id,q.quote_version,q.quote_fingerprint,q.expires_at,a.approved_at,a.scheduled_for,
 		       q.customer_id,q.checkout_session_id,q.checkout_validation_revision,
 		       q.cart_id,q.cart_version,q.fulfilment_plan_id,q.fulfilment_plan_revision,
 		       q.fulfilment_plan_version,s.domain,q.currency,q.selected_fulfilment_mode,
@@ -156,7 +156,7 @@ func loadSection17EQuoteSource(
 		   AND p.expires_at>$3`,
 		quoteID, customerID, now).Scan(
 		&source.QuoteID, &source.QuoteVersion, &source.QuoteFingerprint, &source.ExpiresAt,
-		&approvedAt, &source.CustomerID, &source.CheckoutSessionID,
+		&approvedAt, &source.ScheduledFor, &source.CustomerID, &source.CheckoutSessionID,
 		&source.CheckoutValidationRevision, &source.CartID, &source.CartVersion,
 		&source.FulfilmentPlanID, &source.FulfilmentPlanRevision, &source.FulfilmentPlanVersion,
 		&source.Domain, &source.Currency, &source.SelectedFulfilmentMode, &addressJSON,

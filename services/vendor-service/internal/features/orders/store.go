@@ -77,7 +77,7 @@ const vendorColumns = `
 	v.vendor_own_delivery_state,v.promotion_snapshot,v.delivery_funding_snapshot,v.status,v.cancel_reason_code,v.cancelled_by,
 	v.refund_allocated_minor,v.settlement_allocated_minor,v.refund_state,v.refund_operation_ref,v.refund_refunded_minor,v.rejection_reason,
 	v.refund_policy_version,
-	v.version,v.created_at,v.updated_at,v.terminal_at`
+	v.version,v.created_at,v.updated_at,v.terminal_at,v.scheduled_for`
 
 // -----------------------------------------------------------------------------
 // Creation
@@ -296,12 +296,12 @@ func insertVendorOrders(
 				reservation_required,inventory_reservation_ref,inventory_reservation_source_ref,
 				fulfilment_mode,logistics_plan_group_ref,logistics_mission_ref,
 				vendor_own_delivery_state,promotion_snapshot,delivery_funding_snapshot,status,version,created_at,updated_at,
-				inventory_state)
+				inventory_state,scheduled_for)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
 			       $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,'CREATED',1,$35,$35,
 			       -- A line with no stock reservation (Food) has nothing to hold;
 			       -- the column default HELD would violate the inventory-state check.
-			       CASE WHEN $26::boolean THEN 'HELD' ELSE 'NOT_REQUIRED' END)`,
+			       CASE WHEN $26::boolean THEN 'HELD' ELSE 'NOT_REQUIRED' END,$36)`,
 			vendorOrderID, parentID, source.CustomerID, vendor.BusinessID, vendor.BranchID,
 			group.Domain, source.Currency, vendor.QuoteGroupRef,
 			vendor.ProductSubtotalMinor, vendor.MaxProductSubtotalMinor,
@@ -313,7 +313,7 @@ func insertVendorOrders(
 			vendor.CustomerPayableMinor, vendor.VendorPayableMinor,
 			group.ReservationRequired, group.ReservationRef, group.ReservationSourceRef,
 			source.SelectedFulfilmentMode, group.LogisticsPlanGroupRef, group.LogisticsMissionRef,
-			vendorOwnState, vendorPromotionJSON, vendorFundingJSON, now); err != nil {
+			vendorOwnState, vendorPromotionJSON, vendorFundingJSON, now, source.ScheduledFor); err != nil {
 			return err
 		}
 
@@ -817,6 +817,7 @@ func scanVendorOrder(row scanner) (VendorOrder, error) {
 		&order.RefundAllocatedMinor, &order.SettlementAllocatedMinor, &order.RefundState, &order.RefundOperationRef, &order.RefundRefundedMinor, &order.RejectionReason,
 		&order.RefundPolicyVersion,
 		&order.Version, &order.CreatedAt, &order.UpdatedAt, &order.TerminalAt,
+		&order.ScheduledFor,
 	)
 	order.PromotionSnapshot = json.RawMessage(promotionJSON)
 	order.DeliveryFundingSnapshot = json.RawMessage(deliveryFundingJSON)

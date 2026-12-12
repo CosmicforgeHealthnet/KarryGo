@@ -202,6 +202,10 @@ var (
 	// ErrAwaitingProvider refuses food preparation before a rider accepts.
 	ErrAwaitingProvider             = errors.New("commerce order is waiting for a rider")
 	ErrDeliveryVerificationRequired = errors.New("customer delivery verification is required")
+	// ErrScheduledNotYet refuses to start a scheduled order long before its
+	// delivery time: the rider is booked from the kitchen's progress, so an
+	// early start would bring the food and the rider hours early.
+	ErrScheduledNotYet = errors.New("scheduled order cannot start yet")
 
 	// ErrNotAttributable is returned rather than guessing. A vendor-funded
 	// benefit that names no vendor cannot be split across vendors without one
@@ -385,6 +389,10 @@ type QuoteSource struct {
 	Currency               string
 	SelectedFulfilmentMode string
 
+	// ScheduledFor is the delivery time the customer approved, or nil for
+	// as soon as possible.
+	ScheduledFor *time.Time
+
 	Address     AddressSnapshot
 	HasReceiver bool
 	Receiver    ReceiverSnapshot
@@ -523,6 +531,9 @@ type VendorOrder struct {
 	RefundRefundedMinor      int64  `json:"refund_refunded_minor"`
 	RefundPolicyVersion      string `json:"refund_policy_version"`
 	RejectionReason          string `json:"rejection_reason,omitempty"`
+
+	// ScheduledFor is when the customer wants it delivered; nil means now.
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
 
 	Version    int64      `json:"version"`
 	CreatedAt  time.Time  `json:"created_at"`

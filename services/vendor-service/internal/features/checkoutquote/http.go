@@ -27,6 +27,8 @@ type createQuoteRequest struct {
 
 type approveQuoteRequest struct {
 	QuoteFingerprint string `json:"quote_fingerprint"`
+	// ScheduledFor asks for delivery at a later time; omit it for now.
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
 }
 
 type Handler struct {
@@ -91,6 +93,8 @@ func quoteHTTPError(err error) error {
 		return apperrors.NotFound("Quote not found.", err)
 	case errors.Is(err, ErrQuoteExpired):
 		return apperrors.Conflict("This quote expired. Create and approve a new quote.", err)
+	case errors.Is(err, ErrScheduleOutOfRange):
+		return apperrors.BadRequest("Pick a delivery time at least 45 minutes from now and within 7 days.", err)
 	case errors.Is(err, ErrSourceNotQuotable):
 		return apperrors.Conflict("Checkout or fulfilment changed. Create a new quote.", err)
 	case errors.Is(err, ErrQuoteConflict):
@@ -161,7 +165,7 @@ func (h *Handler) approve(c *gin.Context) {
 		httpx.RespondError(c, apperrors.BadRequest("quote_fingerprint is required.", nil))
 		return
 	}
-	quote, err := h.service.Approve(c.Request.Context(), customerID, c.Param("quoteId"), request.QuoteFingerprint)
+	quote, err := h.service.ApproveFor(c.Request.Context(), customerID, c.Param("quoteId"), request.QuoteFingerprint, request.ScheduledFor)
 	if err != nil {
 		httpx.RespondError(c, quoteHTTPError(err))
 		return
