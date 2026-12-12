@@ -130,7 +130,6 @@ func (f *crmOrderFeed) publish(ctx context.Context, r crmOrderRow) error {
 			NetMinor:       net,
 			RefundedMinor:  r.refunded,
 			BranchRef:      r.branch,
-			CapabilityType: r.domain,
 		},
 	})
 	if err != nil {
