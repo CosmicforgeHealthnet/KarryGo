@@ -1,4 +1,5 @@
 import 'food_live_map.dart';
+import 'checkout_schedule.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../../shared/design/customer_journey.dart';
 import '../../../shared/design/customer_icons.dart';
@@ -227,28 +228,38 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ? ratedDelivery.missionRef
                 : null,
           ),
-        _Banner(
-          icon: order.anyNoRider
-              ? Icons.info_outline
-              : Icons.local_shipping_outlined,
-          tone:
-              order.anyNoRider ||
-                  order.deliveryFailed ||
-                  order.hasReturningDelivery ||
-                  order.hasReturnedDelivery
-              ? PillTone.warning
-              : order.isTerminal
-              ? PillTone.good
-              : PillTone.neutral,
-          title: order.deliveryProgressTitle,
-          body: order.deliveryProgressMessage,
-          action: order.anyNoRider
-              ? FigmaPrimaryButton(
-                  label: 'Order again',
-                  onPressed: () => _orderAgain(order),
-                )
-              : null,
-        ),
+        if (order.vendorOrders.where((v) => v.waitingForSlot).firstOrNull
+            case final scheduled?)
+          _Banner(
+            icon: Icons.event_available_rounded,
+            tone: PillTone.neutral,
+            title: 'Scheduled for ${scheduleLabel(scheduled.scheduledFor!)}',
+            body:
+                'You have paid. The shop starts preparing it in time for your slot.',
+          )
+        else
+          _Banner(
+            icon: order.anyNoRider
+                ? Icons.info_outline
+                : Icons.local_shipping_outlined,
+            tone:
+                order.anyNoRider ||
+                    order.deliveryFailed ||
+                    order.hasReturningDelivery ||
+                    order.hasReturnedDelivery
+                ? PillTone.warning
+                : order.isTerminal
+                ? PillTone.good
+                : PillTone.neutral,
+            title: order.deliveryProgressTitle,
+            body: order.deliveryProgressMessage,
+            action: order.anyNoRider
+                ? FigmaPrimaryButton(
+                    label: 'Order again',
+                    onPressed: () => _orderAgain(order),
+                  )
+                : null,
+          ),
         if (order.activeRider case final rider?)
           _riderCard(
             rider,

@@ -395,13 +395,18 @@ class CommerceApi {
     required String accessToken,
     required CommerceQuote quote,
     required String idempotencyKey,
+    DateTime? scheduledFor,
   }) async => CommerceQuote.fromJson(
     await _send(
       'POST',
       '/quotes/${quote.id}/approve',
       accessToken: accessToken,
       idempotencyKey: idempotencyKey,
-      body: {'quote_fingerprint': quote.fingerprint},
+      body: {
+        'quote_fingerprint': quote.fingerprint,
+        if (scheduledFor != null)
+          'scheduled_for': scheduledFor.toUtc().toIso8601String(),
+      },
     ),
   );
 

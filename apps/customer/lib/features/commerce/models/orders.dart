@@ -181,6 +181,7 @@ class VendorOrder {
     required this.version,
     required this.lines,
     this.delivery,
+    this.scheduledFor,
   });
 
   factory VendorOrder.fromJson(Map<String, dynamic> json) => VendorOrder(
@@ -198,6 +199,7 @@ class VendorOrder {
       'lines',
     ).map(VendorOrderLine.fromJson).toList(growable: false),
     delivery: OrderDelivery.maybeFromJson(readMap(json, 'delivery')),
+    scheduledFor: readTime(json, 'scheduled_for'),
   );
 
   final String id;
@@ -213,6 +215,14 @@ class VendorOrder {
 
   /// Platform rider progress; null when there is none to show.
   final OrderDelivery? delivery;
+
+  /// When the customer asked for delivery; null means as soon as possible.
+  final DateTime? scheduledFor;
+
+  /// Scheduled for later and the shop has not started it yet.
+  bool get waitingForSlot =>
+      scheduledFor != null &&
+      const {'CREATED', 'PAID', 'SENT_TO_VENDOR'}.contains(status);
 
   bool get cancelledForNoRider =>
       status == 'CANCELLED' &&

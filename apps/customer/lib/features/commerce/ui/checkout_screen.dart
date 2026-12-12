@@ -1,4 +1,5 @@
 import 'widgets/checkout_delivery_summary.dart';
+import 'checkout_schedule.dart';
 import '../../../shared/design/customer_colors.dart';
 import 'food/food_cart_photo.dart';
 import '../../../shared/design/customer_journey.dart';
@@ -438,6 +439,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
           ),
         _card(
+          title: 'When',
+          child: CheckoutWhenCard(
+            scheduledFor: checkout.scheduledFor,
+            nowMinutes: checkout.plan?.estimatedMinutes ?? 0,
+            onChanged: _controller.setSchedule,
+          ),
+        ),
+        _card(
           title: 'Delivery',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -732,7 +741,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         child: JourneyButton(
           label: checkout.walletShort
               ? 'Add money to continue'
-              : 'Place order  ·  ${money(checkout.quote!.finalPayableMinor)}',
+              : '${checkout.scheduledFor == null ? 'Place order' : 'Schedule order'}  ·  ${money(checkout.quote!.finalPayableMinor)}',
           onPressed: checkout.walletShort ? _topUp : _controller.placeOrder,
         ),
       ),

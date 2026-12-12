@@ -76,6 +76,7 @@ class CheckoutState {
     this.order,
     this.walletBalanceMinor,
     this.error,
+    this.scheduledFor,
   });
 
   final CheckoutStep step;
@@ -88,6 +89,9 @@ class CheckoutState {
   final ParentOrder? order;
   final int? walletBalanceMinor;
   final String? error;
+
+  /// When the customer wants it delivered; null means as soon as possible.
+  final DateTime? scheduledFor;
 
   bool get busy =>
       step == CheckoutStep.validating ||
@@ -643,6 +647,8 @@ class CommerceController extends ChangeNotifier {
     ParentOrder? order,
     int? walletBalanceMinor,
     String? error,
+    DateTime? scheduledFor,
+    bool clearSchedule = false,
   }) {
     final c = _checkout;
     return CheckoutState(
@@ -656,6 +662,7 @@ class CommerceController extends ChangeNotifier {
       order: order ?? c.order,
       walletBalanceMinor: walletBalanceMinor ?? c.walletBalanceMinor,
       error: error,
+      scheduledFor: clearSchedule ? null : (scheduledFor ?? c.scheduledFor),
     );
   }
 
@@ -702,6 +709,18 @@ class CommerceController extends ChangeNotifier {
         _with(step: CheckoutStep.failed, error: errorMessage(error)),
       );
     }
+  }
+
+  /// Delivers at [at] instead of now; null goes back to as soon as possible.
+  void setSchedule(DateTime? at) {
+    if (_checkout.busy) return;
+    _emitCheckout(
+      _with(
+        scheduledFor: at,
+        clearSchedule: at == null,
+        error: _checkout.error,
+      ),
+    );
   }
 
   Future<void> changeSpeed(DeliverySpeed speed) async {
@@ -800,6 +819,7 @@ class CommerceController extends ChangeNotifier {
               accessToken: token,
               quote: quote,
               idempotencyKey: _approveKey!,
+              scheduledFor: _checkout.scheduledFor,
             );
       _emitCheckout(_with(step: CheckoutStep.paying, quote: approved));
       final placed = await _api.payQuote(
