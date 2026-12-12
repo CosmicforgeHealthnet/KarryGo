@@ -15,7 +15,6 @@ import '../../onboarding/ui/business_onboarding_screen.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/dashboard_controller.dart';
 import 'dashboard_catalogue_banner.dart';
-import 'home_sections.dart';
 import 'home_v2.dart';
 import '../../../core/widgets/vendor_widgets.dart';
 import '../../orders/ui/order_detail_screen.dart';
@@ -204,25 +203,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
                     child: Row(
                       children: [
-                        Container(
-                          width: 54,
-                          height: 54,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: Colors.white.forSurface(context),
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: KarryamColors.navy.withValues(
-                                  alpha: .08,
-                                ),
-                                blurRadius: 14,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: const KarryamMark(size: 34),
-                        ),
+                        const KarryamMark(size: 38),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -233,7 +214,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 19,
+                                  fontSize: 17,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: -.3,
                                 ),
@@ -262,7 +243,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 15,
+                                            fontSize: 13.5,
                                             color: KarryamColors.indigo.forInk(
                                               context,
                                             ),
@@ -295,13 +276,19 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                             ),
                             child: ChatHeaderButton(hub: hub),
                           ),
-                        IconButton(
-                          onPressed: _activity,
-                          tooltip: 'Order activity',
-                          icon: Icon(
-                            Icons.notifications_none_rounded,
-                            color: KarryamColors.tealInk.forInk(context),
-                            size: 24,
+                        Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF3F6).forSurface(context),
+                            shape: BoxShape.circle,
+                          ),
+                          child: IconButton(
+                            onPressed: _activity,
+                            tooltip: 'Order activity',
+                            icon: Icon(
+                              Icons.notifications_none_rounded,
+                              color: KarryamColors.tealInk.forInk(context),
+                              size: 24,
+                            ),
                           ),
                         ),
                       ],
@@ -671,14 +658,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     _resource(
       'orders',
       _live.isEmpty
-          ? Container(
-              padding: const EdgeInsets.all(20),
-              decoration: homeCard(context),
-              child: Text(
-                'No live orders right now. New orders will appear here.',
-                style: TextStyle(color: settingsMuted(context)),
-              ),
-            )
+          ? const V2NoLiveOrders()
           : Column(
               children: [
                 for (final order in _live.take(4))
@@ -702,7 +682,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ),
       for (final order in _recent.take(3))
         V2RecentOrder(
+          runtime: widget.runtime,
           order: order,
+          catalogue: [...c.foodEntries, ...c.shopEntries],
           onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
         ),
     ],
@@ -719,7 +701,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         ),
       ),
     ],
-    const SizedBox(height: 12),
+    const SizedBox(height: 32),
   ];
 
   /// Orders still being worked, newest first.
