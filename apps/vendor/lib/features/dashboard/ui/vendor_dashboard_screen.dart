@@ -1,7 +1,6 @@
 import 'package:karryam_chat/karryam_chat.dart';
 import '../../orders/ui/reviews_screen.dart';
 import '../../catalogue/state/catalogue_controller.dart';
-import '../../delivery/ui/vendor_missions_screen.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
@@ -12,12 +11,11 @@ import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
-import '../../../core/widgets/vendor_widgets.dart';
 import '../../onboarding/ui/business_onboarding_screen.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/dashboard_controller.dart';
-import 'dashboard_design.dart';
 import 'dashboard_catalogue_banner.dart';
+import 'home_sections.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
 import 'dashboard_empty_state.dart';
@@ -204,14 +202,22 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
                     child: Row(
                       children: [
-                        const KarryamMark(size: 32),
-                        const SizedBox(width: 9),
-                        const Text(
-                          'Karryam',
-                          style: TextStyle(
-                            fontSize: 23,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -.8,
+                        InkWell(
+                          onTap: () => _select(4),
+                          customBorder: const CircleBorder(),
+                          child: CircleAvatar(
+                            radius: 20,
+                            backgroundColor: KarryamColors.teal
+                                .withValues(alpha: .16)
+                                .forSurface(context),
+                            child: Text(
+                              _businessName.characters.first.toUpperCase(),
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: KarryamColors.tealInk.forInk(context),
+                              ),
+                            ),
                           ),
                         ),
                         const Spacer(),
@@ -308,25 +314,27 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               ),
               NavigationDestination(
                 icon: Icon(
-                  Icons.grid_view_outlined,
+                  c.food
+                      ? Icons.restaurant_menu_outlined
+                      : Icons.storefront_outlined,
                   color: Color(0xFF76858A).forInk(context),
                 ),
                 selectedIcon: Icon(
-                  Icons.grid_view_rounded,
+                  c.food ? Icons.restaurant_menu_rounded : Icons.storefront,
                   color: KarryamColors.tealInk.forInk(context),
                 ),
-                label: 'Catalogue',
+                label: c.food ? 'Menu' : 'Products',
               ),
               NavigationDestination(
                 icon: Icon(
-                  Icons.account_balance_wallet_outlined,
+                  Icons.payments_outlined,
                   color: Color(0xFF76858A).forInk(context),
                 ),
                 selectedIcon: Icon(
-                  Icons.account_balance_wallet_rounded,
+                  Icons.payments_rounded,
                   color: KarryamColors.tealInk.forInk(context),
                 ),
-                label: 'Finance',
+                label: 'Earnings',
               ),
               NavigationDestination(
                 icon: Icon(
@@ -380,25 +388,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ],
     ),
   );
-  Widget _section(String title, {VoidCallback? onTap}) => Padding(
-    padding: const EdgeInsets.only(top: 24, bottom: 14),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontSize: 20,
-              letterSpacing: -.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        if (onTap != null)
-          TextButton(onPressed: onTap, child: const Text('View all')),
-      ],
-    ),
-  );
   Widget _notice(
     String title,
     String text,
@@ -430,13 +419,29 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     return content;
   }
 
-  List<Widget> _home() => [
-    _heading(
-      'Business overview',
+  String get _businessName =>
       c.business['trading_name']?.toString().isNotEmpty == true
-          ? c.business['trading_name'].toString()
-          : c.business['legal_name']?.toString() ?? 'Your Karryam workspace',
+      ? c.business['trading_name'].toString()
+      : c.business['legal_name']?.toString().isNotEmpty == true
+      ? c.business['legal_name'].toString()
+      : 'Your business';
+
+  void _openReviews() => orderPage<void>(
+    context,
+    ReviewsScreen(
+      runtime: widget.runtime,
+      branchId: c.branchId!,
+      branchName: c.branch!['display_name']?.toString() ?? 'Your branch',
     ),
+  );
+
+  List<Widget> _home() => [
+    HomeGreeting(
+      business: _businessName,
+      branch: c.branch?['display_name']?.toString(),
+      onSwitchBranch: c.branches.length > 1 ? _branches : null,
+    ),
+    const SizedBox(height: 16),
     if ({
       'PENDING_VERIFICATION',
       'PENDING_REVIEW',
@@ -566,51 +571,66 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         error: true,
         retry: _refresh,
       ),
-    _resource('wallet', _wallet()),
-    _section('Order queue', onTap: () => _select(1)),
-    Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Text(
-        '${c.branch?['display_name'] ?? 'Selected branch'} / Latest 50 orders',
-        style: TextStyle(
-          fontSize: 12,
-          color: KarryamColors.indigo.forInk(context),
-        ),
-      ),
-    ),
+    if (c.branch != null)
+      HomeOpenSwitch(runtime: widget.runtime, branch: c.branch!),
+    HomeSectionTitle('Orders', onSeeAll: () => _select(1)),
     _resource(
       'orders',
-      DashboardQueue(
+      HomeQueue(
         counts: [
-          c.orders
-              .where(
-                (o) =>
-                    DashboardController.incoming.contains(o['status']) &&
-                    !orderWaitingForSlot(o),
-              )
-              .length,
+          _incoming.length,
           c.count(DashboardController.working),
           c.count(DashboardController.ready),
         ],
+        scheduled: c.orders.where(orderWaitingForSlot).length,
         onSelect: (index) {
-          _filter = ['Incoming', 'In progress', 'Ready'][index];
+          _filter = ['Incoming', 'In progress', 'Ready', 'Scheduled'][index];
           _select(1);
         },
       ),
     ),
-    if (_lowStock().isNotEmpty) _runningLow(_lowStock()),
-    if (!c.loading && c.errors['capabilities'] == null && (c.food || c.shop))
+    if (_incoming.isNotEmpty) ...[
+      const SizedBox(height: 12),
+      for (final order in _incoming.take(3)) _order(order),
+    ],
+    if (_lowStock().isNotEmpty) ...[
+      const SizedBox(height: 12),
+      _runningLow(_lowStock()),
+    ],
+    const HomeSectionTitle('Today'),
+    HomeTodayStats(
+      runtime: widget.runtime,
+      orders: c.orders,
+      branchId: c.branchId,
+      onReviews: c.branch == null ? null : _openReviews,
+    ),
+    const HomeSectionTitle('Money'),
+    _resource(
+      'wallet',
+      HomeMoneyCard(
+        availableMinor: c.wallet['available_kobo'],
+        pendingMinor: c.wallet['pending_kobo'],
+        visible: widget.runtime.balancesVisible,
+        onToggleVisibility: widget.runtime.toggleBalances,
+        onWithdraw: () => _select(3),
+      ),
+    ),
+    // Only while there is nothing to sell yet.
+    if (!c.loading &&
+        c.errors['capabilities'] == null &&
+        (c.food || c.shop) &&
+        (c.food ? c.foodEntries.isEmpty : c.shopEntries.isEmpty)) ...[
+      const SizedBox(height: 18),
       DashboardCatalogueBanner(
         food: c.food,
         onTap: () => _catalogueWorkspace(
           c.food ? CatalogueKind.menus : CatalogueKind.products,
         ),
       ),
-    _section('Quick access'),
-    _quickAccess(),
-    _section(
+    ],
+    HomeSectionTitle(
       'Recent orders',
-      onTap: () {
+      onSeeAll: () {
         _filter = 'All';
         _select(1);
       },
@@ -618,16 +638,28 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     _resource(
       'orders',
       c.orders.isEmpty
-          ? _notice(
-              'No recent orders',
-              'New orders will appear here when they reach your business.',
-              Icons.receipt_long_outlined,
+          ? Container(
+              padding: const EdgeInsets.all(18),
+              decoration: homeCard(context),
+              child: Text(
+                'Your orders will show here once customers start buying.',
+                style: TextStyle(color: settingsMuted(context)),
+              ),
             )
           : Column(
               children: [for (final order in c.orders.take(3)) _order(order)],
             ),
     ),
   ];
+
+  /// New orders that can be accepted now (scheduled ones wait their turn).
+  List<JsonObject> get _incoming => c.orders
+      .where(
+        (o) =>
+            DashboardController.incoming.contains(o['status']) &&
+            !orderWaitingForSlot(o),
+      )
+      .toList();
 
   /// Counted products at five or fewer, most urgent first. A product the
   /// vendor marked sold out themselves is their choice, not an alert.
@@ -759,81 +791,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   }
 
   bool _quickOpening = false;
-
-  Widget _quickAccess() => Column(
-    children: [
-      DashboardAction(
-        title: 'Browse catalogue',
-        subtitle: 'Food menus and shop products',
-        icon: Icons.widgets_outlined,
-        iconColor: const Color(0xFF3775C5),
-        onTap: () => _select(2),
-      ),
-      if (c.branch != null) ...[
-        const SizedBox(height: 10),
-        DashboardAction(
-          title: 'Reviews',
-          subtitle: 'See how customers rate your orders',
-          icon: Icons.star_outline_rounded,
-          iconColor: const Color(0xFFB27318),
-          onTap: () => orderPage<void>(
-            context,
-            ReviewsScreen(
-              runtime: widget.runtime,
-              branchId: c.branchId!,
-              branchName:
-                  c.branch!['display_name']?.toString() ?? 'Your branch',
-            ),
-          ),
-        ),
-      ],
-      if (c.shop && c.branch != null) ...[
-        const SizedBox(height: 10),
-        DashboardAction(
-          title: 'Update stock',
-          subtitle: 'See what is left and add or remove stock',
-          icon: Icons.inventory_2_outlined,
-          iconColor: const Color(0xFFB27318),
-          onTap: () {
-            setState(() => _catalogueType = 'Shop');
-            _select(2);
-          },
-        ),
-      ] else if (c.food && !c.restricted.contains('capabilities')) ...[
-        const SizedBox(height: 10),
-        DashboardAction(
-          title: 'Add item',
-          subtitle: 'Add something new to your menu',
-          icon: Icons.add_box_outlined,
-          iconColor: const Color(0xFFB27318),
-          onTap: c.loading || _quickOpening ? null : _quickAdd,
-        ),
-      ],
-      if (c.food || c.shop) ...[
-        const SizedBox(height: 10),
-        DashboardAction(
-          title: 'Deliveries',
-          subtitle: 'Assign riders and track fulfilment',
-          icon: Icons.local_shipping_outlined,
-          iconColor: const Color(0xFF7860C3),
-          onTap: () => orderPage<void>(
-            context,
-            VendorMissionsScreen(runtime: widget.runtime),
-          ),
-        ),
-      ],
-      if (!c.restricted.contains('wallet')) ...[
-        const SizedBox(height: 10),
-        DashboardAction(
-          title: 'View wallet activity',
-          subtitle: 'Balances and recent transactions',
-          icon: Icons.account_balance_wallet_outlined,
-          iconColor: KarryamColors.tealInk,
-          onTap: () => _select(3),
-        ),
-      ],
-    ],
-  );
 
   Future<JsonObject?> _quickPick(String title, List<JsonObject> rows) async {
     if (rows.length == 1) return rows.single;
@@ -985,13 +942,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     }
   }
 
-  Widget _wallet() => DashboardBalance(
-    visible: widget.runtime.balancesVisible,
-    onToggleVisibility: widget.runtime.toggleBalances,
-    available: dashboardMoney(c.wallet['available_kobo'], c.wallet['currency']),
-    pending: dashboardMoney(c.wallet['pending_kobo'], c.wallet['currency']),
-    onTap: _tab == 3 ? null : () => _select(3),
-  );
   List<Widget> _orders() {
     final allowed = switch (_filter) {
       'Incoming' => DashboardController.incoming,

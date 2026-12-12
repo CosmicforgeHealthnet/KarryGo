@@ -1,4 +1,5 @@
 import 'package:vendor/features/catalogue/ui/catalogue_editor.dart';
+import 'package:vendor/features/dashboard/ui/home_sections.dart';
 import 'package:vendor/features/catalogue/ui/catalogue_screen.dart';
 import 'support/mock_vendor_runtime.dart';
 import 'package:flutter/material.dart';
@@ -60,7 +61,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('Catalogue'),
+        matching: find.text('Menu'),
       ),
     );
     await flush(tester);
@@ -170,7 +171,7 @@ void main() {
     await tester.tap(find.byTooltip('Hide balances'));
     await tester.pumpAndSettle();
     expect(find.text('NGN 284,650.00'), findsNothing);
-    await tab('Finance');
+    await tab('Earnings');
     expect(find.text('NGN 284,650.00'), findsNothing);
     await tester.tap(find.byTooltip('Show balances'));
     await tester.pumpAndSettle();
@@ -200,7 +201,7 @@ void main() {
     expect(find.text('Jollof rice meal'), findsOneWidget);
     Navigator.of(tester.element(find.text('Order details'))).pop();
     await tester.pumpAndSettle();
-    await tab('Catalogue');
+    await tab('Menu');
     // Food and shop share one layout: items grouped by category.
     expect(find.text('Menu'), findsOneWidget);
     expect(find.text('MAIN MEALS'), findsOneWidget);
@@ -227,11 +228,11 @@ void main() {
     Navigator.of(tester.element(find.text('Sizes & prices'))).pop();
     await flush(tester);
     expect(tester.takeException(), isNull);
-    await tab('Finance');
-    expect(find.text('Finance'), findsWidgets);
+    await tab('Earnings');
+    expect(find.text('Earnings'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tab('More');
-    expect(find.text('Verification & bank details'), findsOneWidget);
+    expect(find.text('Verification & payouts'), findsOneWidget);
     await tester.ensureVisible(find.text('Switch branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Switch branch'));
@@ -239,7 +240,7 @@ void main() {
     await tester.tap(find.text('Lekki branch'));
     await flush(tester);
     await tab('Home');
-    expect(find.text('Business overview'), findsOneWidget);
+    expect(find.byType(HomeGreeting), findsOneWidget);
     await tester.tap(find.byTooltip('Order activity'));
     await tester.pumpAndSettle();
     expect(find.text('Order activity'), findsOneWidget);
