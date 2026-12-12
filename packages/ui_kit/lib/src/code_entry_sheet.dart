@@ -75,7 +75,8 @@ class _CosmicforgeLogisticsCodeEntrySheetState
           left: CosmicforgeLogisticsSpacing.md,
           right: CosmicforgeLogisticsSpacing.md,
           top: CosmicforgeLogisticsSpacing.md,
-          bottom: MediaQuery.of(context).viewInsets.bottom +
+          bottom:
+              MediaQuery.of(context).viewInsets.bottom +
               CosmicforgeLogisticsSpacing.md,
         ),
         child: Column(
@@ -87,7 +88,7 @@ class _CosmicforgeLogisticsCodeEntrySheetState
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: CosmicforgeLogisticsColors.border,
+                  color: Theme.of(context).colorScheme.outlineVariant,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -96,10 +97,10 @@ class _CosmicforgeLogisticsCodeEntrySheetState
             Text(
               widget.title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 16,
+              style: TextStyle(
+                fontSize: 20,
                 fontWeight: FontWeight.w800,
-                color: CosmicforgeLogisticsColors.text,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             if (widget.subtitle != null) ...[
@@ -107,9 +108,10 @@ class _CosmicforgeLogisticsCodeEntrySheetState
               Text(
                 widget.subtitle!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: CosmicforgeLogisticsColors.textMuted,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.4,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -151,8 +153,8 @@ class _ModeToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: CosmicforgeLogisticsColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
@@ -195,7 +197,7 @@ class _ModeButton extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? CosmicforgeLogisticsColors.card : null,
+          color: selected ? Theme.of(context).colorScheme.surface : null,
           borderRadius: BorderRadius.circular(10),
           boxShadow: selected
               ? const [
@@ -214,8 +216,8 @@ class _ModeButton extends StatelessWidget {
             fontSize: 13,
             fontWeight: FontWeight.w700,
             color: selected
-                ? CosmicforgeLogisticsColors.text
-                : CosmicforgeLogisticsColors.textMuted,
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -266,26 +268,47 @@ class _ManualEntry extends StatelessWidget {
           textAlign: TextAlign.center,
           maxLength: codeLength,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: const TextStyle(
-            fontSize: 24,
+          style: TextStyle(
+            fontSize: 26,
             fontWeight: FontWeight.w800,
-            letterSpacing: 8,
-            color: CosmicforgeLogisticsColors.text,
+            letterSpacing: 10,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
           decoration: InputDecoration(
             counterText: '',
             hintText: '0' * codeLength,
             filled: true,
-            fillColor: CosmicforgeLogisticsColors.surface,
+            fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide(
+                color: Theme.of(context).colorScheme.primary,
+                width: 1.6,
+              ),
             ),
           ),
           onSubmitted: (_) => onSubmit(),
         ),
         const SizedBox(height: CosmicforgeLogisticsSpacing.md),
-        CosmicforgeLogisticsButton(label: 'Confirm', onPressed: onSubmit),
+        // The app's own primary colour, not a fixed brand navy.
+        FilledButton(
+          onPressed: onSubmit,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(54),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+          child: const Text('Confirm'),
+        ),
       ],
     );
   }

@@ -102,7 +102,9 @@ class AvailabilityApi {
           )
           .timeout(const Duration(seconds: 15));
       final body = _tryDecode(response.body);
-      if (response.statusCode == 200 && body != null && body['success'] == true) {
+      if (response.statusCode == 200 &&
+          body != null &&
+          body['success'] == true) {
         final data = body['data'] as Map<String, dynamic>? ?? const {};
         return ApiSuccess(data['duplicate'] == true);
       }
@@ -233,9 +235,16 @@ class AvailabilityApi {
       if (response.statusCode == 200) {
         final body = _tryDecode(response.body);
         if (body != null && body['success'] == true) {
-          final data =
-              body['data'] as Map<String, dynamic>? ?? <String, dynamic>{};
-          return ApiSuccess(ProviderLocation.fromJson(data));
+          return ApiSuccess(
+            ProviderLocation(
+              lat: lat,
+              lng: lng,
+              heading: heading,
+              speed: speed,
+              accuracy: accuracy,
+              updatedAt: DateTime.now(),
+            ),
+          );
         }
         return _failureFromResponse(response);
       }

@@ -417,6 +417,26 @@ class MockVendorMissionsStore {
         'No assigned delivery was found.',
       );
     }
+    if (request.method == 'GET' &&
+        parts.length == 3 &&
+        parts[2] == 'return-code') {
+      if (runtime(mission)['stage'] != 'RETURNING') {
+        return fail(
+          409,
+          'FULFILMENT_CONFLICT',
+          'The receiver must be unavailable before returning.',
+        );
+      }
+      return ok({
+        'challenge_ref': 'demo-handover-$id-return',
+        'otp': '654321',
+        'qr_token': '654321',
+        'expires_at': DateTime.now()
+            .toUtc()
+            .add(const Duration(minutes: 15))
+            .toIso8601String(),
+      });
+    }
     if (request.method == 'GET') return ok(runtime(mission));
     if (parts.length != 4 ||
         parts[2] != 'actions' ||
@@ -452,8 +472,9 @@ class MockVendorMissionsStore {
       return fail(409, 'FULFILMENT_CONFLICT', 'Follow the delivery sequence.');
     }
     if (['complete-delivery', 'return'].contains(action) &&
-        (body['evidence_ref'] !=
-                'demo-handover-$id-${action == 'return' ? 'return' : 'delivery'}' ||
+        ((body['evidence_ref'] != null &&
+                body['evidence_ref'] !=
+                    'demo-handover-$id-${action == 'return' ? 'return' : 'delivery'}') ||
             !['OTP', 'QR'].contains(body['method']) ||
             body['credential'] != '654321')) {
       return fail(
@@ -475,6 +496,7 @@ class MockVendorMissionsStore {
       'arrive-receiver' => 'ARRIVED_RECEIVER',
       'complete-delivery' => 'COMPLETED',
       'receiver-unavailable' => 'RECEIVER_UNAVAILABLE',
+      'start-return' => 'RETURNING',
       _ => 'RETURNED',
     };
     final status = switch (action) {

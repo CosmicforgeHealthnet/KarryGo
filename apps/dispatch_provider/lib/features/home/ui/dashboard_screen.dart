@@ -1,5 +1,9 @@
+import '../../../shared/widgets/dispatch_icon.dart';
 import '../../fuel/fuel_prompt.dart';
 import '../../../core/app_mode.dart';
+import '../../../core/config.dart';
+import '../../../core/network/provider_session.dart';
+import '../../missions/data/provider_operations_api.dart';
 import '../../missions/ui/delivery_operations_screen.dart';
 import '../../../shared/widgets/journey_icon.dart';
 import '../../../shared/widgets/dispatch_screen_frame.dart';
@@ -126,6 +130,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     WidgetsBinding.instance.addObserver(this);
     _screens = [
       HomeScreen(
+        profileController: widget.profileController,
         tripsController: widget.tripsController,
         tripStateNotifier: _tripStateNotifier,
         activeRequestNotifier: _activeRequestNotifier,
@@ -210,6 +215,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      widget.availabilityController.loadAvailability();
       widget.tripsController.loadActiveTrip();
       widget.requestsController.loadRequests();
     }
@@ -607,13 +613,65 @@ class _DashboardScreenState extends State<DashboardScreen>
     _openTripWorkspace();
   }
 
+  // Food and shop orders are collected from the restaurant, whose staff
+  // verify the rider; parcels are collected from the customer who sent them.
+  String get _pickupParty => _commerceTrip ? 'restaurant' : 'customer';
+
+  // Restaurant and shop orders are collected through Dispatch's commerce
+  // pickup, whose code the restaurant verifies. The trip read does not say
+  // which kind a trip is, so ask the commerce pickup once per trip.
+  bool _commerceTrip = false;
+  String? _commerceCheckedTrip;
+  // The trip whose kind is known; until then the pickup sheet waits rather
+  // than briefly showing the parcel code.
+  String? _commerceResolvedTrip;
+
+  Future<void> _checkCommerceTrip(String tripId) async {
+    if (_commerceCheckedTrip == tripId || !AppModeConfig.instance.isLive) {
+      return;
+    }
+    _commerceCheckedTrip = tripId;
+    final session = ProviderSession.of(context);
+    final api = ProviderOperationsApi(
+      origin: AppConfig.apiBaseUrl,
+      client: session.client,
+      token: session.accessToken,
+    );
+    var commerce = false;
+    try {
+      await api.read(
+        '/api/v1/provider/commerce-missions/by-trip/${Uri.encodeComponent(tripId)}',
+      );
+      commerce = true;
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) _commerceCheckedTrip = null;
+    } catch (_) {
+      _commerceCheckedTrip = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _commerceTrip = commerce;
+      if (_commerceCheckedTrip == tripId) _commerceResolvedTrip = tripId;
+    });
+  }
+
+  void _openRestaurantPickup() {
+    final id = _activeTripId;
+    if (id == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DeliveryOperationsScreen(tripId: id),
+      ),
+    );
+  }
+
   String _peekStatusFor(TripState state) {
     switch (state) {
       case TripState.arriving:
         final eta = _etaMinutes(_activeRequestNotifier.value?.distanceKm);
         return '$eta min · on the way to pickup';
       case TripState.arrivedAtPickup:
-        return 'Arrived · show the customer your code';
+        return 'Arrived · show the $_pickupParty your code';
       case TripState.tripStarted:
         final eta = _etaMinutes(_activeRequestNotifier.value?.distanceKm);
         return '$eta min · on the way to drop-off';
@@ -802,7 +860,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         showHomeFeedback(
           context,
           title: 'Pickup reached',
-          message: 'Show the pickup code to the customer for verification.',
+          message:
+              'Show the pickup code to the $_pickupParty for verification.',
           action: 'View pickup code',
         );
       },
@@ -830,7 +889,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       showHomeFeedback(
         context,
         title: 'Pickup verification needed',
-        message: 'Waiting for the customer to verify your pickup code.',
+        message: 'Waiting for the $_pickupParty to verify your pickup code.',
         warning: true,
         action: 'View pickup',
       );
@@ -1186,13 +1245,57 @@ class _DashboardScreenState extends State<DashboardScreen>
           builder: (context, _) {
             final verified =
                 widget.tripsController.pickupCredential?.verified ?? false;
+            final tripId = _activeTripId;
+            if (tripId != null && _commerceCheckedTrip != tripId) {
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _checkCommerceTrip(tripId),
+              );
+            }
+            if (AppModeConfig.instance.isLive &&
+                tripId != null &&
+                _commerceResolvedTrip != tripId) {
+              return TripSheet(
+                request: activeRequest!,
+                title: 'Arrived at pickup',
+                subtitle: 'Getting your pickup details…',
+                showCall: true,
+                primaryLabel: 'Please wait',
+                primaryEnabled: false,
+                secondaryLabel: 'Cancel Trip',
+                onPrimary: () {},
+                busy: true,
+                onSecondary: () => _runTripAction(_handleCancelTrip),
+                collapsed: _sheetCollapsedNotifier.value,
+                onToggleCollapse: _toggleSheetCollapsed,
+                peekStatusText: _peekStatusFor(tripState),
+              );
+            }
+            if (_commerceTrip) {
+              return TripSheet(
+                request: activeRequest!,
+                title: 'Arrived at the restaurant',
+                subtitle:
+                    'Open the restaurant pickup to get your code. Staff verify it '
+                    'before handing over the order.',
+                showCall: true,
+                primaryLabel: 'Open restaurant pickup',
+                primaryEnabled: true,
+                secondaryLabel: 'Cancel Trip',
+                onPrimary: _openRestaurantPickup,
+                busy: _actionBusy.value,
+                onSecondary: () => _runTripAction(_handleCancelTrip),
+                collapsed: _sheetCollapsedNotifier.value,
+                onToggleCollapse: _toggleSheetCollapsed,
+                peekStatusText: _peekStatusFor(tripState),
+              );
+            }
 
             return TripSheet(
               request: activeRequest!,
               title: 'Arrived at Pickup',
               subtitle: verified
-                  ? 'Customer verified you. You can start the trip.'
-                  : 'Show the code below to the customer. Start Trip unlocks '
+                  ? '${_pickupParty[0].toUpperCase()}${_pickupParty.substring(1)} verified you. You can start the trip.'
+                  : 'Show the code below to the $_pickupParty. Start Trip unlocks '
                         'once they verify you.',
               showCall: true,
               primaryLabel: verified ? 'Start Trip' : 'Awaiting verification',
@@ -1209,7 +1312,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   PickupCodeCard(
-                    title: 'Show this code to the customer',
+                    title: 'Show this code to the $_pickupParty',
                     subtitle:
                         'They will scan or enter it to verify you before pickup.',
                     code: widget.tripsController.pickupCredential?.code,
@@ -1312,61 +1415,67 @@ class _DashboardScreenState extends State<DashboardScreen>
               );
             }
             return LayoutBuilder(
-              builder: (context, constraints) => Stack(
-                fit: StackFit.expand,
+              builder: (context, constraints) => Column(
                 children: [
-                  IndexedStack(
-                    sizing: StackFit.expand,
-                    index: _index,
-                    children: [
-                      for (var i = 0; i < _screens.length; i++)
-                        _visitedTabs.contains(i)
-                            ? _screens[i]
-                            : const SizedBox.shrink(),
-                    ],
+                  Expanded(
+                    child: IndexedStack(
+                      sizing: StackFit.expand,
+                      index: _index,
+                      children: [
+                        for (var i = 0; i < _screens.length; i++)
+                          _visitedTabs.contains(i)
+                              ? _screens[i]
+                              : const SizedBox.shrink(),
+                      ],
+                    ),
                   ),
                   if (isHome)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: constraints.maxHeight * .7,
-                        ),
-                        child: SingleChildScrollView(
-                          child: ValueListenableBuilder<bool>(
-                            valueListenable: _sheetCollapsedNotifier,
-                            builder: (context, collapsed, _) =>
-                                ValueListenableBuilder<RequestModel?>(
-                                  valueListenable: _activeRequestNotifier,
-                                  builder: (context, request, _) =>
-                                      (tripState == TripState.arriving ||
-                                          tripState ==
-                                              TripState.arrivedAtPickup ||
-                                          tripState == TripState.tripStarted)
-                                      ? TripPeekBar(
-                                          stage:
-                                              tripState == TripState.tripStarted
-                                              ? 3
-                                              : tripState ==
-                                                    TripState.arrivedAtPickup
-                                              ? 2
-                                              : 1,
-                                          title:
-                                              tripState == TripState.tripStarted
-                                              ? 'Delivery in progress'
-                                              : tripState ==
-                                                    TripState.arrivedAtPickup
-                                              ? 'Pickup verification'
-                                              : 'Head to pickup',
-                                          statusText:
-                                              'Open instructions and delivery actions',
-                                          onExpand: _openTripWorkspace,
-                                        )
-                                      : _buildSheet(tripState, request),
-                                ),
-                          ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxHeight * .55,
+                      ),
+                      child: SingleChildScrollView(
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: _sheetCollapsedNotifier,
+                          builder: (context, collapsed, _) =>
+                              ValueListenableBuilder<RequestModel?>(
+                                valueListenable: _activeRequestNotifier,
+                                builder: (context, request, _) =>
+                                    (tripState == TripState.arriving ||
+                                        tripState ==
+                                            TripState.arrivedAtPickup ||
+                                        tripState == TripState.tripStarted)
+                                    ? TripPeekBar(
+                                        stage:
+                                            tripState == TripState.tripStarted
+                                            ? 3
+                                            : tripState ==
+                                                  TripState.arrivedAtPickup
+                                            ? 2
+                                            : 1,
+                                        title:
+                                            tripState == TripState.tripStarted
+                                            ? 'Delivery in progress'
+                                            : tripState ==
+                                                  TripState.arrivedAtPickup
+                                            ? 'Pickup verification'
+                                            : 'Head to pickup',
+                                        statusText:
+                                            tripState == TripState.tripStarted
+                                            ? widget
+                                                      .tripsController
+                                                      .activeTrip
+                                                      ?.dropoffAddress ??
+                                                  'Delivery address'
+                                            : widget
+                                                      .tripsController
+                                                      .activeTrip
+                                                      ?.pickupAddress ??
+                                                  'Pickup address',
+                                        onExpand: _openTripWorkspace,
+                                      )
+                                    : _buildSheet(tripState, request),
+                              ),
                         ),
                       ),
                     ),
@@ -1416,11 +1525,11 @@ class _BottomNav extends StatelessWidget {
   final Map<int, GlobalKey> tourKeys;
 
   static const _items = [
-    _NavItem(icon: Icons.home_rounded, label: 'Home'),
-    _NavItem(icon: Icons.swap_vert_rounded, label: 'Opportunities'),
-    _NavItem(icon: Icons.calendar_month_outlined, label: 'Activity'),
-    _NavItem(icon: Icons.account_balance_wallet_outlined, label: 'Wallet'),
-    _NavItem(icon: Icons.person_outline_rounded, label: 'Account'),
+    _NavItem(icon: DispatchSymbol.home, label: 'Home'),
+    _NavItem(icon: DispatchSymbol.requests, label: 'Requests'),
+    _NavItem(icon: DispatchSymbol.activity, label: 'Activity'),
+    _NavItem(icon: DispatchSymbol.wallet, label: 'Wallet'),
+    _NavItem(icon: DispatchSymbol.account, label: 'Account'),
   ];
 
   static const _tourCopy = <int, String>{
@@ -1458,7 +1567,17 @@ class _BottomNav extends StatelessWidget {
                     SizedBox(
                       height: 28,
                       width: 48,
-                      child: Icon(item.icon, size: 24, color: color),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? colors.brandTeal600.withValues(alpha: .12)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        alignment: Alignment.center,
+                        child: DispatchIcon(item.icon, color: color),
+                      ),
                     ),
                     const SizedBox(height: 3),
                     Text(
@@ -1498,6 +1617,6 @@ class _BottomNav extends StatelessWidget {
 
 class _NavItem {
   const _NavItem({required this.icon, required this.label});
-  final IconData icon;
+  final DispatchSymbol icon;
   final String label;
 }

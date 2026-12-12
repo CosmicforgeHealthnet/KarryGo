@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Karryam uses the microphone for calls and voice messages with customers and your fleet.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Used to capture proof-of-delivery photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -80,6 +82,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>audio</string>
 	</array>
 </dict>
 </plist>

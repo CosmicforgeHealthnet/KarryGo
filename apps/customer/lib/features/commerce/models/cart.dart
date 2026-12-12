@@ -85,14 +85,10 @@ class CartItem {
   final String substitutionPolicy;
   final List<CartOption> options;
 
-  /// Estimated line total. Measured goods are finalised when picked.
-  int get estimatedTotalMinor {
-    final addOns = options.fold<int>(
-      0,
-      (sum, o) => sum + o.priceDeltaMinor * o.quantity,
-    );
-    return (unitPriceMinor + addOns) * quantity;
-  }
+  /// The server's resolved unit snapshot already includes selected modifiers.
+  /// Option deltas describe that price; adding them again overstates the cart.
+  /// Measured goods are finalised when picked.
+  int get estimatedTotalMinor => unitPriceMinor * quantity;
 
   bool get isMeasured => pricingBasis == 'VARIABLE_MEASURE';
 }

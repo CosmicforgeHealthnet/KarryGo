@@ -193,7 +193,7 @@ class _CommercePickupScreenState extends State<CommercePickupScreen> {
             ),
             const SizedBox(height: 12),
             const Text(
-              'Only confirm once the sender has handed over every selected parcel.',
+              'Only confirm once the restaurant has handed over every item.',
             ),
             const SizedBox(height: 24),
             FilledButton(
@@ -425,7 +425,7 @@ class _CommercePickupScreenState extends State<CommercePickupScreen> {
                         Text(
                           _expired
                               ? 'Pickup code expired'
-                              : 'Show this code to the sender',
+                              : 'Show this code to the restaurant',
                           style: Theme.of(context).textTheme.titleMedium,
                           textAlign: TextAlign.center,
                         ),
@@ -440,7 +440,7 @@ class _CommercePickupScreenState extends State<CommercePickupScreen> {
                         Text(
                           _expired
                               ? 'Request a new code when you are ready.'
-                              : 'The sender verifies this code in their app. This screen updates automatically.',
+                              : 'Restaurant staff verify this code in their app. This screen updates automatically.',
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -477,7 +477,7 @@ class _CommercePickupScreenState extends State<CommercePickupScreen> {
               if (verified) ...[
                 const ActionNotice(
                   message:
-                      'Sender confirmed. Check each parcel before collecting.',
+                      'Restaurant confirmed. Check each item before collecting.',
                   success: true,
                 ),
                 const SizedBox(height: 16),

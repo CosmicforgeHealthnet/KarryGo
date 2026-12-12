@@ -2,6 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Karryam uses the microphone for calls and voice messages with your customers.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Karryam uses the camera to send photos to your customers in chat.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Karryam lets you send photos from your library to your customers in chat.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Use your location to place your business branch on the map.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

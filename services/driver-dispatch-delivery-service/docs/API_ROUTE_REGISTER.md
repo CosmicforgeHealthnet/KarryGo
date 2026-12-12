@@ -37,6 +37,8 @@ The following established routes are the canonical customer/provider surfaces. T
 | GET | `/api/v1/customer/dispatch/bookings/:id/route-status` | booking-owning customer | Read immutable expected-route version and freshness/deviation state |
 | POST | `/api/v1/customer/dispatch/bookings/:id/pickup/verify` | booking-owning customer | Verify provider-held pickup credential |
 | POST | `/api/v1/customer/dispatch/bookings/:id/handover/resend` | booking-owning customer | Rotate an owned receiver/customer challenge without returning its secret |
+| GET | `/api/v1/customer/dispatch/commerce-missions/:missionRef/verification-code?step=delivery` | customer who owns the Commerce mission | Read the customer-held delivery code only while the Dispatch trip is in transit |
+| POST | `/api/v1/customer/dispatch/commerce-missions/:missionRef/verification-code/resend?step=delivery` | customer who owns the Commerce mission | Request a replacement delivery code under the existing Dispatch resend policy |
 | POST | `/api/v1/customer/dispatch/bookings/:id/delivery-option` | booking-owning customer | Select redelivery, pickup, alternative receiver or cancellation policy; alternative receiver is the canonical receiver-change command |
 | GET | `/api/v1/provider/trips/:id` | assigned provider | Read the canonical Trip plus additive stops, current manifest/parcels, safe handover state, allowed actions, recovery and route projections |
 | GET | `/api/v1/provider/trips/:id/stops/:stopId/pickup-credential` | assigned provider | Read the provider-held pickup credential for the exact stop/manifest context |
@@ -112,3 +114,15 @@ the Vendor HMAC secret is configured. Every route uses HMAC v2, the exact
 | POST | `/api/v1/internal/commerce/vendor-owned/missions/:missionRef/returns` | Create or replay a return challenge; read and confirm it with stage `RETURN` |
 
 Canonical contract: `docs/openapi/vendor-owned-secure-handover.openapi.json`.
+
+The customer receiver can read only the current delivery credential for a
+mission bound to their authenticated customer account:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/customer/vendor-owned/missions/:missionRef/handover/delivery/credential` | Read the active receiver-held delivery credential |
+
+This route does not accept a receiver ID or challenge ID from the caller. The
+service resolves the active challenge from the mission and authenticated
+receiver, and applies the same per-mission rate limit as challenge-specific
+reads. Contract: `docs/openapi/receiver-secure-credential.openapi.json`.

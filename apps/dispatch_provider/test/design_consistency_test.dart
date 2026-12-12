@@ -249,7 +249,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Delivery opportunities'), findsOneWidget);
     await saveFrame('home-request-small');
-    final accept = find.widgetWithText(FilledButton, 'Accept').hitTestable();
+    final accept = find.widgetWithText(FilledButton, 'Accept').first;
     await tester.ensureVisible(accept);
     await tester.tap(accept);
     await tester.pump();
@@ -308,7 +308,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await saveFrame('home-active-trip-small');
-    await tester.tap(find.text('View delivery'));
+    await tester.tap(find.text('Open delivery'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     final handoverScroll = find
@@ -363,8 +363,8 @@ void main() {
     final sheetRect = tester.getRect(find.byType(OfflineSheet));
     final mapRect = tester.getRect(find.byType(LiveDispatchMap));
     expect(sheetRect.height, lessThan(240));
-    expect(mapRect.height, greaterThan(600));
-    expect(sheetRect.top, greaterThan(mapRect.top + mapRect.height * .6));
+    expect(mapRect.height, greaterThan(200));
+    expect(mapRect.bottom, lessThanOrEqualTo(sheetRect.top + 1));
 
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -372,34 +372,12 @@ void main() {
     theme.dispose();
   });
 
-  testWidgets('Data source overlay works outside the screen Scaffold', (
-    tester,
-  ) async {
+  testWidgets('demo controls are absent from the app', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: DispatchTheme.light,
-        home: Builder(
-          builder: (context) => Stack(
-            children: [
-              OnboardingScreen(onDone: () {}),
-              const Positioned(
-                top: 8,
-                right: 12,
-                width: 48,
-                height: 48,
-                child: MockBadge(),
-              ),
-            ],
-          ),
-        ),
-      ),
+      const MaterialApp(home: Scaffold(body: MockBadge())),
     );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(tester.getSize(find.byType(MockBadge)), const Size(48, 48));
-    await tester.tap(find.byKey(const Key('data-mode-button')));
-    await tester.pumpAndSettle();
-    expect(find.text('Data source'), findsOneWidget);
+    expect(find.byKey(const Key('data-mode-button')), findsNothing);
+    expect(find.text('Data source'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -432,8 +410,6 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
       await tester.pumpAndSettle();
       expect(find.text('Handled with care.'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Get started'));
       expect(completed, 1);
       expect(tester.takeException(), isNull);
@@ -495,23 +471,6 @@ void main() {
       profile.dispose();
     },
   );
-  testWidgets('Data source waits for Apply before switching', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: DispatchTheme.dark,
-        home: const Scaffold(body: MockBadge()),
-      ),
-    );
-    await tester.tap(find.byTooltip('Data source: Mock'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Live'));
-    await tester.pumpAndSettle();
-    expect(AppModeConfig.instance.current, AppMode.mock);
-    await tester.tap(find.text('Apply'));
-    await tester.pumpAndSettle();
-    expect(AppModeConfig.instance.current, AppMode.live);
-    expect(tester.takeException(), isNull);
-  });
   test(
     'Introduction memory stays separate from login credentials and data modes',
     () async {

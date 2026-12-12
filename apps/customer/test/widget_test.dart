@@ -184,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Where to?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-book-ride')), findsOneWidget);
   });
 
   testWidgets('phone continue is disabled until a number is entered', (
@@ -262,6 +262,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Where to?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-book-ride')), findsOneWidget);
   });
 }

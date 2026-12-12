@@ -248,8 +248,18 @@ class TripModel {
       customerName: (json['customer_name'] as String?) ?? '',
       customerPhone: json['customer_phone'] as String?,
       customerPhoto: json['customer_photo'] as String?,
-      receiverName: (json['receiver_name'] as String?) ?? '',
-      receiverPhone: (json['receiver_phone'] as String?) ?? '',
+      receiverName:
+          (json['receiver_name'] as String?) ??
+          (json['proof'] is Map
+              ? json['proof']['receiver_name'] as String?
+              : null) ??
+          '',
+      receiverPhone:
+          (json['receiver_phone'] as String?) ??
+          (json['proof'] is Map
+              ? json['proof']['receiver_phone'] as String?
+              : null) ??
+          '',
       distanceKm: ((json['distance_km'] as num?) ?? 0).toDouble(),
       estimatedFareKobo:
           (json['fare_amount'] as num?)?.toInt() ??
@@ -262,7 +272,9 @@ class TripModel {
       completedAt: json['completed_at'] != null
           ? DateTime.tryParse(json['completed_at'] as String)
           : null,
-      proofUrl: json['proof_url'] as String?,
+      proofUrl:
+          json['proof_url'] as String? ??
+          (json['proof'] is Map ? json['proof']['photo_ref'] as String? : null),
       proofStatus: json['proof_status'] as String?,
       earningsKobo: (json['earnings_kobo'] as num?)?.toInt(),
       itemSummary: json['item_summary'] as String?,
@@ -274,7 +286,11 @@ class TripModel {
       proofPhotos:
           (json['proof_photos'] as List?)?.map((e) => e.toString()).toList() ??
           const [],
-      proofSignatureUrl: json['proof_signature_url'] as String?,
+      proofSignatureUrl:
+          json['proof_signature_url'] as String? ??
+          (json['proof'] is Map
+              ? json['proof']['signature_ref'] as String?
+              : null),
       proofReceiptUrl: json['proof_receipt_url'] as String?,
       routePickupPolyline: json['route_pickup_polyline'] as String?,
       routeDropoffPolyline: json['route_dropoff_polyline'] as String?,

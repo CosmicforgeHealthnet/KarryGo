@@ -1,3 +1,6 @@
+import 'package:vendor/features/catalogue/ui/catalogue_editor.dart';
+import 'package:vendor/features/dashboard/ui/home_sections.dart';
+import 'package:vendor/features/catalogue/ui/catalogue_screen.dart';
 import 'support/mock_vendor_runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +46,46 @@ Future<void> flush(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Add food saves from one form without extra catalogue screens', (
+    tester,
+  ) async {
+    final r = (await tester.runAsync(dashboardRuntime))!;
+    addTearDown(r.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: vendorTheme(),
+        home: VendorWorkspaceScreen(runtime: r, onSettings: () {}),
+      ),
+    );
+    await flush(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Menu'),
+      ),
+    );
+    await flush(tester);
+    // The Menu screen's header Add pill opens the one-form food editor.
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await flush(tester);
+    expect(find.byType(CatalogueEditor), findsOneWidget);
+    expect(find.byType(CatalogueScreen), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Add food'), findsOneWidget);
+    expect(find.text('Make it yours.'), findsNothing);
+    await tester.enterText(find.byType(TextFormField).at(0), 'Test lunch');
+    await tester.enterText(find.byType(TextFormField).at(2), '100');
+    await flush(tester);
+    final save = find.widgetWithText(FilledButton, 'Add food');
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await flush(tester);
+    expect(find.byType(CatalogueEditor), findsNothing);
+    expect(find.text('Food added to your menu'), findsOneWidget);
+
+    expect(tester.takeException(), isNull);
+  });
+
   test('wallet money preserves integer minor units', () {
     expect(dashboardMoney(28465000, 'NGN'), 'NGN 284,650.00');
     expect(dashboardMoney(-125, 'NGN'), '-NGN 1.25');
@@ -128,7 +171,7 @@ void main() {
     await tester.tap(find.byTooltip('Hide balances'));
     await tester.pumpAndSettle();
     expect(find.text('NGN 284,650.00'), findsNothing);
-    await tab('Finance');
+    await tab('Earnings');
     expect(find.text('NGN 284,650.00'), findsNothing);
     await tester.tap(find.byTooltip('Show balances'));
     await tester.pumpAndSettle();
@@ -158,34 +201,38 @@ void main() {
     expect(find.text('Jollof rice meal'), findsOneWidget);
     Navigator.of(tester.element(find.text('Order details'))).pop();
     await tester.pumpAndSettle();
-    await tab('Catalogue');
-    expect(find.text('Food menus'), findsOneWidget);
-    await tester.tap(find.text('Everyday favourites'));
+    await tab('Menu');
+    // Food and shop share one layout: items grouped by category.
+    expect(find.text('Menu'), findsOneWidget);
+    expect(find.text('MAIN MEALS'), findsOneWidget);
+    await tester.ensureVisible(find.text('Smoky jollof rice'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Smoky jollof rice'));
     await flush(tester);
-    expect(find.text('Manage menu sections'), findsOneWidget);
+    expect(find.byType(CatalogueDetailScreen), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Manage menu sections'))).pop();
+    Navigator.of(tester.element(find.byType(CatalogueDetailScreen))).pop();
     await flush(tester);
-    await tester.tap(find.text('Shop products'));
+    await tester.tap(find.text('Shop'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Everyday grocery pack'));
     await flush(tester);
     // Product details are longer than a small phone, so scroll to the link.
     await tester.scrollUntilVisible(
-      find.text('Manage variants'),
+      find.text('Sizes & prices'),
       220,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Manage variants'), findsOneWidget);
+    expect(find.text('Sizes & prices'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Manage variants'))).pop();
+    Navigator.of(tester.element(find.text('Sizes & prices'))).pop();
     await flush(tester);
     expect(tester.takeException(), isNull);
-    await tab('Finance');
-    expect(find.text('Finance'), findsWidgets);
+    await tab('Earnings');
+    expect(find.text('Earnings'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tab('More');
-    expect(find.text('Business setup'), findsOneWidget);
+    expect(find.text('Verification & payouts'), findsOneWidget);
     await tester.ensureVisible(find.text('Switch branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Switch branch'));
@@ -193,7 +240,7 @@ void main() {
     await tester.tap(find.text('Lekki branch'));
     await flush(tester);
     await tab('Home');
-    expect(find.text('Business overview'), findsOneWidget);
+    expect(find.byType(HomeGreeting), findsOneWidget);
     await tester.tap(find.byTooltip('Order activity'));
     await tester.pumpAndSettle();
     expect(find.text('Order activity'), findsOneWidget);
@@ -216,7 +263,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Your next chapter starts here.'), findsOneWidget);
+    expect(find.text('Set up your business'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await flush(tester);

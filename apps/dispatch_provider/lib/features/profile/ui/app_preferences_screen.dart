@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../offline/ui/offline_updates_screen.dart';
 import '../../../core/app_mode.dart';
@@ -36,12 +37,13 @@ class AppPreferencesScreen extends StatelessWidget {
         ),
       );
     } catch (_) {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('The demo could not be opened. Try again.'),
           ),
         );
+      }
     }
   }
 
@@ -94,17 +96,18 @@ class AppPreferencesScreen extends StatelessWidget {
               ],
             ),
           ),
-        const AccountSection(
-          title: 'Connection',
-          children: [
-            AccountMenuTile(
-              title: 'Data source',
-              subtitle: 'Demo data or your Live account',
-              symbol: JourneySymbol.preferences,
-              trailing: MockBadge(),
-            ),
-          ],
-        ),
+        if (!kReleaseMode)
+          const AccountSection(
+            title: 'Connection',
+            children: [
+              AccountMenuTile(
+                title: 'Data source',
+                subtitle: 'Demo data or your Live account',
+                symbol: JourneySymbol.preferences,
+                trailing: MockBadge(),
+              ),
+            ],
+          ),
         if (session.offlineUpdates != null)
           AccountSection(
             title: 'Sync',

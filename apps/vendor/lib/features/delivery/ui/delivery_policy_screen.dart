@@ -45,7 +45,7 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
   };
   bool enabled = false, filled = false;
   JsonObject advanced = {};
-  String mode = 'VENDOR', fee = 'DISTANCE_TIER';
+  String mode = 'PLATFORM', fee = 'DISTANCE_TIER';
   @override
   void initState() {
     super.initState();
@@ -69,7 +69,7 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
     final record = c.record ?? {};
     currency.text = 'NGN';
     enabled = record['enabled'] == true;
-    mode = record['delivery_mode']?.toString() ?? 'VENDOR';
+    mode = record['delivery_mode']?.toString() ?? 'PLATFORM';
     fee = record['fee_rule']?.toString() ?? 'DISTANCE_TIER';
     advanced = {
       'operating_timezone':
@@ -139,6 +139,13 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
           ? number(e.key)
           : e.key.startsWith('estimated_minutes_')
           ? 0
+          : mode == 'PLATFORM' &&
+                [
+                  'base_fee_minor',
+                  'per_km_fee_minor',
+                  'minimum_order_minor',
+                ].contains(e.key)
+          ? 0
           : null,
   };
   Future<void> editAdvanced() async {
@@ -161,12 +168,10 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
     if (c.attempt.pending == null) {
       final confirm = await confirmSettings(
         context,
-        'Save delivery policy',
-        '${dashboardLabel(mode)} delivery · ${dashboardLabel(fee)} pricing. '
-            '${(advanced['service_zones'] as List?)?.length ?? 0} zones, '
-            '${(advanced['distance_tiers'] as List?)?.length ?? 0} distance tiers and '
-            '${(advanced['operating_periods'] as List?)?.length ?? 0} delivery windows. '
-            'These settings determine delivery eligibility and charges.',
+        'Save delivery settings',
+        mode == 'PLATFORM'
+            ? 'KarryGo riders will handle delivery. KarryGo calculates the fee shown to the customer before payment.'
+            : 'Your shop will arrange delivery using its own delivery person and the charges you set. Customer verification is required to finish delivery.',
       );
       if (!confirm || !mounted) return;
     }
@@ -236,7 +241,12 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (c.error != null) ...[
-                  Text(c.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  Text(
+                    c.error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                   const SizedBox(height: 16),
                 ],
                 SettingsCard(
@@ -244,7 +254,7 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
                     children: [
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Enable delivery policy'),
+                        title: const Text('Use these delivery settings'),
                         value: enabled,
                         onChanged: c.canWrite
                             ? (v) => setState(() => enabled = v)
@@ -255,13 +265,17 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
                         initialValue: mode,
                         isExpanded: true,
                         decoration: const InputDecoration(
-                          labelText: 'Delivery mode',
+                          labelText: 'Who delivers your orders?',
                         ),
                         items: [
                           for (final m in ['PLATFORM', 'VENDOR', 'HYBRID'])
                             DropdownMenuItem(
                               value: m,
-                              child: Text(dashboardLabel(m)),
+                              child: Text(switch (m) {
+                                'PLATFORM' => 'KarryGo riders (recommended)',
+                                'VENDOR' => 'My own delivery person',
+                                _ => 'My riders, with KarryGo backup',
+                              }),
                             ),
                         ],
                         onChanged: c.canWrite
@@ -272,104 +286,113 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                const SettingsHeading('Delivery charges'),
-                const SizedBox(height: 16),
-                const InputDecorator(
-                  decoration: InputDecoration(labelText: 'Currency'),
-                  child: Text('Nigerian Naira (₦)'),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: fee,
-                  decoration: const InputDecoration(labelText: 'Fee rule'),
-                  items: [
-                    for (final f in ['FLAT', 'DISTANCE_TIER', 'ZONE_BASED'])
-                      DropdownMenuItem(
-                        value: f,
-                        child: Text(dashboardLabel(f)),
-                      ),
-                  ],
-                  onChanged: c.canWrite
-                      ? (v) => setState(() => fee = v!)
-                      : null,
-                ),
-                const SizedBox(height: 16),
-                for (final e in fields.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: TextField(
-                      controller: e.value,
-                      readOnly: !c.canWrite,
-                      keyboardType: TextInputType.numberWithOptions(
-                        decimal: e.key.endsWith('_minor'),
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(
-                            e.key.endsWith('_minor') ? r'[0-9.]' : r'[0-9]',
-                          ),
-                        ),
-                      ],
-                      decoration: InputDecoration(
-                        labelText: switch (e.key) {
-                          'base_fee_minor' => 'Base delivery fee',
-                          'per_km_fee_minor' => 'Fee per kilometre',
-                          'minimum_order_minor' => 'Minimum order amount',
-                          'free_delivery_threshold_minor' =>
-                            'Free delivery above (optional)',
-                          'max_delivery_radius_meters' =>
-                            'Maximum radius (metres, optional)',
-                          'max_package_weight_grams' =>
-                            'Maximum weight (grams, optional)',
-                          'max_package_count' => 'Maximum packages (optional)',
-                          'max_volume_ml' => 'Maximum volume (ml, optional)',
-                          'estimated_minutes_base' =>
-                            'Base delivery time (minutes)',
-                          _ => 'Extra minutes per kilometre',
-                        },
-                      ),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                TextField(
-                  controller: reason,
-                  readOnly: !c.canWrite,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Note about this change (optional)',
-                    helperText: 'You can leave this empty.',
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SettingsLink(
-                  'Advanced delivery settings',
-                  Icons.tune_rounded,
-                  color: const Color(0xFF346BA6),
-                  subtitle: 'Zones, pricing, hours, vehicles & fallback',
-                  onTap:
-                      c.loading ||
-                          c.stale ||
-                          c.busy ||
-                          c.attempt.pending != null
-                      ? null
-                      : editAdvanced,
-                ),
-                if (fee == 'ZONE_BASED' &&
-                    (advanced['service_zones'] as List? ?? []).isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
+                if (mode == 'PLATFORM')
+                  const SettingsCard(
                     child: Text(
-                      'Zone pricing needs an eligible enabled zone. Add zones in Advanced delivery settings.',
-                      style: TextStyle(
-                        color: const Color(0xFF986013).forInk(context),
-                      ),
+                      'KarryGo finds an available rider and calculates the delivery fee. Customers see the price before paying. You do not need to set a delivery fee.',
                     ),
                   ),
-                if (c.record?['hybrid_fallback_funding_sponsor'] != null &&
-                    c.record?['hybrid_fallback_funding_sponsor'] != 'VENDOR')
-                  const Text(
-                    'This platform-funded policy is managed by the platform.',
+                if (mode != 'PLATFORM') ...[
+                  const SettingsHeading('Delivery charges'),
+                  const SizedBox(height: 16),
+                  const InputDecorator(
+                    decoration: InputDecoration(labelText: 'Currency'),
+                    child: Text('Nigerian Naira (₦)'),
                   ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: fee,
+                    decoration: const InputDecoration(labelText: 'Fee rule'),
+                    items: [
+                      for (final f in ['FLAT', 'DISTANCE_TIER', 'ZONE_BASED'])
+                        DropdownMenuItem(
+                          value: f,
+                          child: Text(dashboardLabel(f)),
+                        ),
+                    ],
+                    onChanged: c.canWrite
+                        ? (v) => setState(() => fee = v!)
+                        : null,
+                  ),
+                  const SizedBox(height: 16),
+                  for (final e in fields.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: TextField(
+                        controller: e.value,
+                        readOnly: !c.canWrite,
+                        keyboardType: TextInputType.numberWithOptions(
+                          decimal: e.key.endsWith('_minor'),
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(
+                              e.key.endsWith('_minor') ? r'[0-9.]' : r'[0-9]',
+                            ),
+                          ),
+                        ],
+                        decoration: InputDecoration(
+                          labelText: switch (e.key) {
+                            'base_fee_minor' => 'Base delivery fee',
+                            'per_km_fee_minor' => 'Fee per kilometre',
+                            'minimum_order_minor' => 'Minimum order amount',
+                            'free_delivery_threshold_minor' =>
+                              'Free delivery above (optional)',
+                            'max_delivery_radius_meters' =>
+                              'Maximum radius (metres, optional)',
+                            'max_package_weight_grams' =>
+                              'Maximum weight (grams, optional)',
+                            'max_package_count' =>
+                              'Maximum packages (optional)',
+                            'max_volume_ml' => 'Maximum volume (ml, optional)',
+                            'estimated_minutes_base' =>
+                              'Base delivery time (minutes)',
+                            _ => 'Extra minutes per kilometre',
+                          },
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  TextField(
+                    controller: reason,
+                    readOnly: !c.canWrite,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Note about this change (optional)',
+                      helperText: 'You can leave this empty.',
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SettingsLink(
+                    'Advanced delivery settings',
+                    Icons.tune_rounded,
+                    color: const Color(0xFF346BA6),
+                    subtitle: 'Zones, pricing, hours, vehicles & fallback',
+                    onTap:
+                        c.loading ||
+                            c.stale ||
+                            c.busy ||
+                            c.attempt.pending != null
+                        ? null
+                        : editAdvanced,
+                  ),
+                  if (fee == 'ZONE_BASED' &&
+                      (advanced['service_zones'] as List? ?? []).isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Text(
+                        'Zone pricing needs an eligible enabled zone. Add zones in Advanced delivery settings.',
+                        style: TextStyle(
+                          color: const Color(0xFF986013).forInk(context),
+                        ),
+                      ),
+                    ),
+                  if (c.record?['hybrid_fallback_funding_sponsor'] != null &&
+                      c.record?['hybrid_fallback_funding_sponsor'] != 'VENDOR')
+                    const Text(
+                      'This platform-funded policy is managed by the platform.',
+                    ),
+                ],
                 if (c.attempt.pending != null)
                   const Padding(
                     padding: EdgeInsets.only(bottom: 16),
@@ -379,7 +402,7 @@ class _DeliveryPolicyScreenState extends State<DeliveryPolicyScreen> {
                   ),
                 SettingsAction(
                   c.attempt.pending == null
-                      ? 'Review policy'
+                      ? 'Save delivery settings'
                       : 'Retry original policy',
                   busy: c.busy,
                   icon: Icons.local_shipping_outlined,

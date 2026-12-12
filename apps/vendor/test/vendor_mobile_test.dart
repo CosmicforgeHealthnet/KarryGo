@@ -273,6 +273,8 @@ void main() {
     );
     await runtime.start('owner@example.com', email: true);
     await runtime.verify('654321');
+    // Let the signed-in rider-role probe finish before testing an origin change.
+    await Future<void>.delayed(Duration.zero);
     requests.clear();
     await runtime.changeMode(
       VendorDataMode.live,
@@ -284,8 +286,16 @@ void main() {
       VendorDataMode.live,
       origin: 'https://one.vendor.example',
     );
-    expect(requests.single.url.origin, 'https://one.vendor.example');
-    expect(requests.single.url.path, '/api/v1/vendor/auth/refresh');
+    final refresh = requests.where(
+      (request) => request.url.path == '/api/v1/vendor/auth/refresh',
+    );
+    expect(refresh, hasLength(1));
+    expect(
+      requests.every(
+        (request) => request.url.origin == 'https://one.vendor.example',
+      ),
+      isTrue,
+    );
     expect(runtime.page, VendorPage.signedIn);
   });
 
@@ -299,12 +309,12 @@ void main() {
     final runtime = mockRuntime();
     await tester.pumpWidget(VendorMobileApp(runtime: runtime));
     await tester.pumpAndSettle();
-    expect(find.text('Explore Karryam'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
     expect(tester.takeException(), isNull);
     final background = tester
         .widget<Scaffold>(find.byType(Scaffold))
         .backgroundColor;
-    await tester.tap(find.text('Explore Karryam'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('Continue'), findsOneWidget);
     expect(

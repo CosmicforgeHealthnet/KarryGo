@@ -46,6 +46,8 @@ dependencies:
 
   cosmicforge_logistics_api_core:
     path: ../../packages/api_core
+  karryam_chat:
+    path: ../../packages/karryam_chat
 
   # Live vehicle tracking: smooth marker movement and trip progress. The core
   # is map-engine agnostic; the _google_maps package binds it to the Maps SDK
@@ -66,6 +68,7 @@ dependencies:
   crypto: ^3.0.8
   share_plus: ^12.0.2
   flutter_timezone: ^5.1.1
+  geocoding: 5.0.1
 
 dev_dependencies:
   flutter_test:
@@ -94,6 +97,7 @@ flutter:
     - assets/figma/
     - assets/food/
     - assets/services/
+    - assets/home/
     - assets/branding/
     - assets/onboarding/everyday.png
     - assets/onboarding/ride.png

@@ -256,6 +256,12 @@ class DispatchBooking {
   final String packageDesc;
   final double? packageWeight;
   final String packageType;
+
+  /// Commerce pickup belongs to the shop, not the recipient customer.
+  bool get isShopDelivery => const {
+    'commerce',
+    'commerce_manifest',
+  }.contains(packageType.trim().toLowerCase());
   final String packageSize;
   final bool isFragile;
   final String serviceTier;

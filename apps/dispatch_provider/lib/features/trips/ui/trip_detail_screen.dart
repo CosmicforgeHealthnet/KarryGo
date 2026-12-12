@@ -281,7 +281,10 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                 () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => ProofOfDeliveryScreen(trip: t),
+                    builder: (_) => ProofOfDeliveryScreen(
+                      trip: t,
+                      controller: widget.controller,
+                    ),
                   ),
                 ),
               ),

@@ -7,28 +7,17 @@ void main() {
   final problems = kReleaseMode
       ? CustomerAppConfig.fromEnvironment().releaseProblems()
       : const <String>[];
-  runApp(problems.isEmpty ? const CustomerExperience() : _MisconfiguredBuild(problems));
+  runApp(
+    problems.isEmpty
+        ? const CustomerExperience()
+        : _MisconfiguredBuild(problems),
+  );
 }
 
-class CustomerExperience extends StatefulWidget {
+class CustomerExperience extends StatelessWidget {
   const CustomerExperience({super.key});
   @override
-  State<CustomerExperience> createState() => _CustomerExperienceState();
-}
-
-class _CustomerExperienceState extends State<CustomerExperience> {
-  bool _mock = !kReleaseMode && const bool.fromEnvironment('CUSTOMER_MOCK');
-  int _revision = 0;
-  @override
-  Widget build(BuildContext context) => CustomerApp(
-    key: ValueKey('$_mock:$_revision'),
-    mock: _mock,
-    onSourceChanged: (mock) => setState(() {
-      _mock = mock;
-      _revision++;
-    }),
-    onReplay: () => setState(() => _revision++),
-  );
+  Widget build(BuildContext context) => const CustomerApp();
 }
 
 /// A release build made without production settings cannot reach any server,
@@ -47,8 +36,10 @@ class _MisconfiguredBuild extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            const Text('This build is not configured',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            const Text(
+              'This build is not configured',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 12),
             for (final problem in problems) Text('• $problem'),
           ],

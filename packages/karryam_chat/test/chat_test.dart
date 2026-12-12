@@ -42,6 +42,7 @@ void main() {
     test('a refused send is "gone" only when the chat ended', () {
       expect(CfMeetException(409, 'CONVERSATION_NOT_ACTIVE').gone, isTrue);
       expect(CfMeetException(404, 'NOT_FOUND').gone, isTrue);
+      expect(CfMeetException(409, 'ATTACHMENT_NOT_READY').gone, isFalse);
       expect(CfMeetException(503, 'UNAVAILABLE').gone, isFalse);
       expect(CfMeetException(429, 'RATE_LIMITED').gone, isFalse);
     });

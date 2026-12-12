@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -255,6 +256,8 @@ class _TripSheet extends StatelessWidget {
                 KHeading(title: heading, subtitle: subtitle),
                 const SizedBox(height: 18),
                 _StageTracker(status: status),
+                // The customer (or fleet), with Message and Call.
+                const ChatContactsCard(margin: EdgeInsets.only(top: 14)),
                 if (_cargoAboard) ...[
                   const SizedBox(height: 14),
                   _ProgressBar(progress: _tripProgress(status)),

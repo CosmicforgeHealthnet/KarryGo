@@ -307,138 +307,140 @@ class _StaffSettingsScreenState extends State<StaffSettingsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Staff access')),
-    body: AnimatedBuilder(
-      animation: c,
-      builder: (context, _) => RefreshIndicator(
-        onRefresh: load,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            if (loading) const PremiumSkeleton(rows: 2),
-            if (error != null) SettingsNote(error!),
-            if (error != null || c.stale)
-              SettingsAction(
-                'Refresh',
-                secondary: true,
-                onPressed: loading || c.busy ? null : load,
-              ),
-            if (record != null) ...[
-              SettingsCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const SettingsEmblem(SettingsKind.staff),
-                        const Spacer(),
-                        SettingsStatus(record!['status']),
-                      ],
-                    ),
-                    const SizedBox(height: 22),
-                    SettingsHeading(own ? 'Your staff access' : 'Staff member'),
-                    if ('${record!['phone'] ?? ''}'.isNotEmpty)
-                      SettingsFact(
-                        'Phone',
-                        '${record!['phone']}'.startsWith('+234')
-                            ? '0${'${record!['phone']}'.substring(4)}'
-                            : record!['phone'],
-                      ),
-                    if ('${record!['email'] ?? ''}'.isNotEmpty)
-                      SettingsFact('Email', record!['email']),
-                    if (record!['suspended_reason']?.toString().isNotEmpty ==
-                        true)
-                      SettingsFact(
-                        'Suspension reason',
-                        record!['suspended_reason'],
-                      ),
-                  ],
+  Widget build(BuildContext context) {
+    final phone = '${record?['phone'] ?? ''}';
+    final email = '${record?['email'] ?? ''}';
+    final name =
+        [record?['display_name'], record?['full_name'], record?['name']]
+            .map((v) => v?.toString() ?? '')
+            .firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    final active = record?['status'] == 'active';
+    return Scaffold(
+      backgroundColor: KarryamColors.canvas.forSurface(context),
+      appBar: AppBar(title: Text(own ? 'Your access' : 'Staff member')),
+      body: AnimatedBuilder(
+        animation: c,
+        builder: (context, _) => RefreshIndicator(
+          onRefresh: load,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              if (loading && record == null) const PremiumSkeleton(rows: 2),
+              if (error != null) SettingsNote(error!),
+              if (error != null || c.stale)
+                SettingsAction(
+                  'Try again',
+                  secondary: true,
+                  onPressed: loading || c.busy ? null : load,
                 ),
-              ),
-              const SizedBox(height: 24),
-              const SettingsHeading('Assigned roles'),
-              for (final row in assignments)
+              if (record != null) ...[
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: SettingsCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.admin_panel_settings_outlined,
-                          color: (settingsAccent(
-                            SettingsKind.roles,
-                          )).forInk(context),
+                  padding: const EdgeInsets.only(bottom: 22),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              own
+                                  ? 'You'
+                                  : name.isNotEmpty
+                                  ? name
+                                  : 'Staff member',
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -.5,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              [
+                                if (phone.isNotEmpty)
+                                  phone.startsWith('+234')
+                                      ? '0${phone.substring(4)}'
+                                      : phone,
+                                if (email.isNotEmpty) email,
+                              ].join(' · '),
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: settingsMuted(context),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 14),
-                        Text(
-                          label(roles, row['role_id'], 'name'),
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(label(branches, row['branch_id'], 'display_name')),
-                        const SizedBox(height: 18),
-                        SettingsAction(
-                          'Remove role',
-                          secondary: true,
-                          danger: true,
-                          icon: Icons.remove_circle_outline,
-                          onPressed:
-                              !loading &&
-                                  c.allowed(
-                                    'DELETE',
-                                    '/api/v1/vendor/assignments/{id}',
-                                  )
-                              ? () => remove(row)
-                              : null,
-                        ),
-                      ],
-                    ),
+                      ),
+                      SettingsStatus(record!['status']),
+                    ],
                   ),
                 ),
-              if (assignments.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 24),
-                  child: Text('No roles assigned.'),
+                if (record!['suspended_reason']?.toString().isNotEmpty == true)
+                  SettingsNote(
+                    'Access paused: ${record!['suspended_reason']}',
+                    warning: true,
+                  ),
+                SettingsGroup(
+                  title: 'What they can do',
+                  children: [
+                    for (final row in assignments)
+                      SettingsRow(
+                        label(roles, row['role_id'], 'name'),
+                        subtitle:
+                            'At ${label(branches, row['branch_id'], 'display_name')}',
+                        trailing: 'Remove',
+                        onTap:
+                            !loading &&
+                                c.allowed(
+                                  'DELETE',
+                                  '/api/v1/vendor/assignments/{id}',
+                                )
+                            ? () => remove(row)
+                            : null,
+                      ),
+                    SettingsRow(
+                      assignments.isEmpty ? 'Give them a role' : 'Add a role',
+                      subtitle: assignments.isEmpty
+                          ? 'They can\'t do anything until you do'
+                          : 'Let them do more, or at another branch',
+                      onTap:
+                          !loading &&
+                              !c.busy &&
+                              c.allowed(
+                                'POST',
+                                '/api/v1/vendor/roles/{id}/assign',
+                              )
+                          ? assign
+                          : null,
+                    ),
+                  ],
                 ),
-              SettingsAction(
-                'Assign role',
-                icon: Icons.add_rounded,
-                busy: c.busy,
-                onPressed:
-                    !loading &&
-                        c.allowed('POST', '/api/v1/vendor/roles/{id}/assign')
-                    ? assign
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              SettingsAction(
-                record!['status'] == 'active'
-                    ? 'Suspend access'
-                    : 'Reactivate access',
-                secondary: true,
-                danger: record!['status'] == 'active',
-                icon: record!['status'] == 'active'
-                    ? Icons.person_off_outlined
-                    : Icons.person_add_alt_1_outlined,
-                onPressed:
-                    !loading &&
-                        c.allowed(
-                          'PUT',
-                          '${c.detail}/${record!['status'] == 'active' ? 'suspend' : 'reactivate'}',
-                        )
-                    ? status
-                    : null,
-              ),
+                if (!own)
+                  SettingsGroup(
+                    children: [
+                      SettingsRow(
+                        active ? 'Pause their access' : 'Restore their access',
+                        subtitle: active
+                            ? 'They can\'t sign in until you restore it'
+                            : 'Let them sign in again',
+                        danger: active,
+                        onTap:
+                            !loading &&
+                                c.allowed(
+                                  'PUT',
+                                  '${c.detail}/${active ? 'suspend' : 'reactivate'}',
+                                )
+                            ? status
+                            : null,
+                      ),
+                    ],
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

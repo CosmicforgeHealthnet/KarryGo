@@ -12,11 +12,11 @@ const riderActions = <String, List<String>>{
   'IN_CUSTODY': ['start-receiver'],
   'EN_ROUTE_RECEIVER': ['arrive-receiver'],
   'ARRIVED_RECEIVER': ['complete-delivery', 'receiver-unavailable'],
-  'RECEIVER_UNAVAILABLE': ['start-receiver', 'return'],
+  'RECEIVER_UNAVAILABLE': ['start-receiver', 'start-return'],
   'COMPLETED': [],
   'RETURNED': [],
   'PLANNED': [],
-  'RETURNING': [],
+  'RETURNING': ['return'],
   'FAILED': [],
   'FALLBACK_STARTED': [],
   'FALLBACK_COMPLETED': [],
@@ -30,6 +30,18 @@ class RiderWorkspaceController extends ChangeNotifier {
   final DeliveryAttempt attempt;
   List<JsonObject> missions = [], branches = [];
   JsonObject? record, availability;
+
+  /// The rider's live pickup code, shown to branch staff before they hand
+  /// over the order. Read fresh each time, never stored.
+  JsonObject? pickupCode;
+  String? pickupCodeError;
+  JsonObject? returnCode;
+  String? returnCodeError;
+  static const pickupStages = {
+    'ACKNOWLEDGED',
+    'EN_ROUTE_PICKUP',
+    'ARRIVED_PICKUP',
+  };
   bool loading = false,
       busy = false,
       stale = true,
@@ -71,6 +83,47 @@ class RiderWorkspaceController extends ChangeNotifier {
     }
   }
 
+  Future<void> _loadPickupCode() async {
+    pickupCode = null;
+    pickupCodeError = null;
+    if (id == null || !pickupStages.contains(record?['stage'])) return;
+    try {
+      final r = await attempt.app.deliveryApi.request(
+        'GET',
+        '/api/v1/vendor/delivery/rider/missions/{missionId}/pickup-code',
+        pathParameters: {'missionId': id!},
+      );
+      final otp = r.object['otp'];
+      if (otp is String && otp.isNotEmpty) pickupCode = r.object;
+    } catch (_) {
+      pickupCodeError =
+          'Your pickup code could not be loaded. Pull to refresh at the branch.';
+    }
+  }
+
+  Future<void> _loadReturnCode() async {
+    returnCode = null;
+    returnCodeError = null;
+    if (id == null || record?['stage'] != 'RETURNING') {
+      return;
+    }
+    try {
+      final response = await attempt.app.deliveryApi.request(
+        'GET',
+        '/api/v1/vendor/delivery/rider/missions/{missionId}/return-code',
+        pathParameters: {'missionId': id!},
+      );
+      final otp = response.object['otp'];
+      if (otp is! String || otp.isEmpty) {
+        throw const FormatException('Missing return code');
+      }
+      returnCode = response.object;
+    } catch (_) {
+      returnCodeError =
+          'Your return code could not be loaded. Pull to refresh at the branch.';
+    }
+  }
+
   Future<void> load() async {
     if (loading || busy || disposed) return;
     loading = true;
@@ -90,6 +143,8 @@ class RiderWorkspaceController extends ChangeNotifier {
         );
         validateRuntime(r.object);
         record = r.object;
+        await _loadPickupCode();
+        await _loadReturnCode();
       } else {
         final r = await attempt.app.deliveryApi.request(
           'GET',
@@ -173,9 +228,7 @@ class RiderWorkspaceController extends ChangeNotifier {
     if (attempt.pending == null && !actions.contains(action)) return false;
     if (attempt.pending == null &&
         ['complete-delivery', 'return'].contains(action) &&
-        (evidence?.trim().isNotEmpty != true ||
-            !['OTP', 'QR'].contains(method) ||
-            credential?.isNotEmpty != true)) {
+        (!['OTP', 'QR'].contains(method) || credential?.isNotEmpty != true)) {
       return false;
     }
     if (attempt.pending == null &&
@@ -206,6 +259,7 @@ class RiderWorkspaceController extends ChangeNotifier {
       try {
         validateRuntime(value);
         record = value;
+        await _loadReturnCode();
         success = true;
       } catch (_) {
         error = 'The action was accepted. Refresh to load its latest status.';

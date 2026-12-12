@@ -1,3 +1,5 @@
+import '../../../shared/location_address.dart';
+import 'device_address_lookup.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
@@ -24,12 +26,39 @@ class PlacesApiException implements Exception {
 }
 
 class PlacesApi {
-  const PlacesApi({required this.apiKey});
+  const PlacesApi({
+    required this.apiKey,
+    this.deviceAddressLookup,
+    this.devicePlaceSearch,
+  });
 
   final String apiKey;
+  final DeviceAddressLookup? deviceAddressLookup;
+  final DevicePlaceSearch? devicePlaceSearch;
 
   /// Autocomplete using the Places API (New).
   Future<List<PlaceSuggestion>> autocomplete(String query) async {
+    if (query.trim().isEmpty) return const [];
+    try {
+      return await _googleAutocomplete(query);
+    } on PlacesApiException {
+      final places = await (devicePlaceSearch ?? searchDevicePlaces)(
+        query,
+      ).timeout(const Duration(seconds: 6), onTimeout: () => const []);
+      if (places.isEmpty) rethrow;
+      return places
+          .where((place) => isReadableAddress(place.address))
+          .map(
+            (place) => PlaceSuggestion(
+              placeId: 'device:${place.latitude},${place.longitude}',
+              description: place.address,
+            ),
+          )
+          .toList();
+    }
+  }
+
+  Future<List<PlaceSuggestion>> _googleAutocomplete(String query) async {
     if (query.trim().isEmpty) return const [];
     if (apiKey.isEmpty) {
       throw const PlacesApiException(
@@ -112,6 +141,19 @@ class PlacesApi {
 
   /// Fetch coordinates for a place using the Places API (New).
   Future<({double lat, double lng})?> getLatLng(String placeId) async {
+    if (placeId.startsWith('device:')) {
+      final parts = placeId.substring(7).split(',');
+      if (parts.length != 2) return null;
+      final lat = double.tryParse(parts[0]), lng = double.tryParse(parts[1]);
+      if (lat == null ||
+          lng == null ||
+          !lat.isFinite ||
+          !lng.isFinite ||
+          lat.abs() > 90 ||
+          lng.abs() > 180)
+        return null;
+      return (lat: lat, lng: lng);
+    }
     if (apiKey.isEmpty) return null;
     final uri = Uri.https(
       'places.googleapis.com',
@@ -165,6 +207,15 @@ class PlacesApi {
   ///
   /// Returns null only when both fail, so callers still need a label for that.
   Future<String?> reverseGeocode(double lat, double lng) async {
+    try {
+      final address = await (deviceAddressLookup ?? lookupDeviceAddress)(
+        lat,
+        lng,
+      ).timeout(const Duration(seconds: 5));
+      if (address != null && isReadableAddress(address)) return address.trim();
+    } catch (_) {
+      // Continue with the web service when the platform cannot answer.
+    }
     if (apiKey.isEmpty) return null;
     return await _reverseGeocodeViaGeocoding(lat, lng) ??
         await _reverseGeocodeViaPlaces(lat, lng);
@@ -235,11 +286,7 @@ class PlacesApi {
     try {
       response = await http.get(uri).timeout(const Duration(seconds: 8));
     } catch (e) {
-      developer.log(
-        'Reverse geocode network error',
-        name: 'PlacesApi',
-        error: e,
-      );
+      developer.log('Reverse geocode network error', name: 'PlacesApi');
       return null;
     }
     if (response.statusCode != 200) return null;
@@ -252,7 +299,8 @@ class PlacesApi {
     }
     final results = body['results'] as List<dynamic>? ?? [];
     if (results.isEmpty) return null;
-    return (results.first as Map<String, dynamic>)['formatted_address']
-        as String?;
+    final address =
+        (results.first as Map<String, dynamic>)['formatted_address'] as String?;
+    return address != null && isReadableAddress(address) ? address : null;
   }
 }

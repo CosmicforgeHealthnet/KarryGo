@@ -27,8 +27,20 @@ class CatalogueField {
     this.builder,
     this.readOnly = false,
     this.allowClear = false,
+    this.hint,
+    this.example,
+    this.emptyChoiceHint,
   });
   final String key, label, section;
+
+  /// One short grey line under the field explaining what it is for.
+  final String? hint;
+
+  /// Placeholder shown while the field is empty, e.g. "e.g. Drinks".
+  final String? example;
+
+  /// Shown when a choice field has nothing to choose from yet.
+  final String? emptyChoiceHint;
   final CatalogueInput type;
   final bool required, readOnly, allowClear;
   final int? maxLength;
@@ -37,6 +49,9 @@ class CatalogueField {
   final String? source;
   final Widget Function(BuildContext, Object?, ValueChanged<Object?>?)? builder;
 }
+
+/// Optional fields share one section that starts collapsed.
+const moreDetailsSection = 'More details (optional)';
 
 const shopModels = [
   'SUPERMARKET',
@@ -119,7 +134,7 @@ List<CatalogueField> catalogueFields(
       description,
       const CatalogueField(
         'base_price_minor',
-        'Base price',
+        'Price',
         type: CatalogueInput.money,
         required: true,
         section: 'Pricing',
@@ -141,7 +156,7 @@ List<CatalogueField> catalogueFields(
       name,
       const CatalogueField(
         'price_override_minor',
-        'Price override',
+        'Price for this option',
         type: CatalogueInput.money,
         section: 'Pricing',
       ),
@@ -151,14 +166,14 @@ List<CatalogueField> catalogueFields(
       description,
       const CatalogueField(
         'min_select',
-        'Minimum selections',
+        'Choose at least',
         type: CatalogueInput.integer,
         required: true,
         section: 'Selection rules',
       ),
       const CatalogueField(
         'max_select',
-        'Maximum selections',
+        'Choose up to',
         type: CatalogueInput.integer,
         required: true,
         min: 1,
@@ -169,14 +184,21 @@ List<CatalogueField> catalogueFields(
       name,
       const CatalogueField(
         'price_delta_minor',
-        'Price adjustment',
+        'Extra charge',
         type: CatalogueInput.money,
         required: true,
         section: 'Pricing',
       ),
     ],
     CatalogueKind.categories => [
-      const CatalogueField('name', 'Name', required: true, maxLength: 120),
+      const CatalogueField(
+        'name',
+        'Name',
+        required: true,
+        maxLength: 120,
+        hint: 'Group your products like shop aisles.',
+        example: 'e.g. Drinks, Rice & grains, Cleaning',
+      ),
       const CatalogueField('slug', 'Slug', maxLength: 160),
       description,
       const CatalogueField(
@@ -197,6 +219,7 @@ List<CatalogueField> catalogueFields(
         'Product name',
         required: true,
         maxLength: 200,
+        example: 'e.g. Peak Milk 400g',
       ),
       description,
       const CatalogueField(
@@ -205,50 +228,58 @@ List<CatalogueField> catalogueFields(
         source: 'category_ref',
         type: CatalogueInput.choice,
         required: true,
+        hint: 'Which aisle is this in?',
+        emptyChoiceHint:
+            'No categories yet. Create one first under Categories, e.g. Drinks.',
       ),
       const CatalogueField(
         'product_class',
-        'Product class',
+        'Product type',
         type: CatalogueInput.choice,
         required: true,
         options: productClasses,
+        hint: 'Helps riders handle it correctly, e.g. Frozen.',
       ),
       const CatalogueField(
         'brand',
         'Brand',
         maxLength: 120,
-        section: 'Product information',
+        section: moreDetailsSection,
+        example: 'e.g. Peak',
       ),
       const CatalogueField(
         'manufacturer',
         'Manufacturer',
         maxLength: 160,
-        section: 'Product information',
+        section: moreDetailsSection,
       ),
       const CatalogueField(
         'origin_country',
-        'Country of origin (two-letter code)',
+        'Country of origin',
         maxLength: 2,
-        section: 'Product information',
+        section: moreDetailsSection,
+        hint: 'Two-letter code, e.g. NG',
       ),
       const CatalogueField(
         'regulatory_reference',
-        'Regulatory reference',
+        'Regulatory number',
         maxLength: 80,
-        section: 'Product information',
+        section: moreDetailsSection,
+        hint: 'NAFDAC or SON number, if your product has one.',
       ),
       const CatalogueField(
         'manufacturer_code',
-        'Manufacturer code',
+        'Barcode',
         maxLength: 120,
-        section: 'Product information',
+        section: moreDetailsSection,
+        hint: 'The barcode number on the pack.',
       ),
       const CatalogueField(
         'operating_models',
-        'Operating models',
+        'Where it is sold',
         type: CatalogueInput.multi,
         options: shopModels,
-        section: 'Selling',
+        section: moreDetailsSection,
       ),
     ],
     CatalogueKind.shopVariants => [

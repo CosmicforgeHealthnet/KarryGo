@@ -20,6 +20,27 @@ import 'package:vendor/features/handover/models/handover_models.dart';
 import 'dashboard_test.dart' show dashboardRuntime, flush;
 
 void main() {
+  testWidgets('Completed food orders have no preparation timing action', (
+    tester,
+  ) async {
+    final r = (await tester.runAsync(() => dashboardRuntime()))!;
+    addTearDown(r.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: vendorTheme(),
+        home: OrderDetailScreen(
+          runtime: r,
+          id: 'demo-order-1044',
+          onChanged: () {},
+        ),
+      ),
+    );
+    await flush(tester);
+    expect(find.text('Food preparation'), findsNothing);
+    expect(find.text('Set ready time or report a delay'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'food transitions persist and platform delivery stays with its executor',
     () async {

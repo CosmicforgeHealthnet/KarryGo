@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../cfmeet/photo_format.dart';
+
 import '../cfmeet/cfmeet_api.dart';
 import '../cfmeet/cfmeet_realtime.dart';
 import '../chat_backend.dart';
@@ -373,7 +375,7 @@ class ChatRoomController extends ChangeNotifier {
       replyToId: replyTo?.id,
       bytes: bytes,
       kind: 'IMAGE',
-      mediaType: mediaType,
+      mediaType: photoMediaType(bytes, mediaType),
       fileName: fileName,
     ),
   );
@@ -412,11 +414,12 @@ class ChatRoomController extends ChangeNotifier {
           mediaType: message.mediaType!,
           fileName: message.fileName!,
           durationMs: message.durationMs,
+          currentToken: session.clientToken,
         );
         _bytes[message.attachmentId!] = message.bytes!;
       }
       final sent = await session.api.send(
-        token,
+        await session.clientToken(),
         conversationId,
         clientMessageId: message.clientMessageId,
         text: message.text,

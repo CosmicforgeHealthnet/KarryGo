@@ -1,3 +1,5 @@
+import 'package:karryam_chat/karryam_chat.dart';
+import '../features/chat/vendor_chat_backend.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -65,6 +67,23 @@ class VendorRuntime extends ChangeNotifier {
   http.Client? get mockUploadTransport =>
       mode == VendorDataMode.mock ? _transport : null;
   VendorApp get backend => _app!;
+
+  /// Customer chat and calls for the selected branch; live only while signed
+  /// in to the live service.
+  ChatHub? chat;
+
+  /// The staff member's own chats as a rider (customer and branch, per
+  /// delivery). Connected only for staff who are riders at some branch.
+  ChatHub? riderChat;
+
+  /// Whether the signed-in staff member is a rider, by staff id; null while
+  /// unknown. Checked once per sign-in.
+  final Map<String, bool> _riderStaff = {};
+
+  /// When each staff member's rider status was last looked at, and whether a
+  /// look is under way, so it is re-checked now and then but never in a loop.
+  final Map<String, DateTime> _riderCheckedAt = {};
+  final Set<String> _riderChecking = {};
   VendorAuthController get auth => backend.auth;
   bool get busy => _working || (_app?.auth.busy ?? false);
   int get remainingSeconds => _secondsUntil(_expiresAt);
@@ -103,6 +122,12 @@ class VendorRuntime extends ChangeNotifier {
     _ticker?.cancel();
     _emit();
     _app?.auth.removeListener(_emit);
+    chat?.dispose();
+    chat = null;
+    riderChat?.dispose();
+    riderChat = null;
+    _riderStaff.clear();
+    _riderCheckedAt.clear();
     _app?.dispose();
     _app = null;
     _transport?.close();
@@ -123,6 +148,15 @@ class VendorRuntime extends ChangeNotifier {
         httpClient: _transport,
       );
       revision++;
+      chat = ChatHub(
+        storage: VendorChatStorage(preferences),
+        copy: ChatCopy.vendor,
+      );
+      riderChat = ChatHub(
+        storage: VendorChatStorage(preferences),
+        copy: ChatCopy.rider,
+      );
+      backend.scope.addListener(_syncChat);
       auth.addListener(_emit);
       await backend.initialize();
       if (_disposed) return;
@@ -270,6 +304,8 @@ class VendorRuntime extends ChangeNotifier {
 
   Future<void> signOut() async {
     if (busy) return;
+    await chat?.hangUpCalls();
+    await riderChat?.hangUpCalls();
     await _perform(() async {
       try {
         await auth.logout();
@@ -390,7 +426,67 @@ class VendorRuntime extends ChangeNotifier {
   }
 
   void _emit() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _syncChat();
+    notifyListeners();
+  }
+
+  /// Chat follows the selected branch while signed in to the live service,
+  /// and stops on sign-out.
+  void _syncChat() {
+    final hub = chat, app = _app;
+    if (hub == null || app == null) return;
+    final branch = app.scope.branchId;
+    final live =
+        page == VendorPage.signedIn &&
+        mode == VendorDataMode.live &&
+        app.auth.session != null;
+    unawaited(
+      hub.connect(
+        live && branch != null ? VendorChatBackend(app.chatApi, branch) : null,
+      ),
+    );
+    final riderHub = riderChat;
+    final staffId = app.auth.session?.staffId;
+    if (riderHub == null) return;
+    if (!live || staffId == null) {
+      unawaited(riderHub.connect(null));
+      return;
+    }
+    if (_riderStaff[staffId] == true) {
+      unawaited(riderHub.connect(VendorRiderChatBackend(app.chatApi, staffId)));
+    } else {
+      unawaited(riderHub.connect(null));
+    }
+    // A rider role can be given or taken away while signed in: look again
+    // every 15 minutes (a minute after a failed look).
+    final checked = _riderCheckedAt[staffId];
+    final wait = _riderStaff.containsKey(staffId)
+        ? const Duration(minutes: 15)
+        : const Duration(minutes: 1);
+    if (!_riderChecking.contains(staffId) &&
+        (checked == null || DateTime.now().difference(checked) >= wait)) {
+      unawaited(_checkRider(app, staffId));
+    }
+  }
+
+  /// One quiet look at whether the staff member rides for any branch; only
+  /// riders get a rider chat connection. A failed look keeps the last answer.
+  Future<void> _checkRider(VendorApp app, String staffId) async {
+    _riderChecking.add(staffId);
+    _riderCheckedAt[staffId] = DateTime.now();
+    try {
+      final r = await app.deliveryApi.getDeliveryRiderBranches(
+        query: {'limit': '1'},
+      );
+      final items = r.object['items'];
+      _riderStaff[staffId] = items is List && items.isNotEmpty;
+    } catch (_) {
+      return;
+    } finally {
+      _riderChecking.remove(staffId);
+    }
+    if (!_disposed) _syncChat();
   }
 
   @override
@@ -398,6 +494,8 @@ class VendorRuntime extends ChangeNotifier {
     _disposed = true;
     _ticker?.cancel();
     _app?.auth.removeListener(_emit);
+    chat?.dispose();
+    riderChat?.dispose();
     _app?.dispose();
     _transport?.close();
     super.dispose();

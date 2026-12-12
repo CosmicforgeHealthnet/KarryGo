@@ -24,6 +24,7 @@ class ChatHub extends ChangeNotifier {
   ChatInboxController? inbox;
   CallController? calls;
   Future<void> _switching = Future.value();
+  bool _disposed = false;
 
   /// Total unread messages, for badges.
   int get unread => inbox?.totalUnread ?? 0;
@@ -34,6 +35,7 @@ class ChatHub extends ChangeNotifier {
   /// Starts chat for [backend]'s account, or stops it when null. Connecting
   /// the account that is already connected does nothing.
   Future<void> connect(ChatBackend? backend) {
+    if (_disposed) return Future.value();
     if (backend?.accountKey == accountKey &&
         (backend == null) == (session == null)) {
       return _switching;
@@ -42,6 +44,7 @@ class ChatHub extends ChangeNotifier {
   }
 
   Future<void> _switchTo(ChatBackend? backend) async {
+    if (_disposed) return;
     final oldSession = session, oldInbox = inbox, oldCalls = calls;
     session = null;
     inbox = null;
@@ -53,7 +56,7 @@ class ChatHub extends ChangeNotifier {
     oldCalls?.dispose();
     oldInbox?.dispose();
     await oldSession?.close();
-    if (backend == null) return;
+    if (_disposed || backend == null) return;
 
     final next = ChatSession(backend: backend, storage: _storage);
     final nextInbox = ChatInboxController(session: next);
@@ -63,7 +66,7 @@ class ChatHub extends ChangeNotifier {
     calls = nextCalls..addListener(notifyListeners);
     notifyListeners();
     await nextInbox.start();
-    if (session == next) await nextCalls.start();
+    if (!_disposed && session == next) await nextCalls.start();
   }
 
   /// Hangs up a live call while the account can still tell the server. Apps
@@ -76,7 +79,19 @@ class ChatHub extends ChangeNotifier {
 
   @override
   void dispose() {
-    unawaited(connect(null));
+    _disposed = true;
+    final oldSession = session, oldInbox = inbox, oldCalls = calls;
+    session = null;
+    inbox = null;
+    calls = null;
+    oldInbox?.removeListener(notifyListeners);
+    oldCalls?.removeListener(notifyListeners);
+    oldInbox?.dispose();
+    if (oldCalls != null) {
+      unawaited(oldCalls.close());
+      oldCalls.dispose();
+    }
+    if (oldSession != null) unawaited(oldSession.close());
     super.dispose();
   }
 }

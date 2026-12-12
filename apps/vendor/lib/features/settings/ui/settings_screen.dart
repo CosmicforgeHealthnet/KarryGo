@@ -41,12 +41,16 @@ class SettingsHub extends StatelessWidget {
     required this.onSignOut,
     required this.onChanged,
     this.branchName,
+    this.food = false,
   });
   final VendorRuntime runtime;
   final JsonObject business;
   final VoidCallback onSetup, onBranches, onSettings, onSignOut;
   final Future<void> Function() onChanged;
   final String? branchName;
+
+  /// Food businesses also get the kitchen tools.
+  final bool food;
   Future<void> _open(BuildContext context, SettingsKind kind) async {
     await Navigator.push(
       context,
@@ -55,195 +59,288 @@ class SettingsHub extends StatelessWidget {
     await onChanged();
   }
 
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SettingsLink(
-        'My access',
-        Icons.verified_user_outlined,
-        color: KarryamColors.tealInk.forInk(context),
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(CurrentAccessScreen(runtime: runtime)),
+  void _push(BuildContext context, Widget screen) =>
+      Navigator.push(context, setupRoute<void>(screen));
+
+  /// Opens the store's main brand; a business without one starts by
+  /// creating it.
+  Future<void> _storeProfile(BuildContext context) async {
+    final brands = SettingsController(runtime.backend, SettingsKind.brands);
+    await brands.load();
+    brands.dispose();
+    if (!context.mounted) return;
+    if (brands.rows.isEmpty) {
+      await _open(context, SettingsKind.brands);
+      return;
+    }
+    await Navigator.push(
+      context,
+      setupRoute<void>(
+        SettingsRecordScreen(
+          runtime: runtime,
+          kind: SettingsKind.brands,
+          record: brands.rows.first,
         ),
       ),
-      const SizedBox(height: 16),
-      const SettingsHeading('Business settings'),
-      SettingsCard(
-        color: Color(0xFFE8F4EF).forInk(context),
-        child: Row(
-          children: [
-            const SettingsEmblem(SettingsKind.profile, size: 76),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    business['trading_name']?.toString().isNotEmpty == true
-                        ? business['trading_name'].toString()
-                        : business['legal_name']?.toString() ?? 'Your business',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.5,
+    );
+    await onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = business['trading_name']?.toString().isNotEmpty == true
+        ? business['trading_name'].toString()
+        : business['legal_name']?.toString() ?? 'Your business';
+    final appearance = AppearanceScope.maybeOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 22),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 9),
-                  if (business['status'] != null)
-                    SettingsStatus(business['status']),
-                ],
+                    if (branchName != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        branchName!,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: settingsMuted(context),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
+              if (business['status'] != null)
+                SettingsStatus(business['status']),
+            ],
+          ),
+        ),
+        SettingsGroup(
+          title: 'Your business',
+          children: [
+            SettingsRow(
+              'Store profile',
+              subtitle: 'Your name, logo and cover photo customers see',
+              onTap: () => _storeProfile(context),
+            ),
+            SettingsRow(
+              'Branches & opening hours',
+              subtitle: 'Your addresses and when each one takes orders',
+              onTap: () => _open(context, SettingsKind.branches),
+            ),
+            SettingsRow(
+              'Switch branch',
+              subtitle: 'See orders and stock for another branch',
+              onTap: onBranches,
+            ),
+            SettingsRow(
+              'Verification & payouts',
+              subtitle: 'Documents and the bank account you get paid into',
+              onTap: onSetup,
             ),
           ],
         ),
-      ),
-      const SizedBox(height: 24),
-      for (final kind in [
-        SettingsKind.profile,
-        SettingsKind.brands,
-        SettingsKind.branches,
-        SettingsKind.capabilities,
-        SettingsKind.staff,
-        SettingsKind.roles,
-      ])
-        SettingsLink(
-          switch (kind) {
-            SettingsKind.profile => 'Business profile',
-            SettingsKind.brands => 'Brands',
-            SettingsKind.branches => 'Branches',
-            SettingsKind.capabilities => 'Business types',
-            SettingsKind.staff => 'Team',
-            SettingsKind.roles => 'Roles & permissions',
-          },
-          settingsIcon(kind),
-          color: (settingsAccent(kind)).forInk(context),
-          onTap: () => _open(context, kind),
+        SettingsGroup(
+          title: 'People',
+          children: [
+            SettingsRow(
+              'Staff',
+              subtitle: 'Invite your team and choose what each person can do',
+              onTap: () => _open(context, SettingsKind.staff),
+            ),
+            SettingsRow(
+              'Customers',
+              subtitle: 'People who have ordered from you',
+              onTap: () => _push(context, CrmHub(runtime: runtime)),
+            ),
+          ],
         ),
-      const SizedBox(height: 12),
-      SettingsLink(
-        'Customers & relationships',
-        Icons.people_outline_rounded,
-        onTap: () =>
-            Navigator.push(context, setupRoute<void>(CrmHub(runtime: runtime))),
-      ),
-      SettingsLink(
-        'Pastry & bakery',
-        Icons.bakery_dining_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(PastryHub(runtime: runtime)),
+        SettingsGroup(
+          title: 'Selling',
+          children: [
+            SettingsRow(
+              'Discounts & offers',
+              subtitle: 'Price cuts and promo codes customers use at checkout',
+              onTap: () =>
+                  _push(context, PromotionsWorkspaceScreen(runtime: runtime)),
+            ),
+            if (food)
+              SettingsRow(
+                'Kitchen tools',
+                subtitle: 'Recipes, ingredients and preparation costs',
+                onTap: () =>
+                    _push(context, _KitchenToolsScreen(runtime: runtime)),
+              ),
+          ],
         ),
-      ),
-      SettingsLink(
-        'Cloud kitchen',
-        Icons.soup_kitchen_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(CloudKitchenHub(runtime: runtime)),
+        SettingsGroup(
+          title: 'Your own delivery',
+          children: [
+            SettingsRow(
+              'Deliveries by your team',
+              subtitle: 'Orders your own riders take to customers',
+              onTap: () =>
+                  _push(context, VendorMissionsScreen(runtime: runtime)),
+            ),
+            SettingsRow(
+              'My delivery jobs',
+              subtitle: 'Deliveries assigned to you as a rider',
+              onTap: () =>
+                  _push(context, RiderWorkspaceScreen(runtime: runtime)),
+            ),
+          ],
         ),
-      ),
-      SettingsLink(
-        'Production materials',
-        Icons.restaurant_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(ProductionMaterialsHub(runtime: runtime)),
+        SettingsGroup(
+          title: 'Account',
+          children: [
+            SettingsRow(
+              'What you sell',
+              subtitle: 'Food, groceries or both',
+              onTap: () => _open(context, SettingsKind.capabilities),
+            ),
+            SettingsRow(
+              'Business details',
+              subtitle: 'Legal name, support contact and currency',
+              onTap: () => _open(context, SettingsKind.profile),
+            ),
+            SettingsRow(
+              'Other brand names',
+              subtitle: 'Only if you sell under more than one name',
+              onTap: () => _open(context, SettingsKind.brands),
+            ),
+            SettingsRow(
+              'Staff roles',
+              subtitle: 'Ready-made sets of permissions for your team',
+              onTap: () => _open(context, SettingsKind.roles),
+            ),
+            SettingsRow(
+              'My access',
+              subtitle: 'What you are allowed to do in this business',
+              onTap: () =>
+                  _push(context, CurrentAccessScreen(runtime: runtime)),
+            ),
+            if (appearance != null)
+              SettingsRow(
+                'Appearance',
+                trailing: switch (appearance.mode.name) {
+                  'dark' => 'Dark',
+                  'light' => 'Light',
+                  _ => 'System',
+                },
+                onTap: () => showAppearance(context),
+              ),
+          ],
         ),
-      ),
-      SettingsLink(
-        'Production operations',
-        Icons.precision_manufacturing_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(ProductionOperationsScreen(runtime: runtime)),
+        SettingsGroup(
+          children: [SettingsRow('Sign out', danger: true, onTap: onSignOut)],
         ),
+      ],
+    );
+  }
+}
+
+/// The food-production tools, each with what it is for. Kept off the main
+/// menu: most restaurants never need them.
+class _KitchenToolsScreen extends StatelessWidget {
+  const _KitchenToolsScreen({required this.runtime});
+  final VendorRuntime runtime;
+
+  @override
+  Widget build(BuildContext context) {
+    void push(Widget screen) =>
+        Navigator.push(context, setupRoute<void>(screen));
+    return Scaffold(
+      backgroundColor: KarryamColors.canvas.forSurface(context),
+      appBar: AppBar(title: const Text('Kitchen tools')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 20, left: 4),
+            child: Text(
+              'For kitchens that cook from recipes, buy their own supplies or '
+              'prepare food in bulk. You can run a menu without any of these.',
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: settingsMuted(context),
+              ),
+            ),
+          ),
+          SettingsGroup(
+            title: 'Recipes & ingredients',
+            children: [
+              SettingsRow(
+                'Recipes',
+                subtitle: 'What goes into each dish and how much',
+                onTap: () => push(RecipesWorkspaceScreen(runtime: runtime)),
+              ),
+              SettingsRow(
+                'Ingredients & supplies',
+                subtitle: 'The raw items your recipes use',
+                onTap: () => push(ProductionMaterialsHub(runtime: runtime)),
+              ),
+              SettingsRow(
+                'Buy supplies',
+                subtitle: 'Order ingredients from your suppliers',
+                onTap: () => push(PurchasingHub(runtime: runtime)),
+              ),
+              SettingsRow(
+                'Preparation costs',
+                subtitle: 'What each dish costs you to make',
+                onTap: () => push(CostWorkspaceScreen(runtime: runtime)),
+              ),
+            ],
+          ),
+          SettingsGroup(
+            title: 'Preparation',
+            children: [
+              SettingsRow(
+                'Kitchen preparation',
+                subtitle: 'Plan and track what the kitchen is making',
+                onTap: () => push(ProductionOperationsScreen(runtime: runtime)),
+              ),
+              SettingsRow(
+                'Bulk food preparation',
+                subtitle: 'Cook large batches ahead of orders',
+                onTap: () => push(ProductionBatchesScreen(runtime: runtime)),
+              ),
+            ],
+          ),
+          SettingsGroup(
+            title: 'Specialist kitchens',
+            children: [
+              SettingsRow(
+                'Pastry & bakery',
+                subtitle: 'Cakes and baked goods made to order',
+                onTap: () => push(PastryHub(runtime: runtime)),
+              ),
+              SettingsRow(
+                'Cloud kitchen',
+                subtitle: 'Several delivery brands from one kitchen',
+                onTap: () => push(CloudKitchenHub(runtime: runtime)),
+              ),
+            ],
+          ),
+        ],
       ),
-      SettingsLink(
-        'Production batches',
-        Icons.soup_kitchen_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(ProductionBatchesScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Production costs',
-        Icons.calculate_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(CostWorkspaceScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Recipes',
-        Icons.menu_book_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(RecipesWorkspaceScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Purchasing',
-        Icons.inventory_2_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(PurchasingHub(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Promotions',
-        Icons.confirmation_number_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(PromotionsWorkspaceScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Vendor deliveries',
-        Icons.local_shipping_outlined,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(VendorMissionsScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'My rider workspace',
-        Icons.delivery_dining_rounded,
-        onTap: () => Navigator.push(
-          context,
-          setupRoute<void>(RiderWorkspaceScreen(runtime: runtime)),
-        ),
-      ),
-      SettingsLink(
-        'Business setup',
-        Icons.verified_user_outlined,
-        subtitle: 'Verification & bank details',
-        onTap: onSetup,
-      ),
-      SettingsLink(
-        'Switch branch',
-        Icons.swap_horiz_rounded,
-        subtitle: branchName,
-        onTap: onBranches,
-      ),
-      if (AppearanceScope.maybeOf(context) != null)
-        SettingsLink(
-          'Appearance',
-          Icons.palette_outlined,
-          subtitle: AppearanceScope.maybeOf(context)!.mode.name,
-          onTap: () => showAppearance(context),
-        ),
-      const SizedBox(height: 8),
-      SettingsLink(
-        'Sign out',
-        Icons.logout_rounded,
-        color: KarryamColors.error.forInk(context),
-        onTap: onSignOut,
-      ),
-    ],
-  );
+    );
+  }
 }
 
 class SettingsCollectionScreen extends StatefulWidget {
@@ -457,9 +554,26 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
     SettingsKind.roles => row['name'].toString(),
     SettingsKind.staff =>
       row['id'] == widget.runtime.auth.session?.staffId
-          ? 'Your staff access'
-          : 'Staff member',
+          ? 'You'
+          : [row['display_name'], row['full_name'], row['name']]
+                .map((v) => v?.toString() ?? '')
+                .firstWhere(
+                  (v) => v.isNotEmpty,
+                  orElse: () => _staffContact(row),
+                ),
     _ => row['display_name'].toString(),
+  };
+  String? _detail(JsonObject row) => switch (widget.kind) {
+    SettingsKind.staff => _staffContact(row),
+    SettingsKind.branches => () {
+      final a = jsonObject(row['address'] ?? {});
+      return [
+        a['line1'],
+        a['city'],
+      ].map((v) => v?.toString() ?? '').where((v) => v.isNotEmpty).join(', ');
+    }(),
+    SettingsKind.brands => row['description']?.toString(),
+    _ => null,
   };
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -476,15 +590,14 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
                 child: SettingsAction(
                   widget.kind == SettingsKind.staff
-                      ? 'Add staff member'
+                      ? 'Add a staff member'
                       : widget.kind == SettingsKind.capabilities
                       ? 'Add business type'
                       : widget.kind == SettingsKind.roles
-                      ? 'Create role'
+                      ? 'Create a role'
                       : widget.kind == SettingsKind.brands
-                      ? 'Create brand'
-                      : 'Create branch',
-                  icon: Icons.add_rounded,
+                      ? 'Add a brand'
+                      : 'Add a branch',
                   onPressed: c.allowed('POST', c.collection) ? _create : null,
                 ),
               ),
@@ -498,146 +611,64 @@ class _SettingsCollectionScreenState extends State<SettingsCollectionScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(24),
           children: [
-            Row(
-              children: [
-                SettingsEmblem(widget.kind, size: 76),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Text(
-                    c.title,
-                    style: const TextStyle(
-                      fontSize: 29,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -1,
-                    ),
-                  ),
-                ),
-              ],
+            SettingsHeading(
+              c.title,
+              subtitle: switch (widget.kind) {
+                SettingsKind.branches =>
+                  'Each address you sell from. Tap one to set its hours and delivery area.',
+                SettingsKind.staff =>
+                  'People who can use this app for your business, and what each can do.',
+                SettingsKind.roles =>
+                  'Ready-made permission sets. Give one to a staff member instead of picking permissions one by one.',
+                SettingsKind.brands =>
+                  'Other names you trade under, each with its own menu and look.',
+                SettingsKind.capabilities =>
+                  'What your business sells. Each type unlocks its own catalogue.',
+                SettingsKind.profile => null,
+              },
             ),
-            const SizedBox(height: 26),
             if (c.loading)
               c.rows.isEmpty
                   ? const PremiumSkeleton(rows: 2)
                   : const ContentRefresh(),
             if (c.error != null) SettingsNote(c.error!, warning: c.restricted),
             if (c.stale && !c.loading)
-              SettingsAction(
-                'Refresh',
-                secondary: true,
-                icon: Icons.refresh_rounded,
-                onPressed: c.load,
-              ),
+              SettingsAction('Try again', secondary: true, onPressed: c.load),
             if (!c.loading && c.error == null && c.rows.isEmpty)
               DashboardEmptyState(
                 story: EmptyStory.setup,
-                title: widget.kind == SettingsKind.staff
-                    ? 'No staff records yet.'
-                    : widget.kind == SettingsKind.brands
-                    ? 'No brands yet.'
-                    : widget.kind == SettingsKind.branches
-                    ? 'No branches yet.'
-                    : widget.kind == SettingsKind.roles
-                    ? 'No roles available.'
-                    : 'No business types yet.',
-                message: widget.kind == SettingsKind.roles
-                    ? 'Roles will appear when the server returns them.'
-                    : 'Use the action below to add your first record.',
+                title: switch (widget.kind) {
+                  SettingsKind.staff => 'Just you so far',
+                  SettingsKind.brands => 'No other brands',
+                  SettingsKind.branches => 'No branches yet',
+                  SettingsKind.roles => 'No roles yet',
+                  _ => 'Nothing here yet',
+                },
+                message: switch (widget.kind) {
+                  SettingsKind.staff =>
+                    'Add staff so they can take orders and manage stock with their own login.',
+                  SettingsKind.brands =>
+                    'You only need a brand if you sell under more than one name.',
+                  _ => 'Use the button below to add the first one.',
+                },
               ),
-            for (final row in c.rows)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Material(
-                  color: Colors.white.forSurface(context),
-                  borderRadius: BorderRadius.circular(26),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: c.loading ? null : () => _open(row),
-                    child: Padding(
-                      padding: const EdgeInsets.all(22),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: (settingsAccent(
-                                    widget.kind,
-                                  ).withValues(alpha: .08)).forSurface(context),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Icon(
-                                  settingsIcon(widget.kind),
-                                  color: (settingsAccent(
-                                    widget.kind,
-                                  )).forInk(context),
-                                  size: 25,
-                                ),
-                              ),
-                              const Spacer(),
-                              Flexible(
-                                child: widget.kind == SettingsKind.roles
-                                    ? Text(
-                                        row['is_system'] == true
-                                            ? 'System role'
-                                            : 'Custom role',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: (settingsAccent(
-                                            widget.kind,
-                                          )).forInk(context),
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      )
-                                    : SettingsStatus(
-                                        row['status'] ??
-                                            row['verification_state'],
-                                      ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 18),
-                          Text(
-                            _name(row),
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -.6,
+            if (c.rows.isNotEmpty)
+              SettingsGroup(
+                children: [
+                  for (final row in c.rows)
+                    SettingsRow(
+                      _name(row),
+                      subtitle: _detail(row),
+                      trailing: widget.kind == SettingsKind.roles
+                          ? (row['is_system'] == true ? 'Built-in' : 'Custom')
+                          : (row['status'] ?? row['verification_state']) == null
+                          ? null
+                          : dashboardLabel(
+                              row['status'] ?? row['verification_state'],
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  widget.kind == SettingsKind.staff
-                                      ? _staffContact(row)
-                                      : widget.kind == SettingsKind.roles
-                                      ? row['code'].toString()
-                                      : widget.kind == SettingsKind.branches
-                                      ? jsonObject(
-                                              row['address'] ?? {},
-                                            )['city']?.toString() ??
-                                            ''
-                                      : widget.kind == SettingsKind.brands
-                                      ? row['description']?.toString() ?? ''
-                                      : 'View details',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              ),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 19,
-                                color: KarryamColors.tealInk.forInk(context),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                      onTap: c.loading ? null : () => _open(row),
                     ),
-                  ),
-                ),
+                ],
               ),
             if (c.hasMore)
               SettingsAction(
@@ -822,9 +853,11 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
   Widget build(BuildContext context) {
     final row = _record;
     final status = row?['status'];
+    final store = widget.kind == SettingsKind.brands;
     return Scaffold(
+      backgroundColor: store ? KarryamColors.canvas.forSurface(context) : null,
       appBar: AppBar(
-        title: Text(c.title),
+        title: Text(store ? 'Store profile' : c.title),
         backgroundColor: KarryamColors.canvas.forSurface(context),
       ),
       body: AnimatedBuilder(
@@ -837,7 +870,55 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
             children: [
               if (_loading) const PremiumSkeleton(rows: 2),
               if (_error != null) SettingsNote(_error!),
-              if (row != null) ...[
+              if (row != null && store) ...[
+                _StoreHeader(runtime: widget.runtime, row: row),
+                const SizedBox(height: 18),
+                Text(
+                  row['display_name'].toString(),
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.5,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  row['description']?.toString().trim().isNotEmpty == true
+                      ? row['description'].toString()
+                      : 'Add a line about your food so customers know what to expect.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: settingsMuted(context),
+                  ),
+                ),
+                if (row['verification_state'] == 'VERIFIED') ...[
+                  const SizedBox(height: 10),
+                  const SettingsStatus('VERIFIED'),
+                ],
+                const SizedBox(height: 22),
+                SettingsAction(
+                  'Change photos',
+                  secondary: true,
+                  onPressed:
+                      !_loading &&
+                          _error == null &&
+                          c.allowed('PATCH', c.detail)
+                      ? _media
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                SettingsAction(
+                  'Edit name & description',
+                  onPressed:
+                      !_loading &&
+                          _error == null &&
+                          c.allowed('PATCH', c.detail)
+                      ? _edit
+                      : null,
+                ),
+              ],
+              if (row != null && !store) ...[
                 SettingsCard(
                   color: (settingsAccent(
                     widget.kind,
@@ -947,7 +1028,6 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                 if (widget.kind == SettingsKind.brands) ...[
                   SettingsAction(
                     'Manage brand images',
-                    icon: Icons.photo_library_outlined,
                     secondary: true,
                     onPressed:
                         !_loading &&
@@ -961,7 +1041,6 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                 if (widget.kind != SettingsKind.capabilities)
                   SettingsAction(
                     'Edit details',
-                    icon: Icons.edit_outlined,
                     onPressed:
                         !_loading &&
                             _error == null &&
@@ -997,15 +1076,91 @@ class _SettingsRecordScreenState extends State<SettingsRecordScreen> {
                   ),
               ],
               if (_error != null)
-                SettingsAction(
-                  'Refresh',
-                  secondary: true,
-                  icon: Icons.refresh_rounded,
-                  onPressed: _load,
-                ),
+                SettingsAction('Refresh', secondary: true, onPressed: _load),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The store's cover photo with its logo over the corner, as customers see
+/// it. Empty slots say what to add.
+class _StoreHeader extends StatelessWidget {
+  const _StoreHeader({required this.runtime, required this.row});
+  final VendorRuntime runtime;
+  final JsonObject row;
+
+  String? _ref(String kind) =>
+      (row['media_refs'] as List? ?? [])
+              .map(jsonObject)
+              .where((e) => e['kind'] == kind)
+              .firstOrNull?['media_ref']
+          as String?;
+
+  Widget _empty(BuildContext context, String label) => Container(
+    color: const Color(0xFFE9EFED).forSurface(context),
+    alignment: Alignment.center,
+    child: Text(
+      label,
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 13, color: settingsMuted(context)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = _ref('COVER') ?? _ref('GALLERY');
+    final logo = _ref('LOGO');
+    final id = row['id'].toString();
+    return SizedBox(
+      height: 220,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            bottom: 36,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: cover == null
+                  ? _empty(
+                      context,
+                      'No cover photo yet.\nIt is the picture customers see first.',
+                    )
+                  : MediaPreview(
+                      runtime: runtime,
+                      targetType: 'BRAND',
+                      targetRef: id,
+                      ref: cover,
+                    ),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            bottom: 0,
+            child: Container(
+              width: 76,
+              height: 76,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Colors.white.forSurface(context),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(19),
+                child: logo == null
+                    ? _empty(context, 'Logo')
+                    : MediaPreview(
+                        runtime: runtime,
+                        targetType: 'BRAND',
+                        targetRef: id,
+                        ref: logo,
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

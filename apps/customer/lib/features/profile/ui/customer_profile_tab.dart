@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import '../../../shared/design/customer_colors.dart';
 import 'customer_appearance_screen.dart';
 import 'profile_design.dart';
@@ -189,51 +190,61 @@ class CustomerProfileTab extends StatelessWidget {
             description: 'Replay the quick guide to getting around',
             onTap: onReplayTour!,
           ),
-        const SizedBox(height: 18),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () async {
-              final confirmed = await showJourneyConfirm(
-                context,
-                title: 'Sign out?',
-                message:
-                    'You can sign in again with your phone number or email.',
-                action: 'Sign out',
-                destructive: true,
-              );
-              if (confirmed == true) controller.logout();
-            },
-            icon: CustomerIcon(
-              CustomerSymbol.signOut,
+        const SizedBox(height: 24),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final chat = ChatHubScope.maybeOf(context);
+            final confirmed = await showJourneyConfirm(
+              context,
+              title: 'Sign out?',
+              message: 'You can sign in again with your phone number or email.',
+              action: 'Sign out',
+              destructive: true,
+            );
+            if (confirmed != true) return;
+            await chat?.hangUpCalls();
+            controller.logout();
+          },
+          icon: CustomerIcon(
+            CustomerSymbol.signOut,
+            color: customerColor(
+              context,
+              const Color(0xFFA34B51),
+              role: CustomerColorRole.foreground,
+            ),
+            accent: customerColor(
+              context,
+              const Color(0xFFA34B51),
+              role: CustomerColorRole.foreground,
+            ),
+            size: 20,
+          ),
+          label: const Text('Sign out'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: customerColor(
+              context,
+              const Color(0xFFA34B51),
+              role: CustomerColorRole.foreground,
+            ),
+            minimumSize: const Size(double.infinity, 52),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+            side: BorderSide(
               color: customerColor(
                 context,
-                Color(0xFFA34B51),
+                const Color(0xFFA34B51),
                 role: CustomerColorRole.foreground,
-              ),
-              accent: customerColor(
-                context,
-                Color(0xFFA34B51),
-                role: CustomerColorRole.foreground,
-              ),
-              size: 21,
+              ).withValues(alpha: .35),
             ),
-            label: Text(
-              'Sign out',
-              style: TextStyle(
-                color: customerColor(
-                  context,
-                  Color(0xFFA34B51),
-                  role: CustomerColorRole.foreground,
-                ),
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
+        const SizedBox(height: 8),
+        Center(
           child: TextButton(
             onPressed: () async {
               final confirmed = await showJourneyConfirm(
@@ -245,6 +256,7 @@ class CustomerProfileTab extends StatelessWidget {
                 destructive: true,
               );
               if (confirmed != true || !context.mounted) return;
+              await ChatHubScope.maybeOf(context)?.hangUpCalls();
               try {
                 await api.deleteAccount(accessToken: session.accessToken);
                 controller.logout();
@@ -262,16 +274,18 @@ class CustomerProfileTab extends StatelessWidget {
             child: Text(
               'Delete account',
               style: TextStyle(
+                fontSize: 13,
+                decoration: TextDecoration.underline,
                 color: customerColor(
                   context,
-                  Color(0xFFA34B51),
+                  journeyMuted,
                   role: CustomerColorRole.foreground,
                 ),
-                fontSize: 14,
               ),
             ),
           ),
         ),
+        const SizedBox(height: 8),
       ],
     ),
   );
@@ -296,7 +310,11 @@ class CustomerProfileAvatar extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: customerColor(context, const Color(0xFFEAF3ED), role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          const Color(0xFFEAF3ED),
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(borderRadius),
       ),
       child: ClipRRect(
@@ -342,7 +360,11 @@ class CustomerProfileMenuItem extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: Material(
-      color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+      color: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
       borderRadius: BorderRadius.circular(22),
       child: InkWell(
         onTap: onTap,
@@ -354,7 +376,11 @@ class CustomerProfileMenuItem extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: customerColor(context, switch (icon) {CustomerSymbol.pin => const Color(0xFFEDF3F8), CustomerSymbol.shield => const Color(0xFFF5F0E7), _ => const Color(0xFFEDF5EF)}, role: CustomerColorRole.surface),
+                  color: customerColor(context, switch (icon) {
+                    CustomerSymbol.pin => const Color(0xFFEDF3F8),
+                    CustomerSymbol.shield => const Color(0xFFF5F0E7),
+                    _ => const Color(0xFFEDF5EF),
+                  }, role: CustomerColorRole.surface),
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: CustomerIcon(icon, size: 25),

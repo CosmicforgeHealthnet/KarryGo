@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../../../shared/widgets/account_components.dart';
 import '../../../shared/widgets/journey_icon.dart';
 import 'package:flutter/material.dart';
@@ -122,7 +123,9 @@ class StatsSettingsScreen extends StatelessWidget {
         children: [
           AccountMenuTile(
             title: 'App preferences',
-            subtitle: 'Appearance, data source and offline updates',
+            subtitle: kReleaseMode
+                ? 'Appearance and offline updates'
+                : 'Appearance, data source and offline updates',
             symbol: JourneySymbol.preferences,
             onTap: () => _openPreferences(context),
           ),

@@ -26,6 +26,11 @@ subprojects {
                     targetCompatibility = JavaVersion.VERSION_17
                 }
             }
+            // Kotlin must target the same JVM as Java, or plugins written in
+            // Kotlin (flutter_webrtc, used for calls) refuse to build.
+            tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+                compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            }
         }
     }
 }

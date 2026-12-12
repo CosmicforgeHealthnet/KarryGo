@@ -1,3 +1,5 @@
+import '../features/chat/customer_chat_backend.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/services.dart';
 import '../core/customer_appearance.dart';
 import 'dart:async';
@@ -101,6 +103,12 @@ class _CustomerAppState extends State<CustomerApp> {
         ? MemoryTourStore(seen: {_tourId})
         : SecureCustomerTourStore(),
   );
+
+  /// Chat and calls with vendors and riders; connected while signed in.
+  late final ChatHub _chat = ChatHub(
+    storage: CustomerChatStorage(),
+    copy: ChatCopy.customer,
+  );
   StreamSubscription<String>? _fcmTokenRefreshSub;
   StreamSubscription<dynamic>? _fcmForegroundSub;
 
@@ -126,8 +134,31 @@ class _CustomerAppState extends State<CustomerApp> {
     }
   }
 
+  /// Chat runs while a customer is signed in to the live service, and stops
+  /// on sign-out. The preview's mock backend has no chat.
+  void _syncChat(CustomerAuthState state) {
+    final session = state.session;
+    final live =
+        !widget.preview &&
+        state.status == CustomerAuthStatus.authenticated &&
+        session != null;
+    unawaited(
+      _chat.connect(
+        live
+            ? CustomerChatBackend(
+                customerId: session.customer.id,
+                apiBaseUrl:
+                    CustomerAppConfig.fromEnvironment().customerApiBaseUrl,
+                auth: _controller,
+              )
+            : null,
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    _chat.dispose();
     _appearance.dispose();
     _fcmTokenRefreshSub?.cancel();
     _fcmForegroundSub?.cancel();
@@ -179,6 +210,8 @@ class _CustomerAppState extends State<CustomerApp> {
                         ),
                 child: child!,
               );
+              // Above the navigator, so order and trip screens find chat.
+              child = ChatHubScope(hub: _chat, child: child);
               final backend = _mockBackend;
               if (backend == null) return child;
               return CustomerMockScope(
@@ -229,6 +262,7 @@ class _CustomerAppState extends State<CustomerApp> {
               builder: (context, _) {
                 final state = _controller.state;
                 // Open the realtime feed once authenticated; tear it down otherwise.
+                _syncChat(state);
                 if (state.status == CustomerAuthStatus.authenticated) {
                   _notificationController.start();
                   // Resume a booking left in progress if the app was closed mid-trip
@@ -278,20 +312,23 @@ class _CustomerAppState extends State<CustomerApp> {
                     onReplay: widget.onReplay,
                     onGoLive: () => widget.onSourceChanged?.call(false),
                   ),
-                  CustomerAuthStatus.authenticated => CustomerHomeScreen(
-                    controller: _controller,
-                    state: state,
-                    authApi: _authApi,
-                    supportApi: _supportApi,
-                    walletApi: _walletApi,
-                    mediaUploadService: _mediaUploadService,
-                    haulingController: _haulingController,
-                    dispatchController: _dispatchController,
-                    taxiController: _taxiController,
-                    commerceController: _commerceController,
-                    placesApi: _placesApi,
-                    notificationController: _notificationController,
-                    tourController: _tourController,
+                  CustomerAuthStatus.authenticated => IncomingCallListener(
+                    hub: _chat,
+                    child: CustomerHomeScreen(
+                      controller: _controller,
+                      state: state,
+                      authApi: _authApi,
+                      supportApi: _supportApi,
+                      walletApi: _walletApi,
+                      mediaUploadService: _mediaUploadService,
+                      haulingController: _haulingController,
+                      dispatchController: _dispatchController,
+                      taxiController: _taxiController,
+                      commerceController: _commerceController,
+                      placesApi: _placesApi,
+                      notificationController: _notificationController,
+                      tourController: _tourController,
+                    ),
                   ),
                 };
                 return AnimatedSwitcher(
@@ -329,6 +366,7 @@ class _CustomerAppState extends State<CustomerApp> {
       onAuthFailure: _onAuthFailure,
     );
     _supportApi = SupportApi(
+      accessTokenProvider: () => _controller.state.session?.accessToken,
       client: _mockBackend?.client('support'),
       config: ApiCoreConfig(baseUrl: config.supportApiBaseUrl),
       onAuthFailure: _onAuthFailure,

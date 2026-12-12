@@ -362,75 +362,94 @@ class _CatalogueEditorState extends State<CatalogueEditor> {
                 ),
               ],
             ),
-          if (!widget.sheet) ...[
+          if (!widget.sheet && widget.helper != null) ...[
             Text(
-              widget.entityLabel != null
-                  ? title
-                  : widget.record == null
-                  ? 'Make it yours.'
-                  : 'Every detail matters.',
-              style: const TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -1,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              widget.helper ??
-                  (widget.resource.kind == CatalogueKind.products
-                      ? 'Create the product first, then add its variants and branch listings.'
-                      : widget.resource.kind == CatalogueKind.items
-                      ? 'Keep names, prices and food information clear for your customers.'
-                      : 'Your changes are saved to your catalogue.'),
+              widget.helper!,
               style: TextStyle(color: KarryamColors.indigo.forInk(context)),
             ),
             const SizedBox(height: 12),
           ],
-          for (final section in fields.map((f) => f.section).toSet()) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 18, bottom: 14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 4,
-                    height: 17,
-                    decoration: BoxDecoration(
-                      color: KarryamColors.teal.forSurface(context),
-                      borderRadius: BorderRadius.circular(8),
+          for (final section in fields.map((f) => f.section).toSet())
+            if (section == moreDetailsSection)
+              Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: Material(
+                  color: Colors.white.forSurface(context),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    side: BorderSide(
+                      color: Color(0xFFE3EAE8).forOutline(context),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    section,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Material(
-              color: Colors.white.forSurface(context),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-                side: BorderSide(color: Color(0xFFE3EAE8).forOutline(context)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    for (final f in fields.where((f) => f.section == section))
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: _field(f),
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+                    title: Text(
+                      section,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                       ),
+                    ),
+                    children: [
+                      for (final f in fields.where((f) => f.section == section))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: _field(f),
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 18, bottom: 14),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 4,
+                      height: 17,
+                      decoration: BoxDecoration(
+                        color: KarryamColors.teal.forSurface(context),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      section,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ),
-          ],
+              Material(
+                color: Colors.white.forSurface(context),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: BorderSide(
+                    color: Color(0xFFE3EAE8).forOutline(context),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      for (final f in fields.where((f) => f.section == section))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: _field(f),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           if (_error != null)
             Container(
               margin: const EdgeInsets.only(top: 18),
@@ -503,7 +522,41 @@ class _CatalogueEditorState extends State<CatalogueEditor> {
     );
   }
 
-  Widget _button() => FilledButton(
+  /// The first thing stopping save, in words, so a disabled button is never
+  /// a mystery.
+  String? get _missing {
+    if (_saving || _ready) return null;
+    for (final f in fields) {
+      if (_validate(f) == null) continue;
+      final value = _values[f.key] ?? _text[f.key]?.text;
+      final empty = value == null || (value is String && value.trim().isEmpty);
+      return empty
+          ? 'Add ${f.label.toLowerCase()} to continue.'
+          : 'Check ${f.label.toLowerCase()}.';
+    }
+    return null;
+  }
+
+  Widget _button() => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (_missing case final reason?)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            reason,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      SizedBox(width: double.infinity, child: _saveButton()),
+    ],
+  );
+
+  Widget _saveButton() => FilledButton(
     onPressed: _ready ? _save : null,
     child: _saving
         ? SizedBox(
@@ -578,12 +631,27 @@ class _CatalogueEditorState extends State<CatalogueEditor> {
       final options =
           widget.choices[f.key] ??
           {for (final option in f.options) option: dashboardLabel(option)};
+      if (options.isEmpty && f.emptyChoiceHint != null) {
+        return InputDecorator(
+          decoration: InputDecoration(
+            labelText: f.label,
+            helperText: f.emptyChoiceHint,
+            helperMaxLines: 3,
+            enabled: false,
+          ),
+          child: const Text('Nothing to choose yet'),
+        );
+      }
       return DropdownButtonFormField<String>(
         initialValue: options.containsKey(_values[f.key])
             ? _values[f.key]
             : null,
         isExpanded: true,
-        decoration: InputDecoration(labelText: f.label),
+        decoration: InputDecoration(
+          labelText: f.label,
+          helperText: f.hint,
+          helperMaxLines: 2,
+        ),
         items: [
           if (!f.required)
             const DropdownMenuItem(value: '', child: Text('None')),
@@ -620,6 +688,8 @@ class _CatalogueEditorState extends State<CatalogueEditor> {
           : TextInputAction.next,
       decoration: InputDecoration(
         labelText: f.label,
+        hintText: f.example,
+        helperMaxLines: 2,
         prefixText: f.type == CatalogueInput.money
             ? '${widget.currency} '
             : null,
@@ -629,7 +699,7 @@ class _CatalogueEditorState extends State<CatalogueEditor> {
             ? f.key == 'price_override_minor' || f.key.endsWith('_override')
                   ? 'Leave blank to use the inherited price'
                   : 'Leave blank if no price is set'
-            : null,
+            : f.hint,
       ),
       validator: (_) => _validate(f),
       onChanged: (_) => setState(() {}),

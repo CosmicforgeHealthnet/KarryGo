@@ -1,3 +1,5 @@
+import 'widgets/checkout_delivery_summary.dart';
+import 'checkout_schedule.dart';
 import '../../../shared/design/customer_colors.dart';
 import 'food/food_cart_photo.dart';
 import '../../../shared/design/customer_journey.dart';
@@ -186,8 +188,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         const SizedBox(height: 8),
         Text(
           switch (session?.failureCode) {
-            'STOCK_UNAVAILABLE' ||
-            'RESERVATION_FAILED' => 'Some items are no longer in stock.',
+            'STOCK_UNAVAILABLE' || 'RESERVATION_FAILED' =>
+              'The shop does not have enough of these. Change the amount in your cart.',
             'LINE_NOT_SELLABLE' => 'Some items are no longer on sale.',
             _ => 'Your cart changed since you added these items.',
           },
@@ -217,9 +219,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             title: Text(line.displayName),
             subtitle: Text(
-              line.hasProblem
-                  ? 'Not available'
-                  : 'Price is now ${money(line.unitPriceMinor)}',
+              !line.hasProblem
+                  ? 'Price is now ${money(line.unitPriceMinor)}'
+                  // Only the stock reason is written for customers; any
+                  // other server detail is technical.
+                  : line.reasonCode == 'INSUFFICIENT_STOCK' &&
+                        line.reasonDetail.isNotEmpty
+                  ? '${line.reasonDetail}. You asked for ${line.quantity}.'
+                  : 'Not available right now',
             ),
           ),
         const SizedBox(height: 16),
@@ -238,57 +245,112 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final reasons = groups
         .map((group) => deliveryReasonText(group.reasonCode))
         .toSet();
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Icon(
-          Icons.delivery_dining_outlined,
-          size: 56,
-          color: customerColor(
-            context,
-            CustomerFigmaColors.muted,
-            role: CustomerColorRole.foreground,
+    final muted = customerColor(
+      context,
+      CustomerFigmaColors.muted,
+      role: CustomerColorRole.foreground,
+    );
+    final others = [
+      for (final speed in DeliverySpeed.values)
+        if (speed != checkout.speed) speed,
+    ];
+    // One centred group: what happened, the speeds still worth trying, and a
+    // quiet way back. The screen stays balanced instead of top-heavy.
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight - 40),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: customerColor(
+                    context,
+                    const Color(0xFFEAF3F1),
+                    role: CustomerColorRole.surface,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.delivery_dining_outlined,
+                  size: 34,
+                  color: muted,
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'We cannot deliver this order',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              for (final reason
+                  in reasons.isEmpty ? {deliveryReasonText('')} : reasons)
+                Text(
+                  reason,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, height: 1.4, color: muted),
+                ),
+              if (others.isNotEmpty) ...[
+                const SizedBox(height: 28),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Try another delivery speed',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: muted,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                CommerceCard(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < others.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            others[i].label,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            others[i].detail,
+                            style: TextStyle(fontSize: 13, color: muted),
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: muted,
+                          ),
+                          onTap: () => _controller.changeSpeed(others[i]),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              TextButton(
+                onPressed: () async {
+                  if (await _leave() && mounted) {
+                    Navigator.of(this.context).pop();
+                  }
+                },
+                child: const Text('Back to cart'),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        const Text(
-          'We cannot deliver this order',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        for (final reason
-            in reasons.isEmpty ? {deliveryReasonText('')} : reasons)
-          Text(
-            reason,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: customerColor(
-                context,
-                CustomerFigmaColors.muted,
-                role: CustomerColorRole.foreground,
-              ),
-            ),
-          ),
-        const SizedBox(height: 20),
-        const CommerceSectionTitle('Try another delivery speed'),
-        for (final speed in DeliverySpeed.values)
-          if (speed != checkout.speed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FigmaSecondaryButton(
-                label: speed.label,
-                onPressed: () => _controller.changeSpeed(speed),
-              ),
-            ),
-        const SizedBox(height: 8),
-        FigmaPrimaryButton(
-          label: 'Back to cart',
-          onPressed: () async {
-            if (await _leave() && mounted) Navigator.of(context).pop();
-          },
-        ),
-      ],
+      ),
     );
   }
 
@@ -296,190 +358,248 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final quote = checkout.quote!;
     final cart = _controller.cart(widget.domain);
     final scheme = Theme.of(context).colorScheme;
+    final muted = TextStyle(
+      fontSize: 13,
+      height: 1.45,
+      color: scheme.onSurfaceVariant,
+    );
+    final shop = widget.domain == CommerceDomain.shop;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const CustomerIcon(CustomerSymbol.pin, size: 24),
-          title: const Text('Delivery address', style: TextStyle(fontSize: 13)),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 5),
-            child: Text(
-              quote.address,
-              style: TextStyle(
-                fontSize: 16,
-                height: 1.4,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
+        _card(
+          title: 'Deliver to',
+          action: TextButton(
+            onPressed: () async {
+              if (await _leave() && mounted) Navigator.of(context).pop();
+            },
+            child: const Text('Change'),
           ),
-        ),
-        const SizedBox(height: 12),
-        const Divider(),
-        const SizedBox(height: 18),
-        const Text(
-          'Order summary',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+          child: Row(
+            children: [
+              const CustomerIcon(CustomerSymbol.pin, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _shortAddress(quote.address),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         if (cart != null)
-          for (final item in cart.items)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Row(
+          _card(
+            title: 'Your order',
+            child: Column(
+              children: [
+                for (final item in cart.items)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        FoodCartPhoto(
+                          item: item,
+                          controller: _controller,
+                          domain: widget.domain,
+                          size: 52,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            item.displayName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text('${item.quantity} ×', style: muted),
+                        const SizedBox(width: 12),
+                        Text(
+                          money(item.estimatedTotalMinor),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        _card(
+          title: 'When',
+          child: CheckoutWhenCard(
+            scheduledFor: checkout.scheduledFor,
+            nowMinutes: checkout.plan?.estimatedMinutes ?? 0,
+            onChanged: _controller.setSchedule,
+          ),
+        ),
+        _card(
+          title: 'Delivery',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  ...[
-                    FoodCartPhoto(
-                      item: item,
-                      controller: _controller,
-                      domain: widget.domain,
-                      size: 58,
-                    ),
-                    const SizedBox(width: 14),
+                  for (final speed in DeliverySpeed.values) ...[
+                    if (speed != DeliverySpeed.values.first)
+                      const SizedBox(width: 8),
+                    Expanded(child: _speedTile(checkout, speed)),
                   ],
-                  Expanded(
-                    child: Text(
-                      '${item.quantity} × ${item.displayName}',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    money(item.estimatedTotalMinor),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
                 ],
               ),
-            ),
-        const Divider(),
-        const SizedBox(height: 18),
-        const Text(
-          'Delivery speed',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final speed in DeliverySpeed.values)
-              ChoiceChip(
-                label: Text(speed.label),
-                selected: checkout.speed == speed,
-                onSelected: (_) => _controller.changeSpeed(speed),
-                showCheckmark: false,
-                labelStyle: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
-                selectedColor: scheme.primary.withValues(alpha: .15),
-                side: BorderSide(
-                  color: checkout.speed == speed
-                      ? scheme.primary
-                      : Theme.of(context).dividerColor,
-                ),
+              const SizedBox(height: 12),
+              CheckoutDeliverySummary(
+                missions: checkout.plan?.missions ?? const [],
+                compact: true,
               ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          checkout.plan != null && checkout.plan!.estimatedMinutes > 0
-              ? 'About ${checkout.plan!.estimatedMinutes} min · ${checkout.speed.detail}'
-              : checkout.speed.detail,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.5,
-            color: scheme.onSurfaceVariant,
+            ],
           ),
         ),
-        const SizedBox(height: 22),
-        const Divider(),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const CustomerIcon(CustomerSymbol.wallet),
-          title: const Text(
-            'Karryam wallet',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            checkout.walletBalanceMinor == null
-                ? 'Balance unavailable'
-                : 'Balance ${money(checkout.walletBalanceMinor!)}',
-            style: const TextStyle(fontSize: 13),
-          ),
-          trailing: TextButton(
-            onPressed: _topUp,
-            child: const Text('Add money'),
-          ),
-        ),
-        const Divider(),
-        const SizedBox(height: 12),
-        _row('Items', quote.productSubtotalMinor),
-        _row('Delivery', quote.deliverySubtotalMinor),
-        if (quote.feeSubtotalMinor > 0)
-          _row('Service fee', quote.feeSubtotalMinor),
-        if (quote.taxSubtotalMinor > 0) _row('Tax', quote.taxSubtotalMinor),
-        if (quote.discountTotalMinor > 0)
-          _row('Discount', -quote.discountTotalMinor),
-        if (quote.subsidyTotalMinor > 0)
-          _row('Delivery discount', -quote.subsidyTotalMinor),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          shape: const Border(),
-          collapsedShape: const Border(),
-          title: Text(
-            checkout.couponCode == null
-                ? 'Add a promo code'
-                : 'Promo: ${checkout.couponCode}',
-            style: const TextStyle(fontSize: 14),
-          ),
-          children: [
-            TextField(
-              controller: _coupon,
-              textCapitalization: TextCapitalization.characters,
-              decoration: InputDecoration(
-                hintText: 'Promo code',
-                suffixIcon: TextButton(
-                  onPressed: () {
-                    _controller.applyCoupon(_coupon.text);
-                    FocusScope.of(context).unfocus();
-                  },
-                  child: const Text('Apply'),
+        _card(
+          title: 'Pay with',
+          child: Row(
+            children: [
+              const CustomerIcon(CustomerSymbol.wallet),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Karryam wallet',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      checkout.walletBalanceMinor == null
+                          ? 'Balance unavailable'
+                          : money(checkout.walletBalanceMinor!),
+                      style: muted,
+                    ),
+                  ],
                 ),
               ),
-            ),
-            if (checkout.couponCode != null)
-              TextButton(
-                onPressed: () {
-                  _coupon.clear();
-                  _controller.applyCoupon(null);
-                },
-                child: const Text('Remove code'),
-              ),
-          ],
-        ),
-        const Divider(),
-        _row('Total', quote.finalPayableMinor, bold: true),
-        if (quote.mayVary)
-          Text(
-            'Weighed items can change your total, up to ${money(quote.maxAuthorizedTotalMinor)}.',
-            style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+              TextButton(onPressed: _topUp, child: const Text('Add money')),
+            ],
           ),
-        const SizedBox(height: 18),
-        Text(
-          'Your wallet is charged when you place the order. The restaurant confirms next, then a rider is assigned.',
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.6,
-            color: scheme.onSurfaceVariant,
+        ),
+        _card(
+          child: Column(
+            children: [
+              _row('Items', quote.productSubtotalMinor),
+              _row('Delivery', quote.deliverySubtotalMinor),
+              if (quote.feeSubtotalMinor > 0)
+                _row('Service fee', quote.feeSubtotalMinor),
+              if (quote.taxSubtotalMinor > 0)
+                _row('Tax', quote.taxSubtotalMinor),
+              if (quote.discountTotalMinor > 0)
+                _row('Discount', -quote.discountTotalMinor),
+              if (quote.subsidyTotalMinor > 0)
+                _row('Delivery discount', -quote.subsidyTotalMinor),
+              Theme(
+                data: Theme.of(
+                  context,
+                ).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  leading: Icon(
+                    Icons.local_offer_outlined,
+                    size: 20,
+                    color: scheme.primary,
+                  ),
+                  title: Text(
+                    checkout.couponCode == null
+                        ? 'Add a promo code'
+                        : 'Promo: ${checkout.couponCode}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.primary,
+                    ),
+                  ),
+                  children: [
+                    TextField(
+                      controller: _coupon,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(
+                        hintText: 'Promo code',
+                        filled: true,
+                        fillColor: scheme.surfaceContainerHighest.withValues(
+                          alpha: .5,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: scheme.outlineVariant),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: scheme.primary,
+                            width: 1.6,
+                          ),
+                        ),
+                        suffixIcon: TextButton(
+                          onPressed: () {
+                            _controller.applyCoupon(_coupon.text);
+                            FocusScope.of(context).unfocus();
+                          },
+                          child: const Text('Apply'),
+                        ),
+                      ),
+                    ),
+                    if (checkout.couponCode != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () {
+                            _coupon.clear();
+                            _controller.applyCoupon(null);
+                          },
+                          child: const Text('Remove code'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (quote.mayVary)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Weighed items can change your total, up to ${money(quote.maxAuthorizedTotalMinor)}.',
+                    style: muted,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          child: Text(
+            shop
+                ? "You're charged now. The shop confirms, then a rider is assigned."
+                : "You're charged now. The restaurant confirms, then a rider is assigned.",
+            textAlign: TextAlign.center,
+            style: muted.copyWith(fontSize: 12),
           ),
         ),
         if (checkout.walletShort)
@@ -492,6 +612,113 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  /// A plus code and the country add nothing for the customer; keep the
+  /// place they recognise.
+  String _shortAddress(String address) {
+    final parts = address
+        .split(',')
+        .map((part) => part.trim())
+        .where(
+          (part) =>
+              part.isNotEmpty &&
+              !RegExp(r'^[A-Z0-9]{4,}\+[A-Z0-9]{2,}$').hasMatch(part) &&
+              part.toLowerCase() != 'nigeria',
+        )
+        .toList();
+    return parts.isEmpty ? address : parts.take(3).join(', ');
+  }
+
+  Widget _card({String? title, Widget? action, required Widget child}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: EdgeInsets.fromLTRB(16, title == null ? 12 : 14, 16, 14),
+      decoration: BoxDecoration(
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: .5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: .3,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  ?action,
+                ],
+              ),
+            ),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _speedTile(CheckoutState checkout, DeliverySpeed speed) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = checkout.speed == speed;
+    final minutes = checkout.plan?.estimatedMinutes ?? 0;
+    return Material(
+      color: selected
+          ? scheme.primary.withValues(alpha: .12)
+          : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: selected ? scheme.primary : scheme.outlineVariant,
+          width: selected ? 1.6 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: selected ? null : () => _controller.changeSpeed(speed),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          child: Column(
+            children: [
+              Text(
+                speed.label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? scheme.primary : scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                selected && minutes > 0
+                    ? 'About $minutes min'
+                    : switch (speed) {
+                        DeliverySpeed.fastest => 'Soonest',
+                        DeliverySpeed.balanced => 'Balanced',
+                        DeliverySpeed.saver => 'Cheapest',
+                      },
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _payBar(CheckoutState checkout) => Container(
     decoration: BoxDecoration(
       color: customerColor(
@@ -499,49 +726,23 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         Colors.white,
         role: CustomerColorRole.surface,
       ),
-      border: Border(
-        top: BorderSide(
-          color: customerColor(
-            context,
-            Color(0xFFE7EDE6),
-            role: CustomerColorRole.border,
-          ),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: .06),
+          blurRadius: 18,
+          offset: const Offset(0, -4),
         ),
-      ),
+      ],
     ),
     child: SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Total',
-                    style: customerTextStyle(context, journeyBody),
-                  ),
-                ),
-                Text(
-                  money(checkout.quote!.finalPayableMinor),
-                  style: customerTextStyle(
-                    context,
-                    journeyTitle,
-                  ).copyWith(fontSize: 24),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            JourneyButton(
-              label: checkout.walletShort
-                  ? 'Add money to continue'
-                  : 'Place order',
-              onPressed: checkout.walletShort ? _topUp : _controller.placeOrder,
-            ),
-          ],
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: JourneyButton(
+          label: checkout.walletShort
+              ? 'Add money to continue'
+              : '${checkout.scheduledFor == null ? 'Place order' : 'Schedule order'}  ·  ${money(checkout.quote!.finalPayableMinor)}',
+          onPressed: checkout.walletShort ? _topUp : _controller.placeOrder,
         ),
       ),
     ),
@@ -549,11 +750,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Widget _row(String label, int minor, {bool bold = false}) {
     final style = TextStyle(
-      fontSize: 16,
+      fontSize: 15,
       fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
           Expanded(child: Text(label, style: style)),

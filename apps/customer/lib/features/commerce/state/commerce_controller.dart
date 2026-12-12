@@ -1,7 +1,9 @@
 import 'dart:async';
+import '../ui/store_rating.dart';
 
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../auth/models/customer_auth_models.dart';
 import '../../auth/state/customer_auth_controller.dart';
@@ -74,6 +76,7 @@ class CheckoutState {
     this.order,
     this.walletBalanceMinor,
     this.error,
+    this.scheduledFor,
   });
 
   final CheckoutStep step;
@@ -86,6 +89,9 @@ class CheckoutState {
   final ParentOrder? order;
   final int? walletBalanceMinor;
   final String? error;
+
+  /// When the customer wants it delivered; null means as soon as possible.
+  final DateTime? scheduledFor;
 
   bool get busy =>
       step == CheckoutStep.validating ||
@@ -136,7 +142,11 @@ class CommerceController extends ChangeNotifier {
         return <String, List<String>>{};
       }
     });
-    return (await catalogue)[itemRef] ?? const [];
+    final media = (await catalogue)[itemRef] ?? const <String>[];
+    // A photo added after the menu was first read must still appear, so an
+    // item without one is looked up again next time instead of staying blank.
+    if (media.isEmpty) _foodPhotos.remove(branchId);
+    return media;
   }
 
   final _shopPhotos = <String, Future<Map<String, List<String>>>>{};
@@ -164,7 +174,9 @@ class CommerceController extends ChangeNotifier {
         return <String, List<String>>{};
       }
     });
-    return (await data)[itemRef] ?? const [];
+    final media = (await data)[itemRef] ?? const <String>[];
+    if (media.isEmpty) _shopPhotos.remove(key);
+    return media;
   }
 
   bool _disposed = false;
@@ -184,14 +196,71 @@ class CommerceController extends ChangeNotifier {
     required CustomerAuthController authController,
     required WalletApi walletApi,
     this.savedLocationsLoader,
+    FlutterSecureStorage? checkoutMemory,
   }) : _api = api,
        _auth = authController,
-       _walletApi = walletApi {
+       _walletApi = walletApi,
+       _checkoutMemory = checkoutMemory ?? const FlutterSecureStorage() {
     CommerceMedia.configure(apiBaseUrl: api.baseUrl, accessToken: accessToken);
+    StoreRatings.configure(api: api, accessToken: accessToken);
   }
 
   final CommerceApi _api;
   final CustomerAuthController _auth;
+
+  /// Remembers the open checkout session on the phone, so a checkout left by
+  /// closing the app can be cancelled when the cart is next opened instead of
+  /// keeping the cart locked until the server releases it (about 10 minutes).
+  final FlutterSecureStorage _checkoutMemory;
+
+  String? _checkoutMemoryKey(CommerceDomain domain) {
+    final customerId = _auth.state.session?.customer.id;
+    return customerId == null || customerId.isEmpty
+        ? null
+        : 'commerce.checkout.$customerId.${domain.wire}';
+  }
+
+  Future<void> _rememberCheckout(
+    CommerceDomain domain,
+    String? sessionId,
+  ) async {
+    final key = _checkoutMemoryKey(domain);
+    if (key == null) return;
+    try {
+      if (sessionId == null) {
+        await _checkoutMemory.delete(key: key);
+      } else {
+        await _checkoutMemory.write(key: key, value: sessionId);
+      }
+    } catch (_) {}
+  }
+
+  /// Cancels a checkout this screen is not running (the app was closed during
+  /// it). Returns true when the cart should be read again.
+  Future<bool> _releaseForgottenCheckout(
+    CommerceDomain domain,
+    Cart cart,
+  ) async {
+    if (cart.status != CartStatus.checkoutInProgress) return false;
+    if (_checkout.session != null && _checkout.domain == domain) return false;
+    final key = _checkoutMemoryKey(domain);
+    if (key == null) return false;
+    String? sessionId;
+    try {
+      sessionId = await _checkoutMemory.read(key: key);
+    } catch (_) {}
+    if (sessionId == null || sessionId.isEmpty) return false;
+    try {
+      await _api.cancelCheckout(
+        accessToken: await _token(),
+        sessionId: sessionId,
+        idempotencyKey: CommerceApi.newIdempotencyKey(),
+      );
+    } catch (_) {}
+    await _rememberCheckout(domain, null);
+    return true;
+  }
+
   final WalletApi _walletApi;
   final Future<List<SavedLocation>> Function()? savedLocationsLoader;
 
@@ -403,10 +472,13 @@ class CommerceController extends ChangeNotifier {
 
   Future<Cart?> openCart(CommerceDomain domain) async {
     try {
-      final cart = await _api.openCart(
+      var cart = await _api.openCart(
         accessToken: await _token(),
         domain: domain,
       );
+      if (await _releaseForgottenCheckout(domain, cart)) {
+        cart = await _api.openCart(accessToken: await _token(), domain: domain);
+      }
       _carts[domain] = cart;
       _cartError = null;
       notifyListeners();
@@ -575,6 +647,8 @@ class CommerceController extends ChangeNotifier {
     ParentOrder? order,
     int? walletBalanceMinor,
     String? error,
+    DateTime? scheduledFor,
+    bool clearSchedule = false,
   }) {
     final c = _checkout;
     return CheckoutState(
@@ -588,6 +662,7 @@ class CommerceController extends ChangeNotifier {
       order: order ?? c.order,
       walletBalanceMinor: walletBalanceMinor ?? c.walletBalanceMinor,
       error: error,
+      scheduledFor: clearSchedule ? null : (scheduledFor ?? c.scheduledFor),
     );
   }
 
@@ -595,6 +670,16 @@ class CommerceController extends ChangeNotifier {
   Future<void> beginCheckout(CommerceDomain domain) async {
     final cart = _carts[domain];
     if (cart == null || cart.isEmpty || _checkout.busy) return;
+    if (cart.receiver == null && customerPhone.isEmpty) {
+      _emitCheckout(
+        CheckoutState(
+          step: CheckoutStep.failed,
+          domain: domain,
+          error: 'Add a delivery phone number in your cart before checkout.',
+        ),
+      );
+      return;
+    }
     _checkoutKey = CommerceApi.newIdempotencyKey();
     _checkout = CheckoutState(
       step: CheckoutStep.validating,
@@ -609,6 +694,7 @@ class CommerceController extends ChangeNotifier {
         cart: cart,
         idempotencyKey: _checkoutKey!,
       );
+      unawaited(_rememberCheckout(domain, session.id));
       _carts[domain] = await _api.getCart(accessToken: token, cartId: cart.id);
       if (!session.validated) {
         _emitCheckout(
@@ -623,6 +709,12 @@ class CommerceController extends ChangeNotifier {
         _with(step: CheckoutStep.failed, error: errorMessage(error)),
       );
     }
+  }
+
+  /// Delivers at [at] instead of now; null goes back to as soon as possible.
+  void setSchedule(DateTime? at) {
+    if (_checkout.busy) return;
+    _emitCheckout(_with(scheduledFor: at, clearSchedule: at == null));
   }
 
   Future<void> changeSpeed(DeliverySpeed speed) async {
@@ -721,6 +813,7 @@ class CommerceController extends ChangeNotifier {
               accessToken: token,
               quote: quote,
               idempotencyKey: _approveKey!,
+              scheduledFor: _checkout.scheduledFor,
             );
       _emitCheckout(_with(step: CheckoutStep.paying, quote: approved));
       final placed = await _api.payQuote(
@@ -751,10 +844,22 @@ class CommerceController extends ChangeNotifier {
       );
       _resetAttemptKeys();
       final domain = _checkout.domain;
-      if (domain != null) await openCart(domain);
+      if (domain != null) {
+        await _rememberCheckout(domain, null);
+        await openCart(domain);
+      }
       _emitCheckout(_with(step: CheckoutStep.placed, order: order));
       unawaited(loadOrders());
     } catch (error) {
+      // Closed shop or a time that is no longer allowed: stay on checkout so
+      // the customer can pick another time and try again.
+      if (error is ApiException &&
+          (error.code.toLowerCase() == 'branch_closed' ||
+              (error.statusCode == 400 && _checkout.scheduledFor != null))) {
+        _approveKey = null;
+        _emitCheckout(_with(step: CheckoutStep.review, error: error.message));
+        return;
+      }
       _emitCheckout(
         _with(step: CheckoutStep.failed, error: errorMessage(error)),
       );
@@ -770,6 +875,7 @@ class CommerceController extends ChangeNotifier {
     _resetAttemptKeys();
     _checkout = CheckoutState(speed: _checkout.speed);
     notifyListeners();
+    if (domain != null) await _rememberCheckout(domain, null);
     if (session != null && !placed) {
       try {
         await _api.cancelCheckout(

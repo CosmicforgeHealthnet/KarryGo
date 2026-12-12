@@ -227,8 +227,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   child:
                                       profile?.profilePhotoUrl?.isNotEmpty ==
                                           true
-                                      ? Image.network(
-                                          profile!.profilePhotoUrl!,
+                                      ? Image(
+                                          image: widget
+                                              .profileController
+                                              .avatarImageProvider!,
                                           fit: BoxFit.cover,
                                           errorBuilder: (_, _, _) =>
                                               const AccountEmblem(

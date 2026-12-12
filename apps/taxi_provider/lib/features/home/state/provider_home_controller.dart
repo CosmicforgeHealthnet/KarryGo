@@ -84,12 +84,6 @@ class ProviderHomeController extends ChangeNotifier {
   final ProviderAuthApi _authApi;
   final ProviderAuthController _auth;
 
-  /// Lagos city centre. Only ever used when the device refuses a fix — going
-  /// online must not be blocked by a flaky GPS, and the next heartbeat
-  /// corrects the position anyway.
-  static const _fallbackLat = 6.5244;
-  static const _fallbackLng = 3.3792;
-
   Timer? _pollTimer;
   Timer? _heartbeatTimer;
   final _requestAlert = RequestAlert();
@@ -147,9 +141,7 @@ class ProviderHomeController extends ChangeNotifier {
 
   // ─── Location ──────────────────────────────────────────────────────────────
 
-  /// Best-effort device position. Never throws and never blocks: a driver
-  /// with location off still gets to go online, just pinned to the fallback
-  /// until a real fix arrives.
+  /// A recent real GPS fix. Never invent a position for matching or tracking.
   Future<
     ({double lat, double lng, double heading, double speed, double accuracy})
   >
@@ -170,26 +162,21 @@ class ProviderHomeController extends ChangeNotifier {
         permission = await Permission.locationWhenInUse.request();
       }
       if (!permission.isGranted && !permission.isLimited) {
-        return (
-          lat: _fallbackLat,
-          lng: _fallbackLng,
-          heading: 0.0,
-          speed: 0.0,
-          accuracy: 0.0,
+        throw const ApiException(
+          code: 'LOCATION_REQUIRED',
+          message: 'Turn on Location and allow location access to go online.',
         );
       }
       if (!await Geolocator.isLocationServiceEnabled()) {
-        return (
-          lat: _fallbackLat,
-          lng: _fallbackLng,
-          heading: 0.0,
-          speed: 0.0,
-          accuracy: 0.0,
+        throw const ApiException(
+          code: 'LOCATION_REQUIRED',
+          message: 'Turn on Location and allow location access to go online.',
         );
       }
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
         ),
       );
       return (
@@ -199,13 +186,12 @@ class ProviderHomeController extends ChangeNotifier {
         speed: pos.speed,
         accuracy: pos.accuracy,
       );
+    } on ApiException {
+      rethrow;
     } catch (_) {
-      return (
-        lat: _fallbackLat,
-        lng: _fallbackLng,
-        heading: 0.0,
-        speed: 0.0,
-        accuracy: 0.0,
+      throw const ApiException(
+        code: 'LOCATION_UNAVAILABLE',
+        message: 'Could not get your location. Turn on Location and try again.',
       );
     }
   }
@@ -269,15 +255,15 @@ class ProviderHomeController extends ChangeNotifier {
       ),
     );
     try {
-      final pos = await _position();
+      final pos = online ? await _position() : null;
       final next = await _api.setAvailability(
         accessToken: token,
         online: online,
-        lat: pos.lat,
-        lng: pos.lng,
-        heading: pos.heading,
-        speed: pos.speed,
-        accuracy: pos.accuracy,
+        lat: pos?.lat,
+        lng: pos?.lng,
+        heading: pos?.heading ?? 0,
+        speed: pos?.speed ?? 0,
+        accuracy: pos?.accuracy ?? 0,
       );
       _emit(_state.copyWith(online: next.online, isTogglingOnline: false));
       if (next.online) {
@@ -356,9 +342,12 @@ class ProviderHomeController extends ChangeNotifier {
     _location.stop();
   }
 
+  bool _heartbeatInFlight = false;
   Future<void> _sendHeartbeat() async {
     final token = _token();
     if (token == null) return;
+    if (_heartbeatInFlight) return;
+    _heartbeatInFlight = true;
     _lastHeartbeatAt = DateTime.now();
     try {
       final pos = await _position();
@@ -378,8 +367,13 @@ class ProviderHomeController extends ChangeNotifier {
         // driver silently receiving nothing, so go back online properly.
         await _recoverOnline();
       }
+      if (e.code == 'LOCATION_REQUIRED' || e.code == 'LOCATION_UNAVAILABLE') {
+        _emit(_state.copyWith(error: e.message));
+      }
       // Any other missed beat is recoverable: the online TTL outlives one
       // interval.
+    } finally {
+      _heartbeatInFlight = false;
     }
   }
 

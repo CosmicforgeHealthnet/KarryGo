@@ -1,6 +1,5 @@
 import '../../../../shared/widgets/journey_icon.dart';
 import 'home_feedback.dart';
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -11,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../home_screen.dart';
 import '../../../../core/theme/theme_extensions.dart';
 import '../../../../features/trips/state/trips_controller.dart';
+import '../../../../features/trips/data/trip_model.dart';
 import 'trip_stats.dart';
 import 'customer_verification_sheet.dart';
 
@@ -35,7 +35,6 @@ class TripCompletedScreen extends StatefulWidget {
 }
 
 class _TripCompletedScreenState extends State<TripCompletedScreen> {
-  int _rating = 0;
   File? _proofFile;
   String? _proofFileName;
   final List<Offset> _signaturePoints = [];
@@ -82,67 +81,99 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
   }
 
   Future<void> _confirm() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await _confirmDelivery();
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _confirmDelivery() async {
     final tripId = widget.tripId;
     final controller = widget.tripsController;
 
     if (tripId != null && controller != null) {
-      if (_proofFile == null) {
-        setState(
-          () => _submitError =
-              'Please attach proof of delivery before confirming.',
-        );
-        return;
-      }
-      final signaturePng = await _renderSignaturePng();
+      // Read persisted state before retrying: evidence may already be saved
+      // even when a subsequent confirmation or completion request failed.
+      var proofSaved = false;
+      var loaded = false;
+      var completed = false;
+      final current = await controller.loadTrip(tripId);
       if (!mounted) return;
-      if (signaturePng == null) {
-        setState(
-          () =>
-              _submitError = 'Please have the receiver sign before confirming.',
-        );
+      current.when(
+        success: (trip) {
+          loaded = true;
+          proofSaved = trip.statusCode == TripStatusCode.proofSubmitted;
+          completed = trip.statusCode == TripStatusCode.completed;
+        },
+        failure: (error) => setState(() => _submitError = error.message),
+      );
+      if (!loaded) return;
+      if (completed) {
+        widget.onConfirm();
         return;
       }
-      if (widget.request.receiverName.isEmpty ||
-          widget.request.receiverPhone.isEmpty) {
-        setState(
-          () => _submitError =
-              'Receiver details are missing for this trip. Contact support.',
+      if (!proofSaved) {
+        if (_proofFile == null) {
+          setState(
+            () => _submitError =
+                'Please attach proof of delivery before confirming.',
+          );
+          return;
+        }
+        final signaturePng = await _renderSignaturePng();
+        if (!mounted) return;
+        if (signaturePng == null) {
+          setState(
+            () => _submitError =
+                'Please have the receiver sign before confirming.',
+          );
+          return;
+        }
+        if (widget.request.receiverName.isEmpty ||
+            widget.request.receiverPhone.isEmpty) {
+          setState(
+            () => _submitError =
+                'Receiver details are missing for this trip. Contact support.',
+          );
+          return;
+        }
+
+        final code = await showCustomerVerificationSheet(context);
+        if (code == null || code.isEmpty || !mounted) return;
+
+        setState(() {
+          _isSubmitting = true;
+          _submitError = null;
+        });
+
+        // ── Step 1: submit proof (photo + signature + code) ────────────────
+        final proofResult = await controller.submitProof(
+          id: tripId,
+          photoPath: _proofFile!.path,
+          signaturePng: signaturePng,
+          receiverName: widget.request.receiverName,
+          receiverPhone: widget.request.receiverPhone,
+          code: code,
         );
-        return;
-      }
-
-      final code = await showCustomerVerificationSheet(context);
-      if (code == null || code.isEmpty || !mounted) return;
-
-      setState(() {
-        _isSubmitting = true;
-        _submitError = null;
-      });
-
-      // ── Step 1: submit proof (photo + signature + code) ────────────────
-      final proofResult = await controller.submitProof(
-        id: tripId,
-        photoPath: _proofFile!.path,
-        signaturePng: signaturePng,
-        receiverName: widget.request.receiverName,
-        receiverPhone: widget.request.receiverPhone,
-        code: code,
-      );
-      if (!mounted) return;
-      bool proofOk = false;
-      proofResult.when(
-        success: (_) => proofOk = true,
-        failure: (err) => setState(() => _submitError = err.message),
-      );
-      if (!proofOk) {
-        showHomeFeedback(
-          context,
-          title: 'Could not save handover proof',
-          message: _submitError ?? 'Please try again.',
-          error: true,
+        if (!mounted) return;
+        bool proofOk = false;
+        proofResult.when(
+          success: (_) => proofOk = true,
+          failure: (err) => setState(() => _submitError = err.message),
         );
-        setState(() => _isSubmitting = false);
-        return;
+        if (!proofOk) {
+          showHomeFeedback(
+            context,
+            title: 'Could not save handover proof',
+            message: _submitError ?? 'Please try again.',
+            error: true,
+          );
+          setState(() => _isSubmitting = false);
+          return;
+        }
       }
 
       // ── Step 2: confirm recipient (secure-handover authority) ──────────
@@ -151,11 +182,10 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
       // doesn't have the route — treat as not required.
       final confirmResult = await controller.confirmRecipient(
         id: tripId,
-        verificationMethod: 'code',
+        verificationMethod: 'OTP',
         recipientContact: widget.request.receiverPhone,
         expectedSourceVersion: 0,
-        idempotencyKey:
-            'confirm-$tripId-${DateTime.now().microsecondsSinceEpoch}',
+        idempotencyKey: 'recipient-confirmation-$tripId',
       );
       if (!mounted) return;
       bool confirmOk = true;
@@ -206,13 +236,6 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
           error: true,
         );
         return;
-      }
-
-      // ── Step 4: rate the customer (fire-and-forget) ────────────────────
-      // The rating was captured on this screen. Send it now, before we pop.
-      // Failure here must not block the rider from finishing.
-      if (_rating > 0) {
-        unawaited(controller.rateCustomer(id: tripId, score: _rating));
       }
 
       setState(() => _isSubmitting = false);
@@ -301,140 +324,74 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
 
               const SizedBox(height: 24),
 
-              // ── Info banner ────────────────────────────────────────
-              if (_needsHandover)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.warningSoft,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: colors.warning.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 18,
-                        color: colors.warning,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Ensure the receiver confirms the package '
-                          'immediately before you leave.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.4,
-                            fontWeight: FontWeight.w600,
-                            color: colors.warning,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              if (_needsHandover) const SizedBox(height: 20),
-
-              // ── Delivery summary card ─────────────────────────────
+              // ── Deliver to ─────────────────────────────────────────
+              _SectionLabel(label: 'Deliver to', colors: colors),
+              const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.all(16),
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: colors.surface,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: colors.divider),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: colors.navy10,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.person_rounded,
-                            size: 24,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            widget.request.customerName,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: colors.text,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      _receiverName,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: colors.text,
+                        letterSpacing: -0.2,
+                      ),
                     ),
-                    const SizedBox(height: 12),
+                    if (widget.request.receiverPhone.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.request.receiverPhone,
+                        style: TextStyle(fontSize: 14, color: colors.textMuted),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
                     TripStats(request: widget.request),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Container(height: 1, color: colors.divider),
                     const SizedBox(height: 12),
-                    _MetaRow(
-                      label: 'Booking ID',
-                      value: widget.request.bookingId.isNotEmpty
-                          ? widget.request.bookingId
-                          : '—',
-                    ),
-                    const SizedBox(height: 6),
-                    _MetaRow(
-                      label: 'Date',
-                      value: _formatDate(widget.request.createdAt),
+                    Text(
+                      [
+                        if (widget.request.bookingId.isNotEmpty)
+                          '#${widget.request.bookingId.split('-').first.toUpperCase()}',
+                        _formatDate(widget.request.createdAt),
+                      ].join('  ·  '),
+                      style: TextStyle(fontSize: 12, color: colors.textMuted),
                     ),
                   ],
                 ),
               ),
-
-              // ── Receiver info ─────────────────────────────────────
-              if (widget.request.receiverName.isNotEmpty ||
-                  widget.request.receiverPhone.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                _SectionLabel(label: 'Receiver', colors: colors),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: colors.divider),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _InfoField(
-                        label: 'Full name',
-                        value: widget.request.receiverName.isNotEmpty
-                            ? widget.request.receiverName
-                            : '—',
+              if (_needsHandover) ...[
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: colors.textMuted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Have the receiver confirm before you leave.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: colors.textMuted,
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      _InfoField(
-                        label: 'Phone number',
-                        value: widget.request.receiverPhone.isNotEmpty
-                            ? widget.request.receiverPhone
-                            : '—',
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
 
@@ -638,30 +595,6 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
                       child: const Text('Clear signature'),
                     ),
                   ),
-
-                // ── Rate this delivery ──────────────────────────────
-                const SizedBox(height: 20),
-                _SectionLabel(label: 'Rate this delivery', colors: colors),
-                const SizedBox(height: 10),
-                Row(
-                  children: List.generate(5, (i) {
-                    final filled = i < _rating;
-                    return GestureDetector(
-                      onTap: () => setState(() => _rating = i + 1),
-                      behavior: HitTestBehavior.opaque,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Icon(
-                          filled
-                              ? Icons.star_rounded
-                              : Icons.star_outline_rounded,
-                          size: 32,
-                          color: filled ? colors.warning : colors.navy40,
-                        ),
-                      ),
-                    );
-                  }),
-                ),
               ],
 
               // ── Error ─────────────────────────────────────────────
@@ -739,6 +672,13 @@ class _TripCompletedScreenState extends State<TripCompletedScreen> {
     );
   }
 
+  String get _receiverName {
+    final r = widget.request;
+    if (r.receiverName.isNotEmpty) return r.receiverName;
+    if (r.customerName.isNotEmpty) return r.customerName;
+    return 'Receiver';
+  }
+
   static String _formatDate(DateTime dt) {
     const months = [
       'Jan',
@@ -776,73 +716,6 @@ class _SectionLabel extends StatelessWidget {
         color: colors.text,
         letterSpacing: -0.2,
       ),
-    );
-  }
-}
-
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: colors.textMuted,
-          ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: colors.text,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _InfoField extends StatelessWidget {
-  const _InfoField({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: colors.textMuted,
-            letterSpacing: 0.2,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: colors.text,
-            letterSpacing: -0.1,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -1,11 +1,11 @@
+import 'location_picker_sheet.dart';
+import '../../../shared/location_address.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../../shared/design/customer_journey.dart';
 import '../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
-import '../../auth/models/customer_auth_models.dart';
-import '../../profile/ui/saved_locations/saved_location_form_screen.dart';
 import '../models/cart.dart';
 import '../state/commerce_controller.dart';
 import 'food/food_cart_photo.dart';
@@ -45,8 +45,8 @@ class _CartScreenState extends State<CartScreen> {
     final saved = controller.location?.savedLocationId;
     if (cart != null &&
         cart.isEditable &&
-        cart.deliveryAddress == null &&
-        saved != null) {
+        saved != null &&
+        cart.deliveryAddress?.sourceAddressRef != saved) {
       await controller.setDeliveryAddress(_domain, saved);
     }
   }
@@ -61,69 +61,13 @@ class _CartScreenState extends State<CartScreen> {
 
   Future<void> _chooseAddress() async {
     final controller = widget.scope.controller;
-    final saved = await controller.loadSavedLocations();
-    if (!mounted) return;
-    final picked = await showModalBottomSheet<Object>(
-      context: context,
-      backgroundColor: customerColor(
-        context,
-        Colors.white,
-        role: CustomerColorRole.surface,
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text(
-              'Delivery address',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            for (final location in saved)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const CustomerIcon(CustomerSymbol.pin),
-                title: Text(
-                  location.title.isNotEmpty ? location.title : location.address,
-                ),
-                subtitle: Text(
-                  location.address,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: () => Navigator.pop(context, location),
-              ),
-            const SizedBox(height: 8),
-            FigmaSecondaryButton(
-              label: 'Add a new address',
-              onPressed: () => Navigator.pop(context, 'new'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || picked == null) return;
-    SavedLocation? location = picked is SavedLocation ? picked : null;
-    if (picked == 'new') {
-      final session = controller.session;
-      if (session == null) return;
-      final created = await Navigator.of(context).push<Object?>(
-        MaterialPageRoute(
-          builder: (_) => SavedLocationFormScreen(
-            session: session,
-            api: widget.scope.authApi,
-            placesApi: widget.scope.placesApi,
-          ),
-        ),
-      );
-      location = created is SavedLocation ? created : null;
-    }
-    if (location != null) {
-      await controller.setDeliveryAddress(_domain, location.id);
+    final picked = await showLocationPicker(context, widget.scope);
+    if (!mounted || picked?.savedLocationId == null) return;
+    if (await controller.setDeliveryAddress(
+      _domain,
+      picked!.savedLocationId!,
+    )) {
+      controller.setLocation(picked);
     }
   }
 
@@ -140,7 +84,11 @@ class _CartScreenState extends State<CartScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _ReceiverSheet(current: cart.receiver),
+      builder: (_) => _ReceiverSheet(
+        current: cart.receiver,
+        customerName: widget.scope.controller.customerName,
+        customerPhone: widget.scope.controller.customerPhone,
+      ),
     );
     if (result == null) return;
     final controller = widget.scope.controller;
@@ -226,13 +174,24 @@ class _CartScreenState extends State<CartScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: FigmaPrimaryButton(
-                      label: cart.deliveryAddress == null
-                          ? 'Add a delivery address'
+                      label:
+                          cart.deliveryAddress == null ||
+                              !isReadableAddress(cart.deliveryAddress!.address)
+                          ? 'Confirm delivery address'
+                          : cart.receiver == null &&
+                                controller.customerPhone.isEmpty
+                          ? 'Add delivery contact'
                           : 'Checkout',
                       onPressed: busy
                           ? null
-                          : cart.deliveryAddress == null
+                          : cart.deliveryAddress == null ||
+                                !isReadableAddress(
+                                  cart.deliveryAddress!.address,
+                                )
                           ? _chooseAddress
+                          : cart.receiver == null &&
+                                controller.customerPhone.isEmpty
+                          ? () => _editReceiver(cart)
                           : () => Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => CheckoutScreen(
@@ -300,7 +259,12 @@ class _CartScreenState extends State<CartScreen> {
             cart.receiver?.name ?? 'Receiving it myself',
             style: const TextStyle(fontSize: 14),
           ),
-          subtitle: cart.receiver == null ? null : Text(cart.receiver!.phone),
+          subtitle: Text(
+            cart.receiver?.phone ??
+                (controller.customerPhone.isEmpty
+                    ? 'Add a phone number for this delivery'
+                    : controller.customerPhone),
+          ),
           trailing: Text(
             'Change',
             style: TextStyle(
@@ -321,7 +285,7 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               Expanded(
                 child: FigmaSecondaryButton(
-                  label: 'Find a cheaper basket',
+                  label: 'Compare prices',
                   onPressed: () {
                     if (!busy) {
                       showCheaperBasketSheet(
@@ -405,11 +369,22 @@ class _CartItemTile extends StatelessWidget {
   final VoidCallback onRemove;
   @override
   Widget build(BuildContext context) {
-    final details = [
-      if (item.variantName.isNotEmpty) item.variantName,
-      if (item.sellUnitName.isNotEmpty) item.sellUnitName,
+    // Each detail once: a size often repeats as its unit, or as the name.
+    final details = <String>[];
+    for (final part in [
+      item.variantName,
+      item.sellUnitName,
       for (final option in item.options) option.optionName,
-    ];
+    ]) {
+      final text = part.trim();
+      if (text.isEmpty ||
+          text.toLowerCase() == 'regular' ||
+          text.toLowerCase() == item.displayName.trim().toLowerCase() ||
+          details.any((d) => d.toLowerCase() == text.toLowerCase())) {
+        continue;
+      }
+      details.add(text);
+    }
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 16),
       decoration: BoxDecoration(
@@ -536,9 +511,14 @@ class _SummaryRow extends StatelessWidget {
 
 /// Who receives the delivery: the customer, or someone they name.
 class _ReceiverSheet extends StatefulWidget {
-  const _ReceiverSheet({required this.current});
+  const _ReceiverSheet({
+    required this.current,
+    required this.customerName,
+    required this.customerPhone,
+  });
 
   final CartReceiver? current;
+  final String customerName, customerPhone;
 
   @override
   State<_ReceiverSheet> createState() => _ReceiverSheetState();
@@ -546,12 +526,20 @@ class _ReceiverSheet extends StatefulWidget {
 
 class _ReceiverSheetState extends State<_ReceiverSheet> {
   late bool _someoneElse = widget.current != null;
-  late final _name = TextEditingController(text: widget.current?.name);
-  late final _phone = TextEditingController(text: widget.current?.phone);
+  late final _name = TextEditingController(
+    text: widget.current?.name ?? widget.customerName,
+  );
+  late final _phone = TextEditingController(
+    text: widget.current?.phone ?? widget.customerPhone,
+  );
 
+  bool get _needsFields => _someoneElse || widget.customerPhone.isEmpty;
   bool get _valid =>
-      !_someoneElse ||
-      (_name.text.trim().isNotEmpty && _phone.text.trim().length >= 7);
+      !_needsFields ||
+      (_name.text.trim().isNotEmpty &&
+          RegExp(
+            r'^(?:0[789][01]\d{8}|(?:\+?234)[789][01]\d{8})$',
+          ).hasMatch(_phone.text.replaceAll(RegExp(r'[\s()-]'), '')));
 
   @override
   void dispose() {
@@ -575,7 +563,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
         children: [
           const Text(
             'Who is receiving it?',
-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           ChoiceList<bool>(
             options: const [false, true],
@@ -583,12 +571,17 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
             onChanged: (value) => setState(() => _someoneElse = value),
             title: (someoneElse) => someoneElse ? 'Someone else' : 'Me',
           ),
-          if (_someoneElse) ...[
-            FigmaTextField(controller: _name, label: 'Their name'),
+          if (_needsFields) ...[
+            FigmaTextField(
+              controller: _name,
+              label: _someoneElse ? 'Their name' : 'Your name',
+            ),
             const SizedBox(height: 12),
             FigmaTextField(
               controller: _phone,
-              label: 'Their phone number',
+              label: _someoneElse
+                  ? 'Their phone number'
+                  : 'Your delivery phone number',
               keyboardType: TextInputType.phone,
             ),
           ],
@@ -599,7 +592,7 @@ class _ReceiverSheetState extends State<_ReceiverSheet> {
               label: 'Save',
               onPressed: _valid
                   ? () => Navigator.of(context).pop(
-                      _someoneElse
+                      _needsFields
                           ? (name: _name.text.trim(), phone: _phone.text.trim())
                           : (name: '', phone: ''),
                     )

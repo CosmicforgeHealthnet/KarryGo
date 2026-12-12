@@ -74,7 +74,13 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
       );
       if (!mounted || generation != _requestGeneration) return;
       setState(() {
-        _items = more ? [..._items, ...page.items] : page.items;
+        final items = more ? [..._items, ...page.items] : [...page.items];
+        // What can be bought comes first; out-of-stock items stay visible,
+        // labelled, at the end. The sort keeps the shop's order otherwise.
+        _items = [
+          ...items.where((item) => item.canBuy),
+          ...items.where((item) => !item.canBuy),
+        ];
         _hasMore = page.hasMore;
         if (_category == null && _search.text.trim().isEmpty && !more) {
           _categories = page.categories;
@@ -329,6 +335,7 @@ class _ShopItemTile extends StatelessWidget {
       'UNAVAILABLE' => 'Out of stock',
       'PREORDER' => 'Pre-order',
       'BACKORDER' => 'Back-order',
+      _ when item.onlyLeft != null => 'Only ${item.onlyLeft} left',
       _ => null,
     },
   );
@@ -447,6 +454,18 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (_item.onlyLeft != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Only ${_item.onlyLeft} left',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFB26A00),
+                            ),
+                          ),
+                        ),
                       if (_item.brand.isNotEmpty)
                         Text(
                           _item.brand,
@@ -542,7 +561,7 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                             step: unit.orderMultiple < 1
                                 ? 1
                                 : unit.orderMultiple,
-                            max: 100000,
+                            max: _item.onlyLeft ?? 100000,
                             onChanged: (v) => setState(() => _quantity = v),
                           ),
                         ),

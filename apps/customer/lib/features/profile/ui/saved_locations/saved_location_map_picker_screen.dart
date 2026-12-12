@@ -1,3 +1,4 @@
+import '../../../../shared/location_address.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../mock/customer_mock_scope.dart';
 import 'dart:async';
@@ -29,8 +30,7 @@ class SavedLocationPickResult {
   final double longitude;
 }
 
-/// Figma 1779-1781: full-screen map with a search pill, autocomplete dropdown,
-/// green marker on the chosen spot, and a bottom "Confirm Location" pill.
+/// Search or move the map to choose a pin, then confirm a readable address.
 class SavedLocationMapPickerScreen extends StatefulWidget {
   const SavedLocationMapPickerScreen({
     super.key,
@@ -64,6 +64,7 @@ class _SavedLocationMapPickerScreenState
   // resolving the device's current location
   bool _locating = false;
 
+  LatLng _mapCenter = _lagosCenter;
   LatLng? _selected;
   String _selectedAddress = '';
 
@@ -77,6 +78,7 @@ class _SavedLocationMapPickerScreenState
             : null);
     if (initial != null && !(initial.latitude == 0 && initial.longitude == 0)) {
       _selected = initial;
+      _mapCenter = initial;
       _selectedAddress =
           widget.initialAddress ??
           (widget.placesApi is MockPlacesApi
@@ -224,7 +226,7 @@ class _SavedLocationMapPickerScreenState
       final latLng = LatLng(pos.latitude, pos.longitude);
       final address =
           await widget.placesApi.reverseGeocode(pos.latitude, pos.longitude) ??
-          'Current location';
+          '';
       if (!mounted) return;
       setState(() {
         _selected = latLng;
@@ -251,16 +253,48 @@ class _SavedLocationMapPickerScreenState
   }
 
   Future<void> _animateTo(LatLng latLng) async {
+    _mapCenter = latLng;
+    if (CustomerMockScope.maybeOf(context) != null) return;
     final ctrl = await _mapController.future;
+    if (!mounted) return;
     await ctrl.animateCamera(CameraUpdate.newLatLngZoom(latLng, 16));
   }
 
-  void _confirm() {
-    final selected = _selected;
-    if (selected == null) return;
+  Future<void> _confirm() async {
+    final selected = _mapCenter;
+    final addressMatchesPin =
+        _selected != null &&
+        (_selected!.latitude - selected.latitude).abs() < 0.00001 &&
+        (_selected!.longitude - selected.longitude).abs() < 0.00001;
+    var address = addressMatchesPin ? _selectedAddress : '';
+    if (!isReadableAddress(address)) {
+      setState(() => _resolving = true);
+      try {
+        address =
+            await widget.placesApi.reverseGeocode(
+              selected.latitude,
+              selected.longitude,
+            ) ??
+            '';
+      } catch (_) {
+        address = '';
+      } finally {
+        if (mounted) setState(() => _resolving = false);
+      }
+    }
+    if (!mounted) return;
+    if (!isReadableAddress(address)) {
+      final entered = await showDialog<String>(
+        context: context,
+        builder: (_) => const _StreetAddressDialog(),
+      );
+      if (entered == null || !mounted) return;
+      address = entered;
+    }
+    if (!mounted) return;
     Navigator.of(context).pop(
       SavedLocationPickResult(
-        address: _selectedAddress,
+        address: address,
         latitude: selected.latitude,
         longitude: selected.longitude,
       ),
@@ -269,7 +303,7 @@ class _SavedLocationMapPickerScreenState
 
   @override
   Widget build(BuildContext context) {
-    final canConfirm = _selected != null && !_resolving;
+    final canConfirm = !_resolving && !_locating;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -290,16 +324,7 @@ class _SavedLocationMapPickerScreenState
                       target: _selected ?? _lagosCenter,
                       zoom: _selected != null ? 16 : 13,
                     ),
-                    markers: {
-                      if (_selected != null)
-                        Marker(
-                          markerId: const MarkerId('picked'),
-                          position: _selected!,
-                          icon: BitmapDescriptor.defaultMarkerWithHue(
-                            BitmapDescriptor.hueGreen,
-                          ),
-                        ),
-                    },
+                    onCameraMove: (position) => _mapCenter = position.target,
                     onTap: _onMapTap,
                     myLocationEnabled: false,
                     myLocationButtonEnabled: false,
@@ -312,6 +337,22 @@ class _SavedLocationMapPickerScreenState
                       }
                     },
                   ),
+          ),
+
+          Center(
+            child: IgnorePointer(
+              child: Transform.translate(
+                offset: const Offset(0, -22),
+                child: Semantics(
+                  label: 'Selected location pin',
+                  child: const Icon(
+                    Icons.location_pin,
+                    size: 44,
+                    color: Color(0xFF007F6D),
+                  ),
+                ),
+              ),
+            ),
           ),
 
           // Top overlay: back circle + search pill + suggestions dropdown
@@ -327,7 +368,11 @@ class _SavedLocationMapPickerScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Material(
-                      color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+                      color: customerColor(
+                        context,
+                        Colors.white,
+                        role: CustomerColorRole.surface,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -397,13 +442,25 @@ class _SavedLocationMapPickerScreenState
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text('Move the map to place the pin.'),
+                    ),
+                    const SizedBox(height: 12),
                     _UseCurrentLocationButton(
                       loading: _locating,
                       onTap: _locating ? null : _useCurrentLocation,
                     ),
                     const SizedBox(height: 12),
                     FigmaPrimaryButton(
-                      label: 'Confirm Location',
+                      label: 'Use this location',
                       isLoading: _resolving,
                       onPressed: canConfirm ? _confirm : null,
                     ),
@@ -437,11 +494,19 @@ class _SearchPill extends StatelessWidget {
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.all(Radius.circular(999)),
         boxShadow: [
           BoxShadow(
-            color: customerColor(context, Color(0x1F000000), role: CustomerColorRole.surface),
+            color: customerColor(
+              context,
+              Color(0x1F000000),
+              role: CustomerColorRole.surface,
+            ),
             blurRadius: 10,
             offset: Offset(0, 3),
           ),
@@ -455,7 +520,11 @@ class _SearchPill extends StatelessWidget {
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.primary,
+                      role: CustomerColorRole.surface,
+                    ),
                   ),
                 )
               : CustomerIcon(
@@ -516,7 +585,11 @@ class _UseCurrentLocationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+      color: customerColor(
+        context,
+        Colors.white,
+        role: CustomerColorRole.surface,
+      ),
       borderRadius: BorderRadius.circular(999),
       elevation: 3,
       shadowColor: customerColor(
@@ -538,7 +611,11 @@ class _UseCurrentLocationButton extends StatelessWidget {
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
+                        color: customerColor(
+                          context,
+                          CustomerFigmaColors.primary,
+                          role: CustomerColorRole.surface,
+                        ),
                       ),
                     )
                   : Icon(
@@ -551,16 +628,18 @@ class _UseCurrentLocationButton extends StatelessWidget {
                       size: 18,
                     ),
               const SizedBox(width: 8),
-              Text(
-                'Use my current location',
-                style: TextStyle(
-                  color: customerColor(
-                    context,
-                    CustomerFigmaColors.text,
-                    role: CustomerColorRole.foreground,
+              Flexible(
+                child: Text(
+                  'Use my current location',
+                  style: TextStyle(
+                    color: customerColor(
+                      context,
+                      CustomerFigmaColors.text,
+                      role: CustomerColorRole.foreground,
+                    ),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
                   ),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -587,11 +666,19 @@ class _SuggestionsDropdown extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(maxHeight: 220),
       decoration: BoxDecoration(
-        color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: customerColor(context, Color(0x1F000000), role: CustomerColorRole.surface),
+            color: customerColor(
+              context,
+              Color(0x1F000000),
+              role: CustomerColorRole.surface,
+            ),
             blurRadius: 10,
             offset: Offset(0, 3),
           ),
@@ -648,7 +735,11 @@ class _SuggestionsErrorCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: customerColor(context, const Color(0xFFF7E4E4), role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          const Color(0xFFF7E4E4),
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -680,4 +771,66 @@ class _SuggestionsErrorCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _StreetAddressDialog extends StatefulWidget {
+  const _StreetAddressDialog();
+
+  @override
+  State<_StreetAddressDialog> createState() => _StreetAddressDialogState();
+}
+
+class _StreetAddressDialogState extends State<_StreetAddressDialog> {
+  final _form = GlobalKey<FormState>();
+  final _address = TextEditingController();
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Full address'),
+    scrollable: true,
+    content: Form(
+      key: _form,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Add the street name and area for this pin.'),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _address,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Street address',
+              hintText: '12 Admiralty Way, Lekki, Lagos',
+            ),
+            validator: (value) => value == null || !isReadableAddress(value)
+                ? 'Enter the street name and area.'
+                : null,
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Back to map'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (_form.currentState!.validate()) {
+            Navigator.pop(context, _address.text.trim());
+          }
+        },
+        child: const Text('Use address'),
+      ),
+    ],
+  );
 }

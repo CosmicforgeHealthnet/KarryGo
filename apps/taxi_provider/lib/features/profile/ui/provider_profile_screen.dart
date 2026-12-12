@@ -1,3 +1,4 @@
+import 'package:karryam_chat/karryam_chat.dart';
 import '../../fuel/fuel_prompt.dart';
 import '../../referrals/ui/referral_screen.dart';
 import '../../../core/theme/appearance_controller.dart';
@@ -185,6 +186,8 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
     );
     if (confirmed == true) {
       widget.homeController.stop();
+      // Hang up first, while the server can still be told.
+      if (mounted) await ChatHubScope.maybeOf(context)?.hangUpCalls();
       await widget.authController.logout();
     }
   }

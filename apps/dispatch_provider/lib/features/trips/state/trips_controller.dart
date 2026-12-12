@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 
 import '../../../core/app_mode.dart';
@@ -10,6 +11,29 @@ import '../data/trips_api.dart';
 import '../mock/trips_tab_mock.dart';
 
 class TripsController extends ChangeNotifier {
+  ImageProvider? proofImageProvider(
+    String tripId,
+    String reference,
+    String kind,
+  ) {
+    final uri = Uri.tryParse(reference);
+    if (uri?.scheme == 'local-private') {
+      final token = _token();
+      if (token == null || token.isEmpty) return null;
+      return NetworkImage(
+        api.config
+            .uri(
+              '/api/v1/provider/trips/${Uri.encodeComponent(tripId)}/proof/$kind',
+            )
+            .toString(),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+    }
+    if (uri?.scheme == 'https' || uri?.scheme == 'http')
+      return NetworkImage(reference);
+    return null;
+  }
+
   final TripsApi api;
   final String? Function() getAccessToken;
 

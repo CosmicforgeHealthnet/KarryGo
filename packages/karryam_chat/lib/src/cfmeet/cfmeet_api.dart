@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import 'photo_format.dart';
+
 /// CF Meet's device API, used with the branch's own short-lived tokens only.
 /// The app's Karryam service issues the user token; nothing here ever holds a Karryam
 /// platform key, and no phone number or email is ever sent.
@@ -170,7 +172,11 @@ class CfMeetApi {
     required String mediaType,
     required String fileName,
     int? durationMs,
+    Future<String> Function()? currentToken,
   }) async {
+    final uploadMediaType = kind == 'IMAGE'
+        ? photoMediaType(bytes, mediaType)
+        : mediaType;
     final intent = await _json(
       'POST',
       '/v1/conversations/$conversationId/attachments',
@@ -179,7 +185,7 @@ class CfMeetApi {
         'kind': kind,
         'size': bytes.length,
         'sha256': sha256.convert(bytes).toString(),
-        'mediaType': mediaType,
+        'mediaType': uploadMediaType,
         'fileName': fileName,
         'durationMs': ?durationMs,
       },
@@ -200,10 +206,13 @@ class CfMeetApi {
       throw CfMeetException(stored.statusCode, 'UPLOAD_FAILED');
     }
     for (var attempt = 0; attempt < 10; attempt++) {
+      final freshToken = currentToken == null
+          ? clientToken
+          : await currentToken();
       final done = await _json(
         'POST',
         '/v1/conversations/$conversationId/attachments/$attachmentId/finalize',
-        auth: 'CF-Client-Token $clientToken',
+        auth: 'CF-Client-Token $freshToken',
         body: const {},
       );
       final state = done['state'];
@@ -369,8 +378,7 @@ class CfMeetException implements Exception {
   final String code;
 
   /// The chat ended or the branch is no longer in it.
-  bool get gone =>
-      status == 404 || status == 409 || code == 'CONVERSATION_NOT_ACTIVE';
+  bool get gone => status == 404 || code == 'CONVERSATION_NOT_ACTIVE';
 
   @override
   String toString() => 'CF Meet $status $code';

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import '../../../app/vendor_app.dart';
 import '../../../core/contracts/vendor_contract.dart';
+import '../../catalogue/ui/shop_product_form.dart';
+import 'catalogue_entries.dart';
 import '../../../core/network/vendor_response.dart';
 
 class DashboardController extends ChangeNotifier {
@@ -228,11 +230,140 @@ class DashboardController extends ChangeNotifier {
           (data) => products = rows(data, 'items'),
           generation,
         ),
+      if (shop && branchId != null) _loadStock(generation),
+    ]);
+    if (_disposed || generation != _generation) return;
+    // One combined, sectioned list per catalogue for the Products and Menu
+    // screens. A failure here keeps the screens usable with the plain lists.
+    await Future.wait([
+      if (shop && errors['products'] == null)
+        loadShopEntries(
+          app,
+          products: products,
+          stock: stock,
+          untracked: untracked,
+        ).then((v) => shopEntries = v).catchError((_) => shopEntries = []),
+      if (food && errors['menus'] == null)
+        loadFoodEntries(
+          app,
+          menus: menus,
+        ).then((v) => foodEntries = v).catchError((_) => foodEntries = []),
     ]);
     if (_disposed || generation != _generation) return;
     catalogueLoading = false;
     catalogueLoaded = true;
     _notify();
+  }
+
+  List<CatalogueItem> shopEntries = [], foodEntries = [];
+
+  /// Stock at this branch for each product: units available, and the stock
+  /// record to adjust when the product has a single size.
+  Map<String, ({int available, int onHand, String? basisId})> stock = {};
+
+  /// Products whose stock is not counted, and whether each is sold out.
+  Map<String, bool> untracked = {};
+
+  Future<void> _loadStock(int generation) async {
+    try {
+      final id = branchId!;
+      final results = await Future.wait([
+        app.shopCatalogueApi.request(
+          'GET',
+          '/api/v1/vendor/shop/branches/{branchId}/listings',
+          pathParameters: {'branchId': id},
+          query: {'limit': '100'},
+        ),
+        app.shopCatalogueApi.request(
+          'GET',
+          '/api/v1/vendor/shop/branches/{branchId}/inventory/balances',
+          pathParameters: {'branchId': id},
+        ),
+        app.inventoryApi.request(
+          'GET',
+          '/api/v1/vendor/inventory/branches/{branchId}/balances',
+          pathParameters: {'branchId': id},
+        ),
+      ]);
+      if (_disposed || generation != _generation) return;
+      final listings = rows(results[0].data, 'items');
+      final productOf = {
+        for (final l in listings)
+          l['id'].toString(): l['product_ref'].toString(),
+      };
+      untracked = {};
+      for (final l in listings.where(
+        (l) => l['stock_tracking'] == 'UNTRACKED',
+      )) {
+        final product = l['product_ref'].toString();
+        // Sold out only when every untracked size is sold out.
+        untracked[product] =
+            (untracked[product] ?? true) && l['sold_out'] == true;
+      }
+      // Shop stock records link each item to its product; the numbers come
+      // from the stock record checkout reserves from.
+      final links = results[1].data;
+      final live = {
+        for (final b in rows(results[2].data, 'items'))
+          b['inventory_item_id'].toString(): b,
+      };
+      final grouped = <String, List<JsonObject>>{};
+      for (final b in (links is List ? links : rows(links, 'items')).map(
+        jsonObject,
+      )) {
+        final product = productOf[b['listing_ref']];
+        final basis = b['stock_basis_ref']?.toString();
+        if (product == null || basis == null) continue;
+        (grouped[product] ??= []).add({
+          'stock_basis_ref': basis,
+          ...?live[basis],
+        });
+      }
+      int sum(List<JsonObject> list, String key) => list.fold<int>(
+        0,
+        (total, b) => total + ((b[key] as num?)?.toInt() ?? 0),
+      );
+      stock = {
+        for (final e in grouped.entries)
+          e.key: (
+            available: sum(e.value, 'available'),
+            onHand: sum(e.value, 'on_hand'),
+            basisId: e.value.length == 1
+                ? e.value.single['stock_basis_ref'].toString()
+                : null,
+          ),
+      };
+    } catch (_) {
+      stock = {};
+    }
+  }
+
+  /// Add or remove units from a single-size product's stock.
+  Future<String?> changeStock(String productId, int delta) async {
+    final entry = stock[productId];
+    if (entry == null || entry.basisId == null) return null;
+    if (entry.available + delta < 0) return null;
+    stock[productId] = (
+      available: entry.available + delta,
+      onHand: entry.onHand + delta,
+      basisId: entry.basisId,
+    );
+    _notify();
+    try {
+      await setShopStock(
+        app.inventoryApi,
+        branchId: branchId!,
+        itemId: entry.basisId!,
+        quantity: entry.onHand + delta,
+      );
+      return null;
+    } catch (e) {
+      await _loadStock(_generation);
+      _notify();
+      return e is ApiException
+          ? e.message
+          : 'Stock was not changed. Check your connection and try again.';
+    }
   }
 
   @override
