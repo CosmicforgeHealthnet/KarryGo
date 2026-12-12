@@ -5,7 +5,6 @@ import '../../../shared/design/customer_colors.dart';
 import '../../wallet/ui/customer_wallet_screen.dart';
 import '../../profile/ui/saved_locations/saved_locations_screen.dart';
 import 'package:flutter/material.dart';
-import '../../../shared/design/customer_icons.dart';
 
 import '../../../app/app_routes.dart';
 import '../../../shared/widgets/figma_customer_widgets.dart';
@@ -67,7 +66,6 @@ class CustomerHomeScreen extends StatefulWidget {
 
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   int _selectedIndex = 0;
-  void Function(int index)? _openService;
 
   // Spotlight coach-mark targets on the always-mounted bottom bar.
   static const _tourTheme = TourTheme(
@@ -78,12 +76,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     overlayColor: Color(0xFF05124D),
     overlayOpacity: 0.82,
   );
-  final _servicesTourKey = GlobalKey();
   final _ordersTourKey = GlobalKey();
   final _walletTourKey = GlobalKey();
   final _profileTourKey = GlobalKey();
-  List<GlobalKey> get _tourKeys =>
-      [_servicesTourKey, _ordersTourKey, _walletTourKey, _profileTourKey];
+  List<GlobalKey> get _tourKeys => [
+    _ordersTourKey,
+    _walletTourKey,
+    _profileTourKey,
+  ];
 
   @override
   void initState() {
@@ -118,109 +118,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     });
   }
 
-  /// The bottom bar's centre button: every service, one tap away.
-  void _showServices() {
-    const services = [
-      (0, CustomerSymbol.car, 'Ride'),
-      (1, CustomerSymbol.parcel, 'Send'),
-      (4, CustomerSymbol.shop, 'Shop'),
-      (3, CustomerSymbol.food, 'Food'),
-      (2, CustomerSymbol.truck, 'Truck'),
-    ];
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: customerColor(
-        context,
-        Colors.white,
-        role: CustomerColorRole.surface,
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'All services',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: customerColor(
-                    context,
-                    const Color(0xFF0B1F44),
-                    role: CustomerColorRole.foreground,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  for (final (index, symbol, label) in services)
-                    Expanded(
-                      child: InkWell(
-                        key: ValueKey('services-$label'),
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          _selectTab(0);
-                          _openService?.call(index);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 56,
-                                height: 56,
-                                decoration: BoxDecoration(
-                                  color: customerColor(
-                                    context,
-                                    const Color(0xFFE6F9F6),
-                                    role: CustomerColorRole.brandSurface,
-                                  ),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Center(
-                                  child: CustomerIcon(
-                                    symbol,
-                                    size: 26,
-                                    color: customerColor(
-                                      context,
-                                      const Color(0xFF007D6D),
-                                      role: CustomerColorRole.foreground,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                label,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: customerColor(
-                                    context,
-                                    const Color(0xFF0B1F44),
-                                    role: CustomerColorRole.foreground,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   void _selectTab(int index) {
     setState(() => _selectedIndex = index);
     if (index == 1) {
@@ -252,7 +149,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             onNotifications: () => _selectTab(2),
             onProfile: () => _selectTab(4),
             onTrips: () => _selectTab(1),
-            onRegisterServiceLauncher: (open) => _openService = open,
+            onRegisterServiceLauncher: (_) {},
             onSavedPlaces: session == null
                 ? null
                 : () async {
@@ -326,13 +223,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           selectedIndex: _selectedIndex,
           alertsBadgeCount: widget.notificationController.unreadCount,
           onTap: _selectTab,
-          onServices: _showServices,
           tourTheme: widget.tourController == null ? null : _tourTheme,
           tourScope: widget.tourController?.scope,
-          servicesTourKey: widget.tourController == null ? null : _servicesTourKey,
           ordersTourKey: widget.tourController == null ? null : _ordersTourKey,
           walletTourKey: widget.tourController == null ? null : _walletTourKey,
-          profileTourKey: widget.tourController == null ? null : _profileTourKey,
+          profileTourKey: widget.tourController == null
+              ? null
+              : _profileTourKey,
         ),
       ),
     );
