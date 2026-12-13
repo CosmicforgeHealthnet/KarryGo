@@ -14,6 +14,7 @@ class CustomerMockBackend extends ChangeNotifier {
   final Map<String, Map<String, dynamic>> bookings = {};
   final Map<String, Map<String, dynamic>> carts = {};
   final Map<String, Map<String, dynamic>> orders = {};
+  final Map<String, Map<String, dynamic>> recurringBaskets = {};
   final Map<String, Map<String, dynamic>> complaints = {};
   final Map<String, List<Map<String, dynamic>>> messages = {};
   final Map<String, Map<String, dynamic>> reviews = {};
@@ -53,6 +54,7 @@ class CustomerMockBackend extends ChangeNotifier {
       bookings['$service/${b['id']}'] = b;
     }
     seedHomeOrders();
+    recurringBaskets['weekly-essentials'] = {'template_id': 'weekly-essentials', 'name': 'Weekly essentials', 'currency': 'NGN', 'address_ref': 'home', 'requirements': [{'ref': 'eggs', 'product_ref': 'product-3', 'quantity': 1}, {'ref': 'bread', 'product_ref': 'product-1', 'quantity': 1}], 'cadence': 'WEEKLY', 'timezone': 'Africa/Lagos', 'local_hour': 9, 'local_minute': 0, 'weekday': 1, 'approval_policy': 'ALWAYS_ASK', 'objective': 'VALUE', 'enabled': true, 'version': 1};
   }
 
   void seedHomeOrders() {
@@ -215,7 +217,7 @@ class CustomerMockBackend extends ChangeNotifier {
     'owner_type': 'customer',
     'owner_id': 'mock-customer',
     'currency': 'NGN',
-    'available_kobo': lowBalance ? 10000 : balance,
+    'available_kobo': empty ? 0 : lowBalance ? 10000 : balance,
     'escrow_kobo': 0,
     'pending_kobo': 0,
   };
@@ -692,6 +694,26 @@ class CustomerMockBackend extends ChangeNotifier {
     Map<String, dynamic> b,
     Map<String, String> query,
   ) {
+    if (path.endsWith('/basket/recurring')) {
+      if (method == 'GET') return {'templates': empty ? [] : recurringBaskets.values.toList()};
+      if (method == 'POST') {
+        final key = id('basket');
+        return recurringBaskets[key] = {...b, 'template_id': key, 'version': 1};
+      }
+    }
+    if (path.contains('/basket/recurring/')) {
+      final parts = path.split('/');
+      final key = parts[parts.indexOf('recurring') + 1];
+      final basket = recurringBaskets[key];
+      if (basket == null) return null;
+      if (path.endsWith('/occurrences')) return {'occurrences': []};
+      if (path.endsWith('/generate')) return {'generation_id': id('run'), 'state': 'UNFULFILLABLE', 'reason': 'Preview only: no real scheduled order was created.'};
+      if (method == 'PUT') {
+        basket.addAll(b);
+        basket['version'] = (basket['version'] as int) + 1;
+      }
+      return basket;
+    }
     final food = path.contains('/food/');
     if (path.contains('/substitution-cases/')) {
       final parts = path.split('/');
