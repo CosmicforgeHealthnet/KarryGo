@@ -25,6 +25,7 @@ class CustomerHomeContent extends StatelessWidget {
     this.commerceSection,
     this.onCarts,
     this.onInvite,
+    this.locationLabel,
     this.onSupport,
     this.cartCount = 0,
     this.alertCount = 0,
@@ -33,6 +34,7 @@ class CustomerHomeContent extends StatelessWidget {
     this.onRefresh,
   });
   final String firstName;
+  final String? locationLabel;
   final ValueChanged<int> onServiceTap;
   final Widget activeBookings;
   final Widget? personalSection, commerceSection;
@@ -112,7 +114,9 @@ class CustomerHomeContent extends StatelessWidget {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Text(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [Text(
                                   firstName.trim().isEmpty
                                       ? 'Hi there'
                                       : 'Hi, ${firstName.trim()}',
@@ -125,6 +129,8 @@ class CustomerHomeContent extends StatelessWidget {
                                     letterSpacing: -.6,
                                   ),
                                 ),
+                                if (locationLabel != null) InkWell(onTap: onSavedPlaces, child: Text(locationLabel!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
+                                ],),
                               ),
                               IconButton(
                                 tooltip: 'Your carts',
