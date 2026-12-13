@@ -75,7 +75,7 @@ class CustomerMockBackend extends ChangeNotifier {
         'product_subtotal_minor': entry.$7,
         'delivery_subtotal_minor': 80000,
         'address_snapshot': {'title': 'Home', 'address': locations.first['address']},
-        'created_at': now(),
+        'created_at': DateTime.now().subtract(Duration(days: entry.$1 == 'preview-food' ? 1 : entry.$1 == 'preview-shop' ? 3 : 0)).toUtc().toIso8601String(),
         'vendor_orders': [{
           'id': 'vendor-${entry.$1}',
           'vendor_order_id': 'vendor-${entry.$1}',
