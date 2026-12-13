@@ -1,4 +1,5 @@
 import '../widgets/home_commerce_section.dart';
+import '../../../mock/customer_mock_scope.dart';
 import '../../../referrals/ui/invite_friends_screen.dart';
 import '../../../commerce/ui/cart_access.dart';
 import '../../../wallet/data/wallet_api.dart';
@@ -41,6 +42,7 @@ class CustomerHomeTab extends StatefulWidget {
     this.onSavedPlaces,
     this.walletApi,
     this.onWallet,
+    this.onSupport,
     this.notificationController,
     this.onRegisterServiceLauncher,
   });
@@ -54,7 +56,7 @@ class CustomerHomeTab extends StatefulWidget {
   final CustomerAuthApi authApi;
   final PlacesApi placesApi;
   final WalletApi? walletApi;
-  final VoidCallback? onWallet;
+  final VoidCallback? onWallet, onSupport;
   final VoidCallback? onNotifications, onProfile, onTrips;
   final Future<void> Function()? onSavedPlaces;
 
@@ -276,10 +278,13 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     final state = widget.state;
     final walletApi = widget.walletApi;
     final authState = controller.state;
+    final mock = CustomerMockScope.maybeOf(context);
     return CustomerHomeContent(
+      preview: mock != null,
+      onPreviewSettings: mock == null ? null : () => showCustomerMockControls(context, mock, onRefresh: () { if (mounted) setState(() { _placesToken = null; _loadPlaces(); }); commerceController.refreshStorefronts(); commerceController.loadOrders(); }),
       locationLabel: places?.firstOrNull?.address.replaceFirst(RegExp(r',\s*Nigeria
-      onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
-      onSupport: widget.onProfile,
+      onInvite: state.session == null || mock != null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
+      onSupport: widget.onSupport,
       onCarts: () => openCustomerCarts(context, scope),
       cartCount: CommerceDomain.values.fold<int>(
         0,
@@ -355,7 +360,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
   }
 }
 , caseSensitive: false), ''),
-      commerceSection: HomeCommerceSection(scope: scope),
+      commerceSection: mock == null ? HomeCommerceSection(scope: scope) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope)),
       onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
       onSupport: widget.onProfile,
       onCarts: () => openCustomerCarts(context, scope),
