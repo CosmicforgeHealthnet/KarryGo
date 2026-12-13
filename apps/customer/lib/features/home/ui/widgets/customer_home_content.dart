@@ -197,7 +197,17 @@ class CustomerHomeContent extends StatelessWidget {
                         children: [
                           _WhereToCard(
                             large: large,
-                            onTap: () => onServiceTap(0),
+                            onTap: () => onServiceTap(3),
+                          ),
+                          const SizedBox(height: 16),
+                          Material(
+                            color: Theme.of(context).colorScheme.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => onServiceTap(3),
+                              child: const Padding(padding: EdgeInsets.all(14), child: Row(children: [Icon(Icons.search), SizedBox(width: 12), Expanded(child: Text('Search food and groceries'))])),
+                            ),
                           ),
                           const SizedBox(height: 24),
                           Wrap(
@@ -279,7 +289,7 @@ class HomeQuickPlace {
 
 /// Search-style entry to the ride flow: one calm field, not a hero banner.
 /// The banner at the top of home: brand message on the left, the lifestyle
-/// photo on the right, and a Book a ride button that opens ride booking.
+/// photo on the right, and a Order food button that opens ride booking.
 class _WhereToCard extends StatelessWidget {
   const _WhereToCard({required this.large, required this.onTap});
   final bool large;
@@ -293,7 +303,7 @@ class _WhereToCard extends StatelessWidget {
     // The photo is light in both themes, so the text stays navy on it.
     return Semantics(
       container: true,
-      label: 'Your ride awaits. Book a ride.',
+      label: 'Good food, delivered. Order food.',
       child: ClipRRect(
         key: const ValueKey('home-where-to'),
         borderRadius: BorderRadius.circular(22),
@@ -303,10 +313,11 @@ class _WhereToCard extends StatelessWidget {
             children: [
               Positioned.fill(
                 child: Image.asset(
-                  'assets/onboarding/ride-hero.jpg',
+                  'assets/home/hero-jollof-chicken.webp',
                   fit: BoxFit.cover,
                   alignment: Alignment.centerRight,
                   excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
               // Keeps the copy readable where it meets the photo.
@@ -341,9 +352,9 @@ class _WhereToCard extends StatelessWidget {
                         const Text.rich(
                           TextSpan(
                             children: [
-                              TextSpan(text: 'Your ride\n'),
+                              TextSpan(text: 'Good food,\n'),
                               TextSpan(
-                                text: 'awaits.',
+                                text: 'delivered.',
                                 style: TextStyle(color: Color(0xFF00A38C)),
                               ),
                             ],
@@ -358,7 +369,7 @@ class _WhereToCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'Get there comfortably.',
+                          'Your favourite meals.',
                           style: TextStyle(fontSize: 14, color: _navy),
                         ),
                         const SizedBox(height: 16),
