@@ -45,9 +45,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
     if (widget.token != oldWidget.token) {
       _load();
     } else if (widget.places != oldWidget.places) {
-      _places =
-          widget.places ??
-          widget.authApi.getSavedLocations(accessToken: widget.token);
+      _load();
     }
   }
 
@@ -73,7 +71,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                   Color(0xFF092339),
                   role: CustomerColorRole.foreground,
                 ),
-                fontSize: 19,
+                fontSize: 18,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -.5,
               ),
@@ -142,7 +140,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
       const SizedBox(height: 12),
       FutureBuilder<WalletSummary>(
         future: _wallet,
-        builder: (context, snapshot) => Material(
+        builder: (context, snapshot) => snapshot.hasError ? _retry('Your wallet balance could not load.', () => setState(() => _wallet = widget.walletApi.getWallet(accessToken: widget.token))) : Material(
           color: customerColor(
             context,
             const Color(0xFFE5F2EC),
@@ -204,7 +202,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                       ],
                     ),
                   ),
-                  const CustomerIcon(CustomerSymbol.arrow, size: 20),
+                  TextButton(onPressed: widget.onWallet, child: const Text('Top up')),
                 ],
               ),
             ),
@@ -257,7 +255,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: customerColor(
                             context,
                             Color(0xFF677784),
