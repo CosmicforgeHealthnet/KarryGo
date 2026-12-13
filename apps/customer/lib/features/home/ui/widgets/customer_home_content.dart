@@ -60,15 +60,15 @@ class CustomerHomeContent extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     // The header is teal in both themes, so the status bar is always light.
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(
+      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
         statusBarColor: Colors.transparent,
       ),
       child: IconButtonTheme(
         // Header actions sit in soft round backgrounds on the teal.
         data: IconButtonThemeData(
           style: IconButton.styleFrom(
-            backgroundColor: Colors.white.withValues(alpha: .16),
-            fixedSize: const Size(40, 40),
+            backgroundColor: Colors.transparent,
+            fixedSize: const Size(48, 48),
             padding: EdgeInsets.zero,
           ),
         ),
@@ -84,24 +84,13 @@ class CustomerHomeContent extends StatelessWidget {
               // on it in both themes.
               Container(
                 key: const ValueKey('home-fixed-header'),
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(32),
-                  ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: dark
-                        ? const [Color(0xFF0B6E62), Color(0xFF085A50)]
-                        : const [Color(0xFF00A893), Color(0xFF00917F)],
-                  ),
-                ),
+                color: Theme.of(context).scaffoldBackgroundColor,
                 child: SafeArea(
                   bottom: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 12, 20),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
                     child: IconTheme.merge(
-                      data: const IconThemeData(color: Colors.white),
+                      data: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -126,9 +115,9 @@ class CustomerHomeContent extends StatelessWidget {
                                       : 'Hi, ${firstName.trim()}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    color: Colors.white,
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    color: Theme.of(context).colorScheme.onSurface,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: -.6,
                                   ),
@@ -149,13 +138,13 @@ class CustomerHomeContent extends StatelessWidget {
                                   ),
                                   textColor: customerColor(
                                     context,
-                                    Colors.white,
+                                    Theme.of(context).colorScheme.onSurface,
                                     role: CustomerColorRole.foreground,
                                   ),
-                                  child: const CustomerIcon(
+                                  child: CustomerIcon(
                                     CustomerSymbol.cart,
-                                    color: Colors.white,
-                                    accent: Colors.white,
+                                    color: Theme.of(context).colorScheme.onSurface,
+                                    accent: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                               ),
@@ -168,7 +157,7 @@ class CustomerHomeContent extends StatelessWidget {
                                       ? const SizedBox.shrink()
                                       : ChatHeaderButton(
                                           hub: chat,
-                                          color: Colors.white,
+                                          color: Theme.of(context).colorScheme.onSurface,
                                         ),
                                 ),
                               IconButton(
@@ -179,25 +168,16 @@ class CustomerHomeContent extends StatelessWidget {
                                   key: const ValueKey('home-alerts-badge'),
                                   isLabelVisible: alertCount > 0,
                                   label: Text(alertBadgeLabel(alertCount)),
-                                  child: const CustomerIcon(
+                                  child: CustomerIcon(
                                     CustomerSymbol.bell,
-                                    color: Colors.white,
-                                    accent: Colors.white,
+                                    color: Theme.of(context).colorScheme.onSurface,
+                                    accent: Theme.of(context).colorScheme.onSurface,
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 14),
-                          Text(
-                            'What do you need today?',
-                            style: TextStyle(
-                              fontSize: 17,
-                              height: 1.3,
-                              color: Colors.white.withValues(alpha: .9),
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
+
                         ],
                       ),
                     ),
@@ -213,83 +193,51 @@ class CustomerHomeContent extends StatelessWidget {
                       child: ListView(
                         key: const PageStorageKey('customer-home-scroll'),
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                         children: [
-                          activeBookings,
                           _WhereToCard(
                             large: large,
                             onTap: () => onServiceTap(0),
                           ),
-                          if (quickPlaces.isNotEmpty) ...[
-                            const SizedBox(height: 14),
-                            _QuickPlaces(places: quickPlaces),
-                          ],
-                          const SizedBox(height: 20),
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              const services = [
-                                (
-                                  1,
-                                  'Send a parcel',
-                                  'Pickup and drop-off',
-                                  'parcel',
-                                ),
-                                (
-                                  3,
-                                  'Order food',
-                                  'From restaurants near you',
-                                  'food',
-                                ),
-                                (
-                                  4,
-                                  'Shop groceries',
-                                  'Groceries and essentials',
-                                  'shop',
-                                ),
-                                (2, 'Book a truck', 'Move big items', 'truck'),
-                              ];
-                              return Column(
-                                children: [
-                                  for (
-                                    var i = 0;
-                                    i < services.length;
-                                    i += large ? 1 : 2
-                                  )
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 12,
-                                      ),
-                                      child: IntrinsicHeight(
-                                        child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            for (
-                                              var j = i;
-                                              j < (large ? i + 1 : i + 2);
-                                              j++
-                                            ) ...[
-                                              if (j > i)
-                                                const SizedBox(width: 12),
-                                              Expanded(
-                                                child: _ServiceTile(
-                                                  title: services[j].$2,
-                                                  subtitle: services[j].$3,
-                                                  kind: services[j].$4,
-                                                  onTap: () => onServiceTap(
-                                                    services[j].$1,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ],
+                          const SizedBox(height: 24),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 12,
+                            alignment: WrapAlignment.spaceBetween,
+                            children: [
+                              for (final service in const [
+                                (0, 'Ride', Icons.directions_car_outlined),
+                                (3, 'Food', Icons.restaurant_outlined),
+                                (4, 'Groceries', Icons.shopping_basket_outlined),
+                                (1, 'Parcel', Icons.inventory_2_outlined),
+                                (2, 'Truck', Icons.local_shipping_outlined),
+                              ])
+                                SizedBox(
+                                  width: large ? 100 : 58,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () => onServiceTap(service.$1),
+                                    child: Column(
+                                      children: [
+                                        Container(
+                                          height: 56,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: Theme.of(context).colorScheme.primary.withValues(alpha: .09),
+                                            borderRadius: BorderRadius.circular(14),
+                                          ),
+                                          child: Icon(service.$3, color: Theme.of(context).colorScheme.primary, size: 26),
                                         ),
-                                      ),
+                                        const SizedBox(height: 6),
+                                        Text(service.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+                                      ],
                                     ),
-                                ],
-                              );
-                            },
+                                  ),
+                                ),
+                            ],
                           ),
+                          const SizedBox(height: 24),
+                          activeBookings,
                           if (commerceSection != null) ...[
                             const SizedBox(height: 12),
                             commerceSection!,
@@ -345,7 +293,7 @@ class _WhereToCard extends StatelessWidget {
     // The photo is light in both themes, so the text stays navy on it.
     return Semantics(
       container: true,
-      label: 'Move smarter. Ride, shop and more, all in one platform.',
+      label: 'Your ride awaits. Book a ride.',
       child: ClipRRect(
         key: const ValueKey('home-where-to'),
         borderRadius: BorderRadius.circular(22),
@@ -379,7 +327,7 @@ class _WhereToCard extends StatelessWidget {
                 ),
               ),
               ConstrainedBox(
-                constraints: BoxConstraints(minHeight: large ? 200 : 236),
+                constraints: BoxConstraints(minHeight: large ? 200 : 176),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
                   child: FractionallySizedBox(
@@ -390,31 +338,12 @@ class _WhereToCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFC2F1E9),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Text(
-                            'Move Smarter',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF007D6D),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
                         const Text.rich(
                           TextSpan(
                             children: [
-                              TextSpan(text: 'Ride, Shop &\n'),
+                              TextSpan(text: 'Your ride\n'),
                               TextSpan(
-                                text: 'More',
+                                text: 'awaits.',
                                 style: TextStyle(color: Color(0xFF00A38C)),
                               ),
                             ],
@@ -429,7 +358,7 @@ class _WhereToCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'All in one platform',
+                          'Get there comfortably.',
                           style: TextStyle(fontSize: 14, color: _navy),
                         ),
                         const SizedBox(height: 16),
