@@ -53,6 +53,9 @@ class CustomerMockBackend extends ChangeNotifier {
           .toIso8601String();
       bookings['$service/${b['id']}'] = b;
     }
+    final parcel = booking('dispatch', {}, status: 'in_transit');
+    parcel['provider_id'] = 'driver-1';
+    bookings['dispatch/${parcel['id']}'] = parcel;
     seedHomeOrders();
     recurringBaskets['weekly-essentials'] = {'template_id': 'weekly-essentials', 'name': 'Weekly essentials', 'currency': 'NGN', 'address_ref': 'home', 'requirements': [{'ref': 'eggs', 'product_ref': 'product-3', 'quantity': 1}, {'ref': 'bread', 'product_ref': 'product-1', 'quantity': 1}], 'cadence': 'WEEKLY', 'timezone': 'Africa/Lagos', 'local_hour': 9, 'local_minute': 0, 'weekday': 1, 'approval_policy': 'ALWAYS_ASK', 'objective': 'VALUE', 'enabled': true, 'version': 1};
   }
@@ -331,7 +334,7 @@ class CustomerMockBackend extends ChangeNotifier {
         'rules': {'customer_referral_bonus_kobo': 50000},
         'referrals': empty ? [] : [
           {'kind': 'customer', 'stage': 'qualified', 'joined_at': now(), 'earned_kobo': 50000},
-          {'kind': 'customer', 'stage': 'pending', 'joined_at': now(), 'earned_kobo': 0},
+          {'kind': 'customer', 'stage': 'signed_up', 'joined_at': now(), 'earned_kobo': 0},
         ],
       };
     } else if (service == 'wallet') {
@@ -698,7 +701,7 @@ class CustomerMockBackend extends ChangeNotifier {
     'Red Apples',
     'Bread & Milk',
     'Orange juice',
-    'Free-range eggs',
+    'Fresh eggs',
   ];
   Object? commerce(
     String path,
@@ -786,7 +789,7 @@ class CustomerMockBackend extends ChangeNotifier {
                         : (i == 1 ? 'Neighbourhood Market' : 'Daily Basket'),
                     if (!food)
                       'media_refs': [
-                        'assets/home/grocery-store.webp',
+                        i == 1 ? 'assets/home/grocery-store.webp' : 'assets/home/daily-basket.webp',
                       ],
                     'description': food
                         ? 'Freshly cooked favourites.'
@@ -842,7 +845,7 @@ class CustomerMockBackend extends ChangeNotifier {
                               ],
                               'description': [
                                 'Firewood-style rice, grilled chicken & sweet plantain.',
-                                'Pepper-glazed wings with a little heat.',
+                                'Grilled beef, fresh vegetables and creamy shawarma sauce.',
                                 'Chilled bottled water · 75 cl',
                                 'Freshly squeezed · 35 cl',
                               ][i],
