@@ -214,6 +214,7 @@ class CommerceController extends ChangeNotifier {
   final FlutterSecureStorage _checkoutMemory;
 
   String? _checkoutMemoryKey(CommerceDomain domain) {
+    if (_auth.isMock) return null;
     final customerId = _auth.state.session?.customer.id;
     return customerId == null || customerId.isEmpty
         ? null
