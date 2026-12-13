@@ -224,7 +224,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
   );
 
   Widget _row(List<Storefront> stores, CommerceDomain domain) => SizedBox(
-    height: 196,
+    height: 238 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, 40.0).toDouble() * 5,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
@@ -373,13 +373,9 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (active.isNotEmpty) ...[
-            _title(context, 'Active Orders'),
+            _title(context, 'Active Orders', action: 'View all →', onTap: widget.onTrips),
             for (final order in active.take(2))
-              HomeBookingCard(
-                title: order.deliveryProgressTitle,
-                destination: order.address,
-                onTap: () => _openOrder(order),
-              ),
+              _ActiveCommerceCard(order: order, onTap: () => _openOrder(order)),
           ],
           _title(context, 'Recent Orders', action: 'See history →', onTap: widget.onTrips),
           if (recent.isNotEmpty)
@@ -531,6 +527,44 @@ String _orderDate(DateTime? date) {
   if (date == null) return 'previously';
   final days = DateTime.now().difference(date.toLocal()).inDays;
   return days <= 0 ? 'today' : days == 1 ? 'yesterday' : '$days days ago';
+}
+
+class _ActiveCommerceCard extends StatelessWidget {
+  const _ActiveCommerceCard({required this.order, required this.onTap});
+  final ParentOrder order;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final vendors = order.vendorOrders.where((v) => !v.isTerminal).toList();
+    final step = vendors.isEmpty ? null : vendors.map((v) => v.progressStep).reduce((a, b) => a < b ? a : b);
+    final showProgress = step != null && !order.deliveryFailed && !order.hasReturningDelivery && !order.hasReturnedDelivery && !order.needsCustomer;
+    return Padding(padding: const EdgeInsets.only(bottom: 12), child: Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: colors.outlineVariant)),
+      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(16),
+        child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(order.domain == 'SHOP' ? Icons.shopping_basket_outlined : Icons.restaurant_outlined, color: colors.primary),
+            const SizedBox(width: 8),
+            Expanded(child: Text(order.domain == 'SHOP' ? 'Grocery order' : 'Food order', style: const TextStyle(fontWeight: FontWeight.w700))),
+            Flexible(child: Text(order.deliveryProgressTitle, textAlign: TextAlign.end, style: TextStyle(color: colors.primary, fontSize: 12, fontWeight: FontWeight.w600))),
+          ]),
+          const SizedBox(height: 10),
+          Text(order.address.isEmpty ? 'View order details' : order.address, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (showProgress) ...[
+            const SizedBox(height: 12),
+            Row(children: [
+              for (var i = 0; i < 5; i++) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: Container(height: 4, decoration: BoxDecoration(color: i <= step! ? colors.primary : colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(4))))),
+            ]),
+            const SizedBox(height: 6),
+            const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('Ordered', style: TextStyle(fontSize: 11)), Text('Delivered', style: TextStyle(fontSize: 11))]),
+          ],
+          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: onTap, child: const Text('Track order →'))),
+        ])),
+      ),
+    ));
+  }
 }
 
 class _RecentOrderCard extends StatelessWidget {
@@ -747,6 +781,7 @@ class _NearbyCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (store.description.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: Text(store.description, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 5, 12, 0),
                 child: Row(
