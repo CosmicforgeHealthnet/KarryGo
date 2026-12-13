@@ -24,6 +24,8 @@ class CustomerHomeContent extends StatelessWidget {
     this.personalSection,
     this.commerceSection,
     this.onCarts,
+    this.onInvite,
+    this.onSupport,
     this.cartCount = 0,
     this.alertCount = 0,
     this.profilePhotoUrl,
@@ -48,6 +50,7 @@ class CustomerHomeContent extends StatelessWidget {
 
   /// Pull down to refresh stores and orders.
   final Future<void> Function()? onRefresh;
+  final VoidCallback? onInvite, onSupport;
   final VoidCallback? onPreviewSettings,
       onNotifications,
       onProfile,
@@ -256,6 +259,36 @@ class CustomerHomeContent extends StatelessWidget {
                             const SizedBox(height: 6),
                             personalSection!,
                           ],
+                          const SizedBox(height: 24),
+                          _HomePromo(
+                            title: 'Send a parcel',
+                            subtitle: 'Deliver something with care.',
+                            action: 'Send now',
+                            asset: 'assets/home/promo-parcel.webp',
+                            icon: Icons.inventory_2_outlined,
+                            onTap: () => onServiceTap(1),
+                          ),
+                          if (onInvite != null) ...[
+                            const SizedBox(height: 16),
+                            _HomePromo(
+                              title: 'Invite friends',
+                              subtitle: 'Share Karryam with your friends.',
+                              action: 'Invite now',
+                              asset: 'assets/home/invite-friends.webp',
+                              icon: Icons.card_giftcard_outlined,
+                              onTap: onInvite!,
+                            ),
+                          ],
+                          if (onSupport != null) ...[
+                            const SizedBox(height: 16),
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.shield_outlined),
+                              title: const Text('Safety and support'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: onSupport,
+                            ),
+                          ],
                           if (preview && onPreviewSettings != null)
                             TextButton(
                               onPressed: onPreviewSettings,
@@ -276,6 +309,39 @@ class CustomerHomeContent extends StatelessWidget {
 }
 
 /// A saved place offered as a ride destination under "Where to?".
+class _HomePromo extends StatelessWidget {
+  const _HomePromo({required this.title, required this.subtitle, required this.action, required this.asset, required this.icon, required this.onTap});
+  final String title, subtitle, action, asset;
+  final IconData icon;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.primaryContainer,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: colors.onPrimaryContainer)),
+              const SizedBox(height: 4),
+              Text(subtitle, style: TextStyle(color: colors.onPrimaryContainer)),
+              const SizedBox(height: 8),
+              Text(action, style: TextStyle(fontWeight: FontWeight.w700, color: colors.onPrimaryContainer)),
+            ])),
+            const SizedBox(width: 12),
+            Image.asset(asset, width: 88, height: 88, fit: BoxFit.contain, errorBuilder: (_, _, _) => Icon(icon, size: 48, color: colors.onPrimaryContainer)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class HomeQuickPlace {
   const HomeQuickPlace({
     required this.label,
