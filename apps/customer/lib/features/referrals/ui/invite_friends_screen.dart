@@ -7,6 +7,7 @@ import '../../../core/config/customer_app_config.dart';
 import '../../../shared/design/customer_journey.dart';
 import '../../auth/models/customer_auth_models.dart';
 import '../data/referral_api.dart';
+import '../../mock/customer_mock_scope.dart';
 
 String _naira(int kobo) {
   final whole = (kobo ~/ 100).toString().replaceAllMapped(
@@ -29,22 +30,31 @@ class InviteFriendsScreen extends StatefulWidget {
 }
 
 class _InviteFriendsScreenState extends State<InviteFriendsScreen> {
-  late final ReferralApi _api =
-      widget.api ??
+  late final ReferralApi _api;
+  bool _preview = false;
+  bool _initialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+    final mock = CustomerMockScope.maybeOf(context);
+    _preview = mock != null;
+    _api =
+      (mock == null ? widget.api : null) ??
       ReferralApi(
+        client: mock?.client('referrals'),
         config: ApiCoreConfig(
           baseUrl: CustomerAppConfig.fromEnvironment().referralApiBaseUrl,
         ),
       );
+    _load();
+  }
   ReferralSummary? _summary;
   ApiException? _error;
   bool _loading = true;
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
 
   Future<void> _load() async {
     setState(() {
@@ -92,7 +102,7 @@ class _InviteFriendsScreenState extends State<InviteFriendsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = _summary;
-    final canShare = s != null && s.code.isNotEmpty;
+    final canShare = !_preview && s != null && s.code.isNotEmpty;
     return JourneyPage(
       title: 'Invite friends',
       subtitle: s != null && s.bonusKobo > 0
@@ -103,6 +113,7 @@ class _InviteFriendsScreenState extends State<InviteFriendsScreen> {
       action: canShare ? 'Share invite' : null,
       onAction: canShare ? () => _share(s) : null,
       children: [
+        if (_preview) const Text('Preview rewards only. Sharing is disabled.'),
         if (_loading && s == null)
           const Padding(
             padding: EdgeInsets.all(32),
@@ -139,7 +150,7 @@ class _InviteFriendsScreenState extends State<InviteFriendsScreen> {
                         ),
                       ),
                     ),
-                    if (s.code.isNotEmpty)
+                    if (!_preview && s.code.isNotEmpty)
                       IconButton(
                         tooltip: 'Copy code',
                         onPressed: () => _copy(s),
