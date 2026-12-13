@@ -130,6 +130,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
   Future<void> _checkRating(ParentOrder order) async {
     if (_checkedOrder == order.id) return;
     _checkedOrder = order.id;
+    _needsRating = false;
     final token = widget.scope.controller.accessToken();
     if (token == null) return;
     try {
@@ -137,7 +138,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         accessToken: token,
         orderId: order.id,
       );
-      if (mounted) setState(() => _needsRating = reviews.isEmpty);
+      if (mounted && _checkedOrder == order.id) setState(() => _needsRating = reviews.isEmpty);
     } catch (_) {}
   }
 
@@ -268,7 +269,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
       else
         SizedBox(
-          height: MediaQuery.textScalerOf(context).scale(14) > 18 ? 340 : 270,
+          height: 270 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, 40.0) * 7,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recommendations.length,
@@ -278,7 +279,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
               final hit = entry.hit;
               final store = _store(hit.branchRef);
               return SizedBox(
-                width: 132,
+                width: MediaQuery.textScalerOf(context).scale(14) > 18 ? 180 : 132,
                 child: Material(
                   color: Theme.of(context).colorScheme.surface,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
