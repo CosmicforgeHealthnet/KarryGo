@@ -2,6 +2,7 @@ import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 import '../../../commerce/models/orders.dart';
+import '../../../auth/models/customer_auth_models.dart';
 import '../../../commerce/models/basket.dart';
 import '../../../commerce/ui/basket/recurring_baskets_screen.dart';
 import '../../../commerce/models/catalogue.dart';
@@ -63,7 +64,13 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     }
     // Browse from the customer's first saved place; never prompt from home.
     if (controller.location == null) {
-      final saved = await controller.loadSavedLocations();
+      List<SavedLocation> saved;
+      try {
+        saved = await controller.loadSavedLocations();
+      } catch (_) {
+        if (mounted) setState(() { _recommendationsLoading = false; _recommendationsError = true; });
+        return;
+      }
       if (!mounted) return;
       if (saved.isEmpty) { setState(() => _recommendationsLoading = false); return; }
       controller.setLocation(browseLocationFor(saved.first));
@@ -81,11 +88,12 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     setState(() { _recommendationsLoading = true; _recommendationsError = false; });
     try {
       final controller = widget.scope.controller;
-      final food = await controller.search(CommerceDomain.food, '');
-      final shop = await controller.search(CommerceDomain.shop, '');
+      final results = await Future.wait([controller.search(CommerceDomain.food, ''), controller.search(CommerceDomain.shop, '')]);
+      final food = results[0];
+      final shop = results[1];
       if (!mounted) return;
-      final meals = food.where((h) => h.available).take(4).toList();
-      final groceries = shop.where((h) => h.available).take(4).toList();
+      final meals = food.where((h) => h.available && _store(h.branchRef)?.canOrder == true).take(4).toList();
+      final groceries = shop.where((h) => h.available && _store(h.branchRef)?.canOrder == true).take(4).toList();
       setState(() {
         _recommendations = [
           for (var i = 0; i < 4; i++) ...[
@@ -195,6 +203,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             OrderTrackingScreen(scope: widget.scope, orderId: order.id),
       ),
     );
+    if (!mounted) return;
     _checkedOrder = null;
     widget.scope.controller.loadOrders();
   }
@@ -254,7 +263,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       if (_recommendationsLoading)
         _sectionState(message: 'Finding products…', icon: Icons.shopping_basket_outlined, loading: true)
       else if (_recommendationsError)
-        _sectionState(message: 'Could not load recommendations.', icon: Icons.cloud_off_outlined, retry: _loadRecommendations)
+        _sectionState(message: 'Could not load recommendations.', icon: Icons.cloud_off_outlined, retry: _start)
       else if (_recommendations.isEmpty)
         _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
       else
@@ -288,11 +297,11 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(hit.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                              Text(hit.brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                              if (store != null) StoreRatingBadge(branchId: store.branchId),
+                              Text(hit.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                              Text(hit.brand.isEmpty ? (store?.displayName ?? '') : hit.brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                              if (store != null) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: StoreRatingBadge(branchId: store.branchId)),
                               const SizedBox(height: 4),
-                              Text(hit.priceMinor == null ? 'View price' : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                              Text(hit.priceMinor == null ? 'View price' : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                               if (store != null) SizedBox(height: 48, child: TextButton(onPressed: store.canOrder && !_adding ? () => _quickAdd(store, entry.domain, hit.itemRef, hit.name) : null, child: const Text('Add +'))),
                             ],
                           ),
