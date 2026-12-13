@@ -52,6 +52,45 @@ class CustomerMockBackend extends ChangeNotifier {
           .toIso8601String();
       bookings['$service/${b['id']}'] = b;
     }
+    seedHomeOrders();
+  }
+
+  void seedHomeOrders() {
+    for (final entry in [
+      ('preview-food', 'FOOD', 'food-1', 'Jollof Rice & Chicken', 'food-item-0', 'jollof-chicken', 300000, 'COMPLETED'),
+      ('preview-shop', 'SHOP', 'shop-1', 'Bread & Milk', 'product-1', 'bread-milk', 240000, 'COMPLETED'),
+      ('preview-active', 'FOOD', 'food-1', 'Beef Shawarma', 'food-item-1', 'beef-shawarma', 450000, 'IN_PROGRESS'),
+    ]) {
+      orders.putIfAbsent(entry.$1, () => {
+        'parent_order_id': entry.$1,
+        'domain': entry.$2,
+        'currency': 'NGN',
+        'state': entry.$8,
+        'customer_approved_total_minor': entry.$7 + 80000,
+        'product_subtotal_minor': entry.$7,
+        'delivery_subtotal_minor': 80000,
+        'address_snapshot': {'title': 'Home', 'address': locations.first['address']},
+        'created_at': now(),
+        'vendor_orders': [{
+          'id': 'vendor-${entry.$1}',
+          'vendor_order_id': 'vendor-${entry.$1}',
+          'business_id': 'business-1',
+          'branch_id': entry.$3,
+          'status': entry.$8 == 'COMPLETED' ? 'DELIVERED' : 'PREPARING',
+          'version': 1,
+          'customer_payable_minor': entry.$7 + 80000,
+          'lines': [{
+            'id': 'line-${entry.$1}',
+            'item_name': entry.$4,
+            'item_ref': entry.$5,
+            'quantity': 1,
+            'quoted_total_minor': entry.$7,
+            'unit_price_minor': entry.$7,
+            'image_urls': ['assets/home/${entry.$6}.webp'],
+          }],
+        }],
+      });
+    }
   }
   http.Client client(String service) => _MockClient(this, service);
   void update(void Function() change) {
