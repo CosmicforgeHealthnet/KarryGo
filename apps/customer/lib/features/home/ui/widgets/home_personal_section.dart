@@ -114,10 +114,11 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
             return const LinearProgressIndicator(minHeight: 2);
           }
           if (places.isEmpty) {
-            return _place(
-              'Add a place',
-              'Save home, work or a favourite stop.',
-            );
+            return Column(children: [
+              _place('Add home', 'Save your home address.'),
+              const SizedBox(height: 8),
+              _place('Add work', 'Save your work address.'),
+            ]);
           }
           return Column(
             children: [
@@ -136,7 +137,9 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
           );
         },
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 24),
+      const Text('Wallet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 12),
       FutureBuilder<WalletSummary>(
         future: _wallet,
         builder: (context, snapshot) => Material(
@@ -171,7 +174,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Your wallet',
+                          'Available balance',
                           style: TextStyle(
                             color: customerColor(
                               context,
