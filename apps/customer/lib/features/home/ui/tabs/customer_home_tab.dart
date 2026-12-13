@@ -277,6 +277,84 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     final walletApi = widget.walletApi;
     final authState = controller.state;
     return CustomerHomeContent(
+      locationLabel: places?.firstOrNull?.address.replaceFirst(RegExp(r',\s*Nigeria
+      onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
+      onSupport: widget.onProfile,
+      onCarts: () => openCustomerCarts(context, scope),
+      cartCount: CommerceDomain.values.fold<int>(
+        0,
+        (sum, d) => sum + (commerceController.cart(d)?.itemCount ?? 0),
+      ),
+      personalSection: walletApi == null || state.session == null
+          ? null
+          : HomePersonalSection(
+              authApi: authApi,
+              walletApi: walletApi,
+              token: state.session!.accessToken,
+              places: _places,
+              onPlaces: _manageSavedPlaces,
+              onPlaceSelected: (place) => _rideTo(context, place),
+              onWallet: widget.onWallet,
+            ),
+      firstName: state.session?.customer.firstName ?? state.profileFirstName,
+      alertCount: widget.notificationController?.unreadCount ?? 0,
+      profilePhotoUrl:
+          authState.session?.customer.photoUrl ?? authState.profilePhotoUrl,
+      quickPlaces: [
+        for (final place in (places ?? const <SavedLocation>[]).take(3))
+          HomeQuickPlace(
+            label: place.title,
+            isHome: place.title.trim().toLowerCase() == 'home',
+            onTap: () => _rideTo(context, place),
+          ),
+      ],
+      onNotifications: widget.onNotifications,
+      onProfile: widget.onProfile,
+      onTrips: widget.onTrips,
+      onSavedPlaces: _manageSavedPlaces,
+      onServiceTap: (index) => _onServiceTap(context, index),
+      onRefresh: () async {
+        await commerceController.refreshStorefronts();
+        await commerceController.loadOrders();
+      },
+      activeBookings: ListenableBuilder(
+        listenable: Listenable.merge([
+          taxiController,
+          haulingController,
+          dispatchController,
+        ]),
+        builder: (context, _) {
+          final taxi = taxiController.state.activeBooking;
+          final dispatch = dispatchController.state.activeBooking;
+          final hauling = haulingController.state.activeBooking;
+          return Column(
+            children: [
+              if (taxi != null && !taxi.status.isTerminal)
+                HomeBookingCard(
+                  title: taxi.status.displayLabel,
+                  destination: taxiController.state.dropoffAddress,
+                  onTap: () => _openTaxiFlow(context),
+                ),
+              if (dispatch != null && !dispatch.status.isTerminal)
+                HomeBookingCard(
+                  title: dispatch.status.displayLabel,
+                  destination: dispatch.dropoffAddress,
+                  onTap: () => _openDispatchFlow(context),
+                ),
+              if (hauling != null && !hauling.status.isTerminal)
+                HomeBookingCard(
+                  title: hauling.status.displayLabel,
+                  destination: hauling.dropoffAddress,
+                  onTap: () => _openHaulingFlow(context),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+, caseSensitive: false), ''),
       commerceSection: HomeCommerceSection(scope: scope),
       onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
       onSupport: widget.onProfile,
