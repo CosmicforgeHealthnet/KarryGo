@@ -5,6 +5,7 @@ import '../../../shared/design/customer_colors.dart';
 import '../../wallet/ui/customer_wallet_screen.dart';
 import '../../profile/ui/saved_locations/saved_locations_screen.dart';
 import 'package:flutter/material.dart';
+import '../../support/ui/support_chat_screen.dart';
 
 import '../../../app/app_routes.dart';
 import '../../../shared/widgets/figma_customer_widgets.dart';
@@ -161,6 +162,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
             notificationController: widget.notificationController,
             onNotifications: () => _selectTab(2),
             onProfile: () => _selectTab(4),
+            onSupport: session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportChatScreen(session: session, supportApi: widget.supportApi))),
             onTrips: () => _selectTab(1),
             onRegisterServiceLauncher: (_) {},
             onSavedPlaces: session == null
