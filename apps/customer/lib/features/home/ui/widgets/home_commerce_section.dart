@@ -22,7 +22,9 @@ const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 /// last delivery, a quick way back to the last store, then stores nearby.
 /// Each block appears only when it has something real to show.
 class HomeCommerceSection extends StatefulWidget {
-  const HomeCommerceSection({super.key, required this.scope});
+  const HomeCommerceSection({super.key, required this.scope, this.savedPlaces, this.onTrips});
+  final Widget? savedPlaces;
+  final VoidCallback? onTrips;
   final CommerceScope scope;
   @override
   State<HomeCommerceSection> createState() => _HomeCommerceSectionState();
@@ -209,16 +211,16 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     widget.scope.controller.loadOrders();
   }
 
-  Widget _title(BuildContext context, String text) => Padding(
+  Widget _title(BuildContext context, String text, {String? action, VoidCallback? onTap}) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: Text(
+    child: Row(children: [Expanded(child: Text(
       text,
       style: TextStyle(
         fontSize: 18,
         fontWeight: FontWeight.w700,
         color: customerColor(context, _ink, role: CustomerColorRole.foreground),
       ),
-    ),
+    )), if (onTap != null) TextButton(onPressed: onTap, child: Text(action ?? 'See all →'))]),
   );
 
   Widget _row(List<Storefront> stores, CommerceDomain domain) => SizedBox(
@@ -269,7 +271,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
       else
         SizedBox(
-          height: 270 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, 40.0).toDouble() * 7,
+          height: 230 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, 40.0).toDouble() * 7,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recommendations.length,
@@ -302,8 +304,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                               Text(hit.brand.isEmpty ? (store?.displayName ?? '') : hit.brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
                               if (store != null) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: StoreRatingBadge(branchId: store.branchId)),
                               const SizedBox(height: 4),
-                              Text(hit.priceMinor == null ? 'View price' : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                              if (store != null) SizedBox(height: 48, child: TextButton(onPressed: store.canOrder && !_adding ? () => _quickAdd(store, entry.domain, hit.itemRef, hit.name) : null, child: const Text('Add +'))),
+                              Row(children: [Expanded(child: Text(hit.priceMinor == null ? 'View price' : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))), if (store != null) IconButton.filled(tooltip: 'Add to cart', onPressed: store.canOrder && !_adding ? () => _quickAdd(store, entry.domain, hit.itemRef, hit.name) : null, icon: const Icon(Icons.add), constraints: const BoxConstraints(minWidth: 48, minHeight: 48))]),
                             ],
                           ),
                         ),
@@ -380,14 +381,10 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                 onTap: () => _openOrder(order),
               ),
           ],
-          _title(context, 'Recent Orders'),
+          _title(context, 'Recent Orders', action: 'See history →', onTap: widget.onTrips),
           if (recent.isNotEmpty)
-            for (final order in recent.take(2))
-              HomeBookingCard(
-                title: order.vendorOrders.expand((v) => v.lines).firstOrNull?.name ?? 'Order',
-                destination: order.deliveryProgressTitle,
-                onTap: () => _openOrder(order),
-              )
+            for (final order in recent.take(1))
+              _RecentOrderCard(order: order, onTap: () => _openOrder(order))
           else if (controller.ordersLoading)
             _sectionState(message: 'Loading orders…', icon: Icons.receipt_long_outlined, loading: true)
           else if (controller.ordersError != null)
@@ -411,6 +408,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                       productImages: line.imageUrls,
                       name: line.name,
                       priceMinor: line.quotedTotalMinor,
+                      orderedAt: order.createdAt,
                       shop: order.domain.toUpperCase() == 'SHOP',
                       onTap: () => _quickAdd(store, order.domain.toUpperCase() == 'SHOP' ? CommerceDomain.shop : CommerceDomain.food, line.itemRef, line.name),
                     ),
@@ -418,6 +416,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                   ],
             const SizedBox(height: 16),
           ],
+          if (widget.savedPlaces != null) widget.savedPlaces!,
           _title(context, 'Regular Baskets'),
           FutureBuilder<List<RecurringBasket>>(
             future: _baskets,
@@ -528,11 +527,43 @@ class _RateCard extends StatelessWidget {
 }
 
 /// The last store the customer ordered from, one tap back in.
+String _orderDate(DateTime? date) {
+  if (date == null) return 'previously';
+  final days = DateTime.now().difference(date.toLocal()).inDays;
+  return days <= 0 ? 'today' : days == 1 ? 'yesterday' : '$days days ago';
+}
+
+class _RecentOrderCard extends StatelessWidget {
+  const _RecentOrderCard({required this.order, required this.onTap});
+  final ParentOrder order;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final line = order.vendorOrders.expand((v) => v.lines).firstOrNull;
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(16),
+        child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+          SizedBox(width: 56, child: FoodPhoto(refs: line?.imageUrls ?? const [], label: line?.name ?? 'Order', height: 56, radius: 10, fallbackSymbol: CustomerSymbol.food)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(line?.name ?? 'Order', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+            Text('${_orderDate(order.createdAt)} · ${order.deliveryProgressTitle}', style: Theme.of(context).textTheme.bodySmall),
+          ])),
+          Text('₦${(order.approvedTotalMinor / 100).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          const Icon(Icons.chevron_right),
+        ]))),
+    );
+  }
+}
+
 class _OrderAgainCard extends StatelessWidget {
   const _OrderAgainCard({
     required this.store,
     required this.productImages,
     required this.priceMinor,
+    this.orderedAt,
     required this.name,
     required this.shop,
     required this.onTap,
@@ -540,6 +571,7 @@ class _OrderAgainCard extends StatelessWidget {
   final Storefront store;
   final List<String> productImages;
   final int priceMinor;
+  final DateTime? orderedAt;
   final String name;
   final bool shop;
   final VoidCallback onTap;
@@ -574,7 +606,7 @@ class _OrderAgainCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Previously ₦${(priceMinor / 100).toStringAsFixed(0)}',
+                    name,
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -587,7 +619,7 @@ class _OrderAgainCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    name,
+                    'Last ordered ${_orderDate(orderedAt)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -601,7 +633,7 @@ class _OrderAgainCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  StoreRatingBadge(branchId: store.branchId),
+                  Text('₦${(priceMinor / 100).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 ],
               ),
             ),
