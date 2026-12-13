@@ -2,6 +2,7 @@ import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 import '../../../commerce/models/orders.dart';
+import '../../../commerce/models/catalogue.dart';
 import '../../../commerce/models/storefront.dart';
 import '../../../commerce/ui/commerce_scope.dart';
 import '../../../commerce/ui/food/food_design.dart';
@@ -29,6 +30,9 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
   /// needs one.
   String? _checkedOrder;
   bool _needsRating = false;
+  bool _recommendationsLoading = true;
+  bool _recommendationsError = false;
+  List<({SearchHit hit, CommerceDomain domain})> _recommendations = [];
 
   @override
   void initState() {
@@ -46,7 +50,8 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     // Browse from the customer's first saved place; never prompt from home.
     if (controller.location == null) {
       final saved = await controller.loadSavedLocations();
-      if (saved.isEmpty || !mounted) return;
+      if (!mounted) return;
+      if (saved.isEmpty) { setState(() => _recommendationsLoading = false); return; }
       controller.setLocation(browseLocationFor(saved.first));
     }
     await Future.wait([
@@ -54,6 +59,28 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         if (controller.storefronts(domain).storefronts.isEmpty)
           controller.loadStorefronts(domain),
     ]);
+    await _loadRecommendations();
+  }
+
+  Future<void> _loadRecommendations() async {
+    if (!mounted) return;
+    setState(() { _recommendationsLoading = true; _recommendationsError = false; });
+    try {
+      final controller = widget.scope.controller;
+      final food = await controller.search(CommerceDomain.food, '');
+      final shop = await controller.search(CommerceDomain.shop, '');
+      if (!mounted) return;
+      setState(() {
+        _recommendations = [
+          for (final hit in food.where((h) => h.available).take(4)) (hit: hit, domain: CommerceDomain.food),
+          for (final hit in shop.where((h) => h.available).take(4)) (hit: hit, domain: CommerceDomain.shop),
+        ];
+      });
+    } catch (_) {
+      if (mounted) setState(() { _recommendationsError = true; _recommendations = []; });
+    } finally {
+      if (mounted) setState(() => _recommendationsLoading = false);
+    }
   }
 
   /// The most recent order that reached the customer.
@@ -166,6 +193,63 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     ),
   );
 
+  Widget _recommendedSection() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _title(context, 'Recommended for You'),
+      if (_recommendationsLoading)
+        _sectionState(message: 'Finding products…', icon: Icons.shopping_basket_outlined, loading: true)
+      else if (_recommendationsError)
+        _sectionState(message: 'Could not load recommendations.', icon: Icons.cloud_off_outlined, retry: _loadRecommendations)
+      else if (_recommendations.isEmpty)
+        _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
+      else
+        SizedBox(
+          height: 188,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _recommendations.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final entry = _recommendations[index];
+              final hit = entry.hit;
+              final store = _store(hit.branchRef);
+              return SizedBox(
+                width: 124,
+                child: Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: store == null ? null : () => _openStore(store, entry.domain),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FoodPhoto(refs: hit.imageUrls, label: hit.name, height: 96, radius: 0, fallbackSymbol: entry.domain == CommerceDomain.food ? CustomerSymbol.food : CustomerSymbol.shop),
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(hit.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                              Text(hit.brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                              const SizedBox(height: 4),
+                              Text('₦${(hit.priceMinor / 100).toStringAsFixed(hit.priceMinor % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      const SizedBox(height: 24),
+    ],
+  );
+
   Widget _nearbySection(String title, CommerceDomain domain, List<Storefront> stores) {
     final controller = widget.scope.controller;
     final state = controller.storefronts(domain);
@@ -243,6 +327,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           else
             _sectionState(message: 'Your completed orders will appear here.', icon: Icons.receipt_long_outlined),
           const SizedBox(height: 24),
+          _recommendedSection(),
           if (last != null && _needsRating && _checkedOrder == last.id) ...[
             _RateCard(storeName: storeName, onTap: () => _openOrder(last)),
             const SizedBox(height: 16),
