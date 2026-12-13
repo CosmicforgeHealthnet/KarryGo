@@ -24,6 +24,7 @@ class CustomerHomeContent extends StatelessWidget {
     this.personalSection,
     this.commerceSection,
     this.onCarts,
+    this.onSearch,
     this.onInvite,
     this.locationLabel,
     this.onSupport,
@@ -52,7 +53,7 @@ class CustomerHomeContent extends StatelessWidget {
 
   /// Pull down to refresh stores and orders.
   final Future<void> Function()? onRefresh;
-  final VoidCallback? onInvite, onSupport;
+  final VoidCallback? onInvite, onSupport, onSearch;
   final VoidCallback? onPreviewSettings,
       onNotifications,
       onProfile,
@@ -214,7 +215,7 @@ class CustomerHomeContent extends StatelessWidget {
                             borderRadius: BorderRadius.circular(14),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(14),
-                              onTap: () => onServiceTap(3),
+                              onTap: onSearch ?? () => onServiceTap(3),
                               child: const Padding(padding: EdgeInsets.all(14), child: Row(children: [Icon(Icons.search), SizedBox(width: 12), Expanded(child: Text('Search food and groceries'))])),
                             ),
                           ),
