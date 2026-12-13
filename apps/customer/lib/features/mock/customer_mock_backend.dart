@@ -7,7 +7,7 @@ import '../onboarding/data/onboarding_preview_client.dart';
 /// network client; unsupported requests fail visibly instead of escaping Mock.
 class CustomerMockBackend extends ChangeNotifier {
   final auth = OnboardingPreviewClient();
-  bool empty = false, unavailable = false, lowBalance = false;
+  bool empty = false, unavailable = false, lowBalance = false, offline = false;
   String? failNextService;
   Duration latency = const Duration(milliseconds: 450);
   int balance = 7500000, sequence = 10;
@@ -253,6 +253,7 @@ class CustomerMockBackend extends ChangeNotifier {
         ? <String, dynamic>{}
         : Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
     await Future<void>.delayed(latency);
+    if (offline) throw http.ClientException('Simulated offline connection', request.url);
     if (failNextService == service) {
       failNextService = null;
       notifyListeners();
