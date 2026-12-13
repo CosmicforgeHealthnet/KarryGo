@@ -16,10 +16,13 @@ class HomePersonalSection extends StatefulWidget {
     this.onPlaces,
     this.onPlaceSelected,
     this.onWallet,
+    this.showPlaces = true,
+    this.showWallet = true,
   });
   final CustomerAuthApi authApi;
   final WalletApi walletApi;
   final String token;
+  final bool showPlaces, showWallet;
 
   /// Saved places already being fetched by the home tab; fetched here when
   /// absent.
@@ -32,7 +35,8 @@ class HomePersonalSection extends StatefulWidget {
 
 class _HomePersonalSectionState extends State<HomePersonalSection> {
   late Future<List<SavedLocation>> _places;
-  late Future<WalletSummary> _wallet;
+  Future<WalletSummary>? _wallet;
+  bool _balanceVisible = true;
   @override
   void initState() {
     super.initState();
@@ -53,18 +57,19 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
     _places =
         widget.places ??
         widget.authApi.getSavedLocations(accessToken: widget.token);
-    _wallet = widget.walletApi.getWallet(accessToken: widget.token);
+    if (widget.showWallet) _wallet = widget.walletApi.getWallet(accessToken: widget.token);
   }
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      if (widget.showPlaces) ...[
       Row(
         children: [
           Expanded(
             child: Text(
-              'Saved places',
+              'Saved Places',
               style: TextStyle(
                 color: customerColor(
                   context,
@@ -136,8 +141,8 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
         },
       ),
       const SizedBox(height: 24),
-      const Text('Wallet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 12),
+      ],
+      if (widget.showWallet) ...[
       FutureBuilder<WalletSummary>(
         future: _wallet,
         builder: (context, snapshot) => snapshot.hasError ? _retry('Your wallet balance could not load.', () => setState(() => _wallet = widget.walletApi.getWallet(accessToken: widget.token))) : Material(
@@ -172,7 +177,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Available balance',
+                          'Your Wallet Balance',
                           style: TextStyle(
                             color: customerColor(
                               context,
@@ -184,7 +189,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          snapshot.data?.formattedBalance ??
+                          (!_balanceVisible ? '••••••' : snapshot.data?.formattedBalance) ??
                               (snapshot.hasError
                                   ? 'View wallet'
                                   : 'Loading balance...'),
@@ -202,13 +207,15 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                       ],
                     ),
                   ),
-                  TextButton(onPressed: widget.onWallet, child: const Text('Top up')),
+                  IconButton(tooltip: _balanceVisible ? 'Hide balance' : 'Show balance', onPressed: () => setState(() => _balanceVisible = !_balanceVisible), icon: Icon(_balanceVisible ? Icons.visibility_outlined : Icons.visibility_off_outlined)),
+                  FilledButton(onPressed: widget.onWallet, child: const Text('+ Top Up')),
                 ],
               ),
             ),
           ),
         ),
       ),
+      ],
     ],
   );
   Widget _place(String title, String address, {VoidCallback? onTap}) =>
