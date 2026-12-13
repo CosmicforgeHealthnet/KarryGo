@@ -269,7 +269,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
       else
         SizedBox(
-          height: 270 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, 40.0) * 7,
+          height: 270 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, 40.0).toDouble() * 7,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recommendations.length,
