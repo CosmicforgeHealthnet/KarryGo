@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import '../../../../shared/design/customer_icons.dart';
 import '../../../profile/ui/customer_profile_tab.dart';
 import 'customer_home_bottom_nav.dart';
-import 'home_service_art.dart';
 
 const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 
@@ -130,7 +129,7 @@ class CustomerHomeContent extends StatelessWidget {
                                     letterSpacing: -.6,
                                   ),
                                 ),
-                                if (locationLabel != null) InkWell(onTap: onSavedPlaces, child: Text(locationLabel!, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
+                                InkWell(onTap: onSavedPlaces, child: Text(locationLabel ?? 'Set location', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
                                 ],),
                               ),
                               IconButton(
@@ -233,7 +232,7 @@ class CustomerHomeContent extends StatelessWidget {
                                 (2, 'Truck', Icons.local_shipping_outlined),
                               ])
                                 SizedBox(
-                                  width: large ? 100 : 58,
+                                  width: large ? 100 : 60,
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(14),
                                     onTap: () => onServiceTap(service.$1),
@@ -381,7 +380,7 @@ class _WhereToCard extends StatelessWidget {
         key: const ValueKey('home-where-to'),
         borderRadius: BorderRadius.circular(22),
         child: ColoredBox(
-          color: _mint,
+          color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF173D37) : _mint,
           child: Stack(
             children: [
               Positioned.fill(
@@ -394,18 +393,14 @@ class _WhereToCard extends StatelessWidget {
                 ),
               ),
               // Keeps the copy readable where it meets the photo.
-              const Positioned.fill(
+              Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       stops: [0, .45, .62],
-                      colors: [
-                        Color(0xE6DCF8F4),
-                        Color(0x99DCF8F4),
-                        Color(0x00DCF8F4),
-                      ],
+                      colors: Theme.of(context).brightness == Brightness.dark ? const [Color(0xFF173D37), Color(0xDD173D37), Color(0x00173D37)] : const [Color(0xE6DCF8F4), Color(0x99DCF8F4), Color(0x00DCF8F4)],
                     ),
                   ),
                 ),
@@ -422,8 +417,8 @@ class _WhereToCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text.rich(
-                          TextSpan(
+                        Text.rich(
+                          const TextSpan(
                             children: [
                               TextSpan(text: 'Good food,\n'),
                               TextSpan(
@@ -433,17 +428,17 @@ class _WhereToCard extends StatelessWidget {
                             ],
                           ),
                           style: TextStyle(
-                            fontSize: 26,
+                            fontSize: 24,
                             height: 1.12,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -.6,
-                            color: _navy,
+                            color: Theme.of(context).brightness == Brightness.dark ? Colors.white : _navy,
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
+                        Text(
                           'Your favourite meals.',
-                          style: TextStyle(fontSize: 14, color: _navy),
+                          style: TextStyle(fontSize: 14, color: Theme.of(context).brightness == Brightness.dark ? Colors.white70 : _navy),
                         ),
                         const SizedBox(height: 16),
                         Material(
@@ -462,7 +457,7 @@ class _WhereToCard extends StatelessWidget {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    'Book a ride',
+                                    'Order Food',
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
@@ -482,190 +477,6 @@ class _WhereToCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickPlaces extends StatelessWidget {
-  const _QuickPlaces({required this.places});
-  final List<HomeQuickPlace> places;
-  @override
-  Widget build(BuildContext context) {
-    final border = customerColor(
-      context,
-      const Color(0xFFE1E7E4),
-      role: CustomerColorRole.border,
-    );
-    final ink = customerColor(
-      context,
-      _ink,
-      role: CustomerColorRole.foreground,
-    );
-    return SingleChildScrollView(
-      key: const ValueKey('home-quick-places'),
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Text(
-              'Ride to',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: customerColor(
-                  context,
-                  _muted,
-                  role: CustomerColorRole.foreground,
-                ),
-              ),
-            ),
-          ),
-          for (var i = 0; i < places.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Material(
-              color: customerColor(
-                context,
-                Colors.white,
-                role: CustomerColorRole.surface,
-              ),
-              shape: StadiumBorder(side: BorderSide(color: border)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: places[i].onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CustomerIcon(
-                        places[i].isHome
-                            ? CustomerSymbol.home
-                            : CustomerSymbol.pin,
-                        size: 18,
-                        color: ink,
-                        accent: ink,
-                      ),
-                      const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 160),
-                        child: Text(
-                          places[i].label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: ink,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// One service entry: a quiet tinted square with a line icon and a short
-/// label underneath. Every tile shares one size so the row reads as a menu.
-class _ServiceTile extends StatelessWidget {
-  const _ServiceTile({
-    required this.title,
-    required this.subtitle,
-    required this.kind,
-    required this.onTap,
-  });
-  final String title, subtitle, kind;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: customerColor(
-        context,
-        Colors.white,
-        role: CustomerColorRole.surface,
-      ),
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: customerColor(
-                context,
-                const Color(0xFFE6ECE8),
-                role: CustomerColorRole.border,
-              ),
-            ),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                height: 76,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: customerColor(
-                    context,
-                    const Color(0xFFF1F7F5),
-                    role: CustomerColorRole.surface,
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Image.asset(
-                  'assets/home/$kind.png',
-                  width: 56,
-                  height: 56,
-                  excludeFromSemantics: true,
-                  errorBuilder: (_, _, _) => HomeServiceArt(kind, width: 72),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: customerColor(
-                    context,
-                    _ink,
-                    role: CustomerColorRole.foreground,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.35,
-                  color: customerColor(
-                    context,
-                    _muted,
-                    role: CustomerColorRole.foreground,
                   ),
                 ),
               ),
@@ -703,8 +514,8 @@ class HomeBookingCard extends StatelessWidget {
           color: customerColor(
             context,
             const Color(0xFFDDE5EC),
-            role: CustomerColorRole.foreground,
-          ).withValues(alpha: .6),
+            role: CustomerColorRole.border,
+          ),
         ),
       ),
       child: InkWell(
