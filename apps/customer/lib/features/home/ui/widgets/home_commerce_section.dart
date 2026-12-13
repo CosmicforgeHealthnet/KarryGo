@@ -138,12 +138,12 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     return null;
   }
 
-  void _openStore(Storefront store, CommerceDomain domain) => Navigator.push(
+  void _openStore(Storefront store, CommerceDomain domain, {String? query}) => Navigator.push(
     context,
     MaterialPageRoute(
       builder: (_) => domain == CommerceDomain.food
-          ? FoodStoreScreen(scope: widget.scope, storefront: store)
-          : ShopStoreScreen(scope: widget.scope, storefront: store),
+          ? FoodStoreScreen(scope: widget.scope, storefront: store, initialQuery: query)
+          : ShopStoreScreen(scope: widget.scope, storefront: store, initialQuery: query),
     ),
   );
 
@@ -219,7 +219,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
       else
         SizedBox(
-          height: MediaQuery.textScalerOf(context).scale(14) > 18 ? 250 : 198,
+          height: MediaQuery.textScalerOf(context).scale(14) > 18 ? 310 : 254,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recommendations.length,
@@ -235,7 +235,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    onTap: store == null ? null : () => _openStore(store, entry.domain),
+                    onTap: store == null ? null : () => _openStore(store, entry.domain, query: hit.name),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -250,8 +250,10 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                             children: [
                               Text(hit.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                               Text(hit.brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                              if (store != null) StoreRatingBadge(branchId: store.branchId),
                               const SizedBox(height: 4),
                               Text(hit.priceMinor == null ? 'View price' : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                              if (store != null) SizedBox(height: 48, child: TextButton(onPressed: store.canOrder ? () => _openStore(store, entry.domain, query: hit.name) : null, child: const Text('Add +'))),
                             ],
                           ),
                         ),
@@ -358,7 +360,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                       name: line.name,
                       priceMinor: line.quotedTotalMinor,
                       shop: order.domain.toUpperCase() == 'SHOP',
-                      onTap: () => _openStore(store, order.domain.toUpperCase() == 'SHOP' ? CommerceDomain.shop : CommerceDomain.food),
+                      onTap: () => _openStore(store, order.domain.toUpperCase() == 'SHOP' ? CommerceDomain.shop : CommerceDomain.food, query: line.name),
                     ),
                     const SizedBox(height: 8),
                   ],
