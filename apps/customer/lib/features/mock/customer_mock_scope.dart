@@ -92,6 +92,7 @@ Future<void> showCustomerMockControls(
                     label: const Text('Populated'),
                     onPressed: () => backend.update(() {
                       backend.empty = false;
+                      backend.offline = false;
                       backend.unavailable = false;
                       backend.lowBalance = false;
                       backend.latency = const Duration(milliseconds: 450);
@@ -102,6 +103,7 @@ Future<void> showCustomerMockControls(
                     label: const Text('Empty lists'),
                     onPressed: () => backend.update(() {
                       backend.empty = true;
+                      backend.offline = false;
                       backend.unavailable = false;
                       backend.lowBalance = false;
                       backend.latency = const Duration(milliseconds: 450);
@@ -112,6 +114,7 @@ Future<void> showCustomerMockControls(
                     label: const Text('Slow loading'),
                     onPressed: () => backend.update(() {
                       backend.empty = false;
+                      backend.offline = false;
                       backend.latency = const Duration(seconds: 8);
                       backend.failNextService = null;
                     }),
@@ -119,6 +122,7 @@ Future<void> showCustomerMockControls(
                   ActionChip(
                     label: const Text('Commerce error'),
                     onPressed: () => backend.update(() {
+                      backend.offline = false;
                       backend.latency = const Duration(milliseconds: 450);
                       backend.failNextService = 'commerce';
                     }),
@@ -126,6 +130,7 @@ Future<void> showCustomerMockControls(
                 ],
               ),
               const SizedBox(height: 12),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Offline'), subtitle: const Text('Simulate loss of network connection'), value: backend.offline, onChanged: (v) => backend.update(() => backend.offline = v)),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Empty lists'),
