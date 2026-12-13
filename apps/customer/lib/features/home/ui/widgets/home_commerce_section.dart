@@ -309,9 +309,6 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       if (last != null) _checkRating(last);
       final lastBranch = last?.vendorOrders.firstOrNull?.branchId ?? '';
       final lastStore = lastBranch.isEmpty ? null : _store(lastBranch);
-      final lastDomain = last?.domain.toUpperCase() == 'SHOP'
-          ? CommerceDomain.shop
-          : CommerceDomain.food;
       final storeName = lastStore == null
           ? null
           : (lastStore.brandName.isNotEmpty
@@ -349,16 +346,23 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             _RateCard(storeName: storeName, onTap: () => _openOrder(last)),
             const SizedBox(height: 16),
           ],
-          if (last != null && lastStore != null) ...[
+          if (recent.any((o) => o.vendorOrders.any((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED'))) ...[
             _title(context, 'Order Again'),
-            _OrderAgainCard(
-              store: lastStore,
-              productImages: last.vendorOrders.expand((v) => v.lines).firstOrNull?.imageUrls ?? const [],
-              name: last.vendorOrders.expand((v) => v.lines).firstOrNull?.name ?? storeName!,
-              shop: lastDomain == CommerceDomain.shop,
-              onTap: () => _openStore(lastStore, lastDomain),
-            ),
-            const SizedBox(height: 22),
+            for (final order in recent.where((o) => o.vendorOrders.any((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED')).take(2))
+              for (final vendor in order.vendorOrders.where((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED').take(1))
+                if (_store(vendor.branchId) case final Storefront store)
+                  for (final line in vendor.lines.take(1)) ...[
+                    _OrderAgainCard(
+                      store: store,
+                      productImages: line.imageUrls,
+                      name: line.name,
+                      priceMinor: line.quotedTotalMinor,
+                      shop: order.domain.toUpperCase() == 'SHOP',
+                      onTap: () => _openStore(store, order.domain.toUpperCase() == 'SHOP' ? CommerceDomain.shop : CommerceDomain.food),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+            const SizedBox(height: 16),
           ],
           _title(context, 'Regular Baskets'),
           FutureBuilder<List<RecurringBasket>>(
@@ -474,12 +478,14 @@ class _OrderAgainCard extends StatelessWidget {
   const _OrderAgainCard({
     required this.store,
     required this.productImages,
+    required this.priceMinor,
     required this.name,
     required this.shop,
     required this.onTap,
   });
   final Storefront store;
   final List<String> productImages;
+  final int priceMinor;
   final String name;
   final bool shop;
   final VoidCallback onTap;
@@ -514,7 +520,7 @@ class _OrderAgainCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Order again',
+                    'Previously ₦${(priceMinor / 100).toStringAsFixed(0)}',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
@@ -545,6 +551,7 @@ class _OrderAgainCard extends StatelessWidget {
                 ],
               ),
             ),
+            TextButton(onPressed: onTap, child: const Text('Reorder')),
             Icon(
               Icons.chevron_right_rounded,
               color: customerColor(
