@@ -163,7 +163,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       bool? added;
       if (domain == CommerceDomain.food) {
         FoodItem? item;
-        for (final capability in store.capabilities) {
+        for (final capability in (store.capabilities.isEmpty ? const ['RESTAURANT'] : store.capabilities)) {
           final catalogue = await controller.api.getFoodCatalogue(accessToken: token, branchId: store.branchId, capability: capability);
           item = catalogue.menus.expand((m) => m.sections).expand((s) => s.items).where((i) => i.ref == ref).firstOrNull;
           if (item != null) break;
@@ -259,17 +259,17 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
       else
         SizedBox(
-          height: MediaQuery.textScalerOf(context).scale(14) > 18 ? 310 : 254,
+          height: MediaQuery.textScalerOf(context).scale(14) > 18 ? 340 : 270,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recommendations.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
             itemBuilder: (context, index) {
               final entry = _recommendations[index];
               final hit = entry.hit;
               final store = _store(hit.branchRef);
               return SizedBox(
-                width: 124,
+                width: 132,
                 child: Material(
                   color: Theme.of(context).colorScheme.surface,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
@@ -348,7 +348,9 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       final recent = controller.orders.where((o) => o.isTerminal).toList()
         ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
       final last = _lastDelivered(controller.orders);
-      if (last != null) _checkRating(last);
+      if (last != null && _checkedOrder != last.id) {
+        WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _checkRating(last); });
+      }
       final lastBranch = last?.vendorOrders.firstOrNull?.branchId ?? '';
       final lastStore = lastBranch.isEmpty ? null : _store(lastBranch);
       final storeName = lastStore == null
@@ -388,7 +390,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             _RateCard(storeName: storeName, onTap: () => _openOrder(last)),
             const SizedBox(height: 16),
           ],
-          if (recent.any((o) => o.vendorOrders.any((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED'))) ...[
+          if (recent.any((o) => o.vendorOrders.any((v) => (v.status == 'DELIVERED' || v.status == 'COMPLETED') && v.lines.isNotEmpty && _store(v.branchId) != null))) ...[
             _title(context, 'Order Again'),
             for (final order in recent.where((o) => o.vendorOrders.any((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED')).take(2))
               for (final vendor in order.vendorOrders.where((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED').take(1))
