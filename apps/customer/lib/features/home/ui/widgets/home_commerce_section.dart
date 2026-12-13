@@ -225,7 +225,10 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        FoodPhoto(refs: hit.imageUrls, label: hit.name, height: 96, radius: 0, fallbackSymbol: entry.domain == CommerceDomain.food ? CustomerSymbol.food : CustomerSymbol.shop),
+                        FutureBuilder<List<String>>(
+                          future: hit.imageUrls.isEmpty ? widget.scope.controller.catalogueMediaFor(entry.domain, hit.branchRef, hit.itemRef, hit.name) : null,
+                          builder: (context, snapshot) => FoodPhoto(refs: snapshot.data ?? hit.imageUrls, label: hit.name, height: 96, radius: 0, fallbackSymbol: entry.domain == CommerceDomain.food ? CustomerSymbol.food : CustomerSymbol.shop),
+                        ),
                         Padding(
                           padding: const EdgeInsets.all(8),
                           child: Column(
@@ -234,7 +237,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                               Text(hit.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                               Text(hit.brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
                               const SizedBox(height: 4),
-                              Text('₦${(hit.priceMinor / 100).toStringAsFixed(hit.priceMinor % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                              Text(hit.priceMinor == null ? 'View price' : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                             ],
                           ),
                         ),
@@ -335,7 +338,8 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           if (last != null && lastStore != null) ...[
             _OrderAgainCard(
               store: lastStore,
-              name: storeName!,
+              productImages: last.vendorOrders.expand((v) => v.lines).firstOrNull?.imageUrls ?? const [],
+              name: last.vendorOrders.expand((v) => v.lines).firstOrNull?.name ?? storeName!,
               shop: lastDomain == CommerceDomain.shop,
               onTap: () => _openStore(lastStore, lastDomain),
             ),
@@ -430,11 +434,13 @@ class _RateCard extends StatelessWidget {
 class _OrderAgainCard extends StatelessWidget {
   const _OrderAgainCard({
     required this.store,
+    required this.productImages,
     required this.name,
     required this.shop,
     required this.onTap,
   });
   final Storefront store;
+  final List<String> productImages;
   final String name;
   final bool shop;
   final VoidCallback onTap;
@@ -454,7 +460,7 @@ class _OrderAgainCard extends StatelessWidget {
               width: 64,
               height: 64,
               child: FoodPhoto(
-                refs: store.mediaRefs,
+                refs: productImages,
                 height: 64,
                 radius: 14,
                 label: name,
