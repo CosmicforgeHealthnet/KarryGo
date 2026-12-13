@@ -306,8 +306,8 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     return CustomerHomeContent(
       preview: mock != null,
       onPreviewSettings: mock == null ? null : () => showCustomerMockControls(context, mock, onRefresh: () { _refreshHome(); }),
-      locationLabel: places?.firstOrNull?.address.replaceFirst(RegExp(r',\s*Nigeria$', caseSensitive: false), ''),
-      commerceSection: mock == null ? HomeCommerceSection(key: ValueKey(_refreshGeneration), scope: scope, savedPlaces: savedPlaces, onTrips: widget.onTrips) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((_refreshGeneration, mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope, savedPlaces: savedPlaces, onTrips: widget.onTrips)),
+      locationLabel: places?.firstOrNull?.address.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty && s.toLowerCase() != 'nigeria').lastOrNull,
+      commerceSection: mock == null ? HomeCommerceSection(key: ValueKey(_refreshGeneration), scope: scope, savedPlaces: savedPlaces, onTrips: widget.onTrips) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((_refreshGeneration, mock.empty, mock.unavailable, mock.latency, mock.lowBalance, mock.offline)), scope: scope, savedPlaces: savedPlaces, onTrips: widget.onTrips)),
       onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
       onSupport: widget.onSupport,
       onSearch: () async {
@@ -364,7 +364,10 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
           final dispatch = dispatchController.state.activeBooking;
           final hauling = haulingController.state.activeBooking;
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if ((taxi != null && !taxi.status.isTerminal) || (dispatch != null && !dispatch.status.isTerminal) || (hauling != null && !hauling.status.isTerminal))
+                Row(children: [const Expanded(child: Text('Active Bookings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))), TextButton(onPressed: widget.onTrips, child: const Text('View all →'))]),
               if (taxi != null && !taxi.status.isTerminal)
                 HomeBookingCard(
                   title: 'Ride · ${taxi.status.displayLabel}',
@@ -373,7 +376,17 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
                 ),
               if (dispatch != null && !dispatch.status.isTerminal)
                 HomeBookingCard(
-                  title: 'Parcel · ${dispatch.status.displayLabel}',
+                  title: 'Parcel delivery',
+                  status: dispatch.status.displayLabel,
+                  progress: switch (dispatch.status.name) {
+                    'searching' => 0,
+                    'accepted' => 1,
+                    'enRoutePickup' => 2,
+                    'arrivedAtPickup' => 2,
+                    'inTransit' => 3,
+                    _ => null,
+                  },
+                  symbol: Icons.inventory_2_outlined,
                   destination: dispatch.dropoffAddress,
                   onTap: () => _openDispatchFlow(context),
                 ),
