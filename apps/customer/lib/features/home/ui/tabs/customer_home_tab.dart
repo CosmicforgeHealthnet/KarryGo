@@ -1,4 +1,5 @@
 import '../widgets/home_commerce_section.dart';
+import '../../../referrals/ui/invite_friends_screen.dart';
 import '../../../commerce/ui/cart_access.dart';
 import '../../../wallet/data/wallet_api.dart';
 import '../widgets/home_personal_section.dart';
@@ -277,6 +278,8 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     final authState = controller.state;
     return CustomerHomeContent(
       commerceSection: HomeCommerceSection(scope: scope),
+      onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
+      onSupport: widget.onProfile,
       onCarts: () => openCustomerCarts(context, scope),
       cartCount: CommerceDomain.values.fold<int>(
         0,
