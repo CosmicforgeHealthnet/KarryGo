@@ -75,6 +75,17 @@ class CustomerHomeTab extends StatefulWidget {
 class _CustomerHomeTabState extends State<CustomerHomeTab> {
   Future<List<SavedLocation>>? _places;
   String? _placesToken;
+  int _refreshGeneration = 0;
+
+  Future<void> _refreshHome() async {
+    if (!mounted) return;
+    setState(() {
+      _placesToken = null;
+      _loadPlaces();
+      _refreshGeneration++;
+    });
+    await Future.wait([commerceController.refreshStorefronts(), commerceController.loadOrders()]);
+  }
 
   CustomerAuthController get controller => widget.controller;
   HaulingBookingController get haulingController => widget.haulingController;
@@ -282,9 +293,9 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     final mock = CustomerMockScope.maybeOf(context);
     return CustomerHomeContent(
       preview: mock != null,
-      onPreviewSettings: mock == null ? null : () => showCustomerMockControls(context, mock, onRefresh: () { if (mounted) setState(() { _placesToken = null; _loadPlaces(); }); commerceController.refreshStorefronts(); commerceController.loadOrders(); }),
+      onPreviewSettings: mock == null ? null : () => showCustomerMockControls(context, mock, onRefresh: () { _refreshHome(); }),
       locationLabel: places?.firstOrNull?.address.replaceFirst(RegExp(r',\s*Nigeria$', caseSensitive: false), ''),
-      commerceSection: mock == null ? HomeCommerceSection(scope: scope) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope)),
+      commerceSection: mock == null ? HomeCommerceSection(key: ValueKey(_refreshGeneration), scope: scope) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((_refreshGeneration, mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope)),
       onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
       onSupport: widget.onSupport,
       onSearch: () async {
@@ -328,10 +339,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
       onTrips: widget.onTrips,
       onSavedPlaces: _manageSavedPlaces,
       onServiceTap: (index) => _onServiceTap(context, index),
-      onRefresh: () async {
-        await commerceController.refreshStorefronts();
-        await commerceController.loadOrders();
-      },
+      onRefresh: _refreshHome,
       activeBookings: ListenableBuilder(
         listenable: Listenable.merge([
           taxiController,
@@ -346,19 +354,19 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
             children: [
               if (taxi != null && !taxi.status.isTerminal)
                 HomeBookingCard(
-                  title: taxi.status.displayLabel,
+                  title: 'Ride · ${taxi.status.displayLabel}',
                   destination: taxiController.state.dropoffAddress,
                   onTap: () => _openTaxiFlow(context),
                 ),
               if (dispatch != null && !dispatch.status.isTerminal)
                 HomeBookingCard(
-                  title: dispatch.status.displayLabel,
+                  title: 'Parcel · ${dispatch.status.displayLabel}',
                   destination: dispatch.dropoffAddress,
                   onTap: () => _openDispatchFlow(context),
                 ),
               if (hauling != null && !hauling.status.isTerminal)
                 HomeBookingCard(
-                  title: hauling.status.displayLabel,
+                  title: 'Truck · ${hauling.status.displayLabel}',
                   destination: hauling.dropoffAddress,
                   onTap: () => _openHaulingFlow(context),
                 ),
