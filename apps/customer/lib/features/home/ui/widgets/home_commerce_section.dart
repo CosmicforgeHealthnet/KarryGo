@@ -2,6 +2,8 @@ import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_icons.dart';
 import 'package:flutter/material.dart';
 import '../../../commerce/models/orders.dart';
+import '../../../commerce/models/basket.dart';
+import '../../../commerce/ui/basket/recurring_baskets_screen.dart';
 import '../../../commerce/models/catalogue.dart';
 import '../../../commerce/models/storefront.dart';
 import '../../../commerce/ui/commerce_scope.dart';
@@ -29,6 +31,17 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
   /// The delivered order last checked for a review, and whether it still
   /// needs one.
   String? _checkedOrder;
+  Future<List<RecurringBasket>>? _baskets;
+  Future<List<RecurringBasket>> _loadBaskets() async {
+    final controller = widget.scope.controller;
+    final token = controller.accessToken();
+    if (token == null) return [];
+    return controller.api.listRecurringBaskets(accessToken: token);
+  }
+  Future<void> _openBaskets() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecurringBasketsScreen(scope: widget.scope)));
+    if (mounted) setState(() => _baskets = _loadBaskets());
+  }
   bool _needsRating = false;
   bool _recommendationsLoading = true;
   bool _recommendationsError = false;
@@ -37,6 +50,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
   @override
   void initState() {
     super.initState();
+    _baskets = _loadBaskets();
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
@@ -205,7 +219,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
       else
         SizedBox(
-          height: 188,
+          height: MediaQuery.textScalerOf(context).scale(14) > 18 ? 250 : 198,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recommendations.length,
@@ -336,6 +350,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             const SizedBox(height: 16),
           ],
           if (last != null && lastStore != null) ...[
+            _title(context, 'Order Again'),
             _OrderAgainCard(
               store: lastStore,
               productImages: last.vendorOrders.expand((v) => v.lines).firstOrNull?.imageUrls ?? const [],
@@ -345,6 +360,30 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             ),
             const SizedBox(height: 22),
           ],
+          _title(context, 'Regular Baskets'),
+          FutureBuilder<List<RecurringBasket>>(
+            future: _baskets,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return _sectionState(message: 'Loading baskets…', icon: Icons.shopping_basket_outlined, loading: true);
+              }
+              if (snapshot.hasError) {
+                return _sectionState(message: 'Could not load baskets.', icon: Icons.cloud_off_outlined, retry: () => setState(() => _baskets = _loadBaskets()));
+              }
+              final count = snapshot.data?.length ?? 0;
+              return Card(
+                elevation: 0,
+                child: ListTile(
+                  leading: const Icon(Icons.shopping_basket_outlined),
+                  title: Text(count == 0 ? 'Create your regular basket' : '$count saved baskets'),
+                  subtitle: Text(count == 0 ? 'Save your everyday essentials for repeat orders.' : 'Manage your scheduled grocery orders.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _openBaskets,
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 24),
           _nearbySection('Popular Restaurants Near You', CommerceDomain.food, restaurants),
           _nearbySection('Nearby Grocery Stores', CommerceDomain.shop, shops),
         ],
