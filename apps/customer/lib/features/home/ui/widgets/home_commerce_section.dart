@@ -84,10 +84,14 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       final food = await controller.search(CommerceDomain.food, '');
       final shop = await controller.search(CommerceDomain.shop, '');
       if (!mounted) return;
+      final meals = food.where((h) => h.available).take(4).toList();
+      final groceries = shop.where((h) => h.available).take(4).toList();
       setState(() {
         _recommendations = [
-          for (final hit in food.where((h) => h.available).take(4)) (hit: hit, domain: CommerceDomain.food),
-          for (final hit in shop.where((h) => h.available).take(4)) (hit: hit, domain: CommerceDomain.shop),
+          for (var i = 0; i < 4; i++) ...[
+            if (i < meals.length) (hit: meals[i], domain: CommerceDomain.food),
+            if (i < groceries.length) (hit: groceries[i], domain: CommerceDomain.shop),
+          ],
         ];
       });
     } catch (_) {
@@ -146,6 +150,42 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           : ShopStoreScreen(scope: widget.scope, storefront: store, initialQuery: query),
     ),
   );
+
+  bool _adding = false;
+
+  Future<void> _quickAdd(Storefront store, CommerceDomain domain, String ref, String name) async {
+    if (_adding || !store.canOrder) return;
+    final controller = widget.scope.controller;
+    final token = controller.accessToken();
+    if (token == null) return;
+    setState(() => _adding = true);
+    try {
+      bool? added;
+      if (domain == CommerceDomain.food) {
+        FoodItem? item;
+        for (final capability in store.capabilities) {
+          final catalogue = await controller.api.getFoodCatalogue(accessToken: token, branchId: store.branchId, capability: capability);
+          item = catalogue.menus.expand((m) => m.sections).expand((s) => s.items).where((i) => i.ref == ref).firstOrNull;
+          if (item != null) break;
+        }
+        if (!mounted) return;
+        if (item == null) { _openStore(store, domain, query: name); return; }
+        final selected = item;
+        added = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => FoodItemSheet(scope: widget.scope, storefront: store, item: selected));
+      } else {
+        final page = await controller.api.getShopCatalogue(accessToken: token, branchId: store.branchId, query: name, categoryId: null, offset: 0);
+        final variants = page.items.where((i) => i.productRef == ref).toList();
+        if (!mounted) return;
+        if (variants.isEmpty) { _openStore(store, domain, query: name); return; }
+        added = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => ShopProductSheet(scope: widget.scope, initial: variants.first, variants: variants));
+      }
+      if (added == true && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name added to your cart.')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not load this product. Please try again.')));
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
 
   Future<void> _openOrder(ParentOrder order) async {
     await Navigator.push(
@@ -253,7 +293,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                               if (store != null) StoreRatingBadge(branchId: store.branchId),
                               const SizedBox(height: 4),
                               Text(hit.priceMinor == null ? 'View price' : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                              if (store != null) SizedBox(height: 48, child: TextButton(onPressed: store.canOrder ? () => _openStore(store, entry.domain, query: hit.name) : null, child: const Text('Add +'))),
+                              if (store != null) SizedBox(height: 48, child: TextButton(onPressed: store.canOrder && !_adding ? () => _quickAdd(store, entry.domain, hit.itemRef, hit.name) : null, child: const Text('Add +'))),
                             ],
                           ),
                         ),
@@ -360,7 +400,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                       name: line.name,
                       priceMinor: line.quotedTotalMinor,
                       shop: order.domain.toUpperCase() == 'SHOP',
-                      onTap: () => _openStore(store, order.domain.toUpperCase() == 'SHOP' ? CommerceDomain.shop : CommerceDomain.food, query: line.name),
+                      onTap: () => _quickAdd(store, order.domain.toUpperCase() == 'SHOP' ? CommerceDomain.shop : CommerceDomain.food, line.itemRef, line.name),
                     ),
                     const SizedBox(height: 8),
                   ],
