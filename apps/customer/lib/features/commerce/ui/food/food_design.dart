@@ -61,7 +61,7 @@ class FoodPhoto extends StatelessWidget {
   Widget build(BuildContext context) {
     final ref = refs
         .where(
-          (r) => r.startsWith('assets/food/') || CommerceMedia.isLoadable(r),
+          (r) => r.startsWith('assets/food/') || r.startsWith('assets/home/') || CommerceMedia.isLoadable(r),
         )
         .firstOrNull;
     final fallback = Container(
