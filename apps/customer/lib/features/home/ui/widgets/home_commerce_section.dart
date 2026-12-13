@@ -145,6 +145,47 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     ),
   );
 
+  Widget _sectionState({
+    required String message,
+    required IconData icon,
+    bool loading = false,
+    VoidCallback? retry,
+  }) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: _cardDecoration(context),
+    child: Row(
+      children: [
+        if (loading)
+          const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+        else
+          Icon(icon, color: Theme.of(context).colorScheme.primary, size: 28),
+        const SizedBox(width: 12),
+        Expanded(child: Text(message)),
+        if (retry != null) TextButton(onPressed: retry, child: const Text('Retry')),
+      ],
+    ),
+  );
+
+  Widget _nearbySection(String title, CommerceDomain domain, List<Storefront> stores) {
+    final controller = widget.scope.controller;
+    final state = controller.storefronts(domain);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(context, title),
+        if (stores.isNotEmpty)
+          _row(stores, domain)
+        else if (state.loading)
+          _sectionState(message: 'Finding stores nearby…', icon: Icons.storefront_outlined, loading: true)
+        else if (state.error != null)
+          _sectionState(message: 'Could not load stores.', icon: Icons.cloud_off_outlined, retry: () { controller.loadStorefronts(domain); })
+        else
+          _sectionState(message: controller.location == null ? 'Choose a delivery location to find nearby stores.' : 'No stores available nearby yet.', icon: Icons.storefront_outlined),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.scope.controller,
@@ -161,6 +202,8 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           .storefronts
           .take(8)
           .toList();
+      final recent = controller.orders.where((o) => o.isTerminal).toList()
+        ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
       final last = _lastDelivered(controller.orders);
       if (last != null) _checkRating(last);
       final lastBranch = last?.vendorOrders.firstOrNull?.branchId ?? '';
@@ -177,7 +220,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (active.isNotEmpty) ...[
-            _title(context, 'On the way'),
+            _title(context, 'Active Orders'),
             for (final order in active.take(2))
               HomeBookingCard(
                 title: order.deliveryProgressTitle,
@@ -185,6 +228,21 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                 onTap: () => _openOrder(order),
               ),
           ],
+          _title(context, 'Recent Orders'),
+          if (recent.isNotEmpty)
+            for (final order in recent.take(2))
+              HomeBookingCard(
+                title: order.vendorOrders.expand((v) => v.lines).firstOrNull?.name ?? 'Order',
+                destination: order.deliveryProgressTitle,
+                onTap: () => _openOrder(order),
+              )
+          else if (controller.ordersLoading)
+            _sectionState(message: 'Loading orders…', icon: Icons.receipt_long_outlined, loading: true)
+          else if (controller.ordersError != null)
+            _sectionState(message: 'Could not load order history.', icon: Icons.cloud_off_outlined, retry: () { controller.loadOrders(); })
+          else
+            _sectionState(message: 'Your completed orders will appear here.', icon: Icons.receipt_long_outlined),
+          const SizedBox(height: 24),
           if (last != null && _needsRating && _checkedOrder == last.id) ...[
             _RateCard(storeName: storeName, onTap: () => _openOrder(last)),
             const SizedBox(height: 16),
@@ -198,16 +256,8 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             ),
             const SizedBox(height: 22),
           ],
-          if (restaurants.isNotEmpty) ...[
-            _title(context, 'Restaurants near you'),
-            _row(restaurants, CommerceDomain.food),
-            const SizedBox(height: 22),
-          ],
-          if (shops.isNotEmpty) ...[
-            _title(context, 'Shops near you'),
-            _row(shops, CommerceDomain.shop),
-            const SizedBox(height: 18),
-          ],
+          _nearbySection('Popular Restaurants Near You', CommerceDomain.food, restaurants),
+          _nearbySection('Nearby Grocery Stores', CommerceDomain.shop, shops),
         ],
       );
     },
