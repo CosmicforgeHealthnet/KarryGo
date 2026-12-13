@@ -636,14 +636,14 @@ class CustomerMockBackend extends ChangeNotifier {
         .toIso8601String(),
   };
   static const foodNames = [
-    'Smoky jollof rice',
-    'Grilled chicken',
+    'Jollof Rice & Chicken',
+    'Beef Shawarma',
     'Still water',
     'Fresh orange juice',
   ];
   static const shopNames = [
-    'Fresh tomatoes',
-    'Wholegrain bread',
+    'Red Apples',
+    'Bread & Milk',
     'Orange juice',
     'Free-range eggs',
   ];
@@ -713,7 +713,7 @@ class CustomerMockBackend extends ChangeNotifier {
                         : (i == 1 ? 'Neighbourhood Market' : 'Daily Basket'),
                     if (!food)
                       'media_refs': [
-                        'assets/food/grocery-photography.png#produce',
+                        'assets/home/grocery-store.webp',
                       ],
                     'description': food
                         ? 'Freshly cooked favourites.'
@@ -721,8 +721,8 @@ class CustomerMockBackend extends ChangeNotifier {
                     if (food)
                       'media_refs': [
                         i == 1
-                            ? 'assets/food/discovery-table.png'
-                            : 'assets/food/menu-photography.png#chicken',
+                            ? 'assets/home/restaurant-lunch-room.webp'
+                            : 'assets/home/restaurant-mama-t.webp',
                       ],
                     'capabilities': food ? ['RESTAURANT'] : ['SHOP_RETAIL'],
                     'address_line1': 'Admiralty Way',
@@ -765,7 +765,7 @@ class CustomerMockBackend extends ChangeNotifier {
                               'ref': 'food-item-$i',
                               'name': foodNames[i],
                               'media_refs': [
-                                'assets/food/menu-photography.png#${['jollof', 'chicken', 'water', 'juice'][i]}',
+                                'assets/home/${['jollof-chicken', 'beef-shawarma', 'water', 'orange-juice'][i]}.webp',
                               ],
                               'description': [
                                 'Firewood-style rice, grilled chicken & sweet plantain.',
@@ -801,7 +801,7 @@ class CustomerMockBackend extends ChangeNotifier {
                               'ref': 'food-item-$i',
                               'name': foodNames[i],
                               'media_refs': [
-                                'assets/food/menu-photography.png#${['jollof', 'chicken', 'water', 'juice'][i]}',
+                                'assets/home/${['jollof-chicken', 'beef-shawarma', 'water', 'orange-juice'][i]}.webp',
                               ],
                               'description': [
                                 'Firewood-style rice, grilled chicken & sweet plantain.',
@@ -845,7 +845,7 @@ class CustomerMockBackend extends ChangeNotifier {
                               ['produce', 'bakery', 'drinks', 'dairy'][i]))
                     {
                       'media_refs': [
-                        'assets/food/grocery-photography.png#${['produce', 'bread', 'drink', 'eggs'][i]}',
+                        'assets/home/${['red-apples', 'bread-milk', 'orange-juice', 'fresh-eggs'][i]}.webp',
                       ],
                       'category_ref': i == 0
                           ? 'produce'
@@ -896,21 +896,26 @@ class CustomerMockBackend extends ChangeNotifier {
       };
     }
     if (path.endsWith('/search')) {
+      final names = food ? foodNames : shopNames;
+      final term = (query['q'] ?? query['query'] ?? '').toLowerCase();
       return {
-        'hits': empty
-            ? []
-            : [
-                {
-                  'branch_ref': food ? 'food-1' : 'shop-1',
-                  'food_item_ref': 'food-item-0',
-                  'product_ref': 'product-0',
-                  'name': food ? foodNames.first : shopNames.first,
-                  'brand': food ? 'The Lunch Room' : 'Daily Basket',
-                  'price_minor': 300000,
-                  'distance_meters': 600,
-                  'availability_status': 'AVAILABLE',
-                },
-              ],
+        'hits': empty ? [] : [
+          for (var i = 0; i < names.length; i++)
+            if (names[i].toLowerCase().contains(term))
+              {
+                'branch_ref': food ? 'food-1' : 'shop-1',
+                if (food) 'food_item_ref': 'food-item-$i',
+                if (!food) 'product_ref': 'product-$i',
+                'name': names[i],
+                'brand': food ? 'The Lunch Room' : 'Neighbourhood Market',
+                'price_minor': food ? [300000, 450000, 50000, 150000][i] : (i + 1) * 120000,
+                'distance_meters': 600,
+                'availability_status': unavailable ? 'UNAVAILABLE' : 'AVAILABLE',
+                'image_urls': [
+                  'assets/home/${(food ? ['jollof-chicken', 'beef-shawarma', 'water', 'orange-juice'] : ['red-apples', 'bread-milk', 'orange-juice', 'fresh-eggs'])[i]}.webp',
+                ],
+              },
+        ],
       };
     }
     if (path.endsWith('/carts') && method == 'POST') {
