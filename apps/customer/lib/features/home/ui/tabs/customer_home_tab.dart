@@ -291,11 +291,23 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     final walletApi = widget.walletApi;
     final authState = controller.state;
     final mock = CustomerMockScope.maybeOf(context);
+    final savedPlaces = walletApi == null || state.session == null
+          ? null
+          : HomePersonalSection(
+              authApi: authApi,
+              walletApi: walletApi,
+              token: state.session!.accessToken,
+              places: _places,
+              onPlaces: _manageSavedPlaces,
+              onPlaceSelected: (place) => _rideTo(context, place),
+              onWallet: widget.onWallet,
+              showWallet: false,
+            );
     return CustomerHomeContent(
       preview: mock != null,
       onPreviewSettings: mock == null ? null : () => showCustomerMockControls(context, mock, onRefresh: () { _refreshHome(); }),
       locationLabel: places?.firstOrNull?.address.replaceFirst(RegExp(r',\s*Nigeria$', caseSensitive: false), ''),
-      commerceSection: mock == null ? HomeCommerceSection(key: ValueKey(_refreshGeneration), scope: scope) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((_refreshGeneration, mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope)),
+      commerceSection: mock == null ? HomeCommerceSection(key: ValueKey(_refreshGeneration), scope: scope, savedPlaces: savedPlaces, onTrips: widget.onTrips) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((_refreshGeneration, mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope, savedPlaces: savedPlaces, onTrips: widget.onTrips)),
       onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
       onSupport: widget.onSupport,
       onSearch: () async {
@@ -321,6 +333,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
               onPlaces: _manageSavedPlaces,
               onPlaceSelected: (place) => _rideTo(context, place),
               onWallet: widget.onWallet,
+              showPlaces: false,
             ),
       firstName: state.session?.customer.firstName ?? state.profileFirstName,
       alertCount: widget.notificationController?.unreadCount ?? 0,
