@@ -249,19 +249,19 @@ class CustomerHomeContent extends StatelessWidget {
                             const SizedBox(height: 12),
                             commerceSection!,
                           ],
-                          if (personalSection != null) ...[
-                            const SizedBox(height: 6),
-                            personalSection!,
-                          ],
                           const SizedBox(height: 24),
                           _HomePromo(
-                            title: 'Send a parcel',
-                            subtitle: 'Deliver something with care.',
-                            action: 'Send now',
+                            title: 'Save on your next delivery.',
+                            subtitle: 'Explore parcel delivery options.',
+                            action: 'Send a Parcel →',
                             asset: 'assets/home/promo-parcel.webp',
                             icon: Icons.inventory_2_outlined,
                             onTap: () => onServiceTap(1),
                           ),
+                          if (personalSection != null) ...[
+                            const SizedBox(height: 6),
+                            personalSection!,
+                          ],
                           if (onInvite != null) ...[
                             const SizedBox(height: 16),
                             _HomePromo(
