@@ -285,7 +285,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
       onPreviewSettings: mock == null ? null : () => showCustomerMockControls(context, mock, onRefresh: () { if (mounted) setState(() { _placesToken = null; _loadPlaces(); }); commerceController.refreshStorefronts(); commerceController.loadOrders(); }),
       locationLabel: places?.firstOrNull?.address.replaceFirst(RegExp(r',\s*Nigeria$', caseSensitive: false), ''),
       commerceSection: mock == null ? HomeCommerceSection(scope: scope) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope)),
-      onInvite: state.session == null || mock != null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
+      onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
       onSupport: widget.onSupport,
       onSearch: () async {
         final domain = await showModalBottomSheet<CommerceDomain>(context: context, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
