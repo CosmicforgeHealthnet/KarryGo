@@ -322,6 +322,18 @@ class CustomerMockBackend extends ChangeNotifier {
       } else if (path.endsWith('/devices')) {
         data = {};
       }
+    } else if (service == 'referrals' && method == 'GET' && path.endsWith('/me/dashboard')) {
+      data = {
+        'code': 'PREVIEW-KARRYAM', 'share_link': '', 'status': 'active',
+        'qualified_customer_referrals': empty ? 0 : 1,
+        'power_user': false,
+        'earnings': {'net_kobo': empty ? 0 : 50000, 'pending_kobo': empty ? 0 : 50000},
+        'rules': {'customer_referral_bonus_kobo': 50000},
+        'referrals': empty ? [] : [
+          {'kind': 'customer', 'stage': 'qualified', 'joined_at': now(), 'earned_kobo': 50000},
+          {'kind': 'customer', 'stage': 'pending', 'joined_at': now(), 'earned_kobo': 0},
+        ],
+      };
     } else if (service == 'wallet') {
       if (path.endsWith('/wallets/me')) {
         data = wallet;
