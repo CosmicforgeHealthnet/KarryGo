@@ -193,7 +193,7 @@ class NotificationController extends ChangeNotifier {
   // ─── Realtime ────────────────────────────────────────────────────────────
 
   Future<void> _connect() async {
-    if (_disposed || !_started) return;
+    if (_disposed || !_started || _auth.isMock) return;
     final token = _accessToken();
     if (token == null) return;
 
