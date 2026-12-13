@@ -63,13 +63,13 @@ class CustomerHomeContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final large = MediaQuery.textScalerOf(context).scale(14) > 20;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    // The header is teal in both themes, so the status bar is always light.
+    // Match the status bar to the current theme.
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
         statusBarColor: Colors.transparent,
       ),
       child: IconButtonTheme(
-        // Header actions sit in soft round backgrounds on the teal.
+        // Flat header actions retain accessible touch targets.
         data: IconButtonThemeData(
           style: IconButton.styleFrom(
             backgroundColor: Colors.transparent,
@@ -78,15 +78,10 @@ class CustomerHomeContent extends StatelessWidget {
           ),
         ),
         child: ColoredBox(
-          color: customerColor(
-            context,
-            Colors.white,
-            role: CustomerColorRole.surface,
-          ),
+          color: Theme.of(context).scaffoldBackgroundColor,
           child: Column(
             children: [
-              // Teal header with a soft curved bottom; text and icons are white
-              // on it in both themes.
+              // Fixed personalized header.
               Container(
                 key: const ValueKey('home-fixed-header'),
                 color: Theme.of(context).scaffoldBackgroundColor,
@@ -219,7 +214,7 @@ class CustomerHomeContent extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 24),
-                          Wrap(
+                          LayoutBuilder(builder: (context, constraints) => Wrap(
                             spacing: 8,
                             runSpacing: 12,
                             alignment: WrapAlignment.spaceBetween,
@@ -232,7 +227,7 @@ class CustomerHomeContent extends StatelessWidget {
                                 (2, 'Truck', Icons.local_shipping_outlined),
                               ])
                                 SizedBox(
-                                  width: large ? 100 : 60,
+                                  width: (constraints.maxWidth - (large ? 16 : 32)) / (large ? 3 : 5),
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(14),
                                     onTap: () => onServiceTap(service.$1),
@@ -254,7 +249,7 @@ class CustomerHomeContent extends StatelessWidget {
                                   ),
                                 ),
                             ],
-                          ),
+                          )),
                           const SizedBox(height: 24),
                           activeBookings,
                           if (commerceSection != null) ...[
@@ -372,7 +367,7 @@ class _WhereToCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The photo is light in both themes, so the text stays navy on it.
+    // Keep campaign text legible in both themes.
     return Semantics(
       container: true,
       label: 'Good food, delivered. Order food.',
@@ -418,12 +413,12 @@ class _WhereToCard extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text.rich(
-                          const TextSpan(
+                          TextSpan(
                             children: [
                               TextSpan(text: 'Good food,\n'),
                               TextSpan(
                                 text: 'delivered.',
-                                style: TextStyle(color: Color(0xFF00A38C)),
+                                style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF75E2CE) : const Color(0xFF007C70)),
                               ),
                             ],
                           ),
@@ -451,7 +446,7 @@ class _WhereToCard extends StatelessWidget {
                             child: const Padding(
                               padding: EdgeInsets.symmetric(
                                 horizontal: 18,
-                                vertical: 12,
+                                vertical: 15,
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
