@@ -12,6 +12,7 @@ import '../../../auth/state/customer_auth_controller.dart';
 import '../../../commerce/models/storefront.dart';
 import '../../../commerce/state/commerce_controller.dart';
 import '../../../commerce/ui/commerce_home_screen.dart';
+import '../../../commerce/ui/commerce_search_screen.dart';
 import '../../../commerce/ui/commerce_scope.dart';
 import '../../../dispatch/state/dispatch_booking_controller.dart';
 import '../../../dispatch/ui/dispatch_flow_screen.dart';
@@ -282,87 +283,18 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     return CustomerHomeContent(
       preview: mock != null,
       onPreviewSettings: mock == null ? null : () => showCustomerMockControls(context, mock, onRefresh: () { if (mounted) setState(() { _placesToken = null; _loadPlaces(); }); commerceController.refreshStorefronts(); commerceController.loadOrders(); }),
-      locationLabel: places?.firstOrNull?.address.replaceFirst(RegExp(r',\s*Nigeria
+      locationLabel: places?.firstOrNull?.address.replaceFirst(RegExp(r',\s*Nigeria$', caseSensitive: false), ''),
+      commerceSection: mock == null ? HomeCommerceSection(scope: scope) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope)),
       onInvite: state.session == null || mock != null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
       onSupport: widget.onSupport,
-      onCarts: () => openCustomerCarts(context, scope),
-      cartCount: CommerceDomain.values.fold<int>(
-        0,
-        (sum, d) => sum + (commerceController.cart(d)?.itemCount ?? 0),
-      ),
-      personalSection: walletApi == null || state.session == null
-          ? null
-          : HomePersonalSection(
-              authApi: authApi,
-              walletApi: walletApi,
-              token: state.session!.accessToken,
-              places: _places,
-              onPlaces: _manageSavedPlaces,
-              onPlaceSelected: (place) => _rideTo(context, place),
-              onWallet: widget.onWallet,
-            ),
-      firstName: state.session?.customer.firstName ?? state.profileFirstName,
-      alertCount: widget.notificationController?.unreadCount ?? 0,
-      profilePhotoUrl:
-          authState.session?.customer.photoUrl ?? authState.profilePhotoUrl,
-      quickPlaces: [
-        for (final place in (places ?? const <SavedLocation>[]).take(3))
-          HomeQuickPlace(
-            label: place.title,
-            isHome: place.title.trim().toLowerCase() == 'home',
-            onTap: () => _rideTo(context, place),
-          ),
-      ],
-      onNotifications: widget.onNotifications,
-      onProfile: widget.onProfile,
-      onTrips: widget.onTrips,
-      onSavedPlaces: _manageSavedPlaces,
-      onServiceTap: (index) => _onServiceTap(context, index),
-      onRefresh: () async {
-        await commerceController.refreshStorefronts();
-        await commerceController.loadOrders();
+      onSearch: () async {
+        final domain = await showModalBottomSheet<CommerceDomain>(context: context, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('Search Karryam')),
+          ListTile(leading: const Icon(Icons.restaurant_outlined), title: const Text('Food'), onTap: () => Navigator.pop(context, CommerceDomain.food)),
+          ListTile(leading: const Icon(Icons.shopping_basket_outlined), title: const Text('Groceries'), onTap: () => Navigator.pop(context, CommerceDomain.shop)),
+        ])));
+        if (domain != null && context.mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => CommerceSearchScreen(scope: scope, domain: domain)));
       },
-      activeBookings: ListenableBuilder(
-        listenable: Listenable.merge([
-          taxiController,
-          haulingController,
-          dispatchController,
-        ]),
-        builder: (context, _) {
-          final taxi = taxiController.state.activeBooking;
-          final dispatch = dispatchController.state.activeBooking;
-          final hauling = haulingController.state.activeBooking;
-          return Column(
-            children: [
-              if (taxi != null && !taxi.status.isTerminal)
-                HomeBookingCard(
-                  title: taxi.status.displayLabel,
-                  destination: taxiController.state.dropoffAddress,
-                  onTap: () => _openTaxiFlow(context),
-                ),
-              if (dispatch != null && !dispatch.status.isTerminal)
-                HomeBookingCard(
-                  title: dispatch.status.displayLabel,
-                  destination: dispatch.dropoffAddress,
-                  onTap: () => _openDispatchFlow(context),
-                ),
-              if (hauling != null && !hauling.status.isTerminal)
-                HomeBookingCard(
-                  title: hauling.status.displayLabel,
-                  destination: hauling.dropoffAddress,
-                  onTap: () => _openHaulingFlow(context),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-, caseSensitive: false), ''),
-      commerceSection: mock == null ? HomeCommerceSection(scope: scope) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((mock.empty, mock.unavailable, mock.latency, mock.lowBalance)), scope: scope)),
-      onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
-      onSupport: widget.onProfile,
       onCarts: () => openCustomerCarts(context, scope),
       cartCount: CommerceDomain.values.fold<int>(
         0,
