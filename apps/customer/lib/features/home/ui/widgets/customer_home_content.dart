@@ -533,8 +533,9 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final scaler = MediaQuery.textScalerOf(context);
-        final textWidth =
-            (constraints.maxWidth - 40) * (widget.large ? 1 : .54);
+        final textWidth = widget.large
+            ? constraints.maxWidth - 36
+            : constraints.maxWidth * .49 - 18;
         double measure(String text, TextStyle style, double width) {
           final painter = TextPainter(
             text: TextSpan(
@@ -555,7 +556,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
               measure(
                 campaign.$1,
                 const TextStyle(
-                  fontSize: 26,
+                  fontSize: 22,
                   height: 1.08,
                   fontWeight: FontWeight.w800,
                 ),
@@ -563,21 +564,21 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
               ) +
               measure(
                 campaign.$2,
-                const TextStyle(fontSize: 12.5, height: 1.4),
+                const TextStyle(fontSize: 11.5, height: 1.4),
                 textWidth,
               ) +
               (measure(
                         campaign.$3 + ' \u2192',
                         const TextStyle(
-                          fontSize: 14,
+                          fontSize: 12,
                           height: 1.2,
                           fontWeight: FontWeight.w700,
                         ),
-                        textWidth - 28,
+                        textWidth - 24,
                       ) +
                       16)
                   .clamp(48.0, double.infinity) +
-              60;
+              56;
           if (contentHeight > height) height = contentHeight;
         }
         return Column(
@@ -613,31 +614,29 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                               ),
                             ),
                           ),
-                          // The supplied artwork is a transparent cutout. Crop its
-                          // empty edges into the right side, without tinting the food.
-                          Positioned(
-                            top: 0,
-                            bottom: 0,
-                            left: constraints.maxWidth * .43,
-                            right: -constraints.maxWidth * .20,
-                            child: Image.asset(
-                              'assets/home/${campaign.$4}',
-                              fit: BoxFit.cover,
-                              alignment: Alignment.center,
-                              excludeFromSemantics: true,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox.shrink(),
-                            ),
-                          ),
-                          if (widget.large)
-                            const Positioned.fill(
-                              child: ColoredBox(color: Color(0xCC004A39)),
+                          // Artwork and copy occupy separate horizontal regions.
+                          // Clip the cutout so no part can paint behind the text.
+                          if (!widget.large)
+                            Positioned(
+                              top: 0,
+                              bottom: 0,
+                              left: constraints.maxWidth * .54,
+                              right: -constraints.maxWidth * .23,
+                              child: ClipRect(
+                                child: Image.asset(
+                                  'assets/home/${campaign.$4}',
+                                  fit: BoxFit.cover,
+                                  alignment: Alignment.center,
+                                  excludeFromSemantics: true,
+                                  errorBuilder: (_, _, _) =>
+                                      const SizedBox.shrink(),
+                                ),
+                              ),
                             ),
                           Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: FractionallySizedBox(
-                              widthFactor: widget.large ? 1 : .54,
-                              alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.all(18),
+                            child: SizedBox(
+                              width: textWidth,
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -646,17 +645,17 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                                     campaign.$1,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 26,
+                                      fontSize: 22,
                                       height: 1.08,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: 6),
                                   Text(
                                     campaign.$2,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 12.5,
+                                      fontSize: 11.5,
                                       height: 1.4,
                                     ),
                                   ),
@@ -664,8 +663,11 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                                   FilledButton(
                                     style: FilledButton.styleFrom(
                                       backgroundColor: Colors.white,
-                                      foregroundColor: const Color(0xFF075D49),
-                                      minimumSize: const Size(0, 48),
+                                      foregroundColor: const Color(0xFF142222),
+                                      minimumSize: const Size(0, 36),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.padded,
+                                      visualDensity: VisualDensity.standard,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 12,
                                       ),
@@ -675,7 +677,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                                     child: Text(
                                       campaign.$3 + ' →',
                                       style: const TextStyle(
-                                        fontSize: 14,
+                                        fontSize: 12,
                                         height: 1.2,
                                         fontWeight: FontWeight.w700,
                                       ),
