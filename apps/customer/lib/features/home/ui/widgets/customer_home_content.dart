@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
@@ -233,7 +234,10 @@ class CustomerHomeContent extends StatelessWidget {
                               borderRadius: BorderRadius.circular(14),
                               onTap: onSearch ?? () => onServiceTap(3),
                               child: const Padding(
-                                padding: EdgeInsets.all(14),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
                                 child: Row(
                                   children: [
                                     Icon(Icons.search),
@@ -244,7 +248,21 @@ class CustomerHomeContent extends StatelessWidget {
                                       ),
                                     ),
                                     SizedBox(width: 8),
-                                    Icon(Icons.tune_rounded),
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: Color(0xFF009C91),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: SizedBox(
+                                        width: 34,
+                                        height: 34,
+                                        child: Icon(
+                                          Icons.tune_rounded,
+                                          color: Colors.white,
+                                          size: 19,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -570,11 +588,11 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
               (measure(
                         campaign.$3 + ' \u2192',
                         const TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           height: 1.2,
                           fontWeight: FontWeight.w700,
                         ),
-                        textWidth - 24,
+                        textWidth - 32,
                       ) +
                       16)
                   .clamp(48.0, double.infinity) +
@@ -601,28 +619,44 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                       child: Stack(
                         children: [
                           const Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color(0xFF205C58),
-                                    Color(0xFF004A39),
-                                  ],
+                            child: CustomPaint(
+                              painter: _CampaignBackdropPainter(),
+                            ),
+                          ),
+                          if (!widget.large) ...[
+                            Positioned(
+                              left: constraints.maxWidth * .52,
+                              right: -24,
+                              bottom: -18,
+                              height: height * .35,
+                              child: const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: RadialGradient(
+                                    colors: [
+                                      Color(0x40001F1B),
+                                      Color(0x00001F1B),
+                                    ],
+                                    radius: .8,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          // Artwork and copy occupy separate horizontal regions.
-                          // Clip the cutout so no part can paint behind the text.
-                          if (!widget.large)
                             Positioned(
                               top: 0,
                               bottom: 0,
-                              left: constraints.maxWidth * .54,
+                              left: constraints.maxWidth * .49,
                               right: -constraints.maxWidth * .23,
-                              child: ClipRect(
+                              child: ShaderMask(
+                                blendMode: BlendMode.dstIn,
+                                shaderCallback: (bounds) =>
+                                    const LinearGradient(
+                                      colors: [
+                                        Colors.transparent,
+                                        Colors.white,
+                                        Colors.white,
+                                      ],
+                                      stops: [0, .18, 1],
+                                    ).createShader(bounds),
                                 child: Image.asset(
                                   'assets/home/${campaign.$4}',
                                   fit: BoxFit.cover,
@@ -633,6 +667,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                                 ),
                               ),
                             ),
+                          ],
                           Padding(
                             padding: const EdgeInsets.all(18),
                             child: SizedBox(
@@ -664,12 +699,12 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                                     style: FilledButton.styleFrom(
                                       backgroundColor: Colors.white,
                                       foregroundColor: const Color(0xFF142222),
-                                      minimumSize: const Size(0, 36),
+                                      minimumSize: const Size(0, 40),
                                       tapTargetSize:
                                           MaterialTapTargetSize.padded,
                                       visualDensity: VisualDensity.standard,
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
+                                        horizontal: 16,
                                       ),
                                     ),
                                     onPressed: () =>
@@ -677,7 +712,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                                     child: Text(
                                       campaign.$3 + ' →',
                                       style: const TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 13,
                                         height: 1.2,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -722,6 +757,73 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
       },
     );
   }
+}
+
+/// Low-contrast grain and soft light connect the copy and product cutout.
+class _CampaignBackdropPainter extends CustomPainter {
+  const _CampaignBackdropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF245F5B), Color(0xFF064F40), Color(0xFF003F30)],
+          stops: [0, .55, 1],
+        ).createShader(bounds),
+    );
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(.52, -.45),
+          radius: 1.05,
+          colors: [Color(0x2960B79B), Color(0x00004B39)],
+        ).createShader(bounds),
+    );
+    final random = math.Random(23);
+    final grain = Paint();
+    for (var i = 0; i < 1800; i++) {
+      grain.color = i.isEven
+          ? const Color(0x0CFFFFFF)
+          : const Color(0x0D002C23);
+      canvas.drawCircle(
+        Offset(
+          random.nextDouble() * size.width,
+          random.nextDouble() * size.height,
+        ),
+        .2 + random.nextDouble() * .45,
+        grain,
+      );
+    }
+    final thread = Paint()
+      ..color = const Color(0x07D2EEE1)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .7;
+    for (var i = 0; i < 9; i++) {
+      final y = size.height * (i / 7);
+      canvas.drawPath(
+        Path()
+          ..moveTo(-20, y)
+          ..cubicTo(
+            size.width * .2,
+            y - 36,
+            size.width * .6,
+            y + 24,
+            size.width + 20,
+            y - 40,
+          ),
+        thread,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CampaignBackdropPainter oldDelegate) => false;
 }
 
 class HomeBookingCard extends StatelessWidget {
