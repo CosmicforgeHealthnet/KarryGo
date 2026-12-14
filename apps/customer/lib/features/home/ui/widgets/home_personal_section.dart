@@ -1,6 +1,6 @@
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
-import '../../../../shared/design/customer_icons.dart';
+import 'home_symbols.dart';
 import '../../../auth/data/customer_auth_api.dart';
 import '../../../auth/models/customer_auth_models.dart';
 import '../../../wallet/data/wallet_api.dart';
@@ -227,7 +227,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                   color: colors.onSurface,
                 ),
               );
-              final topUp = FilledButton.icon(
+              final topUp = FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: colors.primary,
                   foregroundColor: colors.onPrimary,
@@ -240,20 +240,21 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                   ),
                 ),
                 onPressed: widget.onWallet,
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('Top Up'),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add, size: 17),
+                    SizedBox(width: 4),
+                    Text('Top Up'),
+                  ],
+                ),
               );
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
                     children: [
-                      CustomerIcon(
-                        CustomerSymbol.wallet,
-                        size: 28,
-                        color: colors.primary,
-                        accent: colors.primary,
-                      ),
+                      HomeWalletIcon(color: colors.primary),
                       const SizedBox(width: 10),
                       amount,
                       eye,

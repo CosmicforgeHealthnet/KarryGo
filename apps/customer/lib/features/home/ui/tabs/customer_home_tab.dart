@@ -4,6 +4,7 @@ import '../../../referrals/ui/invite_friends_screen.dart';
 import '../../../commerce/ui/cart_access.dart';
 import '../../../wallet/data/wallet_api.dart';
 import '../widgets/home_personal_section.dart';
+import '../widgets/home_symbols.dart';
 import 'package:flutter/material.dart';
 
 import '../../../auth/data/customer_auth_api.dart';
@@ -352,6 +353,11 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
                 builder: (_) => InviteFriendsScreen(session: state.session!),
               ),
             ),
+      onMockMessages: widget.controller.isMock
+          ? () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const _MockMessagesScreen()),
+            )
+          : null,
       onSupport: widget.onSupport,
       onSearch: () async {
         final domain = await showModalBottomSheet<CommerceDomain>(
@@ -488,4 +494,38 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
       ),
     );
   }
+}
+
+class _MockMessagesScreen extends StatelessWidget {
+  const _MockMessagesScreen();
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Messages')),
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const HomeEmptyArtwork(kind: 2),
+            const SizedBox(height: 18),
+            const Text(
+              'No conversations yet',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Messages from shops and riders will appear here when you have an active order.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

@@ -17,6 +17,7 @@ import '../../../commerce/ui/order_tracking_screen.dart';
 import '../../../commerce/ui/shop_store_screen.dart';
 import '../../../commerce/ui/store_rating.dart';
 import 'customer_home_content.dart';
+import 'home_symbols.dart';
 
 const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 
@@ -844,63 +845,7 @@ class _HomeEmptyCard extends StatelessWidget {
       decoration: _cardDecoration(context),
       child: Column(
         children: [
-          SizedBox(
-            width: 94,
-            height: 80,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.primary.withValues(alpha: .055),
-                  ),
-                ),
-                Transform.rotate(
-                  angle: -.12,
-                  child: Container(
-                    width: 45,
-                    height: 53,
-                    decoration: BoxDecoration(
-                      color: colors.primary.withValues(alpha: .10),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                Container(
-                  width: 45,
-                  height: 53,
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: colors.primary.withValues(alpha: .3),
-                    ),
-                  ),
-                  child: Icon(icon, size: 28, color: colors.primary),
-                ),
-                Positioned(
-                  right: 9,
-                  bottom: 6,
-                  child: Container(
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: colors.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: colors.surface, width: 3),
-                    ),
-                    child: Icon(
-                      Icons.add_rounded,
-                      color: colors.onPrimary,
-                      size: 13,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          HomeEmptyArtwork(kind: icon == Icons.receipt_long_outlined ? 0 : 1),
           const SizedBox(height: 10),
           Text(
             title,

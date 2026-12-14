@@ -27,6 +27,7 @@ class CustomerHomeContent extends StatelessWidget {
     this.onCarts,
     this.onSearch,
     this.onInvite,
+    this.onMockMessages,
     this.locationLabel,
     this.onSupport,
     this.cartCount = 0,
@@ -54,7 +55,7 @@ class CustomerHomeContent extends StatelessWidget {
 
   /// Pull down to refresh stores and orders.
   final Future<void> Function()? onRefresh;
-  final VoidCallback? onInvite, onSupport, onSearch;
+  final VoidCallback? onInvite, onSupport, onSearch, onMockMessages;
   final VoidCallback? onPreviewSettings,
       onNotifications,
       onProfile,
@@ -147,7 +148,19 @@ class CustomerHomeContent extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              if (ChatHubScope.maybeOf(context)
+                              if (onMockMessages != null)
+                                IconButton(
+                                  tooltip: 'Messages',
+                                  onPressed: onMockMessages,
+                                  icon: Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    size: 23,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
+                                  ),
+                                )
+                              else if (ChatHubScope.maybeOf(context)
                                   case final chat?)
                                 ListenableBuilder(
                                   listenable: chat,
@@ -268,7 +281,7 @@ class CustomerHomeContent extends StatelessWidget {
                                       child: const Icon(
                                         Icons.filter_list_rounded,
                                         color: Colors.white,
-                                        size: 26,
+                                        size: 34,
                                       ),
                                     ),
                                   ],
