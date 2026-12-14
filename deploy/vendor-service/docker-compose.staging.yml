@@ -34,6 +34,9 @@ services:
     environment:
       VENDOR_PROCESS_MODE: api
       VENDOR_MIGRATION: "false"
+      # Regular baskets (customer app). Needs checkout + fulfilment planning, both on.
+      COMMERCE_BASKET_OPTIMIZATION_ENABLED: "true"
+      COMMERCE_RECURRING_BASKET_ENABLED: "true"
       HTTP_ADDR: :8112
     ports:
       - "127.0.0.1:${VENDOR_API_HOST_PORT:-8112}:8112"
@@ -51,4 +54,7 @@ services:
     environment:
       VENDOR_PROCESS_MODE: worker
       VENDOR_MIGRATION: "false"
+      # Regular baskets (customer app). Needs checkout + fulfilment planning, both on.
+      COMMERCE_BASKET_OPTIMIZATION_ENABLED: "true"
+      COMMERCE_RECURRING_BASKET_ENABLED: "true"
     restart: unless-stopped
