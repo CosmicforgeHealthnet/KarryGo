@@ -226,41 +226,49 @@ class CustomerHomeContent extends StatelessWidget {
                           ),
                           const SizedBox(height: 16),
                           Material(
+                            key: const ValueKey('home-search-field'),
                             color: Theme.of(
                               context,
                             ).colorScheme.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(28),
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(28),
                               onTap: onSearch ?? () => onServiceTap(3),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
+                              child: IntrinsicHeight(
                                 child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
-                                    Icon(Icons.search),
-                                    SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Search meals, products, stores...',
+                                    const SizedBox(width: 16),
+                                    const Icon(Icons.search_rounded, size: 23),
+                                    const SizedBox(width: 10),
+                                    const Expanded(
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 16,
+                                        ),
+                                        child: Text(
+                                          'Search meals, products, stores...',
+                                          style: TextStyle(fontSize: 13),
+                                        ),
                                       ),
                                     ),
-                                    SizedBox(width: 8),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFF009C91),
-                                        shape: BoxShape.circle,
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      key: const ValueKey('home-search-filter'),
+                                      width: 56,
+                                      constraints: const BoxConstraints(
+                                        minHeight: 56,
                                       ),
-                                      child: SizedBox(
-                                        width: 34,
-                                        height: 34,
-                                        child: Icon(
-                                          Icons.filter_alt_outlined,
-                                          color: Colors.white,
-                                          size: 19,
-                                        ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF009C91),
+                                        borderRadius: BorderRadius.circular(28),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: const Icon(
+                                        Icons.filter_list_rounded,
+                                        color: Colors.white,
+                                        size: 26,
                                       ),
                                     ),
                                   ],

@@ -632,6 +632,10 @@ void main() {
       expect(find.text('Active Bookings'), findsNothing);
       expect(find.text('Safety and support'), findsNothing);
       expect(find.textContaining('How was '), findsNothing);
+      expect(
+        c.state.session?.customer.photoUrl,
+        'assets/home/mock-customer-ada.png',
+      );
       await captureHome('top');
       for (var page = 1; page <= 12; page++) {
         await tester.drag(

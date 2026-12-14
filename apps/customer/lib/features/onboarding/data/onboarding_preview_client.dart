@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class OnboardingPreviewClient extends http.BaseClient {
+  OnboardingPreviewClient({String? initialPhotoUrl})
+    : _photoUrl = initialPhotoUrl;
   String _phone = '+2348012345678';
   String _email = '';
   String? _firstName;
@@ -12,7 +14,7 @@ class OnboardingPreviewClient extends http.BaseClient {
   int _sequence = 0;
 
   Map<String, Object?> get _profile => {
-    'photo_url': _photoUrl,
+    'profile_photo_url': _photoUrl,
     'id': '00000000-0000-4000-8000-000000000001',
     'phone': _phone,
     'email': _email,

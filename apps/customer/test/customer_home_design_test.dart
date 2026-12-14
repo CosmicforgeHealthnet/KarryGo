@@ -72,6 +72,10 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('home-search-filter'))).height,
+        tester.getSize(find.byKey(const ValueKey('home-search-field'))).height,
+      );
       if (spec.$1.width == 430) {
         await tester.runAsync(() async {
           final image =

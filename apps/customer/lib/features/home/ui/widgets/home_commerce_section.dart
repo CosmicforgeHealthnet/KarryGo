@@ -341,14 +341,81 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             child: CircularProgressIndicator(strokeWidth: 2),
           )
         else
-          Icon(icon, color: Theme.of(context).colorScheme.primary, size: 28),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: Theme.of(
+                context,
+              ).colorScheme.primary.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(
+              icon,
+              color: Theme.of(context).colorScheme.primary,
+              size: 23,
+            ),
+          ),
         const SizedBox(width: 12),
-        Expanded(child: Text(message)),
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
+        ),
         if (retry != null)
           TextButton(onPressed: retry, child: const Text('Retry')),
       ],
     ),
   );
+
+  void _browseFood() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) =>
+          CommerceHomeScreen(scope: widget.scope, domain: CommerceDomain.food),
+    ),
+  );
+
+  Widget _recentOrders(List<ParentOrder> recent) {
+    final controller = widget.scope.controller;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(
+          context,
+          'Recent Orders',
+          action: 'See history \u2192',
+          onTap: recent.isEmpty ? null : widget.onTrips,
+        ),
+        if (recent.isNotEmpty)
+          for (final order in recent.take(1))
+            _RecentOrderCard(order: order, onTap: () => _openOrder(order))
+        else if (controller.ordersLoading)
+          _sectionState(
+            message: 'Loading orders...',
+            icon: Icons.receipt_long_outlined,
+            loading: true,
+          )
+        else if (controller.ordersError != null)
+          _sectionState(
+            message: 'Could not load order history.',
+            icon: Icons.cloud_off_outlined,
+            retry: () {
+              controller.loadOrders();
+            },
+          )
+        else
+          _HomeEmptyCard(
+            title: 'No orders yet',
+            message: 'Your completed orders will appear here.',
+            icon: Icons.receipt_long_outlined,
+            action: 'Browse food',
+            onAction: _browseFood,
+          ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
 
   Future<void> _browseRecommendations() async {
     final domain = await showModalBottomSheet<CommerceDomain>(
@@ -397,9 +464,12 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           retry: _start,
         )
       else if (_recommendations.isEmpty)
-        _sectionState(
+        _HomeEmptyCard(
+          title: 'Find your next favourite',
           message: 'No products to recommend yet.',
-          icon: Icons.shopping_basket_outlined,
+          icon: Icons.restaurant_menu_rounded,
+          action: 'Explore food and groceries',
+          onAction: _browseRecommendations,
         )
       else
         SizedBox(
@@ -629,74 +699,10 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             for (final order in active.take(2))
               _ActiveCommerceCard(order: order, onTap: () => _openOrder(order)),
           ],
-          _title(
-            context,
-            'Recent Orders',
-            action: 'See history →',
-            onTap: widget.onTrips,
-          ),
-          if (recent.isNotEmpty)
-            for (final order in recent.take(1))
-              _RecentOrderCard(order: order, onTap: () => _openOrder(order))
-          else if (controller.ordersLoading)
-            _sectionState(
-              message: 'Loading orders…',
-              icon: Icons.receipt_long_outlined,
-              loading: true,
-            )
-          else if (controller.ordersError != null)
-            _sectionState(
-              message: 'Could not load order history.',
-              icon: Icons.cloud_off_outlined,
-              retry: () {
-                controller.loadOrders();
-              },
-            )
-          else
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: _cardDecoration(context),
-              child: Row(
-                children: [
-                  Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.primary.withValues(alpha: .08),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Icon(
-                      Icons.receipt_long_outlined,
-                      size: 28,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Your next favourite starts here',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        SizedBox(height: 5),
-                        Text(
-                          'Your completed orders will appear here.',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 24),
+          if (recent.isNotEmpty ||
+              controller.ordersLoading ||
+              controller.ordersError != null)
+            _recentOrders(recent),
           _recommendedSection(),
           if (recent.any(
             (o) => o.vendorOrders.any(
@@ -763,6 +769,12 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             const SizedBox(height: 16),
           ],
           if (widget.savedPlaces != null) widget.savedPlaces!,
+          _nearbySection(
+            'Popular Restaurants Near You',
+            CommerceDomain.food,
+            restaurants,
+          ),
+          _nearbySection('Nearby Grocery Stores', CommerceDomain.shop, shops),
           _title(context, 'Regular Baskets'),
           FutureBuilder<List<RecurringBasket>>(
             future: _baskets,
@@ -803,16 +815,125 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             },
           ),
           const SizedBox(height: 24),
-          _nearbySection(
-            'Popular Restaurants Near You',
-            CommerceDomain.food,
-            restaurants,
-          ),
-          _nearbySection('Nearby Grocery Stores', CommerceDomain.shop, shops),
+          if (recent.isEmpty &&
+              !controller.ordersLoading &&
+              controller.ordersError == null)
+            _recentOrders(recent),
         ],
       );
     },
   );
+}
+
+class _HomeEmptyCard extends StatelessWidget {
+  const _HomeEmptyCard({
+    required this.title,
+    required this.message,
+    required this.icon,
+    required this.action,
+    required this.onAction,
+  });
+  final String title, message, action;
+  final IconData icon;
+  final VoidCallback onAction;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
+      decoration: _cardDecoration(context),
+      child: Column(
+        children: [
+          SizedBox(
+            width: 94,
+            height: 80,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: colors.primary.withValues(alpha: .055),
+                  ),
+                ),
+                Transform.rotate(
+                  angle: -.12,
+                  child: Container(
+                    width: 45,
+                    height: 53,
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: .10),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 45,
+                  height: 53,
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: colors.primary.withValues(alpha: .3),
+                    ),
+                  ),
+                  child: Icon(icon, size: 28, color: colors.primary),
+                ),
+                Positioned(
+                  right: 9,
+                  bottom: 6,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: colors.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.surface, width: 3),
+                    ),
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: colors.onPrimary,
+                      size: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: colors.onSurface,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: onAction,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.primary,
+              side: BorderSide(color: colors.primary.withValues(alpha: .4)),
+            ),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(

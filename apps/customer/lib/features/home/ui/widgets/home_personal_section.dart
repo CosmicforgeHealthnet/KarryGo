@@ -221,8 +221,8 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                     setState(() => _balanceVisible = !_balanceVisible),
                 icon: Icon(
                   _balanceVisible
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
                   size: 20,
                   color: colors.onSurface,
                 ),

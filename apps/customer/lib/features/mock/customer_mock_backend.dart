@@ -6,7 +6,7 @@ import '../onboarding/data/onboarding_preview_client.dart';
 /// Shared in-memory backend for the real API clients. Never delegates to a
 /// network client; unsupported requests fail visibly instead of escaping Mock.
 class CustomerMockBackend extends ChangeNotifier {
-  final auth = OnboardingPreviewClient();
+  final auth = OnboardingPreviewClient(initialPhotoUrl: 'assets/home/mock-customer-ada.png');
   bool empty = false, unavailable = false, lowBalance = false, offline = false;
   String? failNextService;
   Duration latency = const Duration(milliseconds: 450);
