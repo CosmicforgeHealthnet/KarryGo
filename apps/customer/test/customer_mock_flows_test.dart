@@ -637,6 +637,30 @@ void main() {
         'assets/home/mock-customer-ada.png',
       );
       await captureHome('top');
+      final navSlide = find
+          .ancestor(
+            of: find.byType(CustomerHomeBottomNav),
+            matching: find.byType(AnimatedSlide),
+          )
+          .first;
+      await tester.drag(
+        find.byKey(const PageStorageKey('customer-home-scroll')),
+        const Offset(0, -140),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.widget<AnimatedSlide>(navSlide).offset.dy, greaterThan(0));
+      await tester.drag(
+        find.byKey(const PageStorageKey('customer-home-scroll')),
+        const Offset(0, 35),
+      );
+      await tester.pump();
+      expect(tester.widget<AnimatedSlide>(navSlide).offset, Offset.zero);
+      await tester.drag(
+        find.byKey(const PageStorageKey('customer-home-scroll')),
+        const Offset(0, 300),
+      );
+      await tester.pumpAndSettle();
+
       for (var page = 1; page <= 12; page++) {
         await tester.drag(
           find.byKey(const PageStorageKey('customer-home-scroll')),
@@ -702,6 +726,20 @@ void main() {
       await tester.tap(find.byTooltip('Back').first);
       await tester.pumpAndSettle();
       final nav = find.byType(CustomerHomeBottomNav);
+      Future<void> revealBottomTabs() async {
+        if (tester.widget<AnimatedSlide>(navSlide).offset.dy > 0) {
+          await tester.dragFrom(
+            Offset(
+              tester.view.physicalSize.width / 2,
+              tester.view.physicalSize.height * .65,
+            ),
+            const Offset(0, 90),
+          );
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await revealBottomTabs();
       await tester.tap(find.descendant(of: nav, matching: find.text('Orders')));
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
@@ -711,11 +749,13 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
+      await revealBottomTabs();
       await tester.tap(find.descendant(of: nav, matching: find.text('Home')));
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byKey(const ValueKey('home-alerts-button')));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Welcome to Karryam'), findsOneWidget);
+      await revealBottomTabs();
       await tester.tap(find.descendant(of: nav, matching: find.text('Wallet')));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Available balance'), findsOneWidget);
@@ -727,6 +767,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(find.byType(TabBar), findsNothing);
+      await revealBottomTabs();
       await tester.tap(
         find.descendant(of: nav, matching: find.text('Profile')),
       );
@@ -742,6 +783,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(profileHeader), headerPosition);
       expect(tester.takeException(), isNull);
+      await revealBottomTabs();
       await tester.tap(find.descendant(of: nav, matching: find.text('Home')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Your carts'));

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../../../shared/design/customer_icons.dart';
 import '../../../profile/ui/customer_profile_tab.dart';
 import 'customer_home_bottom_nav.dart';
+import 'home_glass.dart';
 
 const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 
@@ -69,6 +70,12 @@ class CustomerHomeContent extends StatelessWidget {
   Widget _buildContent(BuildContext context) {
     final large = MediaQuery.textScalerOf(context).scale(14) > 20;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final scaler = MediaQuery.textScalerOf(context);
+    final headerExtent =
+        (MediaQuery.paddingOf(context).top +
+                22 +
+                math.max(48.0, scaler.scale(18) * 1.2 + scaler.scale(12) * 1.3))
+            .ceilToDouble();
     // Match the status bar to the current theme.
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -84,326 +91,401 @@ class CustomerHomeContent extends StatelessWidget {
         ),
         child: Material(
           color: Theme.of(context).scaffoldBackgroundColor,
-          child: Column(
-            children: [
-              // Fixed personalized header.
-              Container(
-                key: const ValueKey('home-fixed-header'),
-                color: Theme.of(context).scaffoldBackgroundColor,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
-                    child: IconTheme.merge(
-                      data: IconThemeData(
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              InkWell(
-                                key: const ValueKey('home-profile-button'),
-                                onTap: onProfile,
-                                customBorder: const CircleBorder(),
-                                child: CustomerProfileAvatar(
-                                  key: const ValueKey('home-profile-avatar'),
-                                  photoUrl: profilePhotoUrl,
-                                  size: 40,
-                                  borderRadius: 20,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: RefreshIndicator(
+                onRefresh: onRefresh ?? () async {},
+                child: CustomScrollView(
+                  key: const PageStorageKey('customer-home-scroll'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    SliverPersistentHeader(
+                      pinned: true,
+                      delegate: _HomeHeaderDelegate(
+                        extent: headerExtent,
+                        child: HomeGlassSurface(
+                          child: Container(
+                            key: const ValueKey('home-fixed-header'),
+                            color: Colors.transparent,
+                            child: SafeArea(
+                              bottom: false,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  8,
+                                  12,
+                                  12,
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      firstName.trim().isEmpty
-                                          ? 'Hi there'
-                                          : 'Hi, ${firstName.trim()}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurface,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -.6,
-                                      ),
-                                    ),
-                                    InkWell(
-                                      onTap: onSavedPlaces,
-                                      child: Text(
-                                        locationLabel ?? 'Set location',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.bodySmall,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (onMockMessages != null)
-                                IconButton(
-                                  tooltip: 'Messages',
-                                  onPressed: onMockMessages,
-                                  icon: Icon(
-                                    Icons.chat_bubble_outline_rounded,
-                                    size: 23,
+                                child: IconTheme.merge(
+                                  data: IconThemeData(
                                     color: Theme.of(
                                       context,
                                     ).colorScheme.onSurface,
                                   ),
-                                )
-                              else if (ChatHubScope.maybeOf(context)
-                                  case final chat?)
-                                ListenableBuilder(
-                                  listenable: chat,
-                                  // Only while signed in to chat; the header is tight on small phones.
-                                  builder: (_, _) => chat.inbox == null
-                                      ? const SizedBox.shrink()
-                                      : ChatHeaderButton(
-                                          hub: chat,
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                        ),
-                                ),
-                              IconButton(
-                                key: const ValueKey('home-alerts-button'),
-                                tooltip: 'Notifications',
-                                onPressed: onNotifications,
-                                icon: Badge(
-                                  key: const ValueKey('home-alerts-badge'),
-                                  isLabelVisible: alertCount > 0,
-                                  label: Text(alertBadgeLabel(alertCount)),
-                                  child: CustomerIcon(
-                                    CustomerSymbol.bell,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface,
-                                    accent: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Your carts',
-                                onPressed: onCarts,
-                                icon: Badge(
-                                  isLabelVisible: cartCount > 0,
-                                  label: Text(
-                                    cartCount > 99 ? '99+' : '$cartCount',
-                                  ),
-                                  backgroundColor: const Color(0xFFBA3B3B),
-                                  textColor: Colors.white,
-                                  child: CustomerIcon(
-                                    CustomerSymbol.cart,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface,
-                                    accent: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
-                    child: RefreshIndicator(
-                      onRefresh: onRefresh ?? () async {},
-                      child: ListView(
-                        key: const PageStorageKey('customer-home-scroll'),
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                        children: [
-                          _HomeCampaignCarousel(
-                            large: large,
-                            onServiceTap: onServiceTap,
-                          ),
-                          const SizedBox(height: 16),
-                          Material(
-                            key: const ValueKey('home-search-field'),
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(28),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(28),
-                              onTap: onSearch ?? () => onServiceTap(3),
-                              child: IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    const SizedBox(width: 16),
-                                    const Icon(Icons.search_rounded, size: 23),
-                                    const SizedBox(width: 10),
-                                    const Expanded(
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          vertical: 16,
-                                        ),
-                                        child: Text(
-                                          'Search meals, products, stores...',
-                                          style: TextStyle(fontSize: 13),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      key: const ValueKey('home-search-filter'),
-                                      width: 56,
-                                      constraints: const BoxConstraints(
-                                        minHeight: 56,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF009C91),
-                                        borderRadius: BorderRadius.circular(28),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: const Icon(
-                                        Icons.filter_list_rounded,
-                                        color: Colors.white,
-                                        size: 34,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          LayoutBuilder(
-                            builder: (context, constraints) => Wrap(
-                              spacing: 8,
-                              runSpacing: 12,
-                              alignment: WrapAlignment.spaceBetween,
-                              children: [
-                                for (final service in const [
-                                  (0, 'Ride', Icons.directions_car_outlined),
-                                  (3, 'Food', Icons.restaurant_outlined),
-                                  (
-                                    4,
-                                    'Groceries',
-                                    Icons.shopping_basket_outlined,
-                                  ),
-                                  (1, 'Parcel', Icons.inventory_2_outlined),
-                                  (2, 'Truck', Icons.local_shipping_outlined),
-                                ])
-                                  SizedBox(
-                                    width:
-                                        (constraints.maxWidth -
-                                            (large ? 16 : 32)) /
-                                        (large ? 3 : 5),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(14),
-                                      key: service.$1 == 0
-                                          ? const ValueKey('home-book-ride')
-                                          : ValueKey(
-                                              'home-service-${service.$1}',
-                                            ),
-                                      onTap: () => onServiceTap(service.$1),
-                                      child: Column(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
                                         children: [
-                                          Container(
-                                            height: 56,
-                                            alignment: Alignment.center,
-                                            decoration: BoxDecoration(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .primary
-                                                  .withValues(alpha: .09),
-                                              borderRadius:
-                                                  BorderRadius.circular(14),
+                                          InkWell(
+                                            key: const ValueKey(
+                                              'home-profile-button',
                                             ),
-                                            child: Icon(
-                                              service.$3,
-                                              color: Theme.of(
-                                                context,
-                                              ).colorScheme.primary,
-                                              size: 26,
+                                            onTap: onProfile,
+                                            customBorder: const CircleBorder(),
+                                            child: CustomerProfileAvatar(
+                                              key: const ValueKey(
+                                                'home-profile-avatar',
+                                              ),
+                                              photoUrl: profilePhotoUrl,
+                                              size: 40,
+                                              borderRadius: 20,
                                             ),
                                           ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            service.$2,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 12,
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  firstName.trim().isEmpty
+                                                      ? 'Hi there'
+                                                      : 'Hi, ${firstName.trim()}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 18,
+                                                    height: 1.2,
+                                                    color: Theme.of(
+                                                      context,
+                                                    ).colorScheme.onSurface,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: -.6,
+                                                  ),
+                                                ),
+                                                InkWell(
+                                                  onTap: onSavedPlaces,
+                                                  child: Text(
+                                                    locationLabel ??
+                                                        'Set location',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          fontSize: 12,
+                                                          height: 1.3,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (onMockMessages != null)
+                                            IconButton(
+                                              tooltip: 'Messages',
+                                              onPressed: onMockMessages,
+                                              icon: Icon(
+                                                Icons
+                                                    .chat_bubble_outline_rounded,
+                                                size: 23,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurface,
+                                              ),
+                                            )
+                                          else if (ChatHubScope.maybeOf(context)
+                                              case final chat?)
+                                            ListenableBuilder(
+                                              listenable: chat,
+                                              // Only while signed in to chat; the header is tight on small phones.
+                                              builder: (_, _) =>
+                                                  chat.inbox == null
+                                                  ? const SizedBox.shrink()
+                                                  : ChatHeaderButton(
+                                                      hub: chat,
+                                                      color: Theme.of(
+                                                        context,
+                                                      ).colorScheme.onSurface,
+                                                    ),
+                                            ),
+                                          IconButton(
+                                            key: const ValueKey(
+                                              'home-alerts-button',
+                                            ),
+                                            tooltip: 'Notifications',
+                                            onPressed: onNotifications,
+                                            icon: Badge(
+                                              key: const ValueKey(
+                                                'home-alerts-badge',
+                                              ),
+                                              isLabelVisible: alertCount > 0,
+                                              label: Text(
+                                                alertBadgeLabel(alertCount),
+                                              ),
+                                              child: CustomerIcon(
+                                                CustomerSymbol.bell,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurface,
+                                                accent: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurface,
+                                              ),
+                                            ),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Your carts',
+                                            onPressed: onCarts,
+                                            icon: Badge(
+                                              isLabelVisible: cartCount > 0,
+                                              label: Text(
+                                                cartCount > 99
+                                                    ? '99+'
+                                                    : '$cartCount',
+                                              ),
+                                              backgroundColor: const Color(
+                                                0xFFBA3B3B,
+                                              ),
+                                              textColor: Colors.white,
+                                              child: CustomerIcon(
+                                                CustomerSymbol.cart,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurface,
+                                                accent: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurface,
+                                              ),
                                             ),
                                           ),
                                         ],
                                       ),
-                                    ),
+                                    ],
                                   ),
-                              ],
+                                ),
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 24),
-                          activeBookings,
-                          if (commerceSection != null) ...[
-                            const SizedBox(height: 12),
-                            commerceSection!,
-                          ],
-                          const SizedBox(height: 24),
-                          _HomePromo(
-                            title: 'Save on your\nnext delivery.',
-                            subtitle:
-                                'Book your next parcel delivery in a few taps.',
-                            action: 'Send a Parcel →',
-                            asset: 'assets/home/promo-parcel.webp',
-                            icon: Icons.inventory_2_outlined,
-                            onTap: () => onServiceTap(1),
-                          ),
-                          if (personalSection != null) ...[
-                            const SizedBox(height: 18),
-                            personalSection!,
-                          ],
-                          if (onInvite != null) ...[
-                            const SizedBox(height: 16),
-                            _HomePromo(
-                              title: 'Invite friends',
-                              subtitle: 'Good things are better shared.',
-                              action: 'Share invite \u2192',
-                              asset: 'assets/home/invite-friends.webp',
-                              icon: Icons.card_giftcard_outlined,
-                              onTap: onInvite!,
-                            ),
-                          ],
-                          if (preview && onPreviewSettings != null)
-                            TextButton(
-                              onPressed: onPreviewSettings,
-                              child: const Text('Mock controls'),
-                            ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        12,
+                        16,
+                        MediaQuery.paddingOf(context).bottom + 24,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _HomeCampaignCarousel(
+                              large: large,
+                              onServiceTap: onServiceTap,
+                            ),
+                            const SizedBox(height: 16),
+                            Material(
+                              key: const ValueKey('home-search-field'),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(28),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(28),
+                                onTap: onSearch ?? () => onServiceTap(3),
+                                child: IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const SizedBox(width: 16),
+                                      const Icon(
+                                        Icons.search_rounded,
+                                        size: 23,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      const Expanded(
+                                        child: Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: 16,
+                                          ),
+                                          child: Text(
+                                            'Search meals, products, stores...',
+                                            style: TextStyle(fontSize: 13),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        key: const ValueKey(
+                                          'home-search-filter',
+                                        ),
+                                        width: 56,
+                                        constraints: const BoxConstraints(
+                                          minHeight: 56,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF009C91),
+                                          borderRadius: BorderRadius.circular(
+                                            28,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const Icon(
+                                          Icons.filter_list_rounded,
+                                          color: Colors.white,
+                                          size: 34,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            LayoutBuilder(
+                              builder: (context, constraints) => Wrap(
+                                spacing: 8,
+                                runSpacing: 12,
+                                alignment: WrapAlignment.spaceBetween,
+                                children: [
+                                  for (final service in const [
+                                    (0, 'Ride', Icons.directions_car_outlined),
+                                    (3, 'Food', Icons.restaurant_outlined),
+                                    (
+                                      4,
+                                      'Groceries',
+                                      Icons.shopping_basket_outlined,
+                                    ),
+                                    (1, 'Parcel', Icons.inventory_2_outlined),
+                                    (2, 'Truck', Icons.local_shipping_outlined),
+                                  ])
+                                    SizedBox(
+                                      width:
+                                          (constraints.maxWidth -
+                                              (large ? 16 : 32)) /
+                                          (large ? 3 : 5),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        key: service.$1 == 0
+                                            ? const ValueKey('home-book-ride')
+                                            : ValueKey(
+                                                'home-service-${service.$1}',
+                                              ),
+                                        onTap: () => onServiceTap(service.$1),
+                                        child: Column(
+                                          children: [
+                                            Container(
+                                              height: 56,
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .primary
+                                                    .withValues(alpha: .09),
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                              ),
+                                              child: Icon(
+                                                service.$3,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.primary,
+                                                size: 26,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              service.$2,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            activeBookings,
+                            if (commerceSection != null) ...[
+                              const SizedBox(height: 12),
+                              commerceSection!,
+                            ],
+                            const SizedBox(height: 24),
+                            _HomePromo(
+                              title: 'Save on your\nnext delivery.',
+                              subtitle:
+                                  'Book your next parcel delivery in a few taps.',
+                              action: 'Send a Parcel →',
+                              asset: 'assets/home/promo-parcel.webp',
+                              icon: Icons.inventory_2_outlined,
+                              onTap: () => onServiceTap(1),
+                            ),
+                            if (personalSection != null) ...[
+                              const SizedBox(height: 18),
+                              personalSection!,
+                            ],
+                            if (onInvite != null) ...[
+                              const SizedBox(height: 16),
+                              _HomePromo(
+                                title: 'Invite friends',
+                                subtitle: 'Good things are better shared.',
+                                action: 'Share invite \u2192',
+                                asset: 'assets/home/invite-friends.webp',
+                                icon: Icons.card_giftcard_outlined,
+                                onTap: onInvite!,
+                              ),
+                            ],
+                            if (preview && onPreviewSettings != null)
+                              TextButton(
+                                onPressed: onPreviewSettings,
+                                child: const Text('Mock controls'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _HomeHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _HomeHeaderDelegate({required this.extent, required this.child});
+  final double extent;
+  final Widget child;
+  @override
+  double get minExtent => extent;
+  @override
+  double get maxExtent => extent;
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => child;
+  @override
+  bool shouldRebuild(covariant _HomeHeaderDelegate oldDelegate) =>
+      oldDelegate.extent != extent || oldDelegate.child != child;
 }
 
 /// A saved place offered as a ride destination under "Where to?".

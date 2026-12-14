@@ -2,6 +2,7 @@ import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'home_glass.dart';
 
 /// Badge text for unread alerts, shared by the home bell.
 String alertBadgeLabel(int count) => count > 9 ? '9+' : '$count';
@@ -39,16 +40,9 @@ class CustomerHomeBottomNav extends StatelessWidget {
       Colors.white,
       role: CustomerColorRole.surface,
     );
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: bar,
-        border: Border(
-          top: BorderSide(
-            color: dark ? const Color(0x1FFFFFFF) : const Color(0xFFE6ECEA),
-          ),
-        ),
-      ),
+    return HomeGlassSurface(
+      topBorder: true,
+      color: bar,
       child: SafeArea(
         top: false,
         child: Padding(
