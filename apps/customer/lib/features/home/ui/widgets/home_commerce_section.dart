@@ -38,9 +38,6 @@ class HomeCommerceSection extends StatefulWidget {
 }
 
 class _HomeCommerceSectionState extends State<HomeCommerceSection> {
-  /// The delivered order last checked for a review, and whether it still
-  /// needs one.
-  String? _checkedOrder;
   Future<List<RecurringBasket>>? _baskets;
   Future<List<RecurringBasket>> _loadBaskets() async {
     final controller = widget.scope.controller;
@@ -58,7 +55,6 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     if (mounted) setState(() => _baskets = _loadBaskets());
   }
 
-  bool _needsRating = false;
   bool _recommendationsLoading = true;
   bool _recommendationsError = false;
   List<({SearchHit hit, CommerceDomain domain})> _recommendations = [];
@@ -146,40 +142,6 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     } finally {
       if (mounted) setState(() => _recommendationsLoading = false);
     }
-  }
-
-  /// The most recent order that reached the customer.
-  ParentOrder? _lastDelivered(List<ParentOrder> orders) {
-    final delivered =
-        orders
-            .where(
-              (o) => o.vendorOrders.any(
-                (v) => v.status == 'DELIVERED' || v.status == 'COMPLETED',
-              ),
-            )
-            .toList()
-          ..sort(
-            (a, b) => (b.createdAt ?? DateTime(0)).compareTo(
-              a.createdAt ?? DateTime(0),
-            ),
-          );
-    return delivered.firstOrNull;
-  }
-
-  Future<void> _checkRating(ParentOrder order) async {
-    if (_checkedOrder == order.id) return;
-    _checkedOrder = order.id;
-    _needsRating = false;
-    final token = widget.scope.controller.accessToken();
-    if (token == null) return;
-    try {
-      final reviews = await widget.scope.controller.api.orderReviews(
-        accessToken: token,
-        orderId: order.id,
-      );
-      if (mounted && _checkedOrder == order.id)
-        setState(() => _needsRating = reviews.isEmpty);
-    } catch (_) {}
   }
 
   Storefront? _store(String branchId) {
@@ -308,7 +270,6 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       ),
     );
     if (!mounted) return;
-    _checkedOrder = null;
     widget.scope.controller.loadOrders();
   }
 
@@ -342,26 +303,23 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
   );
 
   Widget _row(List<Storefront> stores, CommerceDomain domain) => LayoutBuilder(
-    builder: (context, constraints) => SizedBox(
-      height:
-          220 +
-          (MediaQuery.textScalerOf(context).scale(14) - 14)
-                  .clamp(0.0, 40.0)
-                  .toDouble() *
-              6,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        itemCount: stores.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (context, i) => _NearbyCard(
-          width: MediaQuery.textScalerOf(context).scale(14) > 18
-              ? constraints.maxWidth * .88
-              : (constraints.maxWidth - 12) / 2,
-          store: stores[i],
-          shop: domain == CommerceDomain.shop,
-          onTap: () => _openStore(stores[i], domain),
-        ),
+    builder: (context, constraints) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < stores.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            _NearbyCard(
+              width: MediaQuery.textScalerOf(context).scale(14) > 18
+                  ? constraints.maxWidth * .85
+                  : (constraints.maxWidth - 12) / 2,
+              store: stores[i],
+              shop: domain == CommerceDomain.shop,
+              onTap: () => _openStore(stores[i], domain),
+            ),
+          ],
+        ],
       ),
     ),
   );
@@ -446,11 +404,11 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       else
         SizedBox(
           height:
-              252 +
+              292 +
               (MediaQuery.textScalerOf(context).scale(14) - 14)
                       .clamp(0.0, 40.0)
                       .toDouble() *
-                  7,
+                  13,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recommendations.length,
@@ -460,9 +418,10 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
               final hit = entry.hit;
               final store = _store(hit.branchRef);
               return SizedBox(
-                width: MediaQuery.textScalerOf(context).scale(14) > 18
-                    ? 180
-                    : 132,
+                width: (MediaQuery.sizeOf(context).width * .64).clamp(
+                  240.0,
+                  340.0,
+                ),
                 child: Material(
                   color: Theme.of(context).colorScheme.surface,
                   shape: RoundedRectangleBorder(
@@ -492,7 +451,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                           builder: (context, snapshot) => FoodPhoto(
                             refs: snapshot.data ?? hit.imageUrls,
                             label: hit.name,
-                            height: 96,
+                            height: 140,
                             radius: 0,
                             fallbackSymbol: entry.domain == CommerceDomain.food
                                 ? CustomerSymbol.food
@@ -657,19 +616,6 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             a.createdAt ?? DateTime(0),
           ),
         );
-      final last = _lastDelivered(controller.orders);
-      if (last != null && _checkedOrder != last.id) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _checkRating(last);
-        });
-      }
-      final lastBranch = last?.vendorOrders.firstOrNull?.branchId ?? '';
-      final lastStore = lastBranch.isEmpty ? null : _store(lastBranch);
-      final storeName = lastStore == null
-          ? null
-          : (lastStore.brandName.isNotEmpty
-                ? lastStore.brandName
-                : lastStore.name);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -707,16 +653,51 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
               },
             )
           else
-            _sectionState(
-              message: 'Your completed orders will appear here.',
-              icon: Icons.receipt_long_outlined,
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: _cardDecoration(context),
+              child: Row(
+                children: [
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: .08),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Icon(
+                      Icons.receipt_long_outlined,
+                      size: 28,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Your next favourite starts here',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 5),
+                        Text(
+                          'Your completed orders will appear here.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           const SizedBox(height: 24),
           _recommendedSection(),
-          if (last != null && _needsRating && _checkedOrder == last.id) ...[
-            _RateCard(storeName: storeName, onTap: () => _openOrder(last)),
-            const SizedBox(height: 16),
-          ],
           if (recent.any(
             (o) => o.vendorOrders.any(
               (v) =>
@@ -726,42 +707,59 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             ),
           )) ...[
             _title(context, 'Order Again', onTap: widget.onTrips),
-            for (final order
-                in recent
-                    .where(
-                      (o) => o.vendorOrders.any(
-                        (v) =>
-                            v.status == 'DELIVERED' || v.status == 'COMPLETED',
-                      ),
-                    )
-                    .take(2))
-              for (final vendor
-                  in order.vendorOrders
-                      .where(
-                        (v) =>
-                            v.status == 'DELIVERED' || v.status == 'COMPLETED',
-                      )
-                      .take(1))
-                if (_store(vendor.branchId) case final Storefront store)
-                  for (final line in vendor.lines.take(1)) ...[
-                    _OrderAgainCard(
-                      store: store,
-                      productImages: line.imageUrls,
-                      name: line.name,
-                      priceMinor: line.quotedTotalMinor,
-                      orderedAt: order.createdAt,
-                      shop: order.domain.toUpperCase() == 'SHOP',
-                      onTap: () => _quickAdd(
-                        store,
-                        order.domain.toUpperCase() == 'SHOP'
-                            ? CommerceDomain.shop
-                            : CommerceDomain.food,
-                        line.itemRef,
-                        line.name,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
+            Container(
+              decoration: _cardDecoration(context),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (final order
+                      in recent
+                          .where(
+                            (o) => o.vendorOrders.any(
+                              (v) =>
+                                  v.status == 'DELIVERED' ||
+                                  v.status == 'COMPLETED',
+                            ),
+                          )
+                          .take(2))
+                    for (final vendor
+                        in order.vendorOrders
+                            .where(
+                              (v) =>
+                                  v.status == 'DELIVERED' ||
+                                  v.status == 'COMPLETED',
+                            )
+                            .take(1))
+                      if (_store(vendor.branchId) case final Storefront store)
+                        for (final line in vendor.lines.take(1)) ...[
+                          _OrderAgainCard(
+                            store: store,
+                            productImages: line.imageUrls,
+                            name: line.name,
+                            priceMinor: line.quotedTotalMinor,
+                            orderedAt: order.createdAt,
+                            shop: order.domain.toUpperCase() == 'SHOP',
+                            onTap: () => _quickAdd(
+                              store,
+                              order.domain.toUpperCase() == 'SHOP'
+                                  ? CommerceDomain.shop
+                                  : CommerceDomain.food,
+                              line.itemRef,
+                              line.name,
+                            ),
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 12,
+                            endIndent: 12,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.outlineVariant.withValues(alpha: .4),
+                          ),
+                        ],
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
           ],
           if (widget.savedPlaces != null) widget.savedPlaces!,
@@ -829,72 +827,6 @@ BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(
   ),
 );
 
-/// "How was your order from X?" with five stars that open the rating.
-class _RateCard extends StatelessWidget {
-  const _RateCard({required this.storeName, required this.onTap});
-  final String? storeName;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: Ink(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: _cardDecoration(context),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    storeName == null
-                        ? 'How was your last order?'
-                        : 'How was $storeName?',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: customerColor(
-                        context,
-                        _ink,
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Your rating helps others choose',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: customerColor(
-                        context,
-                        _muted,
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            for (var i = 0; i < 5; i++)
-              const Icon(
-                Icons.star_outline_rounded,
-                size: 24,
-                color: Color(0xFFF5A623),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// The last store the customer ordered from, one tap back in.
 String _orderDate(DateTime? date) {
   if (date == null) return 'previously';
   final days = DateTime.now().difference(date.toLocal()).inDays;
@@ -1096,83 +1028,83 @@ class _OrderAgainCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: Ink(
-        padding: const EdgeInsets.all(10),
-        decoration: _cardDecoration(context),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 64,
-              height: 64,
-              child: FoodPhoto(
-                refs: productImages,
-                height: 64,
-                radius: 14,
-                label: name,
-                fallbackSymbol: shop
-                    ? CustomerSymbol.shop
-                    : CustomerSymbol.food,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: customerColor(
-                        context,
-                        const Color(0xFF00917F),
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Last ordered ${_orderDate(orderedAt)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: customerColor(
-                        context,
-                        _ink,
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '₦${(priceMinor / 100).toStringAsFixed(0)}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-            ),
-            TextButton(onPressed: onTap, child: const Text('Reorder')),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: customerColor(
-                context,
-                _muted,
-                role: CustomerColorRole.foreground,
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final large = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final action = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: colors.primary,
+        side: BorderSide(color: colors.primary.withValues(alpha: .6)),
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
       ),
-    ),
-  );
+      onPressed: onTap,
+      icon: const Icon(Icons.autorenew_rounded, size: 16),
+      label: const Text('Reorder'),
+    );
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 54,
+            height: 54,
+            child: FoodPhoto(
+              refs: productImages,
+              height: 54,
+              radius: 12,
+              label: name,
+              fallbackSymbol: shop ? CustomerSymbol.shop : CustomerSymbol.food,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: colors.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Last ordered ${_orderDate(orderedAt)}',
+                  maxLines: 2,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '\u20a6${(priceMinor / 100).toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (large) action,
+              ],
+            ),
+          ),
+          if (!large) ...[const SizedBox(width: 6), action],
+        ],
+      ),
+    );
+  }
 }
 
 class _NearbyCard extends StatelessWidget {
@@ -1216,13 +1148,14 @@ class _NearbyCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Stack(
                 children: [
                   FoodPhoto(
                     refs: store.mediaRefs,
-                    height: 112,
+                    height: 108,
                     radius: 0,
                     label: name,
                     fallbackSymbol: shop
@@ -1255,7 +1188,7 @@ class _NearbyCard extends StatelessWidget {
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
                 child: Text(
                   name,
                   maxLines: 1,
@@ -1271,18 +1204,8 @@ class _NearbyCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (store.description.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-                  child: Text(
-                    store.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 5, 12, 0),
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
                 child: MediaQuery.textScalerOf(context).scale(14) > 18
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

@@ -629,6 +629,9 @@ void main() {
         });
       }
 
+      expect(find.text('Active Bookings'), findsNothing);
+      expect(find.text('Safety and support'), findsNothing);
+      expect(find.textContaining('How was '), findsNothing);
       await captureHome('top');
       for (var page = 1; page <= 12; page++) {
         await tester.drag(
@@ -641,7 +644,11 @@ void main() {
         final scrollable = find
             .descendant(
               of: find.byKey(const PageStorageKey('customer-home-scroll')),
-              matching: find.byType(Scrollable),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Scrollable &&
+                    widget.axisDirection == AxisDirection.down,
+              ),
             )
             .first;
         if (tester.state<ScrollableState>(scrollable).position.extentAfter < 1)

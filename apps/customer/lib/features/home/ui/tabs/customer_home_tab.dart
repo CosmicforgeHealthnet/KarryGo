@@ -84,7 +84,10 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
       _loadPlaces();
       _refreshGeneration++;
     });
-    await Future.wait([commerceController.refreshStorefronts(), commerceController.loadOrders()]);
+    await Future.wait([
+      commerceController.refreshStorefronts(),
+      commerceController.loadOrders(),
+    ]);
   }
 
   CustomerAuthController get controller => widget.controller;
@@ -292,31 +295,93 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     final authState = controller.state;
     final mock = CustomerMockScope.maybeOf(context);
     final savedPlaces = walletApi == null || state.session == null
-          ? null
-          : HomePersonalSection(
-              authApi: authApi,
-              walletApi: walletApi,
-              token: state.session!.accessToken,
-              places: _places,
-              onPlaces: _manageSavedPlaces,
-              onPlaceSelected: (place) => _rideTo(context, place),
-              onWallet: widget.onWallet,
-              showWallet: false,
-            );
+        ? null
+        : HomePersonalSection(
+            authApi: authApi,
+            walletApi: walletApi,
+            token: state.session!.accessToken,
+            places: _places,
+            onPlaces: _manageSavedPlaces,
+            onPlaceSelected: (place) => _rideTo(context, place),
+            onWallet: widget.onWallet,
+            showWallet: false,
+          );
     return CustomerHomeContent(
       preview: mock != null,
-      onPreviewSettings: mock == null ? null : () => showCustomerMockControls(context, mock, onRefresh: () { _refreshHome(); }),
-      locationLabel: places?.firstOrNull?.address.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty && s.toLowerCase() != 'nigeria').lastOrNull,
-      commerceSection: mock == null ? HomeCommerceSection(key: ValueKey(_refreshGeneration), scope: scope, savedPlaces: savedPlaces, onTrips: widget.onTrips) : AnimatedBuilder(animation: mock, builder: (_, _) => HomeCommerceSection(key: ValueKey((_refreshGeneration, mock.empty, mock.unavailable, mock.latency, mock.lowBalance, mock.offline)), scope: scope, savedPlaces: savedPlaces, onTrips: widget.onTrips)),
-      onInvite: state.session == null ? null : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InviteFriendsScreen(session: state.session!))),
+      onPreviewSettings: mock == null
+          ? null
+          : () => showCustomerMockControls(
+              context,
+              mock,
+              onRefresh: () {
+                _refreshHome();
+              },
+            ),
+      locationLabel: places?.firstOrNull?.address
+          .split(',')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty && s.toLowerCase() != 'nigeria')
+          .lastOrNull,
+      commerceSection: mock == null
+          ? HomeCommerceSection(
+              key: ValueKey(_refreshGeneration),
+              scope: scope,
+              savedPlaces: savedPlaces,
+              onTrips: widget.onTrips,
+            )
+          : AnimatedBuilder(
+              animation: mock,
+              builder: (_, _) => HomeCommerceSection(
+                key: ValueKey((
+                  _refreshGeneration,
+                  mock.empty,
+                  mock.unavailable,
+                  mock.latency,
+                  mock.lowBalance,
+                  mock.offline,
+                )),
+                scope: scope,
+                savedPlaces: savedPlaces,
+                onTrips: widget.onTrips,
+              ),
+            ),
+      onInvite: state.session == null
+          ? null
+          : () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => InviteFriendsScreen(session: state.session!),
+              ),
+            ),
       onSupport: widget.onSupport,
       onSearch: () async {
-        final domain = await showModalBottomSheet<CommerceDomain>(context: context, builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const ListTile(title: Text('Search Karryam')),
-          ListTile(leading: const Icon(Icons.restaurant_outlined), title: const Text('Food'), onTap: () => Navigator.pop(context, CommerceDomain.food)),
-          ListTile(leading: const Icon(Icons.shopping_basket_outlined), title: const Text('Groceries'), onTap: () => Navigator.pop(context, CommerceDomain.shop)),
-        ])));
-        if (domain != null && context.mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => CommerceSearchScreen(scope: scope, domain: domain)));
+        final domain = await showModalBottomSheet<CommerceDomain>(
+          context: context,
+          builder: (context) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ListTile(title: Text('Search Karryam')),
+                ListTile(
+                  leading: const Icon(Icons.restaurant_outlined),
+                  title: const Text('Food'),
+                  onTap: () => Navigator.pop(context, CommerceDomain.food),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.shopping_basket_outlined),
+                  title: const Text('Groceries'),
+                  onTap: () => Navigator.pop(context, CommerceDomain.shop),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (domain != null && context.mounted)
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) =>
+                  CommerceSearchScreen(scope: scope, domain: domain),
+            ),
+          );
       },
       onCarts: () => openCustomerCarts(context, scope),
       cartCount: CommerceDomain.values.fold<int>(
@@ -366,15 +431,36 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if ((taxi != null && !taxi.status.isTerminal) || (dispatch != null && !dispatch.status.isTerminal) || (hauling != null && !hauling.status.isTerminal))
-                Row(children: [const Expanded(child: Text('Active Bookings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))), TextButton(onPressed: widget.onTrips, child: const Text('View all →'))]),
+              if ((taxi != null && !taxi.status.isTerminal) ||
+                  (dispatch != null &&
+                      (dispatch.status.isActive ||
+                          dispatch.status.isSearching)) ||
+                  (hauling != null && !hauling.status.isTerminal))
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Active Bookings',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: widget.onTrips,
+                      child: const Text('View all →'),
+                    ),
+                  ],
+                ),
               if (taxi != null && !taxi.status.isTerminal)
                 HomeBookingCard(
                   title: 'Ride · ${taxi.status.displayLabel}',
                   destination: taxiController.state.dropoffAddress,
                   onTap: () => _openTaxiFlow(context),
                 ),
-              if (dispatch != null && !dispatch.status.isTerminal)
+              if (dispatch != null &&
+                  (dispatch.status.isActive || dispatch.status.isSearching))
                 HomeBookingCard(
                   title: 'Parcel delivery',
                   status: dispatch.status.displayLabel,

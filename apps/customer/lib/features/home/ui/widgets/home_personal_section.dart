@@ -145,7 +145,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
         ),
         const SizedBox(height: 24),
       ],
-      if (widget.showWallet) ...[
+      if (widget.showWallet)
         FutureBuilder<WalletSummary>(
           future: _wallet,
           builder: (context, snapshot) => snapshot.hasError
@@ -157,118 +157,120 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                     ),
                   ),
                 )
-              : Material(
-                  color: customerColor(
-                    context,
-                    const Color(0xFFE5F2EC),
-                    role: CustomerColorRole.brandSurface,
-                  ),
-                  borderRadius: BorderRadius.circular(21),
-                  child: InkWell(
-                    onTap: widget.onWallet,
-                    borderRadius: BorderRadius.circular(21),
-                    child: Padding(
-                      padding: const EdgeInsets.all(19),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final colors = Theme.of(context).colorScheme;
-                          final compact =
-                              constraints.maxWidth < 350 ||
-                              MediaQuery.textScalerOf(context).scale(14) > 17;
-                          final balance = Row(
-                            children: [
-                              Icon(
-                                Icons.account_balance_wallet_outlined,
-                                color: colors.primary,
-                                size: 28,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Your Wallet Balance',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        _balanceVisible
-                                            ? snapshot.data?.formattedBalance ??
-                                                  'Loading balance...'
-                                            : '\u2022\u2022\u2022\u2022\u2022\u2022',
-                                        style: TextStyle(
-                                          color: colors.onSurface,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: -.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: _balanceVisible
-                                    ? 'Hide balance'
-                                    : 'Show balance',
-                                onPressed: () => setState(
-                                  () => _balanceVisible = !_balanceVisible,
-                                ),
-                                icon: Icon(
-                                  _balanceVisible
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                ),
-                              ),
-                            ],
-                          );
-                          final topUp = FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                            ),
-                            onPressed: widget.onWallet,
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Top Up'),
-                          );
-                          return compact
-                              ? Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    balance,
-                                    const SizedBox(height: 12),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: topUp,
-                                    ),
-                                  ],
-                                )
-                              : Row(
-                                  children: [
-                                    Expanded(child: balance),
-                                    const SizedBox(width: 8),
-                                    topUp,
-                                  ],
-                                );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
+              : _walletCard(snapshot),
         ),
-      ],
     ],
   );
+
+  Widget _walletCard(AsyncSnapshot<WalletSummary> snapshot) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: widget.onWallet,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: .45),
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact =
+                  constraints.maxWidth < 300 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 18;
+              final amount = Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Your Wallet Balance',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _balanceVisible
+                            ? snapshot.data?.formattedBalance ?? 'Loading...'
+                            : '\u2022\u2022\u2022\u2022\u2022\u2022',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.6,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+              final eye = IconButton(
+                tooltip: _balanceVisible ? 'Hide balance' : 'Show balance',
+                visualDensity: VisualDensity.compact,
+                onPressed: () =>
+                    setState(() => _balanceVisible = !_balanceVisible),
+                icon: Icon(
+                  _balanceVisible
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                  color: colors.onSurface,
+                ),
+              );
+              final topUp = FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  textStyle: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onPressed: widget.onWallet,
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('Top Up'),
+              );
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      CustomerIcon(
+                        CustomerSymbol.wallet,
+                        size: 28,
+                        color: colors.primary,
+                        accent: colors.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      amount,
+                      eye,
+                      if (!compact) ...[const SizedBox(width: 4), topUp],
+                    ],
+                  ),
+                  if (compact)
+                    Align(alignment: Alignment.centerRight, child: topUp),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _place(String title, String address, {VoidCallback? onTap}) =>
       Material(
         color: customerColor(
@@ -284,11 +286,14 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
             padding: const EdgeInsets.all(15),
             child: Row(
               children: [
-                CustomerIcon(
-                  title.toLowerCase() == 'home'
-                      ? CustomerSymbol.home
-                      : CustomerSymbol.pin,
-                  size: 23,
+                Icon(
+                  title.toLowerCase().contains('home')
+                      ? Icons.home_outlined
+                      : title.toLowerCase().contains('work')
+                      ? Icons.work_outline_rounded
+                      : Icons.location_on_outlined,
+                  size: 28,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -324,14 +329,10 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                     ],
                   ),
                 ),
-                CustomerIcon(
-                  CustomerSymbol.arrow,
-                  size: 17,
-                  color: customerColor(
-                    context,
-                    Color(0xFF677784),
-                    role: CustomerColorRole.foreground,
-                  ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 23,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ],
             ),

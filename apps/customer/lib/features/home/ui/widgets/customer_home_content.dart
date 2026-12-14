@@ -257,7 +257,7 @@ class CustomerHomeContent extends StatelessWidget {
                                         width: 34,
                                         height: 34,
                                         child: Icon(
-                                          Icons.tune_rounded,
+                                          Icons.filter_alt_outlined,
                                           color: Colors.white,
                                           size: 19,
                                         ),
@@ -343,36 +343,27 @@ class CustomerHomeContent extends StatelessWidget {
                           ],
                           const SizedBox(height: 24),
                           _HomePromo(
-                            title: 'Save on your next delivery.',
-                            subtitle: 'Explore parcel delivery options.',
+                            title: 'Save on your\nnext delivery.',
+                            subtitle:
+                                'Book your next parcel delivery in a few taps.',
                             action: 'Send a Parcel →',
                             asset: 'assets/home/promo-parcel.webp',
                             icon: Icons.inventory_2_outlined,
                             onTap: () => onServiceTap(1),
                           ),
                           if (personalSection != null) ...[
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 18),
                             personalSection!,
                           ],
                           if (onInvite != null) ...[
                             const SizedBox(height: 16),
                             _HomePromo(
                               title: 'Invite friends',
-                              subtitle: 'Share Karryam with your friends.',
-                              action: 'Invite now',
+                              subtitle: 'Good things are better shared.',
+                              action: 'Share invite \u2192',
                               asset: 'assets/home/invite-friends.webp',
                               icon: Icons.card_giftcard_outlined,
                               onTap: onInvite!,
-                            ),
-                          ],
-                          if (onSupport != null) ...[
-                            const SizedBox(height: 16),
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.shield_outlined),
-                              title: const Text('Safety and support'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: onSupport,
                             ),
                           ],
                           if (preview && onPreviewSettings != null)
@@ -410,54 +401,88 @@ class _HomePromo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final invite = asset.contains('invite');
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = dark ? colors.onSurface : const Color(0xFF082B24);
     return Material(
-      color: colors.primaryContainer,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: colors.onPrimaryContainer,
-                      ),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: dark
+                  ? [colors.surfaceContainerHigh, colors.surfaceContainer]
+                  : invite
+                  ? [const Color(0xFFFFF5E5), const Color(0xFFF4E5CD)]
+                  : [const Color(0xFFE1F2E9), const Color(0xFFBEDFD0)],
+            ),
+          ),
+          padding: const EdgeInsets.all(20),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final large = MediaQuery.textScalerOf(context).scale(14) > 18;
+              final copy = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 21,
+                      height: 1.1,
+                      letterSpacing: -.6,
+                      fontWeight: FontWeight.w800,
+                      color: foreground,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: TextStyle(color: colors.onPrimaryContainer),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.35,
+                      color: foreground.withValues(alpha: .8),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      action,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: colors.onPrimaryContainer,
-                      ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    action,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: dark ? colors.primary : const Color(0xFF006B39),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Image.asset(
+                  ),
+                ],
+              );
+              final art = Image.asset(
                 asset,
-                width: 88,
-                height: 88,
+                width: large ? 96 : constraints.maxWidth * .38,
+                height: large ? 96 : 130,
                 fit: BoxFit.contain,
+                excludeFromSemantics: true,
                 errorBuilder: (_, _, _) =>
-                    Icon(icon, size: 48, color: colors.onPrimaryContainer),
-              ),
-            ],
+                    Icon(icon, size: 60, color: colors.primary),
+              );
+              return large
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        copy,
+                        Align(alignment: Alignment.centerRight, child: art),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: copy),
+                        const SizedBox(width: 8),
+                        art,
+                      ],
+                    );
+            },
           ),
         ),
       ),
