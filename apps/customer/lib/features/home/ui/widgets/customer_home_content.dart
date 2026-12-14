@@ -480,7 +480,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
       3,
     ),
     (
-      'Fresh essentials,\ndelivered.',
+      'Groceries,\ndelivered.',
       'Shop everyday groceries from nearby stores.',
       'Shop Now',
       'hero-groceries.webp',
@@ -534,7 +534,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
       builder: (context, constraints) {
         final scaler = MediaQuery.textScalerOf(context);
         final textWidth =
-            (constraints.maxWidth - 32) * (widget.large ? 1 : .64);
+            (constraints.maxWidth - 40) * (widget.large ? 1 : .54);
         double measure(String text, TextStyle style, double width) {
           final painter = TextPainter(
             text: TextSpan(
@@ -549,13 +549,13 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
           return height;
         }
 
-        var height = 190.0;
+        var height = constraints.maxWidth / 1.86;
         for (final campaign in campaigns) {
           final contentHeight =
               measure(
                 campaign.$1,
                 const TextStyle(
-                  fontSize: 24,
+                  fontSize: 26,
                   height: 1.08,
                   fontWeight: FontWeight.w800,
                 ),
@@ -563,7 +563,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
               ) +
               measure(
                 campaign.$2,
-                const TextStyle(fontSize: 12, height: 1.4),
+                const TextStyle(fontSize: 12.5, height: 1.4),
                 textWidth,
               ) +
               (measure(
@@ -573,11 +573,11 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                           height: 1.2,
                           fontWeight: FontWeight.w700,
                         ),
-                        textWidth - 24,
+                        textWidth - 28,
                       ) +
-                      24)
+                      16)
                   .clamp(48.0, double.infinity) +
-              48;
+              60;
           if (contentHeight > height) height = contentHeight;
         }
         return Column(
@@ -599,34 +599,44 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                       color: const Color(0xFF075D49),
                       child: Stack(
                         children: [
-                          Positioned.fill(
+                          const Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFF205C58),
+                                    Color(0xFF004A39),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          // The supplied artwork is a transparent cutout. Crop its
+                          // empty edges into the right side, without tinting the food.
+                          Positioned(
+                            top: 0,
+                            bottom: 0,
+                            left: constraints.maxWidth * .43,
+                            right: -constraints.maxWidth * .20,
                             child: Image.asset(
                               'assets/home/${campaign.$4}',
                               fit: BoxFit.cover,
-                              alignment: Alignment.centerRight,
+                              alignment: Alignment.center,
                               excludeFromSemantics: true,
                               errorBuilder: (_, _, _) =>
                                   const SizedBox.shrink(),
                             ),
                           ),
-                          const Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Color(0xFF075D49),
-                                    Color(0xDD075D49),
-                                    Color(0x00075D49),
-                                  ],
-                                  stops: [0, .48, .85],
-                                ),
-                              ),
+                          if (widget.large)
+                            const Positioned.fill(
+                              child: ColoredBox(color: Color(0xCC004A39)),
                             ),
-                          ),
                           Padding(
-                            padding: const EdgeInsets.all(16),
+                            padding: const EdgeInsets.all(20),
                             child: FractionallySizedBox(
-                              widthFactor: widget.large ? 1 : .64,
+                              widthFactor: widget.large ? 1 : .54,
                               alignment: Alignment.centerLeft,
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -636,17 +646,17 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                                     campaign.$1,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 24,
+                                      fontSize: 26,
                                       height: 1.08,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 8),
                                   Text(
                                     campaign.$2,
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 12,
+                                      fontSize: 12.5,
                                       height: 1.4,
                                     ),
                                   ),
