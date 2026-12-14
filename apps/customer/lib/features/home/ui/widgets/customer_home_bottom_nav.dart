@@ -140,7 +140,7 @@ class _NavItem extends StatelessWidget {
     final active = index == selected;
     final teal = customerColor(
       context,
-      const Color(0xFF00A38C),
+      const Color(0xFF00783E),
       role: CustomerColorRole.foreground,
     );
     final muted = customerColor(

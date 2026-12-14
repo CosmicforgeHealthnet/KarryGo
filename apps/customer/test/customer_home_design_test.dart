@@ -10,9 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   for (final spec in [
-    (const Size(360, 640), 1.0),
-    (const Size(430, 932), 1.0),
-    (const Size(360, 640), 1.8),
+    (const Size(360, 640), 1.0, false),
+    (const Size(430, 932), 1.0, false),
+    (const Size(320, 640), 1.3, false),
+    (const Size(360, 640), 1.8, false),
+    (const Size(430, 932), 1.0, true),
   ]) {
     testWidgets('Home services remain usable at $spec', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -33,7 +35,9 @@ void main() {
       final boundary = GlobalKey();
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildCosmicforgeLogisticsAppTheme(),
+          theme: spec.$3
+              ? buildCustomerDarkTheme()
+              : buildCosmicforgeLogisticsAppTheme(),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(
               context,
@@ -56,8 +60,15 @@ void main() {
         ),
       );
       await tester.runAsync(() async {
-        final context=tester.element(find.byType(CustomerHomeContent));
-        await Future.wait([for(final asset in ['assets/branding/karryam-logo.png','assets/onboarding/ride.png','assets/onboarding/send.png']) precacheImage(AssetImage(asset),context)]);
+        final context = tester.element(find.byType(CustomerHomeContent));
+        await Future.wait([
+          for (final asset in [
+            'assets/home/hero-jollof-chicken.webp',
+            'assets/home/hero-groceries.webp',
+            'assets/home/hero-parcel.webp',
+          ])
+            precacheImage(AssetImage(asset), context),
+        ]);
       });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -68,7 +79,9 @@ void main() {
                       as RenderRepaintBoundary)
                   .toImage();
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          final file = File('build/design-preview/customer-home-top.png');
+          final file = File(
+            'build/design-preview/customer-home-${spec.$3 ? 'dark' : 'light'}-top.png',
+          );
           await file.parent.create(recursive: true);
           await file.writeAsBytes(bytes!.buffer.asUint8List());
           image.dispose();
@@ -78,13 +91,14 @@ void main() {
         find.byKey(const ValueKey('home-fixed-header')),
       );
       await tester.scrollUntilVisible(
-        find.text('Book a ride'),
+        find.text('Ride'),
         100,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.ensureVisible(find.text('Book a ride'));
+      await tester.ensureVisible(find.text('Ride'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Book a ride'));
+      await tester.tap(find.text('Ride'));
+      await tester.pumpAndSettle();
       expect(selected, 0);
       if (spec.$1.width == 430) {
         await tester.runAsync(() async {
@@ -93,17 +107,19 @@ void main() {
                       as RenderRepaintBoundary)
                   .toImage();
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          final file = File('build/design-preview/customer-home.png');
+          final file = File(
+            'build/design-preview/customer-home-${spec.$3 ? 'dark' : 'light'}.png',
+          );
           await file.parent.create(recursive: true);
           await file.writeAsBytes(bytes!.buffer.asUint8List());
           image.dispose();
         });
       }
       for (final item in [
-        ('Send a parcel', 1),
-        ('Order food', 3),
-        ('Shop groceries', 4),
-        ('Book a truck', 2),
+        ('Parcel', 1),
+        ('Food', 3),
+        ('Groceries', 4),
+        ('Truck', 2),
       ]) {
         await tester.scrollUntilVisible(
           find.text(item.$1),
@@ -123,6 +139,42 @@ void main() {
         );
         expect(tester.takeException(), isNull);
       }
+      await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+  testWidgets('Campaigns rotate, swipe and open their own services', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    int? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomerHomeContent(
+            firstName: 'Ada',
+            onServiceTap: (value) => selected = value,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Order Food'));
+    expect(selected, 3);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Shop Now'));
+    expect(selected, 4);
+    await tester.drag(find.byType(PageView), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Send a Parcel').first);
+    expect(selected, 1);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Order Food').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

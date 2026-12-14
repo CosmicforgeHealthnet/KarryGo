@@ -8,6 +8,8 @@ import '../../../commerce/ui/basket/recurring_baskets_screen.dart';
 import '../../../commerce/models/catalogue.dart';
 import '../../../commerce/models/storefront.dart';
 import '../../../commerce/ui/commerce_scope.dart';
+import '../../../commerce/ui/commerce_home_screen.dart';
+import '../../../commerce/ui/commerce_search_screen.dart';
 import '../../../commerce/ui/food/food_design.dart';
 import '../../../commerce/ui/food_store_screen.dart';
 import '../../../commerce/ui/location_picker_sheet.dart';
@@ -22,7 +24,12 @@ const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 /// last delivery, a quick way back to the last store, then stores nearby.
 /// Each block appears only when it has something real to show.
 class HomeCommerceSection extends StatefulWidget {
-  const HomeCommerceSection({super.key, required this.scope, this.savedPlaces, this.onTrips});
+  const HomeCommerceSection({
+    super.key,
+    required this.scope,
+    this.savedPlaces,
+    this.onTrips,
+  });
   final Widget? savedPlaces;
   final VoidCallback? onTrips;
   final CommerceScope scope;
@@ -41,10 +48,16 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     if (token == null) return [];
     return controller.api.listRecurringBaskets(accessToken: token);
   }
+
   Future<void> _openBaskets() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecurringBasketsScreen(scope: widget.scope)));
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RecurringBasketsScreen(scope: widget.scope),
+      ),
+    );
     if (mounted) setState(() => _baskets = _loadBaskets());
   }
+
   bool _needsRating = false;
   bool _recommendationsLoading = true;
   bool _recommendationsError = false;
@@ -70,11 +83,18 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       try {
         saved = await controller.loadSavedLocations();
       } catch (_) {
-        if (mounted) setState(() { _recommendationsLoading = false; _recommendationsError = true; });
+        if (mounted)
+          setState(() {
+            _recommendationsLoading = false;
+            _recommendationsError = true;
+          });
         return;
       }
       if (!mounted) return;
-      if (saved.isEmpty) { setState(() => _recommendationsLoading = false); return; }
+      if (saved.isEmpty) {
+        setState(() => _recommendationsLoading = false);
+        return;
+      }
       controller.setLocation(browseLocationFor(saved.first));
     }
     await Future.wait([
@@ -87,25 +107,42 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
 
   Future<void> _loadRecommendations() async {
     if (!mounted) return;
-    setState(() { _recommendationsLoading = true; _recommendationsError = false; });
+    setState(() {
+      _recommendationsLoading = true;
+      _recommendationsError = false;
+    });
     try {
       final controller = widget.scope.controller;
-      final results = await Future.wait([controller.search(CommerceDomain.food, ''), controller.search(CommerceDomain.shop, '')]);
+      final results = await Future.wait([
+        controller.search(CommerceDomain.food, ''),
+        controller.search(CommerceDomain.shop, ''),
+      ]);
       final food = results[0];
       final shop = results[1];
       if (!mounted) return;
-      final meals = food.where((h) => h.available && _store(h.branchRef)?.canOrder == true).take(4).toList();
-      final groceries = shop.where((h) => h.available && _store(h.branchRef)?.canOrder == true).take(4).toList();
+      final meals = food
+          .where((h) => h.available && _store(h.branchRef)?.canOrder == true)
+          .take(4)
+          .toList();
+      final groceries = shop
+          .where((h) => h.available && _store(h.branchRef)?.canOrder == true)
+          .take(4)
+          .toList();
       setState(() {
         _recommendations = [
           for (var i = 0; i < 4; i++) ...[
             if (i < meals.length) (hit: meals[i], domain: CommerceDomain.food),
-            if (i < groceries.length) (hit: groceries[i], domain: CommerceDomain.shop),
+            if (i < groceries.length)
+              (hit: groceries[i], domain: CommerceDomain.shop),
           ],
         ];
       });
     } catch (_) {
-      if (mounted) setState(() { _recommendationsError = true; _recommendations = []; });
+      if (mounted)
+        setState(() {
+          _recommendationsError = true;
+          _recommendations = [];
+        });
     } finally {
       if (mounted) setState(() => _recommendationsLoading = false);
     }
@@ -140,7 +177,8 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         accessToken: token,
         orderId: order.id,
       );
-      if (mounted && _checkedOrder == order.id) setState(() => _needsRating = reviews.isEmpty);
+      if (mounted && _checkedOrder == order.id)
+        setState(() => _needsRating = reviews.isEmpty);
     } catch (_) {}
   }
 
@@ -153,18 +191,32 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     return null;
   }
 
-  void _openStore(Storefront store, CommerceDomain domain, {String? query}) => Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => domain == CommerceDomain.food
-          ? FoodStoreScreen(scope: widget.scope, storefront: store, initialQuery: query)
-          : ShopStoreScreen(scope: widget.scope, storefront: store, initialQuery: query),
-    ),
-  );
+  void _openStore(Storefront store, CommerceDomain domain, {String? query}) =>
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => domain == CommerceDomain.food
+              ? FoodStoreScreen(
+                  scope: widget.scope,
+                  storefront: store,
+                  initialQuery: query,
+                )
+              : ShopStoreScreen(
+                  scope: widget.scope,
+                  storefront: store,
+                  initialQuery: query,
+                ),
+        ),
+      );
 
   bool _adding = false;
 
-  Future<void> _quickAdd(Storefront store, CommerceDomain domain, String ref, String name) async {
+  Future<void> _quickAdd(
+    Storefront store,
+    CommerceDomain domain,
+    String ref,
+    String name,
+  ) async {
     if (_adding || !store.canOrder) return;
     final controller = widget.scope.controller;
     final token = controller.accessToken();
@@ -174,25 +226,74 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
       bool? added;
       if (domain == CommerceDomain.food) {
         FoodItem? item;
-        for (final capability in (store.capabilities.isEmpty ? const ['RESTAURANT'] : store.capabilities)) {
-          final catalogue = await controller.api.getFoodCatalogue(accessToken: token, branchId: store.branchId, capability: capability);
-          item = catalogue.menus.expand((m) => m.sections).expand((s) => s.items).where((i) => i.ref == ref).firstOrNull;
+        for (final capability
+            in (store.capabilities.isEmpty
+                ? const ['RESTAURANT']
+                : store.capabilities)) {
+          final catalogue = await controller.api.getFoodCatalogue(
+            accessToken: token,
+            branchId: store.branchId,
+            capability: capability,
+          );
+          item = catalogue.menus
+              .expand((m) => m.sections)
+              .expand((s) => s.items)
+              .where((i) => i.ref == ref)
+              .firstOrNull;
           if (item != null) break;
         }
         if (!mounted) return;
-        if (item == null) { _openStore(store, domain, query: name); return; }
+        if (item == null) {
+          _openStore(store, domain, query: name);
+          return;
+        }
         final selected = item;
-        added = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => FoodItemSheet(scope: widget.scope, storefront: store, item: selected));
+        added = await showModalBottomSheet<bool>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => FoodItemSheet(
+            scope: widget.scope,
+            storefront: store,
+            item: selected,
+          ),
+        );
       } else {
-        final page = await controller.api.getShopCatalogue(accessToken: token, branchId: store.branchId, query: name, categoryId: null, offset: 0);
+        final page = await controller.api.getShopCatalogue(
+          accessToken: token,
+          branchId: store.branchId,
+          query: name,
+          categoryId: null,
+          offset: 0,
+        );
         final variants = page.items.where((i) => i.productRef == ref).toList();
         if (!mounted) return;
-        if (variants.isEmpty) { _openStore(store, domain, query: name); return; }
-        added = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => ShopProductSheet(scope: widget.scope, initial: variants.first, variants: variants));
+        if (variants.isEmpty) {
+          _openStore(store, domain, query: name);
+          return;
+        }
+        added = await showModalBottomSheet<bool>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => ShopProductSheet(
+            scope: widget.scope,
+            initial: variants.first,
+            variants: variants,
+          ),
+        );
       }
-      if (added == true && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$name added to your cart.')));
+      if (added == true && mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$name added to your cart.')));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not load this product. Please try again.')));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not load this product. Please try again.'),
+          ),
+        );
     } finally {
       if (mounted) setState(() => _adding = false);
     }
@@ -211,29 +312,56 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     widget.scope.controller.loadOrders();
   }
 
-  Widget _title(BuildContext context, String text, {String? action, VoidCallback? onTap}) => Padding(
+  Widget _title(
+    BuildContext context,
+    String text, {
+    String? action,
+    VoidCallback? onTap,
+  }) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: Row(children: [Expanded(child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: customerColor(context, _ink, role: CustomerColorRole.foreground),
-      ),
-    )), if (onTap != null) TextButton(onPressed: onTap, child: Text(action ?? 'See all →'))]),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: customerColor(
+                context,
+                _ink,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
+          ),
+        ),
+        if (onTap != null)
+          TextButton(onPressed: onTap, child: Text(action ?? 'See all →')),
+      ],
+    ),
   );
 
-  Widget _row(List<Storefront> stores, CommerceDomain domain) => SizedBox(
-    height: 238 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, 40.0).toDouble() * 5,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      itemCount: stores.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 12),
-      itemBuilder: (context, i) => _NearbyCard(
-        store: stores[i],
-        shop: domain == CommerceDomain.shop,
-        onTap: () => _openStore(stores[i], domain),
+  Widget _row(List<Storefront> stores, CommerceDomain domain) => LayoutBuilder(
+    builder: (context, constraints) => SizedBox(
+      height:
+          220 +
+          (MediaQuery.textScalerOf(context).scale(14) - 14)
+                  .clamp(0.0, 40.0)
+                  .toDouble() *
+              6,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        itemCount: stores.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, i) => _NearbyCard(
+          width: MediaQuery.textScalerOf(context).scale(14) > 18
+              ? constraints.maxWidth * .88
+              : (constraints.maxWidth - 12) / 2,
+          store: stores[i],
+          shop: domain == CommerceDomain.shop,
+          onTap: () => _openStore(stores[i], domain),
+        ),
       ),
     ),
   );
@@ -249,29 +377,80 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     child: Row(
       children: [
         if (loading)
-          const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+          const SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
         else
           Icon(icon, color: Theme.of(context).colorScheme.primary, size: 28),
         const SizedBox(width: 12),
         Expanded(child: Text(message)),
-        if (retry != null) TextButton(onPressed: retry, child: const Text('Retry')),
+        if (retry != null)
+          TextButton(onPressed: retry, child: const Text('Retry')),
       ],
     ),
   );
 
+  Future<void> _browseRecommendations() async {
+    final domain = await showModalBottomSheet<CommerceDomain>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.restaurant_outlined),
+              title: const Text('Browse food'),
+              onTap: () => Navigator.pop(context, CommerceDomain.food),
+            ),
+            ListTile(
+              leading: const Icon(Icons.shopping_basket_outlined),
+              title: const Text('Browse groceries'),
+              onTap: () => Navigator.pop(context, CommerceDomain.shop),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (domain != null && mounted)
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              CommerceSearchScreen(scope: widget.scope, domain: domain),
+        ),
+      );
+  }
+
   Widget _recommendedSection() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _title(context, 'Recommended for You'),
+      _title(context, 'Recommended for You', onTap: _browseRecommendations),
       if (_recommendationsLoading)
-        _sectionState(message: 'Finding products…', icon: Icons.shopping_basket_outlined, loading: true)
+        _sectionState(
+          message: 'Finding products…',
+          icon: Icons.shopping_basket_outlined,
+          loading: true,
+        )
       else if (_recommendationsError)
-        _sectionState(message: 'Could not load recommendations.', icon: Icons.cloud_off_outlined, retry: _start)
+        _sectionState(
+          message: 'Could not load recommendations.',
+          icon: Icons.cloud_off_outlined,
+          retry: _start,
+        )
       else if (_recommendations.isEmpty)
-        _sectionState(message: 'No products to recommend yet.', icon: Icons.shopping_basket_outlined)
+        _sectionState(
+          message: 'No products to recommend yet.',
+          icon: Icons.shopping_basket_outlined,
+        )
       else
         SizedBox(
-          height: 230 + (MediaQuery.textScalerOf(context).scale(14) - 14).clamp(0.0, 40.0).toDouble() * 7,
+          height:
+              252 +
+              (MediaQuery.textScalerOf(context).scale(14) - 14)
+                      .clamp(0.0, 40.0)
+                      .toDouble() *
+                  7,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: _recommendations.length,
@@ -281,31 +460,119 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
               final hit = entry.hit;
               final store = _store(hit.branchRef);
               return SizedBox(
-                width: MediaQuery.textScalerOf(context).scale(14) > 18 ? 180 : 132,
+                width: MediaQuery.textScalerOf(context).scale(14) > 18
+                    ? 180
+                    : 132,
                 child: Material(
                   color: Theme.of(context).colorScheme.surface,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    onTap: store == null ? null : () => _openStore(store, entry.domain, query: hit.name),
+                    onTap: store == null
+                        ? null
+                        : () =>
+                              _openStore(store, entry.domain, query: hit.name),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         FutureBuilder<List<String>>(
-                          future: hit.imageUrls.isEmpty ? widget.scope.controller.catalogueMediaFor(entry.domain, hit.branchRef, hit.itemRef, hit.name) : null,
-                          builder: (context, snapshot) => FoodPhoto(refs: snapshot.data ?? hit.imageUrls, label: hit.name, height: 96, radius: 0, fallbackSymbol: entry.domain == CommerceDomain.food ? CustomerSymbol.food : CustomerSymbol.shop),
+                          future: hit.imageUrls.isEmpty
+                              ? widget.scope.controller.catalogueMediaFor(
+                                  entry.domain,
+                                  hit.branchRef,
+                                  hit.itemRef,
+                                  hit.name,
+                                )
+                              : null,
+                          builder: (context, snapshot) => FoodPhoto(
+                            refs: snapshot.data ?? hit.imageUrls,
+                            label: hit.name,
+                            height: 96,
+                            radius: 0,
+                            fallbackSymbol: entry.domain == CommerceDomain.food
+                                ? CustomerSymbol.food
+                                : CustomerSymbol.shop,
+                          ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(hit.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                              Text(hit.brand.isEmpty ? (store?.displayName ?? '') : hit.brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-                              if (store != null) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: StoreRatingBadge(branchId: store.branchId)),
-                              const SizedBox(height: 4),
-                              Row(children: [Expanded(child: Text(hit.priceMinor == null ? 'View price' : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))), if (store != null) IconButton.filled(tooltip: 'Add to cart', onPressed: store.canOrder && !_adding ? () => _quickAdd(store, entry.domain, hit.itemRef, hit.name) : null, icon: const Icon(Icons.add), constraints: const BoxConstraints(minWidth: 48, minHeight: 48))]),
-                            ],
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  hit.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  hit.brand.isEmpty
+                                      ? (store?.displayName ?? '')
+                                      : hit.brand,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                if (store != null)
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: StoreRatingBadge(
+                                      branchId: store.branchId,
+                                    ),
+                                  ),
+                                const Spacer(),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        hit.priceMinor == null
+                                            ? 'View price'
+                                            : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    if (store != null)
+                                      IconButton.filled(
+                                        tooltip: 'Add to cart',
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Theme.of(
+                                            context,
+                                          ).colorScheme.primary,
+                                          foregroundColor: Theme.of(
+                                            context,
+                                          ).colorScheme.onPrimary,
+                                        ),
+                                        onPressed: store.canOrder && !_adding
+                                            ? () => _quickAdd(
+                                                store,
+                                                entry.domain,
+                                                hit.itemRef,
+                                                hit.name,
+                                              )
+                                            : null,
+                                        icon: const Icon(Icons.add),
+                                        constraints: const BoxConstraints(
+                                          minWidth: 48,
+                                          minHeight: 48,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -320,21 +587,49 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     ],
   );
 
-  Widget _nearbySection(String title, CommerceDomain domain, List<Storefront> stores) {
+  Widget _nearbySection(
+    String title,
+    CommerceDomain domain,
+    List<Storefront> stores,
+  ) {
     final controller = widget.scope.controller;
     final state = controller.storefronts(domain);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _title(context, title),
+        _title(
+          context,
+          title,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) =>
+                  CommerceHomeScreen(scope: widget.scope, domain: domain),
+            ),
+          ),
+        ),
         if (stores.isNotEmpty)
           _row(stores, domain)
         else if (state.loading)
-          _sectionState(message: 'Finding stores nearby…', icon: Icons.storefront_outlined, loading: true)
+          _sectionState(
+            message: 'Finding stores nearby…',
+            icon: Icons.storefront_outlined,
+            loading: true,
+          )
         else if (state.error != null)
-          _sectionState(message: 'Could not load stores.', icon: Icons.cloud_off_outlined, retry: () { controller.loadStorefronts(domain); })
+          _sectionState(
+            message: 'Could not load stores.',
+            icon: Icons.cloud_off_outlined,
+            retry: () {
+              controller.loadStorefronts(domain);
+            },
+          )
         else
-          _sectionState(message: controller.location == null ? 'Choose a delivery location to find nearby stores.' : 'No stores available nearby yet.', icon: Icons.storefront_outlined),
+          _sectionState(
+            message: controller.location == null
+                ? 'Choose a delivery location to find nearby stores.'
+                : 'No stores available nearby yet.',
+            icon: Icons.storefront_outlined,
+          ),
         const SizedBox(height: 24),
       ],
     );
@@ -357,10 +652,16 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           .take(8)
           .toList();
       final recent = controller.orders.where((o) => o.isTerminal).toList()
-        ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+        ..sort(
+          (a, b) => (b.createdAt ?? DateTime(0)).compareTo(
+            a.createdAt ?? DateTime(0),
+          ),
+        );
       final last = _lastDelivered(controller.orders);
       if (last != null && _checkedOrder != last.id) {
-        WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _checkRating(last); });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _checkRating(last);
+        });
       }
       final lastBranch = last?.vendorOrders.firstOrNull?.branchId ?? '';
       final lastStore = lastBranch.isEmpty ? null : _store(lastBranch);
@@ -373,30 +674,74 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (active.isNotEmpty) ...[
-            _title(context, 'Active Orders', action: 'View all →', onTap: widget.onTrips),
+            _title(
+              context,
+              'Active Orders',
+              action: 'View all →',
+              onTap: widget.onTrips,
+            ),
             for (final order in active.take(2))
               _ActiveCommerceCard(order: order, onTap: () => _openOrder(order)),
           ],
-          _title(context, 'Recent Orders', action: 'See history →', onTap: widget.onTrips),
+          _title(
+            context,
+            'Recent Orders',
+            action: 'See history →',
+            onTap: widget.onTrips,
+          ),
           if (recent.isNotEmpty)
             for (final order in recent.take(1))
               _RecentOrderCard(order: order, onTap: () => _openOrder(order))
           else if (controller.ordersLoading)
-            _sectionState(message: 'Loading orders…', icon: Icons.receipt_long_outlined, loading: true)
+            _sectionState(
+              message: 'Loading orders…',
+              icon: Icons.receipt_long_outlined,
+              loading: true,
+            )
           else if (controller.ordersError != null)
-            _sectionState(message: 'Could not load order history.', icon: Icons.cloud_off_outlined, retry: () { controller.loadOrders(); })
+            _sectionState(
+              message: 'Could not load order history.',
+              icon: Icons.cloud_off_outlined,
+              retry: () {
+                controller.loadOrders();
+              },
+            )
           else
-            _sectionState(message: 'Your completed orders will appear here.', icon: Icons.receipt_long_outlined),
+            _sectionState(
+              message: 'Your completed orders will appear here.',
+              icon: Icons.receipt_long_outlined,
+            ),
           const SizedBox(height: 24),
           _recommendedSection(),
           if (last != null && _needsRating && _checkedOrder == last.id) ...[
             _RateCard(storeName: storeName, onTap: () => _openOrder(last)),
             const SizedBox(height: 16),
           ],
-          if (recent.any((o) => o.vendorOrders.any((v) => (v.status == 'DELIVERED' || v.status == 'COMPLETED') && v.lines.isNotEmpty && _store(v.branchId) != null))) ...[
-            _title(context, 'Order Again'),
-            for (final order in recent.where((o) => o.vendorOrders.any((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED')).take(2))
-              for (final vendor in order.vendorOrders.where((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED').take(1))
+          if (recent.any(
+            (o) => o.vendorOrders.any(
+              (v) =>
+                  (v.status == 'DELIVERED' || v.status == 'COMPLETED') &&
+                  v.lines.isNotEmpty &&
+                  _store(v.branchId) != null,
+            ),
+          )) ...[
+            _title(context, 'Order Again', onTap: widget.onTrips),
+            for (final order
+                in recent
+                    .where(
+                      (o) => o.vendorOrders.any(
+                        (v) =>
+                            v.status == 'DELIVERED' || v.status == 'COMPLETED',
+                      ),
+                    )
+                    .take(2))
+              for (final vendor
+                  in order.vendorOrders
+                      .where(
+                        (v) =>
+                            v.status == 'DELIVERED' || v.status == 'COMPLETED',
+                      )
+                      .take(1))
                 if (_store(vendor.branchId) case final Storefront store)
                   for (final line in vendor.lines.take(1)) ...[
                     _OrderAgainCard(
@@ -406,7 +751,14 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                       priceMinor: line.quotedTotalMinor,
                       orderedAt: order.createdAt,
                       shop: order.domain.toUpperCase() == 'SHOP',
-                      onTap: () => _quickAdd(store, order.domain.toUpperCase() == 'SHOP' ? CommerceDomain.shop : CommerceDomain.food, line.itemRef, line.name),
+                      onTap: () => _quickAdd(
+                        store,
+                        order.domain.toUpperCase() == 'SHOP'
+                            ? CommerceDomain.shop
+                            : CommerceDomain.food,
+                        line.itemRef,
+                        line.name,
+                      ),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -418,18 +770,34 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             future: _baskets,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return _sectionState(message: 'Loading baskets…', icon: Icons.shopping_basket_outlined, loading: true);
+                return _sectionState(
+                  message: 'Loading baskets…',
+                  icon: Icons.shopping_basket_outlined,
+                  loading: true,
+                );
               }
               if (snapshot.hasError) {
-                return _sectionState(message: 'Could not load baskets.', icon: Icons.cloud_off_outlined, retry: () => setState(() => _baskets = _loadBaskets()));
+                return _sectionState(
+                  message: 'Could not load baskets.',
+                  icon: Icons.cloud_off_outlined,
+                  retry: () => setState(() => _baskets = _loadBaskets()),
+                );
               }
               final count = snapshot.data?.length ?? 0;
               return Card(
                 elevation: 0,
                 child: ListTile(
                   leading: const Icon(Icons.shopping_basket_outlined),
-                  title: Text(count == 0 ? 'Create your regular basket' : '$count saved baskets'),
-                  subtitle: Text(count == 0 ? 'Save your everyday essentials for repeat orders.' : 'Manage your scheduled grocery orders.'),
+                  title: Text(
+                    count == 0
+                        ? 'Create your regular basket'
+                        : '$count saved baskets',
+                  ),
+                  subtitle: Text(
+                    count == 0
+                        ? 'Save your everyday essentials for repeat orders.'
+                        : 'Manage your scheduled grocery orders.',
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _openBaskets,
                 ),
@@ -437,7 +805,11 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             },
           ),
           const SizedBox(height: 24),
-          _nearbySection('Popular Restaurants Near You', CommerceDomain.food, restaurants),
+          _nearbySection(
+            'Popular Restaurants Near You',
+            CommerceDomain.food,
+            restaurants,
+          ),
           _nearbySection('Nearby Grocery Stores', CommerceDomain.shop, shops),
         ],
       );
@@ -526,7 +898,11 @@ class _RateCard extends StatelessWidget {
 String _orderDate(DateTime? date) {
   if (date == null) return 'previously';
   final days = DateTime.now().difference(date.toLocal()).inDays;
-  return days <= 0 ? 'today' : days == 1 ? 'yesterday' : '$days days ago';
+  return days <= 0
+      ? 'today'
+      : days == 1
+      ? 'yesterday'
+      : '$days days ago';
 }
 
 class _ActiveCommerceCard extends StatelessWidget {
@@ -537,33 +913,108 @@ class _ActiveCommerceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final vendors = order.vendorOrders.where((v) => !v.isTerminal).toList();
-    final step = vendors.isEmpty ? null : vendors.map((v) => v.progressStep).reduce((a, b) => a < b ? a : b);
-    final showProgress = step != null && !order.deliveryFailed && !order.hasReturningDelivery && !order.hasReturnedDelivery && !order.needsCustomer;
-    return Padding(padding: const EdgeInsets.only(bottom: 12), child: Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: colors.outlineVariant)),
-      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(16),
-        child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(order.domain == 'SHOP' ? Icons.shopping_basket_outlined : Icons.restaurant_outlined, color: colors.primary),
-            const SizedBox(width: 8),
-            Expanded(child: Text(order.domain == 'SHOP' ? 'Grocery order' : 'Food order', style: const TextStyle(fontWeight: FontWeight.w700))),
-            Flexible(child: Text(order.deliveryProgressTitle, textAlign: TextAlign.end, style: TextStyle(color: colors.primary, fontSize: 12, fontWeight: FontWeight.w600))),
-          ]),
-          const SizedBox(height: 10),
-          Text(order.address.isEmpty ? 'View order details' : order.address, maxLines: 2, overflow: TextOverflow.ellipsis),
-          if (showProgress) ...[
-            const SizedBox(height: 12),
-            Row(children: [
-              for (var i = 0; i < 5; i++) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: Container(height: 4, decoration: BoxDecoration(color: i <= step! ? colors.primary : colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(4))))),
-            ]),
-            const SizedBox(height: 6),
-            const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('Ordered', style: TextStyle(fontSize: 11)), Text('Delivered', style: TextStyle(fontSize: 11))]),
-          ],
-          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: onTap, child: const Text('Track order →'))),
-        ])),
+    final step = vendors.isEmpty
+        ? null
+        : vendors.map((v) => v.progressStep).reduce((a, b) => a < b ? a : b);
+    final showProgress =
+        step != null &&
+        !order.deliveryFailed &&
+        !order.hasReturningDelivery &&
+        !order.hasReturnedDelivery &&
+        !order.needsCustomer;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      order.domain == 'SHOP'
+                          ? Icons.shopping_basket_outlined
+                          : Icons.restaurant_outlined,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        order.domain == 'SHOP' ? 'Grocery order' : 'Food order',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        order.deliveryProgressTitle,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          color: colors.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  order.address.isEmpty ? 'View order details' : order.address,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (showProgress) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      for (var i = 0; i < 5; i++)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Container(
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: i <= step!
+                                    ? colors.primary
+                                    : colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Ordered', style: TextStyle(fontSize: 11)),
+                      Text('Delivered', style: TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                ],
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: onTap,
+                    child: const Text('Track order →'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-    ));
+    );
   }
 }
 
@@ -577,17 +1028,51 @@ class _RecentOrderCard extends StatelessWidget {
     return Material(
       color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
-      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(16),
-        child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-          SizedBox(width: 56, child: FoodPhoto(refs: line?.imageUrls ?? const [], label: line?.name ?? 'Order', height: 56, radius: 10, fallbackSymbol: CustomerSymbol.food)),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(line?.name ?? 'Order', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-            Text('${_orderDate(order.createdAt)} · ${order.deliveryProgressTitle}', style: Theme.of(context).textTheme.bodySmall),
-          ])),
-          Text('₦${(order.approvedTotalMinor / 100).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          const Icon(Icons.chevron_right),
-        ]))),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 56,
+                child: FoodPhoto(
+                  refs: line?.imageUrls ?? const [],
+                  label: line?.name ?? 'Order',
+                  height: 56,
+                  radius: 10,
+                  fallbackSymbol: CustomerSymbol.food,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      line?.name ?? 'Order',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    Text(
+                      '${_orderDate(order.createdAt)} · ${order.deliveryProgressTitle}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '₦${(order.approvedTotalMinor / 100).toStringAsFixed(0)}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const Icon(Icons.chevron_right),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -667,7 +1152,10 @@ class _OrderAgainCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text('₦${(priceMinor / 100).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(
+                    '₦${(priceMinor / 100).toStringAsFixed(0)}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ],
               ),
             ),
@@ -692,7 +1180,9 @@ class _NearbyCard extends StatelessWidget {
     required this.store,
     required this.onTap,
     this.shop = false,
+    required this.width,
   });
+  final double width;
   final Storefront store;
   final VoidCallback onTap;
   final bool shop;
@@ -705,7 +1195,7 @@ class _NearbyCard extends StatelessWidget {
         : '${km.toStringAsFixed(km < 10 ? 1 : 0)} km';
     final name = store.brandName.isNotEmpty ? store.brandName : store.name;
     return SizedBox(
-      width: 172,
+      width: width,
       child: Material(
         color: customerColor(
           context,
@@ -781,28 +1271,46 @@ class _NearbyCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (store.description.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: Text(store.description, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
+              if (store.description.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: Text(
+                    store.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 5, 12, 0),
-                child: Row(
-                  children: [
-                    StoreRatingBadge(branchId: store.branchId),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        distance,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: customerColor(
-                            context,
-                            _muted,
-                            role: CustomerColorRole.foreground,
+                child: MediaQuery.textScalerOf(context).scale(14) > 18
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          StoreRatingBadge(branchId: store.branchId),
+                          const SizedBox(height: 4),
+                          Text(distance, style: const TextStyle(fontSize: 12)),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          StoreRatingBadge(branchId: store.branchId),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              distance,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
               ),
             ],
           ),

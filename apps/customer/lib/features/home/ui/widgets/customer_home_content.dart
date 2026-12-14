@@ -61,14 +61,16 @@ class CustomerHomeContent extends StatelessWidget {
       onSavedPlaces,
       onCarts;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      _HomeTheme(child: Builder(builder: _buildContent));
+
+  Widget _buildContent(BuildContext context) {
     final large = MediaQuery.textScalerOf(context).scale(14) > 20;
     final dark = Theme.of(context).brightness == Brightness.dark;
     // Match the status bar to the current theme.
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-        statusBarColor: Colors.transparent,
-      ),
+      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+          .copyWith(statusBarColor: Colors.transparent),
       child: IconButtonTheme(
         // Flat header actions retain accessible touch targets.
         data: IconButtonThemeData(
@@ -78,7 +80,7 @@ class CustomerHomeContent extends StatelessWidget {
             padding: EdgeInsets.zero,
           ),
         ),
-        child: ColoredBox(
+        child: Material(
           color: Theme.of(context).scaffoldBackgroundColor,
           child: Column(
             children: [
@@ -91,7 +93,9 @@ class CustomerHomeContent extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
                     child: IconTheme.merge(
-                      data: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
+                      data: IconThemeData(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -112,21 +116,35 @@ class CustomerHomeContent extends StatelessWidget {
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [Text(
-                                  firstName.trim().isEmpty
-                                      ? 'Hi there'
-                                      : 'Hi, ${firstName.trim()}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -.6,
-                                  ),
+                                  children: [
+                                    Text(
+                                      firstName.trim().isEmpty
+                                          ? 'Hi there'
+                                          : 'Hi, ${firstName.trim()}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurface,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -.6,
+                                      ),
+                                    ),
+                                    InkWell(
+                                      onTap: onSavedPlaces,
+                                      child: Text(
+                                        locationLabel ?? 'Set location',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                InkWell(onTap: onSavedPlaces, child: Text(locationLabel ?? 'Set location', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
-                                ],),
                               ),
                               if (ChatHubScope.maybeOf(context)
                                   case final chat?)
@@ -137,7 +155,9 @@ class CustomerHomeContent extends StatelessWidget {
                                       ? const SizedBox.shrink()
                                       : ChatHeaderButton(
                                           hub: chat,
-                                          color: Theme.of(context).colorScheme.onSurface,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
                                         ),
                                 ),
                               IconButton(
@@ -150,8 +170,12 @@ class CustomerHomeContent extends StatelessWidget {
                                   label: Text(alertBadgeLabel(alertCount)),
                                   child: CustomerIcon(
                                     CustomerSymbol.bell,
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                    accent: Theme.of(context).colorScheme.onSurface,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
+                                    accent: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
                                   ),
                                 ),
                               ),
@@ -167,14 +191,17 @@ class CustomerHomeContent extends StatelessWidget {
                                   textColor: Colors.white,
                                   child: CustomerIcon(
                                     CustomerSymbol.cart,
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                    accent: Theme.of(context).colorScheme.onSurface,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
+                                    accent: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
                                   ),
                                 ),
                               ),
                             ],
                           ),
-
                         ],
                       ),
                     ),
@@ -198,51 +225,98 @@ class CustomerHomeContent extends StatelessWidget {
                           ),
                           const SizedBox(height: 16),
                           Material(
-                            color: Theme.of(context).colorScheme.surfaceContainerLow,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerLow,
                             borderRadius: BorderRadius.circular(14),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(14),
                               onTap: onSearch ?? () => onServiceTap(3),
-                              child: const Padding(padding: EdgeInsets.all(14), child: Row(children: [Icon(Icons.search), SizedBox(width: 12), Expanded(child: Text('Search meals, products, stores...')), SizedBox(width: 8), Icon(Icons.tune_rounded)])),
+                              child: const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.search),
+                                    SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        'Search meals, products, stores...',
+                                      ),
+                                    ),
+                                    SizedBox(width: 8),
+                                    Icon(Icons.tune_rounded),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(height: 24),
-                          LayoutBuilder(builder: (context, constraints) => Wrap(
-                            spacing: 8,
-                            runSpacing: 12,
-                            alignment: WrapAlignment.spaceBetween,
-                            children: [
-                              for (final service in const [
-                                (0, 'Ride', Icons.directions_car_outlined),
-                                (3, 'Food', Icons.restaurant_outlined),
-                                (4, 'Groceries', Icons.shopping_basket_outlined),
-                                (1, 'Parcel', Icons.inventory_2_outlined),
-                                (2, 'Truck', Icons.local_shipping_outlined),
-                              ])
-                                SizedBox(
-                                  width: (constraints.maxWidth - (large ? 16 : 32)) / (large ? 3 : 5),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(14),
-                                    onTap: () => onServiceTap(service.$1),
-                                    child: Column(
-                                      children: [
-                                        Container(
-                                          height: 56,
-                                          alignment: Alignment.center,
-                                          decoration: BoxDecoration(
-                                            color: Theme.of(context).colorScheme.primary.withValues(alpha: .09),
-                                            borderRadius: BorderRadius.circular(14),
+                          LayoutBuilder(
+                            builder: (context, constraints) => Wrap(
+                              spacing: 8,
+                              runSpacing: 12,
+                              alignment: WrapAlignment.spaceBetween,
+                              children: [
+                                for (final service in const [
+                                  (0, 'Ride', Icons.directions_car_outlined),
+                                  (3, 'Food', Icons.restaurant_outlined),
+                                  (
+                                    4,
+                                    'Groceries',
+                                    Icons.shopping_basket_outlined,
+                                  ),
+                                  (1, 'Parcel', Icons.inventory_2_outlined),
+                                  (2, 'Truck', Icons.local_shipping_outlined),
+                                ])
+                                  SizedBox(
+                                    width:
+                                        (constraints.maxWidth -
+                                            (large ? 16 : 32)) /
+                                        (large ? 3 : 5),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(14),
+                                      key: service.$1 == 0
+                                          ? const ValueKey('home-book-ride')
+                                          : ValueKey(
+                                              'home-service-${service.$1}',
+                                            ),
+                                      onTap: () => onServiceTap(service.$1),
+                                      child: Column(
+                                        children: [
+                                          Container(
+                                            height: 56,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .primary
+                                                  .withValues(alpha: .09),
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                            child: Icon(
+                                              service.$3,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.primary,
+                                              size: 26,
+                                            ),
                                           ),
-                                          child: Icon(service.$3, color: Theme.of(context).colorScheme.primary, size: 26),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(service.$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
-                                      ],
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            service.$2,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                            ],
-                          )),
+                              ],
+                            ),
+                          ),
                           const SizedBox(height: 24),
                           activeBookings,
                           if (commerceSection != null) ...[
@@ -304,7 +378,14 @@ class CustomerHomeContent extends StatelessWidget {
 
 /// A saved place offered as a ride destination under "Where to?".
 class _HomePromo extends StatelessWidget {
-  const _HomePromo({required this.title, required this.subtitle, required this.action, required this.asset, required this.icon, required this.onTap});
+  const _HomePromo({
+    required this.title,
+    required this.subtitle,
+    required this.action,
+    required this.asset,
+    required this.icon,
+    required this.onTap,
+  });
   final String title, subtitle, action, asset;
   final IconData icon;
   final VoidCallback onTap;
@@ -319,17 +400,47 @@ class _HomePromo extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: colors.onPrimaryContainer)),
-              const SizedBox(height: 4),
-              Text(subtitle, style: TextStyle(color: colors.onPrimaryContainer)),
-              const SizedBox(height: 8),
-              Text(action, style: TextStyle(fontWeight: FontWeight.w700, color: colors.onPrimaryContainer)),
-            ])),
-            const SizedBox(width: 12),
-            Image.asset(asset, width: 88, height: 88, fit: BoxFit.contain, errorBuilder: (_, _, _) => Icon(icon, size: 48, color: colors.onPrimaryContainer)),
-          ]),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: colors.onPrimaryContainer),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      action,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Image.asset(
+                asset,
+                width: 88,
+                height: 88,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) =>
+                    Icon(icon, size: 48, color: colors.onPrimaryContainer),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -349,7 +460,10 @@ class HomeQuickPlace {
 
 /// Campaigns share one viewport and retain independent navigation.
 class _HomeCampaignCarousel extends StatefulWidget {
-  const _HomeCampaignCarousel({required this.large, required this.onServiceTap});
+  const _HomeCampaignCarousel({
+    required this.large,
+    required this.onServiceTap,
+  });
   final bool large;
   final ValueChanged<int> onServiceTap;
   @override
@@ -358,9 +472,27 @@ class _HomeCampaignCarousel extends StatefulWidget {
 
 class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
   static const campaigns = [
-    ('Good food,\ndelivered.', 'Enjoy your favourite meals from top restaurants.', 'Order Food', 'hero-jollof-chicken.webp', 3),
-    ('Fresh essentials,\ndelivered.', 'Shop everyday groceries from nearby stores.', 'Shop Now', 'hero-groceries.webp', 4),
-    ('Send with\nconfidence.', 'Get your parcels where they need to go.', 'Send a Parcel', 'hero-parcel.webp', 1),
+    (
+      'Good food,\ndelivered.',
+      'Enjoy your favourite meals from top restaurants.',
+      'Order Food',
+      'hero-jollof-chicken.webp',
+      3,
+    ),
+    (
+      'Fresh essentials,\ndelivered.',
+      'Shop everyday groceries from nearby stores.',
+      'Shop Now',
+      'hero-groceries.webp',
+      4,
+    ),
+    (
+      'Send with\nconfidence.',
+      'Get your parcels where they need to go.',
+      'Send a Parcel',
+      'hero-parcel.webp',
+      1,
+    ),
   ];
   final _controller = PageController();
   int _page = 0;
@@ -370,92 +502,226 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
     if (MediaQuery.disableAnimationsOf(context)) return;
     _timer = Timer(const Duration(seconds: 6), () {
       if (!mounted || !_controller.hasClients) return;
-      if (ModalRoute.of(context)?.isCurrent != true || !TickerMode.of(context)) {
+      if (ModalRoute.of(context)?.isCurrent != true ||
+          !TickerMode.of(context)) {
         _schedule();
         return;
       }
-      _controller.animateToPage((_page + 1) % campaigns.length,
-        duration: const Duration(milliseconds: 350), curve: Curves.easeInOut);
+      _controller.animateToPage(
+        (_page + 1) % campaigns.length,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+      );
     });
   }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _schedule();
   }
+
   @override
   void dispose() {
     _timer?.cancel();
     _controller.dispose();
     super.dispose();
   }
+
   @override
   Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    return Column(children: [
-      SizedBox(
-        height: widget.large ? 220 + (scale - 1) * 110 : 190,
-        child: PageView.builder(
-          controller: _controller,
-          itemCount: campaigns.length,
-          onPageChanged: (page) {
-            setState(() => _page = page);
-            _schedule();
-          },
-          itemBuilder: (context, index) {
-            final campaign = campaigns[index];
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: ColoredBox(
-                color: const Color(0xFF075D49),
-                child: Stack(children: [
-                  Positioned.fill(child: Image.asset('assets/home/${campaign.$4}',
-                    fit: BoxFit.cover, alignment: Alignment.centerRight,
-                    excludeFromSemantics: true,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink())),
-                  const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [Color(0xFF075D49), Color(0xDD075D49), Color(0x00075D49)], stops: [0, .48, .85])))),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: FractionallySizedBox(
-                      widthFactor: widget.large ? 1 : .64,
-                      alignment: Alignment.centerLeft,
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(campaign.$1, style: const TextStyle(color: Colors.white, fontSize: 24, height: 1.08, fontWeight: FontWeight.w800)),
-                          const SizedBox(height: 6),
-                          Text(campaign.$2, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                          const SizedBox(height: 10),
-                          FilledButton(
-                            style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: const Color(0xFF075D49), minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                            onPressed: () => widget.onServiceTap(campaign.$5),
-                            child: Text(campaign.$3 + ' →', style: const TextStyle(fontWeight: FontWeight.w700)),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final textWidth =
+            (constraints.maxWidth - 32) * (widget.large ? 1 : .64);
+        double measure(String text, TextStyle style, double width) {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: text,
+              style: DefaultTextStyle.of(context).style.merge(style),
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: scaler,
+          )..layout(maxWidth: width);
+          final height = painter.height;
+          painter.dispose();
+          return height;
+        }
+
+        var height = 190.0;
+        for (final campaign in campaigns) {
+          final contentHeight =
+              measure(
+                campaign.$1,
+                const TextStyle(
+                  fontSize: 24,
+                  height: 1.08,
+                  fontWeight: FontWeight.w800,
+                ),
+                textWidth,
+              ) +
+              measure(
+                campaign.$2,
+                const TextStyle(fontSize: 12, height: 1.4),
+                textWidth,
+              ) +
+              (measure(
+                        campaign.$3 + ' \u2192',
+                        const TextStyle(
+                          fontSize: 14,
+                          height: 1.2,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        textWidth - 24,
+                      ) +
+                      24)
+                  .clamp(48.0, double.infinity) +
+              48;
+          if (contentHeight > height) height = contentHeight;
+        }
+        return Column(
+          children: [
+            SizedBox(
+              height: height,
+              child: PageView.builder(
+                controller: _controller,
+                itemCount: campaigns.length,
+                onPageChanged: (page) {
+                  setState(() => _page = page);
+                  _schedule();
+                },
+                itemBuilder: (context, index) {
+                  final campaign = campaigns[index];
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: ColoredBox(
+                      color: const Color(0xFF075D49),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: Image.asset(
+                              'assets/home/${campaign.$4}',
+                              fit: BoxFit.cover,
+                              alignment: Alignment.centerRight,
+                              excludeFromSemantics: true,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
                           ),
-                        ]),
+                          const Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0xFF075D49),
+                                    Color(0xDD075D49),
+                                    Color(0x00075D49),
+                                  ],
+                                  stops: [0, .48, .85],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: FractionallySizedBox(
+                              widthFactor: widget.large ? 1 : .64,
+                              alignment: Alignment.centerLeft,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    campaign.$1,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 24,
+                                      height: 1.08,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    campaign.$2,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: const Color(0xFF075D49),
+                                      minimumSize: const Size(0, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                    ),
+                                    onPressed: () =>
+                                        widget.onServiceTap(campaign.$5),
+                                    child: Text(
+                                      campaign.$3 + ' →',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < campaigns.length; i++)
+                  Semantics(
+                    label: 'Campaign ${i + 1} of ${campaigns.length}',
+                    selected: i == _page,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      width: i == _page ? 16 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        color: i == _page
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
                   ),
-                ]),
-              ),
-            );
-          },
-        ),
-      ),
-      const SizedBox(height: 10),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (var i = 0; i < campaigns.length; i++)
-          Semantics(label: 'Campaign ${i + 1} of ${campaigns.length}', selected: i == _page,
-            child: AnimatedContainer(duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: i == _page ? 16 : 6, height: 6,
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(8),
-                color: i == _page ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant))),
-      ]),
-    ]);
+              ],
+            ),
+          ],
+        );
+      },
+    );
   }
 }
 
 class HomeBookingCard extends StatelessWidget {
-  const HomeBookingCard({super.key, required this.title, required this.destination, required this.onTap, this.status, this.progress, this.symbol = Icons.schedule_outlined});
+  const HomeBookingCard({
+    super.key,
+    required this.title,
+    required this.destination,
+    required this.onTap,
+    this.status,
+    this.progress,
+    this.symbol = Icons.schedule_outlined,
+  });
   final String title, destination;
   final String? status;
   final int? progress;
@@ -464,31 +730,166 @@ class HomeBookingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Padding(padding: const EdgeInsets.only(bottom: 12), child: Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: colors.outlineVariant)),
-      child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(16),
-        child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(width: 40, height: 40, decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(12)), child: Icon(symbol, color: colors.onPrimaryContainer)),
-            const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (status != null) Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(8)), child: Text(status!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.onPrimaryContainer))),
-              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-              Text(destination.isEmpty ? 'View your booking' : destination, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
-            ])),
-            const Icon(Icons.chevron_right),
-          ]),
-          if (progress != null) ...[
-            const SizedBox(height: 14),
-            Row(children: [
-              for (var i = 0; i < 5; i++) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: Container(height: 4, decoration: BoxDecoration(color: i <= progress! ? colors.primary : colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(4))))),
-              const SizedBox(width: 6),
-              Icon(Icons.local_shipping_outlined, color: colors.primary, size: 20),
-            ]),
-          ],
-        ])),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(symbol, color: colors.onPrimaryContainer),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (status != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.primaryContainer,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                status!,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.onPrimaryContainer,
+                                ),
+                              ),
+                            ),
+                          Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            destination.isEmpty
+                                ? 'View your booking'
+                                : destination,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
+                if (progress != null) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      for (var i = 0; i < 5; i++)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Container(
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: i <= progress!
+                                    ? colors.primary
+                                    : colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.local_shipping_outlined,
+                        color: colors.primary,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
-    ));
+    );
+  }
+}
+
+// Keep the approved home palette local to this screen.
+class _HomeTheme extends StatelessWidget {
+  const _HomeTheme({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context);
+    final dark = base.brightness == Brightness.dark;
+    final primary = dark ? const Color(0xFF78D6A1) : const Color(0xFF00783E);
+    final onPrimary = dark ? const Color(0xFF073A22) : Colors.white;
+    final scheme = base.colorScheme.copyWith(
+      primary: primary,
+      onPrimary: onPrimary,
+      primaryContainer: dark
+          ? const Color(0xFF173D2D)
+          : const Color(0xFFE3F1E8),
+      onPrimaryContainer: dark
+          ? const Color(0xFFC7EFD6)
+          : const Color(0xFF123E2A),
+      surface: dark ? base.colorScheme.surface : Colors.white,
+      surfaceContainerLow: dark
+          ? base.colorScheme.surfaceContainerLow
+          : Colors.white,
+      outlineVariant: dark
+          ? base.colorScheme.outlineVariant
+          : const Color(0xFFE5EBE7),
+    );
+    return Theme(
+      data: base.copyWith(
+        colorScheme: scheme,
+        textButtonTheme: TextButtonThemeData(
+          style: base.textButtonTheme.style?.copyWith(
+            foregroundColor: WidgetStatePropertyAll(primary),
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: base.filledButtonTheme.style?.copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? primary.withValues(alpha: .12)
+                  : primary,
+            ),
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? primary.withValues(alpha: .5)
+                  : onPrimary,
+            ),
+          ),
+        ),
+      ),
+      child: child,
+    );
   }
 }

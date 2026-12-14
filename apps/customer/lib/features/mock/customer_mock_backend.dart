@@ -775,6 +775,14 @@ class CustomerMockBackend extends ChangeNotifier {
     if (path.endsWith('/substitution-cases')) {
       return empty ? <Object>[] : substitutionCases.values.toList();
     }
+    if (path.endsWith('/branch-ratings')) {
+      return {
+        'items': empty ? <Object>[] : [
+          for (final branch in (query['branch_ids'] ?? '').split(',').where((id) => id.isNotEmpty))
+            {'branch_id': branch, 'average': branch.endsWith('1') ? 4.8 : 4.6, 'count': branch.endsWith('1') ? 120 : 84},
+        ],
+      };
+    }
     if (path.endsWith('/branches')) {
       return {
         'storefronts': empty
