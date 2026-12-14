@@ -214,20 +214,29 @@ class _CustomerAppState extends State<CustomerApp> {
               child = ChatHubScope(hub: _chat, child: child);
               final backend = _mockBackend;
               if (backend == null) {
-                if (kReleaseMode || widget.onSourceChanged == null) return child;
-                return Stack(children: [
-                  child,
-                  Positioned(right: 12, bottom: MediaQuery.paddingOf(context).bottom + 84,
-                    child: Material(
-                      borderRadius: BorderRadius.circular(24),
-                      child: IconButton(
-                        tooltip: 'Switch to mock data',
-                        icon: const Icon(Icons.science_outlined),
-                        onPressed: () => widget.onSourceChanged?.call(true),
+                if (kReleaseMode || widget.onSourceChanged == null)
+                  return child;
+                return Stack(
+                  children: [
+                    child,
+                    Positioned(
+                      right: 12,
+                      bottom: MediaQuery.paddingOf(context).bottom + 84,
+                      child: Material(
+                        borderRadius: BorderRadius.circular(24),
+                        child: IconButton(
+                          // This button sits above Navigator; a Tooltip here has
+                          // no Overlay ancestor. Keep its label in semantics instead.
+                          icon: const Icon(
+                            Icons.science_outlined,
+                            semanticLabel: 'Switch to mock data',
+                          ),
+                          onPressed: () => widget.onSourceChanged?.call(true),
+                        ),
                       ),
                     ),
-                  ),
-                ]);
+                  ],
+                );
               }
               return CustomerMockScope(
                 backend: backend,
@@ -251,7 +260,9 @@ class _CustomerAppState extends State<CustomerApp> {
                               _navigatorKey.currentContext!,
                               backend,
                               onReplay: widget.onReplay,
-                              onLive: widget.onSourceChanged == null ? null : () => widget.onSourceChanged?.call(false),
+                              onLive: widget.onSourceChanged == null
+                                  ? null
+                                  : () => widget.onSourceChanged?.call(false),
                               onRefresh: () {
                                 _haulingController.pokeRefresh();
                                 _dispatchController.pokeRefresh();

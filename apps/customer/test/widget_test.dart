@@ -258,10 +258,14 @@ void main() {
       mediaUploadService: _FakeMediaUploadService(),
     );
 
-    await tester.pumpWidget(CustomerApp(controller: controller));
+    await tester.pumpWidget(
+      CustomerApp(controller: controller, onSourceChanged: (_) {}),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Home'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-book-ride')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('Switch to mock data'), findsOneWidget);
   });
 }

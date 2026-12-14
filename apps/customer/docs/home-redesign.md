@@ -27,3 +27,6 @@ An installed-device review and Live backend verification must be reported separa
 - A debug browser preview build succeeded. The headless browser did not reach the home screen within the runtime check, so browser runtime acceptance is not counted as passed. This is not an Android installation or a Live backend acceptance test.
 - Targeted static analysis did not finish; it is not counted as passed. The Flutter test compilation and the 18 automated checks above did finish successfully.
 - The 16 image assets were pushed in commit `ba35bc05`. All redesign fixes remain on `feature/customer-home-redesign`; staging has not been merged or pushed.
+
+- Android debug update installed on the connected TECNO KM7. The Live-mode debug switch no longer creates an Overlay/Tooltip error; a regression test covers its rendering. Live home showed the preserved David profile and recent order. Mock home rendered with local data; returning to Live restored the original account. No real orders or payments were made during this review.
+- Live recommendations and regular baskets displayed load errors on the phone; those backend integrations are not accepted as passed. Staging remains unchanged.
