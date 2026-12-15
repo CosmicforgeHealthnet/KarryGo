@@ -940,11 +940,16 @@ void main() {
       });
       await tester.pump();
       if (screen.$1 == 'commerce-ui-cart_screen-shop') {
+        // The cart photo loads from the shop catalogue in the background.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)),
+        );
+        await tester.pump();
         expect(
           find.byWidgetPredicate(
             (w) =>
                 w is FoodPhoto &&
-                w.refs.contains('assets/food/grocery-photography.png#produce'),
+                w.refs.contains('assets/home/red-apples.webp'),
           ),
           findsOneWidget,
           reason:
