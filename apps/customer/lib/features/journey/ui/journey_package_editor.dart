@@ -196,7 +196,12 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                     ('medium', 'Medium', 33.0, 'Shoebox size'),
                     ('large', 'Large', 41.0, 'Box or carton'),
                     if (widget.extraLarge)
-                      ('extraLarge', 'Extra large', 45.0, 'Suitcase or bigger'),
+                      (
+                        'extra_large',
+                        'Extra large',
+                        45.0,
+                        'Suitcase or bigger',
+                      ),
                   ])
                     SizedBox(
                       width: large

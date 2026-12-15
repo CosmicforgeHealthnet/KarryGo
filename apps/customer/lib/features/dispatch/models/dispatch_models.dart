@@ -109,6 +109,13 @@ enum PackageSizeOption {
   /// The server's spelling.
   String get wire => this == extraLarge ? 'extra_large' : name;
 
+  static PackageSizeOption? fromWire(String wire) {
+    for (final o in PackageSizeOption.values) {
+      if (o.wire == wire) return o;
+    }
+    return null;
+  }
+
   static PackageSizeOption? fromName(String name) {
     for (final o in PackageSizeOption.values) {
       if (o.name == name) return o;

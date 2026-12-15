@@ -64,11 +64,12 @@ void main() {
     );
   }
 
-  test('the flow opens on the ride-versus-package choice', () {
+  test('the taxi icon opens straight to a passenger ride', () {
     final c = buildController();
     expect(c.state.status, TaxiFlowStatus.idle);
     c.startTaxiFlow();
-    expect(c.state.status, TaxiFlowStatus.modeSelection);
+    expect(c.state.status, TaxiFlowStatus.locationEntry);
+    expect(c.state.rideMode, TaxiRideMode.ride);
   });
 
   test('choosing a mode advances to location entry and records the mode', () {

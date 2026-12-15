@@ -864,8 +864,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('home-book-ride')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ride'));
-      await tester.pumpAndSettle();
       expect(find.text('12 Admiralty Way, Lekki, Lagos'), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('See available rides'));

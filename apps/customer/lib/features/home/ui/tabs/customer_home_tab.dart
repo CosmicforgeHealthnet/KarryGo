@@ -224,6 +224,17 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
   /// Send parcel chose a car: close the bike flow and continue the same
   /// parcel as a Taxi parcel ride in the chosen class.
   void _sendParcelByCar(BuildContext context, ParcelOption option) {
+    final ride = taxiController.state.activeBooking;
+    if (ride != null && !ride.status.isTerminal) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'You already have a taxi trip in progress. Finish it first, or choose Bike.',
+          ),
+        ),
+      );
+      return;
+    }
     final s = dispatchController.state;
     Navigator.of(context).pop();
     dispatchController.reset();

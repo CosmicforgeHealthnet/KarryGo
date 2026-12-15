@@ -37,7 +37,7 @@ class DispatchPackageInfoView extends StatelessWidget {
       initial: PackageDraft(
         description: s.packageDesc,
         type: s.packageType,
-        size: s.packageSize?.name ?? '',
+        size: s.packageSize?.wire ?? '',
         name: s.receiverName,
         phone: s.receiverPhone,
         fragile: s.isFragile,
@@ -54,8 +54,9 @@ class DispatchPackageInfoView extends StatelessWidget {
           controller.setPackageDesc(d.description);
         }
         if (d.type != s.packageType) controller.setPackageType(d.type);
-        if (d.size != s.packageSize?.name && d.size.isNotEmpty) {
-          controller.setPackageSize(PackageSizeOption.values.byName(d.size));
+        final size = PackageSizeOption.fromWire(d.size);
+        if (size != null && size != s.packageSize) {
+          controller.setPackageSize(size);
         }
         if (d.name != s.receiverName) controller.setReceiverName(d.name);
         if (d.phone != s.receiverPhone) controller.setReceiverPhone(d.phone);

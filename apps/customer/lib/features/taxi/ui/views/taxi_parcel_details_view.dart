@@ -22,6 +22,7 @@ class TaxiParcelDetailsView extends StatelessWidget {
         phone: s.receiverPhone,
         fragile: s.isFragile,
       ),
+      extraLarge: true,
       onBack: controller.backToFareSelection,
       onContinue: controller.proceedFromParcelDetails,
       busy: s.isLoading,

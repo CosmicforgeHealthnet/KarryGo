@@ -34,6 +34,7 @@ class DispatchFlowScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    controller.carChoiceEnabled = onSendByCar != null;
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
