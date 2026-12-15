@@ -21,11 +21,20 @@ func TestRecommend(t *testing.T) {
 		{Mode: "car", Fits: true, Available: true, FareKobo: 250000},
 	}
 	if got := recommend(opts, false); got != 0 {
-		t.Fatalf("cheapest fitting is bike, got %d", got)
+		t.Fatalf("a free bike comes first, got %d", got)
+	}
+	opts[0].FareKobo = 900000
+	if got := recommend(opts, false); got != 0 {
+		t.Fatalf("bike first even when a car is cheaper, got %d", got)
 	}
 	if got := recommend(opts, true); got != 2 {
 		t.Fatalf("fragile prefers cheapest car, got %d", got)
 	}
+	opts[1].Available, opts[2].Available = false, false
+	if got := recommend(opts, true); got != 0 {
+		t.Fatalf("fragile with no free car falls back to bike, got %d", got)
+	}
+	opts[1].Available, opts[2].Available = true, true
 	opts[0].Fits = false
 	if got := recommend(opts, false); got != 2 {
 		t.Fatalf("bike does not fit, got %d", got)

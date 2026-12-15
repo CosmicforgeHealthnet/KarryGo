@@ -191,28 +191,24 @@ func (h *Handler) ParcelOptions(c *gin.Context) {
 	apiresponse.RespondSuccess(c, http.StatusOK, "Parcel options priced.", out)
 }
 
-// recommend picks the cheapest option that can carry the parcel. A fragile
-// parcel prefers a car: it rides enclosed instead of in a box on a bike.
+// recommend picks the bike whenever it can carry the parcel and a rider is
+// free: parcels are a bike job first. A fragile parcel, or one a bike cannot
+// take, gets the cheapest free car instead. -1 when nothing is free.
 func recommend(options []ParcelOption, fragile bool) int {
-	best := -1
+	bike, car := -1, -1
 	for i, o := range options {
 		if !o.Fits || !o.Available {
 			continue
 		}
-		if best == -1 {
-			best = i
-			continue
+		if o.Mode == "bike" && bike == -1 {
+			bike = i
 		}
-		b := options[best]
-		if fragile && b.Mode != o.Mode {
-			if o.Mode == "car" {
-				best = i
-			}
-			continue
-		}
-		if o.FareKobo < b.FareKobo {
-			best = i
+		if o.Mode == "car" && (car == -1 || o.FareKobo < options[car].FareKobo) {
+			car = i
 		}
 	}
-	return best
+	if bike != -1 && (!fragile || car == -1) {
+		return bike
+	}
+	return car
 }
