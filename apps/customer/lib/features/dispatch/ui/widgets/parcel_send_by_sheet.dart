@@ -94,6 +94,16 @@ class _SendBySheetState extends State<_SendBySheet> {
                               ? () => setState(() => _selected = i)
                               : null,
                         ),
+                      if (!data.options.any((o) => o.canChoose))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'No riders or drivers are free near your pickup right now. Try again in a few minutes.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        ),
                       if (data.carError.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
