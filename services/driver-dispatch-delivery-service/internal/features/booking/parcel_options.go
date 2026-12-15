@@ -159,8 +159,17 @@ func (h *Handler) ParcelOptions(c *gin.Context) {
 		return
 	}
 	fits, reason := bikeFit(in)
+	// A bike is only offered when a rider is near the pickup. An unreadable
+	// rider index fails open, the same as Taxi: one empty search is better
+	// than hiding every bike during a blip.
+	bikeAvailable := fits
+	if fits {
+		if riders, err := h.service.CheckAvailability(c.Request.Context(), in.PickupLat, in.PickupLng); err == nil {
+			bikeAvailable = riders.Available
+		}
+	}
 	out := ParcelOptionsResponse{Recommended: -1, Options: []ParcelOption{{
-		Mode: "bike", Label: "Bike", Fits: fits, Reason: reason, Available: fits,
+		Mode: "bike", Label: "Bike", Fits: fits, Reason: reason, Available: bikeAvailable,
 		FareKobo: bike.FareEstimateKobo, DistanceKm: bike.DistanceKM, ETA: bike.ETA,
 	}}}
 
