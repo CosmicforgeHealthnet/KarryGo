@@ -62,6 +62,31 @@ class DispatchApi {
     return DispatchFareEstimate.fromJson(data);
   }
 
+  /// Prices the parcel by bike and by car in one call.
+  Future<ParcelOptions> parcelOptions({
+    required double pickupLat,
+    required double pickupLng,
+    required double dropoffLat,
+    required double dropoffLng,
+    required String packageSize,
+    double weightKg = 0,
+    bool isFragile = false,
+  }) async => ParcelOptions.fromJson(
+    await _sendJson(
+      'POST',
+      '/parcel-options',
+      body: {
+        'pickup_lat': pickupLat,
+        'pickup_lng': pickupLng,
+        'dropoff_lat': dropoffLat,
+        'dropoff_lng': dropoffLng,
+        'package_size': packageSize,
+        'weight_kg': weightKg,
+        'is_fragile': isFragile,
+      },
+    ),
+  );
+
   // ─── Rider info (for customer display) ─────────────────────────────────────
 
   String riderAvatarUrl(String bookingId) =>

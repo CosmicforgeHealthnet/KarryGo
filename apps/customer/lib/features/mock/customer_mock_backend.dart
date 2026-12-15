@@ -6,7 +6,9 @@ import '../onboarding/data/onboarding_preview_client.dart';
 /// Shared in-memory backend for the real API clients. Never delegates to a
 /// network client; unsupported requests fail visibly instead of escaping Mock.
 class CustomerMockBackend extends ChangeNotifier {
-  final auth = OnboardingPreviewClient(initialPhotoUrl: 'assets/home/mock-customer-ada.png');
+  final auth = OnboardingPreviewClient(
+    initialPhotoUrl: 'assets/home/mock-customer-ada.png',
+  );
   bool empty = false, unavailable = false, lowBalance = false, offline = false;
   String? failNextService;
   Duration latency = const Duration(milliseconds: 450);
@@ -57,46 +59,113 @@ class CustomerMockBackend extends ChangeNotifier {
     parcel['provider_id'] = 'driver-1';
     bookings['dispatch/${parcel['id']}'] = parcel;
     seedHomeOrders();
-    recurringBaskets['weekly-essentials'] = {'template_id': 'weekly-essentials', 'name': 'Weekly essentials', 'currency': 'NGN', 'address_ref': 'home', 'requirements': [{'ref': 'eggs', 'product_ref': 'product-3', 'quantity': 1}, {'ref': 'bread', 'product_ref': 'product-1', 'quantity': 1}], 'cadence': 'WEEKLY', 'timezone': 'Africa/Lagos', 'local_hour': 9, 'local_minute': 0, 'weekday': 1, 'approval_policy': 'ALWAYS_ASK', 'objective': 'VALUE', 'enabled': true, 'version': 1};
+    recurringBaskets['weekly-essentials'] = {
+      'template_id': 'weekly-essentials',
+      'name': 'Weekly essentials',
+      'currency': 'NGN',
+      'address_ref': 'home',
+      'requirements': [
+        {'ref': 'eggs', 'product_ref': 'product-3', 'quantity': 1},
+        {'ref': 'bread', 'product_ref': 'product-1', 'quantity': 1},
+      ],
+      'cadence': 'WEEKLY',
+      'timezone': 'Africa/Lagos',
+      'local_hour': 9,
+      'local_minute': 0,
+      'weekday': 1,
+      'approval_policy': 'ALWAYS_ASK',
+      'objective': 'VALUE',
+      'enabled': true,
+      'version': 1,
+    };
   }
 
   void seedHomeOrders() {
     for (final entry in [
-      ('preview-food', 'FOOD', 'food-1', 'Jollof Rice & Chicken', 'food-item-0', 'jollof-chicken', 300000, 'COMPLETED'),
-      ('preview-shop', 'SHOP', 'shop-1', 'Bread & Milk', 'product-1', 'bread-milk', 240000, 'COMPLETED'),
-      ('preview-active', 'FOOD', 'food-1', 'Beef Shawarma', 'food-item-1', 'beef-shawarma', 450000, 'IN_PROGRESS'),
+      (
+        'preview-food',
+        'FOOD',
+        'food-1',
+        'Jollof Rice & Chicken',
+        'food-item-0',
+        'jollof-chicken',
+        300000,
+        'COMPLETED',
+      ),
+      (
+        'preview-shop',
+        'SHOP',
+        'shop-1',
+        'Bread & Milk',
+        'product-1',
+        'bread-milk',
+        240000,
+        'COMPLETED',
+      ),
+      (
+        'preview-active',
+        'FOOD',
+        'food-1',
+        'Beef Shawarma',
+        'food-item-1',
+        'beef-shawarma',
+        450000,
+        'IN_PROGRESS',
+      ),
     ]) {
-      orders.putIfAbsent(entry.$1, () => {
-        'parent_order_id': entry.$1,
-        'domain': entry.$2,
-        'currency': 'NGN',
-        'state': entry.$8,
-        'customer_approved_total_minor': entry.$7 + 80000,
-        'product_subtotal_minor': entry.$7,
-        'delivery_subtotal_minor': 80000,
-        'address_snapshot': {'title': 'Home', 'address': locations.first['address']},
-        'created_at': DateTime.now().subtract(Duration(days: entry.$1 == 'preview-food' ? 1 : entry.$1 == 'preview-shop' ? 3 : 0)).toUtc().toIso8601String(),
-        'vendor_orders': [{
-          'id': 'vendor-${entry.$1}',
-          'vendor_order_id': 'vendor-${entry.$1}',
-          'business_id': 'business-1',
-          'branch_id': entry.$3,
-          'status': entry.$8 == 'COMPLETED' ? 'DELIVERED' : 'PREPARING',
-          'version': 1,
-          'customer_payable_minor': entry.$7 + 80000,
-          'lines': [{
-            'id': 'line-${entry.$1}',
-            'item_name': entry.$4,
-            'item_ref': entry.$5,
-            'quantity': 1,
-            'quoted_total_minor': entry.$7,
-            'unit_price_minor': entry.$7,
-            'image_urls': ['assets/home/${entry.$6}.webp'],
-          }],
-        }],
-      });
+      orders.putIfAbsent(
+        entry.$1,
+        () => {
+          'parent_order_id': entry.$1,
+          'domain': entry.$2,
+          'currency': 'NGN',
+          'state': entry.$8,
+          'customer_approved_total_minor': entry.$7 + 80000,
+          'product_subtotal_minor': entry.$7,
+          'delivery_subtotal_minor': 80000,
+          'address_snapshot': {
+            'title': 'Home',
+            'address': locations.first['address'],
+          },
+          'created_at': DateTime.now()
+              .subtract(
+                Duration(
+                  days: entry.$1 == 'preview-food'
+                      ? 1
+                      : entry.$1 == 'preview-shop'
+                      ? 3
+                      : 0,
+                ),
+              )
+              .toUtc()
+              .toIso8601String(),
+          'vendor_orders': [
+            {
+              'id': 'vendor-${entry.$1}',
+              'vendor_order_id': 'vendor-${entry.$1}',
+              'business_id': 'business-1',
+              'branch_id': entry.$3,
+              'status': entry.$8 == 'COMPLETED' ? 'DELIVERED' : 'PREPARING',
+              'version': 1,
+              'customer_payable_minor': entry.$7 + 80000,
+              'lines': [
+                {
+                  'id': 'line-${entry.$1}',
+                  'item_name': entry.$4,
+                  'item_ref': entry.$5,
+                  'quantity': 1,
+                  'quoted_total_minor': entry.$7,
+                  'unit_price_minor': entry.$7,
+                  'image_urls': ['assets/home/${entry.$6}.webp'],
+                },
+              ],
+            },
+          ],
+        },
+      );
     }
   }
+
   http.Client client(String service) => _MockClient(this, service);
   void update(void Function() change) {
     change();
@@ -220,7 +289,11 @@ class CustomerMockBackend extends ChangeNotifier {
     'owner_type': 'customer',
     'owner_id': 'mock-customer',
     'currency': 'NGN',
-    'available_kobo': empty ? 0 : lowBalance ? 10000 : balance,
+    'available_kobo': empty
+        ? 0
+        : lowBalance
+        ? 10000
+        : balance,
     'escrow_kobo': 0,
     'pending_kobo': 0,
   };
@@ -253,7 +326,8 @@ class CustomerMockBackend extends ChangeNotifier {
         ? <String, dynamic>{}
         : Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
     await Future<void>.delayed(latency);
-    if (offline) throw http.ClientException('Simulated offline connection', request.url);
+    if (offline)
+      throw http.ClientException('Simulated offline connection', request.url);
     if (failNextService == service) {
       failNextService = null;
       notifyListeners();
@@ -326,17 +400,36 @@ class CustomerMockBackend extends ChangeNotifier {
       } else if (path.endsWith('/devices')) {
         data = {};
       }
-    } else if (service == 'referrals' && method == 'GET' && path.endsWith('/me/dashboard')) {
+    } else if (service == 'referrals' &&
+        method == 'GET' &&
+        path.endsWith('/me/dashboard')) {
       data = {
-        'code': 'PREVIEW-KARRYAM', 'share_link': '', 'status': 'active',
+        'code': 'PREVIEW-KARRYAM',
+        'share_link': '',
+        'status': 'active',
         'qualified_customer_referrals': empty ? 0 : 1,
         'power_user': false,
-        'earnings': {'net_kobo': empty ? 0 : 50000, 'pending_kobo': empty ? 0 : 50000},
+        'earnings': {
+          'net_kobo': empty ? 0 : 50000,
+          'pending_kobo': empty ? 0 : 50000,
+        },
         'rules': {'customer_referral_bonus_kobo': 50000},
-        'referrals': empty ? [] : [
-          {'kind': 'customer', 'stage': 'qualified', 'joined_at': now(), 'earned_kobo': 50000},
-          {'kind': 'customer', 'stage': 'signed_up', 'joined_at': now(), 'earned_kobo': 0},
-        ],
+        'referrals': empty
+            ? []
+            : [
+                {
+                  'kind': 'customer',
+                  'stage': 'qualified',
+                  'joined_at': now(),
+                  'earned_kobo': 50000,
+                },
+                {
+                  'kind': 'customer',
+                  'stage': 'signed_up',
+                  'joined_at': now(),
+                  'earned_kobo': 0,
+                },
+              ],
       };
     } else if (service == 'wallet') {
       if (path.endsWith('/wallets/me')) {
@@ -436,6 +529,41 @@ class CustomerMockBackend extends ChangeNotifier {
               'max_passengers': 4,
             },
           ],
+        };
+      } else if (path.endsWith('/parcel-options')) {
+        data = {
+          'options': [
+            {
+              'mode': 'bike',
+              'label': 'Bike',
+              'fits': true,
+              'available': true,
+              'fare_kobo': 250000,
+              'distance_km': 8.4,
+              'eta': '25 min',
+            },
+            {
+              'mode': 'car',
+              'vehicle_class': 'economy',
+              'label': 'Economy',
+              'fits': true,
+              'available': true,
+              'fare_kobo': 420000,
+              'distance_km': 8.4,
+              'duration_min': 22,
+            },
+            {
+              'mode': 'car',
+              'vehicle_class': 'comfort',
+              'label': 'Comfort',
+              'fits': true,
+              'available': true,
+              'fare_kobo': 560000,
+              'distance_km': 8.4,
+              'duration_min': 22,
+            },
+          ],
+          'recommended': 0,
         };
       } else if (path.endsWith('/estimate')) {
         data = {
@@ -711,7 +839,8 @@ class CustomerMockBackend extends ChangeNotifier {
     Map<String, String> query,
   ) {
     if (path.endsWith('/basket/recurring')) {
-      if (method == 'GET') return {'templates': empty ? [] : recurringBaskets.values.toList()};
+      if (method == 'GET')
+        return {'templates': empty ? [] : recurringBaskets.values.toList()};
       if (method == 'POST') {
         final key = id('basket');
         return recurringBaskets[key] = {...b, 'template_id': key, 'version': 1};
@@ -723,7 +852,12 @@ class CustomerMockBackend extends ChangeNotifier {
       final basket = recurringBaskets[key];
       if (basket == null) return null;
       if (path.endsWith('/occurrences')) return {'occurrences': []};
-      if (path.endsWith('/generate')) return {'generation_id': id('run'), 'state': 'UNFULFILLABLE', 'reason': 'Preview only: no real scheduled order was created.'};
+      if (path.endsWith('/generate'))
+        return {
+          'generation_id': id('run'),
+          'state': 'UNFULFILLABLE',
+          'reason': 'Preview only: no real scheduled order was created.',
+        };
       if (method == 'PUT') {
         basket.addAll(b);
         basket['version'] = (basket['version'] as int) + 1;
@@ -777,10 +911,19 @@ class CustomerMockBackend extends ChangeNotifier {
     }
     if (path.endsWith('/branch-ratings')) {
       return {
-        'items': empty ? <Object>[] : [
-          for (final branch in (query['branch_ids'] ?? '').split(',').where((id) => id.isNotEmpty))
-            {'branch_id': branch, 'average': branch.endsWith('1') ? 4.8 : 4.6, 'count': branch.endsWith('1') ? 120 : 84},
-        ],
+        'items': empty
+            ? <Object>[]
+            : [
+                for (final branch
+                    in (query['branch_ids'] ?? '')
+                        .split(',')
+                        .where((id) => id.isNotEmpty))
+                  {
+                    'branch_id': branch,
+                    'average': branch.endsWith('1') ? 4.8 : 4.6,
+                    'count': branch.endsWith('1') ? 120 : 84,
+                  },
+              ],
       };
     }
     if (path.endsWith('/branches')) {
@@ -798,7 +941,9 @@ class CustomerMockBackend extends ChangeNotifier {
                         : (i == 1 ? 'Neighbourhood Market' : 'Daily Basket'),
                     if (!food)
                       'media_refs': [
-                        i == 1 ? 'assets/home/grocery-store.webp' : 'assets/home/daily-basket.webp',
+                        i == 1
+                            ? 'assets/home/grocery-store.webp'
+                            : 'assets/home/daily-basket.webp',
                       ],
                     'description': food
                         ? 'Freshly cooked favourites.'
@@ -984,23 +1129,29 @@ class CustomerMockBackend extends ChangeNotifier {
       final names = food ? foodNames : shopNames;
       final term = (query['q'] ?? query['query'] ?? '').toLowerCase();
       return {
-        'hits': empty ? [] : [
-          for (var i = 0; i < names.length; i++)
-            if (names[i].toLowerCase().contains(term))
-              {
-                'branch_ref': food ? 'food-1' : 'shop-1',
-                if (food) 'food_item_ref': 'food-item-$i',
-                if (!food) 'product_ref': 'product-$i',
-                'name': names[i],
-                'brand': food ? 'The Lunch Room' : 'Neighbourhood Market',
-                'price_minor': food ? [300000, 450000, 50000, 150000][i] : (i + 1) * 120000,
-                'distance_meters': 600,
-                'availability_status': unavailable ? 'UNAVAILABLE' : 'AVAILABLE',
-                'image_urls': [
-                  'assets/home/${(food ? ['jollof-chicken', 'beef-shawarma', 'water', 'orange-juice'] : ['red-apples', 'bread-milk', 'orange-juice', 'fresh-eggs'])[i]}.webp',
-                ],
-              },
-        ],
+        'hits': empty
+            ? []
+            : [
+                for (var i = 0; i < names.length; i++)
+                  if (names[i].toLowerCase().contains(term))
+                    {
+                      'branch_ref': food ? 'food-1' : 'shop-1',
+                      if (food) 'food_item_ref': 'food-item-$i',
+                      if (!food) 'product_ref': 'product-$i',
+                      'name': names[i],
+                      'brand': food ? 'The Lunch Room' : 'Neighbourhood Market',
+                      'price_minor': food
+                          ? [300000, 450000, 50000, 150000][i]
+                          : (i + 1) * 120000,
+                      'distance_meters': 600,
+                      'availability_status': unavailable
+                          ? 'UNAVAILABLE'
+                          : 'AVAILABLE',
+                      'image_urls': [
+                        'assets/home/${(food ? ['jollof-chicken', 'beef-shawarma', 'water', 'orange-juice'] : ['red-apples', 'bread-milk', 'orange-juice', 'fresh-eggs'])[i]}.webp',
+                      ],
+                    },
+              ],
       };
     }
     if (path.endsWith('/carts') && method == 'POST') {

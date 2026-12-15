@@ -15,6 +15,7 @@ import '../../../commerce/state/commerce_controller.dart';
 import '../../../commerce/ui/commerce_home_screen.dart';
 import '../../../commerce/ui/commerce_search_screen.dart';
 import '../../../commerce/ui/commerce_scope.dart';
+import '../../../dispatch/models/dispatch_models.dart' show ParcelOption;
 import '../../../dispatch/state/dispatch_booking_controller.dart';
 import '../../../dispatch/ui/dispatch_flow_screen.dart';
 import '../../../hauling/data/places_api.dart';
@@ -214,9 +215,34 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
         builder: (_) => DispatchFlowScreen(
           controller: dispatchController,
           placesApi: placesApi,
+          onSendByCar: (option) => _sendParcelByCar(context, option),
         ),
       ),
     );
+  }
+
+  /// Send parcel chose a car: close the bike flow and continue the same
+  /// parcel as a Taxi parcel ride in the chosen class.
+  void _sendParcelByCar(BuildContext context, ParcelOption option) {
+    final s = dispatchController.state;
+    Navigator.of(context).pop();
+    dispatchController.reset();
+    taxiController.startParcelByCar(
+      pickupAddress: s.pickupAddress,
+      pickupLat: s.pickupLat,
+      pickupLng: s.pickupLng,
+      dropoffAddress: s.dropoffAddress,
+      dropoffLat: s.dropoffLat,
+      dropoffLng: s.dropoffLng,
+      packageDesc: s.packageDesc,
+      packageType: s.packageType,
+      packageSize: s.packageSize?.wire ?? '',
+      isFragile: s.isFragile,
+      receiverName: s.receiverName,
+      receiverPhone: s.receiverPhone,
+      vehicleClass: option.vehicleClass,
+    );
+    _openTaxiFlow(context);
   }
 
   void _openHaulingFlow(BuildContext context) {

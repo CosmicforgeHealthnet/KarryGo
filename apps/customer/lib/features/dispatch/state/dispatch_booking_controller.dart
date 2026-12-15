@@ -515,7 +515,7 @@ class DispatchBookingController extends ChangeNotifier {
           pickupLng: _state.pickupLng,
           dropoffLat: _state.dropoffLat,
           dropoffLng: _state.dropoffLng,
-          packageSize: _state.packageSize?.name ?? 'small',
+          packageSize: _state.packageSize?.wire ?? 'small',
           serviceTier: _state.serviceTier.name,
         )
         .then((estimate) {
@@ -542,6 +542,17 @@ class DispatchBookingController extends ChangeNotifier {
 
   void setReceiverName(String v) => _emit(_state.copyWith(receiverName: v));
   void setReceiverPhone(String v) => _emit(_state.copyWith(receiverPhone: v));
+
+  /// Bike and car prices for the parcel as entered, for the send-by choice.
+  Future<ParcelOptions> loadParcelOptions() => _api.parcelOptions(
+    pickupLat: _state.pickupLat,
+    pickupLng: _state.pickupLng,
+    dropoffLat: _state.dropoffLat,
+    dropoffLng: _state.dropoffLng,
+    packageSize: _state.packageSize?.wire ?? 'small',
+    weightKg: _state.packageWeight,
+    isFragile: _state.isFragile,
+  );
 
   void proceedFromPackageInfoToPayment() {
     initiatePayment();
@@ -626,7 +637,7 @@ class DispatchBookingController extends ChangeNotifier {
         pickupLng: _state.pickupLng,
         dropoffLat: _state.dropoffLat,
         dropoffLng: _state.dropoffLng,
-        packageSize: _state.packageSize?.name ?? 'small',
+        packageSize: _state.packageSize?.wire ?? 'small',
         serviceTier: _state.serviceTier.name,
       );
 
@@ -722,7 +733,7 @@ class DispatchBookingController extends ChangeNotifier {
         packageDesc: _state.packageDesc,
         packageWeight: _state.packageWeight,
         packageType: _state.packageType,
-        packageSize: _state.packageSize?.name ?? 'small',
+        packageSize: _state.packageSize?.wire ?? 'small',
         isFragile: _state.isFragile,
         serviceTier: _state.serviceTier.name,
         paymentMethod: 'wallet',

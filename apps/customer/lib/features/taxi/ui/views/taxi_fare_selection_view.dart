@@ -79,86 +79,100 @@ class _RideOption extends StatelessWidget {
         // information, the ride itself is not currently bookable.
         opacity: tile.available ? 1 : .55,
         child: AnimatedContainer(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
-        decoration: BoxDecoration(
-          color: customerColor(
-            context,
-            selected ? const Color(0xFFE1F2E8) : Colors.white,
-            role: CustomerColorRole.surface,
-          ),
-          borderRadius: BorderRadius.circular(25),
-          border: Border.all(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          decoration: BoxDecoration(
             color: customerColor(
               context,
-              selected ? const Color(0xFF3DAD90) : const Color(0xFFDBE5DE),
-              role: CustomerColorRole.border,
+              selected ? const Color(0xFFE1F2E8) : Colors.white,
+              role: CustomerColorRole.surface,
             ),
-            width: selected ? 1.8 : 1,
-          ),
-        ),
-        child: Material(
-          color: customerColor(
-            context,
-            Colors.transparent,
-            role: CustomerColorRole.surface,
-          ),
-          child: InkWell(
-            onTap: tile.available ? onTap : null,
             borderRadius: BorderRadius.circular(25),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tile.label,
-                              style: TextStyle(
-                                fontSize: 23,
-                                fontWeight: FontWeight.w700,
-                                color: customerColor(
-                                  context,
-                                  journeyInk,
-                                  role: CustomerColorRole.foreground,
+            border: Border.all(
+              color: customerColor(
+                context,
+                selected ? const Color(0xFF3DAD90) : const Color(0xFFDBE5DE),
+                role: CustomerColorRole.border,
+              ),
+              width: selected ? 1.8 : 1,
+            ),
+          ),
+          child: Material(
+            color: customerColor(
+              context,
+              Colors.transparent,
+              role: CustomerColorRole.surface,
+            ),
+            child: InkWell(
+              onTap: tile.available ? onTap : null,
+              borderRadius: BorderRadius.circular(25),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tile.label,
+                                style: TextStyle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w700,
+                                  color: customerColor(
+                                    context,
+                                    journeyInk,
+                                    role: CustomerColorRole.foreground,
+                                  ),
+                                  letterSpacing: -.6,
                                 ),
-                                letterSpacing: -.6,
                               ),
-                            ),
-                            const SizedBox(height: 9),
-                            Text(
-                              formatKobo(tile.fareKobo),
-                              style: TextStyle(
-                                fontSize: 23,
-                                fontWeight: FontWeight.w700,
-                                color: customerColor(
-                                  context,
-                                  journeyInk,
-                                  role: CustomerColorRole.foreground,
+                              const SizedBox(height: 9),
+                              Text(
+                                formatKobo(tile.fareKobo),
+                                style: TextStyle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w700,
+                                  color: customerColor(
+                                    context,
+                                    journeyInk,
+                                    role: CustomerColorRole.foreground,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      JourneyVehicleArt(size: 140),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      const CustomerIcon(CustomerSymbol.trips, size: 19),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: Text(
-                          '${tile.distanceKm.toStringAsFixed(1)} km trip',
+                        JourneyVehicleArt(size: 140),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        const CustomerIcon(CustomerSymbol.trips, size: 19),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            '${tile.distanceKm.toStringAsFixed(1)} km trip',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: customerColor(
+                                context,
+                                journeyMuted,
+                                role: CustomerColorRole.foreground,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const CustomerIcon(CustomerSymbol.clock, size: 18),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${tile.durationMin} min',
                           style: TextStyle(
                             fontSize: 14,
                             color: customerColor(
@@ -168,13 +182,27 @@ class _RideOption extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ),
-                      const CustomerIcon(CustomerSymbol.clock, size: 18),
-                      const SizedBox(width: 6),
+                        if (selected && tile.available) ...[
+                          const SizedBox(width: 14),
+                          CustomerIcon(
+                            CustomerSymbol.check,
+                            size: 22,
+                            color: customerColor(
+                              context,
+                              Color(0xFF167C63),
+                              role: CustomerColorRole.foreground,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (!tile.available) ...[
+                      const SizedBox(height: 12),
                       Text(
-                        '${tile.durationMin} min',
+                        'No drivers nearby right now',
                         style: TextStyle(
                           fontSize: 14,
+                          fontWeight: FontWeight.w600,
                           color: customerColor(
                             context,
                             journeyMuted,
@@ -182,40 +210,12 @@ class _RideOption extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (selected && tile.available) ...[
-                        const SizedBox(width: 14),
-                        CustomerIcon(
-                          CustomerSymbol.check,
-                          size: 22,
-                          color: customerColor(
-                            context,
-                            Color(0xFF167C63),
-                            role: CustomerColorRole.foreground,
-                          ),
-                        ),
-                      ],
                     ],
-                  ),
-                  if (!tile.available) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'No drivers nearby right now',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: customerColor(
-                          context,
-                          journeyMuted,
-                          role: CustomerColorRole.foreground,
-                        ),
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
           ),
-        ),
         ),
       ),
     ),

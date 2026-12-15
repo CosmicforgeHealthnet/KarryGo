@@ -27,7 +27,7 @@ class TaxiLocationEntryView extends StatelessWidget {
       onDropoff: (a, lat, lng) =>
           controller.setDropoff(address: a, lat: lat, lng: lng),
       onContinue: controller.checkAvailabilityAndQuote,
-      onBack: controller.backToModeSelection,
+      onBack: () => Navigator.of(context).maybePop(),
       savedLoader: controller.savedLocationsLoader,
       busy: s.isLoading,
       error: s.error,

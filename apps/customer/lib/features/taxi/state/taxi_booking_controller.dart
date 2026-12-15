@@ -369,9 +369,69 @@ class TaxiBookingController extends ChangeNotifier {
       );
     }
 
+    // The taxi icon books a passenger ride. Parcels by car start from Send
+    // parcel (startParcelByCar).
     _emit(
-      _state.copyWith(status: TaxiFlowStatus.modeSelection, clearError: true),
+      _state.copyWith(
+        status: TaxiFlowStatus.locationEntry,
+        rideMode: TaxiRideMode.ride,
+        clearError: true,
+        clearConfirmKey: true,
+      ),
     );
+  }
+
+  /// Send parcel chose a car: carry the parcel over, price the classes, and
+  /// open the parcel details (already filled in) with [vehicleClass] chosen.
+  Future<void> startParcelByCar({
+    required String pickupAddress,
+    required double pickupLat,
+    required double pickupLng,
+    required String dropoffAddress,
+    required double dropoffLat,
+    required double dropoffLng,
+    required String packageDesc,
+    required String packageType,
+    required String packageSize,
+    required bool isFragile,
+    required String receiverName,
+    required String receiverPhone,
+    required String vehicleClass,
+  }) async {
+    if (_state.activeBooking != null &&
+        !_state.activeBooking!.status.isTerminal) {
+      return;
+    }
+    _bumpGeneration();
+    _state =
+        TaxiBookingState(
+          status: TaxiFlowStatus.locationEntry,
+          bookingHistory: _state.bookingHistory,
+          walletBalanceKobo: _state.walletBalanceKobo,
+        ).copyWith(
+          rideMode: TaxiRideMode.parcel,
+          pickupAddress: pickupAddress,
+          pickupLat: pickupLat,
+          pickupLng: pickupLng,
+          dropoffAddress: dropoffAddress,
+          dropoffLat: dropoffLat,
+          dropoffLng: dropoffLng,
+          packageDesc: packageDesc,
+          packageType: packageType,
+          packageSize: packageSize,
+          isFragile: isFragile,
+          receiverName: receiverName,
+          receiverPhone: receiverPhone,
+        );
+    await checkAvailabilityAndQuote();
+    if (_state.status != TaxiFlowStatus.fareSelection) return;
+    for (final tile in _state.fareTiles) {
+      if (tile.vehicleClass == vehicleClass && tile.available) {
+        selectClass(tile);
+        proceedToRideOptions();
+        return;
+      }
+    }
   }
 
   /// Locks in ride-versus-parcel and moves on to where/what.
