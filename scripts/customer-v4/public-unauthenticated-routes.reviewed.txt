@@ -13,6 +13,7 @@ driver-dispatch-delivery-service POST /api/v1/auth/signup/start
 driver-dispatch-delivery-service POST /api/v1/auth/start
 driver-dispatch-delivery-service POST /api/v1/auth/verify
 driver-dispatch-delivery-service POST /api/v1/customer/dispatch/bookings/estimate
+driver-dispatch-delivery-service POST /api/v1/customer/dispatch/parcel-options
 driver-hauling-service GET /api/v1/hauling/customer/bookings/:id/track
 driver-hauling-service GET /api/v1/hauling/truck-products
 driver-hauling-service POST /api/v1/hauling/customer/bookings/estimate
