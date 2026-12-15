@@ -215,6 +215,17 @@ void main() {
             )
             .first,
       );
+      // Bring the row clear of the bottom tab bar before tapping it.
+      await tester.drag(
+        find
+            .descendant(
+              of: find.byType(Scaffold).last,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+        const Offset(0, -240),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Appearance'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Light'));

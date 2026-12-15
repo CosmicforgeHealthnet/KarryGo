@@ -43,6 +43,7 @@ class _CustomerNotificationsTabState extends State<CustomerNotificationsTab> {
       role: CustomerColorRole.surface,
     ),
     body: SafeArea(
+      bottom: false,
       child: AnimatedBuilder(
         animation: widget.controller,
         builder: (context, _) {
@@ -124,7 +125,11 @@ class _CustomerNotificationsTabState extends State<CustomerNotificationsTab> {
               if (controller.isLoading && all.isNotEmpty)
                 LinearProgressIndicator(
                   minHeight: 2,
-                  color: customerColor(context, journeyTeal, role: CustomerColorRole.surface),
+                  color: customerColor(
+                    context,
+                    journeyTeal,
+                    role: CustomerColorRole.surface,
+                  ),
                   backgroundColor: customerColor(
                     context,
                     Color(0xFFE4F3EE),
@@ -133,11 +138,20 @@ class _CustomerNotificationsTabState extends State<CustomerNotificationsTab> {
                 ),
               Expanded(
                 child: RefreshIndicator(
-                  color: customerColor(context, journeyTeal, role: CustomerColorRole.surface),
+                  color: customerColor(
+                    context,
+                    journeyTeal,
+                    role: CustomerColorRole.surface,
+                  ),
                   onRefresh: controller.loadFeed,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+                    padding: EdgeInsets.fromLTRB(
+                      22,
+                      8,
+                      22,
+                      MediaQuery.paddingOf(context).bottom + 28,
+                    ),
                     children: [
                       if (controller.error != null && all.isNotEmpty)
                         JourneyNotice(
@@ -271,7 +285,11 @@ class _AlertCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+        color: customerColor(
+          context,
+          Colors.white,
+          role: CustomerColorRole.surface,
+        ),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: customerColor(
@@ -289,7 +307,11 @@ class _AlertCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
-                  color: customerColor(context, tint, role: CustomerColorRole.surface),
+                  color: customerColor(
+                    context,
+                    tint,
+                    role: CustomerColorRole.surface,
+                  ),
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: CustomerIcon(
@@ -329,7 +351,11 @@ class _AlertCard extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: customerColor(context, const Color(0xFFEDF5EF), role: CustomerColorRole.surface),
+                    color: customerColor(
+                      context,
+                      const Color(0xFFEDF5EF),
+                      role: CustomerColorRole.surface,
+                    ),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -416,7 +442,11 @@ class _FeedState extends StatelessWidget {
           width: 92,
           height: 92,
           decoration: BoxDecoration(
-            color: customerColor(context, failed ? const Color(0xFFFBEEEF) : const Color(0xFFE7F2ED), role: CustomerColorRole.surface),
+            color: customerColor(
+              context,
+              failed ? const Color(0xFFFBEEEF) : const Color(0xFFE7F2ED),
+              role: CustomerColorRole.surface,
+            ),
             borderRadius: BorderRadius.circular(30),
           ),
           child: Center(
@@ -426,7 +456,11 @@ class _FeedState extends StatelessWidget {
                     height: 28,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: customerColor(context, journeyTeal, role: CustomerColorRole.surface),
+                      color: customerColor(
+                        context,
+                        journeyTeal,
+                        role: CustomerColorRole.surface,
+                      ),
                     ),
                   )
                 : CustomerIcon(
