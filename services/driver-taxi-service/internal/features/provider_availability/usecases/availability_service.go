@@ -14,6 +14,7 @@ import (
 	"cosmicforge/logistics/services/taxi-service/internal/vehicleclass"
 	"cosmicforge/logistics/shared/go/apperrors"
 	"cosmicforge/logistics/shared/go/geo"
+	"cosmicforge/logistics/shared/go/logging"
 )
 
 // Heartbeat cadence is server-driven so it can be retuned without an app
@@ -103,8 +104,16 @@ var adminGateMessages = map[string]string{
 	"vehicle_document_invalid":         "This vehicle's documents are not valid. Select another vehicle.",
 }
 
+// PresenceRecorder keeps the durable record of when a driver's app was heard
+// from, which online-time reporting counts instead of the availability state
+// alone (an app that is killed leaves the driver AVAILABLE).
+type PresenceRecorder interface {
+	TouchPresence(ctx context.Context, providerID string, maxGap time.Duration) error
+}
+
 type AvailabilityService struct {
 	admin            AdminInterventionGate
+	presence         PresenceRecorder
 	store            availabilityrepositories.AvailabilityStore
 	operationalState availabilityrepositories.OperationalStateRepository
 	providers        ProviderLookup
@@ -155,6 +164,24 @@ type AvailabilityState struct {
 func (s *AvailabilityService) WithAdminGate(gate AdminInterventionGate) *AvailabilityService {
 	s.admin = gate
 	return s
+}
+
+// WithPresence records every successful contact from a driver's app.
+func (s *AvailabilityService) WithPresence(recorder PresenceRecorder) *AvailabilityService {
+	s.presence = recorder
+	return s
+}
+
+// recordPresence never fails the caller: losing one reporting row must not
+// drop a driver out of the matching pool. Silence longer than the online TTL
+// ends a window, the same limit after which the driver stops being online.
+func (s *AvailabilityService) recordPresence(ctx context.Context, providerID string) {
+	if s.presence == nil {
+		return
+	}
+	if err := s.presence.TouchPresence(ctx, providerID, s.onlineTTL); err != nil {
+		logging.Error("taxi-availability", "record presence provider=%s: %v", providerID, err)
+	}
 }
 
 // adminOnlineBlock fails closed: an unreadable administrative state refuses
@@ -284,6 +311,7 @@ func (s *AvailabilityService) SetAvailability(ctx context.Context, input SetAvai
 	}); err != nil {
 		return AvailabilityState{}, apperrors.Unavailable("Availability could not be updated.", err)
 	}
+	s.recordPresence(ctx, input.ProviderID)
 
 	return AvailabilityState{
 		Online:           true,
@@ -383,6 +411,7 @@ func (s *AvailabilityService) Heartbeat(ctx context.Context, input SetAvailabili
 	}); err != nil {
 		return AvailabilityState{}, apperrors.Unavailable("Availability could not be updated.", err)
 	}
+	s.recordPresence(ctx, input.ProviderID)
 
 	return AvailabilityState{
 		Online:           true,
@@ -438,6 +467,7 @@ func (s *AvailabilityService) recoverFromExpiredKey(ctx context.Context, input S
 		// Mid-trip drivers are indexed but hidden from matching.
 		_ = s.store.SetDiscoverable(ctx, input.ProviderID, zone.MarketID, vehicle.VehicleClass, false)
 	}
+	s.recordPresence(ctx, input.ProviderID)
 
 	return AvailabilityState{
 		Online:           true,

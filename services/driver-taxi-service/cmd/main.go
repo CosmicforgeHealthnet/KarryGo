@@ -318,7 +318,8 @@ func main() {
 	adminInterventionGate := admininterventions.NewGate(db)
 	availabilityService := availabilityusecases.NewAvailabilityService(
 		availabilityStore, operationalStateRepo, providerRepo, vehicleRepo, marketRepo, onlineTTL).
-		WithAdminGate(adminInterventionGate)
+		WithAdminGate(adminInterventionGate).
+		WithPresence(operationalStateRepo)
 
 	// Verify-only signer for passenger bearer tokens. customer-service mints
 	// them; this service only checks them, so the secret must match

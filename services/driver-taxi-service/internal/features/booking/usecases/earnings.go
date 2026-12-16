@@ -20,6 +20,9 @@ import (
 type OperationalHistoryLookup interface {
 	StateAsOf(ctx context.Context, providerID string, at time.Time) (string, error)
 	ListHistory(ctx context.Context, providerID string, from, until time.Time) ([]availabilityrepositories.HistoryEntry, error)
+	// ListPresence says when the driver's app was actually heard from, and
+	// since when that has been recorded.
+	ListPresence(ctx context.Context, providerID string, from, until time.Time) ([]availabilityrepositories.PresenceWindow, time.Time, error)
 	// ListHistoryForBooking backs phase B10 route replay: every operational-
 	// state transition recorded against ONE booking, regardless of window.
 	ListHistoryForBooking(ctx context.Context, bookingID string) ([]availabilityrepositories.HistoryEntry, error)
@@ -63,5 +66,14 @@ func (s *BookingService) GetProviderEarningsInsights(ctx context.Context, provid
 		changes[i] = bookingearnings.StateChange{ToState: h.ToState, ChangedAt: h.ChangedAt}
 	}
 
-	return bookingearnings.Compute(facts, asOfState, changes, from, until), nil
+	windows, recordedSince, err := s.operationalHistory.ListPresence(ctx, providerID, from, until)
+	if err != nil {
+		return bookingearnings.Insights{}, err
+	}
+	presence := bookingearnings.Presence{RecordedSince: recordedSince}
+	for _, w := range windows {
+		presence.Windows = append(presence.Windows, bookingearnings.Window{From: w.StartedAt, Until: w.LastSeenAt})
+	}
+
+	return bookingearnings.Compute(facts, asOfState, changes, presence, from, until), nil
 }

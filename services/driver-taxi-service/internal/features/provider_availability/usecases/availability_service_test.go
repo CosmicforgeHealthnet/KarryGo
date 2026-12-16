@@ -673,3 +673,51 @@ func TestGoingOfflineRemovesDriverFromAvailability(t *testing.T) {
 		t.Fatal("an offline driver must not be bookable")
 	}
 }
+
+type fakePresence struct {
+	touches int
+	gap     time.Duration
+	err     error
+}
+
+func (f *fakePresence) TouchPresence(_ context.Context, _ string, maxGap time.Duration) error {
+	f.touches++
+	f.gap = maxGap
+	return f.err
+}
+
+func TestPresenceIsRecordedOnEveryContactAndNeverBlocksOne(t *testing.T) {
+	providers, vehicles := readyDriver()
+	store := newFakeStore()
+	// Recording always fails here: the driver must stay online regardless.
+	presence := &fakePresence{err: context.DeadlineExceeded}
+	svc := NewAvailabilityService(store, newFakeOperationalStates(), providers, vehicles, newFakeMarkets(), 90*time.Second).
+		WithPresence(presence)
+	ctx := context.Background()
+	at := SetAvailabilityInput{ProviderID: "driver-1", Status: "online", Lat: lagosLat, Lng: lagosLng}
+
+	if _, err := svc.SetAvailability(ctx, at); err != nil {
+		t.Fatalf("going online: %v", err)
+	}
+	if _, err := svc.Heartbeat(ctx, at, false); err != nil {
+		t.Fatalf("heartbeat: %v", err)
+	}
+	delete(store.statuses, "driver-1")
+	if _, err := svc.Heartbeat(ctx, at, false); err != nil {
+		t.Fatalf("recovering heartbeat: %v", err)
+	}
+	if presence.touches != 3 || presence.gap != 90*time.Second {
+		t.Fatalf("touches=%d gap=%v, want 3 and the online TTL", presence.touches, presence.gap)
+	}
+
+	at.Status = "offline"
+	if _, err := svc.SetAvailability(ctx, at); err != nil {
+		t.Fatalf("going offline: %v", err)
+	}
+	if _, err := svc.Heartbeat(ctx, at, false); err == nil {
+		t.Fatal("heartbeat after going offline should be refused")
+	}
+	if presence.touches != 3 {
+		t.Fatalf("touches=%d after going offline, want still 3", presence.touches)
+	}
+}
