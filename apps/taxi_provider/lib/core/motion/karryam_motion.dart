@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -518,8 +519,56 @@ class KarryamSkeletonList extends StatelessWidget {
 }
 
 /// Rings rippling outward from the centre: "live", "listening",
+/// One slow clock for every ambient loop (pulses, beacons).
+///
+/// These loops never end, so running each at the display's refresh rate
+/// redraws the whole screen constantly. Soft pulses look the same at 15
+/// frames a second, and sharing one clock makes them all change in the same
+/// frame. It runs only while something listens and the app is on screen.
+class KarryamAmbientClock extends ChangeNotifier {
+  KarryamAmbientClock._();
+
+  static final instance = KarryamAmbientClock._();
+  static const _interval = Duration(milliseconds: 66);
+
+  final _elapsed = Stopwatch()..start();
+  Timer? _timer;
+
+  /// Progress, 0 to 1, through a loop of [period].
+  double phase(Duration period) =>
+      (_elapsed.elapsedMicroseconds % period.inMicroseconds) /
+      period.inMicroseconds;
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    _timer ??= Timer.periodic(_interval, (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null ||
+          state == AppLifecycleState.resumed ||
+          state == AppLifecycleState.inactive) {
+        notifyListeners();
+      }
+    });
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  /// Whether ambient loops should run here: motion is allowed and this part
+  /// of the app is showing (hidden tabs turn their tickers off).
+  static bool runsIn(BuildContext context) =>
+      KarryamMotion.ambient(context) && TickerMode.valuesOf(context).enabled;
+}
+
 /// "searching for you". Draws nothing when [active] is false.
-class KarryamPulseRings extends StatefulWidget {
+class KarryamPulseRings extends StatelessWidget {
   const KarryamPulseRings({
     super.key,
     required this.color,
@@ -527,6 +576,7 @@ class KarryamPulseRings extends StatefulWidget {
     this.active = true,
     this.rings = 3,
     this.period = const Duration(milliseconds: 2400),
+    this.hole = 0,
     this.child,
   });
 
@@ -535,91 +585,71 @@ class KarryamPulseRings extends StatefulWidget {
   final bool active;
   final int rings;
   final Duration period;
+
+  /// Radius left clear in the middle, for rings drawn over something.
+  final double hole;
   final Widget? child;
 
   @override
-  State<KarryamPulseRings> createState() => _KarryamPulseRingsState();
-}
-
-class _KarryamPulseRingsState extends State<KarryamPulseRings>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _wave = AnimationController(
-    vsync: this,
-    duration: widget.period,
-  );
-
-  void _sync() {
-    if (widget.active && KarryamMotion.ambient(context)) {
-      if (!_wave.isAnimating) _wave.repeat();
-    } else {
-      _wave.stop();
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(covariant KarryamPulseRings oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _sync();
-  }
-
-  @override
-  void dispose() {
-    _wave.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: widget.size,
+    dimension: size,
     child: Stack(
       alignment: Alignment.center,
       children: [
-        if (widget.active)
+        if (active)
           Positioned.fill(
             child: ExcludeSemantics(
               child: RepaintBoundary(
                 child: CustomPaint(
                   painter: _RingsPainter(
-                    _wave,
-                    widget.color,
-                    widget.rings,
-                    animate: _wave.isAnimating,
+                    KarryamAmbientClock.runsIn(context)
+                        ? KarryamAmbientClock.instance
+                        : null,
+                    period,
+                    color,
+                    rings,
+                    hole,
                   ),
                 ),
               ),
             ),
           ),
-        ?widget.child,
+        ?child,
       ],
     ),
   );
 }
 
 class _RingsPainter extends CustomPainter {
-  _RingsPainter(this.wave, this.color, this.rings, {required this.animate})
-    : super(repaint: wave);
+  _RingsPainter(this.clock, this.period, this.color, this.rings, this.hole)
+    : super(repaint: clock);
 
-  final Animation<double> wave;
+  /// Null when motion is off: the rings are drawn still.
+  final KarryamAmbientClock? clock;
+  final Duration period;
   final Color color;
   final int rings;
-  final bool animate;
+  final double hole;
 
   @override
   void paint(Canvas canvas, Size size) {
     final centre = size.center(Offset.zero);
     final maxR = size.shortestSide / 2;
+    final wave = clock?.phase(period);
+    if (hole > 0) {
+      canvas.clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(Offset.zero & size)
+          ..addOval(Rect.fromCircle(center: centre, radius: hole)),
+      );
+    }
     for (var i = 0; i < rings; i++) {
       // Static rings at even spacing when motion is off.
-      final phase = animate ? (wave.value + i / rings) % 1 : (i + 1) / rings;
+      final phase = wave != null ? (wave + i / rings) % 1 : (i + 1) / rings;
       final eased = Curves.easeOut.transform(phase);
       final radius = maxR * (.35 + .65 * eased);
-      final alpha = animate ? (1 - phase) * .55 : .25;
+      final alpha = wave != null ? (1 - phase) * .55 : .25;
       canvas.drawCircle(
         centre,
         radius,
@@ -640,152 +670,56 @@ class _RingsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RingsPainter old) =>
-      old.color != color || old.rings != rings || old.animate != animate;
-}
-
-/// A slow, breathing glow under a call to action, inviting the tap.
-class KarryamBreathingGlow extends StatefulWidget {
-  const KarryamBreathingGlow({
-    super.key,
-    required this.child,
-    required this.color,
-    this.active = true,
-    this.radius = 20,
-  });
-
-  final Widget child;
-  final Color color;
-  final bool active;
-  final double radius;
-
-  @override
-  State<KarryamBreathingGlow> createState() => _KarryamBreathingGlowState();
-}
-
-class _KarryamBreathingGlowState extends State<KarryamBreathingGlow>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _breath = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  );
-
-  void _sync() {
-    if (widget.active && KarryamMotion.ambient(context)) {
-      if (!_breath.isAnimating) _breath.repeat(reverse: true);
-    } else {
-      _breath.stop();
-      _breath.value = widget.active ? .5 : 0;
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(covariant KarryamBreathingGlow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.active != widget.active) _sync();
-  }
-
-  @override
-  void dispose() {
-    _breath.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _breath,
-    child: widget.child,
-    builder: (context, child) {
-      final t = Curves.easeInOut.transform(_breath.value);
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(widget.radius),
-          boxShadow: widget.active
-              ? [
-                  BoxShadow(
-                    color: widget.color.withValues(alpha: .18 + .22 * t),
-                    blurRadius: 14 + 16 * t,
-                    spreadRadius: 1 * t,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
-        ),
-        child: child,
-      );
-    },
-  );
+      old.color != color ||
+      old.rings != rings ||
+      old.hole != hole ||
+      old.clock != clock;
 }
 
 /// A dot that softly throbs: "waiting", "live", "unread".
-class KarryamPulseDot extends StatefulWidget {
+class KarryamPulseDot extends StatelessWidget {
   const KarryamPulseDot({super.key, required this.color, this.size = 8});
 
   final Color color;
   final double size;
 
   @override
-  State<KarryamPulseDot> createState() => _KarryamPulseDotState();
-}
-
-class _KarryamPulseDotState extends State<KarryamPulseDot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _beat = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (KarryamMotion.ambient(context)) {
-      if (!_beat.isAnimating) _beat.repeat();
-    } else {
-      _beat.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _beat.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: widget.size * 2.4,
-    child: AnimatedBuilder(
-      animation: _beat,
-      builder: (context, _) {
-        final t = _beat.value;
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            if (_beat.isAnimating)
-              Container(
-                width: widget.size * (1 + 1.4 * t),
-                height: widget.size * (1 + 1.4 * t),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: widget.color.withValues(alpha: .45 * (1 - t)),
-                ),
-              ),
-            Container(
-              width: widget.size,
-              height: widget.size,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: widget.color,
-              ),
-            ),
-          ],
-        );
-      },
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: Size.square(size * 2.4),
+      painter: _DotPainter(
+        KarryamAmbientClock.runsIn(context)
+            ? KarryamAmbientClock.instance
+            : null,
+        color,
+        size / 2,
+      ),
     ),
   );
+}
+
+class _DotPainter extends CustomPainter {
+  _DotPainter(this.clock, this.color, this.radius) : super(repaint: clock);
+
+  final KarryamAmbientClock? clock;
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = size.center(Offset.zero);
+    final t = clock?.phase(const Duration(milliseconds: 1200));
+    if (t != null) {
+      canvas.drawCircle(
+        centre,
+        radius * (1 + 1.4 * t),
+        Paint()..color = color.withValues(alpha: .45 * (1 - t)),
+      );
+    }
+    canvas.drawCircle(centre, radius, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_DotPainter old) =>
+      old.color != color || old.radius != radius || old.clock != clock;
 }

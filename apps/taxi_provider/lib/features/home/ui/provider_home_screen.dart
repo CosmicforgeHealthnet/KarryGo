@@ -3,6 +3,7 @@ import '../../../core/location/driver_location.dart';
 import '../../../core/location/location_gate.dart';
 import '../../../core/motion/karryam_motion.dart';
 import '../../../core/widgets/karryam_ui.dart';
+import '../../../core/widgets/nav_art.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/driver_services.dart';
@@ -246,6 +247,8 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   Widget _homeShell(BuildContext context) => KarryamBackdrop(
     child: Scaffold(
       backgroundColor: Colors.transparent,
+      // The home map shows behind the navigation; other tabs stop above it.
+      extendBody: true,
       body: AnimatedBuilder(
         animation: _transition,
         builder: (context, child) {
@@ -261,19 +264,23 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         child: IndexedStack(
           index: _tab,
           children: [
-            ProviderDashboardScreen(
-              controller: widget.controller,
-              authController: widget.authController,
-              onOpenNotifications: _openNotifications,
-              todayEarningsKobo: _todayEarningsKobo,
-              todayEarningsLoading: _todayEarningsLoading,
-              onOpenEarnings: () => _selectTab(2),
-              onOpenTrips: () => _selectTab(1),
-              onRefresh: _refreshHome,
-              todayInsights: _todayInsights,
-              locationIssue: _locationIssue,
-              location: _driverLocation,
-              onFixLocation: _fixLocation,
+            // Hidden tabs stay built, so stop this one's loops explicitly.
+            TickerMode(
+              enabled: _tab == 0,
+              child: ProviderDashboardScreen(
+                controller: widget.controller,
+                authController: widget.authController,
+                onOpenNotifications: _openNotifications,
+                todayEarningsKobo: _todayEarningsKobo,
+                todayEarningsLoading: _todayEarningsLoading,
+                onOpenEarnings: () => _selectTab(2),
+                onOpenTrips: () => _selectTab(1),
+                onRefresh: _refreshHome,
+                todayInsights: _todayInsights,
+                locationIssue: _locationIssue,
+                location: _driverLocation,
+                onFixLocation: _fixLocation,
+              ),
             ),
             TripsScreen(key: _trips, api: widget.services.trips),
             ProviderEarningsScreen(
@@ -294,26 +301,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
         selectedIndex: _tab,
         onSelected: _selectTab,
         items: const [
-          KarryamNavItem(
-            icon: Icons.home_outlined,
-            selectedIcon: Icons.home_rounded,
-            label: 'Home',
-          ),
-          KarryamNavItem(
-            icon: Icons.local_taxi_outlined,
-            selectedIcon: Icons.local_taxi_rounded,
-            label: 'Trips',
-          ),
-          KarryamNavItem(
-            icon: Icons.account_balance_wallet_outlined,
-            selectedIcon: Icons.account_balance_wallet_rounded,
-            label: 'Earnings',
-          ),
-          KarryamNavItem(
-            icon: Icons.account_circle_outlined,
-            selectedIcon: Icons.account_circle_rounded,
-            label: 'Profile',
-          ),
+          KarryamNavItem(art: KarryamNavArt.home, label: 'Home'),
+          KarryamNavItem(art: KarryamNavArt.taxi, label: 'Trips'),
+          KarryamNavItem(art: KarryamNavArt.wallet, label: 'Earnings'),
+          KarryamNavItem(art: KarryamNavArt.driver, label: 'Profile'),
         ],
       ),
     ),

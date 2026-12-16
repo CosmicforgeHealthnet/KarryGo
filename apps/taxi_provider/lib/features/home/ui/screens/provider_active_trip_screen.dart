@@ -360,8 +360,7 @@ class ProviderActiveTripScreen extends StatelessWidget {
             child: Row(
               children: [
                 KarryamGlass(
-                  blur: true,
-                  tint: tokens.mapOverlay,
+                  floating: true,
                   radius: BorderRadius.circular(24),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -383,8 +382,7 @@ class ProviderActiveTripScreen extends StatelessWidget {
                   const SizedBox(width: 8),
                   KarryamGlass(
                     shape: BoxShape.circle,
-                    blur: true,
-                    tint: tokens.mapOverlay,
+                    floating: true,
                     child: IconButton(
                       tooltip: 'Emergency options',
                       onPressed: onSos,
@@ -407,8 +405,7 @@ class ProviderActiveTripScreen extends StatelessWidget {
             minChildSize: .48,
             maxChildSize: .94,
             builder: (context, scrollController) => KarryamGlass(
-              blur: true,
-              tint: tokens.mapOverlay,
+              floating: true,
               radius: BorderRadius.vertical(
                 top: Radius.circular(tokens.radiusSheet),
               ),

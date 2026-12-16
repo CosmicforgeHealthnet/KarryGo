@@ -25,6 +25,7 @@ class DriverMap extends StatefulWidget {
     this.online = false,
     this.location,
     this.showSelfLabel = true,
+    this.padding = EdgeInsets.zero,
   });
   final ProviderBooking? booking;
   final bool online;
@@ -34,11 +35,16 @@ class DriverMap extends StatefulWidget {
 
   /// The "You're here" tag above the cab.
   final bool showSelfLabel;
+
+  /// Parts of the map covered by floating controls. The map still draws
+  /// there, but centres the cab and keeps its Google logo clear of them.
+  final EdgeInsets padding;
   @override
   State<DriverMap> createState() => _DriverMapState();
 }
 
-class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
+class _DriverMapState extends State<DriverMap>
+    with SingleTickerProviderStateMixin {
   static const _darkMapStyle = '''
   [
     {"elementType":"geometry","stylers":[{"color":"#2f2f2f"}]},
@@ -76,18 +82,20 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
 
   // The cab glides from its last fix to the new one instead of jumping, and
   // turns the short way round.
-  late final _glide = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..addListener(_tick);
+  late final AnimationController _glide;
   LatLng? _from;
   double _fromHeading = 0;
 
-  // Rings pulse out from under the cab, like a beacon.
-  late final _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2200),
-  )..addListener(_tick);
+  // Rings pulse out from the cab, like a beacon. They are drawn by the app
+  // above the map, not as map shapes: changing a map shape makes the map
+  // redraw all of itself, many times a second, for as long as it is open.
+  // To line them up, the map is asked once where the cab is whenever the
+  // camera rests; glides are followed from there by projection.
+  ({LatLng at, Offset point})? _anchor;
+  double _bearing = 0;
+  bool _cameraMoving = false;
+  Timer? _remeasure;
+  static const _beaconSize = 160.0;
   double _zoom = 13;
 
   // The native map paints light and empty until its first tiles arrive, and
@@ -110,6 +118,8 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
     } catch (_) {
       // Keep the zoom from the last camera move.
     }
+    _cameraMoving = false;
+    await _measure();
     await _uncoverWhenPainted();
   }
 
@@ -186,6 +196,10 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _glide = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..addListener(_tick);
     _mapsConfigured().then((configured) {
       if (!mounted || !configured) return;
       setState(() => _enabled = true);
@@ -218,24 +232,13 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
           if (mounted) setState(() => _label = label);
         })
         .catchError((Object _) {});
-    _syncPulse();
   }
 
-  void _syncPulse() {
-    if (_position != null && KarryamMotion.ambient(context)) {
-      if (!_pulse.isAnimating) _pulse.repeat();
-    } else {
-      _pulse.stop();
-    }
-  }
-
-  /// Rebuilds for animation at up to ~30 fps: each rebuild sends marker and
-  /// circle changes to the native map, so there is no point going faster.
+  /// Each rebuild moves the marker on the native map, so a glide is capped
+  /// at about 30 a second.
   void _tick() {
     final now = _clock.elapsed;
-    // The slow pulse looks the same at half the rate and costs half as much.
-    final gap = Duration(milliseconds: _glide.isAnimating ? 33 : 66);
-    if (now - _lastFrame < gap) return;
+    if (now - _lastFrame < const Duration(milliseconds: 32)) return;
     _lastFrame = now;
     if (mounted) setState(() {});
   }
@@ -272,7 +275,7 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
     });
     if (!first && !KarryamMotion.reduced(context)) _glide.forward(from: 0);
     widget.location?.updatePosition(next);
-    _syncPulse();
+    if (_anchor == null) _measure();
     if (!_centered && widget.booking == null) {
       _centered = true;
       _map?.animateCamera(CameraUpdate.newLatLngZoom(next, 16));
@@ -291,38 +294,57 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
   double _metresPerPixel(double latitude) =>
       156543.03392 * math.cos(latitude * math.pi / 180) / math.pow(2, _zoom);
 
-  Set<Circle> _pulseCircles(LatLng at, Color color) {
-    final mpp = _metresPerPixel(at.latitude);
-    final circles = <Circle>{
-      // Soft resting glow.
-      Circle(
-        circleId: const CircleId('me_glow'),
-        center: at,
-        radius: 26 * mpp,
-        fillColor: color.withValues(alpha: .16),
-        strokeColor: color.withValues(alpha: .35),
-        strokeWidth: 1,
-        zIndex: 1,
-      ),
-    };
-    if (_pulse.isAnimating) {
-      for (final (i, offset) in const [0.0, .5].indexed) {
-        final p = (_pulse.value + offset) % 1;
-        final eased = Curves.easeOutCubic.transform(p);
-        circles.add(
-          Circle(
-            circleId: CircleId('me_ring_$i'),
-            center: at,
-            radius: (22 + 58 * eased) * mpp,
-            fillColor: color.withValues(alpha: .18 * (1 - p)),
-            strokeColor: color.withValues(alpha: .55 * (1 - p)),
-            strokeWidth: 2,
-            zIndex: 1,
-          ),
-        );
-      }
+  /// Soft resting glow under the cab.
+  Circle _glow(LatLng at, Color color) => Circle(
+    circleId: const CircleId('me_glow'),
+    center: at,
+    radius: 26 * _metresPerPixel(at.latitude),
+    fillColor: color.withValues(alpha: .16),
+    strokeColor: color.withValues(alpha: .35),
+    strokeWidth: 1,
+    zIndex: 1,
+  );
+
+  /// Asks the map where the cab is on screen.
+  Future<void> _measure() async {
+    final at = _position;
+    final map = _map;
+    if (at == null || map == null || !mounted) return;
+    // Android answers in physical pixels, iOS in logical ones.
+    final ratio = defaultTargetPlatform == TargetPlatform.android
+        ? MediaQuery.devicePixelRatioOf(context)
+        : 1.0;
+    try {
+      final p = await map.getScreenCoordinate(at);
+      if (!mounted) return;
+      setState(
+        () => _anchor = (at: at, point: Offset(p.x / ratio, p.y / ratio)),
+      );
+    } catch (_) {
+      // Without a position the rings are simply not drawn.
     }
-    return circles;
+  }
+
+  /// Where [at] is on screen, worked out from the last measured point.
+  Offset? _project(LatLng at) {
+    final anchor = _anchor;
+    if (anchor == null || _cameraMoving) return null;
+    double mercatorY(double latitude) {
+      final s = math.sin(latitude * math.pi / 180);
+      return .5 - math.log((1 + s) / (1 - s)) / (4 * math.pi);
+    }
+
+    final world = 256 * math.pow(2, _zoom);
+    final delta = Offset(
+      (at.longitude - anchor.at.longitude) / 360 * world,
+      (mercatorY(at.latitude) - mercatorY(anchor.at.latitude)) * world,
+    );
+    final turn = -_bearing * math.pi / 180;
+    return anchor.point +
+        Offset(
+          delta.dx * math.cos(turn) - delta.dy * math.sin(turn),
+          delta.dx * math.sin(turn) + delta.dy * math.cos(turn),
+        );
   }
 
   Future<void> _locate() async {
@@ -367,6 +389,14 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
   void didUpdateWidget(covariant DriverMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_enabled && widget.online && !oldWidget.online) _locate();
+    if (oldWidget.padding != widget.padding) {
+      // The map shifts to its new centre, which may not report as a move.
+      _anchor = null;
+      _remeasure?.cancel();
+      if (_enabled) {
+        _remeasure = Timer(const Duration(milliseconds: 250), _measure);
+      }
+    }
     if (oldWidget.booking?.id != widget.booking?.id) {
       final pickup = widget.booking?.pickup;
       if (pickup != null) {
@@ -381,8 +411,8 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
   void dispose() {
     widget.location?.attachRecenter(null);
     _readyTimer?.cancel();
+    _remeasure?.cancel();
     _glide.dispose();
-    _pulse.dispose();
     _positionSub?.cancel();
     _lifecycle?.dispose();
     _map?.dispose();
@@ -432,7 +462,13 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
             : LatLng(pickup.lat, pickup.lng),
         zoom: 13,
       ),
-      onCameraMove: (camera) => _zoom = camera.zoom,
+      onCameraMoveStarted: () => setState(() => _cameraMoving = true),
+      onCameraMove: (camera) {
+        _zoom = camera.zoom;
+        _bearing = camera.bearing;
+      },
+      // A tilted view adds nothing here and would skew the rings.
+      tiltGesturesEnabled: false,
       onCameraIdle: _onCameraIdle,
       onMapCreated: (controller) {
         _map = controller;
@@ -448,11 +484,13 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
       myLocationEnabled: false,
       myLocationButtonEnabled: false,
       zoomControlsEnabled: false,
+      padding: widget.padding,
       mapToolbarEnabled: false,
       style: colors.dark ? _darkMapStyle : _lightMapStyle,
-      circles: me == null || !_ready
-          ? const {}
-          : _pulseCircles(me, KarryamDesignTokens.of(context).accent),
+      circles: {
+        if (me != null && _ready)
+          _glow(me, KarryamDesignTokens.of(context).accent),
+      },
       markers: {
         if (me != null && _taxiIcon != null)
           Marker(
@@ -500,10 +538,26 @@ class _DriverMapState extends State<DriverMap> with TickerProviderStateMixin {
           ),
       },
     );
+    final beacon = me == null || !_ready || !KarryamMotion.ambient(context)
+        ? null
+        : _project(me);
     return Stack(
       fit: StackFit.expand,
       children: [
         map,
+        if (beacon != null)
+          Positioned(
+            left: beacon.dx - _beaconSize / 2,
+            top: beacon.dy - _beaconSize / 2,
+            child: IgnorePointer(
+              child: KarryamPulseRings(
+                color: KarryamDesignTokens.of(context).accent,
+                size: _beaconSize,
+                rings: 2,
+                hole: 26,
+              ),
+            ),
+          ),
         IgnorePointer(
           child: AnimatedOpacity(
             opacity: _ready ? 0 : 1,

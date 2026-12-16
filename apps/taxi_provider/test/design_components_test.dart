@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_provider/core/theme/karryam_theme.dart';
 import 'package:taxi_provider/core/widgets/karryam_ui.dart';
+import 'package:taxi_provider/core/widgets/nav_art.dart';
 
 Widget _host(Widget child, Brightness brightness) => MaterialApp(
   theme: karryamTheme(brightness),
@@ -99,16 +100,8 @@ void main() {
             selectedIndex: 0,
             onSelected: (i) => picked = i,
             items: const [
-              KarryamNavItem(
-                icon: Icons.home_outlined,
-                selectedIcon: Icons.home_rounded,
-                label: 'Home',
-              ),
-              KarryamNavItem(
-                icon: Icons.person_outline,
-                selectedIcon: Icons.person,
-                label: 'Profile',
-              ),
+              KarryamNavItem(art: KarryamNavArt.home, label: 'Home'),
+              KarryamNavItem(art: KarryamNavArt.home, label: 'Profile'),
             ],
           ),
         ),
@@ -116,5 +109,56 @@ void main() {
     );
     await tester.tap(find.byTooltip('Profile'));
     expect(picked, 1);
+  });
+
+  testWidgets('the nav bar survives rapid switching at large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var index = 0;
+    const labels = ['Home', 'Trips', 'Earnings', 'Profile'];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: karryamTheme(Brightness.light),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            bottomNavigationBar: KarryamNavBar(
+              selectedIndex: index,
+              onSelected: (i) => setState(() => index = i),
+              items: [
+                for (final label in labels)
+                  KarryamNavItem(art: KarryamNavArt.home, label: label),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    // Only the current tab is named; every tab keeps a full-size target.
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Trips'), findsNothing);
+    for (final label in labels) {
+      final size = tester.getSize(find.byTooltip(label));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
+    for (final i in [1, 3, 2, 0, 3, 2]) {
+      await tester.tap(find.byTooltip(labels[i]));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpAndSettle();
+    expect(index, 2);
+    expect(find.text('Earnings'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

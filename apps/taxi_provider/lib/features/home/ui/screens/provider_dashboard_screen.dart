@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:karryam_chat/karryam_chat.dart';
 
 import '../../../../core/format/money_format.dart';
@@ -57,20 +60,22 @@ class ProviderDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = controller.state;
-    final tokens = KarryamDesignTokens.of(context);
     final hasOffers = state.offers.isNotEmpty;
 
     return Scaffold(
-      body: SafeArea(
-        child: Stack(
+      backgroundColor: Colors.transparent,
+      // The map runs edge to edge, under the status bar and the floating
+      // navigation; everything else stays clear of both.
+      body: _MapStage(
+        top: location == null ? 72 : 144,
+        map: (padding) => DriverMap(
+          booking: state.offers.firstOrNull,
+          online: state.online,
+          location: location,
+          padding: padding,
+        ),
+        controls: (onCardsHeight) => Stack(
           children: [
-            Positioned.fill(
-              child: DriverMap(
-                booking: state.offers.firstOrNull,
-                online: state.online,
-                location: location,
-              ),
-            ),
             Positioned(
               top: 16,
               left: 20,
@@ -98,8 +103,7 @@ class ProviderDashboardScreen extends StatelessWidget {
                               padding: const EdgeInsets.only(left: 8),
                               child: KarryamGlass(
                                 shape: BoxShape.circle,
-                                blur: true,
-                                tint: tokens.mapOverlay,
+                                floating: true,
                                 child: ChatHeaderButton(hub: chat),
                               ),
                             ),
@@ -153,116 +157,124 @@ class ProviderDashboardScreen extends StatelessWidget {
               top: location == null ? 84 : 150,
               left: 16,
               right: 16,
-              bottom: 16,
+              bottom: 8,
               child: Align(
                 alignment: Alignment.bottomCenter,
                 // Bottom-anchored; scrolls only if large text makes the
                 // cards taller than the space below the top bar.
                 child: SingleChildScrollView(
                   reverse: true,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AnimatedSize(
-                        duration: KarryamMotion.of(
-                          context,
-                          KarryamMotion.standard,
-                        ),
-                        curve: KarryamMotion.enter,
-                        alignment: Alignment.bottomCenter,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (locationIssue != LocationIssue.none &&
-                                onFixLocation != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: _LocationBanner(
-                                  issue: locationIssue,
-                                  onFix: onFixLocation!,
-                                ),
-                              ),
-                            if (state.error != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: _FloatingBanner(
-                                  child: InlineBanner(
-                                    message: state.error!,
-                                    onDismiss: controller.clearError,
-                                  ),
-                                ),
-                              ),
-                            if (state.notice != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: _FloatingBanner(
-                                  child: InlineBanner(
-                                    message: state.notice!,
-                                    isError: false,
-                                    onDismiss: controller.clearNotice,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      AnimatedSwitcher(
-                        duration: KarryamMotion.of(
-                          context,
-                          KarryamMotion.emphasis,
-                        ),
-                        reverseDuration: KarryamMotion.of(
-                          context,
-                          KarryamMotion.standard,
-                        ),
-                        switchInCurve: KarryamMotion.enter,
-                        switchOutCurve: KarryamMotion.exit,
-                        layoutBuilder: (current, previous) => Stack(
+                  child: _SizeReporter(
+                    onHeight: onCardsHeight,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AnimatedSize(
+                          duration: KarryamMotion.of(
+                            context,
+                            KarryamMotion.standard,
+                          ),
+                          curve: KarryamMotion.enter,
                           alignment: Alignment.bottomCenter,
-                          children: [...previous, ?current],
-                        ),
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween(
-                              begin: const Offset(0, .18),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: ScaleTransition(
-                              scale: Tween(
-                                begin: .96,
-                                end: 1.0,
-                              ).animate(animation),
-                              child: child,
-                            ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (locationIssue != LocationIssue.none &&
+                                  onFixLocation != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _LocationBanner(
+                                    issue: locationIssue,
+                                    onFix: onFixLocation!,
+                                  ),
+                                ),
+                              if (state.error != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _FloatingBanner(
+                                    child: InlineBanner(
+                                      message: state.error!,
+                                      onDismiss: controller.clearError,
+                                    ),
+                                  ),
+                                ),
+                              if (state.notice != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _FloatingBanner(
+                                    child: InlineBanner(
+                                      message: state.notice!,
+                                      isError: false,
+                                      onDismiss: controller.clearNotice,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        child: hasOffers
-                            ? _OfferDeck(
-                                key: const ValueKey('offers'),
-                                offers: state.offers,
-                                busy: state.isActionLoading,
-                                onAccept: controller.acceptOffer,
-                                onReject: controller.rejectOffer,
-                              )
-                            : _StatusCard(
-                                key: const ValueKey('status'),
-                                online: state.online,
-                                busy: state.isTogglingOnline,
-                                onToggle: () =>
-                                    controller.setOnline(!state.online),
-                                firstName:
-                                    authController.state.provider?.firstName ??
-                                    '',
-                                rating:
-                                    authController.state.provider?.rating ?? 0,
-                                insights: todayInsights,
-                                insightsLoading: todayEarningsLoading,
+                        AnimatedSwitcher(
+                          duration: KarryamMotion.of(
+                            context,
+                            KarryamMotion.emphasis,
+                          ),
+                          reverseDuration: KarryamMotion.of(
+                            context,
+                            KarryamMotion.standard,
+                          ),
+                          switchInCurve: KarryamMotion.enter,
+                          switchOutCurve: KarryamMotion.exit,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.bottomCenter,
+                            children: [...previous, ?current],
+                          ),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween(
+                                    begin: const Offset(0, .18),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: ScaleTransition(
+                                    scale: Tween(
+                                      begin: .96,
+                                      end: 1.0,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
                               ),
-                      ),
-                    ],
+                          child: hasOffers
+                              ? _OfferDeck(
+                                  key: const ValueKey('offers'),
+                                  offers: state.offers,
+                                  busy: state.isActionLoading,
+                                  onAccept: controller.acceptOffer,
+                                  onReject: controller.rejectOffer,
+                                )
+                              : _StatusCard(
+                                  key: const ValueKey('status'),
+                                  online: state.online,
+                                  busy: state.isTogglingOnline,
+                                  onToggle: () =>
+                                      controller.setOnline(!state.online),
+                                  firstName:
+                                      authController
+                                          .state
+                                          .provider
+                                          ?.firstName ??
+                                      '',
+                                  rating:
+                                      authController.state.provider?.rating ??
+                                      0,
+                                  insights: todayInsights,
+                                  insightsLoading: todayEarningsLoading,
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -271,6 +283,153 @@ class ProviderDashboardScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A map behind everything with floating controls in the safe area, telling
+/// the map how much of it the controls cover.
+class _MapStage extends StatefulWidget {
+  const _MapStage({
+    required this.top,
+    required this.map,
+    required this.controls,
+  });
+
+  /// Height of the controls along the top, below the status bar.
+  final double top;
+  final Widget Function(EdgeInsets covered) map;
+  final Widget Function(ValueChanged<double> onCardsHeight) controls;
+
+  @override
+  State<_MapStage> createState() => _MapStageState();
+}
+
+class _MapStageState extends State<_MapStage> {
+  double _cards = 0;
+  Timer? _settle;
+
+  /// Cards animate between sizes; the map recentres once they settle rather
+  /// than sliding about along the way.
+  void _onCardsHeight(double height) {
+    _settle?.cancel();
+    if ((height - _cards).abs() < 1) return;
+    _settle = Timer(Duration(milliseconds: _cards == 0 ? 0 : 350), () {
+      if (mounted) setState(() => _cards = height);
+    });
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final safe = MediaQuery.paddingOf(context);
+    final height = MediaQuery.sizeOf(context).height;
+    final top = safe.top + widget.top;
+    // Always leave the cab a strip to sit in, however tall the cards get.
+    final bottom = math.max(
+      safe.bottom,
+      math.min(safe.bottom + 8 + _cards, height - top - 120),
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value:
+          (tokens.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+              .copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: Colors.transparent,
+              ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.map(EdgeInsets.only(top: top, bottom: bottom)),
+          // Keep the clock and battery, and the navigation icons, readable
+          // over map labels.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: safe.top + 24,
+            child: const _MapFade(begin: Alignment.topCenter),
+          ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: safe.bottom + 32,
+            child: const _MapFade(begin: Alignment.bottomCenter),
+          ),
+          SafeArea(child: widget.controls(_onCardsHeight)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fades the map into the canvas colour towards one edge of the screen.
+class _MapFade extends StatelessWidget {
+  const _MapFade({required this.begin});
+
+  /// The edge where the fade is strongest.
+  final Alignment begin;
+
+  @override
+  Widget build(BuildContext context) {
+    final canvas = KarryamDesignTokens.of(context).canvas;
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: begin,
+            end: -begin,
+            stops: const [0, .6, 1],
+            colors: [
+              canvas.withValues(alpha: .9),
+              canvas.withValues(alpha: .7),
+              canvas.withValues(alpha: 0),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reports its child's laid-out height after each change.
+class _SizeReporter extends SingleChildRenderObjectWidget {
+  const _SizeReporter({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSizeReporter(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSizeReporter renderObject,
+  ) => renderObject.onHeight = onHeight;
+}
+
+class _RenderSizeReporter extends RenderProxyBox {
+  _RenderSizeReporter(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _reported) return;
+    _reported = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached) onHeight(height);
+    });
   }
 }
 
@@ -300,8 +459,7 @@ class _StatusCard extends StatelessWidget {
     final tokens = KarryamDesignTokens.of(context);
     final text = Theme.of(context).textTheme;
     return KarryamGlass(
-      blur: true,
-      tint: tokens.mapOverlay,
+      floating: true,
       radius: BorderRadius.circular(tokens.radiusSheet),
       padding: EdgeInsets.all(tokens.space20),
       child: Column(
@@ -385,8 +543,7 @@ class _OfferDeck extends StatelessWidget {
     final tokens = KarryamDesignTokens.of(context);
     final first = offers.first;
     return KarryamGlass(
-      blur: true,
-      tint: tokens.mapOverlay,
+      floating: true,
       radius: BorderRadius.circular(tokens.radiusSheet),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -460,8 +617,7 @@ class _LocationChip extends StatelessWidget {
     return Semantics(
       label: 'Your location: $address',
       child: KarryamGlass(
-        blur: true,
-        tint: tokens.mapOverlay,
+        floating: true,
         radius: BorderRadius.circular(28),
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
         child: Row(
@@ -562,8 +718,7 @@ class _LocationBanner extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final serviceOff = issue == LocationIssue.serviceOff;
     return KarryamGlass(
-      blur: true,
-      tint: tokens.mapOverlay,
+      floating: true,
       radius: BorderRadius.circular(tokens.radiusCard),
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       child: Row(
@@ -629,8 +784,7 @@ class _FloatingBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
     return KarryamGlass(
-      blur: true,
-      tint: tokens.mapOverlay,
+      floating: true,
       radius: BorderRadius.circular(tokens.radiusAction),
       child: child,
     );
@@ -903,8 +1057,7 @@ class _TodayEarningsPill extends StatelessWidget {
           ? 'Loading today earnings'
           : 'Today earnings ${amountKobo == null ? 'unavailable' : formatNaira(amountKobo!)}',
       child: KarryamGlass(
-        blur: true,
-        tint: tokens.mapOverlay,
+        floating: true,
         radius: BorderRadius.circular(28),
         onTap: onTap,
         child: ConstrainedBox(
@@ -1083,11 +1236,15 @@ class _OnlineToggleButton extends StatefulWidget {
 
 class _OnlineToggleButtonState extends State<_OnlineToggleButton>
     with SingleTickerProviderStateMixin {
-  // One loop drives the sheen and the arrow nudge: 0-.35 sweep, then rest.
+  // One short pass drives the sheen and the arrow nudge, then the button
+  // rests completely: a running animation redraws the screen every frame
+  // even while nothing is moving.
+  static const _rest = Duration(milliseconds: 3400);
   late final _loop = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3200),
+    duration: const Duration(milliseconds: 1100),
   );
+  Timer? _next;
 
   bool get _invite => !widget.online && !widget.busy;
 
@@ -1104,9 +1261,13 @@ class _OnlineToggleButtonState extends State<_OnlineToggleButton>
   }
 
   void _sync() {
-    if (_invite && KarryamMotion.ambient(context)) {
-      if (!_loop.isAnimating) _loop.repeat();
+    if (_invite && KarryamAmbientClock.runsIn(context)) {
+      _next ??= Timer.periodic(_rest + _loop.duration!, (_) {
+        if (mounted) _loop.forward(from: 0);
+      });
     } else {
+      _next?.cancel();
+      _next = null;
       _loop
         ..stop()
         ..value = 0;
@@ -1115,6 +1276,7 @@ class _OnlineToggleButtonState extends State<_OnlineToggleButton>
 
   @override
   void dispose() {
+    _next?.cancel();
     _loop.dispose();
     super.dispose();
   }
@@ -1225,7 +1387,7 @@ class _OnlineToggleButtonState extends State<_OnlineToggleButton>
           animation: _loop,
           builder: (context, child) {
             final t = _loop.value;
-            final nudge = t < .35 ? math.sin(t / .35 * math.pi) * 4 : 0.0;
+            final nudge = math.sin(t * math.pi) * 4;
             return Transform.translate(offset: Offset(nudge, 0), child: child);
           },
           child: Container(
@@ -1255,10 +1417,19 @@ class _OnlineToggleButtonState extends State<_OnlineToggleButton>
       enabled: !busy,
       label: busy ? title : '$title. $subtitle',
       excludeSemantics: true,
-      child: KarryamBreathingGlow(
-        active: _invite,
-        color: tokens.accent,
-        radius: 40,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(40),
+          boxShadow: _invite
+              ? [
+                  BoxShadow(
+                    color: tokens.accent.withValues(alpha: .3),
+                    blurRadius: 22,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
         child: KarryamPressable(
           enabled: !busy,
           child: GestureDetector(
@@ -1298,9 +1469,9 @@ class _OnlineToggleButtonState extends State<_OnlineToggleButton>
                   animation: _loop,
                   builder: (context, child) {
                     final t = _loop.value;
-                    if (!_invite || t > .35) return child!;
+                    if (!_invite || !_loop.isAnimating) return child!;
                     // A soft highlight band sweeps left to right.
-                    final x = -1.6 + (t / .35) * 3.2;
+                    final x = -1.6 + t * 3.2;
                     return Stack(
                       children: [
                         child!,

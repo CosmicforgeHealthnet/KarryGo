@@ -4,7 +4,7 @@ import '../motion/karryam_motion.dart';
 
 /// Semantic production tokens for the taxi-provider app.
 ///
-/// Charcoal, green and yellow with frosted-glass surfaces. Screens ask for a
+/// Charcoal, green and yellow with glass surfaces. Screens ask for a
 /// canvas, a glass surface or an accent instead of choosing literal swatches,
 /// so daylight and after-hours modes stay in lockstep.
 @immutable
@@ -55,7 +55,7 @@ class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
     dangerSurface: Color(0x1FD93F3F),
     warning: Color(0xFF8A6A00),
     warningSurface: Color(0x40F6C731),
-    mapOverlay: Color(0xCCFFFFFF),
+    mapOverlay: Color(0xFAFFFFFF),
     shadow: Color(0x1F000000),
     glassFill: Color(0xB8FFFFFF),
     glassFillStrong: Color(0xE0FFFFFF),
@@ -83,7 +83,7 @@ class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
     dangerSurface: Color(0x29FF6B6B),
     warning: Color(0xFFF6C731),
     warningSurface: Color(0x29F6C731),
-    mapOverlay: Color(0xB3383838),
+    mapOverlay: Color(0xFA333333),
     shadow: Color(0x66000000),
     glassFill: Color(0x14FFFFFF),
     glassFillStrong: Color(0x24FFFFFF),
@@ -146,9 +146,6 @@ class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
   double get radiusSheet => 32;
   double get actionHeight => 56;
 
-  /// Backdrop blur behind glass laid over the map or other moving content.
-  double get glassBlur => 22;
-
   Duration get motionQuick => const Duration(milliseconds: 220);
   Duration get motionStandard => const Duration(milliseconds: 380);
   Duration get motionEmphasis => const Duration(milliseconds: 420);
@@ -171,6 +168,18 @@ class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
     end: Alignment.bottomRight,
     colors: [glassFillStrong, glassFill],
   );
+
+  /// [glassGradient] laid on a near-solid base, for glass over the map. A
+  /// box can't have both a colour and a gradient, so the two are blended.
+  LinearGradient get floatingGradient {
+    final sheen = glassGradient;
+    return LinearGradient(
+      begin: sheen.begin,
+      end: sheen.end,
+      stops: sheen.stops,
+      colors: [for (final c in sheen.colors) Color.alphaBlend(c, mapOverlay)],
+    );
+  }
 
   LinearGradient get brandGradient => const LinearGradient(
     colors: [Color(0xFF2E2E2E), Color(0xFF434343)],
