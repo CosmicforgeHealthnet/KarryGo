@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/format/money_format.dart';
 import '../../../core/theme/karryam_theme.dart';
+import '../../../core/motion/karryam_motion.dart';
 import '../../../core/widgets/karryam_ui.dart';
 import '../data/wallet_api.dart';
 import 'add_bank_account_screen.dart';
@@ -248,7 +249,7 @@ class _BalanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const faint = Color(0xFFCED2DA);
+    const faint = Color(0xFFB5B5B5);
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -256,7 +257,7 @@ class _BalanceCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: KarryamColors.navy.withValues(alpha: .22),
+            color: KarryamColors.ink.withValues(alpha: .22),
             blurRadius: 22,
             offset: const Offset(0, 10),
           ),
@@ -288,8 +289,10 @@ class _BalanceCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              formatNaira(availableKobo),
+            child: KarryamCountUp(
+              value: availableKobo,
+              format: formatNaira,
+              duration: const Duration(milliseconds: 1100),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 36,
@@ -310,11 +313,7 @@ class _BalanceCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.schedule_outlined,
-                  size: 15,
-                  color: faint,
-                ),
+                const Icon(Icons.schedule_outlined, size: 15, color: faint),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -336,7 +335,7 @@ class _BalanceCard extends StatelessWidget {
               label: const Text('Withdraw'),
               style: FilledButton.styleFrom(
                 backgroundColor: KarryamColors.teal,
-                foregroundColor: KarryamColors.navy,
+                foregroundColor: KarryamColors.ink,
                 disabledBackgroundColor: Colors.white.withValues(alpha: .14),
                 disabledForegroundColor: faint,
                 padding: const EdgeInsets.symmetric(vertical: 14),

@@ -223,7 +223,10 @@ class ProviderBooking {
       vehicleClass: (json['vehicle_class'] as String?) ?? '',
       stops: rawStops is List
           ? rawStops
-                .map((e) => BookingStop.fromJson(Map<String, dynamic>.from(e as Map)))
+                .map(
+                  (e) =>
+                      BookingStop.fromJson(Map<String, dynamic>.from(e as Map)),
+                )
                 .toList()
           : const [],
       fareEstimateKobo: (json['fare_estimate_kobo'] as num?)?.toInt(),

@@ -6,6 +6,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:taxi_provider/app/driver_services.dart';
 import 'package:taxi_provider/core/config/taxi_provider_config.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:taxi_provider/core/location/driver_location.dart';
+import 'package:taxi_provider/core/location/location_gate.dart';
 import 'package:taxi_provider/core/theme/karryam_theme.dart';
 import 'package:taxi_provider/core/widgets/driver_code_sheet.dart';
 import 'package:taxi_provider/features/auth/data/provider_auth_api.dart';
@@ -143,6 +146,29 @@ void main() {
       },
     );
     testWidgets(
+      'today earnings uses real data and opens earnings in $brightness',
+      (tester) async {
+        var opened = false;
+        await tester.pumpWidget(
+          host(
+            ProviderDashboardScreen(
+              controller: home,
+              authController: auth,
+              todayEarningsKobo: 1850000,
+              onOpenEarnings: () => opened = true,
+            ),
+            brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('TODAY'), findsOneWidget);
+        expect(find.text('₦18,500.00'), findsOneWidget);
+        await tester.tap(find.text('₦18,500.00'));
+        expect(opened, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+    testWidgets(
       'in-progress parcel requires handover and hides cancel in $brightness',
       (tester) async {
         const booking = ProviderBooking(
@@ -185,5 +211,90 @@ void main() {
     await tester.tap(find.text('Verify code'));
     await tester.pump();
     expect(find.text('Enter a six-digit code.'), findsOneWidget);
+  });
+
+  testWidgets('semantic design tokens follow app brightness', (tester) async {
+    late KarryamDesignTokens tokens;
+    Widget read(Brightness brightness) => MaterialApp(
+      theme: karryamTheme(Brightness.light),
+      darkTheme: karryamTheme(Brightness.dark),
+      themeMode: brightness == Brightness.dark
+          ? ThemeMode.dark
+          : ThemeMode.light,
+      home: Builder(
+        builder: (context) {
+          tokens = KarryamDesignTokens.of(context);
+          return const SizedBox();
+        },
+      ),
+    );
+
+    await tester.pumpWidget(read(Brightness.light));
+    expect(tokens.dark, isFalse);
+    // Green is the action colour in both modes; the canvas and text flip.
+    expect(tokens.primary, KarryamColors.teal);
+    expect(tokens.textPrimary, KarryamColors.ink);
+    final lightCanvas = tokens.canvas;
+    await tester.pumpWidget(read(Brightness.dark));
+    await tester.pumpAndSettle();
+    expect(tokens.dark, isTrue);
+    expect(tokens.primary, KarryamColors.teal);
+    expect(tokens.textPrimary, Colors.white);
+    expect(tokens.canvas, isNot(lightCanvas));
+  });
+  testWidgets('location off shows a banner that opens the fix', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var fixed = 0;
+    await tester.pumpWidget(
+      host(
+        ProviderDashboardScreen(
+          controller: home,
+          authController: auth,
+          locationIssue: LocationIssue.serviceOff,
+          onFixLocation: () => fixed++,
+        ),
+        Brightness.dark,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Location is off'), findsOneWidget);
+    // At 1.5x text the floating cards scroll, and the banner sits at the
+    // top of that scroll, so call the button rather than tap off-screen.
+    tester
+        .widget<FilledButton>(
+          find.ancestor(
+            of: find.text('Turn on'),
+            matching: find.byType(FilledButton),
+          ),
+        )
+        .onPressed!();
+    expect(fixed, 1);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('the driver location chip shows where they are', (
+    tester,
+  ) async {
+    final location = DriverLocation()
+      ..updatePosition(const LatLng(6.43, 3.42));
+    addTearDown(location.dispose);
+    await tester.pumpWidget(
+      host(
+        ProviderDashboardScreen(
+          controller: home,
+          authController: auth,
+          location: location,
+        ),
+        Brightness.dark,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('YOU’RE HERE'), findsOneWidget);
+    // No geocoder in tests: the coordinates stand in for the address.
+    expect(find.text('6.43000, 3.42000'), findsOneWidget);
+    expect(find.byTooltip('Show me on the map'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

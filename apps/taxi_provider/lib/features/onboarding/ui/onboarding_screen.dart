@@ -183,6 +183,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     };
   }
 
+  /// Normalizes a Nigerian phone to +234XXXXXXXXXX so the backend accepts it.
+  String _normalizePhone(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^\d+]'), '');
+    if (digits.startsWith('+234') && digits.length == 14) return digits;
+    if (digits.startsWith('234') && digits.length == 13) return '+$digits';
+    if (digits.startsWith('0') && digits.length == 11) {
+      return '+234${digits.substring(1)}';
+    }
+    // 10 digits without a leading zero (e.g. 8012345678) — common local entry.
+    if (!digits.startsWith('0') &&
+        !digits.startsWith('+') &&
+        digits.length == 10) {
+      return '+234$digits';
+    }
+    return raw.trim();
+  }
+
   Future<void> _pickExpiry() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
@@ -243,11 +260,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
       setState(() => _progress = 'Saving your details…');
       String t(TextEditingController c) => c.text.trim();
+      final rawPhone = t(_phone);
+      final phone = _normalizePhone(rawPhone);
       final provider = await widget.api.saveProfile({
         'first_name': t(_first),
         'last_name': t(_last),
         if (t(_email) != (_p?.email ?? '')) 'email': t(_email),
-        if (t(_phone) != (_p?.phone ?? '')) 'phone': t(_phone),
+        if (phone != (_p?.phone ?? '')) 'phone': phone,
         'location_state': t(_state),
         'location_city': t(_city),
         'service_type': 'taxi',
@@ -282,7 +301,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       widget.auth.applyProviderUpdate(provider);
       if (widget.editing && mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      final detail = e.fields.isNotEmpty
+          ? e.fields.map((f) => f.message).join(' ')
+          : e.message;
+      if (mounted) setState(() => _error = detail);
     } finally {
       if (mounted) {
         setState(() {
@@ -303,116 +325,120 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) setState(() => _step--);
       },
-      child: Scaffold(
-        backgroundColor: colors.surface,
-        appBar: AppBar(
-          backgroundColor: colors.surface,
-          surfaceTintColor: Colors.transparent,
-          automaticallyImplyLeading: widget.editing || _step > 0,
-          leading: _step > 0
-              ? IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: _saving ? null : () => setState(() => _step--),
-                )
-              : null,
-          title: Text(
-            widget.editing ? 'Update your details' : 'Set up your account',
+      child: KarryamBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            automaticallyImplyLeading: widget.editing || _step > 0,
+            leading: _step > 0
+                ? IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: _saving ? null : () => setState(() => _step--),
+                  )
+                : null,
+            title: Text(
+              widget.editing ? 'Update your details' : 'Set up your account',
+            ),
+            actions: [
+              if (!widget.editing && _step == 0)
+                TextButton(
+                  onPressed: widget.auth.logout,
+                  child: const Text('Sign out'),
+                ),
+            ],
           ),
-          actions: [
-            if (!widget.editing && _step == 0)
-              TextButton(
-                onPressed: widget.auth.logout,
-                child: const Text('Sign out'),
-              ),
-          ],
-        ),
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < _titles.length; i++)
-                      Expanded(
-                        child: Container(
-                          height: 4,
-                          margin: const EdgeInsets.symmetric(horizontal: 2),
-                          decoration: BoxDecoration(
-                            color: i <= _step ? colors.primary : colors.border,
-                            borderRadius: BorderRadius.circular(2),
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < _titles.length; i++)
+                        Expanded(
+                          child: Container(
+                            height: 4,
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            decoration: BoxDecoration(
+                              color: i <= _step
+                                  ? colors.primary
+                                  : colors.border,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-                child: Text(
-                  'Step ${_step + 1} of ${_titles.length}',
-                  style: TextStyle(color: colors.textMuted, fontSize: 12),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  _current,
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
+                    ],
                   ),
                 ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                  children: _fields(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                  child: Text(
+                    'Step ${_step + 1} of ${_titles.length}',
+                    style: TextStyle(color: colors.textMuted, fontSize: 12),
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Column(
-                  children: [
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          _error!,
-                          style: TextStyle(color: colors.danger),
-                        ),
-                      )
-                    else if (_saving)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          _progress,
-                          style: TextStyle(color: colors.textMuted),
-                        ),
-                      )
-                    else if (missing != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          missing,
-                          style: TextStyle(
-                            color: colors.textMuted,
-                            fontSize: 12,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(
+                    _current,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                    children: _fields(),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: Column(
+                    children: [
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            _error!,
+                            style: TextStyle(color: colors.danger),
+                          ),
+                        )
+                      else if (_saving)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            _progress,
+                            style: TextStyle(color: colors.textMuted),
+                          ),
+                        )
+                      else if (missing != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            missing,
+                            style: TextStyle(
+                              color: colors.textMuted,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
+                      KarryamButton(
+                        label: last
+                            ? (widget.editing ? 'Save' : 'Finish')
+                            : 'Continue',
+                        busy: _saving,
+                        onPressed: missing == null ? _next : null,
                       ),
-                    KarryamButton(
-                      label: last
-                          ? (widget.editing ? 'Save' : 'Finish')
-                          : 'Continue',
-                      busy: _saving,
-                      onPressed: missing == null ? _next : null,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -1,11 +1,16 @@
+import '../../../core/motion/karryam_motion.dart';
 import '../../../core/theme/karryam_theme.dart';
+import '../../../core/widgets/karryam_ui.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/format/money_format.dart';
 import '../../auth/state/provider_auth_controller.dart';
 import '../../home/data/provider_api.dart';
+import '../../home/models/provider_booking.dart';
 import '../models/earnings_insights.dart';
+import '../models/earnings_series.dart';
+import 'earnings_chart.dart';
 
 /// The driver's report for a chosen window.
 class ProviderEarningsScreen extends StatefulWidget {
@@ -13,9 +18,13 @@ class ProviderEarningsScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.authController,
+    required this.loadTrips,
   });
 
   final ProviderApi api;
+
+  /// The driver's finished trips, newest first; they feed the chart.
+  final Future<List<ProviderBooking>> Function() loadTrips;
   final ProviderAuthController authController;
 
   @override
@@ -24,6 +33,9 @@ class ProviderEarningsScreen extends StatefulWidget {
 
 class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
   EarningsInsights? _insights;
+
+  /// Null when trip history couldn't be read; the report still shows.
+  EarningsSeries? _series;
   bool _loading = true;
   String? _error;
   int _days = 7;
@@ -44,15 +56,23 @@ class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
       _error = null;
     });
     try {
+      // Whole calendar days, so "Today" means since midnight here, on the
+      // home screen and in the chart alike.
       final now = DateTime.now();
+      final days = _days;
+      // Both at once; the history never throws, so a failed report surfaces
+      // as its own error.
+      final loadingSeries = _loadSeries(days, now);
       final data = await widget.api.getEarningsInsights(
         accessToken: token,
-        from: now.subtract(Duration(days: _days)),
+        from: EarningsSeries.startOf(days, now),
         until: now,
       );
+      final series = await loadingSeries;
       if (!mounted || request != _request) return;
       setState(() {
         _insights = EarningsInsights.fromJson(data);
+        _series = series;
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -64,10 +84,22 @@ class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
     }
   }
 
+  Future<EarningsSeries?> _loadSeries(int days, DateTime now) async {
+    try {
+      return EarningsSeries.from(
+        await widget.loadTrips(),
+        days: days,
+        now: now,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: KarryamColors.of(context).surface,
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: RefreshIndicator(
           color: KarryamColors.of(context).primary,
@@ -75,39 +107,28 @@ class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
           child: ListView(
             padding: EdgeInsets.fromLTRB(20, 16, 20, 32),
             children: [
-              Text(
-                'Every trip adds up.',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: KarryamColors.of(context).text,
-                ),
+              const KarryamScreenHeader(
+                eyebrow: 'Earnings',
+                title: 'Every trip adds up.',
+                subtitle: 'Your driving performance at a glance.',
               ),
               SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in [1, 7, 30]) ...[
-                    _RangeChip(
-                      label: option == 1 ? 'Today' : 'Last $option days',
-                      selected: _days == option,
-                      onTap: () {
-                        setState(() => _days = option);
-                        _load();
-                      },
-                    ),
-                    if (option != 30) SizedBox(width: 8),
-                  ],
+              KarryamSegmentedControl<int>(
+                value: _days,
+                options: const [
+                  (1, 'Today'),
+                  (7, 'Last 7 days'),
+                  (30, 'Last 30 days'),
                 ],
+                onChanged: (option) {
+                  setState(() => _days = option);
+                  _load();
+                },
               ),
               SizedBox(height: 18),
 
               if (_loading)
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: 60),
-                  child: Center(child: CircularProgressIndicator()),
-                )
+                const _EarningsSkeleton()
               else if (_error != null)
                 Text(
                   _error!,
@@ -116,52 +137,25 @@ class _ProviderEarningsScreenState extends State<ProviderEarningsScreen> {
                     fontSize: 13,
                   ),
                 )
-              else if (_insights != null) ...[
-                _GrossCard(insights: _insights!),
-                SizedBox(height: 14),
-                _StatGrid(insights: _insights!),
-              ],
+              else if (_insights != null)
+                // Keyed by the window, so switching period replays the
+                // cascade and the total rolls up afresh.
+                Column(
+                  key: ValueKey(_days),
+                  children: [
+                    KarryamReveal(child: _GrossCard(insights: _insights!)),
+                    SizedBox(height: 14),
+                    if (_series case final series?) ...[
+                      KarryamReveal(
+                        index: 1,
+                        child: EarningsChart(series: series),
+                      ),
+                      SizedBox(height: 14),
+                    ],
+                    _StatGrid(insights: _insights!),
+                  ],
+                ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RangeChip extends StatelessWidget {
-  const _RangeChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-        decoration: BoxDecoration(
-          color: selected
-              ? KarryamColors.of(context).primary
-              : KarryamColors.of(context).card,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: KarryamColors.of(context).border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected
-                ? KarryamColors.of(context).onPrimary
-                : KarryamColors.of(context).text,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
           ),
         ),
       ),
@@ -176,12 +170,13 @@ class _GrossCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(20),
+      padding: EdgeInsets.all(tokens.space20),
       decoration: BoxDecoration(
-        gradient: KarryamColors.of(context).radialBlue,
-        borderRadius: BorderRadius.circular(18),
+        gradient: tokens.brandGradient,
+        borderRadius: BorderRadius.circular(tokens.radiusCard),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,8 +189,10 @@ class _GrossCard extends StatelessWidget {
             ),
           ),
           SizedBox(height: 6),
-          Text(
-            formatNaira(insights.grossEarningsKobo),
+          KarryamCountUp(
+            value: insights.grossEarningsKobo,
+            format: formatNaira,
+            duration: const Duration(milliseconds: 1200),
             style: TextStyle(
               color: Colors.white,
               fontSize: 30,
@@ -234,67 +231,106 @@ class _StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tiles = <(String, String)>[
-      ('Completed trips', '${insights.tripsCompleted}'),
+    final tiles = <(String, String, IconData)>[
+      (
+        'Completed trips',
+        '${insights.tripsCompleted}',
+        Icons.local_taxi_outlined,
+      ),
       (
         'Active trip time',
         '${(insights.activeTripTimeSeconds / 3600).toStringAsFixed(1)} h',
+        Icons.route_rounded,
       ),
-      ('Online', '${insights.onlineHours.toStringAsFixed(1)} h'),
+      (
+        'Online',
+        '${insights.onlineHours.toStringAsFixed(1)} h',
+        Icons.schedule_rounded,
+      ),
       if (insights.utilizationPercent != null)
-        ('Utilisation', '${insights.utilizationPercent!.toStringAsFixed(0)}%'),
+        (
+          'Utilisation',
+          '${insights.utilizationPercent!.toStringAsFixed(0)}%',
+          Icons.speed_rounded,
+        ),
       if (insights.earningsPerOnlineHourKobo != null)
         (
           'Per online hour',
           formatNaira(insights.earningsPerOnlineHourKobo!.round()),
+          Icons.payments_outlined,
         ),
       if (insights.averageTripDurationMinutes != null)
         (
           'Avg trip',
           '${insights.averageTripDurationMinutes!.toStringAsFixed(0)} min',
+          Icons.timer_outlined,
         ),
-      ('Customer cancels', '${insights.cancelledByCustomer}'),
-      ('Your cancels', '${insights.cancelledByProvider}'),
+      (
+        'Customer cancels',
+        '${insights.cancelledByCustomer}',
+        Icons.person_off_outlined,
+      ),
+      (
+        'Your cancels',
+        '${insights.cancelledByProvider}',
+        Icons.cancel_outlined,
+      ),
     ];
 
     return Wrap(
       spacing: 12,
       runSpacing: 12,
       children: [
-        for (final tile in tiles)
+        for (final (i, tile) in tiles.indexed)
           SizedBox(
             width: (MediaQuery.sizeOf(context).width - 52) / 2,
-            child: Container(
-              padding: EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: KarryamColors.of(context).card,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: KarryamColors.of(context).border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tile.$1,
-                    style: TextStyle(
-                      color: KarryamColors.of(context).textMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    tile.$2,
-                    style: TextStyle(
-                      color: KarryamColors.of(context).text,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+            child: KarryamReveal(
+              index: 1 + i,
+              child: KarryamMetricTile(
+                label: tile.$1,
+                value: tile.$2,
+                icon: tile.$3,
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The shape of the report, shimmering, while it loads.
+class _EarningsSkeleton extends StatelessWidget {
+  const _EarningsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final tileWidth = (MediaQuery.sizeOf(context).width - 52) / 2;
+    return Semantics(
+      label: 'Loading earnings',
+      child: KarryamShimmer(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            KarryamSkeleton(height: 132, radius: tokens.radiusCard),
+            const SizedBox(height: 14),
+            KarryamSkeleton(height: 264, radius: tokens.radiusCard),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                for (var i = 0; i < 4; i++)
+                  KarryamSkeleton(
+                    width: tileWidth,
+                    height: 112,
+                    radius: tokens.radiusCard,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

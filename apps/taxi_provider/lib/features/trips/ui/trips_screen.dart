@@ -2,6 +2,7 @@ import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.da
 import 'package:flutter/material.dart';
 
 import '../../../core/format/money_format.dart';
+import '../../../core/motion/karryam_motion.dart';
 import '../../../core/theme/karryam_theme.dart';
 import '../../../core/widgets/karryam_ui.dart';
 import '../../home/models/provider_booking.dart';
@@ -44,23 +45,17 @@ class TripsScreenState extends State<TripsScreen> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: colors.surface,
+        backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 20, 20, 4),
-                child: Text(
-                  'Your trips',
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
-                ),
-              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  'Rides from the last 90 days.',
-                  style: TextStyle(color: colors.textMuted),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                child: const KarryamScreenHeader(
+                  eyebrow: 'Activity',
+                  title: 'Your trips',
+                  subtitle: 'Rides and deliveries from the last 90 days.',
                 ),
               ),
               TabBar(
@@ -116,12 +111,15 @@ class TripsScreenState extends State<TripsScreen> {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
               itemCount: shown.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, i) => TripCard(
-                trip: shown[i],
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        TripDetailScreen(trip: shown[i], api: widget.api),
+              itemBuilder: (context, i) => KarryamReveal(
+                index: i,
+                child: TripCard(
+                  trip: shown[i],
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          TripDetailScreen(trip: shown[i], api: widget.api),
+                    ),
                   ),
                 ),
               ),
@@ -137,64 +135,69 @@ class TripCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KarryamColors.of(context);
+    final tokens = KarryamDesignTokens.of(context);
+    final text = Theme.of(context).textTheme;
     final completed = trip.status == BookingStatus.completed;
     return KarryamPanel(
       onTap: onTap,
+      padding: EdgeInsets.all(tokens.space20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              KarryamChip(
+                completed ? 'Completed' : 'Cancelled',
+                tone: completed ? KarryamTone.good : KarryamTone.warning,
+              ),
+              const Spacer(),
               Icon(
                 trip.isParcel
                     ? Icons.inventory_2_outlined
                     : Icons.local_taxi_outlined,
                 size: 18,
-                color: colors.textMuted,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  formatDateTime(trip.createdAt),
-                  style: TextStyle(color: colors.textMuted, fontSize: 12),
-                ),
-              ),
-              KarryamChip(
-                completed ? 'Completed' : 'Cancelled',
-                tone: completed ? KarryamTone.good : KarryamTone.bad,
+                color: tokens.textSecondary,
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: tokens.space24),
+          Text(
+            completed ? formatNaira(trip.displayFareKobo) : '—',
+            style: text.headlineSmall?.copyWith(
+              color: completed ? tokens.textPrimary : tokens.textSecondary,
+            ),
+          ),
+          SizedBox(height: tokens.space4),
+          Text(
+            formatDateTime(trip.createdAt),
+            style: text.bodyMedium?.copyWith(color: tokens.textSecondary),
+          ),
+          SizedBox(height: tokens.space16),
           _stop(context, Icons.trip_origin, trip.pickup?.address),
           const SizedBox(height: 6),
           _stop(context, Icons.place_outlined, trip.dropoff?.address),
-          if (completed) ...[
-            const SizedBox(height: 12),
-            Text(
-              formatNaira(trip.displayFareKobo),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _stop(BuildContext context, IconData icon, String? address) => Row(
-    children: [
-      Icon(icon, size: 16, color: KarryamColors.of(context).primary),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text(
-          (address == null || address.isEmpty)
-              ? 'Address not recorded'
-              : address,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+  Widget _stop(BuildContext context, IconData icon, String? address) {
+    final tokens = KarryamDesignTokens.of(context);
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: tokens.accentText),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            (address == null || address.isEmpty)
+                ? 'Address not recorded'
+                : address,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

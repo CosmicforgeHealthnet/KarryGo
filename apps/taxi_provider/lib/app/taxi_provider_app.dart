@@ -42,7 +42,10 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
   late final DriverServices _services;
 
   /// Chat and calls with customers and the driver's fleet.
-  final ChatHub _chat = ChatHub(storage: TaxiChatStorage(), copy: ChatCopy.rider);
+  final ChatHub _chat = ChatHub(
+    storage: TaxiChatStorage(),
+    copy: ChatCopy.rider,
+  );
   late final bool _ownsAuth;
   final _appearance = AppearanceController();
 

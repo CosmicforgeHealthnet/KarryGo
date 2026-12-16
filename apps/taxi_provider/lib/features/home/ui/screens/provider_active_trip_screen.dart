@@ -1,8 +1,11 @@
 import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../core/widgets/driver_map.dart';
 import '../../../../core/widgets/driver_state_art.dart';
+import '../../../../core/motion/karryam_celebration.dart';
+import '../../../../core/motion/karryam_motion.dart';
 import '../../../../core/theme/karryam_theme.dart';
 import '../../../../core/widgets/driver_code_sheet.dart';
+import '../../../../core/widgets/karryam_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -78,18 +81,70 @@ class ProviderActiveTripScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const DriverStateArt(kind: DriverArt.complete),
-              Text(
-                booking.isParcel ? 'Delivery complete' : 'Trip complete',
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w600,
+              const KarryamSuccessBurst(),
+              KarryamReveal(
+                index: 4,
+                child: Text(
+                  booking.isParcel ? 'Delivery complete' : 'Trip complete',
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
+              if (booking.displayFareKobo > 0) ...[
+                const SizedBox(height: 10),
+                KarryamReveal(
+                  index: 6,
+                  child: Builder(
+                    builder: (context) {
+                      final tokens = KarryamDesignTokens.of(context);
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.accentSurface,
+                          borderRadius: BorderRadius.circular(
+                            tokens.radiusAction,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '+ ',
+                              style: TextStyle(
+                                color: tokens.accentText,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            KarryamCountUp(
+                              value: booking.displayFareKobo,
+                              format: formatNaira,
+                              duration: const Duration(milliseconds: 1300),
+                              style: TextStyle(
+                                color: tokens.accentText,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
-              const Text(
-                'Another connection made. Ready for the next one?',
-                textAlign: TextAlign.center,
+              const KarryamReveal(
+                index: 8,
+                child: Text(
+                  'Another connection made. Ready for the next one?',
+                  textAlign: TextAlign.center,
+                ),
               ),
               const SizedBox(height: 24),
               SizedBox(
@@ -183,7 +238,7 @@ class ProviderActiveTripScreen extends StatelessWidget {
                 ? 'Scan sender code'
                 : 'Scan passenger code',
             onTap: () => _scanAndVerify(context, delivery: false),
-            color: KarryamColors.of(context).success,
+            color: null,
           );
         }
         return (label: 'Start trip', onTap: controller.startTrip, color: null);
@@ -192,13 +247,13 @@ class ProviderActiveTripScreen extends StatelessWidget {
           return (
             label: 'Scan receiver code',
             onTap: () => _scanAndVerify(context, delivery: true),
-            color: KarryamColors.of(context).success,
+            color: null,
           );
         }
         return (
           label: booking.isParcel ? 'Complete delivery' : 'End trip',
           onTap: () => _complete(context),
-          color: KarryamColors.of(context).success,
+          color: null,
         );
       default:
         return (label: 'Updating trip...', onTap: null, color: null);
@@ -238,6 +293,31 @@ class ProviderActiveTripScreen extends StatelessWidget {
     _ => '',
   };
 
+  String get _statusLabel => switch (booking.status) {
+    BookingStatus.accepted => 'Accepted',
+    BookingStatus.enRoutePickup => 'To pickup',
+    BookingStatus.arrivedAtPickup => 'At pickup',
+    BookingStatus.inProgress => booking.isParcel ? 'Delivering' : 'On trip',
+    _ => 'Updating',
+  };
+
+  KarryamTone get _statusTone => switch (booking.status) {
+    BookingStatus.arrivedAtPickup ||
+    BookingStatus.inProgress => KarryamTone.warning,
+    BookingStatus.accepted || BookingStatus.enRoutePickup => KarryamTone.good,
+    _ => KarryamTone.neutral,
+  };
+
+  /// "12 min · 3.4 km", or whichever half the service gave us.
+  String get _tripLength {
+    final parts = [
+      if (booking.durationMinutes != null) '${booking.durationMinutes} min',
+      if (booking.distanceKm != null)
+        '${booking.distanceKm!.toStringAsFixed(1)} km',
+    ];
+    return parts.isEmpty ? '--' : parts.join(' · ');
+  }
+
   Future<void> _navigate(BuildContext context, ProviderBooking booking) async {
     final stop = booking.status == BookingStatus.inProgress
         ? booking.dropoff
@@ -251,10 +331,11 @@ class ProviderActiveTripScreen extends StatelessWidget {
     try {
       if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
     } catch (_) {}
-    if (context.mounted)
+    if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not open navigation. Try again.')),
       );
+    }
   }
 
   @override
@@ -265,211 +346,289 @@ class ProviderActiveTripScreen extends StatelessWidget {
     // option disappears rather than being offered and then rejected.
     final canCancel = booking.status != BookingStatus.inProgress;
 
+    final tokens = KarryamDesignTokens.of(context);
+    final topInset = MediaQuery.paddingOf(context).top;
     return Scaffold(
-      backgroundColor: KarryamColors.of(context).surface,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(20, 20, 20, 12),
-                children: [
-                  // The rider's customer (or fleet), with Message and Call.
-                  const ChatContactsCard(),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _heading,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: KarryamColors.of(context).text,
-                          ),
+      backgroundColor: tokens.canvas,
+      body: Stack(
+        children: [
+          Positioned.fill(child: DriverMap(booking: booking, online: true)),
+          Positioned(
+            top: topInset + 12,
+            left: 20,
+            right: 20,
+            child: Row(
+              children: [
+                KarryamGlass(
+                  blur: true,
+                  tint: tokens.mapOverlay,
+                  radius: BorderRadius.circular(24),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: JobTypeBadge(isParcel: booking.isParcel),
+                  ),
+                ),
+                const Spacer(),
+                KarryamIconButton(
+                  icon: Icons.navigation_rounded,
+                  tooltip: booking.status == BookingStatus.inProgress
+                      ? 'Navigate to destination'
+                      : 'Navigate to pickup',
+                  onPressed: () => _navigate(context, booking),
+                ),
+                if (onSos != null) ...[
+                  const SizedBox(width: 8),
+                  KarryamGlass(
+                    shape: BoxShape.circle,
+                    blur: true,
+                    tint: tokens.mapOverlay,
+                    child: IconButton(
+                      tooltip: 'Emergency options',
+                      onPressed: onSos,
+                      icon: Text(
+                        'SOS',
+                        style: TextStyle(
+                          color: tokens.danger,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                      JobTypeBadge(isParcel: booking.isParcel),
-                      if (onSos != null) ...[
-                        SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: onSos,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: KarryamColors.of(context).danger,
-                            side: BorderSide(
-                              color: KarryamColors.of(context).danger,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          child: Text('SOS'),
-                        ),
-                      ],
-                    ],
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    _subheading,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: KarryamColors.of(context).textMuted,
-                    ),
-                  ),
-
-                  if (state.error != null) ...[
-                    SizedBox(height: 16),
-                    InlineBanner(
-                      message: state.error!,
-                      onDismiss: controller.clearError,
-                    ),
-                  ],
-
-                  SizedBox(height: 20),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: SizedBox(
-                      height: 220,
-                      child: DriverMap(booking: booking),
-                    ),
-                  ),
-                  SizedBox(height: 16),
-                  if (booking.awaitingPickupVerification ||
-                      booking.awaitingDeliveryVerification)
-                    DriverStateArt(kind: DriverArt.verifying, height: 100),
-                  OutlinedButton.icon(
-                    onPressed: () => _navigate(context, booking),
-                    icon: const Icon(Icons.navigation_outlined),
-                    label: Text(
-                      booking.status == BookingStatus.inProgress
-                          ? 'Navigate to destination'
-                          : 'Navigate to pickup',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _Card(child: RouteSummary(booking: booking)),
-                  SizedBox(height: 12),
-                  _Card(child: JobStatsRow(booking: booking)),
-
-                  if (booking.isParcel) ...[
-                    SizedBox(height: 12),
-                    _Card(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Package',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: KarryamColors.of(context).text,
-                            ),
-                          ),
-                          SizedBox(height: 6),
-                          _row(context, 'What', booking.packageDesc),
-                          if (booking.packageSize.isNotEmpty)
-                            _row(context, 'Size', booking.packageSize),
-                          _row(context, 'Receiver', booking.receiverName),
-                          _row(context, 'Phone', booking.receiverPhone),
-                          if (booking.isFragile)
-                            Padding(
-                              padding: EdgeInsets.only(top: 6),
-                              child: Text(
-                                'Handle with care — marked fragile.',
-                                style: TextStyle(
-                                  color: KarryamColors.of(context).warning,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  if (booking.rideNotes.isNotEmpty) ...[
-                    SizedBox(height: 12),
-                    _Card(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.sticky_note_2_rounded,
-                            size: 16,
-                            color: KarryamColors.of(context).textMuted,
-                          ),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              booking.rideNotes,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: KarryamColors.of(context).text,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  SizedBox(height: 12),
-                  _Card(
-                    child: Row(
-                      children: [
-                        Text(
-                          'Fare',
-                          style: TextStyle(
-                            color: KarryamColors.of(context).textMuted,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Spacer(),
-                        Text(
-                          booking.displayFareKobo > 0
-                              ? formatNaira(booking.displayFareKobo)
-                              : '--',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: KarryamColors.of(context).text,
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, 4, 20, 20),
+          ),
+          DraggableScrollableSheet(
+            initialChildSize: .57,
+            minChildSize: .48,
+            maxChildSize: .94,
+            builder: (context, scrollController) => KarryamGlass(
+              blur: true,
+              tint: tokens.mapOverlay,
+              radius: BorderRadius.vertical(
+                top: Radius.circular(tokens.radiusSheet),
+              ),
               child: Column(
                 children: [
-                  PrimaryActionButton(
-                    label: action.label,
-                    onPressed: action.onTap,
-                    isLoading: state.isActionLoading,
-                    color: action.color,
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      tokens.space20,
+                      tokens.space12,
+                      tokens.space20,
+                      tokens.space8,
+                    ),
+                    child: const KarryamSheetHandle(),
                   ),
-                  if (canCancel) ...[
-                    SizedBox(height: 8),
-                    TextButton(
-                      onPressed: state.isActionLoading
-                          ? null
-                          : () => _confirmCancel(context),
-                      child: Text(
-                        'Cancel trip',
-                        style: TextStyle(
-                          color: KarryamColors.of(context).danger,
-                          fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: ListView(
+                      controller: scrollController,
+                      padding: EdgeInsets.fromLTRB(
+                        tokens.space20,
+                        tokens.space8,
+                        tokens.space20,
+                        tokens.space24,
+                      ),
+                      children: [
+                        // Each stage rolls its heading in rather than
+                        // snapping, so progress is felt, not just read.
+                        AnimatedSwitcher(
+                          duration: KarryamMotion.of(
+                            context,
+                            KarryamMotion.emphasis,
+                          ),
+                          transitionBuilder: KarryamMotion.fadeThrough,
+                          layoutBuilder: KarryamMotion.topLayout,
+                          child: Column(
+                            key: ValueKey(_heading + _subheading),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _heading,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.headlineSmall,
+                                    ),
+                                  ),
+                                  SizedBox(width: tokens.space12),
+                                  KarryamChip(_statusLabel, tone: _statusTone),
+                                ],
+                              ),
+                              SizedBox(height: tokens.space4),
+                              Text(
+                                _subheading,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: tokens.textSecondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: tokens.space20),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: KarryamStat(
+                                label: 'Tariff',
+                                value: humanize(booking.vehicleClass),
+                              ),
+                            ),
+                            SizedBox(width: tokens.space12),
+                            Expanded(
+                              child: KarryamStat(
+                                label: 'Fare',
+                                value: booking.displayFareKobo > 0
+                                    ? formatNaira(booking.displayFareKobo)
+                                    : '--',
+                              ),
+                            ),
+                            SizedBox(width: tokens.space12),
+                            Expanded(
+                              child: KarryamStat(
+                                label: 'Trip',
+                                value: _tripLength,
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: tokens.space20),
+                        _TripProgress(booking: booking),
+                        if (state.error != null) ...[
+                          SizedBox(height: tokens.space16),
+                          InlineBanner(
+                            message: state.error!,
+                            onDismiss: controller.clearError,
+                          ),
+                        ],
+                        if (booking.awaitingPickupVerification ||
+                            booking.awaitingDeliveryVerification) ...[
+                          SizedBox(height: tokens.space12),
+                          const DriverStateArt(
+                            kind: DriverArt.verifying,
+                            height: 92,
+                          ),
+                        ],
+                        SizedBox(height: tokens.space16),
+                        const ChatContactsCard(),
+                        SizedBox(height: tokens.space12),
+                        _Card(child: RouteSummary(booking: booking)),
+                        if (booking.isParcel) ...[
+                          SizedBox(height: tokens.space12),
+                          _Card(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Package',
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                                SizedBox(height: tokens.space8),
+                                _row(context, 'What', booking.packageDesc),
+                                if (booking.packageSize.isNotEmpty)
+                                  _row(context, 'Size', booking.packageSize),
+                                _row(context, 'Receiver', booking.receiverName),
+                                _row(context, 'Phone', booking.receiverPhone),
+                                if (booking.isFragile)
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                      top: tokens.space8,
+                                    ),
+                                    child: Text(
+                                      'Handle with care — marked fragile.',
+                                      style: TextStyle(
+                                        color: tokens.warning,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (booking.rideNotes.isNotEmpty) ...[
+                          SizedBox(height: tokens.space12),
+                          _Card(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.sticky_note_2_rounded,
+                                  size: 17,
+                                  color: tokens.textSecondary,
+                                ),
+                                SizedBox(width: tokens.space8),
+                                Expanded(
+                                  child: Text(
+                                    booking.rideNotes,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodyMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: tokens.glassBorder),
+                      ),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          tokens.space20,
+                          tokens.space12,
+                          tokens.space20,
+                          tokens.space12,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PrimaryActionButton(
+                              label: action.label,
+                              onPressed: action.onTap,
+                              isLoading: state.isActionLoading,
+                              color: action.color,
+                            ),
+                            if (canCancel)
+                              TextButton(
+                                onPressed: state.isActionLoading
+                                    ? null
+                                    : () => _confirmCancel(context),
+                                child: Text(
+                                  'Cancel trip',
+                                  style: TextStyle(
+                                    color: tokens.danger,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -506,6 +665,36 @@ class ProviderActiveTripScreen extends StatelessWidget {
   }
 }
 
+class _TripProgress extends StatelessWidget {
+  const _TripProgress({required this.booking});
+
+  final ProviderBooking booking;
+
+  int get _stage => switch (booking.status) {
+    BookingStatus.accepted => 0,
+    BookingStatus.enRoutePickup => 1,
+    BookingStatus.arrivedAtPickup when booking.awaitingPickupVerification => 2,
+    BookingStatus.arrivedAtPickup => 3,
+    BookingStatus.inProgress when booking.awaitingDeliveryVerification => 5,
+    BookingStatus.inProgress
+        when booking.isParcel &&
+            booking.deliveryVerification == DeliveryVerification.verified =>
+      6,
+    BookingStatus.inProgress => 4,
+    _ => 0,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final count = booking.isParcel ? 7 : 5;
+    return Semantics(
+      label: 'Trip progress, step ${(_stage + 1).clamp(1, count)} of $count',
+      excludeSemantics: true,
+      child: KarryamRouteProgress(value: _stage / (count - 1)),
+    );
+  }
+}
+
 class _Card extends StatelessWidget {
   const _Card({required this.child});
 
@@ -513,14 +702,7 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: KarryamColors.of(context).card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: KarryamColors.of(context).border),
-      ),
-      child: child,
-    );
+    final tokens = KarryamDesignTokens.of(context);
+    return KarryamGlass(padding: EdgeInsets.all(tokens.space16), child: child);
   }
 }

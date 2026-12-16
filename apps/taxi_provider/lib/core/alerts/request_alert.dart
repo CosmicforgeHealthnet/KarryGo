@@ -38,7 +38,10 @@ class RequestAlert {
     }
     try {
       if (await Vibration.hasVibrator()) {
-        await Vibration.vibrate(pattern: const [0, 700, 500, 700, 1200], repeat: 0);
+        await Vibration.vibrate(
+          pattern: const [0, 700, 500, 700, 1200],
+          repeat: 0,
+        );
       }
     } catch (_) {}
   }

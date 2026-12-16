@@ -1,7 +1,7 @@
 import '../../../../core/theme/karryam_theme.dart';
+import '../../../../core/motion/karryam_motion.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../core/format/money_format.dart';
 import '../../models/provider_booking.dart';
 
 /// The green/orange dotted route summary shared by the offer card and the
@@ -106,7 +106,9 @@ class JobTypeBadge extends StatelessWidget {
         color: isParcel
             ? KarryamColors.of(context).warningSoft
             : KarryamColors.of(context).primaryTint,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(
+          KarryamDesignTokens.of(context).radiusChip,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -135,62 +137,6 @@ class JobTypeBadge extends StatelessWidget {
   }
 }
 
-/// Distance / duration / fare, the three numbers a driver decides on.
-class JobStatsRow extends StatelessWidget {
-  const JobStatsRow({super.key, required this.booking});
-
-  final ProviderBooking booking;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _stat(
-          context,
-          Icons.route_rounded,
-          booking.distanceKm == null
-              ? '--'
-              : '${booking.distanceKm!.toStringAsFixed(1)} km',
-        ),
-        _stat(
-          context,
-          Icons.schedule_rounded,
-          booking.durationMinutes == null
-              ? '--'
-              : '${booking.durationMinutes} min',
-        ),
-        _stat(
-          context,
-          Icons.payments_rounded,
-          booking.displayFareKobo > 0
-              ? formatNaira(booking.displayFareKobo)
-              : '--',
-        ),
-      ],
-    );
-  }
-
-  Widget _stat(BuildContext context, IconData icon, String label) => Expanded(
-    child: Row(
-      children: [
-        Icon(icon, size: 15, color: KarryamColors.of(context).textMuted),
-        SizedBox(width: 5),
-        Flexible(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: KarryamColors.of(context).text,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 /// A full-width action button in the app's primary style.
 class PrimaryActionButton extends StatelessWidget {
   const PrimaryActionButton({
@@ -208,43 +154,56 @@ class PrimaryActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      width: double.infinity,
-      child: FilledButton(
-        onPressed: isLoading ? null : onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: color ?? KarryamColors.of(context).primary,
-          disabledBackgroundColor: KarryamColors.of(context).primarySoft,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+    final tokens = KarryamDesignTokens.of(context);
+    final colors = KarryamColors.of(context);
+    final foreground = color == null
+        ? colors.onPrimary
+        : (colors.dark ? KarryamColors.ink : Colors.white);
+    return KarryamPressable(
+      enabled: !isLoading && onPressed != null,
+      child: SizedBox(
+        height: tokens.actionHeight,
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: isLoading || onPressed == null
+              ? null
+              : () {
+                  KarryamHaptics.confirm();
+                  onPressed!();
+                },
+          style: FilledButton.styleFrom(
+            backgroundColor: color ?? colors.primary,
+            disabledBackgroundColor: colors.primarySoft,
+            animationDuration: KarryamMotion.standard,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(tokens.radiusAction),
+            ),
+          ),
+          // Each trip stage swaps the label; it rolls up rather than blinks.
+          child: AnimatedSwitcher(
+            duration: KarryamMotion.of(context, KarryamMotion.standard),
+            transitionBuilder: KarryamMotion.fadeThrough,
+            child: isLoading
+                ? SizedBox(
+                    key: const ValueKey('busy'),
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: foreground,
+                    ),
+                  )
+                : Text(
+                    label,
+                    key: ValueKey(label),
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
           ),
         ),
-        child: isLoading
-            ? SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: color == null
-                      ? KarryamColors.of(context).onPrimary
-                      : (KarryamColors.of(context).dark
-                            ? KarryamColors.navy
-                            : Colors.white),
-                ),
-              )
-            : Text(
-                label,
-                style: TextStyle(
-                  color: color == null
-                      ? KarryamColors.of(context).onPrimary
-                      : (KarryamColors.of(context).dark
-                            ? KarryamColors.navy
-                            : Colors.white),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
       ),
     );
   }
@@ -274,10 +233,12 @@ class InlineBanner extends StatelessWidget {
         : KarryamColors.of(context).infoSoft;
 
     return Container(
-      padding: EdgeInsets.all(12),
+      padding: EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(
+          KarryamDesignTokens.of(context).radiusSmall,
+        ),
       ),
       child: Row(
         children: [

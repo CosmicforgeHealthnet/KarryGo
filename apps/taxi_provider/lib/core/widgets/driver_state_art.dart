@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../motion/karryam_motion.dart';
 import '../theme/karryam_theme.dart';
 
 enum DriverArt { offline, searching, driving, verifying, complete }
@@ -90,7 +91,7 @@ class _StatePainter extends CustomPainter {
           ..lineTo(-4, 14)
           ..lineTo(22, -17),
         Paint()
-          ..color = KarryamColors.navy
+          ..color = KarryamColors.ink
           ..style = PaintingStyle.stroke
           ..strokeWidth = 5
           ..strokeCap = StrokeCap.round,
@@ -161,11 +162,11 @@ class _StatePainter extends CustomPainter {
       teal,
     );
     for (final x in [-35.0, 37.0]) {
-      canvas.drawCircle(Offset(x, 23), 12, Paint()..color = KarryamColors.navy);
+      canvas.drawCircle(Offset(x, 23), 12, Paint()..color = KarryamColors.ink);
       canvas.drawCircle(
         Offset(x, 23),
         5,
-        Paint()..color = const Color(0xFFA7B0BB),
+        Paint()..color = const Color(0xFFB5B5B5),
       );
     }
   }
@@ -177,23 +178,10 @@ class _StatePainter extends CustomPainter {
       old.colors.dark != colors.dark;
 }
 
+/// Kept for older call sites; new code uses [KarryamReveal] directly.
 class KarryamEntrance extends StatelessWidget {
   const KarryamEntrance({super.key, required this.child});
   final Widget child;
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 420),
-    curve: Curves.easeOutCubic,
-    child: child,
-    builder: (context, value, child) => Opacity(
-      opacity: value,
-      child: Transform.translate(
-        offset: Offset(0, 20 * (1 - value)),
-        child: child,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => KarryamReveal(child: child);
 }

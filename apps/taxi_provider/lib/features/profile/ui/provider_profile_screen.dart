@@ -2,7 +2,7 @@ import 'package:karryam_chat/karryam_chat.dart';
 import '../../fuel/fuel_prompt.dart';
 import '../../referrals/ui/referral_screen.dart';
 import '../../../core/theme/appearance_controller.dart';
-import '../../../core/widgets/driver_state_art.dart';
+import '../../../core/widgets/karryam_ui.dart';
 import '../../../core/theme/karryam_theme.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
@@ -197,30 +197,13 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
     final provider = widget.authController.state.provider;
     final colors = KarryamColors.of(context);
     return Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadVehicles,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
             children: [
-              Text(
-                'YOUR ACCOUNT',
-                style: TextStyle(
-                  color: colors.textMuted,
-                  fontSize: 11,
-                  letterSpacing: 2,
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Behind every trip.\nThere’s you.',
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                ),
-              ),
-              const SizedBox(height: 24),
               if (provider != null) ...[
                 _DriverPass(
                   provider: provider,
@@ -443,7 +426,7 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
               Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: KarryamColors.navy,
+                  color: KarryamColors.ink,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
@@ -453,7 +436,7 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
                     const Text(
                       'Movement intelligence.\nA brighter tomorrow.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFFCED2DA), fontSize: 12),
+                      style: TextStyle(color: Color(0xFFB5B5B5), fontSize: 12),
                     ),
                   ],
                 ),
@@ -508,9 +491,8 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
     ),
   );
-  Widget _panel(Widget child) => Card(
-    child: Padding(padding: const EdgeInsets.all(18), child: child),
-  );
+  Widget _panel(Widget child) =>
+      KarryamPanel(padding: const EdgeInsets.all(18), child: child);
   Widget _detail(IconData icon, String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 12),
     child: Row(
@@ -518,7 +500,7 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: KarryamColors.of(context).surface,
+            color: KarryamDesignTokens.of(context).glassFillStrong,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(icon, size: 20),
@@ -558,6 +540,8 @@ String _status(String value) {
       .join(' ');
 }
 
+/// Centred driver header: photo, name, rating and trips, then the account
+/// facts that decide whether they can drive today.
 class _DriverPass extends StatelessWidget {
   const _DriverPass({
     required this.provider,
@@ -567,260 +551,304 @@ class _DriverPass extends StatelessWidget {
   final TaxiProvider provider;
   final VoidCallback onEditPhoto;
   final bool savingPhoto;
+
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(22),
-    decoration: BoxDecoration(
-      color: KarryamColors.navy,
-      borderRadius: BorderRadius.circular(22),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: .12),
-          blurRadius: 24,
-          offset: const Offset(0, 10),
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final rated = provider.rating > 0;
+    final secondary = text.bodyMedium?.copyWith(color: tokens.textSecondary);
+    return Column(
+      children: [
+        Semantics(
+          button: true,
+          label: provider.profilePhotoUrl?.isNotEmpty == true
+              ? 'Change profile photo'
+              : 'Add a profile photo',
+          child: GestureDetector(
+            onTap: savingPhoto ? null : onEditPhoto,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 112,
+                  height: 112,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: tokens.glassGradient,
+                    border: Border.all(color: tokens.glassBorder),
+                  ),
+                  child: ClipOval(
+                    child: provider.profilePhotoUrl?.isNotEmpty == true
+                        ? Image.network(
+                            provider.profilePhotoUrl!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => _initial(tokens),
+                          )
+                        : _initial(tokens),
+                  ),
+                ),
+                // Covers the avatar while the upload is in flight, so a
+                // second tap cannot start a competing upload and the driver
+                // can see the photo has not been saved yet.
+                if (savingPhoto)
+                  Positioned.fill(
+                    child: ClipOval(
+                      child: ColoredBox(
+                        color: Colors.black.withValues(alpha: .55),
+                        child: const Center(
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  // The camera badge is the only affordance saying the avatar
+                  // is editable; without it the tap target is invisible.
+                  Positioned(
+                    right: 2,
+                    bottom: 2,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: tokens.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: tokens.canvas, width: 3),
+                      ),
+                      child: Icon(
+                        Icons.photo_camera_outlined,
+                        size: 14,
+                        color: tokens.onAccent,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.space16),
+        Text(
+          provider.fullName,
+          textAlign: TextAlign.center,
+          style: text.headlineSmall,
+        ),
+        SizedBox(height: tokens.space4),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            if (rated)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '★ ',
+                      style: TextStyle(color: tokens.warning),
+                    ),
+                    TextSpan(text: provider.rating.toStringAsFixed(2)),
+                  ],
+                ),
+                style: secondary,
+              )
+            else
+              Text('No ratings yet', style: secondary),
+            Text('•', style: secondary),
+            Text(
+              '${_groupThousands(provider.totalTrips)} '
+              '${provider.totalTrips == 1 ? 'trip' : 'trips'}',
+              style: secondary,
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.space20),
+        Row(
+          children: [
+            Expanded(
+              child: _fact(
+                tokens,
+                text,
+                provider.acceptsParcels ? 'Rides & parcels' : 'Rides',
+                'Service',
+              ),
+            ),
+            SizedBox(width: tokens.space8),
+            Expanded(
+              child: _fact(
+                tokens,
+                text,
+                _status(provider.accountStatus),
+                'Account',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _fact(
+    KarryamDesignTokens tokens,
+    TextTheme text,
+    String value,
+    String label,
+  ) => KarryamGlass(
+    padding: EdgeInsets.all(tokens.space16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: text.bodySmall?.copyWith(color: tokens.textSecondary),
+        ),
+        SizedBox(height: tokens.space4),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: text.titleMedium?.copyWith(fontWeight: FontWeight.w500),
         ),
       ],
     ),
-    child: DefaultTextStyle(
-      style: const TextStyle(fontFamily: 'Inter', color: Colors.white),
+  );
+
+  Widget _initial(KarryamDesignTokens tokens) => Container(
+    color: tokens.accentSurface,
+    alignment: Alignment.center,
+    child: Text(
+      provider.initial,
+      style: TextStyle(
+        color: tokens.accentText,
+        fontSize: 36,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+/// "1240" -> "1,240".
+String _groupThousands(int value) {
+  final digits = value.abs().toString();
+  final out = StringBuffer(value < 0 ? '-' : '');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+    out.write(digits[i]);
+  }
+  return out.toString();
+}
+
+/// Vehicle card: make and model with the plate as a badge, class and colour
+/// underneath, and the registration details on demand.
+class _VehiclePass extends StatelessWidget {
+  const _VehiclePass({required this.vehicle});
+  final ProviderVehicle vehicle;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final text = Theme.of(context).textTheme;
+    final name = [
+      vehicle.make,
+      vehicle.model,
+    ].where((p) => p.trim().isNotEmpty).join(' ');
+    final facts = [
+      humanize(vehicle.vehicleClass),
+      if (vehicle.color.isNotEmpty) vehicle.color,
+      '${vehicle.seats} seats',
+    ];
+    return KarryamGlass(
+      padding: EdgeInsets.fromLTRB(
+        tokens.space20,
+        tokens.space20,
+        tokens.space20,
+        tokens.space4,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Image.asset('assets/branding/karryam-logo.png', width: 100),
-              const SizedBox(width: 12),
-              const Text(
-                'DRIVER',
-                style: TextStyle(
-                  color: KarryamColors.teal,
-                  fontSize: 10,
-                  letterSpacing: 2,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 28),
-          Row(
-            children: [
-              Semantics(
-                button: true,
-                label: provider.profilePhotoUrl?.isNotEmpty == true
-                    ? 'Change profile photo'
-                    : 'Add a profile photo',
-                child: GestureDetector(
-                  onTap: savingPhoto ? null : onEditPhoto,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: SizedBox(
-                          width: 64,
-                          height: 64,
-                          child: provider.profilePhotoUrl?.isNotEmpty == true
-                              ? Image.network(
-                                  provider.profilePhotoUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => _initial(),
-                                )
-                              : _initial(),
-                        ),
-                      ),
-                      // Covers the avatar while the upload is in flight, so a
-                      // second tap cannot start a competing upload and the
-                      // driver can see the photo has not been saved yet.
-                      if (savingPhoto)
-                        Positioned.fill(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: ColoredBox(
-                              color: Colors.black.withValues(alpha: .55),
-                              child: const Center(
-                                child: SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        // A camera badge is the only affordance saying the
-                        // avatar is editable; without it the tap target is
-                        // invisible and the feature may as well not exist.
-                        Positioned(
-                          right: -4,
-                          bottom: -4,
-                          child: Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: BoxDecoration(
-                              color: KarryamColors.teal,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: KarryamColors.navy,
-                                width: 2,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.photo_camera_outlined,
-                              size: 13,
-                              color: Color(0xFF07243A),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      provider.fullName,
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          name.isEmpty ? humanize(vehicle.vehicleClass) : name,
+                          style: text.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        if (vehicle.plateNumber.isNotEmpty)
+                          KarryamPlateBadge(vehicle.plateNumber),
+                      ],
                     ),
-                    const SizedBox(height: 6),
+                    SizedBox(height: tokens.space8),
                     Text(
-                      provider.acceptsParcels
-                          ? 'Passenger rides & deliveries'
-                          : 'Passenger rides',
-                      style: const TextStyle(
-                        color: Color(0xFFCED2DA),
-                        fontSize: 12,
+                      facts.join('  •  '),
+                      style: text.bodyMedium?.copyWith(
+                        color: tokens.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-          const Divider(height: 40, color: Color(0xFF3C4C69)),
-          Wrap(
-            spacing: 28,
-            runSpacing: 16,
-            children: [
-              _metric(
-                provider.rating > 0
-                    ? '${provider.rating.toStringAsFixed(2)} ★'
-                    : '—',
-                provider.rating > 0 ? 'Driver rating' : 'No ratings yet',
-              ),
-              _metric('${provider.totalTrips}', 'Completed trips'),
-              _metric(_status(provider.accountStatus), 'Account'),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
-  Widget _initial() => Container(
-    color: const Color(0xFF193F54),
-    alignment: Alignment.center,
-    child: Text(
-      provider.initial,
-      style: const TextStyle(color: Color(0xFF99E7DC), fontSize: 26),
-    ),
-  );
-  Widget _metric(String value, String label) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        value,
-        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        label,
-        style: const TextStyle(fontSize: 10, color: Color(0xFFCED2DA)),
-      ),
-    ],
-  );
-}
-
-class _VehiclePass extends StatelessWidget {
-  const _VehiclePass({required this.vehicle});
-  final ProviderVehicle vehicle;
-  @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.directions_car_outlined,
-                color: KarryamColors.teal,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _status(vehicle.status),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+              SizedBox(width: tokens.space12),
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: tokens.accentSurface,
+                  borderRadius: BorderRadius.circular(tokens.radiusSmall),
+                ),
+                child: Icon(
+                  Icons.directions_car_filled_rounded,
+                  color: tokens.accentText,
                 ),
               ),
             ],
           ),
-          const DriverStateArt(kind: DriverArt.offline, height: 115),
-          Text(
-            vehicle.make.isEmpty ? 'VEHICLE' : vehicle.make.toUpperCase(),
-            style: TextStyle(
-              fontSize: 11,
-              letterSpacing: 2,
-              color: KarryamColors.of(context).textMuted,
-            ),
+          SizedBox(height: tokens.space12),
+          KarryamChip(
+            _status(vehicle.status),
+            tone: vehicle.status == 'active'
+                ? KarryamTone.good
+                : KarryamTone.neutral,
           ),
-          const SizedBox(height: 6),
-          Text(
-            vehicle.model.isEmpty ? vehicle.vehicleClass : vehicle.model,
-            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              Chip(label: Text(vehicle.plateNumber)),
-              Chip(
-                label: Text(
-                  vehicle.color.isEmpty ? 'Color not provided' : vehicle.color,
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text('Vehicle registration', style: text.bodyMedium),
+              children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Vehicle class'),
+                  subtitle: Text(vehicle.vehicleClass),
                 ),
-              ),
-              Chip(label: Text('${vehicle.seats} seats')),
-            ],
-          ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text(
-              'Vehicle registration',
-              style: TextStyle(fontSize: 14),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Status'),
+                  subtitle: Text(_status(vehicle.status)),
+                ),
+              ],
             ),
-            children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Vehicle class'),
-                subtitle: Text(vehicle.vehicleClass),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Status'),
-                subtitle: Text(_status(vehicle.status)),
-              ),
-            ],
           ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }

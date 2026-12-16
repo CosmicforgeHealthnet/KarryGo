@@ -22,9 +22,11 @@ class ProviderAuthApi {
 
   /// Starts sign-in with exactly one of [phone] or [email].
   Future<OtpChallenge> startAuth({String? phone, String? email}) async {
-    final data = await _sendJson('POST', '/provider/auth/start', body: {
-      if (email != null) 'email': email else 'phone': phone,
-    });
+    final data = await _sendJson(
+      'POST',
+      '/provider/auth/start',
+      body: {if (email != null) 'email': email else 'phone': phone},
+    );
     return OtpChallenge.fromJson(data);
   }
 
@@ -34,25 +36,33 @@ class ProviderAuthApi {
     required String challengeId,
     required String otp,
   }) async {
-    final data = await _sendJson('POST', '/provider/auth/verify', body: {
-      if (email != null) 'email': email else 'phone': phone,
-      'challenge_id': challengeId,
-      'otp': otp,
-    });
+    final data = await _sendJson(
+      'POST',
+      '/provider/auth/verify',
+      body: {
+        if (email != null) 'email': email else 'phone': phone,
+        'challenge_id': challengeId,
+        'otp': otp,
+      },
+    );
     return ProviderSession.fromJson(data);
   }
 
   Future<ProviderSession> refresh({required String refreshToken}) async {
-    final data = await _sendJson('POST', '/provider/auth/refresh', body: {
-      'refresh_token': refreshToken,
-    });
+    final data = await _sendJson(
+      'POST',
+      '/provider/auth/refresh',
+      body: {'refresh_token': refreshToken},
+    );
     return ProviderSession.fromJson(data);
   }
 
   Future<void> logout({required String refreshToken}) async {
-    await _sendJson('POST', '/provider/auth/logout', body: {
-      'refresh_token': refreshToken,
-    });
+    await _sendJson(
+      'POST',
+      '/provider/auth/logout',
+      body: {'refresh_token': refreshToken},
+    );
   }
 
   // ─── Profile + vehicles ────────────────────────────────────────────────────
@@ -93,7 +103,9 @@ class ProviderAuthApi {
     final raw = data['vehicles'];
     if (raw is! List) return const [];
     return raw
-        .map((e) => ProviderVehicle.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map(
+          (e) => ProviderVehicle.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
         .toList();
   }
 

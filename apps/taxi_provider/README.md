@@ -18,7 +18,11 @@ samples, guidance on mobile development, and a full API reference.
 
 ## Karryam driver UI
 
-The taxi app uses its own Inter typography and navy/teal semantic theme. Profile → App settings → Appearance offers Light, Dark, and System. The choice applies immediately and persists locally; System follows the device setting. Home opens on a map with a draggable availability/request sheet; profile displays the real driver and vehicle fields. UI animations honor the system reduced-motion setting. Other apps and the shared UI kit are unchanged.
+The taxi app uses its own Plus Jakarta Sans typography and navy/teal semantic theme. `KarryamDesignTokens` is the production token layer for colour, type, spacing, radii, actions, elevation, and motion; app-local components consume semantic tokens rather than literal light/dark swatches. Profile → App settings → Appearance offers Light, Dark, and System. The choice applies immediately and persists locally; System follows the device setting.
+
+Home opens on a map with floating driver controls, a real one-day earnings summary, the driver's address, and a fixed availability card that gives way to ride offers. The driver is drawn as a taxi cab at their real position; with Location off, the app opens the setting that fixes it (once per session, then a banner). Active trips use the same map-first workspace with an expandable detail sheet and pinned lifecycle action. Trips, earnings, profile, authentication, onboarding, wallet, referrals, notifications, and support inherit the same component language. UI animations honor the system reduced-motion setting. Other apps, the shared chat package, and the shared UI kit are unchanged.
+
+The component language follows a dark, map-first driver dashboard style while keeping the Karryam navy/teal palette and Plus Jakarta Sans: generous radii (`radiusCard` 24, `radiusAction` 20, `radiusChip` 8), a floating availability card with today's trips, online time and hourly rate, a round-icon bottom navigation (`KarryamNavBar`), offers accepted with `KarryamSlideToConfirm` (pinned under the offer; screen readers get a plain button), a Tariff / Fare / Trip stats row with an arrow progress track on active trips, a centred profile header, and plate-badge vehicle cards.
 
 ### Native Google Maps setup
 
@@ -38,4 +42,4 @@ Run `flutter analyze` and `flutter test` from this directory. The redesign tests
 
 The browser design prototype remains available under `design/`; its fixtures are not used in production Flutter code.
 
-Latest local verification: analyzer clean, 17 tests passed, Android debug APK built successfully. The APK is generated at `build/app/outputs/flutter-apk/app-debug.apk`. Native iOS compilation and device verification with real Maps credentials remain to be performed.
+Android/iOS device verification with real Maps credentials remains required before release.

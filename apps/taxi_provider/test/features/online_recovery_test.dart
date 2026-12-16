@@ -101,9 +101,10 @@ void main() {
           (call) async {
             if (call.method == 'isLocationServiceEnabled') return true;
             if (call.method == 'checkPermission' ||
-                call.method == 'requestPermission')
+                call.method == 'requestPermission') {
               return 3;
-            if (call.method == 'getCurrentPosition')
+            }
+            if (call.method == 'getCurrentPosition') {
               return {
                 'latitude': 6.5,
                 'longitude': 3.4,
@@ -114,6 +115,7 @@ void main() {
                 'speed': 0.0,
                 'speed_accuracy': 0.0,
               };
+            }
             return null;
           },
         );

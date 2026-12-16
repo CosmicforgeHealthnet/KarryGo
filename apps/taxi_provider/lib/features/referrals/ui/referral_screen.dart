@@ -149,7 +149,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: KarryamColors.navy,
+            color: KarryamColors.ink,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Column(
@@ -186,7 +186,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                   child: Text(
                     '★ Power User',
                     style: TextStyle(
-                      color: Color(0xFFF2A900),
+                      color: Color(0xFFF6C731),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -199,7 +199,7 @@ class _ReferralScreenState extends State<ReferralScreen> {
                       onPressed: () => _share(d),
                       style: FilledButton.styleFrom(
                         backgroundColor: KarryamColors.teal,
-                        foregroundColor: KarryamColors.navy,
+                        foregroundColor: KarryamColors.ink,
                         minimumSize: const Size.fromHeight(46),
                       ),
                       icon: const Icon(Icons.share_rounded, size: 18),

@@ -132,7 +132,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                                 i <= (_review!.rating ?? 0)
                                     ? Icons.star_rounded
                                     : Icons.star_outline_rounded,
-                                color: const Color(0xFFF2B01E),
+                                color: const Color(0xFFF6C731),
                               ),
                           ],
                         ),
