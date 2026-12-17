@@ -22,9 +22,17 @@ class FoodLiveMap extends StatefulWidget {
     super.key,
     required this.missionRef,
     required this.accessToken,
+    this.storeName,
+    this.shop = false,
   });
 
   final String missionRef;
+
+  /// The restaurant or shop, labelled on the pickup pin.
+  final String? storeName;
+
+  /// A grocery order: a bag in the pickup pin instead of a fork and knife.
+  final bool shop;
   final String? Function() accessToken;
 
   @override
@@ -119,6 +127,13 @@ class _FoodLiveMapState extends State<FoodLiveMap> {
               showDirectConnection: false,
               modernTracking: true,
               vehicle: TrackingVehicle.bike,
+              beforePickup: beforePickup,
+              nextLegPolyline: booking.routeDropoffPolyline,
+              pickupLabel: widget.storeName ?? 'Pickup',
+              dropoffLabel: 'You',
+              pickupIcon: widget.shop
+                  ? Icons.shopping_bag_rounded
+                  : Icons.restaurant_rounded,
             ),
           ),
         ),

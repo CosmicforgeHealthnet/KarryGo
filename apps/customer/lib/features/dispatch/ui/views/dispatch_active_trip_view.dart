@@ -130,6 +130,8 @@ class DispatchActiveTripView extends StatelessWidget {
               showDirectConnection: false,
               modernTracking: true,
               vehicle: TrackingVehicle.bike,
+              beforePickup: booking.status.isBeforePickup,
+              nextLegPolyline: booking.routeDropoffPolyline,
               // Below the back-button row; above the trip sheet's top edge.
               controlsInset: EdgeInsets.only(
                 top: MediaQuery.paddingOf(context).top + 56,

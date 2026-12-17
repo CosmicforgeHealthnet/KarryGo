@@ -276,6 +276,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             key: ValueKey('map-${delivery.missionRef}'),
             missionRef: delivery.missionRef,
             accessToken: widget.scope.controller.accessToken,
+            storeName: order.vendorOrders.isEmpty
+                ? null
+                : _storeName(order.vendorOrders.first),
+            shop: order.domain == CommerceDomain.shop.wire,
           ),
         ..._deliveryCodeCards(order),
         if (eta != null && eta.available && !order.isTerminal)

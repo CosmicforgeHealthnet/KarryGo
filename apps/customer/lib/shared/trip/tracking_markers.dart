@@ -231,53 +231,75 @@ Future<TrackingMarker> trackingVehicleMarker(TrackingVehicle kind) async {
   return TrackingMarker(icon, const Offset(.5, .5));
 }
 
-/// A pickup or drop-off pin with its label above it. The pin's centre sits
-/// exactly on the address: pickup is a green dot in a white ring, drop-off a
-/// dark disc with a white square, as ride apps mark them.
+/// A pickup or drop-off pin, with its label above it when [label] is set.
+/// The pin's centre sits exactly on the address: pickup is a green disc (with
+/// [icon] inside, e.g. a restaurant), drop-off a dark disc with a square.
 Future<TrackingMarker> trackingStopMarker({
   required bool dropoff,
-  required String label,
+  String? label,
+  IconData? icon,
 }) async {
-  final text = TextPainter(
-    text: TextSpan(
-      text: label,
-      style: const TextStyle(
-        color: _ink,
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        fontFamily: 'Inter',
-      ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
+  final text = label == null
+      ? null
+      : (TextPainter(
+          text: TextSpan(
+            text: label,
+            style: const TextStyle(
+              color: _ink,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              fontFamily: 'Inter',
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+          ellipsis: '…',
+        )..layout(maxWidth: 160));
   const pin = 28.0, gap = 5.0, pillHeight = 24.0, tail = 4.0;
-  final width = (text.width + 22).clamp(pin + 8, 220.0);
-  final height = pillHeight + tail + gap + pin;
-  final size = Size(width.toDouble(), height + 4);
+  final top = text == null ? 2.0 : pillHeight + tail + gap;
+  final width = text == null
+      ? pin + 8
+      : (text.width + 22).clamp(pin + 8, 190.0);
+  final size = Size(width.toDouble(), top + pin + 4);
   final cx = size.width / 2;
-  final pinCentre = Offset(cx, pillHeight + tail + gap + pin / 2);
-  final icon = await _render(size, (canvas) {
-    // Label pill with a small pointer towards the pin.
-    final pill = RRect.fromRectAndRadius(
-      Rect.fromLTWH(2, 0, size.width - 4, pillHeight),
-      const Radius.circular(pillHeight / 2),
-    );
-    _shadow(canvas, pill);
+  final pinCentre = Offset(cx, top + pin / 2);
+  final glyph = icon == null
+      ? null
+      : (TextPainter(
+          text: TextSpan(
+            text: String.fromCharCode(icon.codePoint),
+            style: TextStyle(
+              fontFamily: icon.fontFamily,
+              package: icon.fontPackage,
+              fontSize: 12,
+              color: Colors.white,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout());
+  final image = await _render(size, (canvas) {
     final white = Paint()..color = Colors.white;
-    canvas.drawRRect(pill, white);
-    canvas.drawPath(
-      Path()
-        ..moveTo(cx - 5, pillHeight - .5)
-        ..lineTo(cx, pillHeight + tail)
-        ..lineTo(cx + 5, pillHeight - .5)
-        ..close(),
-      white,
-    );
-    text.paint(
-      canvas,
-      Offset(cx - text.width / 2, (pillHeight - text.height) / 2),
-    );
-    // The pin.
+    if (text != null) {
+      // Label pill with a small pointer towards the pin.
+      final pill = RRect.fromRectAndRadius(
+        Rect.fromLTWH(2, 0, size.width - 4, pillHeight),
+        const Radius.circular(pillHeight / 2),
+      );
+      _shadow(canvas, pill);
+      canvas.drawRRect(pill, white);
+      canvas.drawPath(
+        Path()
+          ..moveTo(cx - 5, pillHeight - .5)
+          ..lineTo(cx, pillHeight + tail)
+          ..lineTo(cx + 5, pillHeight - .5)
+          ..close(),
+        white,
+      );
+      text.paint(
+        canvas,
+        Offset(cx - text.width / 2, (pillHeight - text.height) / 2),
+      );
+    }
     canvas.drawCircle(
       pinCentre.translate(0, 1.4),
       12,
@@ -296,10 +318,18 @@ Future<TrackingMarker> trackingStopMarker({
         white,
       );
     } else {
-      canvas.drawCircle(pinCentre, 9, Paint()..color = _stopGreen);
-      canvas.drawCircle(pinCentre, 3.2, white);
+      canvas.drawCircle(pinCentre, 9.5, Paint()..color = _stopGreen);
+      if (glyph != null) {
+        glyph.paint(
+          canvas,
+          pinCentre - Offset(glyph.width / 2, glyph.height / 2),
+        );
+      } else {
+        canvas.drawCircle(pinCentre, 3.2, white);
+      }
     }
   });
-  text.dispose();
-  return TrackingMarker(icon, Offset(.5, pinCentre.dy / size.height));
+  text?.dispose();
+  glyph?.dispose();
+  return TrackingMarker(image, Offset(.5, pinCentre.dy / size.height));
 }

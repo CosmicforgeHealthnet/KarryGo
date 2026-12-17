@@ -35,6 +35,12 @@ class HaulingMapWidget extends StatefulWidget {
     this.fullScreen = false,
     this.controlsInset = EdgeInsets.zero,
     this.vehicle = TrackingVehicle.car,
+    this.beforePickup = false,
+    this.nextLegPolyline,
+    this.showLabels,
+    this.pickupLabel = 'Pickup',
+    this.dropoffLabel = 'Drop-off',
+    this.pickupIcon,
   });
 
   final LatLng? pickupLatLng;
@@ -69,6 +75,20 @@ class HaulingMapWidget extends StatefulWidget {
   /// The vehicle drawn for the driver or rider.
   final TrackingVehicle vehicle;
 
+  /// True while the vehicle is still on its way to the pickup: the next stop
+  /// is the pickup, and [nextLegPolyline] shows the rest of the journey.
+  final bool beforePickup;
+
+  /// The road from pickup to drop-off, drawn grey before the pickup.
+  final String? nextLegPolyline;
+
+  /// Stop labels; by default only on the full-screen map, where they fit.
+  final bool? showLabels;
+  final String pickupLabel, dropoffLabel;
+
+  /// Shown inside the pickup pin, e.g. a restaurant or a shop.
+  final IconData? pickupIcon;
+
   @override
   State<HaulingMapWidget> createState() => _HaulingMapWidgetState();
 }
@@ -80,7 +100,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
   final Completer<GoogleMapController> _controller = Completer();
   final LiveCameraController _camera = LiveCameraController();
 
-  List<TrackLatLng> _route = const [];
+  List<TrackLatLng> _route = const [], _nextLeg = const [];
   bool _framedOnce = false;
   TrackingMarker? _pickupIcon, _dropoffIcon, _riderIcon;
 
@@ -92,10 +112,19 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
     widget.liveTrack?.addListener(_onVehicleMoved);
   }
 
+  bool get _labels => widget.showLabels ?? widget.fullScreen;
+
   Future<void> _createMarkers() async {
     final icons = await Future.wait([
-      trackingStopMarker(dropoff: false, label: 'Pickup'),
-      trackingStopMarker(dropoff: true, label: 'Drop-off'),
+      trackingStopMarker(
+        dropoff: false,
+        label: _labels ? widget.pickupLabel : null,
+        icon: widget.pickupIcon,
+      ),
+      trackingStopMarker(
+        dropoff: true,
+        label: _labels ? widget.dropoffLabel : null,
+      ),
       trackingVehicleMarker(widget.vehicle),
     ]);
     if (!mounted) return;
@@ -114,8 +143,18 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
       old.liveTrack?.removeListener(_onVehicleMoved);
       widget.liveTrack?.addListener(_onVehicleMoved);
     }
-    if (old.routePolyline != widget.routePolyline) {
+    if (old.routePolyline != widget.routePolyline ||
+        old.nextLegPolyline != widget.nextLegPolyline) {
       _decodeRoute();
+    }
+    if (old.beforePickup != widget.beforePickup) {
+      _framedOnce = false;
+      _frameTrip();
+    }
+    if (old.vehicle != widget.vehicle ||
+        old.pickupLabel != widget.pickupLabel ||
+        old.dropoffLabel != widget.dropoffLabel) {
+      _createMarkers();
     }
     // Frame the trip once the endpoints are known. Re-framing on every driver
     // update is what used to make the map jump every few seconds.
@@ -140,10 +179,18 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
     // Feeding the route to the controller keeps the marker on the road
     // between fixes instead of cutting corners.
     widget.liveTrack?.setRoute(decoded);
+    final next = widget.nextLegPolyline;
+    final decodedNext = next == null || next.isEmpty
+        ? const <TrackLatLng>[]
+        : TrackGeo.decodePolyline(next);
     if (mounted) {
-      setState(() => _route = decoded);
+      setState(() {
+        _route = decoded;
+        _nextLeg = decodedNext;
+      });
     } else {
       _route = decoded;
+      _nextLeg = decodedNext;
     }
   }
 
@@ -168,10 +215,19 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
 
     final map = await _controller.future;
     if (widget.modernTracking) {
+      // The part happening now: the vehicle and where it goes next. Before a
+      // vehicle exists, both stops.
+      final vehicle = _placement()?.at;
+      final next = widget.beforePickup
+          ? widget.pickupLatLng
+          : widget.dropoffLatLng;
       final points = [
-        if (_vehiclePosition() != null) _vehiclePosition()!.toGoogleMaps(),
-        if (widget.pickupLatLng != null) widget.pickupLatLng!,
-        if (widget.dropoffLatLng != null) widget.dropoffLatLng!,
+        if (vehicle != null) vehicle.toGoogleMaps(),
+        if (vehicle != null && next != null) next,
+        if (vehicle == null && widget.pickupLatLng != null)
+          widget.pickupLatLng!,
+        if (vehicle == null && widget.dropoffLatLng != null)
+          widget.dropoffLatLng!,
       ];
       if (points.isEmpty) return;
       var south = points.first.latitude,
@@ -185,13 +241,13 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
         if (p.longitude > east) east = p.longitude;
       }
       final midLat = (south + north) / 2, midLng = (west + east) / 2;
-      if (north - south < .004) {
-        south = midLat - .002;
-        north = midLat + .002;
+      if (north - south < .006) {
+        south = midLat - .003;
+        north = midLat + .003;
       }
-      if (east - west < .004) {
-        west = midLng - .002;
-        east = midLng + .002;
+      if (east - west < .006) {
+        west = midLng - .003;
+        east = midLng + .003;
       }
       await map.animateCamera(
         CameraUpdate.newLatLngBounds(
@@ -220,8 +276,35 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
     return widget.driverLatLng?.toTrackLatLng();
   }
 
+  /// Where and how to draw the vehicle. Within 60 m of the road route it sits
+  /// on the road, facing along it; further away it shows where it really is,
+  /// pointing at its next stop. Never at a random angle.
+  ({TrackLatLng at, double heading, TrackProjection? onRoad})? _placement() {
+    final raw = _vehiclePosition();
+    if (raw == null || !raw.hasFix) return null;
+    final next =
+        (widget.beforePickup ? widget.pickupLatLng : widget.dropoffLatLng)
+            ?.toTrackLatLng();
+    if (_route.length >= 2) {
+      final snap = TrackGeo.snapToPath(raw, _route);
+      if (snap != null && snap.offPathKm * 1000 <= 60) {
+        final i = snap.segmentIndex.clamp(0, _route.length - 2);
+        return (
+          at: snap.point,
+          heading: TrackGeo.bearingDegrees(_route[i], _route[i + 1]),
+          onRoad: snap,
+        );
+      }
+    }
+    final toward = next ?? (_route.isNotEmpty ? _route.last : null);
+    final heading = toward == null
+        ? widget.liveTrack?.renderedBearing ?? 0
+        : TrackGeo.bearingDegrees(raw, toward);
+    return (at: raw, heading: heading, onRoad: null);
+  }
+
   Set<Marker> _buildMarkers() {
-    final vehicle = _vehiclePosition();
+    final place = _placement();
     final pickup = _pickupIcon, dropoff = _dropoffIcon, rider = _riderIcon;
     return {
       if (widget.pickupLatLng != null && pickup != null)
@@ -240,84 +323,127 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
           icon: dropoff.icon,
           zIndexInt: 1,
         ),
-      if (vehicle != null && vehicle.hasFix && rider != null)
+      if (place != null && rider != null)
         Marker(
           markerId: const MarkerId('rider'),
-          position: vehicle.toGoogleMaps(),
+          position: place.at.toGoogleMaps(),
           anchor: rider.anchor,
           flat: true,
           icon: rider.icon,
-          rotation: widget.liveTrack?.renderedBearing ?? 0,
+          rotation: place.heading,
           zIndexInt: 3,
         ),
     };
   }
 
-  /// A dotted link from a pin to where the road route starts or ends, so the
-  /// line always meets the pin even when the address is off the road.
-  Polyline? _connector(String id, LatLng? pin, TrackLatLng? routeEnd) {
-    if (pin == null || routeEnd == null) return null;
-    final gap = TrackGeo.haversineKm(pin.toTrackLatLng(), routeEnd) * 1000;
-    if (gap < 12) return null;
+  /// A dotted link, e.g. from a pin to where the road route ends, so lines
+  /// always meet their pins even when an address is off the road.
+  Polyline? _dotted(String id, TrackLatLng? from, TrackLatLng? to) {
+    if (from == null || to == null) return null;
+    if (TrackGeo.haversineKm(from, to) * 1000 < 12) return null;
     return Polyline(
       polylineId: PolylineId(id),
-      points: [pin, routeEnd.toGoogleMaps()],
+      points: [from.toGoogleMaps(), to.toGoogleMaps()],
       color: const Color(0xFF6B7A73),
       width: 4,
       patterns: [PatternItem.dot, PatternItem.gap(8)],
-      zIndex: 0,
+      zIndex: 2,
     );
   }
 
+  Set<Polyline> _road(String id, List<LatLng> points, {bool grey = false}) => {
+    Polyline(
+      polylineId: PolylineId('$id-outline'),
+      points: points,
+      color: grey ? const Color(0xFFD5DCD8) : const Color(0xFF0A4F2E),
+      width: grey ? 7 : 9,
+      zIndex: grey ? 0 : 3,
+      jointType: JointType.round,
+      startCap: Cap.roundCap,
+      endCap: Cap.roundCap,
+    ),
+    Polyline(
+      polylineId: PolylineId(id),
+      points: points,
+      color: grey ? const Color(0xFFB7C2BD) : const Color(0xFF1E9E5A),
+      width: grey ? 4 : 6,
+      zIndex: grey ? 1 : 4,
+      jointType: JointType.round,
+      startCap: Cap.roundCap,
+      endCap: Cap.roundCap,
+    ),
+  };
+
   Set<Polyline> _buildPolylines() {
-    // A real road route. Like ride apps, only the road still ahead is drawn:
-    // the line shrinks behind the vehicle as it moves.
-    if (_route.length >= 2) {
-      final vehicle = _vehiclePosition();
-      final ahead = vehicle != null && vehicle.hasFix
-          ? TrackGeo.splitAt(vehicle, _route).$2
-          : _route;
-      final points = (ahead.length >= 2 ? ahead : _route)
-          .map((p) => p.toGoogleMaps())
-          .toList();
-      final start = _route.first, end = _route.last;
-      return {
-        Polyline(
-          polylineId: const PolylineId('route-outline'),
-          points: points,
-          color: const Color(0xFF0A4F2E),
-          width: 9,
-          zIndex: 1,
-          jointType: JointType.round,
-          startCap: Cap.roundCap,
-          endCap: Cap.roundCap,
-        ),
-        Polyline(
-          polylineId: const PolylineId('route'),
-          points: points,
-          color: const Color(0xFF1E9E5A),
-          width: 6,
-          zIndex: 2,
-          jointType: JointType.round,
-          startCap: Cap.roundCap,
-          endCap: Cap.roundCap,
-        ),
-        ?_connector('to-pickup', widget.pickupLatLng, start),
-        ?_connector('to-dropoff', widget.dropoffLatLng, end),
-      };
+    final pickup = widget.pickupLatLng?.toTrackLatLng();
+    final dropoff = widget.dropoffLatLng?.toTrackLatLng();
+    final next = widget.beforePickup ? pickup : dropoff;
+    final place = _placement();
+    final lines = <Polyline>{};
+
+    // Before the pickup, the rest of the journey in grey.
+    if (widget.beforePickup && pickup != null && dropoff != null) {
+      if (_nextLeg.length >= 2) {
+        lines.addAll(
+          _road('next-leg', [
+            for (final p in _nextLeg) p.toGoogleMaps(),
+          ], grey: true),
+        );
+      } else {
+        lines.add(
+          Polyline(
+            polylineId: const PolylineId('next-leg'),
+            points: [pickup.toGoogleMaps(), dropoff.toGoogleMaps()],
+            color: const Color(0xFFB7C2BD),
+            width: 4,
+            patterns: [PatternItem.dash(16), PatternItem.gap(10)],
+            zIndex: 0,
+          ),
+        );
+      }
     }
 
-    // No route geometry (no routing key configured, or not fetched yet):
-    // the original dashed straight line.
-    if ((!widget.showDirectConnection && !widget.modernTracking) ||
-        widget.pickupLatLng == null ||
-        widget.dropoffLatLng == null) {
-      return const {};
+    if (_route.length >= 2) {
+      // The road for the part happening now. When the vehicle is on it, only
+      // the road ahead of the vehicle; otherwise all of it, with a dotted
+      // link from the vehicle.
+      final snap = place?.onRoad;
+      final ahead = snap == null
+          ? _route
+          : [snap.point, ..._route.sublist(snap.segmentIndex + 1)];
+      lines.addAll(_road('route', [for (final p in ahead) p.toGoogleMaps()]));
+      if (place != null && snap == null) {
+        final link = _dotted('to-route', place.at, _route.first);
+        if (link != null) lines.add(link);
+      }
+      final toNext = _dotted('to-next', _route.last, next);
+      if (toNext != null) lines.add(toNext);
+      return lines;
     }
-    return {
+
+    // No road route yet: a dashed green guide from the vehicle (or the
+    // pickup) to the next stop.
+    final from = place?.at ?? (widget.beforePickup ? null : pickup);
+    if (from != null && next != null && widget.modernTracking) {
+      lines.add(
+        Polyline(
+          polylineId: const PolylineId('guide'),
+          points: [from.toGoogleMaps(), next.toGoogleMaps()],
+          color: const Color(0xFF1E9E5A),
+          width: 4,
+          patterns: [PatternItem.dash(18), PatternItem.gap(10)],
+          zIndex: 3,
+        ),
+      );
+      return lines;
+    }
+    if (!widget.showDirectConnection || pickup == null || dropoff == null) {
+      return lines;
+    }
+    lines.add(
       Polyline(
         polylineId: const PolylineId('route'),
-        points: [widget.pickupLatLng!, widget.dropoffLatLng!],
+        points: [pickup.toGoogleMaps(), dropoff.toGoogleMaps()],
         color: customerColor(
           context,
           const Color(0xFF1E9E5A),
@@ -326,7 +452,8 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
         width: 4,
         patterns: [PatternItem.dash(18), PatternItem.gap(10)],
       ),
-    };
+    );
+    return lines;
   }
 
   /// Widget tests cannot host the native map, so they get a drawn stand-in.
@@ -359,6 +486,12 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
           showDirectConnection: widget.showDirectConnection,
           modernTracking: widget.modernTracking,
           fullScreen: true,
+          vehicle: widget.vehicle,
+          beforePickup: widget.beforePickup,
+          nextLegPolyline: widget.nextLegPolyline,
+          pickupLabel: widget.pickupLabel,
+          dropoffLabel: widget.dropoffLabel,
+          pickupIcon: widget.pickupIcon,
         ),
       ),
     ),

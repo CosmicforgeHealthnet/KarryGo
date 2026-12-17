@@ -99,6 +99,8 @@ class HaulingActiveTripView extends StatelessWidget {
               routePolyline: booking.activeRoutePolyline,
               modernTracking: true,
               vehicle: TrackingVehicle.truck,
+              beforePickup: booking.status.isBeforePickup,
+              nextLegPolyline: booking.routeDropoffPolyline,
             ),
           ),
         ),

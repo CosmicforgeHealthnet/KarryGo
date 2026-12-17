@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
 import 'package:http/http.dart' as http;
 import '../onboarding/data/onboarding_preview_client.dart';
 
@@ -55,11 +56,20 @@ class CustomerMockBackend extends ChangeNotifier {
           .toIso8601String();
       bookings['$service/${b['id']}'] = b;
     }
-    // Matches the approved home reference: "Parcel to Lekki Phase 1".
+    // Matches the approved home reference: "Parcel to Lekki Phase 1". The
+    // rider drives real Lagos roads on a loop (see [_driveDemoParcel]).
     final parcel = booking('dispatch', {
+      'pickup_address': 'Akin Adesola Street, Victoria Island, Lagos',
+      'pickup_lat': 6.4281,
+      'pickup_lng': 3.4219,
       'dropoff_address': 'Lekki Phase 1, Lagos',
+      'dropoff_lat': 6.4474,
+      'dropoff_lng': 3.4723,
     }, status: 'in_transit');
     parcel['provider_id'] = 'driver-1';
+    parcel['route_pickup_polyline'] = _demoToPickup;
+    parcel['route_dropoff_polyline'] = _demoToDropoff;
+    _demoParcelId = parcel['id'] as String;
     bookings['dispatch/${parcel['id']}'] = parcel;
     seedHomeOrders();
     recurringBaskets['weekly-essentials'] = {
@@ -291,10 +301,64 @@ class CustomerMockBackend extends ChangeNotifier {
     'pending_kobo': 0,
   };
 
+  // ─── Demo rider ───────────────────────────────────────────────────────────
+  // Road routes from OpenStreetMap (OSRM), stored so Mock works offline.
+  static const _demoToPickup =
+      r'ozgf@wdyS?gBzB?D?lDCN?|AAjA?|D?tBCF?DATARCd@If@GVGNCSsAOw@Is@Eg@EoB?[?}BAgB?cB?Q?sADoB?_AHcBNqAHw@r@eEFi@Jm@@QF]j@wDX_B^oBPiAL}@lD?';
+  static const _demoToDropoff =
+      r'opff@oj{SmD?Di@BW@M@a@De@@_@?y@?eC?SQ?iD?e@?Q?e@?qB?_@?yS@_A?s@Cu@Ee@Ag@E[Ec@Eq@Ku@OYYEKCGAK?I?IXaAEUiA[uBq@aAOk@Ge@AI?E?KCMAC?ICIEEGIMUo@[iBKaAI_AGiAGkBGqCCaAC}AEu@OsBAQMs@QoAWyASeAe@mB_@}AU_AG[Ic@C]CYAa@?U@UB]B_@H[Ja@Na@Pa@Va@l@y@tBoCV]P[l@oAzC_Hb@_AJSP]FMJOb@s@BEj@_A~@yAp@kAf@_AtBqEd@iADKFUTu@Ni@Fc@Hm@Ds@?SD_A?c@Ag@Ai@c@wC{@mFiAgHk@mDu@eC[{@oDgIQg@Kc@Ea@Ac@?g@Dg@He@Pk@Ra@Va@VYjBiBPOFGH[^_@VYZ]BQDY@S[YSOOOQQWWm@g@WUUQWUSGUI]Kc@G_@Cc@CE?]@W@]D[FWFa@NYNQJYRONEDQTU\k@~@]f@KNg@v@ORUXONUPYPYJ[HWBUBc@?c@A_ESgAE_@EYE]IYKWOYSSUOSOWO]_JaU_A_CQk@Qk@AKUeAYwACWAU?IBODK@M?MEKIIKWEMAICQE{@IiAOwBe@iF?g@q@mJGs@a@kFEc@SiCEu@E_AAw@CaA?e@Aq@?S@eD@eGnA?';
+  String? _demoParcelId;
+  final _demoStart = DateTime.now();
+  late final _demoLegs = [
+    TrackGeo.decodePolyline(_demoToPickup),
+    TrackGeo.decodePolyline(_demoToDropoff),
+  ];
+
+  /// Moves the demo parcel along its route: about a minute to the pickup,
+  /// ten seconds collecting, a minute and a half to the drop-off, then again.
+  /// Returns the rider's position and heading for the location endpoint.
+  ({TrackLatLng at, double heading}) _driveDemoParcel() {
+    final parcel = bookings['dispatch/$_demoParcelId'];
+    final t = DateTime.now().difference(_demoStart).inMilliseconds / 1000 % 170;
+    final String status;
+    final List<TrackLatLng> leg;
+    final double f;
+    if (t < 60) {
+      (status, leg, f) = ('en_route_pickup', _demoLegs[0], t / 60);
+    } else if (t < 70) {
+      (status, leg, f) = ('arrived_at_pickup', _demoLegs[0], 1.0);
+    } else {
+      (status, leg, f) = ('in_transit', _demoLegs[1], (t - 70) / 100);
+    }
+    if (parcel != null) parcel['status'] = status;
+    // Walk the polyline to fraction f of its length.
+    final steps = [
+      for (var i = 1; i < leg.length; i++)
+        TrackGeo.haversineKm(leg[i - 1], leg[i]),
+    ];
+    var left = steps.fold<double>(0, (a, b) => a + b) * f;
+    for (var i = 0; i < steps.length; i++) {
+      if (left <= steps[i] || i == steps.length - 1) {
+        final r = steps[i] == 0 ? 0.0 : (left / steps[i]).clamp(0.0, 1.0);
+        final a = leg[i], b = leg[i + 1];
+        return (
+          at: TrackLatLng(
+            a.lat + (b.lat - a.lat) * r,
+            a.lng + (b.lng - a.lng) * r,
+          ),
+          heading: TrackGeo.bearingDegrees(a, b),
+        );
+      }
+      left -= steps[i];
+    }
+    return (at: leg.last, heading: 0);
+  }
+
   Future<http.StreamedResponse> handle(
     String service,
     http.BaseRequest request,
   ) async {
+    if (service == 'dispatch' && _demoParcelId != null) _driveDemoParcel();
     // Auth uses the existing tested challenge/profile adapter.
     final path = request.url.path;
     if (service == 'customer' &&
@@ -698,12 +762,14 @@ class CustomerMockBackend extends ChangeNotifier {
                 .toIso8601String(),
           };
         } else if (action == 'location') {
+          final demo = bid == _demoParcelId ? _driveDemoParcel() : null;
+          final lat = demo?.at.lat ?? 6.439, lng = demo?.at.lng ?? 3.448;
           data = {
-            'lat': 6.439,
-            'lng': 3.448,
-            'latitude': 6.439,
-            'longitude': 3.448,
-            'heading': 240,
+            'lat': lat,
+            'lng': lng,
+            'latitude': lat,
+            'longitude': lng,
+            'heading': demo?.heading ?? 240,
             'available': true,
             'updated_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
           };
