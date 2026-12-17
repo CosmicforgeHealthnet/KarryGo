@@ -8,6 +8,8 @@ provision hooks for new services and a post-deploy runtime verification.
 """
 import importlib.util
 import pathlib
+import subprocess
+import sys
 import unittest
 
 import yaml
@@ -53,6 +55,19 @@ class AutomaticStagingDeploy(unittest.TestCase):
         probes = dict(reconcile.probes("driver-dispatch-delivery-service"))
         self.assertEqual(probes, {"karrygo-dispatch-delivery-service": "8103"})
         self.assertEqual(reconcile.probes("vendor-service"), [("karrygo-vendor-api-staging", "8112")])
+
+    def test_host_policy_tool_alone_does_not_replace_backoffice(self):
+        classifier = ROOT / "deploy/platform/bin/changed-services.py"
+        def picked(*paths):
+            return subprocess.check_output(
+                [sys.executable, str(classifier), "admin-backoffice-service", "customer-service"],
+                input="\n".join(paths), text=True, cwd=ROOT,
+            ).strip()
+
+        offline = "services/admin-backoffice-service/cmd/hq-staging-policy/lifecycle.go"
+        self.assertEqual(picked(offline), "")
+        self.assertEqual(picked(offline, "services/admin-backoffice-service/cmd/main.go"), "admin-backoffice-service")
+        self.assertEqual(picked(offline, "services/customer-service/cmd/main.go"), "customer-service")
 
     def test_dispatch_schema_change_goes_through_certification(self):
         special = SPECIAL.read_text()

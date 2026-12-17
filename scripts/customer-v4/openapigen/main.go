@@ -7,6 +7,7 @@
 //   - the request body DTO bound via ShouldBindJSON/BindJSON/Decode/strict*JSON
 //     (fields and json tags, resolved through named struct types);
 //   - c.Query / c.DefaultQuery names; c.GetHeader names; path params.
+//
 // Output (stdout): JSON {service: {"METHOD path": operation}}.
 package main
 
@@ -163,7 +164,7 @@ func structFields(p *pkgIndex, st *ast.StructType, depth int) []field {
 
 var bindNames = regexp.MustCompile(`(?i)^(ShouldBindJSON|BindJSON|ShouldBind|Decode|decode.*|strict.*|bind.*|readJSON|parseJSON)$`)
 
-func analyse(p *pkgIndex, fn *ast.FuncDecl, op *operation, seen map[*ast.FuncDecl]bool) {
+func analyse(p *pkgIndex, fn *ast.FuncDecl, op *operation, seen map[*ast.FuncDecl]bool, receiverTypes map[string]string) {
 	if fn == nil || fn.Body == nil || seen[fn] {
 		return
 	}
@@ -234,17 +235,48 @@ func analyse(p *pkgIndex, fn *ast.FuncDecl, op *operation, seen map[*ast.FuncDec
 					}
 				}
 			}
-			// Follow same-package helper calls one level (h.helper(c, ...)).
-			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-				for key, callee := range p.funcs {
-					if strings.HasSuffix(key, "."+sel.Sel.Name) && len(seen) < 4 {
-						analyse(p, callee, op, seen)
+			// Resolve the actual receiver rather than following methods by name.
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok && len(seen) < 4 {
+				if id, ok := sel.X.(*ast.Ident); ok {
+					receiverType := receiverTypes[id.Name]
+					if fn.Recv != nil {
+						receiver := fn.Recv.List[0]
+						if len(receiver.Names) == 1 && id.Name == receiver.Names[0].Name {
+							receiverType = typeName(receiver.Type)
+						}
+					}
+					if receiverType != "" {
+						analyse(p, p.funcs[receiverType+"."+sel.Sel.Name], op, seen, nil)
 					}
 				}
 			}
 		}
 		return true
 	})
+}
+
+// Route registration closures can capture local handlers returned by same-package constructors.
+func closureReceiverTypes(p *pkgIndex, registration *ast.FuncDecl) map[string]string {
+	types := map[string]string{}
+	for _, stmt := range registration.Body.List {
+		assign, ok := stmt.(*ast.AssignStmt)
+		if !ok || assign.Tok != token.DEFINE || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+			continue
+		}
+		name, named := assign.Lhs[0].(*ast.Ident)
+		call, called := assign.Rhs[0].(*ast.CallExpr)
+		if !named || !called {
+			continue
+		}
+		constructor, ok := call.Fun.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		if fn := p.funcs[constructor.Name]; fn != nil && fn.Type.Results != nil && len(fn.Type.Results.List) == 1 {
+			types[name.Name] = typeName(fn.Type.Results.List[0].Type)
+		}
+	}
+	return types
 }
 
 func main() {
@@ -264,12 +296,14 @@ func main() {
 				key = m[2] + "." + m[3]
 			}
 			fn := p.funcs[key]
+			var receiverTypes map[string]string
 			if lit := routeClosure(fn, r.Method, r.Path); lit != nil {
 				// Inline closure handler: analyse only the closure registered
 				// for THIS route, identified by its path literal.
-				fn = &ast.FuncDecl{Name: ast.NewIdent("closure"), Type: lit.Type, Body: lit.Body}
+				receiverTypes = closureReceiverTypes(p, fn)
+				fn = &ast.FuncDecl{Name: ast.NewIdent("closure"), Recv: fn.Recv, Type: lit.Type, Body: lit.Body}
 			}
-			analyse(p, fn, &op, map[*ast.FuncDecl]bool{})
+			analyse(p, fn, &op, map[*ast.FuncDecl]bool{}, receiverTypes)
 		}
 		sort.Strings(op.Query)
 		sort.Strings(op.Headers)

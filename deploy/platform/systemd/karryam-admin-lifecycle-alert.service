@@ -1,0 +1,11 @@
+[Unit]
+Description=Record a Karryam staging credential alert for host monitoring
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/logger -p daemon.alert -t karryam-admin-lifecycle Karryam staging policy or workload renewal requires operator attention
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX

@@ -25,8 +25,40 @@ jobs:
         run: python -m unittest discover -s scripts/release -p 'test_*.py' -v
       - name: Shell syntax
         run: bash -n deploy/platform/bin/backup.sh deploy/platform/bin/deploy-service.sh deploy/platform/bin/rollback.sh deploy/platform/bin/install-smtp-worker.sh scripts/platform/staging-pairing.sh scripts/platform/dispatch-070-transition.sh deploy/platform/bin/staging-special.sh deploy/platform/bin/dispatch-forward-migrate.sh deploy/platform/bin/auto-deploy-one.sh deploy/platform/bin/reapply-settings.sh deploy/platform/bin/runtime-inventory.sh scripts/release/test-dispatch-forward-migrate.sh
-      - name: Validate outgoing-only worker systemd units (no execution)
-        run: systemd-analyze verify deploy/platform/systemd/karrygo-smtp-worker.service deploy/platform/systemd/karrygo-smtp-worker.timer
+      - name: Validate staging worker systemd units (no execution)
+        run: |
+          systemd-analyze verify deploy/platform/systemd/karrygo-smtp-worker.service deploy/platform/systemd/karrygo-smtp-worker.timer
+          # The installed executable is intentionally absent from the runner.
+          # Supply its path with a disposable copy of the unit for validation.
+          scratch="$(mktemp -d)"
+          cp deploy/platform/systemd/karryam-admin-lifecycle{,-alert}.service deploy/platform/systemd/karryam-admin-lifecycle.timer "$scratch/"
+          sed -i 's|^ExecStart=/usr/local/lib/karryam-admin-lifecycle/hq-staging-policy .*|ExecStart=/usr/bin/true|' "$scratch/karryam-admin-lifecycle.service"
+          systemd-analyze verify "$scratch"/karryam-admin-lifecycle{,-alert}.service "$scratch/karryam-admin-lifecycle.timer"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          cache-dependency-path: services/admin-backoffice-service/go.sum
+      - name: Verify the customer route register generator
+        run: GOWORK=off go -C scripts/customer-v4/openapigen test ./...
+      - name: Build the staging Karryam lifecycle package
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/karryam-admin-lifecycle"
+          mkdir "$package"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -o "$package/hq-staging-policy" ./services/admin-backoffice-service/cmd/hq-staging-policy
+          cp deploy/platform/bin/promote-karryam-read-policy.py "$package/"
+          cp deploy/platform/bin/recover-karryam-read-pilot.py "$package/"
+          cp deploy/platform/systemd/karryam-admin-lifecycle{,-alert}.service deploy/platform/systemd/karryam-admin-lifecycle.timer "$package/"
+          printf '%s\n' "$GITHUB_SHA" > "$package/BUILD_SHA"
+          (cd "$package" && sha256sum BUILD_SHA hq-staging-policy *.py *.service *.timer > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+        with:
+          name: karryam-admin-lifecycle-${{ github.sha }}
+          path: ${{ runner.temp }}/karryam-admin-lifecycle/
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: disposable-restore-test-evidence
