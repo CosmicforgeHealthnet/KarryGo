@@ -796,7 +796,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
           return height;
         }
 
-        var height = constraints.maxWidth / 1.95;
+        var height = constraints.maxWidth / 1.85;
         for (final campaign in campaigns) {
           final contentHeight =
               measure(campaign.$1, titleStyle, textWidth) +
@@ -833,12 +833,12 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                           ),
                         ),
                         if (!widget.large)
-                          // About 1.3x the card's height, starting just past
-                          // the middle; the card's edge crops the rest.
+                          // The plate's top rim stays inside the card; only its
+                          // right side and bottom run off the edge.
                           Positioned(
-                            top: -height * .15,
-                            bottom: -height * .15,
-                            left: constraints.maxWidth * .51,
+                            top: height * .05,
+                            bottom: -height * .2,
+                            left: constraints.maxWidth * .54,
                             right: -constraints.maxWidth * .6,
                             child: Image.asset(
                               'assets/home/${campaign.$4}',
