@@ -108,6 +108,22 @@ func TestLifecycleDeadlinesAndStablePolicyScope(t *testing.T) {
 	}
 }
 
+func TestLifecycleDoesNotExtendRecordedOwnerAuthorization(t *testing.T) {
+	now := initialRenewalApprovalEnds.Add(-time.Hour)
+	ownerPub, owner, _ := ed25519.GenerateKey(rand.Reader)
+	reviewerPub, reviewer, _ := ed25519.GenerateKey(rand.Reader)
+	grant := testGrant(now)
+	grant.Approval = initialRenewalApproval
+	grant.ExpiresAt = initialRenewalApprovalEnds
+	if _, err := verifyRenewalGrant(signGrant(t, grant, owner, reviewer), ownerPub, reviewerPub, now); err != nil {
+		t.Fatal(err)
+	}
+	grant.ExpiresAt = grant.ExpiresAt.Add(time.Second)
+	if _, err := verifyRenewalGrant(signGrant(t, grant, owner, reviewer), ownerPub, reviewerPub, now); err == nil {
+		t.Fatal("signed grant exceeded the recorded owner authorization")
+	}
+}
+
 func TestLifecycleWorkloadRequiresExactCertificateAndAudience(t *testing.T) {
 	now := time.Now().UTC()
 	cp, ck, _ := ed25519.GenerateKey(rand.Reader)

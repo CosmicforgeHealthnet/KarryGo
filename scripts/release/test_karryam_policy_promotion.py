@@ -105,6 +105,19 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
         self.docker.assert_not_called()
         self.probe.assert_not_called()
 
+    def test_commissioning_checks_all_consumers_with_no_restart_or_policy_write(self):
+        baseline = self.bridge.read_bytes()
+        promotion.promote("--check")
+        self.probe.assert_called_once_with(mock.ANY, 3)
+        self.docker.assert_not_called()
+        self.assertEqual(self.bridge.read_bytes(), baseline)
+        self.assertEqual(self.owner.read_bytes(), baseline)
+        self.assertFalse(self.journal.exists())
+        self.journal.touch()
+        with self.assertRaisesRegex(ValueError, "interrupted promotion"):
+            promotion.promote("--check")
+        self.docker.assert_not_called()
+
     def test_refuses_a_protected_policy_when_its_owner_mount_is_missing(self):
         for path in (self.owner, self.bridge, self.candidate):
             value = json.loads(path.read_text())

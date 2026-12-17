@@ -153,6 +153,15 @@ def promote(input_):
     need(names <= CONSUMERS and BRIDGE in names,
          "approved Bridge and owner consumers are required")
     files, identities = check_targets(targets)
+    if input_ == "--check":
+        need(not JOURNAL.exists(), "an interrupted promotion requires recovery")
+        installed = next(iter(files)).read_bytes()
+        need(all(p.read_bytes() == installed for p in files), "current policy copies do not match")
+        baseline = policy(installed)
+        need(baseline["id"] == POLICY_ID, "unexpected mounted policy")
+        verify_consumers(baseline, names)
+        probe(cfg, baseline["version"])
+        return
     if input_ == "--resume" and not JOURNAL.exists():
         return
     if JOURNAL.exists():
@@ -211,7 +220,7 @@ def promote(input_):
 
 if __name__ == "__main__":
     try:
-        need(len(sys.argv) == 2 and os.geteuid() == 0, "root and one candidate or --resume are required")
+        need(len(sys.argv) == 2 and os.geteuid() == 0, "root and one candidate, --check or --resume are required")
         if sys.argv[1] == "--resume" and not JOURNAL.exists():
             sys.exit(0)
         with open(LOCK, "a", encoding="utf-8") as lock:

@@ -28,6 +28,9 @@ import (
 const lifecycleDomain = "karryam-staging-lifecycle-authorization-v1\n"
 const alertWindow = 14 * 24 * time.Hour
 const readPilotID = "karryam-staging-operations-readonly"
+const initialRenewalApproval = "CF-KARRYAM-STAGING-RENEWAL-20261209-001"
+
+var initialRenewalApprovalEnds = time.Date(2027, time.December, 9, 23, 59, 59, 0, time.UTC)
 
 type lifecycleConfig struct {
 	Authorization        string   `json:"authorization"`
@@ -120,6 +123,9 @@ func verifyRenewalGrant(raw []byte, owner, reviewer ed25519.PublicKey, now time.
 		grant.PolicyDays < 1 || grant.PolicyDays > 90 || grant.EnrollmentDays < 1 || grant.EnrollmentDays > 90 ||
 		len(grant.Workloads) < 1 || len(grant.Workloads) > 8 {
 		return renewalGrant{}, errors.New("renewal authorization missing, expired or out of bounds")
+	}
+	if grant.Approval == initialRenewalApproval && grant.ExpiresAt.After(initialRenewalApprovalEnds) {
+		return renewalGrant{}, errors.New("renewal authorization exceeds the recorded owner deadline")
 	}
 	seen := map[string]bool{}
 	for _, w := range grant.Workloads {
@@ -341,6 +347,7 @@ func promotePolicy(ctx context.Context, cfg lifecycleConfig, raw []byte, doc adm
 func runLifecycle(args []string, now time.Time) error {
 	f := flag.NewFlagSet("lifecycle", flag.ContinueOnError)
 	configPath := f.String("config", "", "protected staging lifecycle configuration")
+	checkOnly := f.Bool("check-only", false, "verify commissioning without changing policy or enrollments")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -371,8 +378,10 @@ func runLifecycle(args []string, now time.Time) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 	authorizationDigest := fmt.Sprintf("%x", sha256.Sum256(raw))
-	if err := runPolicyPromoter(ctx, cfg.PolicyPromoter, grant.PolicyPromoterSHA256, authorizationDigest, "--resume"); err != nil {
-		return err
+	if !*checkOnly {
+		if err := runPolicyPromoter(ctx, cfg.PolicyPromoter, grant.PolicyPromoterSHA256, authorizationDigest, "--resume"); err != nil {
+			return err
+		}
 	}
 	var alerts []error
 	if grant.ExpiresAt.Sub(now) <= alertWindow {
@@ -403,31 +412,26 @@ func runLifecycle(args []string, now time.Time) error {
 	if !acceptedPolicy(ctx, db, doc, engine) {
 		return errors.New("mounted policy does not match accepted Bridge policy")
 	}
-	if policyDue(doc, now) {
-		deadline := renewalDeadline(grant, now)
-		key, keyErr := readKey(cfg.PolicySigner)
-		if !deadline.After(doc.ExpiresAt) {
-			alerts = append(alerts, errors.New("policy has reached its authorized expiry limit"))
-		} else if keyErr != nil || bytes.Equal(key.Public().(ed25519.PublicKey), owner) || bytes.Equal(key.Public().(ed25519.PublicKey), reviewer) {
-			alerts = append(alerts, errors.New("separate trusted policy signer unavailable"))
-		} else {
-			candidate, err := renewalCandidate(raw, key, engine, now, deadline)
-			if err != nil {
-				return errors.New("could not sign a valid authorized successor")
+	var key ed25519.PrivateKey
+	if *checkOnly || policyDue(doc, now) {
+		var keyErr error
+		key, keyErr = readKey(cfg.PolicySigner)
+		if keyErr != nil || bytes.Equal(key.Public().(ed25519.PublicKey), owner) || bytes.Equal(key.Public().(ed25519.PublicKey), reviewer) {
+			key = nil
+			if *checkOnly {
+				return errors.New("separate trusted policy signer unavailable")
 			}
-			if err := promotePolicy(ctx, cfg, candidate, doc, grant.PolicyPromoterSHA256, authorizationDigest); err != nil {
-				return err
-			}
-			expected, candidateChecksum, err := policyDocument(candidate)
-			if err != nil {
-				return errors.New("invalid promoted candidate")
-			}
-			loaded, err := adminpolicy.LoadFiles(cfg.Policy, cfg.PolicyKeys, adminpolicy.Production, now)
-			if err != nil || loaded.Version() != expected.Version || loaded.Checksum() != candidateChecksum || !acceptedPolicy(ctx, db, expected, loaded) {
-				return errors.New("promoted policy was not accepted by the Bridge")
-			}
-			doc = expected
-			fmt.Printf("event=karryam_policy_renewed revision=%d expires=%s authorization=%s\n", doc.Version, doc.ExpiresAt.UTC().Format(time.RFC3339), authorizationDigest)
+		}
+	}
+	// Verify the next eligible renewal in memory, even when commissioning before the renewal window.
+	if *checkOnly {
+		window := min(doc.ExpiresAt.Sub(doc.EffectiveAt)/3, 30*24*time.Hour)
+		renewAt := now
+		if !policyDue(doc, now) {
+			renewAt = doc.ExpiresAt.Add(-window / 2)
+		}
+		if _, err := renewalCandidate(raw, key, engine, renewAt, renewalDeadline(grant, renewAt)); err != nil {
+			return errors.New("could not sign a valid authorized successor")
 		}
 	}
 
@@ -450,6 +454,11 @@ func runLifecycle(args []string, now time.Time) error {
 	if err != nil || !roots.AppendCertsFromPEM(ca) || len(cfg.WorkloadCertificates) == 0 {
 		return errors.New("approved workload certificates and client CA are required")
 	}
+	type verifiedWorkload struct {
+		grant      workloadGrant
+		validUntil time.Time
+	}
+	workloads := make([]verifiedWorkload, 0, len(cfg.WorkloadCertificates))
 	for _, path := range cfg.WorkloadCertificates {
 		cert, chain, err := loadCertificate(path)
 		if err != nil {
@@ -459,19 +468,68 @@ func runLifecycle(args []string, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		until, action, err := renewWorkload(ctx, db, workload, enrollmentDeadline(doc, grant, validityEnd, now), now, doc.Version, authorizationDigest)
-		if err != nil {
-			return errors.New("approved workload enrollment could not be maintained")
-		}
-		fmt.Printf("event=karryam_%s expires=%s authorization=%s workload=%s\n",
-			action, until.UTC().Format(time.RFC3339), authorizationDigest, workload.SHA256)
-		if validityEnd.Sub(now) <= alertWindow || until.Sub(now) <= alertWindow {
-			alerts = append(alerts, errors.New("Karryam workload certificate or enrollment expires within 14 days"))
-		}
+		workloads = append(workloads, verifiedWorkload{workload, validityEnd})
 	}
 	serverCert, _, err := loadCertificate(cfg.ServerCertificate)
 	if err != nil || serverCert.NotAfter.Sub(now) <= alertWindow {
 		alerts = append(alerts, errors.New("Karryam Bridge server certificate is unreadable or expires within 14 days"))
+	}
+	if *checkOnly {
+		for _, workload := range workloads {
+			w := workload.grant
+			var valid bool
+			err := db.QueryRow(ctx, `SELECT revoked_at IS NULL AND expires_at > $3 AND workload_uri = $4 AND audience = $5
+				FROM admin_remote_principals WHERE principal = $1 AND certificate_sha256 = $2 AND product = 'karryam'`,
+				config.HQPrincipal, w.SHA256, now, w.URI, w.Audience).Scan(&valid)
+			if !(err == nil && valid) && !(errors.Is(err, pgx.ErrNoRows) && w.AllowNew) {
+				return errors.New("workload enrollment is absent, expired, revoked or inconsistent")
+			}
+		}
+		if err := runPolicyPromoter(ctx, cfg.PolicyPromoter, grant.PolicyPromoterSHA256, authorizationDigest, "--check"); err != nil {
+			return errors.New("policy consumer readiness could not be verified")
+		}
+		if err := errors.Join(alerts...); err != nil {
+			return err
+		}
+		fmt.Printf("event=karryam_lifecycle_preflight_ok revision=%d verified_workloads=%d\n", doc.Version, len(workloads))
+		return nil
+	}
+	if policyDue(doc, now) {
+		deadline := renewalDeadline(grant, now)
+		if !deadline.After(doc.ExpiresAt) {
+			alerts = append(alerts, errors.New("policy has reached its authorized expiry limit"))
+		} else if key == nil {
+			alerts = append(alerts, errors.New("separate trusted policy signer unavailable"))
+		} else {
+			candidate, err := renewalCandidate(raw, key, engine, now, deadline)
+			if err != nil {
+				return errors.New("could not sign a valid authorized successor")
+			}
+			if err := promotePolicy(ctx, cfg, candidate, doc, grant.PolicyPromoterSHA256, authorizationDigest); err != nil {
+				return err
+			}
+			expected, candidateChecksum, err := policyDocument(candidate)
+			if err != nil {
+				return errors.New("invalid promoted candidate")
+			}
+			loaded, err := adminpolicy.LoadFiles(cfg.Policy, cfg.PolicyKeys, adminpolicy.Production, now)
+			if err != nil || loaded.Version() != expected.Version || loaded.Checksum() != candidateChecksum || !acceptedPolicy(ctx, db, expected, loaded) {
+				return errors.New("promoted policy was not accepted by the Bridge")
+			}
+			doc = expected
+			fmt.Printf("event=karryam_policy_renewed revision=%d expires=%s authorization=%s\n", doc.Version, doc.ExpiresAt.UTC().Format(time.RFC3339), authorizationDigest)
+		}
+	}
+	for _, workload := range workloads {
+		until, action, err := renewWorkload(ctx, db, workload.grant, enrollmentDeadline(doc, grant, workload.validUntil, now), now, doc.Version, authorizationDigest)
+		if err != nil {
+			return errors.New("approved workload enrollment could not be maintained")
+		}
+		fmt.Printf("event=karryam_%s expires=%s authorization=%s workload=%s\n",
+			action, until.UTC().Format(time.RFC3339), authorizationDigest, workload.grant.SHA256)
+		if workload.validUntil.Sub(now) <= alertWindow || until.Sub(now) <= alertWindow {
+			alerts = append(alerts, errors.New("Karryam workload certificate or enrollment expires within 14 days"))
+		}
 	}
 	return errors.Join(alerts...)
 }

@@ -49,10 +49,13 @@ After the exact review and staging gates pass, build the binary from `services/a
 
 ```bash
 sudo systemctl daemon-reload
+sudo env KARRYGO_DEPLOY_ENVIRONMENT=staging /usr/local/lib/karryam-admin-lifecycle/hq-staging-policy lifecycle -check-only -config /etc/karryam-admin-lifecycle/renewal.json
 sudo systemctl start karryam-admin-lifecycle.service
 sudo journalctl -u karryam-admin-lifecycle.service --since today --no-pager
 sudo systemctl enable --now karryam-admin-lifecycle.timer
 sudo systemctl list-timers karryam-admin-lifecycle.timer
 ```
+
+Commissioning checks the approval envelope, signing key, enrolled workload bindings, and every policy consumer before starting the timer. The `karryam_lifecycle_preflight_ok` marker confirms that the checks passed without replacing any policy, updating enrollment, or restarting a container.
 
 If a rollout is interrupted, the timer resumes the archived candidate using the same two-signature authorization. The owner reloads precede Backoffice. A changed authorization or mount map holds the journal for review. Keep the journal and forward-recover the accepted revision. Release acceptance requires a signed probe at the promoted revision, the enrollment expiry moving within bounds, and an independently observed alert delivery.
