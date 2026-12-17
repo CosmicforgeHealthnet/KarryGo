@@ -48,9 +48,10 @@ STAGING_IDENTITY_OVERRIDE = "admin-staging-identity.override.json"
 STAGING_IDENTITY_CONTENT = '{"services":{"app":{"environment":{"APP_ENV":"staging"}}}}\n'
 
 def staging_runtime(container):
-    """Both the pipeline and the running bridge must say staging."""
+    """The legacy staging override cannot manage the signed read pilot."""
     return (os.environ.get("KARRYGO_DEPLOY_ENVIRONMENT") == "staging" and
-            envmap(container["Config"]["Env"]).get("APP_ENV") == "staging")
+            envmap(container["Config"]["Env"]).get("APP_ENV") == "staging" and
+            STAGING_BRIDGE_NETWORK not in container["NetworkSettings"]["Networks"])
 
 def needs_staging_identity(container):
     variables = envmap(container["Config"]["Env"])
@@ -181,8 +182,6 @@ def plan(image, override_path):
         cmd += ["-f", str(HQ_OVERRIDE)]
     mark_staging = needs_staging_identity(old)
     if mark_staging:
-        require(not HQ_OVERRIDE.exists() and not HQ_OVERRIDE.is_symlink(),
-                "an existing HQ staging override prevents the identity-only transition")
         require(inspect(STAGING_BRIDGE_NETWORK, "network")["Internal"] is True,
                 "Admin staging Bridge network is not internal")
         identity = override_path.with_name(STAGING_IDENTITY_OVERRIDE)
@@ -290,7 +289,7 @@ def rehearse(old, image, archive, log, expected):
         td = Path(td)
         migr = dotenv(ROOT/"admin.migrate.env")
         write_env(td/"migrate.env", {"ADMIN_BACKOFFICE_DATABASE_URL": dburl(migr["ADMIN_BACKOFFICE_DATABASE_URL"], source)})
-        if expected["staging"]:
+        if expected["staging"] or expected["runtime"].get("APP_ENV") == "staging":
             # Rehearse the configuration the deploy will actually apply.
             runtime = dict(expected["runtime"])
         else:

@@ -139,6 +139,12 @@ IMAGE = "ghcr.io/cosmicforgehealthnet/admin-backoffice-service:" + "a" * 40
 
 
 class AdminAutoDeployTest(unittest.TestCase):
+    def test_explicit_staging_identity_does_not_authorize_legacy_pilot_override(self):
+        marked = bridge_container(networks=(auto.STAGING_BRIDGE_NETWORK,))
+        with mock.patch.dict(os.environ, {"KARRYGO_DEPLOY_ENVIRONMENT": "staging"}):
+            self.assertFalse(auto.staging_runtime(marked))
+            self.assertTrue(auto.staging_runtime(bridge_container()))
+
     def check(self, old, config, pipeline):
         with mock.patch.dict(os.environ, {"KARRYGO_DEPLOY_ENVIRONMENT": pipeline}):
             return auto.check_config(old, config, IMAGE, auto.staging_runtime(old))
@@ -249,6 +255,18 @@ class AdminHQStagingTest(unittest.TestCase):
 
     def tearDown(self):
         self.dir.cleanup()
+
+    def test_protected_pilot_blocks_legacy_policy_writes_from_both_settings_hooks(self):
+        result = mock.Mock(returncode=0, stdout=json.dumps({hq.SIGNED_PILOT_NETWORK: {}}))
+        with mock.patch.dict(os.environ, {"KARRYGO_DEPLOY_ENVIRONMENT": "staging"}), \
+                mock.patch.object(hq, "docker", return_value=result), \
+                mock.patch.object(hq, "inputs") as inputs, \
+                mock.patch.object(hq, "container_env", return_value={"APP_ENV": "staging"}), \
+                mock.patch.object(hq, "owner_env", return_value={"APP_ENV": "staging"}):
+            for args in (["script", "bridge"], ["script", "owner", "customer-service"]):
+                with self.subTest(args=args), self.assertRaisesRegex(hq.Refused, "signed read pilot"):
+                    hq.main(args)
+            inputs.assert_not_called()
 
     def test_scope_is_required_and_validated(self):
         with self.assertRaises(hq.Refused) as caught:
