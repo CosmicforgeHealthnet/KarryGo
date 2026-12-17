@@ -308,7 +308,9 @@ class CustomerMockBackend extends ChangeNotifier {
   static const _demoToDropoff =
       r'opff@oj{SmD?Di@BW@M@a@De@@_@?y@?eC?SQ?iD?e@?Q?e@?qB?_@?yS@_A?s@Cu@Ee@Ag@E[Ec@Eq@Ku@OYYEKCGAK?I?IXaAEUiA[uBq@aAOk@Ge@AI?E?KCMAC?ICIEEGIMUo@[iBKaAI_AGiAGkBGqCCaAC}AEu@OsBAQMs@QoAWyASeAe@mB_@}AU_AG[Ic@C]CYAa@?U@UB]B_@H[Ja@Na@Pa@Va@l@y@tBoCV]P[l@oAzC_Hb@_AJSP]FMJOb@s@BEj@_A~@yAp@kAf@_AtBqEd@iADKFUTu@Ni@Fc@Hm@Ds@?SD_A?c@Ag@Ai@c@wC{@mFiAgHk@mDu@eC[{@oDgIQg@Kc@Ea@Ac@?g@Dg@He@Pk@Ra@Va@VYjBiBPOFGH[^_@VYZ]BQDY@S[YSOOOQQWWm@g@WUUQWUSGUI]Kc@G_@Cc@CE?]@W@]D[FWFa@NYNQJYRONEDQTU\k@~@]f@KNg@v@ORUXONUPYPYJ[HWBUBc@?c@A_ESgAE_@EYE]IYKWOYSSUOSOWO]_JaU_A_CQk@Qk@AKUeAYwACWAU?IBODK@M?MEKIIKWEMAICQE{@IiAOwBe@iF?g@q@mJGs@a@kFEc@SiCEu@E_AAw@CaA?e@Aq@?S@eD@eGnA?';
   String? _demoParcelId;
-  final _demoStart = DateTime.now();
+  // Starts on the way to the drop-off, so Home opens on "In Transit" as in
+  // the reference; the loop then runs through collection again.
+  final _demoStart = DateTime.now().subtract(const Duration(seconds: 70));
   late final _demoLegs = [
     TrackGeo.decodePolyline(_demoToPickup),
     TrackGeo.decodePolyline(_demoToDropoff),

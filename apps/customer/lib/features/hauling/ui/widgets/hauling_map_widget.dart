@@ -303,11 +303,25 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
     return (at: raw, heading: heading, onRoad: null);
   }
 
+  /// True when the vehicle is at its next stop (within 40 m): the stop's pin
+  /// steps aside so the vehicle is not hidden, and the map says so.
+  bool get _arrived {
+    final place = _placement();
+    final next =
+        (widget.beforePickup ? widget.pickupLatLng : widget.dropoffLatLng)
+            ?.toTrackLatLng();
+    if (place == null || next == null) return false;
+    return TrackGeo.haversineKm(place.at, next) * 1000 <= 40;
+  }
+
   Set<Marker> _buildMarkers() {
     final place = _placement();
+    final arrived = _arrived;
     final pickup = _pickupIcon, dropoff = _dropoffIcon, rider = _riderIcon;
     return {
-      if (widget.pickupLatLng != null && pickup != null)
+      if (widget.pickupLatLng != null &&
+          pickup != null &&
+          !(arrived && widget.beforePickup))
         Marker(
           markerId: const MarkerId('pickup'),
           position: widget.pickupLatLng!,
@@ -315,7 +329,9 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
           icon: pickup.icon,
           zIndexInt: 1,
         ),
-      if (widget.dropoffLatLng != null && dropoff != null)
+      if (widget.dropoffLatLng != null &&
+          dropoff != null &&
+          !(arrived && !widget.beforePickup))
         Marker(
           markerId: const MarkerId('dropoff'),
           position: widget.dropoffLatLng!,
@@ -411,7 +427,23 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
       final ahead = snap == null
           ? _route
           : [snap.point, ..._route.sublist(snap.segmentIndex + 1)];
-      lines.addAll(_road('route', [for (final p in ahead) p.toGoogleMaps()]));
+      // The whole road for this part, light, so it is always visible; the
+      // road still ahead strong on top.
+      lines.add(
+        Polyline(
+          polylineId: const PolylineId('route-whole'),
+          points: [for (final p in _route) p.toGoogleMaps()],
+          color: const Color(0xFFA9DDC2),
+          width: 6,
+          zIndex: 2,
+          jointType: JointType.round,
+          startCap: Cap.roundCap,
+          endCap: Cap.roundCap,
+        ),
+      );
+      if (ahead.length >= 2) {
+        lines.addAll(_road('route', [for (final p in ahead) p.toGoogleMaps()]));
+      }
       if (place != null && snap == null) {
         final link = _dotted('to-route', place.at, _route.first);
         if (link != null) lines.add(link);
@@ -536,10 +568,62 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
               _frameTrip();
             },
           );
-    if (!widget.showControls) return map;
+    final arrived = _arrived;
+    final who = widget.vehicle == TrackingVehicle.bike ? 'rider' : 'driver';
+    final arrivedPill = Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(99),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x22000000),
+              blurRadius: 10,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.check_circle_rounded,
+              size: 16,
+              color: Color(0xFF1E9E5A),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              widget.beforePickup
+                  ? 'Your $who is at the pickup'
+                  : 'Your $who has arrived',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!widget.showControls) {
+      if (!arrived) return map;
+      return Stack(
+        children: [
+          Positioned.fill(child: map),
+          Positioned(left: 10, top: 10, child: arrivedPill),
+        ],
+      );
+    }
     return Stack(
       children: [
         Positioned.fill(child: map),
+        if (arrived)
+          Positioned(
+            left: widget.fullScreen ? 66 : 10,
+            top: widget.fullScreen
+                ? MediaQuery.paddingOf(context).top + 14
+                : 10 + widget.controlsInset.top,
+            child: arrivedPill,
+          ),
         if (!widget.fullScreen)
           Positioned(
             top: 10 + widget.controlsInset.top,
