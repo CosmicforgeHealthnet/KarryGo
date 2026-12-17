@@ -48,7 +48,7 @@ workload_certificates (array), policy_promoter, pending_directory
 
 Use `/var/lib/karryam-admin-lifecycle` as the pending directory. In `promotion.json`, set `targets` to an array of exact `container`, `source` and `destination` entries. Set `signed_probe` and `signed_probe_sha256` to the root-owned, reviewed probe executable and its digest. Pass the probe the expected policy revision as its sole argument. It must exit successfully only after checking the accepted Bridge revision, signed app and worker connectivity, and a genuine scoped read from each approved owner. This is separate from unauthenticated health. Include the exact target mount **parent directories** in a systemd drop-in `ReadWritePaths` so atomic replacements work under `ProtectSystem=strict`.
 
-After the exact review and staging gates pass, build the binary from `services/admin-backoffice-service` using `go build -trimpath ./cmd/hq-staging-policy`. Install the binary and promoter under `/usr/local/lib/karryam-admin-lifecycle`, and install the three matching units from `deploy/platform/systemd`. Run `systemd-analyze verify` on the installed units. With the protected probe and alert route ready, run:
+Download the `karryam-admin-lifecycle-<commit>` artifact from the successful Deployment safety acceptance push run on staging. Confirm `BUILD_SHA` equals the reviewed staging commit and verify every file with `sha256sum --check SHA256SUMS`. Install the binary and promoter under `/usr/local/lib/karryam-admin-lifecycle`, and install the three matching units. Run `systemd-analyze verify` on the installed units. With the protected probe and alert route ready, run:
 
 ```bash
 sudo systemctl daemon-reload
