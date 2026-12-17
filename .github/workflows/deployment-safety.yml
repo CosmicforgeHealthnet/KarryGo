@@ -38,6 +38,8 @@ jobs:
         with:
           go-version-file: go.work
           cache-dependency-path: services/admin-backoffice-service/go.sum
+      - name: Verify the customer route register generator
+        run: GOWORK=off go -C scripts/customer-v4/openapigen test ./...
       - name: Build the staging Karryam lifecycle package
         run: |
           set -euo pipefail
