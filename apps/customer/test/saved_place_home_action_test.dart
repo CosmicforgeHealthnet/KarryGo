@@ -52,7 +52,7 @@ void main() {
     await tester.tap(find.text('Work'));
     expect(selected, same(place));
     expect(managed, 0);
-    await tester.tap(find.text('Manage'));
+    await tester.tap(find.text('Manage →'));
     expect(managed, 1);
     const updated = SavedLocation(
       id: 'work',

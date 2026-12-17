@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:karryam_chat/karryam_chat.dart';
-import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,8 +8,6 @@ import '../../../profile/ui/customer_profile_tab.dart';
 import 'customer_home_bottom_nav.dart';
 import 'home_glass.dart';
 import 'home_header_icons.dart';
-
-const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 
 class CustomerHomeContent extends StatelessWidget {
   const CustomerHomeContent({
@@ -400,7 +397,7 @@ class CustomerHomeContent extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 20),
                             LayoutBuilder(
                               builder: (context, constraints) {
                                 final dark =
@@ -496,13 +493,14 @@ class CustomerHomeContent extends StatelessWidget {
                                 );
                               },
                             ),
-                            const SizedBox(height: 24),
+                            // One 20 px gap between every home section. Each
+                            // section below adds its own gap only when shown.
+                            const SizedBox(height: 20),
                             activeBookings,
-                            if (commerceSection != null) ...[
-                              const SizedBox(height: 12),
-                              commerceSection!,
-                            ],
-                            const SizedBox(height: 24),
+                            if (commerceSection != null)
+                              commerceSection!
+                            else
+                              const SizedBox(height: 20),
                             _HomePromo(
                               title: 'Save on your\nnext delivery.',
                               subtitle:
@@ -513,11 +511,11 @@ class CustomerHomeContent extends StatelessWidget {
                               onTap: () => onServiceTap(1),
                             ),
                             if (personalSection != null) ...[
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 20),
                               personalSection!,
                             ],
                             if (onInvite != null) ...[
-                              const SizedBox(height: 16),
+                              const SizedBox(height: 20),
                               _HomePromo(
                                 title: 'Invite friends',
                                 subtitle: 'Good things are better shared.',
@@ -796,7 +794,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
         const pad = 20.0;
         final textWidth = widget.large
             ? constraints.maxWidth - pad * 2
-            : constraints.maxWidth * .5 - pad;
+            : constraints.maxWidth * .53 - pad;
         const titleStyle = TextStyle(
           color: Colors.white,
           fontSize: 28,
@@ -806,7 +804,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
         );
         const bodyStyle = TextStyle(
           color: Color(0xE6FFFFFF),
-          fontSize: 13.5,
+          fontSize: 12.5,
           height: 1.4,
         );
         const buttonStyle = TextStyle(

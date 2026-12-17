@@ -1,5 +1,7 @@
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
+
+import 'active_order_card.dart';
 import 'home_symbols.dart';
 import '../../../auth/data/customer_auth_api.dart';
 import '../../../auth/models/customer_auth_models.dart';
@@ -66,39 +68,10 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (widget.showPlaces) ...[
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Saved Places',
-                style: TextStyle(
-                  color: customerColor(
-                    context,
-                    Color(0xFF092339),
-                    role: CustomerColorRole.foreground,
-                  ),
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -.5,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: widget.onPlaces,
-              child: Text(
-                'Manage',
-                style: TextStyle(
-                  color: customerColor(
-                    context,
-                    Color(0xFF007C70),
-                    role: CustomerColorRole.foreground,
-                  ),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+        HomeSectionTitle(
+          'Saved Places',
+          action: 'Manage →',
+          onTap: widget.onPlaces,
         ),
         FutureBuilder<List<SavedLocation>>(
           future: _places,

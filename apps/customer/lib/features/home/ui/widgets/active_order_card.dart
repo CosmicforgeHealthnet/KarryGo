@@ -8,35 +8,65 @@ const _mint = Color(0xFF9BD9BE);
 const _pill = Color(0xFFE3F4EA);
 const _soft = Color(0xFFEBF4EF);
 
-/// "Active Orders" in the same style as every other home section title.
-class ActiveOrdersHeader extends StatelessWidget {
-  const ActiveOrdersHeader({super.key, this.onViewAll});
-  final VoidCallback? onViewAll;
+/// A home section title: near-black, with a compact "See all" link so the
+/// row adds no hidden height. Every home section uses it.
+class HomeSectionTitle extends StatelessWidget {
+  const HomeSectionTitle(
+    this.text, {
+    super.key,
+    this.action = 'See all →',
+    this.onTap,
+  });
+  final String text, action;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: 8),
     child: Row(
       children: [
         Expanded(
           child: Text(
-            'Active Orders',
+            text,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
+              letterSpacing: -.2,
               color: customerColor(
                 context,
-                const Color(0xFF092339),
+                const Color(0xFF111418),
                 role: CustomerColorRole.foreground,
               ),
             ),
           ),
         ),
-        if (onViewAll != null)
-          TextButton(onPressed: onViewAll, child: const Text('View all →')),
+        if (onTap != null)
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: const Size(44, 36),
+              textStyle: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: Text(action),
+          ),
       ],
     ),
   );
+}
+
+/// "Active Orders" with "View all".
+class ActiveOrdersHeader extends StatelessWidget {
+  const ActiveOrdersHeader({super.key, this.onViewAll});
+  final VoidCallback? onViewAll;
+
+  @override
+  Widget build(BuildContext context) =>
+      HomeSectionTitle('Active Orders', action: 'View all →', onTap: onViewAll);
 }
 
 /// One active order or booking: picture, status pill, title, a line of
@@ -71,7 +101,7 @@ class ActiveOrderCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(22),
@@ -92,19 +122,19 @@ class ActiveOrderCard extends StatelessWidget {
             onTap: onTap,
             borderRadius: BorderRadius.circular(22),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 14, 14, 14),
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
               child: Row(
                 children: [
                   _Picture(image: image, extraItems: extraItems),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
+                            horizontal: 9,
+                            vertical: 3,
                           ),
                           decoration: BoxDecoration(
                             color: dark ? const Color(0xFF15281F) : _pill,
@@ -115,19 +145,19 @@ class ActiveOrderCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: dark ? const Color(0xFF4CC38A) : _deep,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 5),
                         Text(
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
                             color: scheme.onSurface,
                           ),
@@ -138,12 +168,12 @@ class ActiveOrderCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 13,
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
                         if (progress != null) ...[
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           _ProgressLine(
                             value: progress!.clamp(0, 1),
                             endIcon: endIcon,
@@ -154,8 +184,8 @@ class ActiveOrderCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 32,
+                    height: 32,
                     decoration: BoxDecoration(
                       color: dark ? const Color(0xFF15281F) : _soft,
                       shape: BoxShape.circle,
@@ -216,7 +246,7 @@ class _Picture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 76,
+    dimension: 64,
     child: Stack(
       clipBehavior: Clip.none,
       children: [
@@ -267,17 +297,17 @@ class _ProgressLine extends StatelessWidget {
     return Semantics(
       label: 'Progress ${(value * 100).round()} percent',
       child: SizedBox(
-        height: 22,
+        height: 20,
         child: Row(
           children: [
             Expanded(
               child: CustomPaint(
-                size: const Size.fromHeight(22),
+                size: const Size.fromHeight(20),
                 painter: _LinePainter(value, deep, _mint),
               ),
             ),
             const SizedBox(width: 4),
-            Icon(endIcon, size: 22, color: deep),
+            Icon(endIcon, size: 20, color: deep),
           ],
         ),
       ),
@@ -293,7 +323,7 @@ class _LinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final y = size.height / 2;
-    const r = 5.5;
+    const r = 5.0;
     final start = r, end = size.width;
     final reached = start + (end - start) * value;
     final line = Paint()

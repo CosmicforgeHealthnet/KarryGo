@@ -108,6 +108,23 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
         _ => 'Tap to see your trip',
       };
 
+  /// Short pill labels for the home card, as in the reference.
+  static String _shortStatus(String status, {bool rider = false}) =>
+      switch (status) {
+        'scheduled' => 'Scheduled',
+        'searching' ||
+        'pendingMatch' ||
+        'awaitingAcceptance' => rider ? 'Finding Rider' : 'Finding Driver',
+        'accepted' => 'Accepted',
+        'enRoutePickup' => 'On the Way',
+        'arrivedAtPickup' => rider ? 'At Pickup' : 'Driver Arrived',
+        'pickedUp' => 'Picked Up',
+        'inTransit' || 'enRouteDelivery' => 'In Transit',
+        'inProgress' => 'On Trip',
+        'delivered' => 'Delivered',
+        _ => 'Active',
+      };
+
   static double? _rideProgress(String status) => switch (status) {
     'scheduled' || 'searching' || 'pendingMatch' || 'awaitingAcceptance' => .08,
     'accepted' || 'enRoutePickup' => .3,
@@ -532,18 +549,18 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
               if (taxiOn)
                 ActiveOrderCard(
                   // A parcel sent by car shows as a parcel, not a ride.
-                  image: taxi!.isParcel
+                  image: taxi.isParcel
                       ? const ActiveOrderPicture.asset(
                           'assets/home/parcel-box.webp',
                         )
                       : const ActiveOrderPicture.icon(Icons.directions_car),
-                  status: taxi!.status.displayLabel,
+                  status: _shortStatus(taxi.status.name),
                   title: _toPlace(
-                    taxi!.isParcel ? 'Parcel' : 'Ride',
+                    taxi.isParcel ? 'Parcel' : 'Ride',
                     taxiController.state.dropoffAddress,
                   ),
-                  subtitle: _rideDetail(taxi!.status.name),
-                  progress: _rideProgress(taxi!.status.name),
+                  subtitle: _rideDetail(taxi.status.name),
+                  progress: _rideProgress(taxi.status.name),
                   endIcon: Icons.directions_car,
                   onTap: () => _openTaxiFlow(context),
                 ),
@@ -552,22 +569,23 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
                   image: const ActiveOrderPicture.asset(
                     'assets/home/parcel-box.webp',
                   ),
-                  status: dispatch!.status.displayLabel,
-                  title: _toPlace('Parcel', dispatch!.dropoffAddress),
-                  subtitle: _rideDetail(dispatch!.status.name, parcel: true),
-                  progress: _rideProgress(dispatch!.status.name),
+                  status: _shortStatus(dispatch.status.name, rider: true),
+                  title: _toPlace('Parcel', dispatch.dropoffAddress),
+                  subtitle: _rideDetail(dispatch.status.name, parcel: true),
+                  progress: _rideProgress(dispatch.status.name),
                   endIcon: Icons.two_wheeler,
                   onTap: () => _openDispatchFlow(context),
                 ),
               if (haulingOn)
                 ActiveOrderCard(
                   image: const ActiveOrderPicture.icon(Icons.local_shipping),
-                  status: hauling!.status.displayLabel,
-                  title: _toPlace('Truck', hauling!.dropoffAddress),
-                  subtitle: _rideDetail(hauling!.status.name, parcel: true),
-                  progress: _rideProgress(hauling!.status.name),
+                  status: _shortStatus(hauling.status.name),
+                  title: _toPlace('Truck', hauling.dropoffAddress),
+                  subtitle: _rideDetail(hauling.status.name, parcel: true),
+                  progress: _rideProgress(hauling.status.name),
                   onTap: () => _openHaulingFlow(context),
                 ),
+              if (shown) const SizedBox(height: 10),
             ],
           );
         },

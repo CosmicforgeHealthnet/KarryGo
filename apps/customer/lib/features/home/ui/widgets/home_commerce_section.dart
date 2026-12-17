@@ -19,10 +19,9 @@ import '../../../commerce/ui/location_picker_sheet.dart';
 import '../../../commerce/ui/order_tracking_screen.dart';
 import '../../../commerce/ui/shop_store_screen.dart';
 import '../../../commerce/ui/store_rating.dart';
-import 'customer_home_content.dart';
 import 'home_symbols.dart';
 
-const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
+const _ink = Color(0xFF092339);
 
 /// Live content under the services: orders on their way, a nudge to rate the
 /// last delivery, a quick way back to the last store, then stores nearby.
@@ -187,8 +186,8 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         child: FoodPhoto(
           refs: first?.imageUrls ?? const [],
           label: first?.name ?? 'Order',
-          height: 76,
-          radius: 16,
+          height: 64,
+          radius: 14,
           fallbackSymbol: shop ? CustomerSymbol.shop : CustomerSymbol.food,
         ),
       ),
@@ -339,29 +338,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     String text, {
     String? action,
     VoidCallback? onTap,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: customerColor(
-                context,
-                _ink,
-                role: CustomerColorRole.foreground,
-              ),
-            ),
-          ),
-        ),
-        if (onTap != null)
-          TextButton(onPressed: onTap, child: Text(action ?? 'See all →')),
-      ],
-    ),
-  );
+  }) => HomeSectionTitle(text, action: action ?? 'See all →', onTap: onTap);
 
   Widget _row(List<Storefront> stores, CommerceDomain domain) => LayoutBuilder(
     builder: (context, constraints) => SingleChildScrollView(
@@ -473,7 +450,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             action: 'Browse food',
             onAction: _browseFood,
           ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
       ],
     );
   }
@@ -673,7 +650,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
             },
           ),
         ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 20),
     ],
   );
 
@@ -720,7 +697,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                 : 'No stores available nearby yet.',
             icon: Icons.storefront_outlined,
           ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
       ],
     );
   }
@@ -758,6 +735,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                   : ActiveOrdersHeader(onViewAll: widget.onTrips),
             ),
             for (final order in active.take(2)) _activeCard(order),
+            const SizedBox(height: 10),
           ],
           if (recent.isNotEmpty ||
               controller.ordersLoading ||
@@ -874,7 +852,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
               );
             },
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           if (recent.isEmpty &&
               !controller.ordersLoading &&
               controller.ordersError == null)
