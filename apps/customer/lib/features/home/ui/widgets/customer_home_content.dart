@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../profile/ui/customer_profile_tab.dart';
@@ -231,9 +232,8 @@ class CustomerHomeContent extends StatelessWidget {
                                                 tooltip: 'Messages',
                                                 onPressed: onMockMessages,
                                                 icon: const Icon(
-                                                  Icons
-                                                      .chat_bubble_outline_rounded,
-                                                  size: 22,
+                                                  CupertinoIcons.chat_bubble,
+                                                  size: 24,
                                                 ),
                                               ),
                                             )
@@ -248,6 +248,8 @@ class CustomerHomeContent extends StatelessWidget {
                                                   : _HeaderAction(
                                                       child: ChatHeaderButton(
                                                         hub: chat,
+                                                        icon: CupertinoIcons
+                                                            .chat_bubble,
                                                         color: Theme.of(
                                                           context,
                                                         ).colorScheme.onSurface,
@@ -273,8 +275,7 @@ class CustomerHomeContent extends StatelessWidget {
                                                   0xFFE5484D,
                                                 ),
                                                 child: const Icon(
-                                                  Icons
-                                                      .notifications_none_rounded,
+                                                  CupertinoIcons.bell,
                                                   size: 24,
                                                 ),
                                               ),
@@ -296,8 +297,8 @@ class CustomerHomeContent extends StatelessWidget {
                                                 ),
                                                 textColor: Colors.white,
                                                 child: const Icon(
-                                                  Icons.shopping_cart_outlined,
-                                                  size: 23,
+                                                  CupertinoIcons.cart,
+                                                  size: 24,
                                                 ),
                                               ),
                                             ),
