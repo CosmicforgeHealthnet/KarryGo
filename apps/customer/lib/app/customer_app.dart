@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../features/mock/customer_mock_backend.dart';
 import '../features/mock/customer_mock_scope.dart';
+import '../features/mock/dev_preview_scope.dart';
 
 import '../core/config/customer_app_config.dart';
 import '../core/cosmicforge_logistics_app_theme.dart';
@@ -216,72 +217,38 @@ class _CustomerAppState extends State<CustomerApp> {
               if (backend == null) {
                 if (kReleaseMode || widget.onSourceChanged == null)
                   return child;
-                return Stack(
-                  children: [
-                    child,
-                    Positioned(
-                      right: 12,
-                      bottom: MediaQuery.paddingOf(context).bottom + 84,
-                      child: Material(
-                        borderRadius: BorderRadius.circular(24),
-                        child: IconButton(
-                          // This button sits above Navigator; a Tooltip here has
-                          // no Overlay ancestor. Keep its label in semantics instead.
-                          icon: const Icon(
-                            Icons.science_outlined,
-                            semanticLabel: 'Switch to mock data',
-                          ),
-                          onPressed: () => widget.onSourceChanged?.call(true),
-                        ),
-                      ),
-                    ),
-                  ],
+                return DevPreviewScope(
+                  mock: false,
+                  open: () => widget.onSourceChanged?.call(true),
+                  child: child,
                 );
               }
               return CustomerMockScope(
                 backend: backend,
-                child: Stack(
-                  children: [
-                    child,
-                    Positioned(
-                      right: 12,
-                      bottom: MediaQuery.paddingOf(context).bottom + 84,
-                      child: Builder(
-                        builder: (context) => Material(
-                          color: const Color(0xFF092339),
-                          borderRadius: BorderRadius.circular(24),
-                          child: IconButton(
-                            icon: const Icon(
-                              Icons.science_outlined,
-                              semanticLabel: 'Mock controls',
-                              color: Colors.white,
-                            ),
-                            onPressed: () => showCustomerMockControls(
-                              _navigatorKey.currentContext!,
-                              backend,
-                              onReplay: widget.onReplay,
-                              onLive: widget.onSourceChanged == null
-                                  ? null
-                                  : () => widget.onSourceChanged?.call(false),
-                              onRefresh: () {
-                                _haulingController.pokeRefresh();
-                                _dispatchController.pokeRefresh();
-                                _taxiController.pokeRefresh();
-                                if (_controller.state.session != null) {
-                                  _commerceController.refreshStorefronts();
-                                  _commerceController.loadOrders();
-                                  _notificationController.loadFeed();
-                                  _haulingController.loadHistory();
-                                  _dispatchController.loadHistory();
-                                  _taxiController.loadHistory();
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                child: DevPreviewScope(
+                  mock: true,
+                  open: () => showCustomerMockControls(
+                    _navigatorKey.currentContext!,
+                    backend,
+                    onReplay: widget.onReplay,
+                    onLive: widget.onSourceChanged == null
+                        ? null
+                        : () => widget.onSourceChanged?.call(false),
+                    onRefresh: () {
+                      _haulingController.pokeRefresh();
+                      _dispatchController.pokeRefresh();
+                      _taxiController.pokeRefresh();
+                      if (_controller.state.session != null) {
+                        _commerceController.refreshStorefronts();
+                        _commerceController.loadOrders();
+                        _notificationController.loadFeed();
+                        _haulingController.loadHistory();
+                        _dispatchController.loadHistory();
+                        _taxiController.loadHistory();
+                      }
+                    },
+                  ),
+                  child: child,
                 ),
               );
             },
