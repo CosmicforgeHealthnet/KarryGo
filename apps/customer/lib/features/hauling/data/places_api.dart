@@ -66,7 +66,10 @@ class PlacesApi {
         'Google Maps API key is not configured.',
       );
     }
-    final uri = Uri.https('places.googleapis.com', '/v1/places:autocomplete');
+    final uri = Uri.https(
+      'places.googleapis.com',
+      '/v1/places:autocomplete',
+    );
 
     late final http.Response response;
     try {
@@ -96,7 +99,10 @@ class PlacesApi {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final error = body['error'] as Map<String, dynamic>?;
       final message = error?['message'] as String? ?? 'Access denied';
-      developer.log('Places autocomplete denied: $message', name: 'PlacesApi');
+      developer.log(
+        'Places autocomplete denied: $message',
+        name: 'PlacesApi',
+      );
       throw PlacesApiException('REQUEST_DENIED', message);
     }
 
@@ -149,16 +155,20 @@ class PlacesApi {
       return (lat: lat, lng: lng);
     }
     if (apiKey.isEmpty) return null;
-    final uri = Uri.https('places.googleapis.com', '/v1/places/$placeId');
+    final uri = Uri.https(
+      'places.googleapis.com',
+      '/v1/places/$placeId',
+    );
 
     late final http.Response response;
     try {
-      response = await http
-          .get(
-            uri,
-            headers: {'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': 'location'},
-          )
-          .timeout(const Duration(seconds: 8));
+      response = await http.get(
+        uri,
+        headers: {
+          'X-Goog-Api-Key': apiKey,
+          'X-Goog-FieldMask': 'location',
+        },
+      ).timeout(const Duration(seconds: 8));
     } catch (e) {
       developer.log(
         'Places details network error',
