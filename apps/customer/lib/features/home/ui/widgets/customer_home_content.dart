@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../profile/ui/customer_profile_tab.dart';
 import 'customer_home_bottom_nav.dart';
-import 'home_glass.dart';
 import 'home_header_icons.dart';
 
 const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
@@ -109,7 +109,9 @@ class CustomerHomeContent extends StatelessWidget {
                       pinned: true,
                       delegate: _HomeHeaderDelegate(
                         extent: headerExtent,
-                        child: HomeGlassSurface(
+                        // Solid page colour: no line or shaded edge under it.
+                        child: ColoredBox(
+                          color: Theme.of(context).scaffoldBackgroundColor,
                           child: Container(
                             key: const ValueKey('home-fixed-header'),
                             color: Colors.transparent,
@@ -399,70 +401,99 @@ class CustomerHomeContent extends StatelessWidget {
                             ),
                             const SizedBox(height: 24),
                             LayoutBuilder(
-                              builder: (context, constraints) => Wrap(
-                                spacing: 8,
-                                runSpacing: 12,
-                                alignment: WrapAlignment.spaceBetween,
-                                children: [
-                                  for (final service in const [
-                                    (0, 'Ride', Icons.directions_car_outlined),
-                                    (3, 'Food', Icons.restaurant_outlined),
-                                    (
-                                      4,
-                                      'Groceries',
-                                      Icons.shopping_basket_outlined,
-                                    ),
-                                    (1, 'Parcel', Icons.inventory_2_outlined),
-                                    (2, 'Truck', Icons.local_shipping_outlined),
-                                  ])
-                                    SizedBox(
-                                      width:
-                                          (constraints.maxWidth -
-                                              (large ? 16 : 32)) /
-                                          (large ? 3 : 5),
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(14),
-                                        key: service.$1 == 0
-                                            ? const ValueKey('home-book-ride')
-                                            : ValueKey(
-                                                'home-service-${service.$1}',
-                                              ),
-                                        onTap: () => onServiceTap(service.$1),
-                                        child: Column(
-                                          children: [
-                                            Container(
-                                              height: 56,
-                                              alignment: Alignment.center,
-                                              decoration: BoxDecoration(
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .primary
-                                                    .withValues(alpha: .09),
-                                                borderRadius:
-                                                    BorderRadius.circular(14),
-                                              ),
-                                              child: Icon(
-                                                service.$3,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.primary,
-                                                size: 26,
+                              builder: (context, constraints) {
+                                final dark =
+                                    Theme.of(context).brightness ==
+                                    Brightness.dark;
+                                // Colours sampled from the approved reference.
+                                final tile = dark
+                                    ? const Color(0xFF15281F)
+                                    : const Color(0xFFEBF4EF);
+                                final ink = dark
+                                    ? const Color(0xFF4CC38A)
+                                    : const Color(0xFF037A3D);
+                                final label = dark
+                                    ? Theme.of(context).colorScheme.onSurface
+                                    : const Color(0xFF0B0D0C);
+                                final perRow = large ? 3 : 5;
+                                const gap = 10.0;
+                                final width =
+                                    (constraints.maxWidth -
+                                        gap * (perRow - 1)) /
+                                    perRow;
+                                return Wrap(
+                                  spacing: gap,
+                                  runSpacing: gap,
+                                  children: [
+                                    for (final service in const [
+                                      (0, 'Ride', Icons.directions_car),
+                                      (3, 'Food', Icons.restaurant),
+                                      (4, 'Groceries', Icons.shopping_basket),
+                                      (
+                                        1,
+                                        'Parcel',
+                                        CupertinoIcons.cube_box_fill,
+                                      ),
+                                      (2, 'Truck', Icons.local_shipping),
+                                    ])
+                                      SizedBox(
+                                        width: width,
+                                        child: Material(
+                                          color: tile,
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(
+                                              18,
+                                            ),
+                                            key: service.$1 == 0
+                                                ? const ValueKey(
+                                                    'home-book-ride',
+                                                  )
+                                                : ValueKey(
+                                                    'home-service-${service.$1}',
+                                                  ),
+                                            onTap: () =>
+                                                onServiceTap(service.$1),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    4,
+                                                    14,
+                                                    4,
+                                                    12,
+                                                  ),
+                                              child: Column(
+                                                children: [
+                                                  Icon(
+                                                    service.$3,
+                                                    color: ink,
+                                                    size: 30,
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    child: Text(
+                                                      service.$2,
+                                                      maxLines: 1,
+                                                      style: TextStyle(
+                                                        fontSize: 13,
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                        color: label,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              service.$2,
-                                              textAlign: TextAlign.center,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                ],
-                              ),
+                                  ],
+                                );
+                              },
                             ),
                             const SizedBox(height: 24),
                             activeBookings,
