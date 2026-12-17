@@ -316,12 +316,9 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
 
   Set<Marker> _buildMarkers() {
     final place = _placement();
-    final arrived = _arrived;
     final pickup = _pickupIcon, dropoff = _dropoffIcon, rider = _riderIcon;
     return {
-      if (widget.pickupLatLng != null &&
-          pickup != null &&
-          !(arrived && widget.beforePickup))
+      if (widget.pickupLatLng != null && pickup != null)
         Marker(
           markerId: const MarkerId('pickup'),
           position: widget.pickupLatLng!,
@@ -329,9 +326,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
           icon: pickup.icon,
           zIndexInt: 1,
         ),
-      if (widget.dropoffLatLng != null &&
-          dropoff != null &&
-          !(arrived && !widget.beforePickup))
+      if (widget.dropoffLatLng != null && dropoff != null)
         Marker(
           markerId: const MarkerId('dropoff'),
           position: widget.dropoffLatLng!,
@@ -344,7 +339,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
           markerId: const MarkerId('rider'),
           position: place.at.toGoogleMaps(),
           anchor: rider.anchor,
-          flat: true,
+          flat: false,
           icon: rider.icon,
           rotation: place.heading,
           zIndexInt: 3,
@@ -450,6 +445,10 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
       }
       final toNext = _dotted('to-next', _route.last, next);
       if (toNext != null) lines.add(toNext);
+      if (!widget.beforePickup) {
+        final fromPickup = _dotted('from-pickup', pickup, _route.first);
+        if (fromPickup != null) lines.add(fromPickup);
+      }
       return lines;
     }
 
@@ -548,6 +547,8 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
             zoomControlsEnabled: false,
             mapToolbarEnabled: false,
             compassEnabled: false,
+            rotateGesturesEnabled: false,
+            tiltGesturesEnabled: false,
             // Inside a scrolling page the map still gets drags and pinches.
             gestureRecognizers: {
               Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),

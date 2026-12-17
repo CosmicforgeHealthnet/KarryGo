@@ -55,6 +55,30 @@ Future<TrackingMarker> trackingVehicleMarker(TrackingVehicle kind) async {
   const size = Size(48, 48);
   final icon = await _render(size, (canvas) {
     const cx = 24.0;
+    const centre = Offset(cx, 24);
+    // White badge with a soft shadow and a hairline ring.
+    canvas.drawCircle(
+      centre.translate(0, 1.5),
+      19,
+      Paint()
+        ..color = Colors.black.withValues(alpha: .26)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.6),
+    );
+    canvas.drawCircle(centre, 19, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      centre,
+      18.5,
+      Paint()
+        ..color = const Color(0xFFDCE8E1)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    // The vehicle inside, drawn on the same 48 grid and scaled to fit.
+    canvas
+      ..save()
+      ..translate(cx, 24)
+      ..scale(.64)
+      ..translate(-cx, -24);
     switch (kind) {
       case TrackingVehicle.car:
         final body = RRect.fromRectAndRadius(
@@ -227,6 +251,7 @@ Future<TrackingMarker> trackingVehicleMarker(TrackingVehicle kind) async {
             ..strokeWidth = 1,
         );
     }
+    canvas.restore();
   });
   return TrackingMarker(icon, const Offset(.5, .5));
 }
