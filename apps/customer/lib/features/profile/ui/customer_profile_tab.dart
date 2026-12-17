@@ -328,7 +328,7 @@ class CustomerProfileAvatar extends StatelessWidget {
             ? fallback
             : url.startsWith('mock://')
             ? Image.asset(
-                'assets/home/mock-customer-ada.png',
+                'assets/home/mock-customer-chidex.png',
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => fallback,
               )

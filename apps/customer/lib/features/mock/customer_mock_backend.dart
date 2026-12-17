@@ -7,7 +7,7 @@ import '../onboarding/data/onboarding_preview_client.dart';
 /// network client; unsupported requests fail visibly instead of escaping Mock.
 class CustomerMockBackend extends ChangeNotifier {
   final auth = OnboardingPreviewClient(
-    initialPhotoUrl: 'assets/home/mock-customer-ada.png',
+    initialPhotoUrl: 'assets/home/mock-customer-chidex.png',
   );
   bool empty = false, unavailable = false, lowBalance = false, offline = false;
   String? failNextService;

@@ -638,7 +638,7 @@ void main() {
       expect(find.textContaining('How was '), findsNothing);
       expect(
         c.state.session?.customer.photoUrl,
-        'assets/home/mock-customer-ada.png',
+        'assets/home/mock-customer-chidex.png',
       );
       await captureHome('top');
       final navSlide = find

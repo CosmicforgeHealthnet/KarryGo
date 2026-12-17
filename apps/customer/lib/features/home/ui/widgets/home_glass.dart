@@ -28,13 +28,13 @@ class HomeGlassSurface extends StatelessWidget {
         // Mirror at the edges: the blur only uses what is behind the bar,
         // so colour just outside it never bleeds in as a shaded edge.
         filter: ui.ImageFilter.blur(
-          sigmaX: 12,
-          sigmaY: 12,
+          sigmaX: 9,
+          sigmaY: 9,
           tileMode: TileMode.mirror,
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: tint.withValues(alpha: dark ? .82 : .86),
+            color: tint.withValues(alpha: dark ? .87 : .9),
             border: !showLine
                 ? null
                 : topBorder
