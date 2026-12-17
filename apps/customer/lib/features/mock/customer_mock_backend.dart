@@ -105,16 +105,6 @@ class CustomerMockBackend extends ChangeNotifier {
         240000,
         'COMPLETED',
       ),
-      (
-        'preview-active',
-        'FOOD',
-        'food-1',
-        'Beef Shawarma',
-        'food-item-1',
-        'beef-shawarma',
-        450000,
-        'IN_PROGRESS',
-      ),
     ]) {
       orders.putIfAbsent(
         entry.$1,

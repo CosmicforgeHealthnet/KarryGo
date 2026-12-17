@@ -8,51 +8,35 @@ const _mint = Color(0xFF9BD9BE);
 const _pill = Color(0xFFE3F4EA);
 const _soft = Color(0xFFEBF4EF);
 
-/// "Active Orders" with a green "View all", as in the reference.
+/// "Active Orders" in the same style as every other home section title.
 class ActiveOrdersHeader extends StatelessWidget {
   const ActiveOrdersHeader({super.key, this.onViewAll});
   final VoidCallback? onViewAll;
 
   @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Active Orders',
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.3,
-                color: Theme.of(context).colorScheme.onSurface,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Active Orders',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: customerColor(
+                context,
+                const Color(0xFF092339),
+                role: CustomerColorRole.foreground,
               ),
             ),
           ),
-          if (onViewAll != null)
-            TextButton(
-              onPressed: onViewAll,
-              style: TextButton.styleFrom(
-                foregroundColor: dark ? const Color(0xFF4CC38A) : _deep,
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'View all',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                  SizedBox(width: 4),
-                  Icon(Icons.arrow_forward_rounded, size: 18),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+        ),
+        if (onViewAll != null)
+          TextButton(onPressed: onViewAll, child: const Text('View all →')),
+      ],
+    ),
+  );
 }
 
 /// One active order or booking: picture, status pill, title, a line of

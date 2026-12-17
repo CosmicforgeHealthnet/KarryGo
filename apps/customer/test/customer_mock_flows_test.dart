@@ -13,6 +13,7 @@ import 'package:customer/shared/design/customer_journey.dart';
 import 'package:customer/features/hauling/state/hauling_booking_controller.dart';
 import 'package:customer/features/hauling/ui/hauling_flow_screen.dart';
 import 'package:flutter/services.dart';
+import 'package:customer/features/home/ui/widgets/active_order_card.dart';
 import 'package:flutter/material.dart';
 import 'package:customer/app/customer_app.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -630,6 +631,9 @@ void main() {
       }
 
       expect(find.text('Active Bookings'), findsNothing);
+      // The mock's active order matches the approved home reference.
+      expect(find.text('Parcel to Lekki Phase 1'), findsOneWidget);
+      expect(find.byType(ActiveOrderCard), findsOneWidget);
       expect(find.text('Safety and support'), findsNothing);
       expect(find.textContaining('How was '), findsNothing);
       expect(

@@ -391,15 +391,16 @@ class DispatchBookingController extends ChangeNotifier {
     if (_state.status != DispatchFlowStatus.idle) return;
     await loadHistory();
     if (_state.status != DispatchFlowStatus.idle) return;
-    DispatchBooking? match;
-    for (final b in _state.bookingHistory) {
-      if (b.status.isActive ||
-          b.status.isSearching ||
-          b.status == DispatchBookingStatus.delivered) {
-        match = b;
-        break;
-      }
-    }
+    // A delivery still on the way comes first; a delivered one waiting for
+    // its review is resumed only when nothing is in progress.
+    final history = _state.bookingHistory;
+    final match =
+        history
+            .where((b) => b.status.isActive || b.status.isSearching)
+            .firstOrNull ??
+        history
+            .where((b) => b.status == DispatchBookingStatus.delivered)
+            .firstOrNull;
     if (match != null) openActiveBooking(match);
   }
 
