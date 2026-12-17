@@ -55,7 +55,10 @@ class CustomerMockBackend extends ChangeNotifier {
           .toIso8601String();
       bookings['$service/${b['id']}'] = b;
     }
-    final parcel = booking('dispatch', {}, status: 'in_transit');
+    // Matches the approved home reference: "Parcel to Lekki Phase 1".
+    final parcel = booking('dispatch', {
+      'dropoff_address': 'Lekki Phase 1, Lagos',
+    }, status: 'in_transit');
     parcel['provider_id'] = 'driver-1';
     bookings['dispatch/${parcel['id']}'] = parcel;
     seedHomeOrders();

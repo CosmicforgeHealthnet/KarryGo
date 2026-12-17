@@ -531,9 +531,17 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
               if (shown) ActiveOrdersHeader(onViewAll: widget.onTrips),
               if (taxiOn)
                 ActiveOrderCard(
-                  image: const ActiveOrderPicture.icon(Icons.directions_car),
+                  // A parcel sent by car shows as a parcel, not a ride.
+                  image: taxi!.isParcel
+                      ? const ActiveOrderPicture.asset(
+                          'assets/home/parcel-box.webp',
+                        )
+                      : const ActiveOrderPicture.icon(Icons.directions_car),
                   status: taxi!.status.displayLabel,
-                  title: _toPlace('Ride', taxiController.state.dropoffAddress),
+                  title: _toPlace(
+                    taxi!.isParcel ? 'Parcel' : 'Ride',
+                    taxiController.state.dropoffAddress,
+                  ),
                   subtitle: _rideDetail(taxi!.status.name),
                   progress: _rideProgress(taxi!.status.name),
                   endIcon: Icons.directions_car,
@@ -548,6 +556,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
                   title: _toPlace('Parcel', dispatch!.dropoffAddress),
                   subtitle: _rideDetail(dispatch!.status.name, parcel: true),
                   progress: _rideProgress(dispatch!.status.name),
+                  endIcon: Icons.two_wheeler,
                   onTap: () => _openDispatchFlow(context),
                 ),
               if (haulingOn)

@@ -199,6 +199,8 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
           ? 'Tap to see your order'
           : 'Delivering to $place',
       progress: calm ? (step / 4).clamp(.08, 1).toDouble() : null,
+      // Food and groceries go out with a bike rider.
+      endIcon: Icons.two_wheeler,
       onTap: () => _openOrder(order),
     );
   }
