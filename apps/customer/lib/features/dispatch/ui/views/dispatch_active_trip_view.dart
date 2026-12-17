@@ -3,6 +3,7 @@ import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
+import '../../../../shared/trip/tracking_markers.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../../shared/trip/trip_safety_actions.dart';
 
@@ -128,6 +129,7 @@ class DispatchActiveTripView extends StatelessWidget {
               routePolyline: booking.activeRoutePolyline,
               showDirectConnection: false,
               modernTracking: true,
+              vehicle: TrackingVehicle.bike,
               // Below the back-button row; above the trip sheet's top edge.
               controlsInset: EdgeInsets.only(
                 top: MediaQuery.paddingOf(context).top + 56,

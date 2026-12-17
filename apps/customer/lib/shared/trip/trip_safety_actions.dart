@@ -52,10 +52,14 @@ Future<void> callPhone(BuildContext context, String? phone) async {
 /// Opens the system share sheet with the trip details.
 Future<void> shareTrip(BuildContext context, String text) async {
   final box = context.findRenderObject() as RenderBox?;
-  await SharePlus.instance.share(ShareParams(
-    text: text,
-    sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-  ));
+  await SharePlus.instance.share(
+    ShareParams(
+      text: text,
+      sharePositionOrigin: box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size,
+    ),
+  );
 }
 
 /// Confirms, alerts the support team with the trip and location, then dials
@@ -74,9 +78,14 @@ Future<void> triggerSos(
         '$_emergencyNumber.',
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFC62828)),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFC62828),
+          ),
           onPressed: () => Navigator.pop(context, true),
           child: const Text('Call for help'),
         ),
@@ -98,7 +107,9 @@ Future<void> triggerSos(
         await scope.supportApi.sendSos(
           accessToken: session.accessToken,
           serviceType: serviceType,
-          description: bookingReference == null ? 'SOS from the app' : 'SOS during booking $bookingReference',
+          description: bookingReference == null
+              ? 'SOS from the app'
+              : 'SOS during booking $bookingReference',
           latitude: position?.latitude,
           longitude: position?.longitude,
         );
@@ -106,7 +117,8 @@ Future<void> triggerSos(
     }();
   }
   if (!await launchUrl(Uri(scheme: 'tel', path: _emergencyNumber))) {
-    if (context.mounted) _notify(context, 'Could not open the phone app. Dial $_emergencyNumber.');
+    if (context.mounted)
+      _notify(context, 'Could not open the phone app. Dial $_emergencyNumber.');
   }
 }
 
@@ -122,14 +134,16 @@ Future<void> reportTripProblem(
     _notify(context, 'Please sign in again to contact support.');
     return;
   }
-  final created = await Navigator.of(context).push<Object?>(MaterialPageRoute(
-    builder: (_) => NewComplaintScreen(
-      session: session,
-      supportApi: scope.supportApi,
-      initialServiceType: serviceType,
-      initialBookingReference: bookingReference,
+  final created = await Navigator.of(context).push<Object?>(
+    MaterialPageRoute(
+      builder: (_) => NewComplaintScreen(
+        session: session,
+        supportApi: scope.supportApi,
+        initialServiceType: serviceType,
+        initialBookingReference: bookingReference,
+      ),
     ),
-  ));
+  );
   if (created != null && context.mounted) {
     _notify(context, 'Thanks. Our support team will get back to you.');
   }

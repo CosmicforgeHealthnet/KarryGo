@@ -2,21 +2,24 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
-/// A clean light map for live tracking: soft land, white roads, quiet
-/// labels, and no shops or transit icons competing with the route.
+/// The live tracking map: calm like ride apps, but street names, area names
+/// and key landmarks (parks, hospitals, schools) stay readable. Shop icons,
+/// transit and road-sign clutter are hidden.
 const trackingMapStyle =
-    '[{"featureType":"poi","stylers":[{"visibility":"off"}]},'
+    '[{"featureType":"poi.business","stylers":[{"visibility":"off"}]},'
     '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
     '{"featureType":"road","elementType":"labels.icon","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"poi","elementType":"labels.icon","stylers":[{"saturation":-100},{"lightness":25}]},'
+    '{"featureType":"poi","elementType":"labels.text.fill","stylers":[{"color":"#7d8984"}]},'
+    '{"featureType":"poi.park","elementType":"geometry","stylers":[{"color":"#dcefe1"}]},'
     '{"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#f3f5f2"}]},'
     '{"featureType":"road","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
-    '{"featureType":"road.arterial","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
-    '{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
-    '{"featureType":"road.highway","elementType":"geometry.stroke","stylers":[{"color":"#e2e7e3"}]},'
+    '{"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#e1e6e2"}]},'
+    '{"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#5f6b66"}]},'
+    '{"featureType":"road","elementType":"labels.text.stroke","stylers":[{"color":"#ffffff"}]},'
     '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#cfe5ec"}]},'
-    '{"elementType":"labels.text.fill","stylers":[{"color":"#7b8a84"}]},'
-    '{"elementType":"labels.text.stroke","stylers":[{"color":"#ffffff"}]},'
-    '{"featureType":"administrative","elementType":"geometry","stylers":[{"visibility":"off"}]}]';
+    '{"featureType":"administrative.locality","elementType":"labels.text.fill","stylers":[{"color":"#4f5b56"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text.fill","stylers":[{"color":"#7a8681"}]}]';
 
 Future<BitmapDescriptor> trackingMarker({
   String? label,

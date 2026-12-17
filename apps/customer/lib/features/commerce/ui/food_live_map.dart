@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/trip/tracking_markers.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/config/customer_app_config.dart';
@@ -117,6 +118,7 @@ class _FoodLiveMapState extends State<FoodLiveMap> {
               routePolyline: booking.activeRoutePolyline,
               showDirectConnection: false,
               modernTracking: true,
+              vehicle: TrackingVehicle.bike,
             ),
           ),
         ),
