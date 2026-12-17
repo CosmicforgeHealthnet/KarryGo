@@ -18,6 +18,18 @@ with mock.patch.dict(sys.modules, {"fcntl": types.ModuleType("fcntl")}):
 
 
 class ReadPilotRecoveryTest(unittest.TestCase):
+    def test_explicit_feed_recovery_changes_only_the_bridge_consumer(self):
+        feed = {"owner": "admin-backoffice-service", "capability": "hq.events.feed",
+                "source_contract": "karryam.admin-events.v1"}
+        customer = {"owner": "customer-service", "capability": "customer.resource.read",
+                    "source_contract": "customer.admin-read.v1"}
+        self.assertEqual(recovery.recovery_owners([feed, customer], True), {feed["owner"]})
+        self.assertEqual(recovery.recovery_owners([feed, customer], False), {feed["owner"], customer["owner"]})
+        with self.assertRaisesRegex(ValueError, "no Bridge feed rule"):
+            recovery.recovery_owners([dict(feed, source_contract="unapproved"), customer], True)
+        with self.assertRaisesRegex(ValueError, "unrecognized owner"):
+            recovery.recovery_owners([feed, dict(customer, owner="other-product")], True)
+
     def test_hashes_exact_signed_bytes_in_any_envelope_order(self):
         doc = b'{ "version":4, "name":"\\u0041" }'
         raw = b' {"key_id":"kid","signature":"value", "document": ' + doc + b'}\n'
