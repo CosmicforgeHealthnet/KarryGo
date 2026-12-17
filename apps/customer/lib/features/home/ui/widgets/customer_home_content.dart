@@ -4,7 +4,6 @@ import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../../../shared/design/customer_icons.dart';
 import '../../../profile/ui/customer_profile_tab.dart';
 import 'customer_home_bottom_nav.dart';
 import 'home_glass.dart';
@@ -73,8 +72,13 @@ class CustomerHomeContent extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final headerExtent =
         (MediaQuery.paddingOf(context).top +
-                22 +
-                math.max(48.0, scaler.scale(18) * 1.2 + scaler.scale(12) * 1.3))
+                24 +
+                math.max(
+                  52.0,
+                  scaler.scale(19) * 1.2 +
+                      2 +
+                      math.max(scaler.scale(14) * 1.3, 18),
+                ))
             .ceilToDouble();
     // Match the status bar to the current theme.
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -141,8 +145,8 @@ class CustomerHomeContent extends StatelessWidget {
                                                 'home-profile-avatar',
                                               ),
                                               photoUrl: profilePhotoUrl,
-                                              size: 40,
-                                              borderRadius: 20,
+                                              size: 46,
+                                              borderRadius: 23,
                                             ),
                                           ),
                                           const SizedBox(width: 12),
@@ -150,6 +154,7 @@ class CustomerHomeContent extends StatelessWidget {
                                             child: Column(
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 Text(
                                                   firstName.trim().isEmpty
@@ -159,46 +164,77 @@ class CustomerHomeContent extends StatelessWidget {
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
-                                                    fontSize: 18,
+                                                    fontSize: 19,
                                                     height: 1.2,
                                                     color: Theme.of(
                                                       context,
                                                     ).colorScheme.onSurface,
                                                     fontWeight: FontWeight.w700,
-                                                    letterSpacing: -.6,
+                                                    letterSpacing: -.4,
                                                   ),
                                                 ),
+                                                const SizedBox(height: 2),
                                                 InkWell(
                                                   onTap: onSavedPlaces,
-                                                  child: Text(
-                                                    locationLabel ??
-                                                        'Set location',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall
-                                                        ?.copyWith(
-                                                          fontSize: 12,
-                                                          height: 1.3,
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      const Icon(
+                                                        Icons.location_on,
+                                                        size: 16,
+                                                        color: Color(
+                                                          0xFF1E9E5A,
                                                         ),
+                                                      ),
+                                                      const SizedBox(width: 3),
+                                                      Flexible(
+                                                        child: Text(
+                                                          locationLabel ??
+                                                              'Set location',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 14,
+                                                            height: 1.3,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                            color:
+                                                                Theme.of(
+                                                                      context,
+                                                                    )
+                                                                    .colorScheme
+                                                                    .onSurface,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Icon(
+                                                        Icons
+                                                            .keyboard_arrow_down_rounded,
+                                                        size: 18,
+                                                        color: Theme.of(
+                                                          context,
+                                                        ).colorScheme.onSurface,
+                                                      ),
+                                                    ],
                                                   ),
                                                 ),
                                               ],
                                             ),
                                           ),
                                           if (onMockMessages != null)
-                                            IconButton(
-                                              tooltip: 'Messages',
-                                              onPressed: onMockMessages,
-                                              icon: Icon(
-                                                Icons
-                                                    .chat_bubble_outline_rounded,
-                                                size: 23,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurface,
+                                            _HeaderAction(
+                                              child: IconButton(
+                                                tooltip: 'Messages',
+                                                onPressed: onMockMessages,
+                                                icon: const Icon(
+                                                  Icons
+                                                      .chat_bubble_outline_rounded,
+                                                  size: 22,
+                                                ),
                                               ),
                                             )
                                           else if (ChatHubScope.maybeOf(context)
@@ -209,60 +245,60 @@ class CustomerHomeContent extends StatelessWidget {
                                               builder: (_, _) =>
                                                   chat.inbox == null
                                                   ? const SizedBox.shrink()
-                                                  : ChatHeaderButton(
-                                                      hub: chat,
-                                                      color: Theme.of(
-                                                        context,
-                                                      ).colorScheme.onSurface,
+                                                  : _HeaderAction(
+                                                      child: ChatHeaderButton(
+                                                        hub: chat,
+                                                        color: Theme.of(
+                                                          context,
+                                                        ).colorScheme.onSurface,
+                                                      ),
                                                     ),
                                             ),
-                                          IconButton(
-                                            key: const ValueKey(
-                                              'home-alerts-button',
-                                            ),
-                                            tooltip: 'Notifications',
-                                            onPressed: onNotifications,
-                                            icon: Badge(
+                                          _HeaderAction(
+                                            child: IconButton(
                                               key: const ValueKey(
-                                                'home-alerts-badge',
+                                                'home-alerts-button',
                                               ),
-                                              isLabelVisible: alertCount > 0,
-                                              label: Text(
-                                                alertBadgeLabel(alertCount),
-                                              ),
-                                              child: CustomerIcon(
-                                                CustomerSymbol.bell,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurface,
-                                                accent: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurface,
+                                              tooltip: alertCount > 0
+                                                  ? 'Notifications, ${alertBadgeLabel(alertCount)} unread'
+                                                  : 'Notifications',
+                                              onPressed: onNotifications,
+                                              icon: Badge(
+                                                key: const ValueKey(
+                                                  'home-alerts-badge',
+                                                ),
+                                                isLabelVisible: alertCount > 0,
+                                                smallSize: 8,
+                                                backgroundColor: const Color(
+                                                  0xFFE5484D,
+                                                ),
+                                                child: const Icon(
+                                                  Icons
+                                                      .notifications_none_rounded,
+                                                  size: 24,
+                                                ),
                                               ),
                                             ),
                                           ),
-                                          IconButton(
-                                            tooltip: 'Your carts',
-                                            onPressed: onCarts,
-                                            icon: Badge(
-                                              isLabelVisible: cartCount > 0,
-                                              label: Text(
-                                                cartCount > 99
-                                                    ? '99+'
-                                                    : '$cartCount',
-                                              ),
-                                              backgroundColor: const Color(
-                                                0xFFBA3B3B,
-                                              ),
-                                              textColor: Colors.white,
-                                              child: CustomerIcon(
-                                                CustomerSymbol.cart,
-                                                color: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurface,
-                                                accent: Theme.of(
-                                                  context,
-                                                ).colorScheme.onSurface,
+                                          _HeaderAction(
+                                            child: IconButton(
+                                              tooltip: 'Your carts',
+                                              onPressed: onCarts,
+                                              icon: Badge(
+                                                isLabelVisible: cartCount > 0,
+                                                label: Text(
+                                                  cartCount > 99
+                                                      ? '99+'
+                                                      : '$cartCount',
+                                                ),
+                                                backgroundColor: const Color(
+                                                  0xFFE5484D,
+                                                ),
+                                                textColor: Colors.white,
+                                                child: const Icon(
+                                                  Icons.shopping_cart_outlined,
+                                                  size: 23,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -293,60 +329,69 @@ class CustomerHomeContent extends StatelessWidget {
                               onServiceTap: onServiceTap,
                             ),
                             const SizedBox(height: 16),
-                            Material(
-                              key: const ValueKey('home-search-field'),
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(28),
-                              child: InkWell(
+                            DecoratedBox(
+                              decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(28),
-                                onTap: onSearch ?? () => onServiceTap(3),
-                                child: IntrinsicHeight(
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      const SizedBox(width: 16),
-                                      const Icon(
-                                        Icons.search_rounded,
-                                        size: 23,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      const Expanded(
-                                        child: Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            vertical: 16,
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x14000000),
+                                    blurRadius: 18,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Material(
+                                key: const ValueKey('home-search-field'),
+                                color: Theme.of(context).colorScheme.surface,
+                                borderRadius: BorderRadius.circular(28),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(28),
+                                  onTap: onSearch ?? () => onServiceTap(3),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 18,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.search,
+                                          size: 24,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 17,
+                                            ),
+                                            child: Text(
+                                              'Search meals, products, stores...',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurfaceVariant,
+                                              ),
+                                            ),
                                           ),
-                                          child: Text(
-                                            'Search meals, products, stores...',
-                                            style: TextStyle(fontSize: 13),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Icon(
+                                          key: const ValueKey(
+                                            'home-search-filter',
                                           ),
+                                          Icons.tune_rounded,
+                                          size: 24,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        key: const ValueKey(
-                                          'home-search-filter',
-                                        ),
-                                        width: 56,
-                                        constraints: const BoxConstraints(
-                                          minHeight: 56,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFF009C91),
-                                          borderRadius: BorderRadius.circular(
-                                            28,
-                                          ),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: const Icon(
-                                          Icons.filter_list_rounded,
-                                          color: Colors.white,
-                                          size: 34,
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -462,6 +507,40 @@ class CustomerHomeContent extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A white round button with a soft shadow, as in the home header.
+class _HeaderAction extends StatelessWidget {
+  const _HeaderAction({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          shape: BoxShape.circle,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 14,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: SizedBox.square(
+          dimension: 46,
+          child: IconTheme.merge(
+            data: IconThemeData(color: scheme.onSurface),
+            child: Center(child: child),
           ),
         ),
       ),
@@ -679,9 +758,29 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final scaler = MediaQuery.textScalerOf(context);
+        // Text owns the left half and the photo the right half, so the two
+        // never overlap. With large text the photo steps aside entirely.
+        const pad = 20.0;
         final textWidth = widget.large
-            ? constraints.maxWidth - 36
-            : constraints.maxWidth * .49 - 18;
+            ? constraints.maxWidth - pad * 2
+            : constraints.maxWidth * .5 - pad;
+        const titleStyle = TextStyle(
+          color: Colors.white,
+          fontSize: 24,
+          height: 1.1,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -.4,
+        );
+        const bodyStyle = TextStyle(
+          color: Color(0xE6FFFFFF),
+          fontSize: 12.5,
+          height: 1.4,
+        );
+        const buttonStyle = TextStyle(
+          fontSize: 13.5,
+          height: 1.2,
+          fontWeight: FontWeight.w700,
+        );
         double measure(String text, TextStyle style, double width) {
           final painter = TextPainter(
             text: TextSpan(
@@ -696,35 +795,18 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
           return height;
         }
 
-        var height = constraints.maxWidth / 1.86;
+        var height = constraints.maxWidth / 1.95;
         for (final campaign in campaigns) {
           final contentHeight =
-              measure(
-                campaign.$1,
-                const TextStyle(
-                  fontSize: 22,
-                  height: 1.08,
-                  fontWeight: FontWeight.w800,
-                ),
-                textWidth,
+              measure(campaign.$1, titleStyle, textWidth) +
+              8 +
+              measure(campaign.$2, bodyStyle, textWidth) +
+              14 +
+              (measure(campaign.$3, buttonStyle, textWidth - 60) + 20).clamp(
+                48.0,
+                double.infinity,
               ) +
-              measure(
-                campaign.$2,
-                const TextStyle(fontSize: 11.5, height: 1.4),
-                textWidth,
-              ) +
-              (measure(
-                        campaign.$3 + ' \u2192',
-                        const TextStyle(
-                          fontSize: 13,
-                          height: 1.2,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        textWidth - 32,
-                      ) +
-                      16)
-                  .clamp(48.0, double.infinity) +
-              56;
+              pad * 2;
           if (contentHeight > height) height = contentHeight;
         }
         return Column(
@@ -741,117 +823,76 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                 itemBuilder: (context, index) {
                   final campaign = campaigns[index];
                   return ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: ColoredBox(
-                      color: const Color(0xFF075D49),
-                      child: Stack(
-                        children: [
-                          const Positioned.fill(
-                            child: CustomPaint(
-                              painter: _CampaignBackdropPainter(),
+                    borderRadius: BorderRadius.circular(22),
+                    child: Stack(
+                      children: [
+                        const Positioned.fill(
+                          child: CustomPaint(
+                            painter: _CampaignBackdropPainter(),
+                          ),
+                        ),
+                        if (!widget.large)
+                          Positioned(
+                            top: height * .06,
+                            bottom: height * .06,
+                            right: -constraints.maxWidth * .03,
+                            width: constraints.maxWidth * .53,
+                            child: Image.asset(
+                              'assets/home/${campaign.$4}',
+                              fit: BoxFit.contain,
+                              alignment: Alignment.centerRight,
+                              excludeFromSemantics: true,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
                             ),
                           ),
-                          if (!widget.large) ...[
-                            Positioned(
-                              left: constraints.maxWidth * .52,
-                              right: -24,
-                              bottom: -18,
-                              height: height * .35,
-                              child: const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: RadialGradient(
-                                    colors: [
-                                      Color(0x40001F1B),
-                                      Color(0x00001F1B),
+                        Padding(
+                          padding: const EdgeInsets.all(pad),
+                          child: SizedBox(
+                            width: textWidth,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(campaign.$1, style: titleStyle),
+                                const SizedBox(height: 8),
+                                Text(campaign.$2, style: bodyStyle),
+                                const SizedBox(height: 14),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: const Color(0xFF10201C),
+                                    minimumSize: const Size(0, 44),
+                                    shape: const StadiumBorder(),
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 18,
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      widget.onServiceTap(campaign.$5),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          campaign.$3,
+                                          style: buttonStyle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 18,
+                                      ),
                                     ],
-                                    radius: .8,
                                   ),
                                 ),
-                              ),
-                            ),
-                            Positioned(
-                              top: 0,
-                              bottom: 0,
-                              left: constraints.maxWidth * .49,
-                              right: -constraints.maxWidth * .23,
-                              child: ShaderMask(
-                                blendMode: BlendMode.dstIn,
-                                shaderCallback: (bounds) =>
-                                    const LinearGradient(
-                                      colors: [
-                                        Colors.transparent,
-                                        Colors.white,
-                                        Colors.white,
-                                      ],
-                                      stops: [0, .18, 1],
-                                    ).createShader(bounds),
-                                child: Image.asset(
-                                  'assets/home/${campaign.$4}',
-                                  fit: BoxFit.cover,
-                                  alignment: Alignment.center,
-                                  excludeFromSemantics: true,
-                                  errorBuilder: (_, _, _) =>
-                                      const SizedBox.shrink(),
-                                ),
-                              ),
-                            ),
-                          ],
-                          Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: SizedBox(
-                              width: textWidth,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    campaign.$1,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 22,
-                                      height: 1.08,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    campaign.$2,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11.5,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: Colors.white,
-                                      foregroundColor: const Color(0xFF142222),
-                                      minimumSize: const Size(0, 40),
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.padded,
-                                      visualDensity: VisualDensity.standard,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                      ),
-                                    ),
-                                    onPressed: () =>
-                                        widget.onServiceTap(campaign.$5),
-                                    child: Text(
-                                      campaign.$3 + ' →',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        height: 1.2,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   );
                 },
@@ -887,7 +928,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
   }
 }
 
-/// Low-contrast grain and soft light connect the copy and product cutout.
+/// The banner's deep-green gradient with one soft light at the top left.
 class _CampaignBackdropPainter extends CustomPainter {
   const _CampaignBackdropPainter();
 
@@ -900,54 +941,19 @@ class _CampaignBackdropPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF245F5B), Color(0xFF064F40), Color(0xFF003F30)],
-          stops: [0, .55, 1],
+          colors: [Color(0xFF13664F), Color(0xFF0B5642), Color(0xFF074536)],
+          stops: [0, .5, 1],
         ).createShader(bounds),
     );
     canvas.drawRect(
       bounds,
       Paint()
         ..shader = const RadialGradient(
-          center: Alignment(.52, -.45),
-          radius: 1.05,
-          colors: [Color(0x2960B79B), Color(0x00004B39)],
+          center: Alignment(-.55, -.6),
+          radius: .9,
+          colors: [Color(0x1FFFFFFF), Color(0x00FFFFFF)],
         ).createShader(bounds),
     );
-    final random = math.Random(23);
-    final grain = Paint();
-    for (var i = 0; i < 1800; i++) {
-      grain.color = i.isEven
-          ? const Color(0x0CFFFFFF)
-          : const Color(0x0D002C23);
-      canvas.drawCircle(
-        Offset(
-          random.nextDouble() * size.width,
-          random.nextDouble() * size.height,
-        ),
-        .2 + random.nextDouble() * .45,
-        grain,
-      );
-    }
-    final thread = Paint()
-      ..color = const Color(0x07D2EEE1)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = .7;
-    for (var i = 0; i < 9; i++) {
-      final y = size.height * (i / 7);
-      canvas.drawPath(
-        Path()
-          ..moveTo(-20, y)
-          ..cubicTo(
-            size.width * .2,
-            y - 36,
-            size.width * .6,
-            y + 24,
-            size.width + 20,
-            y - 40,
-          ),
-        thread,
-      );
-    }
   }
 
   @override

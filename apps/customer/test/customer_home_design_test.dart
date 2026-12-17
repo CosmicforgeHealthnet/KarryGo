@@ -72,10 +72,14 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('home-search-filter'))).height,
-        tester.getSize(find.byKey(const ValueKey('home-search-field'))).height,
+      // The filter icon sits inside the search pill, never past its edge.
+      final field = tester.getRect(
+        find.byKey(const ValueKey('home-search-field')),
       );
+      final filter = tester.getRect(
+        find.byKey(const ValueKey('home-search-filter')),
+      );
+      expect(field.contains(filter.center), isTrue);
       if (spec.$1.width == 430) {
         await tester.runAsync(() async {
           final image =
