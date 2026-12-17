@@ -109,245 +109,218 @@ class CustomerHomeContent extends StatelessWidget {
                     SliverPersistentHeader(
                       pinned: true,
                       delegate: _HomeHeaderDelegate(
-                        extent: headerExtent + _HeaderFade.height,
-                        // Frosted glass that fades out at the bottom: no line.
-                        child: Column(
-                          children: [
-                            Expanded(
-                              child: HomeGlassSurface(
-                                showLine: false,
-                                child: Container(
-                                  key: const ValueKey('home-fixed-header'),
-                                  color: Colors.transparent,
-                                  child: SafeArea(
-                                    bottom: false,
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        8,
-                                        12,
-                                        12,
-                                      ),
-                                      child: IconTheme.merge(
-                                        data: IconThemeData(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                        ),
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
+                        extent: headerExtent,
+                        // Frosted glass with no line under it.
+                        child: HomeGlassSurface(
+                          showLine: false,
+                          child: Container(
+                            key: const ValueKey('home-fixed-header'),
+                            color: Colors.transparent,
+                            child: SafeArea(
+                              bottom: false,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  8,
+                                  12,
+                                  12,
+                                ),
+                                child: IconTheme.merge(
+                                  data: IconThemeData(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          InkWell(
+                                            key: const ValueKey(
+                                              'home-profile-button',
+                                            ),
+                                            onTap: onProfile,
+                                            customBorder: const CircleBorder(),
+                                            child: CustomerProfileAvatar(
+                                              key: const ValueKey(
+                                                'home-profile-avatar',
+                                              ),
+                                              photoUrl: profilePhotoUrl,
+                                              size: 46,
+                                              borderRadius: 23,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                InkWell(
-                                                  key: const ValueKey(
-                                                    'home-profile-button',
-                                                  ),
-                                                  onTap: onProfile,
-                                                  customBorder:
-                                                      const CircleBorder(),
-                                                  child: CustomerProfileAvatar(
-                                                    key: const ValueKey(
-                                                      'home-profile-avatar',
-                                                    ),
-                                                    photoUrl: profilePhotoUrl,
-                                                    size: 46,
-                                                    borderRadius: 23,
+                                                Text(
+                                                  firstName.trim().isEmpty
+                                                      ? 'Hi there'
+                                                      : 'Hi, ${firstName.trim()}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 19,
+                                                    height: 1.2,
+                                                    color: Theme.of(
+                                                      context,
+                                                    ).colorScheme.onSurface,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: -.4,
                                                   ),
                                                 ),
-                                                const SizedBox(width: 12),
-                                                Expanded(
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
+                                                const SizedBox(height: 2),
+                                                InkWell(
+                                                  onTap: onSavedPlaces,
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                  child: Row(
                                                     mainAxisSize:
                                                         MainAxisSize.min,
                                                     children: [
-                                                      Text(
-                                                        firstName.trim().isEmpty
-                                                            ? 'Hi there'
-                                                            : 'Hi, ${firstName.trim()}',
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 19,
-                                                          height: 1.2,
-                                                          color:
-                                                              Theme.of(context)
-                                                                  .colorScheme
-                                                                  .onSurface,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                          letterSpacing: -.4,
+                                                      const Icon(
+                                                        Icons.location_on,
+                                                        size: 16,
+                                                        color: Color(
+                                                          0xFF1E9E5A,
                                                         ),
                                                       ),
-                                                      const SizedBox(height: 2),
-                                                      InkWell(
-                                                        onTap: onSavedPlaces,
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              8,
-                                                            ),
-                                                        child: Row(
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
-                                                          children: [
-                                                            const Icon(
-                                                              Icons.location_on,
-                                                              size: 16,
-                                                              color: Color(
-                                                                0xFF1E9E5A,
-                                                              ),
-                                                            ),
-                                                            const SizedBox(
-                                                              width: 3,
-                                                            ),
-                                                            Flexible(
-                                                              child: Text(
-                                                                locationLabel ??
-                                                                    'Set location',
-                                                                maxLines: 1,
-                                                                overflow:
-                                                                    TextOverflow
-                                                                        .ellipsis,
-                                                                style: TextStyle(
-                                                                  fontSize: 14,
-                                                                  height: 1.3,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w500,
-                                                                  color: Theme.of(
-                                                                    context,
-                                                                  ).colorScheme.onSurface,
-                                                                ),
-                                                              ),
-                                                            ),
-                                                            Icon(
-                                                              Icons
-                                                                  .keyboard_arrow_down_rounded,
-                                                              size: 18,
-                                                              color:
-                                                                  Theme.of(
-                                                                        context,
-                                                                      )
-                                                                      .colorScheme
-                                                                      .onSurface,
-                                                            ),
-                                                          ],
+                                                      const SizedBox(width: 3),
+                                                      Flexible(
+                                                        child: Text(
+                                                          locationLabel ??
+                                                              'Set location',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 14,
+                                                            height: 1.3,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                            color:
+                                                                Theme.of(
+                                                                      context,
+                                                                    )
+                                                                    .colorScheme
+                                                                    .onSurface,
+                                                          ),
                                                         ),
+                                                      ),
+                                                      Icon(
+                                                        Icons
+                                                            .keyboard_arrow_down_rounded,
+                                                        size: 18,
+                                                        color: Theme.of(
+                                                          context,
+                                                        ).colorScheme.onSurface,
                                                       ),
                                                     ],
                                                   ),
                                                 ),
-                                                if (onMockMessages != null)
-                                                  _HeaderAction(
-                                                    child: IconButton(
-                                                      tooltip: 'Messages',
-                                                      onPressed: onMockMessages,
-                                                      icon: const HeaderGlyph(
-                                                        HeaderGlyphKind.chat,
-                                                      ),
-                                                    ),
-                                                  )
-                                                else if (ChatHubScope.maybeOf(
-                                                      context,
-                                                    )
-                                                    case final chat?)
-                                                  ListenableBuilder(
-                                                    listenable: chat,
-                                                    // Only while signed in to chat; the header is tight on small phones.
-                                                    builder: (_, _) =>
-                                                        chat.inbox == null
-                                                        ? const SizedBox.shrink()
-                                                        : _HeaderAction(
-                                                            child: ChatHeaderButton(
-                                                              hub: chat,
-                                                              glyph: const HeaderGlyph(
-                                                                HeaderGlyphKind
-                                                                    .chat,
-                                                              ),
-                                                              color:
-                                                                  Theme.of(
-                                                                        context,
-                                                                      )
-                                                                      .colorScheme
-                                                                      .onSurface,
-                                                            ),
-                                                          ),
-                                                  ),
-                                                _HeaderAction(
-                                                  child: IconButton(
-                                                    key: const ValueKey(
-                                                      'home-alerts-button',
-                                                    ),
-                                                    tooltip: alertCount > 0
-                                                        ? 'Notifications, ${alertBadgeLabel(alertCount)} unread'
-                                                        : 'Notifications',
-                                                    onPressed: onNotifications,
-                                                    icon: Badge(
-                                                      key: const ValueKey(
-                                                        'home-alerts-badge',
-                                                      ),
-                                                      isLabelVisible:
-                                                          alertCount > 0,
-                                                      smallSize: 8,
-                                                      backgroundColor:
-                                                          const Color(
-                                                            0xFFE5484D,
-                                                          ),
-                                                      child: const HeaderGlyph(
-                                                        HeaderGlyphKind.bell,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                _HeaderAction(
-                                                  child: IconButton(
-                                                    tooltip: 'Your carts',
-                                                    onPressed: onCarts,
-                                                    icon: Badge(
-                                                      isLabelVisible:
-                                                          cartCount > 0,
-                                                      label: Text(
-                                                        cartCount > 99
-                                                            ? '99+'
-                                                            : '$cartCount',
-                                                      ),
-                                                      backgroundColor:
-                                                          const Color(
-                                                            0xFFE5484D,
-                                                          ),
-                                                      textColor: Colors.white,
-                                                      child: const HeaderGlyph(
-                                                        HeaderGlyphKind.cart,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
                                               ],
                                             ),
-                                          ],
-                                        ),
+                                          ),
+                                          if (onMockMessages != null)
+                                            _HeaderAction(
+                                              child: IconButton(
+                                                tooltip: 'Messages',
+                                                onPressed: onMockMessages,
+                                                icon: const HeaderGlyph(
+                                                  HeaderGlyphKind.chat,
+                                                ),
+                                              ),
+                                            )
+                                          else if (ChatHubScope.maybeOf(context)
+                                              case final chat?)
+                                            ListenableBuilder(
+                                              listenable: chat,
+                                              // Only while signed in to chat; the header is tight on small phones.
+                                              builder: (_, _) =>
+                                                  chat.inbox == null
+                                                  ? const SizedBox.shrink()
+                                                  : _HeaderAction(
+                                                      child: ChatHeaderButton(
+                                                        hub: chat,
+                                                        glyph:
+                                                            const HeaderGlyph(
+                                                              HeaderGlyphKind
+                                                                  .chat,
+                                                            ),
+                                                        color: Theme.of(
+                                                          context,
+                                                        ).colorScheme.onSurface,
+                                                      ),
+                                                    ),
+                                            ),
+                                          _HeaderAction(
+                                            child: IconButton(
+                                              key: const ValueKey(
+                                                'home-alerts-button',
+                                              ),
+                                              tooltip: alertCount > 0
+                                                  ? 'Notifications, ${alertBadgeLabel(alertCount)} unread'
+                                                  : 'Notifications',
+                                              onPressed: onNotifications,
+                                              icon: Badge(
+                                                key: const ValueKey(
+                                                  'home-alerts-badge',
+                                                ),
+                                                isLabelVisible: alertCount > 0,
+                                                smallSize: 8,
+                                                backgroundColor: const Color(
+                                                  0xFFE5484D,
+                                                ),
+                                                child: const HeaderGlyph(
+                                                  HeaderGlyphKind.bell,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          _HeaderAction(
+                                            child: IconButton(
+                                              tooltip: 'Your carts',
+                                              onPressed: onCarts,
+                                              icon: Badge(
+                                                isLabelVisible: cartCount > 0,
+                                                label: Text(
+                                                  cartCount > 99
+                                                      ? '99+'
+                                                      : '$cartCount',
+                                                ),
+                                                backgroundColor: const Color(
+                                                  0xFFE5484D,
+                                                ),
+                                                textColor: Colors.white,
+                                                child: const HeaderGlyph(
+                                                  HeaderGlyphKind.cart,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
-                            const _HeaderFade(),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
                         16,
-                        0,
+                        12,
                         16,
                         MediaQuery.paddingOf(context).bottom + 24,
                       ),
@@ -601,36 +574,6 @@ class _HeaderAction extends StatelessWidget {
           child: IconTheme.merge(
             data: IconThemeData(color: scheme.onSurface),
             child: Center(child: child),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A soft fade under the home header, in place of a hard line.
-class _HeaderFade extends StatelessWidget {
-  const _HeaderFade();
-  static const height = 12.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final tint = Theme.of(context).scaffoldBackgroundColor;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return IgnorePointer(
-      child: SizedBox(
-        height: height,
-        width: double.infinity,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                tint.withValues(alpha: dark ? .82 : .86),
-                tint.withValues(alpha: 0),
-              ],
-            ),
           ),
         ),
       ),
