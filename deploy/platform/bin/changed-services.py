@@ -9,6 +9,8 @@ the per-service Dockerfiles copy nothing else): its own folder
 services/<key>/ and the shared module shared/go/. So:
 
 - services/<key>/...            -> that service.
+- The Backoffice hq-staging-policy host tool is built separately and is never
+  installed in the running Backoffice app image.
 - go.work, go.work.sum          -> nothing. Neither file is copied into any
                                    image; each service builds from its own
                                    go.mod/go.sum. (A checksum-only go.work.sum
@@ -103,6 +105,8 @@ def main():
     shared_module_files = False
     for path in changed:
         if path in ("go.work", "go.work.sum"):
+            continue
+        if path.startswith("services/admin-backoffice-service/cmd/hq-staging-policy/"):
             continue
         if path in ("services/Dockerfile", "deploy/platform/bin/migrate.sh"):
             picked |= {k for k in candidates if k in shared_dockerfile}
