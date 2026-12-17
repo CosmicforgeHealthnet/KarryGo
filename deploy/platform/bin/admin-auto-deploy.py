@@ -42,11 +42,23 @@ IMAGE_OVERRIDE_CONTENT = json.dumps({"services": {
 HQ_OVERRIDE = ROOT / "admin-hq-staging.override.json"
 HQ_VOLUME = ("volume", "karrygo-admin-hq-bridge", "/run/admin-hq")
 HQ_NETWORK = "karrygo-admin-owner"
+STAGING_BRIDGE_NETWORK = "cf-staging-karryam-bridge"
+STAGING_BRIDGE_ADDRESS = "10.231.12.10"
+STAGING_IDENTITY_OVERRIDE = "admin-staging-identity.override.json"
+STAGING_IDENTITY_CONTENT = '{"services":{"app":{"environment":{"APP_ENV":"staging"}}}}\n'
 
 def staging_runtime(container):
     """Both the pipeline and the running bridge must say staging."""
     return (os.environ.get("KARRYGO_DEPLOY_ENVIRONMENT") == "staging" and
             envmap(container["Config"]["Env"]).get("APP_ENV") == "staging")
+
+def needs_staging_identity(container):
+    variables = envmap(container["Config"]["Env"])
+    network = container["NetworkSettings"]["Networks"].get(STAGING_BRIDGE_NETWORK) or {}
+    return (os.environ.get("KARRYGO_DEPLOY_ENVIRONMENT") == "staging"
+            and socket.gethostname().split(".")[0] == "vmi3171522"
+            and "APP_ENV" not in variables and "ADMIN_ENVIRONMENT" not in variables
+            and network.get("IPAddress") == STAGING_BRIDGE_ADDRESS)
 
 def staging_env_change(key, value):
     """An ADMIN_* change the staging override may make (value None = removed)."""
@@ -61,18 +73,20 @@ def staging_env_change(key, value):
                                  re.fullmatch(r"[A-Za-z0-9/._-]+", value) is not None)
     return False
 
-def write_image_override(path):
-    # Persist only the image interpolation, never resolved config or secrets.
+def write_exact_override(path, contents):
+    # Persist declarative overrides, never resolved config or secrets.
     # Compose records the path in container labels; it must survive a release.
     if path.is_symlink():
-        raise ValueError("Admin image override must not be a symlink")
+        raise ValueError("Admin override must not be a symlink")
     if path.exists():
-        require(path.is_file() and path.read_text() == IMAGE_OVERRIDE_CONTENT,
-                "unexpected existing Admin image override content")
+        require(path.is_file() and path.read_text() == contents, "unexpected existing Admin override content")
         return
     with path.open("x") as handle:
-        handle.write(IMAGE_OVERRIDE_CONTENT)
+        handle.write(contents)
     path.chmod(0o600)
+
+def write_image_override(path):
+    write_exact_override(path, IMAGE_OVERRIDE_CONTENT)
 
 def require(ok, message):
     if not ok:
@@ -165,11 +179,20 @@ def plan(image, override_path):
     if staging and HQ_OVERRIDE.is_file():
         require(not HQ_OVERRIDE.is_symlink(), "Admin staging override must not be a symlink")
         cmd += ["-f", str(HQ_OVERRIDE)]
+    mark_staging = needs_staging_identity(old)
+    if mark_staging:
+        require(not HQ_OVERRIDE.exists() and not HQ_OVERRIDE.is_symlink(),
+                "an existing HQ staging override prevents the identity-only transition")
+        require(inspect(STAGING_BRIDGE_NETWORK, "network")["Internal"] is True,
+                "Admin staging Bridge network is not internal")
+        identity = override_path.with_name(STAGING_IDENTITY_OVERRIDE)
+        write_exact_override(identity, STAGING_IDENTITY_CONTENT)
+        cmd += ["-f", str(identity)]
     config = json.loads(capture(cmd + ["config", "--format", "json"], env=env, cwd=cwd))
-    extras, expected = check_config(old, config, image, staging)
+    extras, expected = check_config(old, config, image, staging, mark_staging=mark_staging)
     return old, cmd, env, cwd, extras, expected
 
-def check_config(old, config, image, staging):
+def check_config(old, config, image, staging, mark_staging=False):
     """Compare the resolved Compose config with the running bridge (pure)."""
     networks = set(old["NetworkSettings"]["Networks"])
     app = config["services"]["app"]
@@ -219,7 +242,11 @@ def check_config(old, config, image, staging):
     else:
         require(current_admin == desired_admin, "Admin Compose would change existing Admin configuration")
     runtime = dict(desired_admin)
-    if "APP_ENV" in current_env:
+    if mark_staging:
+        require(needs_staging_identity(old) and desired_env.get("APP_ENV") == "staging",
+                "Admin staging identity overlay is not authorized by the running topology")
+        runtime["APP_ENV"] = "staging"
+    elif "APP_ENV" in current_env:
         runtime["APP_ENV"] = current_env["APP_ENV"]
     expected = {"ports": ports(old), "mounts": wanted_mounts, "networks": desired | extras,
                 "runtime": runtime, "staging": staging}
@@ -311,6 +338,9 @@ def verify_runtime(old, image, extras, log, expected):
     require(actual["Image"] == inspect(image, "image")["Id"], "Admin runtime image mismatch")
     for network in extras - set(actual["NetworkSettings"]["Networks"]):
         args = ["docker", "network", "connect"]
+        if (network == STAGING_BRIDGE_NETWORK and expected["runtime"].get("APP_ENV") == "staging"
+                and old["NetworkSettings"]["Networks"][network].get("IPAddress") == STAGING_BRIDGE_ADDRESS):
+            args += ["--ip", STAGING_BRIDGE_ADDRESS]
         for alias in (old["NetworkSettings"]["Networks"].get(network) or {}).get("Aliases") or []:
             if alias and alias not in {old["Id"], old["Id"][:12]}:
                 args += ["--alias", alias]
@@ -322,6 +352,12 @@ def verify_runtime(old, image, extras, log, expected):
             "Admin runtime topology mismatch")
     require(actual["HostConfig"]["ReadonlyRootfs"] and not actual["HostConfig"]["Privileged"],
             "Admin runtime isolation mismatch")
+    if expected["runtime"].get("APP_ENV") == "staging" and os.environ.get("KARRYGO_DEPLOY_ENVIRONMENT") == "staging":
+        require(envmap(actual["Config"]["Env"]).get("APP_ENV") == "staging",
+                "Admin runtime environment identity mismatch")
+        if (old["NetworkSettings"]["Networks"].get(STAGING_BRIDGE_NETWORK) or {}).get("IPAddress") == STAGING_BRIDGE_ADDRESS:
+            require(actual["NetworkSettings"]["Networks"][STAGING_BRIDGE_NETWORK]["IPAddress"] == STAGING_BRIDGE_ADDRESS,
+                    "Admin staging Bridge address changed")
     # Negative mTLS test only, not a claim of authenticated HQ acceptance.
     _, ip, port = next(iter(ports(actual)))
     try:

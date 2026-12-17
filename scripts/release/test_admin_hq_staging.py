@@ -147,6 +147,34 @@ class AdminAutoDeployTest(unittest.TestCase):
         for app_env, pipeline in (("staging", "staging"), ("production", ""), ("staging", "")):
             self.check(bridge_container(app_env), resolved_config(IMAGE), pipeline)
 
+    def test_only_the_unmarked_bridge_on_the_pinned_staging_runtime_can_add_identity(self):
+        old = bridge_container()
+        old["Config"]["Env"].remove("APP_ENV=staging")
+        old["NetworkSettings"]["Networks"][auto.STAGING_BRIDGE_NETWORK] = {"IPAddress": auto.STAGING_BRIDGE_ADDRESS}
+        config = resolved_config(IMAGE, env={"APP_ENV": "staging"})
+        with mock.patch.dict(os.environ, {"KARRYGO_DEPLOY_ENVIRONMENT": "staging"}), \
+                mock.patch.object(auto.socket, "gethostname", return_value="vmi3171522"):
+            self.assertTrue(auto.needs_staging_identity(old))
+            self.assertFalse(auto.staging_runtime(old))
+            _, expected = auto.check_config(old, config, IMAGE, False, mark_staging=True)
+            self.assertEqual(expected["runtime"], {"ADMIN_TLS_ADDR": ":8110", "ADMIN_REMOTE_ENABLED": "false", "APP_ENV": "staging"})
+            with self.assertRaises(ValueError):
+                auto.check_config(old, resolved_config(IMAGE, hq_override=True, env={"APP_ENV": "staging"}),
+                                  IMAGE, False, mark_staging=True)
+            for value in ("APP_ENV=production", "APP_ENV=", "ADMIN_ENVIRONMENT=production"):
+                old["Config"]["Env"].append(value)
+                self.assertFalse(auto.needs_staging_identity(old))
+                old["Config"]["Env"].pop()
+            old["NetworkSettings"]["Networks"][auto.STAGING_BRIDGE_NETWORK]["IPAddress"] = "10.231.12.2"
+            self.assertFalse(auto.needs_staging_identity(old))
+        old["NetworkSettings"]["Networks"][auto.STAGING_BRIDGE_NETWORK]["IPAddress"] = auto.STAGING_BRIDGE_ADDRESS
+        with mock.patch.dict(os.environ, {"KARRYGO_DEPLOY_ENVIRONMENT": "production"}), \
+                mock.patch.object(auto.socket, "gethostname", return_value="vmi3171522"):
+            self.assertFalse(auto.needs_staging_identity(old))
+        with mock.patch.dict(os.environ, {"KARRYGO_DEPLOY_ENVIRONMENT": "staging"}), \
+                mock.patch.object(auto.socket, "gethostname", return_value="another-host"):
+            self.assertFalse(auto.needs_staging_identity(old))
+
     def test_staging_override_is_accepted_on_staging(self):
         extras, expected = self.check(bridge_container(), resolved_config(IMAGE, hq_override=True), "staging")
         self.assertIn(auto.HQ_VOLUME, expected["mounts"])
