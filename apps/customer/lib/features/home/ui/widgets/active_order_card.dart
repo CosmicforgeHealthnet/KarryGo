@@ -43,16 +43,25 @@ class HomeSectionTitle extends StatelessWidget {
         if (onTap != null)
           TextButton(
             onPressed: onTap,
+            // Compact: the link must not push the title away from its cards.
             style: TextButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              minimumSize: const Size(44, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              minimumSize: const Size(44, 32),
               textStyle: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            child: Text(action),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(action.replaceAll('→', '').trim()),
+                const SizedBox(width: 3),
+                const Icon(Icons.arrow_forward_rounded, size: 16),
+              ],
+            ),
           ),
       ],
     ),

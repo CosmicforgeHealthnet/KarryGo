@@ -23,6 +23,16 @@ import 'home_symbols.dart';
 
 const _ink = Color(0xFF092339);
 
+/// Home prices as in the mockup: ₦4,500, with kobo only when there is some.
+String homePrice(int minor) {
+  final naira = minor ~/ 100, kobo = minor % 100;
+  final whole = naira.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return kobo == 0 ? '₦$whole' : '₦$whole.${kobo.toString().padLeft(2, '0')}';
+}
+
 /// Live content under the services: orders on their way, a nudge to rate the
 /// last delivery, a quick way back to the last store, then stores nearby.
 /// Each block appears only when it has something real to show.
@@ -604,7 +614,7 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
                                       child: Text(
                                         hit.priceMinor == null
                                             ? 'View price'
-                                            : '₦${(hit.priceMinor! / 100).toStringAsFixed(hit.priceMinor! % 100 == 0 ? 0 : 2)}',
+                                            : homePrice(hit.priceMinor!),
                                         style: const TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.w700,
@@ -987,7 +997,7 @@ class _RecentOrderCard extends StatelessWidget {
                 ),
               ),
               Text(
-                '₦${(order.approvedTotalMinor / 100).toStringAsFixed(0)}',
+                homePrice(order.approvedTotalMinor),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const Icon(Icons.chevron_right),
@@ -1080,7 +1090,7 @@ class _OrderAgainCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '\u20a6${(priceMinor / 100).toStringAsFixed(0)}',
+                  homePrice(priceMinor),
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,

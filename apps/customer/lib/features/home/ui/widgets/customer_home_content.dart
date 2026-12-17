@@ -661,13 +661,28 @@ class _HomePromo extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Text(
-                    action,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: dark ? colors.primary : const Color(0xFF006B39),
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          action.replaceAll('→', '').trim(),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: dark
+                                ? colors.primary
+                                : const Color(0xFF006B39),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: dark ? colors.primary : const Color(0xFF006B39),
+                      ),
+                    ],
                   ),
                 ],
               );
