@@ -2,6 +2,10 @@ import '../../../../shared/trip/tracking_map_style.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../mock/customer_mock_scope.dart';
 import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 
 import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
 import 'package:cosmicforge_logistics_live_tracking_google_maps/cosmicforge_logistics_live_tracking_google_maps.dart';
@@ -26,6 +30,9 @@ class HaulingMapWidget extends StatefulWidget {
     this.routePolyline,
     this.showDirectConnection = true,
     this.modernTracking = false,
+    this.showControls = true,
+    this.fullScreen = false,
+    this.controlsInset = EdgeInsets.zero,
   });
 
   final LatLng? pickupLatLng;
@@ -46,6 +53,16 @@ class HaulingMapWidget extends StatefulWidget {
   final String? routePolyline;
   final bool showDirectConnection;
   final bool modernTracking;
+
+  /// Full-screen and re-centre buttons over the map.
+  final bool showControls;
+
+  /// True on the full-screen page (no full-screen button, a close button).
+  final bool fullScreen;
+
+  /// Extra room for the buttons where the screen draws over the map (a
+  /// status bar, a top bar or a bottom sheet).
+  final EdgeInsets controlsInset;
 
   @override
   State<HaulingMapWidget> createState() => _HaulingMapWidgetState();
@@ -267,14 +284,14 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
         Polyline(
           polylineId: const PolylineId('route-outline'),
           points: _route.map((p) => p.toGoogleMaps()).toList(),
-          color: const Color(0xFF004E49),
+          color: const Color(0xFF0A4F2E),
           width: 9,
           zIndex: 0,
         ),
         for (final line in buildRoutePolylines(
           route: _route,
           vehicle: _vehiclePosition(),
-          remainingColor: const Color(0xFF00A396),
+          remainingColor: const Color(0xFF1E9E5A),
           travelledColor: const Color(0xFFB9C6C4),
           width: 6,
         ))
@@ -284,7 +301,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
 
     // No route geometry (no routing key configured, or not fetched yet):
     // the original dashed straight line.
-    if (!widget.showDirectConnection ||
+    if ((!widget.showDirectConnection && !widget.modernTracking) ||
         widget.pickupLatLng == null ||
         widget.dropoffLatLng == null) {
       return const {};
@@ -295,39 +312,174 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
         points: [widget.pickupLatLng!, widget.dropoffLatLng!],
         color: customerColor(
           context,
-          const Color(0xFF05124D),
+          const Color(0xFF1E9E5A),
           role: CustomerColorRole.surface,
         ),
-        width: 3,
-        patterns: [PatternItem.dash(20), PatternItem.gap(10)],
+        width: 4,
+        patterns: [PatternItem.dash(18), PatternItem.gap(10)],
       ),
     };
   }
 
+  /// Widget tests cannot host the native map, so they get a drawn stand-in.
+  static final _inWidgetTest =
+      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  Future<void> _recentre() async {
+    if (!_controller.isCompleted) return;
+    final map = await _controller.future;
+    final vehicle = _vehiclePosition();
+    if (vehicle != null && vehicle.hasFix && !widget.fullScreen) {
+      await _camera.follow(map, vehicle);
+      return;
+    }
+    _framedOnce = false;
+    await _frameTrip();
+  }
+
+  void _openFullScreen() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => _FullScreenTripMap(
+        map: HaulingMapWidget(
+          pickupLatLng: widget.pickupLatLng,
+          dropoffLatLng: widget.dropoffLatLng,
+          driverLatLng: widget.driverLatLng,
+          initialCenter: widget.initialCenter,
+          liveTrack: widget.liveTrack,
+          routePolyline: widget.routePolyline,
+          showDirectConnection: widget.showDirectConnection,
+          modernTracking: widget.modernTracking,
+          fullScreen: true,
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    if (CustomerMockScope.maybeOf(context) != null) return const MockRouteMap();
-    return GoogleMap(
-      style: Theme.of(context).brightness == Brightness.dark
-          ? customerDarkMapStyle
-          : widget.modernTracking
-          ? trackingMapStyle
-          : null,
-      initialCameraPosition: CameraPosition(
-        target: widget.pickupLatLng ?? widget.initialCenter ?? _lagosCenter,
-        zoom: _defaultZoom,
-      ),
-      markers: _buildMarkers(),
-      polylines: _buildPolylines(),
-      myLocationEnabled: false,
-      zoomControlsEnabled: false,
-      mapToolbarEnabled: false,
-      // The map belongs to the user while they are touching it.
-      onCameraMoveStarted: _camera.handleUserGesture,
-      onMapCreated: (ctrl) {
-        _controller.complete(ctrl);
-        _frameTrip();
-      },
+    final map = CustomerMockScope.maybeOf(context) != null && _inWidgetTest
+        ? const MockRouteMap()
+        : GoogleMap(
+            style: Theme.of(context).brightness == Brightness.dark
+                ? customerDarkMapStyle
+                : trackingMapStyle,
+            initialCameraPosition: CameraPosition(
+              target:
+                  widget.pickupLatLng ?? widget.initialCenter ?? _lagosCenter,
+              zoom: _defaultZoom,
+            ),
+            markers: _buildMarkers(),
+            polylines: _buildPolylines(),
+            myLocationEnabled: false,
+            zoomControlsEnabled: false,
+            mapToolbarEnabled: false,
+            compassEnabled: false,
+            // Inside a scrolling page the map still gets drags and pinches.
+            gestureRecognizers: {
+              Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+            },
+            // Keep pins clear of the buttons drawn over the map.
+            padding: widget.showControls
+                ? EdgeInsets.fromLTRB(
+                    8,
+                    56 + widget.controlsInset.top,
+                    56,
+                    8 + widget.controlsInset.bottom,
+                  )
+                : EdgeInsets.zero,
+            // The map belongs to the user while they are touching it.
+            onCameraMoveStarted: _camera.handleUserGesture,
+            onMapCreated: (ctrl) {
+              _controller.complete(ctrl);
+              _frameTrip();
+            },
+          );
+    if (!widget.showControls) return map;
+    return Stack(
+      children: [
+        Positioned.fill(child: map),
+        if (!widget.fullScreen)
+          Positioned(
+            top: 10 + widget.controlsInset.top,
+            right: 10,
+            child: _MapButton(
+              icon: Icons.open_in_full_rounded,
+              label: 'Full-screen map',
+              onTap: _openFullScreen,
+            ),
+          ),
+        Positioned(
+          right: 10,
+          bottom: widget.fullScreen
+              ? MediaQuery.paddingOf(context).bottom + 16
+              : 10 + widget.controlsInset.bottom,
+          child: _MapButton(
+            icon: Icons.my_location_rounded,
+            label: 'Re-centre map',
+            onTap: _recentre,
+          ),
+        ),
+      ],
     );
   }
+}
+
+/// A white round button over the map, with a soft shadow.
+class _MapButton extends StatelessWidget {
+  const _MapButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        color: scheme.surface,
+        shape: const CircleBorder(),
+        elevation: 3,
+        shadowColor: const Color(0x33000000),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 44,
+            child: Icon(icon, size: 21, color: scheme.onSurface),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The live trip map filling the screen, with a close button.
+class _FullScreenTripMap extends StatelessWidget {
+  const _FullScreenTripMap({required this.map});
+  final Widget map;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Stack(
+      children: [
+        Positioned.fill(child: map),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 10,
+          left: 12,
+          child: _MapButton(
+            icon: Icons.close_rounded,
+            label: 'Close map',
+            onTap: () => Navigator.of(context).pop(),
+          ),
+        ),
+      ],
+    ),
+  );
 }

@@ -128,6 +128,11 @@ class DispatchActiveTripView extends StatelessWidget {
               routePolyline: booking.activeRoutePolyline,
               showDirectConnection: false,
               modernTracking: true,
+              // Below the back-button row; above the trip sheet's top edge.
+              controlsInset: EdgeInsets.only(
+                top: MediaQuery.paddingOf(context).top + 56,
+                bottom: MediaQuery.sizeOf(context).height * .08,
+              ),
             ),
           ),
           SafeArea(

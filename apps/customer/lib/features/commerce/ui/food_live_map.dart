@@ -99,7 +99,7 @@ class _FoodLiveMapState extends State<FoodLiveMap> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: SizedBox(
-          height: 240,
+          height: 280,
           child: LiveTripScope(
             vehicle: hasRider ? rider.asTrackPoint : null,
             leg: beforePickup ? TripLeg.toPickup : TripLeg.toDropoff,

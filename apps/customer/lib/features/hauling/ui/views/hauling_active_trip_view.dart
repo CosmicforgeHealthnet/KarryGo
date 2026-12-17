@@ -96,6 +96,7 @@ class HaulingActiveTripView extends StatelessWidget {
               driverLatLng: driverLatLng,
               liveTrack: tracking.controller,
               routePolyline: booking.activeRoutePolyline,
+              modernTracking: true,
             ),
           ),
         ),

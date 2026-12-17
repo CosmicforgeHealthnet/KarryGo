@@ -2,8 +2,21 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+/// A clean light map for live tracking: soft land, white roads, quiet
+/// labels, and no shops or transit icons competing with the route.
 const trackingMapStyle =
-    '[{"featureType":"poi","stylers":[{"visibility":"off"}]},{"featureType":"transit","stylers":[{"visibility":"off"}]},{"featureType":"road","elementType":"labels.icon","stylers":[{"visibility":"off"}]}]';
+    '[{"featureType":"poi","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"road","elementType":"labels.icon","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#f3f5f2"}]},'
+    '{"featureType":"road","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
+    '{"featureType":"road.arterial","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
+    '{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
+    '{"featureType":"road.highway","elementType":"geometry.stroke","stylers":[{"color":"#e2e7e3"}]},'
+    '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#cfe5ec"}]},'
+    '{"elementType":"labels.text.fill","stylers":[{"color":"#7b8a84"}]},'
+    '{"elementType":"labels.text.stroke","stylers":[{"color":"#ffffff"}]},'
+    '{"featureType":"administrative","elementType":"geometry","stylers":[{"visibility":"off"}]}]';
 
 Future<BitmapDescriptor> trackingMarker({
   String? label,
