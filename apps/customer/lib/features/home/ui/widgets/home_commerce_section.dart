@@ -1,6 +1,9 @@
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_icons.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+
+import 'active_order_card.dart';
 import '../../../commerce/models/orders.dart';
 import '../../../auth/models/customer_auth_models.dart';
 import '../../../commerce/models/basket.dart';
@@ -30,8 +33,12 @@ class HomeCommerceSection extends StatefulWidget {
     required this.scope,
     this.savedPlaces,
     this.onTrips,
+    this.bookingsActive,
   });
   final Widget? savedPlaces;
+
+  /// True while ride or parcel bookings show the Active Orders title above.
+  final ValueListenable<bool>? bookingsActive;
   final VoidCallback? onTrips;
   final CommerceScope scope;
   @override
@@ -143,6 +150,57 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
     } finally {
       if (mounted) setState(() => _recommendationsLoading = false);
     }
+  }
+
+  /// A food or grocery order in the shared active-order card. One item shows
+  /// its name; several from one store show the store and count; several
+  /// stores say so. Progress follows the store furthest behind.
+  Widget _activeCard(ParentOrder order) {
+    final shop = order.domain.toUpperCase() == 'SHOP';
+    final vendors = order.vendorOrders.where((v) => !v.isTerminal).toList();
+    final lines = order.vendorOrders.expand((v) => v.lines).toList();
+    final first = lines.firstOrNull;
+    final items = lines.fold<int>(0, (n, l) => n + l.quantity);
+    final String title;
+    if (order.vendorOrders.length > 1) {
+      title = 'Order from ${order.vendorOrders.length} stores';
+    } else if (lines.length > 1 || items > 1) {
+      final store = _store(order.vendorOrders.first.branchId)?.name;
+      title =
+          '${store ?? (shop ? 'Grocery order' : 'Food order')} · $items items';
+    } else {
+      title = first?.name ?? (shop ? 'Grocery order' : 'Food order');
+    }
+    final step = vendors.isEmpty
+        ? null
+        : vendors.map((v) => v.progressStep).reduce((a, b) => a < b ? a : b);
+    final calm =
+        step != null &&
+        !order.deliveryFailed &&
+        !order.hasReturningDelivery &&
+        !order.hasReturnedDelivery &&
+        !order.needsCustomer;
+    final place = order.address.split(',').first.trim();
+    return ActiveOrderCard(
+      image: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: FoodPhoto(
+          refs: first?.imageUrls ?? const [],
+          label: first?.name ?? 'Order',
+          height: 76,
+          radius: 16,
+          fallbackSymbol: shop ? CustomerSymbol.shop : CustomerSymbol.food,
+        ),
+      ),
+      extraItems: lines.length > 1 ? lines.length - 1 : 0,
+      status: order.deliveryProgressTitle,
+      title: title,
+      subtitle: place.isEmpty
+          ? 'Tap to see your order'
+          : 'Delivering to $place',
+      progress: calm ? (step / 4).clamp(.08, 1).toDouble() : null,
+      onTap: () => _openOrder(order),
+    );
   }
 
   Storefront? _store(String branchId) {
@@ -691,14 +749,13 @@ class _HomeCommerceSectionState extends State<HomeCommerceSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (active.isNotEmpty) ...[
-            _title(
-              context,
-              'Active Orders',
-              action: 'View all →',
-              onTap: widget.onTrips,
+            ValueListenableBuilder<bool>(
+              valueListenable: widget.bookingsActive ?? const _NoBookings(),
+              builder: (_, bookings, _) => bookings
+                  ? const SizedBox.shrink()
+                  : ActiveOrdersHeader(onViewAll: widget.onTrips),
             ),
-            for (final order in active.take(2))
-              _ActiveCommerceCard(order: order, onTap: () => _openOrder(order)),
+            for (final order in active.take(2)) _activeCard(order),
           ],
           if (recent.isNotEmpty ||
               controller.ordersLoading ||
@@ -901,119 +958,6 @@ String _orderDate(DateTime? date) {
       : days == 1
       ? 'yesterday'
       : '$days days ago';
-}
-
-class _ActiveCommerceCard extends StatelessWidget {
-  const _ActiveCommerceCard({required this.order, required this.onTap});
-  final ParentOrder order;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final vendors = order.vendorOrders.where((v) => !v.isTerminal).toList();
-    final step = vendors.isEmpty
-        ? null
-        : vendors.map((v) => v.progressStep).reduce((a, b) => a < b ? a : b);
-    final showProgress =
-        step != null &&
-        !order.deliveryFailed &&
-        !order.hasReturningDelivery &&
-        !order.hasReturnedDelivery &&
-        !order.needsCustomer;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: colors.outlineVariant),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      order.domain == 'SHOP'
-                          ? Icons.shopping_basket_outlined
-                          : Icons.restaurant_outlined,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        order.domain == 'SHOP' ? 'Grocery order' : 'Food order',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    Flexible(
-                      child: Text(
-                        order.deliveryProgressTitle,
-                        textAlign: TextAlign.end,
-                        style: TextStyle(
-                          color: colors.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  order.address.isEmpty ? 'View order details' : order.address,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (showProgress) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      for (var i = 0; i < 5; i++)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            child: Container(
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: i <= step!
-                                    ? colors.primary
-                                    : colors.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Ordered', style: TextStyle(fontSize: 11)),
-                      Text('Delivered', style: TextStyle(fontSize: 11)),
-                    ],
-                  ),
-                ],
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: onTap,
-                    child: const Text('Track order →'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _RecentOrderCard extends StatelessWidget {
@@ -1307,4 +1251,15 @@ class _NearbyCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Stands in when the section is used without ride and parcel bookings.
+class _NoBookings implements ValueListenable<bool> {
+  const _NoBookings();
+  @override
+  bool get value => false;
+  @override
+  void addListener(VoidCallback listener) {}
+  @override
+  void removeListener(VoidCallback listener) {}
 }

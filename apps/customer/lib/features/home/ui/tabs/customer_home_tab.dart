@@ -26,6 +26,7 @@ import '../../../notifications/state/notification_controller.dart';
 import '../../../taxi/state/taxi_booking_controller.dart';
 import '../../../taxi/models/taxi_models.dart';
 import '../../../taxi/ui/taxi_flow_screen.dart';
+import '../widgets/active_order_card.dart';
 import '../widgets/customer_home_content.dart';
 
 class CustomerHomeTab extends StatefulWidget {
@@ -75,6 +76,46 @@ class CustomerHomeTab extends StatefulWidget {
 }
 
 class _CustomerHomeTabState extends State<CustomerHomeTab> {
+  /// True while ride, parcel or truck bookings show "Active Orders".
+  final _bookingsActive = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _bookingsActive.dispose();
+    super.dispose();
+  }
+
+  /// "Parcel to Lekki Phase 1": the first part of the address.
+  static String _toPlace(String what, String address) {
+    final place = address.split(',').first.trim();
+    return place.isEmpty ? what : '$what to $place';
+  }
+
+  /// What is happening now, in words. No times are invented.
+  static String _rideDetail(String status, {bool parcel = false}) =>
+      switch (status) {
+        'scheduled' => 'Booked for later',
+        'searching' || 'pendingMatch' || 'awaitingAcceptance' =>
+          parcel ? 'Finding a rider near you' : 'Finding a driver near you',
+        'accepted' || 'enRoutePickup' =>
+          parcel ? 'Rider on the way to pickup' : 'Driver on the way to you',
+        'arrivedAtPickup' =>
+          parcel ? 'Rider at the pickup' : 'Your driver has arrived',
+        'inTransit' ||
+        'pickedUp' ||
+        'enRouteDelivery' => 'On the way to the drop-off',
+        'inProgress' => 'On your way',
+        _ => 'Tap to see your trip',
+      };
+
+  static double? _rideProgress(String status) => switch (status) {
+    'scheduled' || 'searching' || 'pendingMatch' || 'awaitingAcceptance' => .08,
+    'accepted' || 'enRoutePickup' => .3,
+    'arrivedAtPickup' => .5,
+    'inTransit' || 'pickedUp' || 'enRouteDelivery' || 'inProgress' => .78,
+    _ => null,
+  };
+
   Future<List<SavedLocation>>? _places;
   String? _placesToken;
   int _refreshGeneration = 0;
@@ -366,6 +407,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
               scope: scope,
               savedPlaces: savedPlaces,
               onTrips: widget.onTrips,
+              bookingsActive: _bookingsActive,
             )
           : AnimatedBuilder(
               animation: mock,
@@ -471,58 +513,50 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
           final taxi = taxiController.state.activeBooking;
           final dispatch = dispatchController.state.activeBooking;
           final hauling = haulingController.state.activeBooking;
+          final taxiOn = taxi != null && !taxi.status.isTerminal;
+          final dispatchOn =
+              dispatch != null &&
+              (dispatch.status.isActive || dispatch.status.isSearching);
+          final haulingOn = hauling != null && !hauling.status.isTerminal;
+          final shown = taxiOn || dispatchOn || haulingOn;
+          // The orders section below hides its own title while this one shows.
+          if (_bookingsActive.value != shown) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _bookingsActive.value = shown,
+            );
+          }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if ((taxi != null && !taxi.status.isTerminal) ||
-                  (dispatch != null &&
-                      (dispatch.status.isActive ||
-                          dispatch.status.isSearching)) ||
-                  (hauling != null && !hauling.status.isTerminal))
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Active Bookings',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: widget.onTrips,
-                      child: const Text('View all →'),
-                    ),
-                  ],
-                ),
-              if (taxi != null && !taxi.status.isTerminal)
-                HomeBookingCard(
-                  title: 'Ride · ${taxi.status.displayLabel}',
-                  destination: taxiController.state.dropoffAddress,
+              if (shown) ActiveOrdersHeader(onViewAll: widget.onTrips),
+              if (taxiOn)
+                ActiveOrderCard(
+                  image: const ActiveOrderPicture.icon(Icons.directions_car),
+                  status: taxi!.status.displayLabel,
+                  title: _toPlace('Ride', taxiController.state.dropoffAddress),
+                  subtitle: _rideDetail(taxi!.status.name),
+                  progress: _rideProgress(taxi!.status.name),
+                  endIcon: Icons.directions_car,
                   onTap: () => _openTaxiFlow(context),
                 ),
-              if (dispatch != null &&
-                  (dispatch.status.isActive || dispatch.status.isSearching))
-                HomeBookingCard(
-                  title: 'Parcel delivery',
-                  status: dispatch.status.displayLabel,
-                  progress: switch (dispatch.status.name) {
-                    'searching' => 0,
-                    'accepted' => 1,
-                    'enRoutePickup' => 2,
-                    'arrivedAtPickup' => 2,
-                    'inTransit' => 3,
-                    _ => null,
-                  },
-                  symbol: Icons.inventory_2_outlined,
-                  destination: dispatch.dropoffAddress,
+              if (dispatchOn)
+                ActiveOrderCard(
+                  image: const ActiveOrderPicture.asset(
+                    'assets/home/parcel-box.webp',
+                  ),
+                  status: dispatch!.status.displayLabel,
+                  title: _toPlace('Parcel', dispatch!.dropoffAddress),
+                  subtitle: _rideDetail(dispatch!.status.name, parcel: true),
+                  progress: _rideProgress(dispatch!.status.name),
                   onTap: () => _openDispatchFlow(context),
                 ),
-              if (hauling != null && !hauling.status.isTerminal)
-                HomeBookingCard(
-                  title: 'Truck · ${hauling.status.displayLabel}',
-                  destination: hauling.dropoffAddress,
+              if (haulingOn)
+                ActiveOrderCard(
+                  image: const ActiveOrderPicture.icon(Icons.local_shipping),
+                  status: hauling!.status.displayLabel,
+                  title: _toPlace('Truck', hauling!.dropoffAddress),
+                  subtitle: _rideDetail(hauling!.status.name, parcel: true),
+                  progress: _rideProgress(hauling!.status.name),
                   onTap: () => _openHaulingFlow(context),
                 ),
             ],
