@@ -53,6 +53,7 @@ OVERRIDE = "admin-hq-staging.override.yml"
 BRIDGE_HOME = ROOT / "admin-backoffice-service"
 BRIDGE_OVERRIDE = BRIDGE_HOME / "admin-hq-staging.override.json"
 BRIDGE_CONTAINER = "karrygo-admin-backoffice-service"
+SIGNED_PILOT_NETWORK = "cf-staging-karryam-bridge"
 HELPER_IMAGE = os.environ.get("ADMIN_HQ_STAGING_HELPER_IMAGE", "postgres:16-alpine")
 POLICY_ID = "karryam-hq-staging-access"
 KEY_ID = "karryam-hq-staging-policy-1"
@@ -444,6 +445,14 @@ def restart_if_running(names):
 def prepare():
     """Everything shared: network, secrets, policy, volumes. Idempotent."""
     require_staging_caller()
+    bridge = docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", BRIDGE_CONTAINER)
+    if bridge.returncode == 0:
+        networks = json.loads(bridge.stdout)
+        require(isinstance(networks, dict) and SIGNED_PILOT_NETWORK not in networks,
+                "the signed read pilot manages the Bridge policy; nothing changed")
+    else:
+        # A known absent container is valid during initial staging provisioning.
+        require("No such object" in bridge.stderr, "could not verify Bridge policy ownership; nothing changed")
     values, purposes = inputs()
     scope_list = scopes(values)
     rows = register()
