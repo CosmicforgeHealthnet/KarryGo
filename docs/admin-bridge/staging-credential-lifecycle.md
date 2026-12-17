@@ -29,9 +29,12 @@ The independent approvers sign the domain prefix `karryam-staging-lifecycle-auth
 | `policy_promoter_sha256` | SHA-256 of the reviewed installed promoter |
 | `starts_at`, `expires_at` | Approved RFC3339 interval of at most 366 days |
 | `policy_days`, `enrollment_days` | Maximum interval for one renewal, 1–90 days |
+| `bridge_feed_only` | Defaults to `false`. Both approvers can explicitly allow Bridge-only renewal while all policy-named owners still lack a policy mount. The mounted policy and its complete signed rule set are preserved. |
 | `workloads` | Entries with `sha256`, `uri`, `audience` and `allow_new`. Fingerprint is SHA-256 of the public certificate DER. |
 
 Use `allow_new:false` for current certificates. To overlap an approved replacement, add its verified public certificate and exact grant binding with `allow_new:true`. A revoked or expired existing enrollment requires recovery under fresh authorization. Shorter certificate, issuer, policy and grant deadlines bound the database expiry.
+
+For a signed `bridge_feed_only:true` grant, configure only the Backoffice policy mount and use a signed probe that verifies the accepted Bridge revision and signed feed requests from both workloads. The promoter refuses this mode as soon as a policy-named owner has a configured policy or its staging identity cannot be verified. Commission the complete consumer set and switch to a new independently signed grant when owner enrollment begins.
 
 ## Host configuration
 

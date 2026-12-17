@@ -59,6 +59,7 @@ type renewalGrant struct {
 	ExpiresAt            time.Time       `json:"expires_at"`
 	PolicyDays           int             `json:"policy_days"`
 	EnrollmentDays       int             `json:"enrollment_days"`
+	BridgeFeedOnly       bool            `json:"bridge_feed_only,omitempty"`
 	Workloads            []workloadGrant `json:"workloads"`
 }
 
@@ -312,7 +313,7 @@ func printApprovedScope(args []string, now time.Time) error {
 	return nil
 }
 
-func runPolicyPromoter(ctx context.Context, path, approvedSHA256, authorizationDigest, input string) error {
+func runPolicyPromoter(ctx context.Context, path, approvedSHA256, authorizationDigest, input string, bridgeFeedOnly bool) error {
 	if !filepath.IsAbs(path) {
 		return errors.New("approved policy promoter is required")
 	}
@@ -322,13 +323,16 @@ func runPolicyPromoter(ctx context.Context, path, approvedSHA256, authorizationD
 	}
 	command := exec.CommandContext(ctx, path, input)
 	command.Env = []string{"PATH=/usr/bin:/bin", "KARRYAM_RENEWAL_AUTHORIZATION_SHA256=" + authorizationDigest}
+	if bridgeFeedOnly {
+		command.Env = append(command.Env, "KARRYAM_RENEWAL_BRIDGE_FEED_ONLY=1")
+	}
 	if err := command.Run(); err != nil {
 		return errors.New("policy promotion incomplete; inspect the protected release journal")
 	}
 	return nil
 }
 
-func promotePolicy(ctx context.Context, cfg lifecycleConfig, raw []byte, doc adminpolicy.Document, approvedSHA256, authorizationDigest string) error {
+func promotePolicy(ctx context.Context, cfg lifecycleConfig, raw []byte, doc adminpolicy.Document, grant renewalGrant, authorizationDigest string) error {
 	if !filepath.IsAbs(cfg.PendingDirectory) {
 		return errors.New("absolute protected pending directory is required")
 	}
@@ -341,7 +345,7 @@ func promotePolicy(ctx context.Context, cfg lifecycleConfig, raw []byte, doc adm
 	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
 		return err
 	}
-	return runPolicyPromoter(ctx, cfg.PolicyPromoter, approvedSHA256, authorizationDigest, file.Name())
+	return runPolicyPromoter(ctx, cfg.PolicyPromoter, grant.PolicyPromoterSHA256, authorizationDigest, file.Name(), grant.BridgeFeedOnly)
 }
 
 func runLifecycle(args []string, now time.Time) error {
@@ -379,7 +383,7 @@ func runLifecycle(args []string, now time.Time) error {
 	defer cancel()
 	authorizationDigest := fmt.Sprintf("%x", sha256.Sum256(raw))
 	if !*checkOnly {
-		if err := runPolicyPromoter(ctx, cfg.PolicyPromoter, grant.PolicyPromoterSHA256, authorizationDigest, "--resume"); err != nil {
+		if err := runPolicyPromoter(ctx, cfg.PolicyPromoter, grant.PolicyPromoterSHA256, authorizationDigest, "--resume", grant.BridgeFeedOnly); err != nil {
 			return err
 		}
 	}
@@ -485,7 +489,7 @@ func runLifecycle(args []string, now time.Time) error {
 				return errors.New("workload enrollment is absent, expired, revoked or inconsistent")
 			}
 		}
-		if err := runPolicyPromoter(ctx, cfg.PolicyPromoter, grant.PolicyPromoterSHA256, authorizationDigest, "--check"); err != nil {
+		if err := runPolicyPromoter(ctx, cfg.PolicyPromoter, grant.PolicyPromoterSHA256, authorizationDigest, "--check", grant.BridgeFeedOnly); err != nil {
 			return errors.New("policy consumer readiness could not be verified")
 		}
 		if err := errors.Join(alerts...); err != nil {
@@ -505,7 +509,7 @@ func runLifecycle(args []string, now time.Time) error {
 			if err != nil {
 				return errors.New("could not sign a valid authorized successor")
 			}
-			if err := promotePolicy(ctx, cfg, candidate, doc, grant.PolicyPromoterSHA256, authorizationDigest); err != nil {
+			if err := promotePolicy(ctx, cfg, candidate, doc, grant, authorizationDigest); err != nil {
 				return err
 			}
 			expected, candidateChecksum, err := policyDocument(candidate)

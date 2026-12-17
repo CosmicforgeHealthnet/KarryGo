@@ -130,10 +130,22 @@ def stable_scope(doc):
     return {k: v for k, v in doc.items() if k not in {"version", "effective_at", "expires_at"}}
 
 
-def verify_consumers(candidate, names):
+def verify_consumers(candidate, names, bridge_feed_only=False):
     owners = {rule["owner"] for rule in candidate["rules"]}
     need(owners <= OWNER_CONTAINERS.keys(), "policy references an unknown Karryam owner")
     expected = {BRIDGE, *(OWNER_CONTAINERS[owner] for owner in owners)}
+    if bridge_feed_only:
+        need(set(names) == {BRIDGE}, "Bridge feed renewal may only target Backoffice")
+        need(any(rule["owner"] == "admin-backoffice-service" and rule.get("capability") == "hq.events.feed"
+                 and rule.get("source_contract") == "karryam.admin-events.v1" for rule in candidate["rules"]),
+             "policy lacks the signed Backoffice feed rule")
+        for name in sorted(expected - {BRIDGE}):
+            [current] = json.loads(docker("inspect", name))
+            env = [item.split("=", 1) for item in current["Config"]["Env"] if "=" in item]
+            need(current["Name"] == "/" + name and [value for key, value in env if key == "APP_ENV"] == ["staging"]
+                 and not any(value and key.endswith("_ADMIN_ACCESS_POLICY_FILE") for key, value in env),
+                 "an owner has an active policy or an unverifiable staging identity")
+        return
     need(set(names) == expected, "configured consumers do not exactly cover the signed policy owners")
 
 
@@ -146,6 +158,7 @@ def probe(cfg, expected_revision):
 def promote(input_):
     os.umask(0o077)
     authorization = os.environ.get("KARRYAM_RENEWAL_AUTHORIZATION_SHA256", "")
+    bridge_feed_only = os.environ.get("KARRYAM_RENEWAL_BRIDGE_FEED_ONLY") == "1"
     need(re.fullmatch(r"[a-f0-9]{64}", authorization), "verified lifecycle authorization required")
     cfg = json.loads(root_file(CONFIG))
     targets = cfg["targets"]
@@ -159,7 +172,7 @@ def promote(input_):
         need(all(p.read_bytes() == installed for p in files), "current policy copies do not match")
         baseline = policy(installed)
         need(baseline["id"] == POLICY_ID, "unexpected mounted policy")
-        verify_consumers(baseline, names)
+        verify_consumers(baseline, names, bridge_feed_only)
         probe(cfg, baseline["version"])
         return
     if input_ == "--resume" and not JOURNAL.exists():
@@ -168,10 +181,11 @@ def promote(input_):
         need(input_ == "--resume", "resume the pending policy first")
         saved = json.loads(root_file(JOURNAL))
         need(saved["targets"] == targets and saved["authorization"] == authorization
+             and saved.get("bridge_feed_only", False) == bridge_feed_only
              and saved["container_ids"] == identities,
              "policy consumer configuration, container identity or authorization changed during promotion")
         raw, old = saved["candidate"].encode(), saved["previous"].encode()
-        verify_consumers(policy(raw), names)
+        verify_consumers(policy(raw), names, bridge_feed_only)
     else:
         raw = root_file(pathlib.Path(input_))
         old = next(iter(files)).read_bytes()
@@ -179,10 +193,11 @@ def promote(input_):
         baseline, candidate = policy(old), policy(raw)
         need(baseline["id"] == POLICY_ID and stable_scope(baseline) == stable_scope(candidate)
              and candidate["version"] == baseline["version"] + 1, "candidate changes policy scope or revision")
-        verify_consumers(candidate, names)
+        verify_consumers(candidate, names, bridge_feed_only)
         probe(cfg, baseline["version"])
         saved = {"targets": targets, "candidate": raw.decode(), "previous": old.decode(),
-                 "authorization": authorization, "container_ids": identities, "restarted": []}
+                 "authorization": authorization, "bridge_feed_only": bridge_feed_only,
+                 "container_ids": identities, "restarted": []}
         write_atomic(JOURNAL, json.dumps(saved).encode(), 0o600)
     end = datetime.datetime.fromisoformat(policy(raw)["expires_at"].replace("Z", "+00:00"))
     need(end > datetime.datetime.now(datetime.timezone.utc), "pending candidate expired")

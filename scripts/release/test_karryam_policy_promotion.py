@@ -118,6 +118,24 @@ class KarryamPolicyPromotionTest(unittest.TestCase):
             promotion.promote("--check")
         self.docker.assert_not_called()
 
+    def test_explicit_feed_mode_refuses_to_leave_an_enrolled_owner_behind(self):
+        baseline = json.loads(self.bridge.read_text())["document"]
+        baseline["rules"].append({"owner": "admin-backoffice-service", "capability": "hq.events.feed",
+                                  "source_contract": "karryam.admin-events.v1"})
+        owner = {"Name": "/" + self.owner_service, "Config": {"Env": ["APP_ENV=staging"]}}
+        self.docker.side_effect = lambda *_: json.dumps([owner])
+        promotion.verify_consumers(baseline, {promotion.BRIDGE}, bridge_feed_only=True)
+        with self.assertRaisesRegex(ValueError, "may only target"):
+            promotion.verify_consumers(baseline, {promotion.BRIDGE, self.owner_service}, bridge_feed_only=True)
+        owner["Config"]["Env"].append("TAXI_ADMIN_ACCESS_POLICY_FILE=/run/approved.json")
+        with self.assertRaisesRegex(ValueError, "an owner has an active policy"):
+            promotion.verify_consumers(baseline, {promotion.BRIDGE}, bridge_feed_only=True)
+        owner["Config"]["Env"].pop()
+        owner["Config"]["Env"].append("APP_ENV=production")
+        with self.assertRaisesRegex(ValueError, "unverifiable staging identity"):
+            promotion.verify_consumers(baseline, {promotion.BRIDGE}, bridge_feed_only=True)
+        self.assertNotIn(mock.call("restart", "id-" + self.owner_service), self.docker.call_args_list)
+
     def test_refuses_a_protected_policy_when_its_owner_mount_is_missing(self):
         for path in (self.owner, self.bridge, self.candidate):
             value = json.loads(path.read_text())
