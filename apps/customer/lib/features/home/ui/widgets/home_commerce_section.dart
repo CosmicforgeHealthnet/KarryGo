@@ -940,6 +940,10 @@ BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(
   ),
 );
 
+/// "yesterday" at the start of a line reads "Yesterday".
+String _capital(String text) =>
+    text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
+
 String _orderDate(DateTime? date) {
   if (date == null) return 'previously';
   final days = DateTime.now().difference(date.toLocal()).inDays;
@@ -990,7 +994,7 @@ class _RecentOrderCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${_orderDate(order.createdAt)} · ${order.deliveryProgressTitle}',
+                      '${_capital(_orderDate(order.createdAt))} · ${order.deliveryProgressTitle}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
