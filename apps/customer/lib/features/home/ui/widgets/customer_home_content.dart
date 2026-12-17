@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:karryam_chat/karryam_chat.dart';
 import '../../../../shared/design/customer_colors.dart';
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../profile/ui/customer_profile_tab.dart';
 import 'customer_home_bottom_nav.dart';
 import 'home_glass.dart';
+import 'home_header_icons.dart';
 
 const _ink = Color(0xFF092339), _muted = Color(0xFF677784);
 
@@ -231,9 +231,8 @@ class CustomerHomeContent extends StatelessWidget {
                                               child: IconButton(
                                                 tooltip: 'Messages',
                                                 onPressed: onMockMessages,
-                                                icon: const Icon(
-                                                  CupertinoIcons.chat_bubble,
-                                                  size: 24,
+                                                icon: const HeaderGlyph(
+                                                  HeaderGlyphKind.chat,
                                                 ),
                                               ),
                                             )
@@ -248,8 +247,11 @@ class CustomerHomeContent extends StatelessWidget {
                                                   : _HeaderAction(
                                                       child: ChatHeaderButton(
                                                         hub: chat,
-                                                        icon: CupertinoIcons
-                                                            .chat_bubble,
+                                                        glyph:
+                                                            const HeaderGlyph(
+                                                              HeaderGlyphKind
+                                                                  .chat,
+                                                            ),
                                                         color: Theme.of(
                                                           context,
                                                         ).colorScheme.onSurface,
@@ -274,9 +276,8 @@ class CustomerHomeContent extends StatelessWidget {
                                                 backgroundColor: const Color(
                                                   0xFFE5484D,
                                                 ),
-                                                child: const Icon(
-                                                  CupertinoIcons.bell,
-                                                  size: 24,
+                                                child: const HeaderGlyph(
+                                                  HeaderGlyphKind.bell,
                                                 ),
                                               ),
                                             ),
@@ -296,9 +297,8 @@ class CustomerHomeContent extends StatelessWidget {
                                                   0xFFE5484D,
                                                 ),
                                                 textColor: Colors.white,
-                                                child: const Icon(
-                                                  CupertinoIcons.cart,
-                                                  size: 24,
+                                                child: const HeaderGlyph(
+                                                  HeaderGlyphKind.cart,
                                                 ),
                                               ),
                                             ),
@@ -767,18 +767,18 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
             : constraints.maxWidth * .5 - pad;
         const titleStyle = TextStyle(
           color: Colors.white,
-          fontSize: 24,
-          height: 1.1,
+          fontSize: 28,
+          height: 1.08,
           fontWeight: FontWeight.w800,
           letterSpacing: -.4,
         );
         const bodyStyle = TextStyle(
           color: Color(0xE6FFFFFF),
-          fontSize: 12.5,
+          fontSize: 13.5,
           height: 1.4,
         );
         const buttonStyle = TextStyle(
-          fontSize: 13.5,
+          fontSize: 14.5,
           height: 1.2,
           fontWeight: FontWeight.w700,
         );
@@ -833,15 +833,17 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                           ),
                         ),
                         if (!widget.large)
+                          // About 1.3x the card's height, starting just past
+                          // the middle; the card's edge crops the rest.
                           Positioned(
-                            top: height * .06,
-                            bottom: height * .06,
-                            right: -constraints.maxWidth * .03,
-                            width: constraints.maxWidth * .53,
+                            top: -height * .15,
+                            bottom: -height * .15,
+                            left: constraints.maxWidth * .51,
+                            right: -constraints.maxWidth * .6,
                             child: Image.asset(
                               'assets/home/${campaign.$4}',
                               fit: BoxFit.contain,
-                              alignment: Alignment.centerRight,
+                              alignment: Alignment.centerLeft,
                               excludeFromSemantics: true,
                               errorBuilder: (_, _, _) =>
                                   const SizedBox.shrink(),

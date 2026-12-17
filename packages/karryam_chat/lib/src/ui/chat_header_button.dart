@@ -11,6 +11,7 @@ class ChatHeaderButton extends StatelessWidget {
     required this.hub,
     this.color,
     this.icon = Icons.chat_bubble_outline_rounded,
+    this.glyph,
   });
   final ChatHub hub;
 
@@ -19,6 +20,9 @@ class ChatHeaderButton extends StatelessWidget {
 
   /// The bubble icon, so an app can match its own header icon set.
   final IconData icon;
+
+  /// Replaces [icon] with a custom drawn icon when set.
+  final Widget? glyph;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -40,7 +44,7 @@ class ChatHeaderButton extends StatelessWidget {
           backgroundColor: const Color(0xFFE5484D),
           textColor: Colors.white,
           label: Text(unread > 99 ? '99+' : '$unread'),
-          child: Icon(icon, color: color ?? p.accent, size: 23),
+          child: glyph ?? Icon(icon, color: color ?? p.accent, size: 23),
         ),
       );
     },
