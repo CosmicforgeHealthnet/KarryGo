@@ -6,8 +6,11 @@ import 'chat_list_screen.dart';
 
 /// The app-wide way into customer chats, with the unread count.
 class ChatHeaderButton extends StatelessWidget {
-  const ChatHeaderButton({super.key, required this.hub});
+  const ChatHeaderButton({super.key, required this.hub, this.color});
   final ChatHub hub;
+
+  /// Icon colour; defaults to the chat accent. Pass white on coloured headers.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -25,12 +28,13 @@ class ChatHeaderButton extends StatelessWidget {
               ),
         icon: Badge(
           isLabelVisible: unread > 0,
-          backgroundColor: p.accent,
-          textColor: p.dark ? const Color(0xFF06231F) : Colors.white,
+          // Unread counts are red in every app.
+          backgroundColor: const Color(0xFFE5484D),
+          textColor: Colors.white,
           label: Text(unread > 99 ? '99+' : '$unread'),
           child: Icon(
             Icons.chat_bubble_outline_rounded,
-            color: p.accent,
+            color: color ?? p.accent,
             size: 23,
           ),
         ),

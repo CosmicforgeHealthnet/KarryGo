@@ -1,3 +1,4 @@
+import '../../../../shared/location_address.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../profile_design.dart';
 import '../../../mock/customer_mock_scope.dart';
@@ -21,12 +22,14 @@ class SavedLocationFormScreen extends StatefulWidget {
     required this.api,
     required this.placesApi,
     this.existing,
+    this.initialLocation,
   });
 
   final CustomerSession session;
   final CustomerAuthApi api;
   final PlacesApi placesApi;
   final SavedLocation? existing;
+  final SavedLocationPickResult? initialLocation;
 
   @override
   State<SavedLocationFormScreen> createState() =>
@@ -47,31 +50,50 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
 
   bool get _isEdit => widget.existing != null;
 
+  bool get _hasPin => !(_latitude == 0 && _longitude == 0);
+
   bool get _canSave =>
       !_saving &&
       !_deleting &&
       _titleCtrl.text.trim().isNotEmpty &&
-      _address.isNotEmpty &&
-      !(_latitude == 0 && _longitude == 0);
+      isReadableAddress(_address) &&
+      _hasPin;
 
   @override
   void initState() {
     super.initState();
     final existing = widget.existing;
     final mock = widget.placesApi is MockPlacesApi;
+    final initial = widget.initialLocation;
     _titleCtrl = TextEditingController(
-      text: existing?.title ?? (mock ? 'Gym' : ''),
+      text:
+          existing?.title ??
+          (initial != null
+              ? 'Current location'
+              : mock
+              ? 'Gym'
+              : ''),
     );
     _addressCtrl = TextEditingController(
-      text: existing?.address ?? (mock ? '12 Admiralty Way, Lekki, Lagos' : ''),
+      text:
+          existing?.address ??
+          initial?.address ??
+          (mock ? '12 Admiralty Way, Lekki, Lagos' : ''),
     );
     _descriptionCtrl = TextEditingController(
       text: existing?.description ?? (mock ? 'Main entrance' : ''),
     );
     _address =
-        existing?.address ?? (mock ? '12 Admiralty Way, Lekki, Lagos' : '');
-    _latitude = existing?.latitude ?? (mock ? 6.4474 : 0);
-    _longitude = existing?.longitude ?? (mock ? 3.4723 : 0);
+        existing?.address ??
+        initial?.address ??
+        (mock ? '12 Admiralty Way, Lekki, Lagos' : '');
+    if (!isReadableAddress(_address)) {
+      _address = '';
+      _addressCtrl.clear();
+    }
+    _latitude = existing?.latitude ?? initial?.latitude ?? (mock ? 6.4474 : 0);
+    _longitude =
+        existing?.longitude ?? initial?.longitude ?? (mock ? 3.4723 : 0);
   }
 
   @override
@@ -105,6 +127,7 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
   }
 
   Future<void> _save() async {
+    if (!_canSave) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -178,7 +201,11 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
 
   @override
   Widget build(BuildContext context) => JourneyPage(
-    title: _isEdit ? 'A familiar place.' : 'Somewhere you know.',
+    title: widget.initialLocation != null
+        ? 'Confirm delivery address'
+        : _isEdit
+        ? 'A familiar place.'
+        : 'Somewhere you know.',
     subtitle:
         'Give this place a name. We will keep the address ready for your next booking.',
     onBack: _saving || _deleting ? null : () => Navigator.pop(context),
@@ -194,7 +221,7 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
             const CustomerIcon(CustomerSymbol.pin, size: 58),
             const SizedBox(height: 24),
             Text(
-              _address.isEmpty ? 'Find this place' : 'Right here.',
+              _hasPin ? 'Right here.' : 'Find this place',
               style: customerTextStyle(
                 context,
                 journeyTitle,
@@ -202,9 +229,11 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              _address.isEmpty
-                  ? 'Search for an address or choose a spot on the map.'
-                  : _address,
+              _address.isNotEmpty
+                  ? _address
+                  : _hasPin
+                  ? 'Enter the street address below for this map pin.'
+                  : 'Search for an address or choose a spot on the map.',
               style: customerTextStyle(context, journeyBody),
             ),
             const SizedBox(height: 18),
@@ -235,6 +264,13 @@ class _SavedLocationFormScreenState extends State<SavedLocationFormScreen> {
         hint: 'Home, work or your favourite stop',
         controller: _titleCtrl,
         onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 20),
+      JourneyField(
+        label: 'Street address',
+        hint: 'House number, street and area',
+        controller: _addressCtrl,
+        onChanged: (value) => setState(() => _address = value.trim()),
       ),
       const SizedBox(height: 20),
       JourneyField(

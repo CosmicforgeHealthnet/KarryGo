@@ -64,6 +64,17 @@ class TaxiActiveTripView extends StatelessWidget {
     final status = booking?.status ?? TaxiBookingStatus.accepted;
     final showCode = booking?.pickupVerification == PickupVerification.pending;
     final isParcel = booking?.isParcel ?? state.rideMode.isParcel;
+    final showDeliveryCode =
+        isParcel &&
+        booking?.deliveryVerification == DeliveryVerification.pending;
+
+    // While a code is outstanding it is the only thing on this screen the
+    // passenger actually has to act on, so it comes before the ETAs and the
+    // decorative vehicle art stands down. The art costs ~264px at the top of
+    // a scroll view, which was enough to push the code below the fold -- the
+    // passenger had to scroll to find it, and once they had, the driver card
+    // identifying who they were handing it to had scrolled off the top.
+    final awaitingHandover = showCode || showDeliveryCode;
 
     return JourneyPage(
       title: status.activeTripHeading,
@@ -74,17 +85,12 @@ class TaxiActiveTripView extends StatelessWidget {
       onAction: _canCancel ? () => _confirmCancel(context) : null,
       busy: state.isLoading,
       children: [
-        const JourneyCard(child: Center(child: JourneyVehicleArt(size: 240))),
-        const SizedBox(height: 24),
+        if (!awaitingHandover) ...[
+          const JourneyCard(child: Center(child: JourneyVehicleArt(size: 240))),
+          const SizedBox(height: 24),
+        ],
         if (booking != null) ...[
           _DriverCard(driver: state.driver),
-          const SizedBox(height: 18),
-        ],
-        if (controller.pickupEta != null || controller.dropoffEta != null) ...[
-          TripEtaRow(
-            pickupEta: controller.pickupEta,
-            dropoffEta: controller.dropoffEta,
-          ),
           const SizedBox(height: 18),
         ],
         // The handshake at the kerb: the passenger shows, the driver types.
@@ -148,8 +154,7 @@ class TaxiActiveTripView extends StatelessWidget {
 
         // The receiver's drop-off code. Fetched only once the package is
         // actually moving, so its short life starts near drop-off.
-        if (isParcel &&
-            booking?.deliveryVerification == DeliveryVerification.pending) ...[
+        if (showDeliveryCode) ...[
           CosmicforgeLogisticsVerificationCodeCard(
             title: 'Delivery code',
             subtitle:
@@ -159,6 +164,14 @@ class TaxiActiveTripView extends StatelessWidget {
             expiresAt: state.deliveryCredential?.expiresAt,
             onResend: controller.resendDeliveryCode,
             canResend: !state.isResendingDeliveryCode,
+          ),
+          const SizedBox(height: 18),
+        ],
+
+        if (controller.pickupEta != null || controller.dropoffEta != null) ...[
+          TripEtaRow(
+            pickupEta: controller.pickupEta,
+            dropoffEta: controller.dropoffEta,
           ),
           const SizedBox(height: 18),
         ],
@@ -382,12 +395,20 @@ class _DriverCard extends StatelessWidget {
       CustomerFigmaColors.muted,
       role: CustomerColorRole.foreground,
     );
+    // The service sends no rating until a passenger has actually given one,
+    // so an unrated driver is described as new rather than silently dropping
+    // the line -- an absent rating next to a plate reads as missing data.
     final details = d == null
         ? 'Finding your driver...'
         : [
             d.vehicleLine,
             d.plate,
-            if (d.rating != null) '${d.rating!.toStringAsFixed(1)} ★',
+            if (d.rating != null)
+              d.ratingsCount == null
+                  ? '${d.rating!.toStringAsFixed(1)} ★'
+                  : '${d.rating!.toStringAsFixed(1)} ★ (${d.ratingsCount})'
+            else
+              'New driver',
           ].where((v) => v.isNotEmpty).join(' · ');
 
     return JourneyCard(

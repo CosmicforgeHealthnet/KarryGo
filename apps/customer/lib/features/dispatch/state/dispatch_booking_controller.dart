@@ -675,6 +675,13 @@ class DispatchBookingController extends ChangeNotifier {
   /// flow (the funding screen wires its own controller from these).
   WalletApi get walletApi => _walletApi;
   String? get accessTokenForWallet => _accessToken();
+  String? get riderAvatarUrl => _state.activeBooking == null
+      ? null
+      : _api.riderAvatarUrl(_state.activeBooking!.id);
+  Map<String, String> get riderImageHeaders => {
+    'Authorization': 'Bearer ${_accessToken() ?? ''}',
+  };
+
   String get customerEmail {
     final s = _auth.state;
     return s.profileEmail.trim().isNotEmpty
@@ -1145,17 +1152,28 @@ class DispatchBookingController extends ChangeNotifier {
   Future<void> _applyBookingUpdate(DispatchBooking booking) async {
     final status = booking.status;
 
-    if (status.isTerminal) {
+    if (status.isTerminal && status != DispatchBookingStatus.completed) {
       _stopPolling();
-      final flowStatus = status == DispatchBookingStatus.completed
-          ? DispatchFlowStatus.completed
-          : DispatchFlowStatus.cancelled;
-      _emit(_state.copyWith(status: flowStatus, activeBooking: booking));
+      _emit(
+        _state.copyWith(
+          status: DispatchFlowStatus.cancelled,
+          activeBooking: booking,
+        ),
+      );
       unawaited(loadHistory());
       return;
     }
 
-    if (status == DispatchBookingStatus.delivered) {
+    // Delivered and completed both end the trip; the server can move from one
+    // to the other between two refreshes, so both offer the rating once.
+    if (status == DispatchBookingStatus.delivered ||
+        status == DispatchBookingStatus.completed) {
+      if (_state.status == DispatchFlowStatus.review ||
+          _state.status == DispatchFlowStatus.completed) {
+        _stopPolling();
+        _emit(_state.copyWith(activeBooking: booking));
+        return;
+      }
       _stopPolling();
       // The customer may already have reviewed this delivery (e.g. from the
       // Trips detail screen). Skip straight to completed instead of offering a
@@ -1220,6 +1238,8 @@ class DispatchBookingController extends ChangeNotifier {
       if (status == DispatchBookingStatus.inTransit &&
           _state.deliveryVerification == null) {
         unawaited(_fetchDeliveryCode());
+      } else if (status == DispatchBookingStatus.inTransit) {
+        _renewExpiredDeliveryCode();
       }
       return;
     }
@@ -1325,6 +1345,23 @@ class DispatchBookingController extends ChangeNotifier {
     } finally {
       _deliveryCodeInFlight = false;
     }
+  }
+
+  // Codes expire after a few minutes, often before the rider arrives; renew
+  // an expired one for the customer (at most every 30 seconds).
+  DateTime? _lastCodeRenewal;
+  void _renewExpiredDeliveryCode() {
+    final expires = _state.deliveryVerification?.expiresAt;
+    final now = DateTime.now();
+    if (expires == null || expires.isAfter(now) || _state.isResendingCode) {
+      return;
+    }
+    if (_lastCodeRenewal != null &&
+        now.difference(_lastCodeRenewal!) < const Duration(seconds: 30)) {
+      return;
+    }
+    _lastCodeRenewal = now;
+    unawaited(resendDeliveryCode());
   }
 
   Future<void> resendDeliveryCode() async {

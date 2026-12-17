@@ -8,6 +8,7 @@ class CheckoutLine {
     required this.quantity,
     required this.validationStatus,
     required this.reasonCode,
+    this.reasonDetail = '',
     required this.priceChanged,
     required this.unitPriceMinor,
   });
@@ -17,6 +18,7 @@ class CheckoutLine {
     quantity: readInt(json, 'quantity'),
     validationStatus: readString(json, 'validation_status'),
     reasonCode: readString(json, 'reason_code'),
+    reasonDetail: readString(json, 'reason_detail'),
     priceChanged: readBool(json, 'price_changed'),
     unitPriceMinor: readInt(json, 'unit_price_minor'),
   );
@@ -25,6 +27,9 @@ class CheckoutLine {
   final int quantity;
   final String validationStatus;
   final String reasonCode;
+
+  /// What is wrong, in words, e.g. "Only 1 left".
+  final String reasonDetail;
   final bool priceChanged;
   final int unitPriceMinor;
 
@@ -108,6 +113,7 @@ class PlanGroup {
 class PlanMission {
   const PlanMission({
     required this.service,
+    this.authority = '',
     required this.vehicleClass,
     required this.estimatedMinutes,
     required this.customerMinor,
@@ -115,13 +121,21 @@ class PlanMission {
 
   factory PlanMission.fromJson(Map<String, dynamic> json) => PlanMission(
     service: readString(json, 'service'),
+    authority: readString(json, 'authority'),
     vehicleClass: readString(json, 'vehicle_class'),
     estimatedMinutes: readInt(json, 'estimated_minutes'),
     customerMinor: readInt(readMap(json, 'funding'), 'customer_minor'),
   );
 
   final String service;
+  final String authority;
   final String vehicleClass;
+
+  bool get isVendorDelivery =>
+      authority == 'VENDOR_OWN_DELIVERY' || service == 'VENDOR_OWN_DELIVERY';
+  bool get isPlatformDelivery =>
+      authority == 'PLATFORM_LOGISTICS' ||
+      ['DISPATCH', 'TAXI', 'HAULING'].contains(service);
   final int estimatedMinutes;
   final int customerMinor;
 }

@@ -24,6 +24,7 @@ import (
 	"cosmicforge/logistics/services/vendor-service/internal/features/orchestration"
 	"cosmicforge/logistics/services/vendor-service/internal/features/orders"
 	"cosmicforge/logistics/services/vendor-service/internal/integrations/logistics"
+	"cosmicforge/logistics/shared/go/logging"
 )
 
 // orchestrationPlanner defers a durable mission slot instead of dispatching it.
@@ -291,4 +292,15 @@ func (c productionMissionCommitter) ReadMission(
 		ExternalRef: outcome.ExternalRef,
 		RefusalCode: outcome.RefusalCode,
 	}, true, nil
+}
+
+// OrderProgressed re-plans the order's deliveries as soon as it changes state,
+// so marking an order ready hands it to dispatch at once.
+func (p orchestrationPlanner) OrderProgressed(ctx context.Context, vendorOrderID string) {
+	if p.service == nil {
+		return
+	}
+	if err := p.service.EvaluateForOrder(ctx, vendorOrderID); err != nil {
+		logging.Notice("orchestration", "evaluate on order progress vendor_order_id=%s: %v", vendorOrderID, err)
+	}
 }

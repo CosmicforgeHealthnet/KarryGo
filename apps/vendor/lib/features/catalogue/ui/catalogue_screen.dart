@@ -14,6 +14,7 @@ import '../../orders/ui/order_form_sheet.dart';
 import '../state/catalogue_controller.dart';
 import '../state/catalogue_resource.dart';
 import 'catalogue_editor.dart';
+import 'shop_stock_card.dart';
 import 'advanced_screen.dart';
 import 'catalogue_tools_screen.dart';
 import '../state/advanced_resource.dart';
@@ -437,7 +438,29 @@ class _CatalogueScreenState extends State<CatalogueScreen> {
                   action: 'Try again',
                   onAction: () => c.load(),
                 ),
-              if (!c.loading && c.error == null && c.rows.isEmpty)
+              if (!c.loading &&
+                  c.error == null &&
+                  c.rows.isEmpty &&
+                  widget.resource.kind == CatalogueKind.categories)
+                _ShopCategoriesStart(
+                  busy: c.busy,
+                  onPick: (name) async {
+                    final saved = await c.write(
+                      'POST',
+                      widget.resource.collection,
+                      widget.resource.parameters,
+                      {'name': name},
+                    );
+                    if (saved) await c.load();
+                  },
+                  onCustom: () => _edit(),
+                )
+              else if (!c.loading &&
+                  c.error == null &&
+                  c.rows.isEmpty &&
+                  widget.resource.kind == CatalogueKind.products)
+                _ShopSetupGuide(onAdd: () => _edit())
+              else if (!c.loading && c.error == null && c.rows.isEmpty)
                 DashboardEmptyState(
                   story: widget.resource.food
                       ? EmptyStory.menu
@@ -663,6 +686,7 @@ Future<bool?> openCatalogueEditor(
   required CatalogueResource resource,
   required String currency,
   JsonObject? record,
+  String? entityLabel,
   Map<String, Map<String, String>> choices = const {},
   required Future<bool> Function(JsonObject) onSave,
   String? Function()? errorMessage,
@@ -678,6 +702,7 @@ Future<bool?> openCatalogueEditor(
     resource: resource,
     currency: currency,
     record: record,
+    entityLabel: entityLabel,
     choices: choices,
     onSave: onSave,
     errorMessage: errorMessage,
@@ -705,11 +730,15 @@ class CatalogueDetailScreen extends StatefulWidget {
     required this.resource,
     required this.row,
     required this.currency,
+    this.openPhotos = false,
   });
   final VendorRuntime runtime;
   final CatalogueResource resource;
   final JsonObject row;
   final String currency;
+
+  /// Open the photo picker as soon as the product has loaded.
+  final bool openPhotos;
   @override
   State<CatalogueDetailScreen> createState() => _CatalogueDetailScreenState();
 }
@@ -717,8 +746,8 @@ class CatalogueDetailScreen extends StatefulWidget {
 class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
   late final c = CatalogueController(widget.runtime.backend, widget.resource);
   JsonObject? record;
-  String? error;
-  bool loading = true, presenting = false;
+  String? error, categoryName;
+  bool loading = true, presenting = false, _photosOpened = false;
   @override
   void initState() {
     super.initState();
@@ -741,10 +770,27 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
     try {
       final row = await c.read(widget.row);
       if (mounted) setState(() => record = row);
+      if (widget.resource.kind == CatalogueKind.products &&
+          row['category_ref'] != null) {
+        try {
+          final category = await c.api.request(
+            'GET',
+            '/api/v1/vendor/shop/categories/{categoryId}',
+            pathParameters: {'categoryId': row['category_ref'].toString()},
+          );
+          if (mounted) {
+            setState(() => categoryName = category.object['name']?.toString());
+          }
+        } catch (_) {}
+      }
     } catch (e) {
       error = CatalogueController.message(e);
     }
     if (mounted) setState(() => loading = false);
+    if (widget.openPhotos && !_photosOpened && record != null && mounted) {
+      _photosOpened = true;
+      await _media();
+    }
   }
 
   Future<void> _edit() async {
@@ -1036,9 +1082,31 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                       _load,
                     ),
                   const SizedBox(height: 22),
+                  if (widget.resource.kind == CatalogueKind.products)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: _detailFact(
+                        'Category',
+                        categoryName ?? 'Not set',
+                        Icons.category_outlined,
+                      ),
+                    ),
+                  if (widget.resource.kind == CatalogueKind.products &&
+                      (widget.resource.branchId ??
+                              widget.runtime.backend.scope.branchId) !=
+                          null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: ShopStockCard(
+                        runtime: widget.runtime,
+                        branchId:
+                            widget.resource.branchId ??
+                            widget.runtime.backend.scope.branchId!,
+                        productId: record!['id'].toString(),
+                      ),
+                    ),
                   if ({
                     CatalogueKind.items,
-                    CatalogueKind.products,
                     CatalogueKind.shopVariants,
                   }.contains(widget.resource.kind))
                     Padding(
@@ -1130,7 +1198,6 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                   if ({
                     CatalogueKind.menus,
                     CatalogueKind.items,
-                    CatalogueKind.products,
                     CatalogueKind.shopVariants,
                     CatalogueKind.listings,
                   }.contains(widget.resource.kind))
@@ -1203,12 +1270,6 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                         },
                       ),
                     ),
-                  if (widget.resource.kind == CatalogueKind.products)
-                    _detailFact(
-                      'Product class',
-                      dashboardLabel(record!['product_class']),
-                      Icons.category_outlined,
-                    ),
                   if (widget.resource.kind == CatalogueKind.groups)
                     _detailFact(
                       'Selection rules',
@@ -1229,7 +1290,9 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                             size: 30,
                           ),
                           title: Text(
-                            'Manage ${child.title.toLowerCase()}',
+                            child.kind == CatalogueKind.shopVariants
+                                ? 'Sizes & prices'
+                                : 'Manage ${child.title.toLowerCase()}',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(switch (child.kind) {
@@ -1238,7 +1301,7 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                             CatalogueKind.foodVariants =>
                               'Sizes, portions and price overrides.',
                             CatalogueKind.shopVariants =>
-                              'Packs, prices and handling requirements.',
+                              'Change prices or add another size.',
                             _ => 'Add and organise the available options.',
                           }),
                           trailing: Icon(
@@ -1258,6 +1321,29 @@ class _CatalogueDetailScreenState extends State<CatalogueDetailScreen> {
                             if (mounted) _load();
                           },
                         ),
+                      ),
+                    ),
+                  if (widget.resource.kind == CatalogueKind.products)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 18),
+                      child: SettingsLink(
+                        'More settings',
+                        Icons.tune_rounded,
+                        subtitle: 'Packaging, units and other details.',
+                        onTap: () async {
+                          await orderPage<void>(
+                            context,
+                            AdvancedCatalogueHub(
+                              runtime: widget.runtime,
+                              kind: widget.resource.kind,
+                              record: record!,
+                              currency: widget.currency,
+                              branchId: widget.resource.branchId,
+                              writable: widget.resource.writable,
+                            ),
+                          );
+                          if (mounted) _load();
+                        },
                       ),
                     ),
                   const SizedBox(height: 24),
@@ -1712,6 +1798,188 @@ class CatalogueEntry extends StatelessWidget {
                 ),
                 child: Row(children: [...actions]),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// First run of a shop's products: the four setup steps in plain words, so a
+/// new vendor knows what to do and in which order.
+class _ShopSetupGuide extends StatelessWidget {
+  const _ShopSetupGuide({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  static const _steps = [
+    (
+      'Create categories',
+      'Group your items like shop aisles: Drinks, Rice & grains, Cleaning.',
+    ),
+    ('Add products', 'The items you sell, e.g. Peak Milk 400g.'),
+    ('Add sizes', 'Each pack size you sell, e.g. 400g and 900g.'),
+    ('Set price and stock', 'At your branch. Customers can then buy it.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Set up your shop in 4 steps',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 18),
+            for (var i = 0; i < _steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: scheme.primaryContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _steps[i].$1,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _steps[i].$2,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.4,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: onAdd,
+                child: const Text('Add your first product'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// First run of a shop's categories: common aisles to add with one tap, or
+/// a custom name.
+class _ShopCategoriesStart extends StatelessWidget {
+  const _ShopCategoriesStart({
+    required this.busy,
+    required this.onPick,
+    required this.onCustom,
+  });
+
+  final bool busy;
+  final ValueChanged<String> onPick;
+  final VoidCallback onCustom;
+
+  static const _suggestions = [
+    'Drinks',
+    'Rice & grains',
+    'Noodles & pasta',
+    'Cooking oil',
+    'Spices & seasoning',
+    'Snacks',
+    'Dairy',
+    'Frozen',
+    'Cleaning',
+    'Toiletries',
+    'Baby',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Start with your aisles',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Categories group your products, like aisles in a shop. Tap to add any that fit.',
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.4,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 8,
+              runSpacing: 10,
+              children: [
+                for (final name in _suggestions)
+                  ActionChip(
+                    label: Text(name),
+                    avatar: const Icon(Icons.add_rounded, size: 18),
+                    onPressed: busy ? null : () => onPick(name),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextButton(
+              onPressed: busy ? null : onCustom,
+              child: const Text('Add a different category'),
+            ),
           ],
         ),
       ),

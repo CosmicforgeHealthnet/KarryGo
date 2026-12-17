@@ -1141,6 +1141,16 @@ func RegisterOperationalRoutes(
 		h.createStocktake,
 	)
 
+	inventory.POST(
+		"/receipts",
+		h.createReceipt,
+	)
+
+	inventory.POST(
+		"/receipts/:receiptId/post",
+		h.postReceipt,
+	)
+
 	inventory.PUT(
 		"/stocktakes/:stocktakeId/items/:inventoryItemId/count",
 		h.countStocktake,

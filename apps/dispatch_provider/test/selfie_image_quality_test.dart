@@ -8,10 +8,7 @@ import 'package:dispatch_provider/features/profile/ui/selfie_image_quality.dart'
 Future<File> _flatImage(Directory dir, Color color) async {
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
-  canvas.drawRect(
-    const Rect.fromLTWH(0, 0, 300, 300),
-    Paint()..color = color,
-  );
+  canvas.drawRect(const Rect.fromLTWH(0, 0, 300, 300), Paint()..color = color);
   final picture = recorder.endRecording();
   final image = await picture.toImage(300, 300);
   try {

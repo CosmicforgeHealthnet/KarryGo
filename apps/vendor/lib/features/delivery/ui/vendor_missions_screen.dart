@@ -1,7 +1,6 @@
 import 'hybrid_fallback_screen.dart';
 import 'fulfilment_workspace_screen.dart';
 import 'rider_assignment_screen.dart';
-import 'rider_workspace_screen.dart';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
@@ -112,42 +111,28 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
       children: [
         Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: missionColor(
-                  value['status'],
-                ).withValues(alpha: .10).forSurface(context),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Icon(
-                Icons.local_shipping_outlined,
-                size: 30,
-                color: missionColor(value['status']).forInk(context),
-              ),
-            ),
-            const SizedBox(width: 14),
             Expanded(
-              child: SettingsHeading(
-                dashboardLabel(value['status']),
-                subtitle: 'Vendor delivery',
+              child: Text(
+                value['assigned_staff_id'] == null
+                    ? 'Needs a rider'
+                    : 'Rider assigned',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
+            SettingsStatus(value['status']),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
         if (widget.id != null) ...[
-          SettingsFact('Mission', value['vendor_mission_id'].toString()),
-          const SizedBox(height: 14),
           if (value['assigned_staff_id'] != null) ...[
-            SettingsFact(
-              'Assigned rider',
-              value['assigned_staff_id'].toString(),
-            ),
+            SettingsFact('Rider', value['assigned_staff_id'].toString()),
             const SizedBox(height: 14),
           ],
           if (value['failure_reason'] != null) ...[
-            SettingsFact('Failure reason', value['failure_reason'].toString()),
+            SettingsFact('What went wrong', value['failure_reason'].toString()),
             const SizedBox(height: 14),
           ],
           if (value['updated_at'] != null)
@@ -155,7 +140,7 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
           if (value['stops'] is List &&
               (value['stops'] as List).isNotEmpty) ...[
             const SizedBox(height: 24),
-            const SettingsHeading('Delivery stops'),
+            const SettingsHeading('Route'),
             const SizedBox(height: 12),
             for (final stop in (value['stops'] as List).map(jsonObject))
               Padding(
@@ -221,7 +206,7 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            widget.id == null ? 'Vendor deliveries' : 'Delivery details',
+            widget.id == null ? 'Deliveries by your team' : 'Delivery',
           ),
           actions: [
             IconButton(
@@ -245,7 +230,12 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SettingsHeading('Delivery unavailable'),
-                        Text(c.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                        Text(
+                          c.error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                         const SizedBox(height: 16),
                         SettingsAction(
                           'Refresh',
@@ -260,24 +250,11 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
                 if (widget.id == null && c.missions.isEmpty && c.error == null)
                   const DashboardEmptyState(
                     story: EmptyStory.orders,
-                    title: 'No vendor deliveries',
-                    message: 'Vendor-owned delivery missions will appear here.',
+                    title: 'No deliveries for your team',
+                    message:
+                        'When an order is delivered by your own staff, it shows here so you can pick the rider.',
                     iconOverride: Icons.local_shipping_outlined,
                     detailIconOverride: Icons.inventory_2_outlined,
-                  ),
-                if (widget.id == null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: SettingsAction(
-                      'My rider workspace',
-                      icon: Icons.route_outlined,
-                      onPressed: () => Navigator.push(
-                        context,
-                        setupRoute<void>(
-                          RiderWorkspaceScreen(runtime: widget.runtime),
-                        ),
-                      ),
-                    ),
                   ),
                 if (c.record != null) mission(c.record!),
                 for (final row in c.missions)
@@ -314,7 +291,7 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
                     padding: const EdgeInsets.only(top: 12),
                     child: SettingsAction(
                       c.record!['assigned_staff_id'] == null
-                          ? 'Assign rider'
+                          ? 'Choose a rider'
                           : 'Change rider',
                       secondary: true,
                       icon: Icons.delivery_dining_rounded,
@@ -368,7 +345,7 @@ class _VendorMissionsScreenState extends State<VendorMissionsScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: SettingsAction(
-                      'Platform fallback',
+                      'Use a Karryam rider instead',
                       secondary: true,
                       icon: Icons.alt_route_rounded,
                       onPressed: c.busy || c.loading

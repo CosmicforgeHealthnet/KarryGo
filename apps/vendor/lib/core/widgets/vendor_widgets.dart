@@ -41,6 +41,7 @@ class VendorScreenFrame extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 430),
           child: Column(
             children: [
+              if (onBack != null || leading != null || onSkip != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 8, 16, 6),
                 child: Row(
@@ -63,19 +64,7 @@ class VendorScreenFrame extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                     ],
-                    if (leading != null)
-                      leading!
-                    else
-                      Text(
-                        'VENDOR ACCESS',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 2,
-                          color: (dark ? Colors.white70 : KarryamColors.indigo)
-                              .forInk(context),
-                        ),
-                      ),
+                    ?leading,
                     const Spacer(),
                     if (onSkip != null)
                       TextButton(

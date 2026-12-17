@@ -1,3 +1,5 @@
+import 'food_live_map.dart';
+import 'checkout_schedule.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../../shared/design/customer_journey.dart';
 import '../../../shared/design/customer_icons.dart';
@@ -6,9 +8,14 @@ import 'food/food_cart_photo.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/widgets/figma_customer_widgets.dart';
+import '../../../core/config/customer_app_config.dart';
+import '../data/commerce_delivery_handover_api.dart';
+import 'order_rating.dart';
 import '../models/orders.dart';
+import 'commerce_delivery_code_card.dart';
 import '../models/storefront.dart';
 import '../state/commerce_order_controller.dart';
+import '../../chat/ui/order_chat_actions.dart';
 import 'cart_screen.dart';
 import 'commerce_scope.dart';
 import 'delivery_change_sheet.dart';
@@ -201,35 +208,91 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   Widget _body(ParentOrder order) {
     final eta = _order.eta;
     final cases = _order.openCases;
+    final delivered = order.vendorOrders
+        .where((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED')
+        .firstOrNull;
+    final ratedDelivery = delivered?.delivery;
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
       children: [
-        _Banner(
-          icon: order.anyNoRider
-              ? Icons.info_outline
-              : Icons.local_shipping_outlined,
-          tone: order.anyNoRider || order.deliveryFailed
-              ? PillTone.warning
-              : order.isTerminal
-              ? PillTone.good
-              : PillTone.neutral,
-          title: order.deliveryProgressTitle,
-          body: order.deliveryProgressMessage,
-          action: order.anyNoRider
-              ? FigmaPrimaryButton(
-                  label: 'Order again',
-                  onPressed: () => _orderAgain(order),
-                )
-              : null,
-        ),
-        if (order.activeRider case final rider?) _riderCard(rider),
-        if (eta != null && eta.available && !order.isTerminal)
-          _Banner(
-            icon: Icons.schedule,
-            tone: eta.delayed ? PillTone.warning : PillTone.neutral,
-            title: 'Arriving ${_window(eta)}',
-            body: eta.delayed ? 'Running a little late.' : null,
+        if (delivered != null)
+          OrderRatingCard(
+            key: ValueKey('rate-${order.id}'),
+            order: order,
+            api: widget.scope.controller.api,
+            accessToken: widget.scope.controller.accessToken,
+            missionRef:
+                ratedDelivery != null &&
+                    ratedDelivery.isPlatform &&
+                    ratedDelivery.missionRef.isNotEmpty
+                ? ratedDelivery.missionRef
+                : null,
           ),
+        if (order.vendorOrders.where((v) => v.waitingForSlot).firstOrNull
+            case final scheduled?)
+          _Banner(
+            icon: Icons.event_available_rounded,
+            tone: PillTone.neutral,
+            title: 'Scheduled for ${scheduleLabel(scheduled.scheduledFor!)}',
+            body:
+                'You have paid. The shop starts preparing it in time for your slot.',
+          )
+        else
+          _Banner(
+            icon: order.anyNoRider
+                ? Icons.info_outline
+                : Icons.local_shipping_outlined,
+            tone:
+                order.anyNoRider ||
+                    order.deliveryFailed ||
+                    order.hasReturningDelivery ||
+                    order.hasReturnedDelivery
+                ? PillTone.warning
+                : order.isTerminal
+                ? PillTone.good
+                : PillTone.neutral,
+            title: order.deliveryProgressTitle,
+            body: order.deliveryProgressMessage,
+            action: order.anyNoRider
+                ? FigmaPrimaryButton(
+                    label: 'Order again',
+                    onPressed: () => _orderAgain(order),
+                  )
+                : null,
+          ),
+        if (order.activeRider case final rider?)
+          _riderCard(
+            rider,
+            order.activeDelivery?.chatReference,
+            order.activeDelivery?.isPlatform == true
+                ? order.activeDelivery?.missionRef
+                : null,
+          ),
+        if (order.activeDelivery case final delivery?
+            when delivery.isPlatform &&
+                delivery.missionRef.isNotEmpty &&
+                !order.isTerminal)
+          FoodLiveMap(
+            key: ValueKey('map-${delivery.missionRef}'),
+            missionRef: delivery.missionRef,
+            accessToken: widget.scope.controller.accessToken,
+          ),
+        ..._deliveryCodeCards(order),
+        if (eta != null && eta.available && !order.isTerminal)
+          // A window that has already passed is not shown as a promise.
+          eta.latest != null && eta.latest!.isBefore(DateTime.now())
+              ? const _Banner(
+                  icon: Icons.schedule,
+                  tone: PillTone.warning,
+                  title: 'Running late',
+                  body: 'Your order is on its way and will arrive soon.',
+                )
+              : _Banner(
+                  icon: Icons.schedule,
+                  tone: eta.delayed ? PillTone.warning : PillTone.neutral,
+                  title: 'Arriving ${_window(eta)}',
+                  body: eta.delayed ? 'Running a little late.' : null,
+                ),
         if (_order.error != null) InlineError(_order.error!),
         if (_order.change case final change?)
           if (change.awaitingApproval)
@@ -339,6 +402,24 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     );
   }
 
+  List<Widget> _deliveryCodeCards(ParentOrder order) {
+    final seenMissions = <String>{};
+    return [
+      for (final vendorOrder in order.vendorOrders)
+        if (vendorOrder.delivery case final delivery?
+            when delivery.canShowDeliveryCode &&
+                seenMissions.add(delivery.missionRef) &&
+                (delivery.isPlatform || delivery.isVendorOwned))
+          CommerceDeliveryCodeCard(
+            key: ValueKey(delivery.missionRef),
+            missionRef: delivery.missionRef,
+            accessToken: widget.scope.controller.accessToken,
+            apiBaseUrl: CustomerAppConfig.fromEnvironment().dispatchApiBaseUrl,
+            vendorOwned: delivery.isVendorOwned,
+          ),
+    ];
+  }
+
   Widget _vendorOrderCard(VendorOrder vendorOrder) {
     final tone = switch (vendorOrder.status) {
       'CANCELLED' || 'REJECTED' => PillTone.bad,
@@ -348,6 +429,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     };
     final cancelled =
         vendorOrder.status == 'CANCELLED' || vendorOrder.status == 'REJECTED';
+    // The progress bar already names the current step; the pill is kept only
+    // where there is no bar or the order needs attention.
+    final showProgress = !cancelled && vendorOrder.delivery?.isReturn != true;
+    final showPill = !showProgress || tone != PillTone.neutral;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: CommerceCard(
@@ -361,18 +446,20 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     _storeName(vendorOrder),
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 20,
+                      fontSize: 17,
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: StatusPill(vendorOrder.statusLabel, tone: tone),
-                ),
+                if (showPill) ...[
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: StatusPill(vendorOrder.statusLabel, tone: tone),
+                  ),
+                ],
               ],
             ),
-            if (!cancelled) ...[
-              const SizedBox(height: 12),
+            if (showProgress) ...[
+              const SizedBox(height: 16),
               _Progress(
                 step: vendorOrder.progressStep,
                 status: vendorOrder.status,
@@ -412,6 +499,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   ],
                 ),
               ),
+            OrderChatActions(
+              reference: vendorOrder.id,
+              kind: 'CUSTOMER_VENDOR',
+              label: 'Message ${_storeName(vendorOrder)}',
+            ),
             if (vendorOrder.customerCancellable)
               Align(
                 alignment: Alignment.centerRight,
@@ -429,7 +521,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     );
   }
 
-  Widget _riderCard(OrderRider rider) {
+  Widget _riderCard(
+    OrderRider rider,
+    String? chatReference, [
+    String? missionRef,
+  ]) {
     final muted = TextStyle(
       color: customerColor(
         context,
@@ -442,20 +538,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       child: CommerceCard(
         child: Row(
           children: [
-            CircleAvatar(
-              backgroundColor: customerColor(
-                context,
-                CustomerFigmaColors.primaryPale,
-                role: CustomerColorRole.surface,
-              ),
-              child: Icon(
-                Icons.two_wheeler_rounded,
-                color: customerColor(
-                  context,
-                  CustomerFigmaColors.darkGreenAlt,
-                  role: CustomerColorRole.foreground,
-                ),
-              ),
+            _RiderPhoto(
+              missionRef: missionRef,
+              accessToken: widget.scope.controller.accessToken,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -468,11 +553,17 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   ),
                   if (rider.vehicle case final vehicle?)
                     Text(vehicle, style: muted),
-                  if (rider.contactMasked case final contact?)
-                    Text(contact, style: muted),
+                  if (rider.vehicle == null &&
+                      !rider.displayName.toLowerCase().contains('rider'))
+                    Text('Your rider', style: muted),
                 ],
               ),
             ),
+            if (chatReference != null)
+              OrderChatActions(
+                reference: chatReference,
+                kind: 'CUSTOMER_RIDER',
+              ),
           ],
         ),
       ),
@@ -666,117 +757,82 @@ class _Progress extends StatelessWidget {
   const _Progress({required this.step, this.status = ''});
   final int step;
   final String status;
+
+  static const _labels = [
+    'Order placed',
+    'Accepted by the shop',
+    'Being prepared',
+    'Ready for pickup',
+    'On the way',
+    'Delivered',
+  ];
+
   @override
   Widget build(BuildContext context) {
-    const labels = [
-      'Placed',
-      'Accepted by the shop',
-      'Being prepared',
-      'Ready for pickup',
-      'With your rider',
-      'Delivered',
-    ];
     final current = switch (status) {
       'DELIVERED' || 'COMPLETED' => 5,
       'HANDED_OVER' || 'PICKED_UP' || 'DELIVERING' => 4,
       'READY' || 'READY_FOR_PICKUP' => 3,
       _ => step.clamp(0, 2),
     };
+    final done = customerColor(
+      context,
+      foodGreen,
+      role: CustomerColorRole.foreground,
+    );
+    final todo = customerColor(
+      context,
+      const Color(0xFFE4EAE3),
+      role: CustomerColorRole.border,
+    );
+    final last = current == _labels.length - 1;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (var i = 0; i < labels.length; i++)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 30,
-                child: Column(
-                  children: [
-                    Container(
-                      width: 21,
-                      height: 21,
-                      decoration: BoxDecoration(
-                        color: customerColor(
-                          context,
-                          i < current
-                              ? const Color(0xFFE2F1E6)
-                              : i == current
-                              ? foodGreen
-                              : const Color(0xFFF1F4F0),
-                          role: CustomerColorRole.surface,
-                        ),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: customerColor(
-                            context,
-                            i <= current
-                                ? const Color(0xFF6B9A82)
-                                : const Color(0xFFDDE5DB),
-                            role: CustomerColorRole.border,
-                          ),
-                        ),
-                      ),
-                      child: i < current
-                          ? CustomerIcon(
-                              CustomerSymbol.check,
-                              size: 15,
-                              color: customerColor(
-                                context,
-                                foodGreen,
-                                role: CustomerColorRole.foreground,
-                              ),
-                            )
-                          : i == current
-                          ? Center(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: customerColor(
-                                    context,
-                                    Colors.white,
-                                    role: CustomerColorRole.surface,
-                                  ),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: SizedBox(width: 6, height: 6),
-                              ),
-                            )
-                          : null,
-                    ),
-                    if (i < labels.length - 1)
-                      Container(
-                        width: 1,
-                        height: 20,
-                        color: customerColor(
-                          context,
-                          const Color(0xFFDDE5DB),
-                          role: CustomerColorRole.surface,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
+        Row(
+          children: [
+            for (var i = 0; i < _labels.length; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 1, bottom: 18),
-                  child: Text(
-                    labels[i],
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: i == current
-                          ? FontWeight.w700
-                          : FontWeight.w400,
-                      color: customerColor(
-                        context,
-                        i <= current ? journeyInk : journeyMuted,
-                        role: CustomerColorRole.foreground,
-                      ),
-                    ),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: i <= current ? done : todo,
+                    borderRadius: BorderRadius.circular(3),
                   ),
                 ),
               ),
             ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          _labels[current],
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: customerColor(
+              context,
+              journeyInk,
+              role: CustomerColorRole.foreground,
+            ),
           ),
+        ),
+        if (!last) ...[
+          const SizedBox(height: 2),
+          Text(
+            'Next: ${_labels[current + 1].toLowerCase()}',
+            style: TextStyle(
+              fontSize: 13,
+              color: customerColor(
+                context,
+                journeyMuted,
+                role: CustomerColorRole.foreground,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -806,7 +862,7 @@ class _Banner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!compact) ...[
+          if (!compact && warning) ...[
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
@@ -817,17 +873,15 @@ class _Banner extends StatelessWidget {
                 ),
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: warning
-                  ? CustomerIcon(
-                      CustomerSymbol.alert,
-                      size: 28,
-                      color: customerColor(
-                        context,
-                        Color(0xFF91652B),
-                        role: CustomerColorRole.foreground,
-                      ),
-                    )
-                  : const FoodSymbol('receipt', size: 28),
+              child: CustomerIcon(
+                CustomerSymbol.alert,
+                size: 28,
+                color: customerColor(
+                  context,
+                  Color(0xFF91652B),
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
             ),
             const SizedBox(height: 18),
           ],
@@ -836,7 +890,7 @@ class _Banner extends StatelessWidget {
             style: customerTextStyle(
               context,
               journeyTitle,
-            ).copyWith(fontSize: compact ? 21 : 30),
+            ).copyWith(fontSize: compact ? 17 : 24),
           ),
           if (body != null) ...[
             const SizedBox(height: 11),
@@ -844,6 +898,74 @@ class _Banner extends StatelessWidget {
           ],
           if (action != null) ...[const SizedBox(height: 16), action!],
         ],
+      ),
+    );
+  }
+}
+
+/// The rider's photo for a KarryGo delivery, from the Dispatch booking behind
+/// it; the bike icon while it loads, or when there is no photo.
+class _RiderPhoto extends StatefulWidget {
+  const _RiderPhoto({required this.missionRef, required this.accessToken});
+  final String? missionRef;
+  final String? Function() accessToken;
+
+  @override
+  State<_RiderPhoto> createState() => _RiderPhotoState();
+}
+
+class _RiderPhotoState extends State<_RiderPhoto> {
+  String? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final mission = widget.missionRef;
+    final token = widget.accessToken();
+    if (mission == null || mission.isEmpty || token == null) return;
+    final base = CustomerAppConfig.fromEnvironment().dispatchApiBaseUrl;
+    try {
+      final booking = await CommerceDeliveryHandoverApi(
+        dispatchApiBaseUrl: base,
+      ).bookingFor(missionRef: mission, accessToken: token);
+      if (mounted && booking.isNotEmpty) {
+        setState(() => _url = '$base/bookings/$booking/rider-avatar');
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = CircleAvatar(
+      radius: 24,
+      backgroundColor: customerColor(
+        context,
+        CustomerFigmaColors.primaryPale,
+        role: CustomerColorRole.surface,
+      ),
+      child: Icon(
+        Icons.two_wheeler_rounded,
+        color: customerColor(
+          context,
+          CustomerFigmaColors.darkGreenAlt,
+          role: CustomerColorRole.foreground,
+        ),
+      ),
+    );
+    final url = _url;
+    if (url == null) return fallback;
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: 48,
+        height: 48,
+        fit: BoxFit.cover,
+        headers: {'Authorization': 'Bearer ${widget.accessToken() ?? ''}'},
+        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }

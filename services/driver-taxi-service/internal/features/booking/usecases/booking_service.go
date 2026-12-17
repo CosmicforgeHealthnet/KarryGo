@@ -708,6 +708,15 @@ type FareTile struct {
 	DistanceKm     float64 `json:"distance_km"`
 	DurationMin    int     `json:"duration_min"`
 	QuoteReference string  `json:"quote_reference"`
+
+	// Available reports whether any online driver of this class is close
+	// enough for the matcher to offer the ride to. A zone's supported_classes
+	// is a catalogue, not an availability signal: a passenger could pick a
+	// class nobody drives nearby, be charged a hold, and then sit through the
+	// whole search window only to be told no driver was found. Fails open --
+	// an unreadable index reports available, because hiding every ride during
+	// a Redis blip is worse than one search that comes up empty.
+	Available bool `json:"available"`
 }
 
 type EstimateFareInput struct {
@@ -763,9 +772,35 @@ func (s *BookingService) EstimateFare(ctx context.Context, input EstimateFareInp
 			DistanceKm:     q.DistanceKm,
 			DurationMin:    q.DurationMin,
 			QuoteReference: q.QuoteReference,
+			Available:      s.classHasNearbyDriver(ctx, zone.MarketID, q.VehicleClass, pickup),
 		})
 	}
 	return tiles, nil
+}
+
+// classHasNearbyDriver answers the question matching will ask: is there an
+// online driver of this class the matcher could reach from this pickup?
+//
+// Searches the EXPANDED radius, not the base one. The matcher widens to it
+// after a single empty scan, so a driver sitting between the two radii will
+// be offered the ride -- marking that class unavailable would hide a ride
+// that was going to work. Erring wide costs an occasional empty search;
+// erring narrow turns away business that existed.
+func (s *BookingService) classHasNearbyDriver(
+	ctx context.Context,
+	marketID, vehicleClass string,
+	pickup geo.Point,
+) bool {
+	if s.availability == nil {
+		return true
+	}
+	nearby, err := s.availability.NearbyProviders(
+		ctx, marketID, vehicleClass, pickup, s.matching.ExpandedRadiusKm, 1,
+	)
+	if err != nil {
+		return true
+	}
+	return len(nearby) > 0
 }
 
 // resolveZone translates a not-yet-mapped location into the same

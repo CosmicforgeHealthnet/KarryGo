@@ -233,8 +233,11 @@ func (r *PostgresRepository) ListWithDerivedState(ctx context.Context, customerI
 	if offset < 0 {
 		offset = 0
 	}
+	// Restaurant and shop deliveries are listed with their order, not as
+	// parcels: leave out bookings created for a commerce mission.
 	rows, err := r.db.Query(ctx, derivedStateSelect+`
 		WHERE b.customer_id = $1 AND NOT `+returnExecutionPredicate+`
+		  AND NOT EXISTS (SELECT 1 FROM commerce_missions cm WHERE cm.booking_id = b.id)
 		ORDER BY b.created_at DESC
 		LIMIT $2 OFFSET $3`, customerID, limit, offset)
 	if err != nil {

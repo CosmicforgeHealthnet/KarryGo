@@ -27,22 +27,23 @@ class CatalogueResource {
   bool get food => kind.index <= CatalogueKind.modifiers.index;
   String get title => switch (kind) {
     CatalogueKind.menus => 'Food menus',
-    CatalogueKind.sections => 'Menu sections',
+    CatalogueKind.sections => 'Food categories',
     CatalogueKind.items => 'Food items',
-    CatalogueKind.foodVariants || CatalogueKind.shopVariants => 'Variants',
-    CatalogueKind.groups => 'Modifier groups',
-    CatalogueKind.modifiers => 'Modifiers',
+    CatalogueKind.foodVariants ||
+    CatalogueKind.shopVariants => 'Sizes & options',
+    CatalogueKind.groups => 'Extras & add-ons',
+    CatalogueKind.modifiers => 'Extras',
     CatalogueKind.categories => 'Categories',
     CatalogueKind.products => 'Shop products',
     CatalogueKind.listings => 'Branch listings',
   };
   String get singular => switch (kind) {
     CatalogueKind.menus => 'menu',
-    CatalogueKind.sections => 'section',
+    CatalogueKind.sections => 'food category',
     CatalogueKind.items => 'item',
     CatalogueKind.foodVariants || CatalogueKind.shopVariants => 'variant',
-    CatalogueKind.groups => 'modifier group',
-    CatalogueKind.modifiers => 'modifier',
+    CatalogueKind.groups => 'extra group',
+    CatalogueKind.modifiers => 'extra',
     CatalogueKind.categories => 'category',
     CatalogueKind.products => 'product',
     CatalogueKind.listings => 'listing',

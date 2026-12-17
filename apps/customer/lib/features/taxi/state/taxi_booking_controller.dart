@@ -549,7 +549,13 @@ class TaxiBookingController extends ChangeNotifier {
           isLoading: false,
           availability: availability,
           fareTiles: tiles,
-          selectedClass: tiles.first,
+          // Never preselect a class no driver can take. Doing so would let a
+          // passenger tap straight through to a booking that can only end
+          // unmatched.
+          selectedClass: tiles.firstWhere(
+            (tile) => tile.available,
+            orElse: () => tiles.first,
+          ),
         ),
       );
       // Load the balance now so the confirm screen already knows it by the
@@ -569,6 +575,10 @@ class TaxiBookingController extends ChangeNotifier {
   // ─── Fare + options ────────────────────────────────────────────────────────
 
   void selectClass(TaxiFareTile tile) {
+    // A class with no driver nearby is shown so the passenger can see what it
+    // would cost, but choosing it could only lead to a held fare and a failed
+    // search, so the tap does nothing.
+    if (!tile.available) return;
     _emit(
       _state.copyWith(
         selectedClass: tile,
@@ -579,7 +589,8 @@ class TaxiBookingController extends ChangeNotifier {
   }
 
   void proceedToRideOptions() {
-    if (_state.selectedClass == null) return;
+    final selected = _state.selectedClass;
+    if (selected == null || !selected.available) return;
     // A parcel collects its package and receiver detail between choosing a
     // car and confirming; a passenger ride goes straight to confirm.
     _emit(
@@ -1121,10 +1132,12 @@ class TaxiBookingController extends ChangeNotifier {
   /// How long to wait for a driver before giving up.
   ///
   /// The service's own search window (TAXI_BOOKING_SEARCH_WINDOW) defaults to
-  /// 60s, after which it marks the booking unmatched itself. This sits just
-  /// past that so the server's own answer normally lands first and the client
-  /// timeout is only a backstop for a service that never replies.
-  static const searchTimeout = Duration(seconds: 75);
+  /// 240s -- two 120s offers -- after which it marks the booking unmatched
+  /// itself. This sits just past that so the server's own answer normally
+  /// lands first and the client timeout is only a backstop for a service that
+  /// never replies. It must never be shorter than the server window, or the
+  /// app cancels a booking a driver could still be about to accept.
+  static const searchTimeout = Duration(seconds: 255);
 
   void _startSearchTimeout() {
     _searchTimeoutTimer?.cancel();

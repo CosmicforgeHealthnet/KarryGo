@@ -72,13 +72,14 @@ class NotificationController extends ChangeNotifier {
   int _reconnectAttempts = 0;
   bool _started = false;
   bool _disposed = false;
+  int _feedRequest = 0;
 
   String? _accessToken() => _auth.state.session?.accessToken;
 
   /// Loads the feed, registers for push, and opens the realtime connection.
   /// Idempotent.
   Future<void> start() async {
-    if (_started) return;
+    if (_disposed || _started) return;
     _started = true;
     await loadFeed();
     await _registerForPush();
@@ -86,6 +87,7 @@ class NotificationController extends ChangeNotifier {
   }
 
   Future<void> _registerForPush() async {
+    if (_disposed || !_started) return;
     final registration = _pushRegistration;
     final token = _accessToken();
     if (registration == null || token == null) return;
@@ -96,6 +98,10 @@ class NotificationController extends ChangeNotifier {
   /// Safe to call when already stopped (no-op), so it can be driven from a
   /// build method without emitting a notification mid-build.
   void stop() {
+    // Discard delayed reads even when a feed was loaded without start().
+    _feedRequest++;
+    _loading = false;
+    _error = null;
     if (!_started && _channel == null && _notifications.isEmpty) return;
     _started = false;
     _reconnectTimer?.cancel();
@@ -118,12 +124,16 @@ class NotificationController extends ChangeNotifier {
   /// Reloads the REST feed.
   Future<void> loadFeed() async {
     final token = _accessToken();
-    if (token == null) return;
+    if (_disposed || token == null) return;
+    final request = ++_feedRequest;
+    bool current() =>
+        !_disposed && request == _feedRequest && token == _accessToken();
     _loading = true;
     _error = null;
     notifyListeners();
     try {
       final items = await _api.listNotifications(accessToken: token);
+      if (!current()) return;
       _notifications
         ..clear()
         ..addAll(items);
@@ -131,17 +141,20 @@ class NotificationController extends ChangeNotifier {
       // was last opened, and is cleared only by markAllRead (tab open) — a
       // background reload must not silently eat the badge.
     } catch (error) {
+      if (!current()) return;
       _error = 'Could not load notifications.';
       if (kDebugMode) debugPrint('notification feed error: $error');
     } finally {
-      _loading = false;
-      notifyListeners();
+      if (current()) {
+        _loading = false;
+        notifyListeners();
+      }
     }
   }
 
   /// Marks the feed as read (e.g. when the notifications tab is opened).
   void markAllRead() {
-    if (_unread == 0) return;
+    if (_disposed || _unread == 0) return;
     _unread = 0;
     notifyListeners();
   }
@@ -153,6 +166,7 @@ class NotificationController extends ChangeNotifier {
   /// Persistence is best-effort — when secure storage is unavailable (e.g.
   /// widget tests without the plugin) everything simply renders as unread.
   Future<void> openFeed() async {
+    if (_disposed) return;
     if (_auth.isMock) {
       _unreadCutoff = DateTime.now();
       markAllRead();
@@ -188,7 +202,11 @@ class NotificationController extends ChangeNotifier {
       // (customer-service not configured with CUSTOMER_NOTIFICATION_BASE_URL).
       // Treat null as a permanent signal — no reconnect; rely on polling.
       final realtime = await _api.fetchRealtimeToken(accessToken: token);
-      if (realtime == null || !realtime.isValid || _disposed || !_started) {
+      if (realtime == null ||
+          !realtime.isValid ||
+          _disposed ||
+          !_started ||
+          token != _accessToken()) {
         return;
       }
 
@@ -211,6 +229,7 @@ class NotificationController extends ChangeNotifier {
   }
 
   void _onSocketMessage(dynamic raw) {
+    if (_disposed || !_started) return;
     if (raw is! String) return;
     try {
       final decoded = jsonDecode(raw);

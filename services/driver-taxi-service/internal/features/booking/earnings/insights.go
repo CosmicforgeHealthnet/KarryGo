@@ -46,6 +46,8 @@ type Insights struct {
 	// UtilizationPercent and EarningsPerOnlineHourKobo are both nil when
 	// OnlineTimeSeconds is 0 -- there is no meaningful rate to report for a
 	// provider who was never online in this window, and 0/0 is not "0%".
+	// They are also nil when the window opens before presence recording began:
+	// part of its online time is unknown, so any rate over it would be wrong.
 	UtilizationPercent        *float64 `json:"utilization_percent,omitempty"`
 	EarningsPerOnlineHourKobo *float64 `json:"earnings_per_online_hour_kobo,omitempty"`
 
@@ -75,6 +77,9 @@ const (
 	statusCancelled = "cancelled"
 	stateOffline    = "OFFLINE"
 	stateOnTrip     = "ON_TRIP"
+
+	stateEnRoutePickup = "EN_ROUTE_PICKUP"
+	stateAtPickup      = "AT_PICKUP"
 )
 
 // StateChange is one provider_operational_state_history row's relevant
@@ -84,6 +89,37 @@ const (
 type StateChange struct {
 	ToState   string
 	ChangedAt time.Time
+}
+
+// Window is one stretch of time.
+type Window struct{ From, Until time.Time }
+
+// Presence is when the provider's app was actually heard from. Windows must be
+// sorted by From; they may overlap. RecordedSince is when the service began
+// keeping this record (zero: never).
+type Presence struct {
+	Windows       []Window
+	RecordedSince time.Time
+}
+
+// within returns how many seconds of [from, until] the app was present.
+func (p Presence) within(from, until time.Time) float64 {
+	var seconds float64
+	cursor := from
+	for _, w := range p.Windows {
+		start, end := w.From, w.Until
+		if start.Before(cursor) {
+			start = cursor
+		}
+		if end.After(until) {
+			end = until
+		}
+		if end.After(start) {
+			seconds += end.Sub(start).Seconds()
+			cursor = end
+		}
+	}
+	return seconds
 }
 
 // Compute is a pure aggregator: no DB, no clock read -- 'now' plays no part
@@ -98,7 +134,7 @@ type StateChange struct {
 // online). changes must be sorted ascending by ChangedAt and contain only
 // rows in (from, until] -- the exact contract of
 // PostgresOperationalStateRepository.StateAsOf/ListHistory.
-func Compute(bookings []BookingFacts, asOfState string, changes []StateChange, from, until time.Time) Insights {
+func Compute(bookings []BookingFacts, asOfState string, changes []StateChange, presence Presence, from, until time.Time) Insights {
 	ins := Insights{From: from, Until: until, IsLedger: false}
 
 	var pickupEtaTotalSeconds float64
@@ -143,9 +179,10 @@ func Compute(bookings []BookingFacts, asOfState string, changes []StateChange, f
 		ins.AverageTripDurationMinutes = &avg
 	}
 
-	ins.OnlineTimeSeconds, ins.ActiveTripTimeSeconds = walkTimeline(asOfState, changes, from, until)
+	ins.OnlineTimeSeconds, ins.ActiveTripTimeSeconds = walkTimeline(asOfState, changes, presence, from, until)
 
-	if ins.OnlineTimeSeconds > 0 {
+	fullyRecorded := !presence.RecordedSince.IsZero() && !from.Before(presence.RecordedSince)
+	if ins.OnlineTimeSeconds > 0 && fullyRecorded {
 		util := ins.ActiveTripTimeSeconds / ins.OnlineTimeSeconds * 100
 		ins.UtilizationPercent = &util
 		perHour := float64(ins.GrossEarningsKobo) / (ins.OnlineTimeSeconds / 3600)
@@ -160,7 +197,12 @@ func Compute(bookings []BookingFacts, asOfState string, changes []StateChange, f
 // any), each change's ToState holds until the next change (or 'until' for
 // the last one). A gap-free walk, not a per-row lookup -- the history table
 // only records the INSTANT a state changed, not how long it lasted.
-func walkTimeline(asOfState string, changes []StateChange, from, until time.Time) (onlineSeconds, activeTripSeconds float64) {
+//
+// A state is only what the provider last chose. If their app is killed they
+// stay AVAILABLE indefinitely, so waiting time counts only while the app was
+// heard from. Working a job counts in full: losing signal mid-ride is not
+// going offline.
+func walkTimeline(asOfState string, changes []StateChange, presence Presence, from, until time.Time) (onlineSeconds, activeTripSeconds float64) {
 	state := asOfState
 	if state == "" {
 		state = stateOffline
@@ -172,8 +214,12 @@ func walkTimeline(asOfState string, changes []StateChange, from, until time.Time
 			return
 		}
 		d := to.Sub(cursor).Seconds()
-		if state != stateOffline {
+		switch state {
+		case stateOffline:
+		case stateEnRoutePickup, stateAtPickup, stateOnTrip:
 			onlineSeconds += d
+		default:
+			onlineSeconds += presence.within(cursor, to)
 		}
 		if state == stateOnTrip {
 			activeTripSeconds += d

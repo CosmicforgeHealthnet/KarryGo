@@ -442,9 +442,11 @@ void main() {
       await flush(tester);
       expect(find.byType(CatalogueDetailScreen), findsOneWidget);
       expect(find.byType(BottomSheet), findsNothing);
-      await tester.tap(find.text('Manage menu sections'));
+      await tester.tap(find.text('Manage food categories'));
       await flush(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Create section'));
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Create food category'),
+      );
       await flush(tester);
       expect(find.byType(BottomSheet), findsOneWidget);
       expect(find.byType(CatalogueEditor), findsOneWidget);

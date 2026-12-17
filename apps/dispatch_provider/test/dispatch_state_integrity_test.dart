@@ -20,6 +20,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
+    AppModeConfig.instance.resetMemoryForTesting();
     await AppModeConfig.instance.setMode(AppMode.mock);
   });
 
@@ -76,6 +77,7 @@ void main() {
         refreshToken: 'live-test-refresh',
         providerId: 'live',
       );
+      AppModeConfig.instance.resetMemoryForTesting();
       await AppModeConfig.instance.setMode(AppMode.mock);
       expect((await TokenStorage().readTokens()).providerId, 'demo');
       await AppModeConfig.instance.setMode(AppMode.live);

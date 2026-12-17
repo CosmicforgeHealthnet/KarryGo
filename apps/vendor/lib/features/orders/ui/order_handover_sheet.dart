@@ -118,6 +118,9 @@ class _OrderHandoverSheetState extends State<OrderHandoverSheet> {
   @override
   Widget build(BuildContext context) {
     final confirmed = _observation?['status'] == 'CONSUMED';
+    final codeOnly =
+        _observation?['authority'] == 'DISPATCH' &&
+        (_observation?['mission_ref']?.toString().startsWith('dcm_') ?? false);
     final direction = _observation?['direction'];
     final verifier = direction is Map ? direction['verifier_role'] : null;
     return PopScope(
@@ -149,8 +152,10 @@ class _OrderHandoverSheetState extends State<OrderHandoverSheet> {
                     style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
-                    'Check the pickup credential presented by the delivery provider before handing over the goods.',
+                  Text(
+                    codeOnly
+                        ? 'Ask the rider for their pickup code before handing over the order.'
+                        : 'Check the pickup code or QR code shown by the driver before handing over the order.',
                   ),
                   const SizedBox(height: 20),
                   if (_error != null)
@@ -170,28 +175,29 @@ class _OrderHandoverSheetState extends State<OrderHandoverSheet> {
                         _observation?['status'] == 'ACTIVE' &&
                         verifier == 'VENDOR_SENDER' &&
                         !_restricted) ...[
-                      DropdownButtonFormField<String>(
-                        initialValue: _method,
-                        decoration: const InputDecoration(
-                          labelText: 'Credential method',
+                      if (!codeOnly)
+                        DropdownButtonFormField<String>(
+                          initialValue: _method,
+                          decoration: const InputDecoration(
+                            labelText: 'Credential method',
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'OTP',
+                              child: Text('Pickup code'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'QR',
+                              child: Text('QR credential'),
+                            ),
+                          ],
+                          onChanged: _busy
+                              ? null
+                              : (value) => setState(() {
+                                  _method = value!;
+                                  _credential.clear();
+                                }),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'OTP',
-                            child: Text('Pickup code'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'QR',
-                            child: Text('QR credential'),
-                          ),
-                        ],
-                        onChanged: _busy
-                            ? null
-                            : (value) => setState(() {
-                                _method = value!;
-                                _credential.clear();
-                              }),
-                      ),
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _credential,
@@ -206,7 +212,9 @@ class _OrderHandoverSheetState extends State<OrderHandoverSheet> {
                         ),
                         validator: (value) =>
                             value == null || value.trim().isEmpty
-                            ? 'Enter the pickup credential'
+                            ? (codeOnly
+                                  ? 'Enter the pickup code'
+                                  : 'Enter the pickup code or QR code')
                             : null,
                       ),
                       const SizedBox(height: 20),

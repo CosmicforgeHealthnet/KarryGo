@@ -138,7 +138,9 @@ func TestSection17DRequestsAcceptNoCommercialOverride(t *testing.T) {
 			}
 		}
 	}
-	if len(approve.Properties) != 1 || approve.Properties["quote_fingerprint"] == nil {
+	// Approval carries the fingerprint and, optionally, the delivery time the
+	// customer chose. Neither can move money.
+	if len(approve.Properties) != 2 || approve.Properties["quote_fingerprint"] == nil || approve.Properties["scheduled_for"] == nil {
 		t.Fatalf("approval request properties=%v", approve.Properties)
 	}
 }

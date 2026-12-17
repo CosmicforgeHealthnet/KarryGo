@@ -42,7 +42,7 @@ class VendorOrderLine {
   final List<String> imageUrls;
 }
 
-/// The rider assigned to a vendor order's platform delivery.
+/// The rider assigned to a vendor order's delivery.
 class OrderRider {
   const OrderRider({required this.firstName, this.contactMasked, this.vehicle});
 
@@ -60,11 +60,13 @@ class OrderRider {
   String get displayName => firstName.isEmpty ? 'Your rider' : firstName;
 }
 
-/// Platform rider progress for one vendor order. Absent for the shop's own
-/// delivery, pickup orders, and before any rider search exists.
+/// Delivery progress for one vendor order. Absent for pickup orders or before
+/// the order has an active delivery assignment.
 class OrderDelivery {
   const OrderDelivery({
     required this.status,
+    this.deliveryType = '',
+    this.missionRef = '',
     this.rider,
     this.assignedAt,
     this.arrivedAtPickupAt,
@@ -72,12 +74,28 @@ class OrderDelivery {
     this.deliveredAt,
     this.failedAt,
     this.updatedAt,
+    this.chatReference,
   });
 
   factory OrderDelivery.fromJson(Map<String, dynamic> json) {
     final rider = readMap(json, 'rider');
     return OrderDelivery(
       status: readString(json, 'status'),
+      deliveryType: readString(json, 'delivery_type'),
+      // Older order reads carry the mission only inside the rider chat
+      // reference ("dsp-<mission>", or the cvm_ mission for the vendor's own
+      // riders); use it when mission_ref is absent.
+      missionRef: readString(json, 'mission_ref').isNotEmpty
+          ? readString(json, 'mission_ref')
+          : (readOptionalString(json, 'chat_reference') ?? '').startsWith(
+              'dsp-',
+            )
+          ? readOptionalString(json, 'chat_reference')!.substring(4)
+          : (readOptionalString(json, 'chat_reference') ?? '').startsWith(
+              'cvm_',
+            )
+          ? readOptionalString(json, 'chat_reference')!
+          : '',
       rider: rider.isEmpty ? null : OrderRider.fromJson(rider),
       assignedAt: readTime(json, 'assigned_at'),
       arrivedAtPickupAt: readTime(json, 'arrived_at_pickup_at'),
@@ -85,6 +103,7 @@ class OrderDelivery {
       deliveredAt: readTime(json, 'delivered_at'),
       failedAt: readTime(json, 'failed_at'),
       updatedAt: readTime(json, 'updated_at'),
+      chatReference: readOptionalString(json, 'chat_reference'),
     );
   }
 
@@ -101,8 +120,14 @@ class OrderDelivery {
   static const pickedUp = 'picked_up';
   static const delivered = 'delivered';
   static const failed = 'failed';
+  static const returning = 'returning';
+  static const returned = 'returned';
+  static const platformDelivery = 'PLATFORM';
+  static const vendorOwnedDelivery = 'VENDOR_OWN';
 
   final String status;
+  final String deliveryType;
+  final String missionRef;
   final OrderRider? rider;
   final DateTime? assignedAt;
   final DateTime? arrivedAtPickupAt;
@@ -111,10 +136,26 @@ class OrderDelivery {
   final DateTime? failedAt;
   final DateTime? updatedAt;
 
+  /// The customer's chat with the current rider, while one is shown.
+  final String? chatReference;
+
   /// A rider search or ride is still under way.
   bool get isActive => rank >= 0;
   bool get isDelivered => status == delivered;
   bool get isFailed => status == failed;
+  bool get isReturning => status == returning;
+  bool get isReturned => status == returned;
+  bool get isReturn => isReturning || isReturned;
+  // The order read does not always name the delivery type; the vendor's own
+  // riders carry cvm_ mission references and Karryam riders everything else.
+  bool get isVendorOwned =>
+      deliveryType == vendorOwnedDelivery ||
+      (deliveryType.isEmpty && missionRef.startsWith('cvm_'));
+  bool get isPlatform =>
+      deliveryType == platformDelivery ||
+      (deliveryType.isEmpty && missionRef.isNotEmpty && !isVendorOwned);
+
+  bool get canShowDeliveryCode => status == pickedUp && missionRef.isNotEmpty;
 
   /// How far an active delivery has got; -1 when not active.
   int get rank => switch (status) {
@@ -140,6 +181,7 @@ class VendorOrder {
     required this.version,
     required this.lines,
     this.delivery,
+    this.scheduledFor,
   });
 
   factory VendorOrder.fromJson(Map<String, dynamic> json) => VendorOrder(
@@ -157,6 +199,7 @@ class VendorOrder {
       'lines',
     ).map(VendorOrderLine.fromJson).toList(growable: false),
     delivery: OrderDelivery.maybeFromJson(readMap(json, 'delivery')),
+    scheduledFor: readTime(json, 'scheduled_for'),
   );
 
   final String id;
@@ -172,6 +215,14 @@ class VendorOrder {
 
   /// Platform rider progress; null when there is none to show.
   final OrderDelivery? delivery;
+
+  /// When the customer asked for delivery; null means as soon as possible.
+  final DateTime? scheduledFor;
+
+  /// Scheduled for later and the shop has not started it yet.
+  bool get waitingForSlot =>
+      scheduledFor != null &&
+      const {'CREATED', 'PAID', 'SENT_TO_VENDOR'}.contains(status);
 
   bool get cancelledForNoRider =>
       status == 'CANCELLED' &&
@@ -221,27 +272,37 @@ class VendorOrder {
     _ => 0,
   };
 
-  String get statusLabel => switch (status) {
-    'CREATED' || 'PENDING_PAYMENT' => 'Confirming payment',
-    'PAID' || 'SENT_TO_VENDOR' => 'Waiting for the shop',
-    'ACCEPTED' => 'Shop accepted your order',
-    'PREPARING' => 'Being prepared',
-    'PICKING' => 'Items being picked',
-    'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' => 'Needs your decision',
-    'PACKING' => 'Being packed',
-    'READY' || 'READY_FOR_PICKUP' => 'Ready for the rider',
-    'HANDED_OVER' || 'PICKED_UP' => 'Picked up by the rider',
-    'DELIVERING' => 'On the way',
-    'DELIVERED' => 'Delivered',
-    'COMPLETED' => 'Completed',
-    'CANCELLED' =>
-      cancelledForNoRider ? 'Cancelled: no rider available' : 'Cancelled',
-    'REJECTED' => 'Declined by the shop',
-    'REFUND_PENDING' => 'Refund in progress',
-    'REFUNDED' => 'Refunded',
-    'PARTIALLY_REFUNDED' => 'Partly refunded',
-    _ => 'Processing',
-  };
+  String get statusLabel {
+    if (!isTerminal && status != 'REFUND_PENDING') {
+      if (delivery?.isReturning == true) {
+        return 'Returning to shop';
+      }
+      if (delivery?.isReturned == true) {
+        return 'Returned to shop';
+      }
+    }
+    return switch (status) {
+      'CREATED' || 'PENDING_PAYMENT' => 'Confirming payment',
+      'PAID' || 'SENT_TO_VENDOR' => 'Waiting for the shop',
+      'ACCEPTED' => 'Shop accepted your order',
+      'PREPARING' => 'Being prepared',
+      'PICKING' => 'Items being picked',
+      'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' => 'Needs your decision',
+      'PACKING' => 'Being packed',
+      'READY' || 'READY_FOR_PICKUP' => 'Ready for the rider',
+      'HANDED_OVER' || 'PICKED_UP' => 'Picked up by the rider',
+      'DELIVERING' => 'On the way',
+      'DELIVERED' => 'Delivered',
+      'COMPLETED' => 'Completed',
+      'CANCELLED' =>
+        cancelledForNoRider ? 'Cancelled: no rider available' : 'Cancelled',
+      'REJECTED' => 'Declined by the shop',
+      'REFUND_PENDING' => 'Refund in progress',
+      'REFUNDED' => 'Refunded',
+      'PARTIALLY_REFUNDED' => 'Partly refunded',
+      _ => 'Processing',
+    };
+  }
 }
 
 class ParentOrder {
@@ -344,6 +405,13 @@ class ParentOrder {
   bool get deliveryFailed =>
       vendorOrders.any((v) => !v.isTerminal && (v.delivery?.isFailed ?? false));
 
+  bool get hasReturningDelivery => vendorOrders.any(
+    (v) => !v.isTerminal && (v.delivery?.isReturning ?? false),
+  );
+  bool get hasReturnedDelivery => vendorOrders.any(
+    (v) => !v.isTerminal && (v.delivery?.isReturned ?? false),
+  );
+
   /// The most advanced rider search or ride still under way, if any.
   OrderDelivery? get activeDelivery {
     OrderDelivery? best;
@@ -373,6 +441,16 @@ class ParentOrder {
     if (vendorOrders.isEmpty) return 'Checking your order';
     if (_paymentPending) return 'Confirming payment';
     if (allDelivered) return 'Delivered';
+    if (hasReturningDelivery) {
+      return vendorOrders.length == 1
+          ? 'Returning to shop'
+          : 'Part of your order is returning to the shop';
+    }
+    if (hasReturnedDelivery) {
+      return vendorOrders.length == 1
+          ? 'Returned to shop'
+          : 'Part of your order was returned';
+    }
     if (deliveryFailed) return 'Delivery problem';
     if (activeDelivery case final delivery?) {
       return switch (delivery.status) {
@@ -416,6 +494,12 @@ class ParentOrder {
       return 'Payment has not yet been confirmed. $_riderPending';
     }
     if (allDelivered) return 'Your delivery is complete.';
+    if (hasReturningDelivery) {
+      return 'The rider is taking the undelivered order back to the shop. If you need help, report a problem below.';
+    }
+    if (hasReturnedDelivery) {
+      return 'The undelivered order is back at the shop. Check the payment section for its current status. If you need help, report a problem below.';
+    }
     if (deliveryFailed) {
       return 'Something went wrong with your delivery. We are looking into it. If you need help, report a problem below.';
     }

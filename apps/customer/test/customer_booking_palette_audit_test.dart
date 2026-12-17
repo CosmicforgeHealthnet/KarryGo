@@ -355,6 +355,11 @@ void main() {
         CommerceDomain.food,
         const CartLineRequest(itemRef: 'food-item-0', quantity: 1),
       );
+      await commerce.setReceiver(
+        CommerceDomain.food,
+        name: 'Ada Okafor',
+        phone: '+2348012345678',
+      );
       await commerce.beginCheckout(CommerceDomain.food);
       await commerce.placeOrder();
       orderId = commerce.checkout.order!.id;

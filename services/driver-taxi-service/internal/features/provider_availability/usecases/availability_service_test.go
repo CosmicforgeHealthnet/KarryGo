@@ -375,8 +375,8 @@ func TestSetAvailabilityRejectsUnknownStatus(t *testing.T) {
 }
 
 func TestHeartbeatRequiresBeingOnline(t *testing.T) {
-	// A heartbeat must not be able to put a driver back into the matching pool
-	// without passing the online gate.
+	// A heartbeat from a driver who never went online (durable state is
+	// OFFLINE) must still be refused, even with the auto-recovery path.
 	providers, vehicles := readyDriver()
 	svc := newSvc(newFakeStore(), providers, vehicles)
 
@@ -386,10 +386,84 @@ func TestHeartbeatRequiresBeingOnline(t *testing.T) {
 	if err == nil {
 		t.Fatal("a heartbeat from an offline driver must be refused")
 	}
-	// The driver app recognises this code to re-establish availability.
 	var appErr *apperrors.Error
 	if !errors.As(err, &appErr) || appErr.Code != CodeNotOnline {
 		t.Fatalf("want code %s, got %v", CodeNotOnline, err)
+	}
+}
+
+func TestHeartbeatRecoversExpiredKeyWhenDurablyAvailable(t *testing.T) {
+	// When Android suspends the app past the online TTL, the Redis key
+	// expires but the Postgres operational state stays AVAILABLE. The
+	// heartbeat should auto-recover instead of returning 400.
+	providers, vehicles := readyDriver()
+	store := newFakeStore()
+	opStates := newFakeOperationalStates()
+	svc := NewAvailabilityService(store, opStates, providers, vehicles, newFakeMarkets(), 90*time.Second)
+	ctx := context.Background()
+
+	// Go online (sets both Redis and operational state).
+	if _, err := svc.SetAvailability(ctx, SetAvailabilityInput{
+		ProviderID: "driver-1", Status: "online", Lat: lagosLat, Lng: lagosLng,
+	}); err != nil {
+		t.Fatalf("SetAvailability: %v", err)
+	}
+
+	// Simulate the Redis key expiring (app was backgrounded).
+	delete(store.statuses, "driver-1")
+
+	// The heartbeat should recover, not return 400.
+	state, err := svc.Heartbeat(ctx, SetAvailabilityInput{
+		ProviderID: "driver-1", Lat: lagosLat, Lng: lagosLng,
+	}, false)
+	if err != nil {
+		t.Fatalf("heartbeat should recover expired key, got: %v", err)
+	}
+	if !state.Online {
+		t.Fatal("recovered heartbeat should report online")
+	}
+
+	// The Redis key should be re-established.
+	if _, ok := store.statuses["driver-1"]; !ok {
+		t.Fatal("recovery should re-establish the Redis key")
+	}
+}
+
+func TestHeartbeatRecoversExpiredKeyMidTrip(t *testing.T) {
+	// A driver mid-trip whose key expired should also be recovered, but
+	// should NOT be discoverable (hidden from matching).
+	providers, vehicles := readyDriver()
+	store := newFakeStore()
+	opStates := newFakeOperationalStates()
+	svc := NewAvailabilityService(store, opStates, providers, vehicles, newFakeMarkets(), 90*time.Second)
+	ctx := context.Background()
+
+	// Go online then transition to ON_TRIP.
+	if _, err := svc.SetAvailability(ctx, SetAvailabilityInput{
+		ProviderID: "driver-1", Status: "online", Lat: lagosLat, Lng: lagosLng,
+	}); err != nil {
+		t.Fatalf("SetAvailability: %v", err)
+	}
+	current := opStates.byProvider["driver-1"]
+	opStates.byProvider["driver-1"] = availabilitymodels.State{
+		ProviderID: "driver-1", Current: availabilitymodels.StateOnTrip,
+		Version: current.Version,
+	}
+
+	// Simulate the Redis key expiring.
+	delete(store.statuses, "driver-1")
+
+	state, err := svc.Heartbeat(ctx, SetAvailabilityInput{
+		ProviderID: "driver-1", Lat: lagosLat, Lng: lagosLng,
+	}, true)
+	if err != nil {
+		t.Fatalf("heartbeat should recover mid-trip, got: %v", err)
+	}
+	if !state.Online {
+		t.Fatal("recovered mid-trip heartbeat should report online")
+	}
+	if state.HeartbeatSeconds != OnTripHeartbeatSeconds {
+		t.Fatalf("mid-trip heartbeat cadence should be %d, got %d", OnTripHeartbeatSeconds, state.HeartbeatSeconds)
 	}
 }
 
@@ -494,6 +568,68 @@ func TestCheckAvailabilityFallbackStillAppliesRadius(t *testing.T) {
 	}
 }
 
+// Regression: CheckAvailability used to search the resolved zone's own
+// match_radius_km instead of the matcher's radius. A zone circle is deliberately
+// much larger than a match radius -- Lagos Mainland is 25km against a 10km
+// matcher default -- so the passenger was told a driver was available and the
+// ride then failed with "No driver was found nearby." once the search window
+// expired. The count must come from the radius the matcher will actually use.
+//
+// The driver here sits 18km from the pickup: inside the 25km zone (so they can
+// go online and the pickup resolves), outside the 10km matcher radius.
+func TestCheckAvailabilityUsesMatchRadiusNotZoneRadius(t *testing.T) {
+	const (
+		zoneRadiusKm  = 25.0
+		matchRadiusKm = 10.0
+	)
+	// ~18km east of the zone centre.
+	driverLat, driverLng := lagosLat, lagosLng+0.1627
+
+	for _, tc := range []struct {
+		name        string
+		nearbyEmpty bool
+	}{
+		{name: "index", nearbyEmpty: false},
+		{name: "scan fallback", nearbyEmpty: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			providers, vehicles := readyDriver()
+			store := newFakeStore()
+			store.nearbyEmpty = tc.nearbyEmpty
+
+			markets := newFakeMarkets()
+			markets.zone.RadiusKm = zoneRadiusKm
+			svc := NewAvailabilityService(store, newFakeOperationalStates(), providers, vehicles, markets, 90*time.Second)
+			ctx := context.Background()
+
+			if _, err := svc.SetAvailability(ctx, SetAvailabilityInput{
+				ProviderID: "driver-1", Status: "online", Lat: driverLat, Lng: driverLng,
+			}); err != nil {
+				t.Fatalf("the driver is inside the zone and must be able to go online: %v", err)
+			}
+
+			got, err := svc.CheckAvailability(ctx, geo.Point{Lat: lagosLat, Lng: lagosLng}, matchRadiusKm)
+			if err != nil {
+				t.Fatalf("CheckAvailability: %v", err)
+			}
+			if got.Available || got.Count != 0 {
+				t.Fatalf("a driver 18km away is outside the %.0fkm match radius and must not be reported available, got %+v", matchRadiusKm, got)
+			}
+
+			// Sanity: the same driver IS available once the caller asks with a
+			// radius that genuinely reaches them, so the test above is pinning
+			// the radius in use and not a dead code path.
+			reachable, err := svc.CheckAvailability(ctx, geo.Point{Lat: lagosLat, Lng: lagosLng}, 20)
+			if err != nil {
+				t.Fatalf("CheckAvailability: %v", err)
+			}
+			if !reachable.Available || reachable.Count != 1 {
+				t.Fatalf("a 20km radius should reach an 18km driver, got %+v", reachable)
+			}
+		})
+	}
+}
+
 func TestCheckAvailabilityWithoutPickupAsksIfServiceIsLive(t *testing.T) {
 	providers, vehicles := readyDriver()
 	store := newFakeStore()
@@ -535,5 +671,53 @@ func TestGoingOfflineRemovesDriverFromAvailability(t *testing.T) {
 	}
 	if result.Available {
 		t.Fatal("an offline driver must not be bookable")
+	}
+}
+
+type fakePresence struct {
+	touches int
+	gap     time.Duration
+	err     error
+}
+
+func (f *fakePresence) TouchPresence(_ context.Context, _ string, maxGap time.Duration) error {
+	f.touches++
+	f.gap = maxGap
+	return f.err
+}
+
+func TestPresenceIsRecordedOnEveryContactAndNeverBlocksOne(t *testing.T) {
+	providers, vehicles := readyDriver()
+	store := newFakeStore()
+	// Recording always fails here: the driver must stay online regardless.
+	presence := &fakePresence{err: context.DeadlineExceeded}
+	svc := NewAvailabilityService(store, newFakeOperationalStates(), providers, vehicles, newFakeMarkets(), 90*time.Second).
+		WithPresence(presence)
+	ctx := context.Background()
+	at := SetAvailabilityInput{ProviderID: "driver-1", Status: "online", Lat: lagosLat, Lng: lagosLng}
+
+	if _, err := svc.SetAvailability(ctx, at); err != nil {
+		t.Fatalf("going online: %v", err)
+	}
+	if _, err := svc.Heartbeat(ctx, at, false); err != nil {
+		t.Fatalf("heartbeat: %v", err)
+	}
+	delete(store.statuses, "driver-1")
+	if _, err := svc.Heartbeat(ctx, at, false); err != nil {
+		t.Fatalf("recovering heartbeat: %v", err)
+	}
+	if presence.touches != 3 || presence.gap != 90*time.Second {
+		t.Fatalf("touches=%d gap=%v, want 3 and the online TTL", presence.touches, presence.gap)
+	}
+
+	at.Status = "offline"
+	if _, err := svc.SetAvailability(ctx, at); err != nil {
+		t.Fatalf("going offline: %v", err)
+	}
+	if _, err := svc.Heartbeat(ctx, at, false); err == nil {
+		t.Fatal("heartbeat after going offline should be refused")
+	}
+	if presence.touches != 3 {
+		t.Fatalf("touches=%d after going offline, want still 3", presence.touches)
 	}
 }

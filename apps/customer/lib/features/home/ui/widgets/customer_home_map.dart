@@ -166,7 +166,11 @@ class _LocateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
+      color: customerColor(
+        context,
+        CustomerFigmaColors.primary,
+        role: CustomerColorRole.surface,
+      ),
       shape: const CircleBorder(),
       elevation: 4,
       child: InkWell(
@@ -180,7 +184,11 @@ class _LocateButton extends StatelessWidget {
                   padding: EdgeInsets.all(14),
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: customerColor(context, Colors.white, role: CustomerColorRole.surface),
+                    color: customerColor(
+                      context,
+                      Colors.white,
+                      role: CustomerColorRole.surface,
+                    ),
                   ),
                 )
               : Icon(

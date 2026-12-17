@@ -18,6 +18,7 @@ void main() {
     'Damage and discrepancy evidence stays bound to exact parcels and blocks pickup',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
+      AppModeConfig.instance.resetMemoryForTesting();
       await AppModeConfig.instance.setMode(AppMode.mock);
       final api = ProviderOperationsApi(
         origin: 'https://dispatch.test',

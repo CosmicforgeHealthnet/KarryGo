@@ -144,7 +144,7 @@ class _DriverMapState extends State<DriverMap> {
       ),
       onMapCreated: (controller) => _map = controller,
       myLocationEnabled: _position != null,
-      myLocationButtonEnabled: false,
+      myLocationButtonEnabled: true,
       zoomControlsEnabled: false,
       mapToolbarEnabled: false,
       style: colors.dark
@@ -155,7 +155,10 @@ class _DriverMapState extends State<DriverMap> {
           Marker(
             markerId: const MarkerId('pickup'),
             position: LatLng(pickup.lat, pickup.lng),
-            infoWindow: InfoWindow(title: 'Pickup', snippet: pickup.address),
+            infoWindow: InfoWindow(
+              title: 'Customer pickup point',
+              snippet: pickup.address,
+            ),
             icon: BitmapDescriptor.defaultMarkerWithHue(
               BitmapDescriptor.hueCyan,
             ),

@@ -7,7 +7,6 @@ import 'package:dispatch_provider/features/account_setup/ui/profile_details_scre
 import 'package:dispatch_provider/features/account_setup/ui/operation_mode_screen.dart';
 import 'package:dispatch_provider/features/onboarding/ui/onboarding_screen.dart';
 import 'package:dispatch_provider/features/profile/mock/profile_mock.dart';
-import 'package:dispatch_provider/shared/widgets/mock_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -159,24 +158,6 @@ void main() {
       await advance(tester);
       expect(find.byType(EmergencyContactScreen), findsOneWidget);
       expect(ProfileMock.profile.fullName, 'Tobi Adeyemi');
-      await tester.pumpWidget(const SizedBox());
-      await advance(tester);
-    },
-  );
-
-  testWidgets(
-    'data source offers explicit intro, prefilled onboarding and dashboard choices',
-    (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: MockBadge())),
-      );
-      await tester.tap(find.byKey(const Key('data-mode-button')));
-      await advance(tester);
-      await tester.tap(find.byType(DropdownButtonFormField<MockEntry>));
-      await advance(tester);
-      expect(find.text('Introduction'), findsWidgets);
-      expect(find.text('Onboarding \u00b7 prefilled'), findsOneWidget);
-      expect(find.text('Dashboard \u00b7 skip setup'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await advance(tester);
     },

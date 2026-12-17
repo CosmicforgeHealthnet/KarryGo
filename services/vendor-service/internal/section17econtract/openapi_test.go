@@ -27,6 +27,7 @@ const (
 	specPath                = "../../docs/openapi/section17e-parent-vendor-orders.openapi.json"
 	section18SpecPath       = "../../docs/openapi/section18-vendor-order-lifecycle.openapi.json"
 	commerceSupportSpecPath = "../../docs/openapi/commerce-support-cases.openapi.json"
+	commerceReviewsSpecPath = "../../docs/openapi/commerce-order-reviews.openapi.json"
 )
 
 type document struct {
@@ -152,6 +153,23 @@ func specRoutes(t *testing.T) map[string]bool {
 			}
 		}
 	}
+	// Customer ratings of a delivered order extend the same customer and Vendor
+	// order route helpers with four review operations.
+	raw, err = os.ReadFile(commerceReviewsSpecPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reviews document
+	if err = json.Unmarshal(raw, &reviews); err != nil {
+		t.Fatal(err)
+	}
+	for path, methods := range reviews.Paths {
+		for method := range methods {
+			if method == "get" || method == "post" || method == "put" || method == "patch" || method == "delete" {
+				out[strings.ToUpper(method)+" "+path] = true
+			}
+		}
+	}
 	return out
 }
 
@@ -169,8 +187,9 @@ func TestSection17ERoutesEqualTheContract(t *testing.T) {
 
 	// Section 17's routes plus Section 18 lifecycle and Shop picking evidence
 	// routes, including the root-mounted authenticated logistics ingress.
-	if len(code) != 45 {
-		t.Fatalf("shared order routes=%d want 45: %v", len(code), sorted(code))
+	// Plus the four order review routes.
+	if len(code) != 49 {
+		t.Fatalf("shared order routes=%d want 49: %v", len(code), sorted(code))
 	}
 	if strings.Join(sorted(code), "\n") != strings.Join(sorted(spec), "\n") {
 		t.Fatalf("code/spec drift\ncode=%v\nspec=%v", sorted(code), sorted(spec))

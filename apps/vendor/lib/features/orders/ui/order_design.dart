@@ -203,8 +203,8 @@ class OrderHero extends StatelessWidget {
     final hint = switch (order['status']) {
       'CREATED' ||
       'PAID' ||
-      'SENT_TO_VENDOR' => 'Review the items and choose how to proceed.',
-      'ACCEPTED' => 'Your order is accepted. Preparation is next.',
+      'SENT_TO_VENDOR' => 'Accept this order to confirm you can fulfil it.',
+      'ACCEPTED' => 'Order accepted. Start preparing when a rider is assigned.',
       'PREPARING' => 'Keep this order moving through preparation.',
       'PICKING' => 'Check availability as you collect each item.',
       'PACKING' => 'The order is packed. Prepare it for collection.',

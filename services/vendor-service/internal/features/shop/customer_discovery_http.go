@@ -29,9 +29,12 @@ const (
 )
 
 type CustomerSellability struct {
-	Sellable          bool      `json:"sellable"`
-	ReasonCode        string    `json:"reason_code,omitempty"`
-	StockState        string    `json:"stock_state"`
+	Sellable   bool   `json:"sellable"`
+	ReasonCode string `json:"reason_code,omitempty"`
+	StockState string `json:"stock_state"`
+	// OnlyLeft is set only when a counted item is running low, so a shopper
+	// sees "Only 2 left" without the branch's full stock being exposed.
+	OnlyLeft          *int64    `json:"only_left,omitempty"`
 	CatalogueRevision int64     `json:"catalogue_revision"`
 	InventoryRevision int64     `json:"inventory_revision"`
 	EvaluatedAt       time.Time `json:"evaluated_at"`
@@ -40,7 +43,7 @@ type CustomerSellability struct {
 type CustomerDiscoveryItem struct {
 	MediaRefs          []string                  `json:"media_refs"`
 	ImageURLs          []string                  `json:"image_urls"`
-	CategoryRef      string                    `json:"category_ref"`
+	CategoryRef        string                    `json:"category_ref"`
 	CategoryName       string                    `json:"category_name"`
 	ProductRef         string                    `json:"product_ref"`
 	ProductName        string                    `json:"product_name"`
@@ -95,6 +98,7 @@ func CustomerViewOf(item DiscoveryItem) CustomerDiscoveryItem {
 		Sellability: CustomerSellability{
 			Sellable: item.Sellability.Sellable, ReasonCode: item.Sellability.ReasonCode,
 			StockState:        customerStockState(item.Sellability),
+			OnlyLeft:          customerOnlyLeft(item.Sellability),
 			CatalogueRevision: item.Sellability.CatalogueRevision,
 			InventoryRevision: item.Sellability.InventoryRevision,
 			EvaluatedAt:       item.Sellability.EvaluatedAt,
@@ -202,4 +206,15 @@ func RegisterCustomerDiscoveryRoutes(group *gin.RouterGroup, handler *InventoryI
 	routes := group.Group("/shop/branches/:branchId", chain...)
 	routes.GET("/catalogue", handler.customerCatalogue)
 	routes.GET("/products/:productId", handler.customerProduct)
+}
+
+// CustomerLowStockThreshold is the most a customer is ever told is left.
+const CustomerLowStockThreshold = 5
+
+func customerOnlyLeft(result SellabilityResult) *int64 {
+	left := result.Availability.PhysicalAvailable
+	if !result.Sellable || result.StockUntracked || left <= 0 || left > CustomerLowStockThreshold {
+		return nil
+	}
+	return &left
 }

@@ -31,6 +31,7 @@ tmp/
 # Secrets / service account credentials
 credentials/
 *firebase*.json
+SIGNING-KEYS.md
 
 # Local generated executables
 services/customer-service/cmd.exe

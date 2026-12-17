@@ -24,6 +24,7 @@ import (
 	"cosmicforge/logistics/shared/go/apperrors"
 	sharedauth "cosmicforge/logistics/shared/go/auth"
 	"cosmicforge/logistics/shared/go/httpx"
+	"cosmicforge/logistics/shared/go/logging"
 )
 
 const maxOrderCommandBody = 8 << 10
@@ -157,6 +158,9 @@ func orderHTTPError(err error) error {
 	case errors.Is(err, ErrDeliveryVerificationRequired):
 		return apperrors.New(409, "delivery_verification_required",
 			"Open delivery details. The assigned delivery person must verify receipt using the customer's delivery code.", err)
+	case errors.Is(err, ErrScheduledNotYet):
+		return apperrors.New(409, "scheduled_not_yet",
+			"This is a scheduled order. You can accept it from one hour before the delivery time.", err)
 	case errors.Is(err, ErrAwaitingProvider):
 		return apperrors.New(409, "waiting_for_rider",
 			"No rider has accepted this order yet. Start preparing once a rider is assigned.", err)
@@ -299,6 +303,7 @@ func (h *Handler) createOrder(c *gin.Context) {
 		c.Request.Context(), customerID, c.Param("quoteId"), request.QuoteFingerprint,
 	)
 	if err != nil {
+		logQuoteNotOrderableFailure(c, err)
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
@@ -428,6 +433,7 @@ func (h *Handler) startPayment(c *gin.Context) {
 		c.Request.Context(), customerID, c.Param("quoteId"), request.QuoteFingerprint,
 	)
 	if err != nil {
+		logQuoteNotOrderableFailure(c, err)
 		httpx.RespondError(c, orderHTTPError(err))
 		return
 	}
@@ -437,6 +443,17 @@ func (h *Handler) startPayment(c *gin.Context) {
 		"order":   order,
 		"payment": operation,
 	}})
+}
+
+func logQuoteNotOrderableFailure(c *gin.Context, err error) {
+	if !errors.Is(err, ErrQuoteNotOrderable) {
+		return
+	}
+	logging.Structured("warn", "commerce_quote_not_orderable", map[string]any{
+		"request_id": httpx.LogRequestID(c),
+		"route":      c.FullPath(),
+		"reason":     QuoteNotOrderableReason(err),
+	})
 }
 
 func (h *Handler) getPayment(c *gin.Context) {
@@ -658,6 +675,9 @@ func RegisterCustomerRoutes(
 	group.POST("/orders/:orderId/support-cases", handler.createCustomerSupportCase)
 	group.GET("/orders/:orderId/support-cases", handler.listCustomerSupportCases)
 	group.GET("/orders/:orderId/support-cases/:caseRef", handler.getCustomerSupportCase)
+	group.POST("/orders/:orderId/reviews", handler.submitReview)
+	group.GET("/orders/:orderId/reviews", handler.listOrderReviews)
+	group.GET("/branch-ratings", handler.branchRatings)
 	// A payment-capable order deployment is also the only deployment in which
 	// a commercial change can complete. The handler still fails closed with a
 	// dependency error if the quote authority was not wired, while the route
@@ -701,6 +721,7 @@ func RegisterVendorRoutes(root *gin.RouterGroup, service *Service, enabled bool,
 		group.Use(idempotency.CommandMiddleware(idempotencyStores[0]))
 	}
 	group.GET("", handler.listVendorOrders)
+	group.GET("/reviews", handler.listVendorReviews)
 	group.GET("/:vendorOrderId", handler.getVendorOrder)
 	group.POST("/:vendorOrderId/support-cases", handler.createVendorSupportCase)
 	group.GET("/:vendorOrderId/support-cases", handler.listVendorSupportCases)

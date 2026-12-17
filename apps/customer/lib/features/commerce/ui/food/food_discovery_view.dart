@@ -166,7 +166,7 @@ class _FoodDiscoveryViewState extends State<FoodDiscoveryView> {
               ),
               if (list.storefronts.isNotEmpty)
                 Text(
-                  '${stores.length} places',
+                  "${stores.length} ${stores.length == 1 ? 'store' : 'stores'}",
                   style: customerTextStyle(
                     context,
                     journeyBody,

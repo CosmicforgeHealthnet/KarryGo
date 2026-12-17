@@ -92,7 +92,7 @@ class ProviderProfileApi {
   }) async {
     try {
       final uri = config.uri('/api/v1/provider/me');
-        final requestBody = {
+      final requestBody = {
         'full_name': ?fullName,
         'email': ?email,
         'state': ?state,
@@ -307,49 +307,47 @@ class ProviderProfileApi {
   }
 
   Future<ApiResult<ProviderProfile>> uploadAvatar({
-  required String accessToken,
-  required String filePath,
-}) async {
-  try {
-    final uri = config.uri('/api/v1/provider/me/avatar');
+    required String accessToken,
+    required String filePath,
+  }) async {
+    try {
+      final uri = config.uri('/api/v1/provider/me/avatar');
 
-    // Detect MIME type from extension — backend REQUIRES image/jpeg or
-    // image/png on the multipart part.
-    final ext = filePath.split('.').last.toLowerCase();
-    final mediaType = switch (ext) {
-      'png' => MediaType('image', 'png'),
-      _ => MediaType('image', 'jpeg'),
-    };
+      // Detect MIME type from extension — backend REQUIRES image/jpeg or
+      // image/png on the multipart part.
+      final ext = filePath.split('.').last.toLowerCase();
+      final mediaType = switch (ext) {
+        'png' => MediaType('image', 'png'),
+        _ => MediaType('image', 'jpeg'),
+      };
 
-    final multipartFile = await http.MultipartFile.fromPath(
-      'avatar',
-      filePath,
-      contentType: mediaType,   // ← the fix
-    );
+      final multipartFile = await http.MultipartFile.fromPath(
+        'avatar',
+        filePath,
+        contentType: mediaType, // ← the fix
+      );
 
-    final request = http.MultipartRequest('POST', uri)
-      ..headers['Authorization'] = 'Bearer $accessToken'
-      ..files.add(multipartFile);
+      final request = http.MultipartRequest('POST', uri)
+        ..headers['Authorization'] = 'Bearer $accessToken'
+        ..files.add(multipartFile);
 
-    final streamed = await _client
-        .send(request)
-        .timeout(const Duration(seconds: 30));
-    final response = await http.Response.fromStream(streamed);
+      final streamed = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 30));
+      final response = await http.Response.fromStream(streamed);
 
-    print('[AVATAR] status=${response.statusCode} body=${response.body}');
-
-    final Map<String, dynamic> body = jsonDecode(response.body);
-    if (response.statusCode == 200 && body['success'] == true) {
-      final data = body['data'] as Map<String, dynamic>;
-      return ApiSuccess(ProviderProfile.fromJson(data));
+      final Map<String, dynamic> body = jsonDecode(response.body);
+      if (response.statusCode == 200 && body['success'] == true) {
+        final data = body['data'] as Map<String, dynamic>;
+        return ApiSuccess(ProviderProfile.fromJson(data));
+      }
+      return ApiFailure(
+        ApiException.fromErrorEnvelope(body, statusCode: response.statusCode),
+      );
+    } on ApiException catch (e) {
+      return ApiFailure(e);
+    } catch (e) {
+      return ApiFailure(ApiException.network(e));
     }
-    return ApiFailure(
-      ApiException.fromErrorEnvelope(body, statusCode: response.statusCode),
-    );
-  } on ApiException catch (e) {
-    return ApiFailure(e);
-  } catch (e) {
-    return ApiFailure(ApiException.network(e));
   }
-}
 }

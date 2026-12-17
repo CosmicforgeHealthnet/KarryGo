@@ -89,10 +89,26 @@ class AvailabilityController extends ChangeNotifier {
   void _startLocationUpdates() {
     _positionSub?.cancel();
 
-    const settings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 10,
-    );
+    // A visible foreground service keeps the online session discoverable
+    // while the rider switches apps or locks the screen. Going offline
+    // cancels this subscription and stops the service.
+    final LocationSettings settings =
+        defaultTargetPlatform == TargetPlatform.android
+        ? AndroidSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 10,
+            intervalDuration: const Duration(seconds: 10),
+            foregroundNotificationConfig: const ForegroundNotificationConfig(
+              notificationTitle: 'KarryGo Driver is online',
+              notificationText:
+                  'Location is active for delivery requests and trips.',
+              enableWakeLock: true,
+            ),
+          )
+        : const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 10,
+          );
 
     _positionSub = Geolocator.getPositionStream(locationSettings: settings)
         .listen(
@@ -228,6 +244,8 @@ class AvailabilityController extends ChangeNotifier {
         _debugLog('[AVAIL] loaded: status=${data.status}');
         if (data.isOnline && _positionSub == null) {
           _startLocationUpdates();
+        } else if (!data.isOnline) {
+          _stopLocationUpdates();
         }
       },
       failure: (error) {
@@ -250,8 +268,9 @@ class AvailabilityController extends ChangeNotifier {
     var position = _lastPosition;
     if (position == null) {
       try {
-        position = await Geolocator.getCurrentPosition()
-            .timeout(const Duration(seconds: 10));
+        position = await Geolocator.getCurrentPosition().timeout(
+          const Duration(seconds: 10),
+        );
       } catch (_) {
         return 'We need your location to know which area this price is for.';
       }
@@ -409,6 +428,7 @@ class AvailabilityController extends ChangeNotifier {
         _debugLog('[AVAIL] now offline: status=${data.status}');
       },
       failure: (error) {
+        if (isOnline) _startLocationUpdates();
         _errorMessage = error.message;
         _debugLog(
           '[AVAIL] goOffline failed: ${error.message} code=${error.code}',
@@ -449,6 +469,64 @@ class AvailabilityController extends ChangeNotifier {
   }
 
   // ── Location ──────────────────────────────────────────────────────────────
+
+  Future<String?> refreshLocation() async {
+    if (AppModeConfig.instance.isMock) return null;
+    try {
+      final permissionError = await _ensureLocationPermission();
+      if (permissionError != null) return permissionError;
+      // Show the phone's last known position at once, then ask for a fresh
+      // fix. Indoors a strict high-accuracy fix often never arrives, so a
+      // fresh fix that times out falls back to the last known one.
+      final known = await Geolocator.getLastKnownPosition();
+      if (known != null && _lastLocation == null) {
+        _lastPosition = known;
+        _lastLocation = ProviderLocation(
+          lat: known.latitude,
+          lng: known.longitude,
+          heading: known.heading,
+          speed: known.speed,
+          accuracy: known.accuracy,
+          updatedAt: known.timestamp,
+        );
+        notifyListeners();
+      }
+      Position pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 25),
+          ),
+        );
+      } catch (_) {
+        if (known == null) rethrow;
+        pos = known;
+      }
+      _lastPosition = pos;
+      _lastLocation = ProviderLocation(
+        lat: pos.latitude,
+        lng: pos.longitude,
+        heading: pos.heading,
+        speed: pos.speed,
+        accuracy: pos.accuracy,
+        updatedAt: pos.timestamp,
+      );
+      notifyListeners();
+      if (!isOnline) return null;
+      final result = await sendLocation(
+        lat: pos.latitude,
+        lng: pos.longitude,
+        heading: pos.heading,
+        speed: pos.speed,
+        accuracy: pos.accuracy,
+        observedAt: pos.timestamp,
+      );
+      return result.when(success: (_) => null, failure: (e) => e.message);
+    } catch (_) {
+      return 'Could not get your location. Check Location is on and try again.';
+    }
+  }
 
   Future<ApiResult<ProviderLocation>> sendLocation({
     required double lat,
@@ -560,7 +638,7 @@ class AvailabilityController extends ChangeNotifier {
       success: (loc) {
         _lastLocation = loc;
         notifyListeners();
-        _debugLog('[LOCATION] loaded: lat=${loc.lat} lng=${loc.lng}');
+        _debugLog('[LOCATION] saved location loaded');
       },
       failure: (error) {
         _debugLog('[LOCATION] loadLocation failed: ${error.message}');

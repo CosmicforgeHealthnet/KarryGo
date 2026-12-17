@@ -1,3 +1,5 @@
+import '../../delivery/ui/vendor_missions_screen.dart';
+import '../../chat/ui/order_chat_section.dart';
 import '../../readiness/ui/order_readiness_screen.dart';
 import '../../../core/ui/vendor_toast.dart';
 import '../../../core/ui/premium_loading.dart';
@@ -45,6 +47,38 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   void _update() {
     if (c.changed) widget.onChanged();
     if (mounted) setState(() {});
+    _checkPickup();
+  }
+
+  // The rider's pickup is verified once: after that the verify action is
+  // replaced by its outcome instead of staying on the screen.
+  String? _pickupStatus;
+  String? _pickupCheckedFor;
+
+  Future<void> _checkPickup() async {
+    final order = c.order;
+    final mission = order?['logistics_mission_ref']?.toString() ?? '';
+    final key = '${order?['status']}:$mission';
+    if (order == null ||
+        mission.isEmpty ||
+        !const ['READY', 'READY_FOR_PICKUP'].contains(order['status']) ||
+        _pickupCheckedFor == key) {
+      return;
+    }
+    _pickupCheckedFor = key;
+    try {
+      final response = await widget.runtime.backend.handoverApi
+          .getCommerceOrdersVendorOrderIdMissionsMissionIdHandoverStage(
+            vendorOrderId: widget.id,
+            missionId: mission,
+            stage: 'PICKUP',
+          );
+      if (mounted) {
+        setState(() => _pickupStatus = response.object['status']?.toString());
+      }
+    } catch (_) {
+      // The verify sheet reports read problems; the button stays available.
+    }
   }
 
   @override
@@ -54,13 +88,22 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     super.dispose();
   }
 
-  List<OrderAction> get actions =>
-      c.order == null ? [] : availableOrderActions(c.order!);
+  List<OrderAction> get actions => c.order == null
+      ? []
+      : availableOrderActions(c.order!)
+            .where(
+              (a) =>
+                  !orderWaitingForSlot(c.order) ||
+                  !const {'accept', 'preparing'}.contains(a.route),
+            )
+            .toList();
   OrderAction? get primary {
     final preferred = switch (c.order?['status']) {
       'CREATED' || 'PAID' || 'SENT_TO_VENDOR' => 'accept',
       'ACCEPTED' => c.order?['domain'] == 'SHOP' ? 'picking' : 'preparing',
-      'PREPARING' => c.order?['domain'] == 'SHOP' ? 'picking' : 'ready',
+      // Food goes straight from preparing to ready for pickup.
+      'PREPARING' =>
+        c.order?['domain'] == 'SHOP' ? 'picking' : 'ready-for-pickup',
       'PICKING' => 'pack',
       'PACKING' => 'ready-for-pickup',
       'READY' || 'READY_FOR_PICKUP' => 'pickup',
@@ -69,7 +112,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       'DELIVERED' => 'complete',
       _ => '',
     };
-    return actions.where((a) => a.route == preferred).firstOrNull;
+    // One clear next step: the expected one, else the first valid move so an
+    // order in an unusual state is never left without a way forward.
+    return actions.where((a) => a.route == preferred).firstOrNull ??
+        actions.where((a) => !a.destructive).firstOrNull;
   }
 
   bool _presenting = false;
@@ -462,6 +508,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
     );
     if (changed == true && mounted) {
+      setState(() => _pickupStatus = 'CONSUMED');
       c.changed = true;
       widget.onChanged();
       await c.load();
@@ -492,7 +539,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Widget build(BuildContext context) {
     final order = c.order;
     final destructive = actions.where((a) => a.destructive).toList();
-    final other = actions.where((a) => !a.destructive && a != primary).toList();
     return PopScope(
       canPop: !c.busy,
       child: Scaffold(
@@ -540,7 +586,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '#${widget.id}',
+                              '#${shortOrderId(widget.id)}',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -595,6 +641,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           ),
                           child: OrderHero(order: order),
                         ),
+                        if (orderScheduledFor(order) case final at?
+                            when orderWaitingForSlot(order))
+                          _ScheduledNote(
+                            at: at,
+                            acceptFrom: orderAcceptFrom(order)!,
+                          ),
                         OrderSection(
                           title: 'Items in this order',
                           icon: order['domain'] == 'SHOP'
@@ -686,6 +738,52 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             ),
                           ),
                         if (order['delivery_responsibility'] ==
+                                'VENDOR_OWN_DELIVERY' &&
+                            ![
+                              'COMPLETED',
+                              'CANCELLED',
+                              'REJECTED',
+                              'DELIVERED',
+                            ].contains(order['status']))
+                          OrderSection(
+                            title: 'Your shop handles delivery',
+                            icon: Icons.delivery_dining_outlined,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Use your own delivery person. Assign them in delivery details and verify receipt with the customer?s delivery code.',
+                                ),
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  icon: const Icon(Icons.arrow_forward_rounded),
+                                  label: const Text('Manage delivery'),
+                                  onPressed: c.busy || c.loading
+                                      ? null
+                                      : () async {
+                                          final mission =
+                                              order['effective_logistics_mission_ref'] ??
+                                              order['logistics_mission_ref'];
+                                          await Navigator.push(
+                                            context,
+                                            setupRoute<void>(
+                                              VendorMissionsScreen(
+                                                runtime: widget.runtime,
+                                                id:
+                                                    mission is String &&
+                                                        mission.isNotEmpty
+                                                    ? mission
+                                                    : null,
+                                              ),
+                                            ),
+                                          );
+                                          if (mounted) await c.load();
+                                        },
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (order['delivery_responsibility'] ==
                                 'PLATFORM_LOGISTICS' &&
                             [
                               'READY',
@@ -703,7 +801,20 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 const Text(
                                   'The delivery provider controls collection and delivery progress. Refresh for the latest update.',
                                 ),
-                                if (order['status'] == 'READY' &&
+                                if (_pickupStatus == 'CONSUMED')
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 14),
+                                    child: Text(
+                                      'Pickup verified. The rider has your order.',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  )
+                                else if (const [
+                                      'READY',
+                                      'READY_FOR_PICKUP',
+                                    ].contains(order['status']) &&
                                     order['logistics_mission_ref']
                                             ?.toString()
                                             .isNotEmpty ==
@@ -718,35 +829,40 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                         Icons.verified_user_outlined,
                                       ),
                                       label: const Text(
-                                        'Verify pickup handover',
+                                        "Verify the rider's pickup code",
                                       ),
                                     ),
                                   ),
                               ],
                             ),
                           ),
-                        OrderSection(
-                          title: 'Preparation',
-                          icon: Icons.soup_kitchen_outlined,
-                          child: OutlinedButton.icon(
-                            onPressed: c.busy || c.loading || c.stale
-                                ? null
-                                : () async {
-                                    await Navigator.push(
-                                      context,
-                                      setupRoute<void>(
-                                        OrderReadinessScreen(
-                                          runtime: widget.runtime,
-                                          order: order,
+                        if (['ACCEPTED', 'PREPARING'].contains(order['status']))
+                          OrderSection(
+                            title: 'Food preparation',
+                            icon: Icons.soup_kitchen_outlined,
+                            child: OutlinedButton.icon(
+                              onPressed: c.busy || c.loading || c.stale
+                                  ? null
+                                  : () async {
+                                      await Navigator.push(
+                                        context,
+                                        setupRoute<void>(
+                                          OrderReadinessScreen(
+                                            runtime: widget.runtime,
+                                            order: order,
+                                          ),
                                         ),
-                                      ),
-                                    );
-                                    if (mounted) await c.load();
-                                  },
-                            icon: const Icon(Icons.timelapse_rounded),
-                            label: const Text('Preparation and ready time'),
+                                      );
+                                      if (mounted) await c.load();
+                                    },
+                              icon: const Icon(Icons.timelapse_rounded),
+                              label: const Text(
+                                'Set ready time or report a delay',
+                              ),
+                            ),
                           ),
-                        ),
+                        if (widget.runtime.chat case final hub?)
+                          OrderChatSection(hub: hub, vendorOrderId: widget.id),
                         OrderSection(
                           title: 'Order support',
                           icon: Icons.support_agent_rounded,
@@ -766,16 +882,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             label: const Text('Reports and issues'),
                           ),
                         ),
-                        if (other.isNotEmpty)
-                          OrderSection(
-                            title: 'Available actions',
-                            icon: Icons.touch_app_outlined,
-                            child: Column(
-                              children: [
-                                for (final action in other) _actionRow(action),
-                              ],
-                            ),
-                          ),
                       ],
                     ],
                   ),
@@ -851,54 +957,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   bool _can(OrderAction action) =>
       c.can('/api/v1/vendor/commerce/orders/{vendorOrderId}/${action.route}');
-  Widget _actionRow(OrderAction action) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: (KarryamColors.mint.withValues(alpha: .5)).forSurface(context),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: _can(action) ? () => _confirm(action) : null,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(
-                orderActionIcon(action.route),
-                color:
-                    (_can(action) ? KarryamColors.tealInk : KarryamColors.gray)
-                        .forInk(context),
-                size: 23,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      action.label,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      orderActionHint(action.route),
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: KarryamColors.tealInk.forInk(context),
-                size: 18,
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
   Widget _detail(IconData icon, String label, String value) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: Row(
@@ -1108,5 +1166,64 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return time == null
         ? value.toString()
         : '${time.day}/${time.month}/${time.year} ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+/// A short, readable order reference: the last 8 characters of the id,
+/// upper-cased (e.g. vor_9f3c...e21b -> #93C1E21B). The full id is still copied.
+String shortOrderId(String id) {
+  final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+  return (clean.length > 8 ? clean.substring(clean.length - 8) : clean)
+      .toUpperCase();
+}
+
+class _ScheduledNote extends StatelessWidget {
+  const _ScheduledNote({required this.at, required this.acceptFrom});
+  final DateTime at, acceptFrom;
+
+  @override
+  Widget build(BuildContext context) {
+    final blue = const Color(0xFF3775C5).forInk(context);
+    final from = scheduleTimeLabel(acceptFrom);
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(
+          0xFF3775C5,
+        ).withValues(alpha: .08).forSurface(context),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.event_available_rounded, color: blue),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Scheduled for ${scheduleTimeLabel(at)}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Paid. You can accept and start it from ${from.substring(from.indexOf(',') + 2)}. It moves to Incoming then.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: KarryamColors.indigo.forInk(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -6,10 +6,12 @@ import '../../../shared/widgets/dispatch_empty_state.dart';
 import '../../../shared/widgets/journey_icon.dart';
 import '../../../shared/widgets/async_content.dart';
 import '../data/trip_model.dart';
+import '../state/trips_controller.dart';
 
 class ProofOfDeliveryScreen extends StatefulWidget {
-  const ProofOfDeliveryScreen({super.key, required this.trip});
+  const ProofOfDeliveryScreen({super.key, required this.trip, this.controller});
   final TripModel trip;
+  final TripsController? controller;
   @override
   State<ProofOfDeliveryScreen> createState() => _ProofOfDeliveryScreenState();
 }
@@ -19,16 +21,16 @@ class _ProofOfDeliveryScreenState extends State<ProofOfDeliveryScreen> {
   @override
   Widget build(BuildContext context) {
     final trip = widget.trip;
-    final assets = <({String title, String url})>[
+    final assets = <({String title, String url, String kind})>[
       for (var i = 0; i < trip.proofPhotos.length; i++)
-        (title: 'Photo ${i + 1}', url: trip.proofPhotos[i]),
+        (title: 'Photo ${i + 1}', url: trip.proofPhotos[i], kind: 'photo'),
       if (trip.proofPhotos.isEmpty && trip.proofUrl != null)
-        (title: 'Photo', url: trip.proofUrl!),
+        (title: 'Photo', url: trip.proofUrl!, kind: 'photo'),
       if (trip.proofSignatureUrl != null)
-        (title: 'Signature', url: trip.proofSignatureUrl!),
+        (title: 'Signature', url: trip.proofSignatureUrl!, kind: 'signature'),
       if (trip.proofReceiptUrl != null)
-        (title: 'Receipt', url: trip.proofReceiptUrl!),
-    ];
+        (title: 'Receipt', url: trip.proofReceiptUrl!, kind: 'receipt'),
+    ].where((asset) => asset.url.trim().isNotEmpty).toList();
     final record = trip.proofRecord;
     final submitted = DateTime.tryParse(
       record?['submitted_at']?.toString() ?? '',
@@ -115,7 +117,10 @@ class _ProofOfDeliveryScreenState extends State<ProofOfDeliveryScreen> {
                   child: InteractiveViewer(
                     minScale: 1,
                     maxScale: 4,
-                    child: _image(assets[_selected].url),
+                    child: _image(
+                      assets[_selected].url,
+                      assets[_selected].kind,
+                    ),
                   ),
                 ),
               ),
@@ -126,17 +131,22 @@ class _ProofOfDeliveryScreenState extends State<ProofOfDeliveryScreen> {
     );
   }
 
-  Widget _image(String url) {
+  Widget _image(String url, String kind) {
     final uri = Uri.tryParse(url);
-    if (uri == null || !['http', 'https'].contains(uri.scheme))
+    final provider =
+        widget.controller?.proofImageProvider(widget.trip.id, url, kind) ??
+        (uri != null && ['http', 'https'].contains(uri.scheme)
+            ? NetworkImage(url)
+            : null);
+    if (provider == null)
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text('This evidence file does not have a viewable link.'),
         ),
       );
-    return Image.network(
-      url,
+    return Image(
+      image: provider,
       key: ValueKey('$url:$_revision'),
       fit: BoxFit.contain,
       loadingBuilder: (context, child, progress) => progress == null
@@ -154,7 +164,7 @@ class _ProofOfDeliveryScreenState extends State<ProofOfDeliveryScreen> {
             message: 'Could not load this evidence file.',
             isError: true,
             onRetry: () async {
-              await NetworkImage(url).evict();
+              await provider.evict();
               if (mounted) setState(() => _revision++);
             },
           ),

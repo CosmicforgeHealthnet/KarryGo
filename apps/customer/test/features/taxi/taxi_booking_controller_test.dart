@@ -147,4 +147,59 @@ void main() {
       ..backToFareSelection();
     expect(ride.state.status, TaxiFlowStatus.fareSelection);
   });
+
+  group('vehicle classes nobody drives nearby', () {
+    TaxiFareTile tile(String vehicleClass, {required bool available}) =>
+        TaxiFareTile(
+          vehicleClass: vehicleClass,
+          label: vehicleClass,
+          fareKobo: 255250,
+          distanceKm: 13.9,
+          durationMin: 33,
+          quoteReference: 'q-$vehicleClass',
+          available: available,
+        );
+
+    test('an unavailable class cannot be chosen', () {
+      final c = buildController()
+        ..startTaxiFlow()
+        ..selectMode(TaxiRideMode.ride)
+        ..selectClass(tile('economy', available: true))
+        ..selectClass(tile('comfort', available: false));
+
+      expect(
+        c.state.selectedClass?.vehicleClass,
+        'economy',
+        reason: 'tapping a class with no driver nearby must not change the '
+            'selection away from one that can actually be matched',
+      );
+    });
+
+    test('an unavailable class cannot be carried into the next step', () {
+      final c = buildController()
+        ..startTaxiFlow()
+        ..selectMode(TaxiRideMode.ride)
+        ..selectClass(tile('comfort', available: false))
+        ..proceedToRideOptions();
+
+      expect(c.state.status, TaxiFlowStatus.locationEntry);
+    });
+
+    test('the field defaults to available, so an older service is unchanged', () {
+      final parsed = TaxiFareTile.fromJson(const {
+        'vehicle_class': 'economy',
+        'label': 'Economy',
+        'fare_kobo': 255250,
+      });
+      expect(parsed.available, isTrue);
+
+      final explicit = TaxiFareTile.fromJson(const {
+        'vehicle_class': 'comfort',
+        'label': 'Comfort',
+        'fare_kobo': 333550,
+        'available': false,
+      });
+      expect(explicit.available, isFalse);
+    });
+  });
 }

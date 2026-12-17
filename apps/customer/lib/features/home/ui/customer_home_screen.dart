@@ -1,9 +1,10 @@
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
+import '../../commerce/ui/orders_screen.dart';
+import '../../commerce/ui/commerce_scope.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../wallet/ui/customer_wallet_screen.dart';
 import '../../profile/ui/saved_locations/saved_locations_screen.dart';
 import 'package:flutter/material.dart';
-import '../../../shared/design/customer_icons.dart';
 
 import '../../../app/app_routes.dart';
 import '../../../shared/widgets/figma_customer_widgets.dart';
@@ -63,9 +64,9 @@ class CustomerHomeScreen extends StatefulWidget {
   State<CustomerHomeScreen> createState() => _CustomerHomeScreenState();
 }
 
-class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
+class _CustomerHomeScreenState extends State<CustomerHomeScreen>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
-  void Function(int index)? _openService;
 
   // Spotlight coach-mark targets on the always-mounted bottom bar.
   static const _tourTheme = TourTheme(
@@ -76,16 +77,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     overlayColor: Color(0xFF05124D),
     overlayOpacity: 0.82,
   );
-  final _servicesTourKey = GlobalKey();
   final _ordersTourKey = GlobalKey();
   final _walletTourKey = GlobalKey();
   final _profileTourKey = GlobalKey();
-  List<GlobalKey> get _tourKeys =>
-      [_servicesTourKey, _ordersTourKey, _walletTourKey, _profileTourKey];
+  List<GlobalKey> get _tourKeys => [
+    _ordersTourKey,
+    _walletTourKey,
+    _profileTourKey,
+  ];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final tour = widget.tourController;
     if (tour != null) {
       tour.register(_tourTheme);
@@ -99,10 +103,21 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.tourController
       ?..removeListener(_onTourSignal)
       ..disposeScope();
     super.dispose();
+  }
+
+  // Coming back to the app refreshes stores and orders, so a restaurant
+  // that just closed or an order that just moved shows without a restart.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.commerceController.refreshStorefronts();
+      widget.commerceController.loadOrders();
+    }
   }
 
   void _onTourSignal() {
@@ -116,84 +131,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     });
   }
 
-  /// The bottom bar's centre button: every service, one tap away.
-  void _showServices() {
-    const services = [
-      (0, CustomerSymbol.car, 'Ride'),
-      (1, CustomerSymbol.parcel, 'Send'),
-      (4, CustomerSymbol.shop, 'Shop'),
-      (3, CustomerSymbol.food, 'Food'),
-      (2, CustomerSymbol.truck, 'Truck'),
-    ];
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: customerColor(context, Colors.white, role: CustomerColorRole.surface),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'All services',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: customerColor(context, const Color(0xFF0B1F44), role: CustomerColorRole.foreground),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  for (final (index, symbol, label) in services)
-                    Expanded(
-                      child: InkWell(
-                        key: ValueKey('services-$label'),
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          _selectTab(0);
-                          _openService?.call(index);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 56,
-                                height: 56,
-                                decoration: BoxDecoration(
-                                  color: customerColor(context, const Color(0xFFE6F9F6), role: CustomerColorRole.brandSurface),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Center(
-                                  child: CustomerIcon(symbol, size: 26, color: customerColor(context, const Color(0xFF007D6D), role: CustomerColorRole.foreground)),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                label,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: customerColor(context, const Color(0xFF0B1F44), role: CustomerColorRole.foreground),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
   void _selectTab(int index) {
     setState(() => _selectedIndex = index);
     if (index == 1) {
@@ -225,18 +162,20 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             onNotifications: () => _selectTab(2),
             onProfile: () => _selectTab(4),
             onTrips: () => _selectTab(1),
-            onRegisterServiceLauncher: (open) => _openService = open,
+            onRegisterServiceLauncher: (_) {},
             onSavedPlaces: session == null
                 ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => SavedLocationsScreen(
-                        session: session,
-                        api: widget.authApi,
-                        placesApi: widget.placesApi,
+                : () async {
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => SavedLocationsScreen(
+                          session: session,
+                          api: widget.authApi,
+                          placesApi: widget.placesApi,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
             state: widget.state,
             controller: widget.controller,
             haulingController: widget.haulingController,
@@ -247,6 +186,17 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             placesApi: widget.placesApi,
           ),
           CustomerTripsTab(
+            onCommerceOrders: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => OrdersScreen(
+                  scope: CommerceScope(
+                    controller: widget.commerceController,
+                    authApi: widget.authApi,
+                    placesApi: widget.placesApi,
+                  ),
+                ),
+              ),
+            ),
             controller: widget.haulingController,
             dispatchController: widget.dispatchController,
             taxiController: widget.taxiController,
@@ -286,13 +236,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           selectedIndex: _selectedIndex,
           alertsBadgeCount: widget.notificationController.unreadCount,
           onTap: _selectTab,
-          onServices: _showServices,
           tourTheme: widget.tourController == null ? null : _tourTheme,
           tourScope: widget.tourController?.scope,
-          servicesTourKey: widget.tourController == null ? null : _servicesTourKey,
           ordersTourKey: widget.tourController == null ? null : _ordersTourKey,
           walletTourKey: widget.tourController == null ? null : _walletTourKey,
-          profileTourKey: widget.tourController == null ? null : _profileTourKey,
+          profileTourKey: widget.tourController == null
+              ? null
+              : _profileTourKey,
         ),
       ),
     );
@@ -312,7 +262,11 @@ class _ProfilePlaceholder extends StatelessWidget {
       ),
       body: Center(
         child: CircularProgressIndicator(
-          color: customerColor(context, CustomerFigmaColors.primary, role: CustomerColorRole.surface),
+          color: customerColor(
+            context,
+            CustomerFigmaColors.primary,
+            role: CustomerColorRole.surface,
+          ),
         ),
       ),
     );

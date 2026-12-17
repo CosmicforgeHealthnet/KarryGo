@@ -839,27 +839,34 @@ class _MediaPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            pdf ? Icons.picture_as_pdf_outlined : Icons.image_outlined,
-            size: 36,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final icon = Icon(
+          pdf ? Icons.picture_as_pdf_outlined : Icons.image_outlined,
+          size: box.maxHeight < 96 ? 22 : 36,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        );
+        // Thumbnails are too small for a caption; show the icon alone.
+        if (box.maxHeight < 96 || box.maxWidth < 96) return Center(child: icon);
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              icon,
+              const SizedBox(height: 8),
+              Text(
+                pdf
+                    ? 'PDF reference'
+                    : retry
+                    ? 'Tap to retry preview'
+                    : 'Preview unavailable',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            pdf
-                ? 'PDF reference'
-                : retry
-                ? 'Tap to retry preview'
-                : 'Preview unavailable',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }

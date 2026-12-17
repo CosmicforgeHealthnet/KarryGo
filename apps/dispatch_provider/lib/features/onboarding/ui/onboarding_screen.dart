@@ -28,13 +28,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       JourneySymbol.parcel,
       'Clear steps. Secure handovers.',
     ),
-    (
-      'Your work.',
-      'All in one place.',
-      'Follow your deliveries, review wallet activity and reach support when you need it.',
-      JourneySymbol.wallet,
-      'From pickup to payout',
-    ),
   ];
   @override
   void dispose() {
@@ -43,7 +36,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _next() {
-    if (_page == 2) {
+    if (_page == _stories.length - 1) {
       widget.onDone();
       return;
     }
@@ -76,24 +69,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             duration: const Duration(milliseconds: 300),
                             curve: Curves.easeOutCubic,
                           ),
-                        )
-                      else
-                        Image.asset(
-                          'assets/figma/splash_logo.png',
-                          width: 36,
-                          height: 36,
-                          semanticLabel: 'Karryam',
                         ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'KARRYAM RIDER',
-                        style: TextStyle(
-                          fontSize: 10,
-                          letterSpacing: 2,
-                          fontWeight: FontWeight.w700,
-                          color: c.textMuted,
-                        ),
-                      ),
                       const Spacer(),
                     ],
                   ),
@@ -101,7 +77,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Expanded(
                   child: PageView.builder(
                     controller: _pages,
-                    itemCount: 3,
+                    itemCount: _stories.length,
                     onPageChanged: (value) => setState(() => _page = value),
                     itemBuilder: (context, index) {
                       final story = _stories[index];
@@ -176,7 +152,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     children: [
                       Row(
                         children: [
-                          for (var i = 0; i < 3; i++)
+                          for (var i = 0; i < _stories.length; i++)
                             AnimatedContainer(
                               duration: const Duration(milliseconds: 260),
                               margin: const EdgeInsets.only(right: 6),
@@ -202,7 +178,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(_page == 2 ? 'Get started' : 'Continue'),
+                              Text(
+                                _page == _stories.length - 1
+                                    ? 'Get started'
+                                    : 'Continue',
+                              ),
                               const SizedBox(width: 12),
                               const Icon(Icons.arrow_forward_rounded, size: 19),
                             ],

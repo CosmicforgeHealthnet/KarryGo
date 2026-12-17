@@ -162,7 +162,6 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
                 const SizedBox(height: 16),
                 SettingsAction(
                   'Request activation',
-                  icon: Icons.verified_outlined,
                   onPressed: ready
                       ? () => Navigator.pop(context, 'activate')
                       : null,
@@ -172,7 +171,6 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
                   SettingsAction(
                     'Open business setup',
                     secondary: true,
-                    icon: Icons.tune_rounded,
                     onPressed: () => Navigator.pop(context, 'setup'),
                   ),
                 ],
@@ -308,9 +306,19 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final row = _row;
+    final ready = !_loading && _error == null;
+    final address = row == null
+        ? ''
+        : [
+            for (final k in ['line1', 'line2', 'city', 'region'])
+              if (jsonObject(row['address'] ?? {})[k]?.toString().isNotEmpty ==
+                  true)
+                jsonObject(row['address'] ?? {})[k].toString(),
+          ].join(', ');
     return Scaffold(
+      backgroundColor: KarryamColors.canvas.forSurface(context),
       appBar: AppBar(
-        title: const Text('Branch details'),
+        title: const Text('Branch'),
         backgroundColor: KarryamColors.canvas.forSurface(context),
       ),
       body: AnimatedBuilder(
@@ -318,137 +326,58 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
         builder: (context, _) => RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              if (_loading) const PremiumSkeleton(rows: 2),
-              if (_error != null) SettingsNote(_error!),
+              if (_loading && row == null) const PremiumSkeleton(rows: 2),
+              if (_error != null) ...[
+                SettingsNote(_error!),
+                SettingsAction('Try again', secondary: true, onPressed: _load),
+              ],
               if (row != null) ...[
-                SettingsCard(
-                  color: Color(0xFFE8F4EF).forInk(context),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 22),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          const SettingsEmblem(SettingsKind.branches, size: 78),
-                          const Spacer(),
+                          Expanded(
+                            child: Text(
+                              row['display_name'].toString(),
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -.5,
+                              ),
+                            ),
+                          ),
                           SettingsStatus(row['status']),
                         ],
                       ),
-                      const SizedBox(height: 18),
-                      Text(
-                        row['display_name'].toString(),
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -1,
+                      if (address.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          address,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.4,
+                            color: settingsMuted(context),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        [
-                          for (final k in [
-                            'line1',
-                            'line2',
-                            'city',
-                            'region',
-                            'postal_code',
-                            'country_code',
-                          ])
-                            if (jsonObject(
-                                  row['address'] ?? {},
-                                )[k]?.toString().isNotEmpty ==
-                                true)
-                              jsonObject(row['address'] ?? {})[k].toString(),
-                        ].join(', '),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(row['timezone']?.toString() ?? ''),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
-                SettingsAction(
-                  'Edit details',
-                  icon: Icons.edit_outlined,
-                  onPressed:
-                      !_loading &&
-                          _error == null &&
-                          c.allowed('PATCH', c.detail)
-                      ? _edit
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                if ({'ACTIVE', 'PAUSED'}.contains(row['status'])) ...[
-                  SettingsAction(
-                    row['status'] == 'ACTIVE'
-                        ? 'Pause branch'
-                        : 'Resume branch',
-                    danger: row['status'] == 'ACTIVE',
-                    secondary: row['status'] == 'PAUSED',
-                    icon: row['status'] == 'ACTIVE'
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded,
-                    busy: c.busy,
-                    onPressed:
-                        !_loading &&
-                            _error == null &&
-                            c.allowed(
-                              'POST',
-                              '$branchSettingsBase/${row['status'] == 'ACTIVE' ? 'pause' : 'resume'}',
-                            )
-                        ? _status
-                        : null,
+                if (row['status'] == 'DRAFT') ...[
+                  SettingsNote(
+                    'This branch is not live yet. Finish the setup steps to start taking orders.',
+                    warning: true,
                   ),
-                  const SizedBox(height: 24),
-                ],
-                SettingsLink(
-                  'Operating hours',
-                  Icons.schedule_rounded,
-                  onTap: !_loading ? _hours : null,
-                ),
-                SettingsLink(
-                  'Delivery policy',
-                  Icons.local_shipping_outlined,
-                  onTap: !_loading
-                      ? () => Navigator.push(
-                          context,
-                          setupRoute<void>(
-                            DeliveryPolicyScreen(
-                              runtime: widget.runtime,
-                              branch: row,
-                            ),
-                          ),
-                        )
-                      : null,
-                ),
-                SettingsLink(
-                  'Delivery area',
-                  Icons.radar_rounded,
-                  onTap: !_loading
-                      ? () => _configuration('service-area')
-                      : null,
-                ),
-                SettingsLink(
-                  'Order preferences',
-                  Icons.tune_rounded,
-                  onTap: !_loading
-                      ? () => _configuration('operations-settings')
-                      : null,
-                ),
-                SettingsLink(
-                  'Business types',
-                  Icons.widgets_outlined,
-                  onTap: !_loading ? _types : null,
-                ),
-                if (row['status'] == 'DRAFT')
                   SettingsAction(
-                    'Review activation',
-                    icon: Icons.verified_outlined,
+                    'Check what is left to do',
                     onPressed:
-                        !_loading &&
-                            _error == null &&
+                        ready &&
                             c.allowed(
                               'POST',
                               '/api/v1/vendor/onboarding/request-activation',
@@ -456,14 +385,93 @@ class _BranchSettingsScreenState extends State<BranchSettingsScreen> {
                         ? _activation
                         : null,
                   ),
-              ],
-              if (_error != null)
-                SettingsAction(
-                  'Refresh',
-                  secondary: true,
-                  icon: Icons.refresh_rounded,
-                  onPressed: _load,
+                  const SizedBox(height: 22),
+                ],
+                SettingsGroup(
+                  title: 'Taking orders',
+                  children: [
+                    SettingsRow(
+                      'Opening hours',
+                      subtitle: 'The days and times this branch takes orders',
+                      onTap: ready ? _hours : null,
+                    ),
+                    SettingsRow(
+                      'Order settings',
+                      subtitle: 'Turn new orders on or off and allow pickup',
+                      onTap: ready
+                          ? () => _configuration('operations-settings')
+                          : null,
+                    ),
+                  ],
                 ),
+                SettingsGroup(
+                  title: 'Delivery',
+                  children: [
+                    SettingsRow(
+                      'Delivery area',
+                      subtitle: 'How far from this branch you deliver',
+                      onTap: ready
+                          ? () => _configuration('service-area')
+                          : null,
+                    ),
+                    SettingsRow(
+                      'Who delivers',
+                      subtitle: 'Karryam riders, your own team, or both',
+                      onTap: ready
+                          ? () => Navigator.push(
+                              context,
+                              setupRoute<void>(
+                                DeliveryPolicyScreen(
+                                  runtime: widget.runtime,
+                                  branch: row,
+                                ),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
+                SettingsGroup(
+                  title: 'Branch',
+                  children: [
+                    SettingsRow(
+                      'Name & address',
+                      subtitle: 'How this branch appears to customers',
+                      onTap: ready && c.allowed('PATCH', c.detail)
+                          ? _edit
+                          : null,
+                    ),
+                    SettingsRow(
+                      'What this branch sells',
+                      subtitle: 'Food, groceries or both at this address',
+                      onTap: ready ? _types : null,
+                    ),
+                  ],
+                ),
+                if ({'ACTIVE', 'PAUSED'}.contains(row['status']))
+                  SettingsGroup(
+                    children: [
+                      SettingsRow(
+                        row['status'] == 'ACTIVE'
+                            ? 'Pause this branch'
+                            : 'Resume this branch',
+                        subtitle: row['status'] == 'ACTIVE'
+                            ? 'Stop taking orders here until you resume'
+                            : 'Start taking orders here again',
+                        danger: row['status'] == 'ACTIVE',
+                        onTap:
+                            ready &&
+                                !c.busy &&
+                                c.allowed(
+                                  'POST',
+                                  '$branchSettingsBase/${row['status'] == 'ACTIVE' ? 'pause' : 'resume'}',
+                                )
+                            ? _status
+                            : null,
+                      ),
+                    ],
+                  ),
+              ],
             ],
           ),
         ),
@@ -629,46 +637,31 @@ class _BranchConfigSheetState extends State<BranchConfigSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SettingsHeading(
-            area ? 'Delivery area' : 'Order preferences',
+            area ? 'Delivery area' : 'Order settings',
             subtitle: widget.branch['display_name'].toString(),
           ),
           if (_loading) const PremiumSkeleton(rows: 2),
           if (_error != null) SettingsNote(_error!),
           if (_loaded) ...[
             if (area) ...[
-              Center(
-                child: Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: KarryamColors.mint.forSurface(context),
-                    border: Border.all(
-                      color: (KarryamColors.teal.withValues(
-                        alpha: .3,
-                      )).forOutline(context),
-                      width: 12,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.radar_rounded,
-                    size: 43,
-                    color: KarryamColors.tealInk.forInk(context),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
               LocationPickField(
                 latitude: _lat,
                 longitude: _lng,
                 label: 'Delivery area centre',
                 enabled: !_saving,
               ),
-              _number('Radius (metres)', _radius, 1, 200000, integer: true),
+              _number(
+                'How far you deliver (metres)',
+                _radius,
+                1,
+                200000,
+                integer: true,
+              ),
             ] else ...[
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Accept new orders'),
+                title: const Text('Take new orders'),
+                subtitle: const Text('Turn off to stop new orders for a while'),
                 value: _accepting,
                 activeTrackColor: KarryamColors.teal.forInk(context),
                 onChanged: _saving
@@ -679,6 +672,7 @@ class _BranchConfigSheetState extends State<BranchConfigSheet> {
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Allow pickup'),
+                subtitle: const Text('Customers can collect orders themselves'),
                 value: _pickup,
                 activeTrackColor: KarryamColors.teal.forInk(context),
                 onChanged: _saving ? null : (v) => setState(() => _pickup = v),
@@ -687,7 +681,6 @@ class _BranchConfigSheetState extends State<BranchConfigSheet> {
             ],
             SettingsAction(
               'Save settings',
-              icon: Icons.check_rounded,
               busy: _saving,
               onPressed: !_loading && _loaded && c.allowed('PUT', path)
                   ? _save
@@ -700,7 +693,6 @@ class _BranchConfigSheetState extends State<BranchConfigSheet> {
               child: SettingsAction(
                 'Reload settings',
                 secondary: true,
-                icon: Icons.refresh_rounded,
                 onPressed: _load,
               ),
             ),
@@ -784,7 +776,7 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SettingsHeading('Link business type'),
+          const SettingsHeading('Add a business type'),
           for (final option in options)
             SettingsLink(
               dashboardLabel(option['capability_type']),
@@ -856,7 +848,7 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Branch business types'),
+      title: const Text('What this branch sells'),
       backgroundColor: KarryamColors.canvas.forSurface(context),
     ),
     bottomNavigationBar: AnimatedBuilder(
@@ -865,8 +857,7 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
           child: SettingsAction(
-            'Link business type',
-            icon: Icons.add_link_rounded,
+            'Add a business type',
             onPressed:
                 !_loading &&
                     _error == null &&
@@ -900,21 +891,17 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
                     children: [
                       Row(
                         children: [
-                          Icon(
-                            Icons.widgets_outlined,
-                            color: KarryamColors.tealInk.forInk(context),
+                          Expanded(
+                            child: Text(
+                              dashboardLabel(row['capability_type']),
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          const Spacer(),
                           SettingsStatus(row['status']),
                         ],
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        dashboardLabel(row['capability_type']),
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                        ),
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -963,12 +950,7 @@ class _BranchTypesScreenState extends State<BranchTypesScreen> {
             if (!_loading && _rows.isEmpty && _error == null)
               const Text('No business types are linked to this branch.'),
             if (_error != null)
-              SettingsAction(
-                'Refresh',
-                secondary: true,
-                icon: Icons.refresh_rounded,
-                onPressed: _load,
-              ),
+              SettingsAction('Refresh', secondary: true, onPressed: _load),
           ],
         ),
       ),

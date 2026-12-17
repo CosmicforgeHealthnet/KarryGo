@@ -19,6 +19,8 @@ services:
       AVATAR_UPLOAD_ROOT: /data/uploads/avatars
       VERIFICATION_UPLOAD_ROOT: /data/uploads/verification
       TRIP_PROOF_UPLOAD_ROOT: /data/uploads/trip-proofs
+      # Car prices for Send parcel (taxi-service on the private network).
+      DISPATCH_TAXI_URL: http://karrygo-taxi-service:8102
     volumes:
       - karrygo-dispatch-uploads:/data/uploads
     # Reachable only from the server itself, never from the internet.

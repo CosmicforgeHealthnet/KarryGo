@@ -1,4 +1,3 @@
-import '../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,11 +7,7 @@ class SplashScreen extends StatelessWidget {
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.light,
     child: Scaffold(
-      backgroundColor: customerColor(
-        context,
-        Color(0xFF092339),
-        role: CustomerColorRole.surface,
-      ),
+      backgroundColor: const Color(0xFF092339),
       body: Center(
         child: Padding(
           padding: EdgeInsets.all(40),

@@ -76,7 +76,12 @@ class _OrderSubstitutionScreenState extends State<OrderSubstitutionScreen> {
                 title: 'Replacements unavailable',
                 message: 'Available branch listings could not be loaded.',
                 action: 'Try again',
-                onAction: () => setState(() => _future = _load()),
+                onAction: () {
+                  final future = _load();
+                  setState(() {
+                    _future = future;
+                  });
+                },
               ),
             );
           }

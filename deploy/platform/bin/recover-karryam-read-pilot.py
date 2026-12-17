@@ -234,7 +234,18 @@ const {createBridgeClient}=require('./src/bridge/client');
     print("KARRYAM_SIGNED_FEED_PASS " + name, flush=True)
 
 
-def recover(candidate_path):
+def recovery_owners(rules, bridge_feed_only):
+    named_owners = {r["owner"] for r in rules}
+    need(named_owners <= OWNER_CONTAINERS.keys(), "policy references an unrecognized owner")
+    if bridge_feed_only:
+        need(any(r["owner"] == "admin-backoffice-service" and r["capability"] == "hq.events.feed"
+                 and r["source_contract"] == "karryam.admin-events.v1" for r in rules),
+             "approved policy has no Bridge feed rule")
+        return {"admin-backoffice-service"}
+    return named_owners | {"admin-backoffice-service"}
+
+
+def recover(candidate_path, bridge_feed_only=False):
     raw = candidate_path.read_bytes()
     candidate = parse_policy(raw)[0]["document"]
     now = dt.datetime.now(UTC)
@@ -243,15 +254,15 @@ def recover(candidate_path):
     need(candidate["id"] == POLICY and candidate["version"] == 4 and len(candidate["rules"]) == 55
          and candidate["approval_reference"] == APPROVAL and begin <= now < end <= AUTH_END,
          "candidate does not match the approved revision 4")
-    journal = candidate_path.parent / "protected-promotion-v4.json"
+    journal_name = "protected-bridge-feed-promotion-v4.json" if bridge_feed_only else "protected-promotion-v4.json"
+    journal = candidate_path.parent / journal_name
     previous = candidate_path.parent / "protected-policy-before-v4.json"
     (bridge, env) = inspect(BRIDGE)
-    named_owners = {r["owner"] for r in candidate["rules"]}
-    need(named_owners <= OWNER_CONTAINERS.keys(), "policy references an unrecognized owner")
+    owners = recovery_owners(candidate["rules"], bridge_feed_only)
     targets = {}
     with tempfile.TemporaryDirectory(dir=candidate_path.parent) as tmp:
         scratch = Path(tmp)
-        for owner in sorted(named_owners | {"admin-backoffice-service"}):
+        for owner in sorted(owners):
             name = OWNER_CONTAINERS[owner]
             item, target_env = inspect(name)
             variables = [k for k, v in target_env.items() if k.endswith("ADMIN_ACCESS_POLICY_FILE") and v]
@@ -319,11 +330,16 @@ def recover(candidate_path):
         print("KARRYAM_POLICY_ACCEPTED revision=4", flush=True)
         for name in (APP, WORKER):
             signed_feed(name)
-        print("KARRYAM_READ_PILOT_RECOVERY_PASS", flush=True)
+        if bridge_feed_only:
+            print("KARRYAM_BRIDGE_FEED_RECOVERY_PASS", flush=True)
+        else:
+            print("KARRYAM_READ_PILOT_RECOVERY_PASS", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bridge-feed-only", action="store_true",
+                        help="renew the Bridge policy and verify its feed while owner services await enrollment")
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
@@ -334,7 +350,7 @@ def main():
          and not file.parent.stat().st_mode & 0o077, "candidate directory and file must be private")
     with open("/run/lock/cf-product-admin-staging.lock", "a", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        recover(file)
+        recover(file, bridge_feed_only=args.bridge_feed_only)
 
 
 if __name__ == "__main__":

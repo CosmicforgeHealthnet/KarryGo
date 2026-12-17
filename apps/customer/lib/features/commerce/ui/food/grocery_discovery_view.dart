@@ -166,7 +166,7 @@ class _GroceryDiscoveryViewState extends State<GroceryDiscoveryView> {
               ),
               if (list.storefronts.isNotEmpty)
                 Text(
-                  '${stores.length} places',
+                  "${stores.length} ${stores.length == 1 ? 'store' : 'stores'}",
                   style: customerTextStyle(
                     context,
                     journeyBody,

@@ -35,6 +35,7 @@ type Handler struct {
 	service     *Service
 	riders      RiderProfileReader
 	trackTokens *TrackTokenSigner
+	taxi        *TaxiFareClient
 	// hidePhone: in-app chat and calls are on, so customers never receive
 	// the rider's number (registered users keep numbers private).
 	hidePhone bool
@@ -68,6 +69,7 @@ func NewHandler(service *Service, riders RiderProfileReader) *Handler {
 func RegisterRoutes(engine *gin.Engine, customerSigner *sharedauth.TokenSigner, handler *Handler) {
 	group := engine.Group("/api/v1/customer/dispatch")
 	group.POST("/bookings/estimate", handler.Estimate)
+	group.POST("/parcel-options", handler.ParcelOptions)
 
 	authed := group.Group("")
 	authed.Use(sharedauth.BearerMiddleware(customerSigner, "customer", "customer"))
@@ -86,6 +88,7 @@ func RegisterRoutes(engine *gin.Engine, customerSigner *sharedauth.TokenSigner, 
 	authed.GET("/bookings/:id/verification-code", handler.GetVerificationCode)
 	authed.POST("/bookings/:id/verification-code/resend", handler.ResendVerificationCode)
 	authed.GET("/providers/:id", handler.GetRider)
+	authed.GET("/commerce-missions/:missionRef/booking", handler.GetCommerceBooking)
 }
 
 func customerID(c *gin.Context) (string, bool) {

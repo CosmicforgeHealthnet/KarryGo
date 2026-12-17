@@ -10,6 +10,7 @@ import (
 	"context"
 	handoverintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/handover"
 	"cosmicforge/logistics/shared/go/customerstanding"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -193,7 +194,7 @@ func (s *Service) CreateFromQuote(
 	quoteID = strings.TrimSpace(quoteID)
 	fingerprint = strings.TrimSpace(fingerprint)
 	if customerID == "" || quoteID == "" || fingerprint == "" {
-		return ParentOrder{}, false, ErrQuoteNotOrderable
+		return ParentOrder{}, false, NewQuoteNotOrderableFailure("missing_checkout_identity")
 	}
 
 	// Read an already committed agreement before consulting mutable standing or
@@ -205,6 +206,9 @@ func (s *Service) CreateFromQuote(
 
 	source, err := s.quotes.LoadApprovedQuote(ctx, customerID, quoteID, now)
 	if err != nil {
+		if errors.Is(err, ErrQuoteNotOrderable) && QuoteNotOrderableReason(err) == "unclassified" {
+			return ParentOrder{}, false, NewQuoteNotOrderableFailure("quote_source_invalid")
+		}
 		return ParentOrder{}, false, err
 	}
 	if source.QuoteFingerprint != fingerprint {
@@ -216,10 +220,20 @@ func (s *Service) CreateFromQuote(
 
 	plan, err := ComputeAllocation(source)
 	if err != nil {
+		if errors.Is(err, ErrQuoteNotOrderable) {
+			return ParentOrder{}, false, NewQuoteNotOrderableFailure("quote_allocation_invalid")
+		}
 		return ParentOrder{}, false, err
 	}
 
-	return s.store.createGuarded(ctx, source, plan, source.Lines, now, s.customerStanding)
+	parent, created, err := s.store.createGuarded(ctx, source, plan, source.Lines, now, s.customerStanding)
+	if errors.Is(err, ErrQuoteNotOrderable) {
+		if QuoteNotOrderableReason(err) == "unclassified" {
+			return ParentOrder{}, false, NewQuoteNotOrderableFailure("order_snapshot_invalid")
+		}
+		return ParentOrder{}, false, err
+	}
+	return parent, created, err
 }
 
 // GetForCustomer reads one of the customer's own purchases.
@@ -435,6 +449,21 @@ func (s *Service) Advance(
 	reasonCode string,
 	expectedVersion int64,
 ) (VendorOrder, ParentOrder, error) {
+	order, parent, err := s.advance(ctx, actor, vendorOrderID, transition, reasonCode, expectedVersion)
+	if err == nil {
+		s.notifyOrderProgress(order.ID)
+	}
+	return order, parent, err
+}
+
+func (s *Service) advance(
+	ctx context.Context,
+	actor Actor,
+	vendorOrderID string,
+	transition Transition,
+	reasonCode string,
+	expectedVersion int64,
+) (VendorOrder, ParentOrder, error) {
 	scope, err := s.authorize(ctx, actor, PermOrdersManage)
 	if err != nil {
 		return VendorOrder{}, ParentOrder{}, err
@@ -448,6 +477,10 @@ func (s *Service) Advance(
 	}
 	if !scope.Covers(current.BranchID) {
 		return VendorOrder{}, ParentOrder{}, ErrOrderNotFound
+	}
+	if (transition == TransitionAccept || transition == TransitionPreparing) &&
+		!ScheduledOrderStartable(current, s.now()) {
+		return VendorOrder{}, ParentOrder{}, ErrScheduledNotYet
 	}
 
 	// Only the canonical rider workflow may project a vendor-owned delivery

@@ -4,6 +4,15 @@ import 'package:flutter/services.dart';
 
 import '../state/provider_auth_controller.dart';
 
+/// Whether a driver may sign in or sign up with a phone number.
+///
+/// Off for now: a phone code can only arrive by SMS, and the platform has no
+/// SMS provider, so every phone sign-in ends at an OTP screen whose code
+/// never arrives. The control stays visible but greyed, because hiding it
+/// would leave drivers who expect phone sign-in with no explanation. Flip
+/// this to true once an SMS sender exists.
+const bool kPhoneSignInEnabled = false;
+
 /// Driver sign-in with a phone number or an email address. Email codes
 /// arrive by email; phone codes need an SMS provider the platform does not
 /// have yet, so email is the dependable option for now.
@@ -25,6 +34,13 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
     super.initState();
     _phoneCtrl.text = widget.controller.state.phone;
     _emailCtrl.text = widget.controller.state.email;
+    if (!kPhoneSignInEnabled && !widget.controller.state.useEmail) {
+      // After the first frame: setUseEmail notifies listeners, and notifying
+      // during initState would rebuild a tree that is still being built.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.controller.setUseEmail(true);
+      });
+    }
   }
 
   @override
@@ -115,8 +131,9 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
                     : [FilteringTextInputFormatter.allow(RegExp(r'[0-9+]'))],
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  hintText:
-                      state.useEmail ? 'you@example.com' : '+234 809 999 0001',
+                  hintText: state.useEmail
+                      ? 'you@example.com'
+                      : '+234 809 999 0001',
                   filled: true,
                   fillColor: KarryamColors.of(context).card,
                   prefixIcon: Icon(
@@ -139,13 +156,18 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: state.isLoading
+                  onPressed: (state.isLoading || !kPhoneSignInEnabled)
                       ? null
                       : () => widget.controller.setUseEmail(!state.useEmail),
                   child: Text(
-                    state.useEmail
+                    !kPhoneSignInEnabled
+                        ? 'Phone sign-in coming soon'
+                        : state.useEmail
                         ? 'Use phone number instead'
                         : 'Use email address instead',
+                    style: kPhoneSignInEnabled
+                        ? null
+                        : TextStyle(color: KarryamColors.of(context).textMuted),
                   ),
                 ),
               ),

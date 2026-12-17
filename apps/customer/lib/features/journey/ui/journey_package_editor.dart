@@ -51,6 +51,15 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
       _dimensions = TextEditingController(text: widget.initial.size);
   late String _size = widget.initial.size, _speed = widget.initial.speed;
   late bool _fragile = widget.initial.fragile;
+  static const _types = [
+    'Documents',
+    'Clothing',
+    'Electronics',
+    'Food',
+    'Other',
+  ];
+  late bool _otherType =
+      widget.initial.type.isNotEmpty && !_types.contains(widget.initial.type);
   String _national(String v) {
     var s = v.replaceAll(RegExp(r'\D'), '');
     if (s.startsWith('234')) s = s.substring(3);
@@ -66,7 +75,7 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
         type: _type.text,
         size: widget.freeSize ? _dimensions.text : _size,
         name: _name.text,
-        phone: _phone.text.isEmpty ? '' : '+234${_phone.text}',
+        phone: _phone.text.isEmpty ? '' : '+234${_national(_phone.text)}',
         fragile: _fragile,
         speed: _speed,
       ),
@@ -83,11 +92,15 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final ready =
-        (!widget.descriptionRequired || _description.text.trim().isNotEmpty) &&
-        _name.text.trim().isNotEmpty &&
-        _phone.text.length == 10 &&
-        (widget.freeSize || _size.isNotEmpty);
+    final missing = [
+      if (widget.descriptionRequired && _description.text.trim().isEmpty)
+        'describe the package',
+      if (!widget.freeSize && _size.isEmpty) 'choose a package size',
+      if (_name.text.trim().isEmpty) "add the receiver's name",
+      if (_national(_phone.text).length != 10)
+        "add the receiver's phone number",
+    ];
+    final ready = missing.isEmpty;
     return JourneyPage(
       title: widget.freeSize ? 'Receiver details' : 'Parcel details',
       subtitle: 'Package information and a contact for delivery.',
@@ -96,6 +109,21 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
       onBack: widget.onBack,
       action: 'Review delivery',
       onAction: ready ? widget.onContinue : null,
+      // Say what is still needed instead of leaving a silent grey button.
+      footer: ready
+          ? null
+          : Text(
+              'To continue, ${missing.join(', ')}.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: customerColor(
+                  context,
+                  journeyMuted,
+                  role: CustomerColorRole.foreground,
+                ),
+              ),
+            ),
       busy: widget.busy,
       children: [
         if (!widget.freeSize) ...[
@@ -111,13 +139,38 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
           maxLines: 3,
           onChanged: (_) => _emit(),
         ),
-        if (!widget.freeSize)
-          JourneyField(
-            label: 'Package type (optional)',
-            controller: _type,
-            hint: 'Documents, clothing, electronics...',
-            onChanged: (_) => _emit(),
+        if (!widget.freeSize) ...[
+          const JourneyHeading('Package type'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final type in _types)
+                ChoiceChip(
+                  label: Text(type),
+                  selected: type == 'Other'
+                      ? _otherType
+                      : _type.text == type && !_otherType,
+                  showCheckmark: false,
+                  onSelected: (_) {
+                    setState(() => _otherType = type == 'Other');
+                    _type.text = type == 'Other' ? '' : type;
+                    _emit();
+                  },
+                ),
+            ],
           ),
+          if (_otherType) ...[
+            const SizedBox(height: 12),
+            JourneyField(
+              label: 'What kind of item?',
+              controller: _type,
+              hint: 'For example, a phone charger',
+              onChanged: (_) => _emit(),
+            ),
+          ] else
+            const SizedBox(height: 20),
+        ],
         if (widget.freeSize)
           JourneyField(
             label: 'Size or dimensions (optional)',
@@ -135,20 +188,18 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                 runSpacing: 10,
                 children: [
                   for (final entry in const [
-                    ('small', 'Small', 25.0),
-                    ('medium', 'Medium', 33.0),
-                    ('large', 'Large', 41.0),
+                    ('small', 'Small', 25.0, 'Fits in a bag'),
+                    ('medium', 'Medium', 33.0, 'Shoebox size'),
+                    ('large', 'Large', 41.0, 'Box or carton'),
                   ])
                     SizedBox(
                       width: large ? c.maxWidth : (c.maxWidth - 20) / 3,
                       child: Material(
-                        color: customerColor(
-                          context,
-                          _size == entry.$1
-                              ? const Color(0xFFE0F1E7)
-                              : Colors.white,
-                          role: CustomerColorRole.surface,
-                        ),
+                        color: _size == entry.$1
+                            ? Theme.of(
+                                context,
+                              ).colorScheme.primary.withValues(alpha: .10)
+                            : Theme.of(context).colorScheme.surface,
                         borderRadius: BorderRadius.circular(19),
                         child: InkWell(
                           onTap: () {
@@ -164,14 +215,12 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(19),
                               border: Border.all(
-                                color: customerColor(
-                                  context,
-                                  _size == entry.$1
-                                      ? const Color(0xFF4EAA8E)
-                                      : const Color(0xFFD7E3DA),
-                                  role: CustomerColorRole.border,
-                                ),
-                                width: _size == entry.$1 ? 1.7 : 1,
+                                color: _size == entry.$1
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.outlineVariant,
+                                width: _size == entry.$1 ? 1.8 : 1,
                               ),
                             ),
                             child: Column(
@@ -196,6 +245,17 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                                       journeyInk,
                                       role: CustomerColorRole.foreground,
                                     ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  entry.$4,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                               ],
@@ -250,20 +310,29 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
         if (widget.speedEnabled) ...[
           const SizedBox(height: 24),
           const JourneyHeading('Delivery speed'),
-          for (final e in const [
-            ('standard', 'Standard', 'Regular pickup and delivery'),
-            ('express', 'Express', 'Priority pickup and delivery'),
-          ])
-            JourneyChoice(
-              title: e.$2,
-              subtitle: e.$3,
-              selected: _speed == e.$1,
-              symbol: CustomerSymbol.clock,
-              onTap: () {
-                _speed = e.$1;
-                _emit();
-              },
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: _speedTile(
+                  context,
+                  'standard',
+                  'Standard',
+                  'Regular pickup',
+                  Icons.schedule_rounded,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _speedTile(
+                  context,
+                  'express',
+                  'Express',
+                  'Picked up first',
+                  Icons.bolt_rounded,
+                ),
+              ),
+            ],
+          ),
         ],
         const SizedBox(height: 27),
         const JourneyHeading('Receiver'),
@@ -296,7 +365,8 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                 keyboardType: TextInputType.phone,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
+                  // 0801 234 5678 or 801 234 5678: both are the same number.
+                  LengthLimitingTextInputFormatter(11),
                 ],
                 onChanged: (_) => _emit(),
                 style: TextStyle(
@@ -361,6 +431,58 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
         if (widget.error != null)
           JourneyNotice(widget.error!, tone: JourneyTone.error),
       ],
+    );
+  }
+
+  Widget _speedTile(
+    BuildContext context,
+    String value,
+    String title,
+    String detail,
+    IconData icon,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = _speed == value;
+    return Material(
+      color: selected ? colors.primary.withValues(alpha: .10) : colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: selected ? colors.primary : colors.outlineVariant,
+          width: selected ? 1.8 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () {
+          _speed = value;
+          _emit();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                icon,
+                color: selected ? colors.primary : colors.onSurfaceVariant,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                detail,
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

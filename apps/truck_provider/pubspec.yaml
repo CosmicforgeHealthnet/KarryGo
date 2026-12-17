@@ -34,6 +34,8 @@ dependencies:
   cosmicforge_logistics_ui_kit:
     path: ../../packages/ui_kit
 
+  karryam_chat:
+    path: ../../packages/karryam_chat
   cosmicforge_logistics_api_core:
     path: ../../packages/api_core
 

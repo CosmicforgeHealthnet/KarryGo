@@ -23,6 +23,9 @@ type fakeOperationalHistory struct {
 	asOfErr   error
 	history   []availabilityrepositories.HistoryEntry
 	listErr   error
+
+	presence    []availabilityrepositories.PresenceWindow
+	presenceErr error
 }
 
 func (f *fakeOperationalHistory) StateAsOf(ctx context.Context, providerID string, at time.Time) (string, error) {
@@ -35,6 +38,28 @@ func (f *fakeOperationalHistory) ListHistory(ctx context.Context, providerID str
 
 func (f *fakeOperationalHistory) ListHistoryForBooking(ctx context.Context, bookingID string) ([]availabilityrepositories.HistoryEntry, error) {
 	return f.history, f.listErr
+}
+
+func (f *fakeOperationalHistory) ListPresence(ctx context.Context, providerID string, from, until time.Time) ([]availabilityrepositories.PresenceWindow, time.Time, error) {
+	return f.presence, from, f.presenceErr
+}
+
+func TestGetProviderEarningsInsights_CountsOnlyPresentTime(t *testing.T) {
+	svc := NewBookingService(Options{Bookings: newFakeBookingRepo(), OperationalHistory: &fakeOperationalHistory{
+		asOfState: "AVAILABLE",
+		presence:  []availabilityrepositories.PresenceWindow{{StartedAt: earningsTs(0), LastSeenAt: earningsTs(15)}},
+	}})
+	got, err := svc.GetProviderEarningsInsights(context.Background(), "provider-1", earningsTs(0), earningsTs(60))
+	if err != nil || got.OnlineTimeSeconds != 15*60 {
+		t.Fatalf("online=%v err=%v, want %v", got.OnlineTimeSeconds, err, 15*60)
+	}
+}
+
+func TestGetProviderEarningsInsights_PropagatesPresenceErrors(t *testing.T) {
+	svc := NewBookingService(Options{Bookings: newFakeBookingRepo(), OperationalHistory: &fakeOperationalHistory{presenceErr: context.DeadlineExceeded}})
+	if _, err := svc.GetProviderEarningsInsights(context.Background(), "provider-1", earningsTs(0), earningsTs(60)); err == nil {
+		t.Fatal("expected the presence error to propagate, not a silent zero")
+	}
 }
 
 func TestGetProviderEarningsInsights_NilHistoryIsUnavailable(t *testing.T) {

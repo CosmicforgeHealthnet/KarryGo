@@ -45,23 +45,6 @@ class _VendorOnboardingScreenState extends State<VendorOnboardingScreen> {
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.dark,
     child: VendorScreenFrame(
-      leading: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_index == 0) ...[
-            const KarryamMark(size: 28),
-            const SizedBox(width: 9),
-          ],
-          const Text(
-            'FOR VENDORS',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.8,
-            ),
-          ),
-        ],
-      ),
       modeLabel: widget.modeLabel,
       onSettings: widget.onSettings,
       onSkip: widget.onFinish,
@@ -104,7 +87,7 @@ class _VendorOnboardingScreenState extends State<VendorOnboardingScreen> {
           const SizedBox(height: 18),
           PrimaryAction(
             label: [
-              'Explore Karryam',
+              'Continue',
               'Continue',
               'Create your account',
             ][_index],
@@ -116,7 +99,7 @@ class _VendorOnboardingScreenState extends State<VendorOnboardingScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text(
-                'Already part of Karryam?',
+                'Already have an account?',
                 style: TextStyle(fontSize: 12),
               ),
               TextButton(
@@ -137,16 +120,16 @@ class _IntroPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      final titles = ['Your business,', 'Every detail,', 'Good things,'];
+      final titles = ['Sell on', 'Manage your', 'Track every'];
       final accents = [
-        'in full bloom.',
-        'beautifully in sync.',
-        'on the move.',
+        'Karryam.',
+        'products.',
+        'order.',
       ];
       final descriptions = [
-        'Your food or shop business. Connected orders and fulfilment. A world of possibilities.',
-        'Bring your food menus or shop catalogue together. Prices and availability, all in one place.',
-        'From receiving an order to preparing it and confirming pickup. Follow every available step.',
+        'Receive food and shop orders in one place.',
+        'Add your menu or products, set prices and update availability.',
+        'Accept orders, prepare them and confirm pickup.',
       ];
       final artHeight = (c.maxHeight - 224).clamp(255.0, 350.0);
       return SingleChildScrollView(

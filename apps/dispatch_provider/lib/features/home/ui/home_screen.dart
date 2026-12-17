@@ -1,5 +1,6 @@
-import '../../../shared/widgets/journey_icon.dart';
 import 'package:flutter/material.dart';
+import '../../profile/state/provider_profile_controller.dart';
+import '../../../shared/widgets/dispatch_icon.dart';
 import '../../../shared/widgets/async_content.dart';
 import '../../offline/ui/offline_updates_screen.dart';
 
@@ -43,6 +44,7 @@ class HomeScreen extends StatefulWidget {
     this.todayEarningsDisplay = '—',
     this.acceptanceRateDisplay = '—',
     this.avatarImageProvider,
+    this.profileController,
   });
 
   final ValueNotifier<TripState> tripStateNotifier;
@@ -61,6 +63,7 @@ class HomeScreen extends StatefulWidget {
   final String todayEarningsDisplay;
   final String acceptanceRateDisplay;
   final ImageProvider? avatarImageProvider;
+  final ProviderProfileController? profileController;
 
   @override
   HomeScreenState createState() => HomeScreenState();
@@ -77,8 +80,12 @@ class HomeScreenState extends State<HomeScreen> {
     widget.activeRequestNotifier.addListener(_onNotifierChanged);
     widget.availabilityController.addListener(_onNotifierChanged);
     widget.tripsController?.addListener(_onNotifierChanged);
+    widget.profileController?.addListener(_onNotifierChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadInitialAvailability();
+      if (mounted) {
+        _loadInitialAvailability();
+        widget.availabilityController.refreshLocation();
+      }
     });
   }
 
@@ -88,6 +95,7 @@ class HomeScreenState extends State<HomeScreen> {
     widget.activeRequestNotifier.removeListener(_onNotifierChanged);
     widget.availabilityController.removeListener(_onNotifierChanged);
     widget.tripsController?.removeListener(_onNotifierChanged);
+    widget.profileController?.removeListener(_onNotifierChanged);
     super.dispose();
   }
 
@@ -127,150 +135,114 @@ class HomeScreenState extends State<HomeScreen> {
     final online = state != TripState.offline;
     final onDelivery = state != TripState.offline && state != TripState.online;
     final changing = widget.availabilityController.isChangingStatus;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned.fill(
-          child: LiveDispatchMap(
-            demo: AppModeConfig.instance.isMock,
-            online: online,
-            location: widget.availabilityController.lastLocation,
-            trip: widget.tripsController?.activeTrip,
-            stale: widget.availabilityController.hasStaleLocation,
-          ),
-        ),
-        SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: c.divider),
-                    boxShadow: c.cardShadow,
-                  ),
-                  child: HomeHeaderBar(
-                    onOpenAccount: widget.onOpenAccount,
-                    onOpenNotifications: widget.onOpenNotifications,
-                    avatarImageProvider: widget.avatarImageProvider,
-                    onOpenDelivery: widget.tripsController?.activeTrip == null
-                        ? null
-                        : widget.onOpenTrip ??
-                              () async {
-                                await Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => DeliveryOperationsScreen(
-                                      tripId: widget
-                                          .tripsController!
-                                          .activeTrip!
-                                          .id,
-                                    ),
-                                  ),
-                                );
-                                if (mounted)
-                                  await widget.tripsController
-                                      ?.loadActiveTrip();
-                              },
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return SafeArea(
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * .55,
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: c.surface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: c.divider),
-                        ),
+                    HomeHeaderBar(
+                      onOpenAccount: widget.onOpenAccount,
+                      onOpenNotifications: widget.onOpenNotifications,
+                      riderName: widget.profileController?.profile?.fullName,
+                      avatarImageProvider:
+                          widget.profileController?.avatarImageProvider ??
+                          widget.avatarImageProvider,
+                      onOpenDelivery: widget.tripsController?.activeTrip == null
+                          ? null
+                          : widget.onOpenTrip ??
+                                () async {
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => DeliveryOperationsScreen(
+                                        tripId: widget
+                                            .tripsController!
+                                            .activeTrip!
+                                            .id,
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted)
+                                    await widget.tripsController
+                                        ?.loadActiveTrip();
+                                },
+                    ),
+                    if (online)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
                         child: Row(
                           children: [
-                            JourneyIcon(
-                              JourneySymbol.route,
-                              size: 24,
-                              color: online ? c.success : c.textMuted,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    onDelivery
-                                        ? 'Delivery in progress'
-                                        : online
-                                        ? 'On the move'
-                                        : 'Your time. Your pace.',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleSmall,
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    onDelivery
-                                        ? 'Your next handover, in view'
-                                        : online
-                                        ? 'Available for deliveries'
-                                        : 'Go online when you are ready',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
-                                  ),
-                                ],
+                            Semantics(
+                              label: 'Online',
+                              child: DispatchIcon(
+                                DispatchSymbol.broadcast,
+                                size: 22,
+                                color: c.success,
                               ),
                             ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: onDelivery
+                                  ? Text(
+                                      'Delivery in progress',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodyMedium,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                            if (!onDelivery)
+                              TextButton(
+                                onPressed: changing
+                                    ? null
+                                    : widget.onToggleStatus,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: c.danger,
+                                ),
+                                child: const Text('Go offline'),
+                              ),
                           ],
                         ),
                       ),
-                    ),
-                    if (state == TripState.online) ...[
-                      const SizedBox(width: 8),
-                      Material(
-                        color: c.dangerSoft,
-                        borderRadius: BorderRadius.circular(20),
-                        child: IconButton(
-                          tooltip: 'Go offline',
-                          onPressed: changing ? null : widget.onToggleStatus,
-                          icon: Icon(
-                            Icons.power_settings_new_rounded,
-                            color: c.danger,
-                          ),
-                        ),
+                    if (widget.tripsController?.activeTripError != null)
+                      ActionNotice(
+                        message: widget.tripsController!.activeTripError!,
+                        isError: true,
+                        onRetry: () => widget.tripsController!.loadActiveTrip(),
                       ),
-                    ],
+                    if (_availabilityError != null)
+                      ActionNotice(
+                        message: _availabilityError!,
+                        isError: true,
+                        onRetry: _loadInitialAvailability,
+                      ),
+                    const OfflineSyncNotice(),
                   ],
                 ),
-                if (widget.tripsController?.activeTripError != null) ...[
-                  const SizedBox(height: 8),
-                  ActionNotice(
-                    message: widget.tripsController!.activeTripError!,
-                    isError: true,
-                    onRetry: () => widget.tripsController!.loadActiveTrip(),
-                  ),
-                ],
-                if (_availabilityError != null)
-                  ActionNotice(
-                    message: _availabilityError!,
-                    isError: true,
-                    onRetry: _loadInitialAvailability,
-                  ),
-                const OfflineSyncNotice(),
-              ],
+              ),
             ),
-          ),
+            Expanded(
+              child: LiveDispatchMap(
+                demo: AppModeConfig.instance.isMock,
+                online: online,
+                location: widget.availabilityController.lastLocation,
+                trip: widget.tripsController?.activeTrip,
+                stale: widget.availabilityController.hasStaleLocation,
+                onRefreshLocation:
+                    widget.availabilityController.refreshLocation,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

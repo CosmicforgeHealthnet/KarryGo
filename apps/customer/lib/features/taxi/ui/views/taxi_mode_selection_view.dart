@@ -15,7 +15,7 @@ class TaxiModeSelectionView extends StatelessWidget {
   final TaxiBookingState state;
   @override
   Widget build(BuildContext context) => JourneyPage(
-    title: 'A seat. Or a little space.',
+    title: 'Ride or send by car',
     subtitle: 'Book a car for yourself or send a parcel across town.',
     onBack: () {
       controller.reset();
@@ -52,7 +52,7 @@ class TaxiModeSelectionView extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   mode.isParcel
-                      ? 'For parcels that need a little more room.'
+                      ? 'Send a parcel with a car.'
                       : 'A comfortable ride to your next stop.',
                   style: customerTextStyle(context, journeyBody),
                 ),

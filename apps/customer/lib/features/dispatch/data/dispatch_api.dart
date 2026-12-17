@@ -64,6 +64,9 @@ class DispatchApi {
 
   // ─── Rider info (for customer display) ─────────────────────────────────────
 
+  String riderAvatarUrl(String bookingId) =>
+      _config.uri('/bookings/$bookingId/rider-avatar').toString();
+
   Future<ProviderSnapshot> getProvider({
     required String accessToken,
     required String providerId,

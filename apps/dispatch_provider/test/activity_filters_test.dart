@@ -80,6 +80,7 @@ void main() {
       );
       controller.dispose();
       client.close();
+      AppModeConfig.instance.resetMemoryForTesting();
       await AppModeConfig.instance.setMode(AppMode.mock);
     },
   );

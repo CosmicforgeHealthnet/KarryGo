@@ -228,6 +228,7 @@ class TaxiFareTile {
     required this.distanceKm,
     required this.durationMin,
     required this.quoteReference,
+    this.available = true,
   });
 
   final String vehicleClass;
@@ -237,6 +238,12 @@ class TaxiFareTile {
   final int durationMin;
   final String quoteReference;
 
+  /// Whether a driver of this class is close enough to be offered the ride.
+  /// A class the area supports is not the same as a class someone drives
+  /// here right now. Defaults to true so an older service that does not send
+  /// the field behaves exactly as before.
+  final bool available;
+
   factory TaxiFareTile.fromJson(Map<String, dynamic> json) {
     return TaxiFareTile(
       vehicleClass: (json['vehicle_class'] as String?) ?? '',
@@ -245,6 +252,7 @@ class TaxiFareTile {
       distanceKm: (json['distance_km'] as num?)?.toDouble() ?? 0,
       durationMin: (json['duration_min'] as num?)?.toInt() ?? 0,
       quoteReference: (json['quote_reference'] as String?) ?? '',
+      available: (json['available'] as bool?) ?? true,
     );
   }
 }
@@ -507,6 +515,9 @@ class TaxiTracking {
     this.driverLat,
     this.driverLng,
     this.driverHeading,
+    this.updatedAt,
+    this.receivedAt,
+    this.locationState,
   });
 
   final DateTime? pickupEta;
@@ -514,8 +525,21 @@ class TaxiTracking {
   final double? driverLat;
   final double? driverLng;
   final double? driverHeading;
+  final DateTime? updatedAt, receivedAt;
+  final String? locationState;
 
-  bool get hasDriverLocation => driverLat != null && driverLng != null;
+  bool get hasDriverLocation =>
+      driverLat != null &&
+      driverLng != null &&
+      driverLat!.isFinite &&
+      driverLng!.isFinite &&
+      driverLat!.abs() <= 90 &&
+      driverLng!.abs() <= 180 &&
+      !(driverLat == 0 && driverLng == 0);
+  bool get isLocationStale =>
+      locationState?.toUpperCase() == 'STALE' ||
+      ((updatedAt ?? receivedAt) != null &&
+          DateTime.now().difference((updatedAt ?? receivedAt)!).inSeconds > 45);
 
   factory TaxiTracking.fromJson(Map<String, dynamic> json, {DateTime? now}) {
     final base = now ?? DateTime.now();
@@ -539,6 +563,13 @@ class TaxiTracking {
       driverLat: coord('lat'),
       driverLng: coord('lng'),
       driverHeading: coord('heading'),
+      updatedAt: location is Map
+          ? DateTime.tryParse(location['updated_at']?.toString() ?? '')
+          : null,
+      receivedAt: base,
+      locationState:
+          json['location_state']?.toString() ??
+          (location is Map ? location['state']?.toString() : null),
     );
   }
 }
@@ -551,6 +582,7 @@ class TaxiDriverInfo {
     required this.displayName,
     this.photoUrl = '',
     this.rating,
+    this.ratingsCount,
     this.phone = '',
     this.make = '',
     this.model = '',
@@ -562,6 +594,15 @@ class TaxiDriverInfo {
   final String displayName;
   final String photoUrl;
   final double? rating;
+
+  /// How many passengers have rated this driver. The service withholds
+  /// [rating] entirely until this is above zero, so a driver nobody has
+  /// rated is never presented as a flawless one.
+  ///
+  /// Null means the service did not report it -- an older build that still
+  /// sends a default rating for an unrated driver. The count is then simply
+  /// not shown, rather than rendering a misleading "(0)" beside a rating.
+  final int? ratingsCount;
   final String phone;
   final String make;
   final String model;
@@ -586,6 +627,7 @@ class TaxiDriverInfo {
       displayName: str(driver, 'display_name'),
       photoUrl: str(driver, 'photo_url'),
       rating: (driver['rating'] as num?)?.toDouble(),
+      ratingsCount: (driver['ratings_count'] as num?)?.toInt(),
       phone: str(driver, 'phone'),
       make: str(vehicle, 'make'),
       model: str(vehicle, 'model'),

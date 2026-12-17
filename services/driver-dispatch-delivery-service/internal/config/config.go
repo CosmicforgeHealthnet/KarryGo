@@ -16,6 +16,10 @@ type Config struct {
 	CommunicationURL    string
 	CommunicationSecret []byte
 
+	// TaxiURL reaches taxi-service for car prices on Send parcel; empty
+	// shows the bike only.
+	TaxiURL string
+
 	AppEnv                     string
 	ServiceName                string
 	HTTPAddr                   string
@@ -367,6 +371,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		AppEnv:              getEnv("APP_ENV", "development"),
 		CommunicationURL:    getEnv("DISPATCH_COMMUNICATION_URL", ""),
+		TaxiURL:             getEnv("DISPATCH_TAXI_URL", ""),
 		CommunicationSecret: []byte(getEnv("DISPATCH_COMMUNICATION_SECRET", "")),
 		ServiceName:         getEnv("SERVICE_NAME", "driver-dispatch-delivery-service"),
 		HTTPAddr:            getEnv("HTTP_ADDR", ":8103"),

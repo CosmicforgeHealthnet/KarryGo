@@ -18,6 +18,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       FlutterSecureStorage.setMockInitialValues({});
+      AppModeConfig.instance.resetMemoryForTesting();
       await AppModeConfig.instance.setMode(AppMode.mock);
       var delivering = false;
       final writes = <String>[];

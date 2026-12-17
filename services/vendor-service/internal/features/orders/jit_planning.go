@@ -22,6 +22,16 @@ import (
 	"time"
 )
 
+// ScheduledStartLead is how long before a scheduled delivery time the vendor
+// may accept and start the order.
+const ScheduledStartLead = time.Hour
+
+// ScheduledOrderStartable reports whether the vendor may accept or start the
+// order now. An order for as soon as possible always may.
+func ScheduledOrderStartable(order VendorOrder, now time.Time) bool {
+	return order.ScheduledFor == nil || !now.Before(order.ScheduledFor.Add(-ScheduledStartLead))
+}
+
 // ErrMissionNotPlanned means the reference names no mission slot this service
 // owns. It is distinct from a transport failure: nothing should be retried.
 var ErrMissionNotPlanned = errors.New("orders: no planned mission for this reference")
@@ -403,4 +413,26 @@ func classifyCommitFailure(err error) commitFailureClass {
 // without reaching into the execution snapshot itself.
 func PlanningDeadlineFor(execution MissionExecution) time.Time {
 	return execution.PromisedBy
+}
+
+// OrderProgressObserver is an optional LogisticsPlanner capability: it hears
+// that a vendor order changed state, so a delivery waiting on that order is
+// re-planned now instead of at the planner's next periodic pass. Without it,
+// the periodic pass still catches every order, just later.
+type OrderProgressObserver interface {
+	OrderProgressed(ctx context.Context, vendorOrderID string)
+}
+
+// notifyOrderProgress runs after the order change is committed and never holds
+// up the vendor's request: re-planning may call other services.
+func (s *Service) notifyOrderProgress(vendorOrderID string) {
+	observer, ok := s.logisticsPlanner.(OrderProgressObserver)
+	if !ok || observer == nil || strings.TrimSpace(vendorOrderID) == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		observer.OrderProgressed(ctx, vendorOrderID)
+	}()
 }

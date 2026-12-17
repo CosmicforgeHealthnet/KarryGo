@@ -477,3 +477,76 @@ func TestCreateBooking_PersistsImmutableRequirementSnapshot(t *testing.T) {
 		t.Fatal("a product without its full snapshot must be refused")
 	}
 }
+
+// seedInProgress puts a booking in the one state MarkCompleted accepts.
+func seedInProgress(t *testing.T, db *pgxpool.Pool, marketID, zoneID, providerID string) string {
+	t.Helper()
+	bookingID := uuid.NewString()
+	if _, err := db.Exec(context.Background(), `
+		INSERT INTO taxi_bookings (id, customer_id, provider_id, market_id, operating_zone_id,
+			vehicle_class, status, pickup_verification_status, matched_at, accepted_at, started_at)
+		VALUES ($1, $2, $3, $4, $5, 'economy', 'in_progress', 'verified', now(), now(), now())
+	`, bookingID, uuid.NewString(), providerID, marketID, zoneID); err != nil {
+		t.Fatalf("seed in_progress booking: %v", err)
+	}
+	return bookingID
+}
+
+func providerTotalTrips(t *testing.T, db *pgxpool.Pool, providerID string) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(context.Background(),
+		`SELECT total_trips FROM taxi_providers WHERE id = $1`, providerID).Scan(&n); err != nil {
+		t.Fatalf("read total_trips: %v", err)
+	}
+	return n
+}
+
+// Regression: taxi_providers.total_trips was declared and read but written
+// by nothing in the service, so a driver's completed-trip count stayed at 0
+// forever however many rides they finished. Found live on staging.
+func TestMarkCompleted_IncrementsProviderTotalTrips(t *testing.T) {
+	db := testDB(t)
+	repo := NewPostgresBookingRepository(db)
+	marketID, zoneID, providerID := seedFixture(t, db)
+
+	if got := providerTotalTrips(t, db, providerID); got != 0 {
+		t.Fatalf("fresh provider: total_trips = %d, want 0", got)
+	}
+
+	ctx := context.Background()
+	for i := 1; i <= 2; i++ {
+		bookingID := seedInProgress(t, db, marketID, zoneID, providerID)
+		if _, err := repo.MarkCompleted(ctx, nil, bookingID, providerID, 9.1, 150000); err != nil {
+			t.Fatalf("MarkCompleted ride %d: %v", i, err)
+		}
+		if got := providerTotalTrips(t, db, providerID); got != i {
+			t.Fatalf("after %d completed ride(s): total_trips = %d, want %d", i, got, i)
+		}
+	}
+}
+
+// The counter must be exactly-once: a replayed completion is refused by
+// MarkCompleted's own status guard, and must not inflate the count either.
+func TestMarkCompleted_ReplayDoesNotDoubleCountTotalTrips(t *testing.T) {
+	db := testDB(t)
+	repo := NewPostgresBookingRepository(db)
+	marketID, zoneID, providerID := seedFixture(t, db)
+	bookingID := seedInProgress(t, db, marketID, zoneID, providerID)
+
+	ctx := context.Background()
+	if _, err := repo.MarkCompleted(ctx, nil, bookingID, providerID, 9.1, 150000); err != nil {
+		t.Fatalf("first MarkCompleted: %v", err)
+	}
+	if got := providerTotalTrips(t, db, providerID); got != 1 {
+		t.Fatalf("after first completion: total_trips = %d, want 1", got)
+	}
+
+	// Second call finds status already 'completed' and is refused.
+	if _, err := repo.MarkCompleted(ctx, nil, bookingID, providerID, 9.1, 150000); err == nil {
+		t.Fatal("replayed MarkCompleted unexpectedly succeeded")
+	}
+	if got := providerTotalTrips(t, db, providerID); got != 1 {
+		t.Fatalf("after refused replay: total_trips = %d, want 1", got)
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"cosmicforge/logistics/services/taxi-service/internal/vehicleclass"
 	"cosmicforge/logistics/shared/go/apperrors"
 	"cosmicforge/logistics/shared/go/geo"
+	"cosmicforge/logistics/shared/go/logging"
 )
 
 // Heartbeat cadence is server-driven so it can be retuned without an app
@@ -103,8 +104,16 @@ var adminGateMessages = map[string]string{
 	"vehicle_document_invalid":         "This vehicle's documents are not valid. Select another vehicle.",
 }
 
+// PresenceRecorder keeps the durable record of when a driver's app was heard
+// from, which online-time reporting counts instead of the availability state
+// alone (an app that is killed leaves the driver AVAILABLE).
+type PresenceRecorder interface {
+	TouchPresence(ctx context.Context, providerID string, maxGap time.Duration) error
+}
+
 type AvailabilityService struct {
 	admin            AdminInterventionGate
+	presence         PresenceRecorder
 	store            availabilityrepositories.AvailabilityStore
 	operationalState availabilityrepositories.OperationalStateRepository
 	providers        ProviderLookup
@@ -155,6 +164,24 @@ type AvailabilityState struct {
 func (s *AvailabilityService) WithAdminGate(gate AdminInterventionGate) *AvailabilityService {
 	s.admin = gate
 	return s
+}
+
+// WithPresence records every successful contact from a driver's app.
+func (s *AvailabilityService) WithPresence(recorder PresenceRecorder) *AvailabilityService {
+	s.presence = recorder
+	return s
+}
+
+// recordPresence never fails the caller: losing one reporting row must not
+// drop a driver out of the matching pool. Silence longer than the online TTL
+// ends a window, the same limit after which the driver stops being online.
+func (s *AvailabilityService) recordPresence(ctx context.Context, providerID string) {
+	if s.presence == nil {
+		return
+	}
+	if err := s.presence.TouchPresence(ctx, providerID, s.onlineTTL); err != nil {
+		logging.Error("taxi-availability", "record presence provider=%s: %v", providerID, err)
+	}
 }
 
 // adminOnlineBlock fails closed: an unreadable administrative state refuses
@@ -284,6 +311,7 @@ func (s *AvailabilityService) SetAvailability(ctx context.Context, input SetAvai
 	}); err != nil {
 		return AvailabilityState{}, apperrors.Unavailable("Availability could not be updated.", err)
 	}
+	s.recordPresence(ctx, input.ProviderID)
 
 	return AvailabilityState{
 		Online:           true,
@@ -347,11 +375,14 @@ func (s *AvailabilityService) Heartbeat(ctx context.Context, input SetAvailabili
 		return AvailabilityState{}, apperrors.Unavailable("Availability could not be read.", err)
 	}
 	if !ok {
-		// A distinct code so the driver app can tell "your online status
-		// expired" (e.g. the app was backgrounded past the online TTL) from a
-		// malformed heartbeat, and re-establish availability instead of
-		// silently showing the driver as online while no rides arrive.
-		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+		// The Redis key expired (the app was backgrounded past the online
+		// TTL). Instead of returning 400 and forcing a full round trip
+		// (app gets error → app calls setAvailability → server re-runs the
+		// go-online gate), recover inline: if the durable Postgres state
+		// says the driver is still available or mid-trip, re-establish the
+		// Redis key right here. This cuts the offline gap from ~2.5 minutes
+		// (one missed heartbeat cycle + recovery call) to zero.
+		return s.recoverFromExpiredKey(ctx, input, onTrip)
 	}
 
 	vehicleID := existing.VehicleID
@@ -380,10 +411,67 @@ func (s *AvailabilityService) Heartbeat(ctx context.Context, input SetAvailabili
 	}); err != nil {
 		return AvailabilityState{}, apperrors.Unavailable("Availability could not be updated.", err)
 	}
+	s.recordPresence(ctx, input.ProviderID)
 
 	return AvailabilityState{
 		Online:           true,
 		VehicleID:        vehicleID,
+		Lat:              input.Lat,
+		Lng:              input.Lng,
+		UpdatedAt:        time.Now().Unix(),
+		HeartbeatSeconds: HeartbeatIntervalSeconds(onTrip),
+	}, nil
+}
+
+// recoverFromExpiredKey re-establishes a driver's Redis presence when the
+// online TTL expired (typically because the OS suspended the app) but the
+// durable Postgres state still shows the driver as available or mid-trip.
+// A driver whose durable state is OFFLINE has explicitly gone offline and
+// should not be silently brought back.
+func (s *AvailabilityService) recoverFromExpiredKey(ctx context.Context, input SetAvailabilityInput, onTrip bool) (AvailabilityState, error) {
+	current, err := s.operationalState.Get(ctx, input.ProviderID)
+	if err != nil {
+		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+	}
+	if current.Current == availabilitymodels.StateOffline {
+		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+	}
+
+	vehicle, err := s.resolveVehicle(ctx, input.ProviderID, input.VehicleID)
+	if err != nil {
+		return AvailabilityState{}, apperrors.New(http.StatusBadRequest, CodeNotOnline, "You are not currently online.", nil)
+	}
+
+	zone, err := s.resolveZoneOrError(ctx, input.Lat, input.Lng)
+	if err != nil {
+		return AvailabilityState{}, err
+	}
+
+	discoverable := current.Current.Eligible()
+	status := availabilityrepositories.ProviderStatus{
+		ProviderID:   input.ProviderID,
+		VehicleID:    vehicle.ID,
+		MarketID:     zone.MarketID,
+		VehicleClass: vehicle.VehicleClass,
+		Lat:          input.Lat,
+		Lng:          input.Lng,
+		Heading:      input.Heading,
+		Speed:        input.Speed,
+		Accuracy:     input.Accuracy,
+	}
+
+	if err := s.store.SetOnline(ctx, status); err != nil {
+		return AvailabilityState{}, apperrors.Unavailable("Availability could not be updated.", err)
+	}
+	if !discoverable {
+		// Mid-trip drivers are indexed but hidden from matching.
+		_ = s.store.SetDiscoverable(ctx, input.ProviderID, zone.MarketID, vehicle.VehicleClass, false)
+	}
+	s.recordPresence(ctx, input.ProviderID)
+
+	return AvailabilityState{
+		Online:           true,
+		VehicleID:        vehicle.ID,
 		Lat:              input.Lat,
 		Lng:              input.Lng,
 		UpdatedAt:        time.Now().Unix(),
@@ -450,15 +538,23 @@ type CustomerAvailability struct {
 
 // CheckAvailability counts drivers the passenger could actually be matched
 // with. When a pickup point is supplied it resolves the zone it falls in and
-// counts drivers of any bookable class within that zone's own radius;
+// counts drivers of any bookable class within the matcher's own search radius;
 // otherwise it falls back to everyone online anywhere.
+//
+// matchRadiusKm must be the radius the MATCHER uses (TAXI_MATCH_MAX_RADIUS_KM),
+// not the resolved zone's match_radius_km. The zone's radius decides which zone
+// a point belongs to and is typically much larger -- 25 km for Lagos against a
+// 10 km matcher radius -- so counting within it promised passengers drivers the
+// matcher would then never offer, and the ride failed with "No driver was found
+// nearby." after the search window expired. This endpoint has to answer the same
+// question matching will.
 //
 // A pickup point outside every mapped zone is reported as simply unavailable,
 // not as an error -- ResolveZone's NotFound is a legitimate "we do not serve
 // this area" signal here, not a fault, and this is a lightweight
 // polling-friendly endpoint that should not surface internal zone-resolution
 // failures as HTTP errors.
-func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.Point, fallbackRadiusKm float64) (CustomerAvailability, error) {
+func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.Point, matchRadiusKm float64) (CustomerAvailability, error) {
 	if center.HasFix() {
 		zone, err := s.markets.ResolveZone(ctx, center)
 		if err != nil {
@@ -467,7 +563,7 @@ func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.
 
 		var total int64
 		for _, class := range vehicleclass.Names() {
-			nearby, err := s.store.NearbyProviders(ctx, zone.MarketID, class, center, float64(zone.RadiusKm), 50)
+			nearby, err := s.store.NearbyProviders(ctx, zone.MarketID, class, center, matchRadiusKm, 50)
 			if err != nil {
 				return CustomerAvailability{}, apperrors.Unavailable("Availability could not be read.", err)
 			}
@@ -480,7 +576,7 @@ func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.
 		// An empty index is ambiguous: it also happens in the window after a
 		// deploy, before drivers have heartbeated into the new index. Fall back
 		// to scanning the authoritative online set — but keep applying the
-		// zone's own radius, because this answer gates a booking from THIS
+		// matcher's radius, because this answer gates a booking from THIS
 		// pickup point. Returning the global online count here would tell a
 		// passenger in Abuja that a ride is available when the only driver is
 		// in Lagos.
@@ -494,7 +590,7 @@ func (s *AvailabilityService) CheckAvailability(ctx context.Context, center geo.
 			if !point.HasFix() {
 				continue
 			}
-			if geo.HaversineKm(center, point) <= float64(zone.RadiusKm) {
+			if geo.HaversineKm(center, point) <= matchRadiusKm {
 				withinRadius++
 			}
 		}

@@ -451,8 +451,10 @@ func TestSection17EOrders_ReleasedStockBlocksOrderCreation(t *testing.T) {
 
 	if _, _, err := fixture.service.CreateFromQuote(
 		ctx, fixture.customerID, fixture.quoteID, fixture.finger,
-	); !errors.Is(err, orders.ErrQuoteNotOrderable) {
-		t.Fatalf("released stock still produced an order: %v", err)
+	); !errors.Is(err, orders.ErrQuoteNotOrderable) ||
+		orders.QuoteNotOrderableReason(err) != "stock_reservation_not_held" {
+		t.Fatalf("released stock failure reason=%q err=%v",
+			orders.QuoteNotOrderableReason(err), err)
 	}
 
 	// Nothing partial may be left behind.
@@ -476,8 +478,10 @@ func TestSection17EOrders_RevalidatedCheckoutBlocksOrderCreation(t *testing.T) {
 
 	if _, _, err := fixture.service.CreateFromQuote(
 		ctx, fixture.customerID, fixture.quoteID, fixture.finger,
-	); !errors.Is(err, orders.ErrQuoteNotOrderable) {
-		t.Fatalf("stale checkout evidence still produced an order: %v", err)
+	); !errors.Is(err, orders.ErrQuoteNotOrderable) ||
+		orders.QuoteNotOrderableReason(err) != "checkout_revision_changed" {
+		t.Fatalf("stale checkout failure reason=%q err=%v",
+			orders.QuoteNotOrderableReason(err), err)
 	}
 }
 

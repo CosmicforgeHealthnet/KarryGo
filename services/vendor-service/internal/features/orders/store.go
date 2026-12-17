@@ -77,7 +77,7 @@ const vendorColumns = `
 	v.vendor_own_delivery_state,v.promotion_snapshot,v.delivery_funding_snapshot,v.status,v.cancel_reason_code,v.cancelled_by,
 	v.refund_allocated_minor,v.settlement_allocated_minor,v.refund_state,v.refund_operation_ref,v.refund_refunded_minor,v.rejection_reason,
 	v.refund_policy_version,
-	v.version,v.created_at,v.updated_at,v.terminal_at`
+	v.version,v.created_at,v.updated_at,v.terminal_at,v.scheduled_for`
 
 // -----------------------------------------------------------------------------
 // Creation
@@ -141,6 +141,9 @@ func (s *Store) createGuarded(ctx context.Context, source QuoteSource, plan Allo
 		return ParentOrder{}, false, err
 	}
 	if err := guardAdministrativeBookability(ctx, tx, source); err != nil {
+		if errors.Is(err, ErrQuoteNotOrderable) {
+			return ParentOrder{}, false, NewQuoteNotOrderableFailure("administrative_bookability_invalid")
+		}
 		return ParentOrder{}, false, err
 	}
 
@@ -209,7 +212,7 @@ func (s *Store) createGuarded(ctx context.Context, source QuoteSource, plan Allo
 			SET status='CONSUMED',order_id=$1,updated_at=$2
 			WHERE quote_id=$3 AND status='RESERVED'`, parentID, now, source.QuoteID)
 		if consumeErr != nil || tag.RowsAffected() != int64(len(expectedRedemptions)) {
-			return ParentOrder{}, false, ErrQuoteNotOrderable
+			return ParentOrder{}, false, NewQuoteNotOrderableFailure("promotion_reservation_changed")
 		}
 	}
 
@@ -262,7 +265,7 @@ func insertVendorOrders(
 	for _, vendor := range plan.Vendors {
 		group, found := groups[vendor.QuoteGroupRef]
 		if !found {
-			return ErrQuoteNotOrderable
+			return NewQuoteNotOrderableFailure("vendor_group_missing")
 		}
 
 		vendorOwnState := VendorOwnNotApplicable
@@ -293,12 +296,12 @@ func insertVendorOrders(
 				reservation_required,inventory_reservation_ref,inventory_reservation_source_ref,
 				fulfilment_mode,logistics_plan_group_ref,logistics_mission_ref,
 				vendor_own_delivery_state,promotion_snapshot,delivery_funding_snapshot,status,version,created_at,updated_at,
-				inventory_state)
+				inventory_state,scheduled_for)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
 			       $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,'CREATED',1,$35,$35,
 			       -- A line with no stock reservation (Food) has nothing to hold;
 			       -- the column default HELD would violate the inventory-state check.
-			       CASE WHEN $26::boolean THEN 'HELD' ELSE 'NOT_REQUIRED' END)`,
+			       CASE WHEN $26::boolean THEN 'HELD' ELSE 'NOT_REQUIRED' END,$36)`,
 			vendorOrderID, parentID, source.CustomerID, vendor.BusinessID, vendor.BranchID,
 			group.Domain, source.Currency, vendor.QuoteGroupRef,
 			vendor.ProductSubtotalMinor, vendor.MaxProductSubtotalMinor,
@@ -310,7 +313,7 @@ func insertVendorOrders(
 			vendor.CustomerPayableMinor, vendor.VendorPayableMinor,
 			group.ReservationRequired, group.ReservationRef, group.ReservationSourceRef,
 			source.SelectedFulfilmentMode, group.LogisticsPlanGroupRef, group.LogisticsMissionRef,
-			vendorOwnState, vendorPromotionJSON, vendorFundingJSON, now); err != nil {
+			vendorOwnState, vendorPromotionJSON, vendorFundingJSON, now, source.ScheduledFor); err != nil {
 			return err
 		}
 
@@ -401,7 +404,7 @@ func insertVendorOrderLines(
 			mode := strings.TrimSpace(line.MeasurementMode)
 			if mode == "" {
 				if line.PricingBasis == "VARIABLE_MEASURE" {
-					return ErrQuoteNotOrderable
+					return NewQuoteNotOrderableFailure("shop_measurement_mode_missing")
 				}
 				mode = "FIXED_UNIT"
 			}
@@ -410,14 +413,14 @@ func insertVendorOrderLines(
 				policy = "EXACT_ONLY"
 			}
 			if _, err = ParseSubstitutionPolicy(policy); err != nil {
-				return ErrQuoteNotOrderable
+				return NewQuoteNotOrderableFailure("shop_substitution_policy_invalid")
 			}
 			quality := line.QualityPreferenceSnapshot
 			if len(quality) == 0 {
 				quality = json.RawMessage(`[]`)
 			}
 			if !json.Valid(quality) {
-				return ErrQuoteNotOrderable
+				return NewQuoteNotOrderableFailure("shop_quality_snapshot_invalid")
 			}
 			measurementBasis := strings.TrimSpace(line.MeasurementBasis)
 			if mode == "FIXED_UNIT" {
@@ -432,7 +435,7 @@ func insertVendorOrderLines(
 				if upperQuantity <= line.ExpectedMeasureQuantity {
 					upperQuantity, err = UpperMeasuredQuantity(line.ExpectedMeasureQuantity, line.Quantity, line.MeasureOverfillBps)
 					if err != nil {
-						return ErrQuoteNotOrderable
+						return NewQuoteNotOrderableFailure("shop_measurement_bounds_invalid")
 					}
 				}
 			}
@@ -455,7 +458,7 @@ func insertVendorOrderLines(
 			}
 			var preferences []QualityPreference
 			if err = json.Unmarshal(quality, &preferences); err != nil || ValidateQualityPreferences(preferences) != nil {
-				return ErrQuoteNotOrderable
+				return NewQuoteNotOrderableFailure("shop_quality_preferences_invalid")
 			}
 			if err = validateShopQualityTaxonomy(ctx, tx, line, preferences); err != nil {
 				return err
@@ -474,11 +477,11 @@ func insertVendorOrderLines(
 			}
 			if mode == "VARIABLE_WEIGHT" || mode == "VARIABLE_COUNT" {
 				if mode == "VARIABLE_COUNT" && !line.VariableCountAllowed {
-					return ErrQuoteNotOrderable
+					return NewQuoteNotOrderableFailure("shop_variable_count_not_allowed")
 				}
 				estimate := line.ExpectedMeasureQuantity
 				if estimate <= 0 || line.Quantity <= 0 || estimate > math.MaxInt64/line.Quantity {
-					return ErrQuoteNotOrderable
+					return NewQuoteNotOrderableFailure("shop_measurement_quantity_invalid")
 				}
 				estimate *= line.Quantity
 				hardMax := upperQuantity
@@ -505,7 +508,7 @@ func insertVendorOrderLines(
 	// A vendor order with no item snapshot could never be honoured or
 	// reconciled, so an empty allocation fails the whole creation.
 	if written == 0 {
-		return ErrQuoteNotOrderable
+		return NewQuoteNotOrderableFailure("vendor_order_lines_missing")
 	}
 	return nil
 }
@@ -515,7 +518,7 @@ func validateShopQualityTaxonomy(ctx context.Context, tx pgx.Tx, line LineSource
 		return nil
 	}
 	if line.TaxonomyVersion <= 0 || strings.TrimSpace(line.TaxonomyCategoryCode) == "" {
-		return ErrQuoteNotOrderable
+		return NewQuoteNotOrderableFailure("shop_taxonomy_reference_missing")
 	}
 	var metadata []byte
 	err := tx.QueryRow(ctx, `
@@ -526,19 +529,19 @@ func validateShopQualityTaxonomy(ctx context.Context, tx pgx.Tx, line LineSource
 		 WHERE ns.code='SHOP' AND v.version_number=$1 AND v.status='PUBLISHED'
 		   AND n.canonical_code=$2 AND n.status='ACTIVE'`, line.TaxonomyVersion, strings.TrimSpace(line.TaxonomyCategoryCode)).Scan(&metadata)
 	if err != nil {
-		return ErrQuoteNotOrderable
+		return NewQuoteNotOrderableFailure("shop_taxonomy_category_unavailable")
 	}
 	var taxonomyMetadata struct {
 		QualityPreferences map[string][]string `json:"quality_preferences"`
 	}
 	if err = json.Unmarshal(metadata, &taxonomyMetadata); err != nil {
-		return ErrQuoteNotOrderable
+		return NewQuoteNotOrderableFailure("shop_taxonomy_metadata_invalid")
 	}
 	allowed := taxonomyMetadata.QualityPreferences
 	for _, preference := range preferences {
 		values, ok := allowed[string(preference.Type)]
 		if !ok {
-			return ErrQuoteNotOrderable
+			return NewQuoteNotOrderableFailure("shop_quality_preference_unsupported")
 		}
 		wanted := strings.ToUpper(strings.TrimSpace(preference.Value))
 		found := false
@@ -549,7 +552,7 @@ func validateShopQualityTaxonomy(ctx context.Context, tx pgx.Tx, line LineSource
 			}
 		}
 		if !found {
-			return ErrQuoteNotOrderable
+			return NewQuoteNotOrderableFailure("shop_quality_preference_value_unsupported")
 		}
 	}
 	return nil
@@ -814,6 +817,7 @@ func scanVendorOrder(row scanner) (VendorOrder, error) {
 		&order.RefundAllocatedMinor, &order.SettlementAllocatedMinor, &order.RefundState, &order.RefundOperationRef, &order.RefundRefundedMinor, &order.RejectionReason,
 		&order.RefundPolicyVersion,
 		&order.Version, &order.CreatedAt, &order.UpdatedAt, &order.TerminalAt,
+		&order.ScheduledFor,
 	)
 	order.PromotionSnapshot = json.RawMessage(promotionJSON)
 	order.DeliveryFundingSnapshot = json.RawMessage(deliveryFundingJSON)
@@ -1066,7 +1070,29 @@ func (s *Store) ListVendorOrders(
 		}
 		orders = append(orders, order)
 	}
-	return orders, rows.Err()
+	rows.Close()
+	if err = rows.Err(); err != nil || len(orders) == 0 {
+		return orders, err
+	}
+
+	// The queue shows what each order contains, so read every listed order's
+	// lines in one query rather than one per order.
+	ids := make([]string, len(orders))
+	for i := range orders {
+		ids[i] = orders[i].ID
+	}
+	lines, owners, err := scanLines(ctx, s.db, `SELECT `+lineColumns+` WHERE l.vendor_order_id=ANY($1) ORDER BY l.vendor_order_id,l.cart_item_id,l.id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	byOrder := make(map[string][]OrderLine, len(orders))
+	for i := range lines {
+		byOrder[owners[i]] = append(byOrder[owners[i]], lines[i])
+	}
+	for i := range orders {
+		orders[i].Lines = byOrder[orders[i].ID]
+	}
+	return orders, nil
 }
 
 // -----------------------------------------------------------------------------

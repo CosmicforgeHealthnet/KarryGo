@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class CustomerAppConfig {
   const CustomerAppConfig({
     required this.customerApiBaseUrl,
@@ -12,28 +14,39 @@ class CustomerAppConfig {
     required this.googleMapsApiKey,
   });
 
-  // Defaults point at this dev machine's LAN IP so a physical phone on the same
-  // Wi-Fi reaches the backend directly, with no `adb reverse` tunnels. Override
-  // any of these with --dart-define when the host differs (a different dev
-  // machine, a new DHCP lease, or the 127.0.0.1 + adb reverse setup).
-  static const defaultCustomerApiBaseUrl =
-      'http://192.168.1.112:8101/api/v1/customer';
-  static const defaultSupportApiBaseUrl =
-      'http://192.168.1.112:8107/api/v1/support-disputes';
-  static const defaultWalletApiBaseUrl =
-      'http://192.168.1.112:8105/api/v1/payment-wallet';
-  static const defaultHaulingApiBaseUrl =
-      'http://192.168.1.112:8104/api/v1/hauling';
-  static const defaultDispatchApiBaseUrl =
-      'http://192.168.1.112:8103/api/v1/customer/dispatch';
-  static const defaultTaxiApiBaseUrl = 'http://192.168.1.112:8102/api/v1/taxi';
-  static const defaultCommerceApiBaseUrl =
-      'http://192.168.1.112:8112/api/v1/commerce';
-  static const defaultReferralApiBaseUrl =
-      'http://192.168.1.112:8114/api/v1/referrals';
-  // Realtime websocket endpoint on notification-service (ws:// upgrade, token-gated).
-  static const defaultNotificationWsUrl =
-      'ws://192.168.1.112:8106/api/v1/notifications/ws';
+  static const _gateway = 'https://api-gateway.staging.karryam.com';
+
+  // Release builds default to the staging gateway. Debug builds default to this
+  // dev machine's LAN IP so a physical phone on the same Wi-Fi reaches the
+  // backend directly, with no `adb reverse` tunnels. Override any of these with
+  // --dart-define when the host differs.
+  static const defaultCustomerApiBaseUrl = kReleaseMode
+      ? '$_gateway/api/v1/customer'
+      : 'http://192.168.1.112:8101/api/v1/customer';
+  static const defaultSupportApiBaseUrl = kReleaseMode
+      ? '$_gateway/api/v1/support-disputes'
+      : 'http://192.168.1.112:8107/api/v1/support-disputes';
+  static const defaultWalletApiBaseUrl = kReleaseMode
+      ? '$_gateway/api/v1/payment-wallet'
+      : 'http://192.168.1.112:8105/api/v1/payment-wallet';
+  static const defaultHaulingApiBaseUrl = kReleaseMode
+      ? '$_gateway/api/v1/hauling'
+      : 'http://192.168.1.112:8104/api/v1/hauling';
+  static const defaultDispatchApiBaseUrl = kReleaseMode
+      ? '$_gateway/api/v1/customer/dispatch'
+      : 'http://192.168.1.112:8103/api/v1/customer/dispatch';
+  static const defaultTaxiApiBaseUrl = kReleaseMode
+      ? '$_gateway/api/v1/taxi'
+      : 'http://192.168.1.112:8102/api/v1/taxi';
+  static const defaultCommerceApiBaseUrl = kReleaseMode
+      ? '$_gateway/api/v1/commerce'
+      : 'http://192.168.1.112:8112/api/v1/commerce';
+  static const defaultReferralApiBaseUrl = kReleaseMode
+      ? '$_gateway/api/v1/referrals'
+      : 'http://192.168.1.112:8114/api/v1/referrals';
+  static const defaultNotificationWsUrl = kReleaseMode
+      ? 'wss://api-gateway.staging.karryam.com/api/v1/notifications/ws'
+      : 'ws://192.168.1.112:8106/api/v1/notifications/ws';
   // No default on purpose — a real key must always come from
   // --dart-define=GOOGLE_MAPS_API_KEY=... (never commit one here). PlacesApi
   // already surfaces a friendly MISSING_KEY error when this is empty.

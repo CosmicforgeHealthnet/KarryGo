@@ -1,3 +1,4 @@
+import '../../../chat/ui/driver_contact.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../../shared/design/customer_journey.dart';
 import '../../../../shared/trip/trip_safety_actions.dart';
@@ -166,6 +167,19 @@ class HaulingActiveTripView extends StatelessWidget {
                 const SizedBox(height: 10),
               ],
 
+              // The goods travel without the customer: in-app Message and
+              // Call until delivery; the phone call only until chat is on.
+              if (_tripStarted && booking.providerId != null) ...[
+                DriverContact(
+                  reference: '${booking.id}:${booking.providerId}',
+                  fallback: HaulingPillButton(
+                    label: 'Call Driver',
+                    onPressed: () =>
+                        _callDriver(context, state.providerSnapshot?.phone),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               if (_tripStarted)
                 _TripActionCircles(
                   onShare: () => _shareTrip(context, booking),
@@ -176,10 +190,20 @@ class HaulingActiveTripView extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: HaulingPillButton(
-                        label: 'Call Driver',
-                        onPressed: () =>
-                            _callDriver(context, state.providerSnapshot?.phone),
+                      // In-app Message and Call once the haul's chat exists
+                      // (no numbers on either side); the phone call only
+                      // until chat is switched on.
+                      child: DriverContact(
+                        reference: booking.providerId == null
+                            ? null
+                            : '${booking.id}:${booking.providerId}',
+                        fallback: HaulingPillButton(
+                          label: 'Call Driver',
+                          onPressed: () => _callDriver(
+                            context,
+                            state.providerSnapshot?.phone,
+                          ),
+                        ),
                       ),
                     ),
                     if (canCancel) ...[

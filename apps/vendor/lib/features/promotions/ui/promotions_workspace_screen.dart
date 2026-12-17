@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../settings/ui/settings_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../app/vendor_runtime.dart';
@@ -224,7 +225,7 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
     animation: c,
     builder: (context, _) => Scaffold(
       appBar: AppBar(
-        title: Text(widget.id == null ? 'Promotions' : 'Offer details'),
+        title: Text(widget.id == null ? 'Discounts & offers' : 'Offer'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -263,10 +264,9 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
           ? SafeArea(
               top: false,
               minimum: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-              child: FilledButton.icon(
+              child: SettingsAction(
+                'Create an offer',
                 onPressed: c.allowed('POST', promotionBase) ? edit : null,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Create promotion'),
               ),
             )
           : null,
@@ -277,44 +277,11 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
         .where((row) => filter == null || row['status'] == filter)
         .toList();
     return [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Your offers',
-                  style: TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1,
-                  ),
-                ),
-                SizedBox(height: 6),
-                Text('Discounts, bundles & delivery offers.'),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(
-              '${c.rows.length}',
-              style: TextStyle(
-                fontSize: 26,
-                color: KarryamColors.tealInk.forInk(context),
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
+      const SettingsHeading(
+        'Discounts & offers',
+        subtitle:
+            'Price cuts, promo codes and free delivery. Customers see them at checkout, and you cover the cost.',
       ),
-      const SizedBox(height: 24),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -338,11 +305,11 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
           iconOverride: Icons.confirmation_number_outlined,
           detailIconOverride: Icons.percent_rounded,
           title: filter == null
-              ? 'Your next offer starts here'
+              ? 'No offers yet'
               : 'No ${dashboardLabel(filter).toLowerCase()} offers',
           message: filter == null
-              ? 'Create a vendor-funded offer for your customers.'
-              : 'Choose another status to see your offers.',
+              ? 'Try 10% off a first order, a promo code for regulars, or free delivery over a set amount.'
+              : 'Choose another filter to see your other offers.',
         )
       else
         for (final row in visible)
@@ -365,12 +332,6 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.confirmation_number_outlined,
-              color: KarryamColors.tealInk.forInk(context),
-              size: 30,
-            ),
-            const SizedBox(width: 15),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -383,7 +344,7 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  const Text('Reserved & used redemptions'),
+                  const Text('Times customers have used this offer'),
                   if (c.usageError != null) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -405,7 +366,7 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Offer rules',
+              'How it works',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
@@ -429,25 +390,30 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
                   : dashboardMoney(row['max_discount_minor'], row['currency']),
             ),
             PromotionFact(
-              'Total usage limit',
+              'Uses in total',
               row['global_usage_limit']?.toString() ?? 'Not set',
             ),
             PromotionFact(
-              'Per customer',
+              'Uses per customer',
               row['per_customer_usage_limit']?.toString() ?? 'Not set',
             ),
             PromotionFact(
-              'Coupon',
+              'Promo code',
               row['coupon_required'] == true ||
                       row['promotion_type'] == 'COUPON'
                   ? 'Required'
                   : 'Not required',
             ),
-            PromotionFact('Combination', dashboardLabel(row['combinability'])),
-            PromotionFact('Priority', '${row['priority']}'),
-            PromotionFact('Funding', dashboardLabel(row['funding_sponsor'])),
+            PromotionFact(
+              'With other offers',
+              row['combinability'] == 'EXCLUSIVE'
+                  ? 'Cannot be combined'
+                  : 'Can be combined',
+            ),
             if (row['funding_sponsor'] != 'VENDOR')
-              const Text('This funding arrangement cannot be edited here.'),
+              const Text(
+                'Karryam runs this offer, so it cannot be changed here.',
+              ),
           ],
         ),
       ),
@@ -457,12 +423,12 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Audience',
+              'Applies to',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             if ((row['scopes'] as List? ?? []).isEmpty)
-              const Text('Business-wide')
+              const Text('Everything you sell')
             else
               for (final target in row['scopes'] as List)
                 PromotionFact(
@@ -501,30 +467,25 @@ class _PromotionsWorkspaceScreenState extends State<PromotionsWorkspaceScreen> {
         ),
       ),
       const SizedBox(height: 22),
-      if (canEdit)
-        FilledButton.icon(
-          onPressed: edit,
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Edit offer'),
-        ),
+      if (canEdit) SettingsAction('Edit offer', onPressed: edit),
       if ((promotionTransitions[row['status']] ?? []).isNotEmpty) ...[
         const SizedBox(height: 12),
-        OutlinedButton.icon(
+        SettingsAction(
+          'Turn on, pause or end',
+          secondary: true,
           onPressed: c.allowed('POST', '$promotionBase/{promotionId}/status')
               ? status
               : null,
-          icon: const Icon(Icons.tune_rounded),
-          label: const Text('Change status'),
         ),
       ],
       if (!['ENDED', 'ARCHIVED'].contains(row['status'])) ...[
         const SizedBox(height: 12),
-        OutlinedButton.icon(
+        SettingsAction(
+          'Add a promo code',
+          secondary: true,
           onPressed: c.allowed('POST', '$promotionBase/{promotionId}/coupons')
               ? coupon
               : null,
-          icon: const Icon(Icons.add_card_outlined),
-          label: const Text('Create coupon'),
         ),
       ],
       if (c.busy)
@@ -588,23 +549,23 @@ class _CouponSheetState extends State<_CouponSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Create coupon',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
+              'Add a promo code',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             const Text(
-              'Save the code after creation. Existing codes cannot be retrieved here.',
+              'Customers type this code at checkout to get the offer. Note it down: you won\'t see it again here.',
             ),
             const SizedBox(height: 20),
             TextFormField(
               controller: code,
               textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(labelText: 'Coupon code'),
+              decoration: const InputDecoration(labelText: 'Promo code'),
               validator: (value) =>
                   value == null || value.trim().isEmpty ? 'Enter a code' : null,
             ),
-            limit('Total usage limit', total),
-            limit('Per-customer limit', customer),
+            limit('How many times in total', total),
+            limit('How many times per customer', customer),
             const SizedBox(height: 22),
             SizedBox(
               width: double.infinity,
@@ -619,7 +580,7 @@ class _CouponSheetState extends State<_CouponSheet> {
                       'per_customer_usage_limit': int.parse(customer.text),
                   });
                 },
-                child: const Text('Create coupon'),
+                child: const Text('Save promo code'),
               ),
             ),
           ],

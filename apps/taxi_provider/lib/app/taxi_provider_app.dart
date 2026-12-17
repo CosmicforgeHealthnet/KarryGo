@@ -1,3 +1,5 @@
+import '../features/chat/taxi_chat_backend.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import '../core/theme/appearance_controller.dart';
 import '../core/theme/karryam_theme.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
@@ -38,6 +40,9 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
   late final ProviderAuthController _auth;
   late final ProviderHomeController _home;
   late final DriverServices _services;
+
+  /// Chat and calls with customers and the driver's fleet.
+  final ChatHub _chat = ChatHub(storage: TaxiChatStorage(), copy: ChatCopy.rider);
   late final bool _ownsAuth;
   final _appearance = AppearanceController();
 
@@ -78,6 +83,7 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
       authController: _auth,
     );
     _services = DriverServices(config: config, auth: _auth);
+    if (_ownsAuth) _auth.addListener(_syncChat);
 
     if (_ownsAuth) _auth.initialize();
 
@@ -126,8 +132,27 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
     }
   }
 
+  /// Chat runs while a driver is signed in, and stops on sign-out.
+  void _syncChat() {
+    final state = _auth.state;
+    final driverId = state.provider?.id;
+    final live =
+        state.status == ProviderAuthStatus.authenticated &&
+        driverId != null &&
+        driverId.isNotEmpty;
+    unawaited(
+      _chat.connect(
+        live
+            ? TaxiChatBackend(driverId: driverId, client: _services.taxi)
+            : null,
+      ),
+    );
+  }
+
   @override
   void dispose() {
+    if (_ownsAuth) _auth.removeListener(_syncChat);
+    _chat.dispose();
     for (final sub in _pushSubs) {
       sub.cancel();
     }
@@ -153,6 +178,9 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
           theme: karryamTheme(Brightness.light),
           darkTheme: karryamTheme(Brightness.dark),
           themeMode: _appearance.mode,
+          // Above the navigator, so trip screens find chat.
+          builder: (context, child) =>
+              ChatHubScope(hub: _chat, child: child ?? const SizedBox()),
           home: AnimatedBuilder(
             animation: _auth,
             builder: (context, _) {
@@ -169,12 +197,15 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
                 ProviderAuthStatus.authenticated
                     when state.provider?.needsOnboarding ?? false =>
                   OnboardingScreen(api: _services.onboarding, auth: _auth),
-                ProviderAuthStatus.authenticated => ProviderHomeScreen(
-                  controller: _home,
-                  authController: _auth,
-                  api: _api,
-                  authApi: _authApi,
-                  services: _services,
+                ProviderAuthStatus.authenticated => IncomingCallListener(
+                  hub: _chat,
+                  child: ProviderHomeScreen(
+                    controller: _home,
+                    authController: _auth,
+                    api: _api,
+                    authApi: _authApi,
+                    services: _services,
+                  ),
                 ),
               };
             },

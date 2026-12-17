@@ -181,6 +181,7 @@ void main() {
     'Mock add-account saves through the same transport and appears in saved banks',
     (tester) async {
       FlutterSecureStorage.setMockInitialValues({});
+      AppModeConfig.instance.resetMemoryForTesting();
       await AppModeConfig.instance.setMode(AppMode.mock);
       final client = ModeHttpClient(
         inner: MockClient(

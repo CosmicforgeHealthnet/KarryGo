@@ -9,7 +9,9 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../auth/data/provider_auth_api.dart';
 import '../../auth/state/provider_auth_controller.dart';
 import '../../../core/alerts/request_alert.dart';
+import '../../../core/alerts/request_notification.dart';
 import '../../../core/location/online_location_tracker.dart';
+import '../../../core/format/money_format.dart';
 import '../data/provider_api.dart';
 import '../models/provider_booking.dart';
 
@@ -82,18 +84,14 @@ class ProviderHomeController extends ChangeNotifier {
   final ProviderAuthApi _authApi;
   final ProviderAuthController _auth;
 
-  /// Lagos city centre. Only ever used when the device refuses a fix — going
-  /// online must not be blocked by a flaky GPS, and the next heartbeat
-  /// corrects the position anyway.
-  static const _fallbackLat = 6.5244;
-  static const _fallbackLng = 3.3792;
-
   Timer? _pollTimer;
   Timer? _heartbeatTimer;
   final _requestAlert = RequestAlert();
+  final _requestNotification = RequestNotification();
   final _alertedRequestIds = <String>{};
   final _location = OnlineLocationTracker(appName: 'Karryam Driver');
   DateTime? _lastHeartbeatAt;
+  bool _backgroundAllowanceAsked = false;
 
   ProviderHomeState _state = const ProviderHomeState();
   ProviderHomeState get state => _state;
@@ -119,22 +117,31 @@ class ProviderHomeController extends ChangeNotifier {
     final waiting = {for (final b in next.offers) b.id};
     if (waiting.isEmpty || !next.online) {
       _requestAlert.stop();
+      unawaited(_requestNotification.cancel());
       return;
     }
     final fresh = waiting.difference(_alertedRequestIds);
     if (fresh.isNotEmpty) {
       _alertedRequestIds.addAll(fresh);
       _requestAlert.start();
+      unawaited(_showRequestNotification(next.offers));
     }
+  }
+
+  /// Mirrors the ringtone into the system tray, so a request is visible and
+  /// one tap away even when the driver is on another screen or has the phone
+  /// in a pocket. Describes the newest offer and says how many are waiting.
+  Future<void> _showRequestNotification(List<ProviderBooking> offers) async {
+    final text = requestNotificationText(offers);
+    if (text == null) return;
+    await _requestNotification.show(title: text.title, body: text.body);
   }
 
   String? _token() => _auth.state.accessToken;
 
   // ─── Location ──────────────────────────────────────────────────────────────
 
-  /// Best-effort device position. Never throws and never blocks: a driver
-  /// with location off still gets to go online, just pinned to the fallback
-  /// until a real fix arrives.
+  /// A recent real GPS fix. Never invent a position for matching or tracking.
   Future<
     ({double lat, double lng, double heading, double speed, double accuracy})
   >
@@ -155,26 +162,21 @@ class ProviderHomeController extends ChangeNotifier {
         permission = await Permission.locationWhenInUse.request();
       }
       if (!permission.isGranted && !permission.isLimited) {
-        return (
-          lat: _fallbackLat,
-          lng: _fallbackLng,
-          heading: 0.0,
-          speed: 0.0,
-          accuracy: 0.0,
+        throw const ApiException(
+          code: 'LOCATION_REQUIRED',
+          message: 'Turn on Location and allow location access to go online.',
         );
       }
       if (!await Geolocator.isLocationServiceEnabled()) {
-        return (
-          lat: _fallbackLat,
-          lng: _fallbackLng,
-          heading: 0.0,
-          speed: 0.0,
-          accuracy: 0.0,
+        throw const ApiException(
+          code: 'LOCATION_REQUIRED',
+          message: 'Turn on Location and allow location access to go online.',
         );
       }
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
         ),
       );
       return (
@@ -184,13 +186,12 @@ class ProviderHomeController extends ChangeNotifier {
         speed: pos.speed,
         accuracy: pos.accuracy,
       );
+    } on ApiException {
+      rethrow;
     } catch (_) {
-      return (
-        lat: _fallbackLat,
-        lng: _fallbackLng,
-        heading: 0.0,
-        speed: 0.0,
-        accuracy: 0.0,
+      throw const ApiException(
+        code: 'LOCATION_UNAVAILABLE',
+        message: 'Could not get your location. Turn on Location and try again.',
       );
     }
   }
@@ -254,20 +255,21 @@ class ProviderHomeController extends ChangeNotifier {
       ),
     );
     try {
-      final pos = await _position();
+      final pos = online ? await _position() : null;
       final next = await _api.setAvailability(
         accessToken: token,
         online: online,
-        lat: pos.lat,
-        lng: pos.lng,
-        heading: pos.heading,
-        speed: pos.speed,
-        accuracy: pos.accuracy,
+        lat: pos?.lat,
+        lng: pos?.lng,
+        heading: pos?.heading ?? 0,
+        speed: pos?.speed ?? 0,
+        accuracy: pos?.accuracy ?? 0,
       );
       _emit(_state.copyWith(online: next.online, isTogglingOnline: false));
       if (next.online) {
         _startHeartbeat();
         _startPolling();
+        unawaited(_ensureBackgroundAllowance());
         onWentOnline?.call();
       } else {
         _stopHeartbeat();
@@ -277,6 +279,50 @@ class ProviderHomeController extends ChangeNotifier {
       // service's own message names the specific reason, so surface it
       // verbatim rather than a generic failure.
       _emit(_state.copyWith(isTogglingOnline: false, error: e.message));
+    }
+  }
+
+  /// Asks once to be exempt from battery optimisation.
+  ///
+  /// The location foreground service is not enough on its own. Several OEM
+  /// power managers (Honor/Huawei, Xiaomi, Oppo) demote a backgrounded app to
+  /// a cached, capability-less process even while it holds a foreground
+  /// service -- observed on an Honor handset as curProcState=CACHED_EMPTY with
+  /// the service still reporting isForeground=true. Dart timers then stop, the
+  /// heartbeat dies, and the server drops the driver from matching ~90 s later
+  /// while the app still says "Online". The exemption is what keeps the
+  /// process scheduled.
+  ///
+  /// This tells the driver, once per session, and deliberately does NOT call
+  /// `Permission.ignoreBatteryOptimizations.request()`.
+  ///
+  /// That request launches a system Activity. Firing it from the go-online tap
+  /// threw the driver straight out of the app: observed on an Honor handset as
+  /// `appSwitch taxiprovider -> launcher` with `com.android.settings` started
+  /// and frozen behind it, leaving the driver on their home screen and still
+  /// offline. Losing the toggle you just pressed is a far worse outcome than
+  /// the background limitation this was meant to avoid.
+  ///
+  /// It also bought nothing measurable: with the exemption granted by hand on
+  /// that same handset, the app was still demoted to CACHED_EMPTY once
+  /// backgrounded and the heartbeat still stopped -- the OEM power manager
+  /// overrides it. So the exemption is surfaced as information the driver can
+  /// act on in system settings when they choose, not as a modal detour.
+  Future<void> _ensureBackgroundAllowance() async {
+    if (_backgroundAllowanceAsked) return;
+    _backgroundAllowanceAsked = true;
+    try {
+      if (await Permission.ignoreBatteryOptimizations.isGranted) return;
+      _emit(
+        _state.copyWith(
+          notice:
+              'Keep this screen open to receive trips. Some phones stop the '
+              'app in the background — allowing unrestricted battery use for '
+              'Karryam Driver in your phone settings helps.',
+        ),
+      );
+    } catch (_) {
+      // No permission plugin (tests) or an OEM with no such setting.
     }
   }
 
@@ -307,9 +353,12 @@ class ProviderHomeController extends ChangeNotifier {
     _location.stop();
   }
 
+  bool _heartbeatInFlight = false;
   Future<void> _sendHeartbeat() async {
     final token = _token();
     if (token == null) return;
+    if (_heartbeatInFlight) return;
+    _heartbeatInFlight = true;
     _lastHeartbeatAt = DateTime.now();
     try {
       final pos = await _position();
@@ -329,8 +378,13 @@ class ProviderHomeController extends ChangeNotifier {
         // driver silently receiving nothing, so go back online properly.
         await _recoverOnline();
       }
+      if (e.code == 'LOCATION_REQUIRED' || e.code == 'LOCATION_UNAVAILABLE') {
+        _emit(_state.copyWith(error: e.message));
+      }
       // Any other missed beat is recoverable: the online TTL outlives one
       // interval.
+    } finally {
+      _heartbeatInFlight = false;
     }
   }
 
@@ -601,8 +655,35 @@ class ProviderHomeController extends ChangeNotifier {
   @override
   void dispose() {
     _requestAlert.stop();
+    unawaited(_requestNotification.cancel());
     _stopPolling();
     _stopHeartbeat();
     super.dispose();
   }
+}
+
+/// The tray copy for a set of waiting offers, or null when none wait.
+///
+/// Pure so the wording can be pinned by a test without a notification plugin.
+({String title, String body})? requestNotificationText(
+  List<ProviderBooking> offers,
+) {
+  if (offers.isEmpty) return null;
+  final booking = offers.first;
+  final pickup = booking.pickup?.address ?? '';
+  final fare = booking.displayFareKobo;
+  final parts = <String>[
+    if (fare > 0) formatNaira(fare),
+    if (pickup.isNotEmpty) 'Pickup: $pickup',
+  ];
+  final extra = offers.length - 1;
+  if (extra > 0) {
+    parts.add(extra == 1 ? '1 more waiting' : '$extra more waiting');
+  }
+  return (
+    title: booking.isParcel ? 'New parcel request' : 'New trip request',
+    body: parts.isEmpty
+        ? 'Open Karryam Driver to accept or decline.'
+        : parts.join(' \u00b7 '),
+  );
 }

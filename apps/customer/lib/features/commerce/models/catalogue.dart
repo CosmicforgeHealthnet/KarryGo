@@ -306,6 +306,7 @@ class ShopItem {
     required this.startingPriceMinor,
     required this.sellable,
     required this.stockState,
+    this.onlyLeft,
     required this.sellUnits,
     required this.handlingFlags,
   });
@@ -325,6 +326,7 @@ class ShopItem {
       startingPriceMinor: readOptionalInt(json, 'starting_price_minor'),
       sellable: readBool(sellability, 'sellable'),
       stockState: readString(sellability, 'stock_state'),
+      onlyLeft: (sellability['only_left'] as num?)?.toInt(),
       sellUnits: readMaps(json, 'sell_units')
           .map(ShopSellUnit.fromJson)
           .where((unit) => unit.retailEnabled)
@@ -345,6 +347,10 @@ class ShopItem {
   final int? startingPriceMinor;
   final bool sellable;
   final String stockState;
+
+  /// Set only when the shop is running low (5 or fewer); the most a customer
+  /// can add to the cart.
+  final int? onlyLeft;
   final List<ShopSellUnit> sellUnits;
   final List<String> handlingFlags;
 

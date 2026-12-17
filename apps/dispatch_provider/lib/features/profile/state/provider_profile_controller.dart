@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 
 import '../../../core/app_mode.dart';
@@ -14,6 +15,23 @@ class ProviderProfileController extends ChangeNotifier {
 
   ProviderProfile? _profile;
   ProviderProfile? get profile => _profile;
+  ImageProvider? get avatarImageProvider {
+    final url = _profile?.profilePhotoUrl?.trim();
+    if (url == null || url.isEmpty) return null;
+    if (url.startsWith('local-private://')) {
+      return NetworkImage(
+        api.config.uri('/api/v1/provider/me/avatar', {
+          'version': url.split('/').last,
+        }).toString(),
+        headers: {'Authorization': 'Bearer $_token'},
+      );
+    }
+    return NetworkImage(
+      Uri.tryParse(url)?.hasScheme == true
+          ? url
+          : api.config.uri(url).toString(),
+    );
+  }
 
   EmergencyContact? _emergencyContact;
   EmergencyContact? get emergencyContact => _emergencyContact;
@@ -272,10 +290,7 @@ class ProviderProfileController extends ChangeNotifier {
 
     if (AppModeConfig.instance.isMock) {
       await Future.delayed(const Duration(milliseconds: 600));
-      _guarantor = ProfileMock.saveGuarantor(
-        fullName: fullName,
-        phone: phone,
-      );
+      _guarantor = ProfileMock.saveGuarantor(fullName: fullName, phone: phone);
       _profile = ProfileMock.profile;
       _setLoading(false);
       return ApiSuccess(_guarantor!);

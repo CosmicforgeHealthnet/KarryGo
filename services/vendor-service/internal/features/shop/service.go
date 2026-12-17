@@ -124,6 +124,8 @@ type Service struct {
 	media  MediaAuthority
 	flags  Flags
 	now    func() time.Time
+
+	genericStock bool
 }
 
 // Options configures a Service.
@@ -139,6 +141,9 @@ type Options struct {
 	Media MediaAuthority
 	// Now is injectable so archival timestamps are deterministic in tests.
 	Now func() time.Time
+	// GenericStock reads stock availability from generic Inventory, the
+	// record checkout reserves from, instead of the legacy Shop ledger.
+	GenericStock bool
 }
 
 // NewService builds the Section 12A service.
@@ -148,7 +153,7 @@ func NewService(opts Options) *Service {
 		now = func() time.Time { return time.Now().UTC() }
 	}
 	return &Service{db: opts.DB, scopes: opts.Scopes, audit: opts.Audit, events: opts.Events,
-		media: opts.Media, flags: opts.Flags, now: now}
+		media: opts.Media, flags: opts.Flags, now: now, genericStock: opts.GenericStock}
 }
 
 // FlagSet exposes the configured flags for route registration and tests.

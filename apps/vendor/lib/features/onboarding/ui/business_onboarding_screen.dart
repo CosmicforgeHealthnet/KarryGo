@@ -213,15 +213,6 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
     builder: (context, _) => VendorScreenFrame(
       modeLabel: widget.runtime.mode.name,
       onSettings: widget.onSettings,
-      leading: Text(
-        'YOUR BUSINESS',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 2,
-          color: KarryamColors.navy.forInk(context),
-        ),
-      ),
       body: RefreshIndicator(
         onRefresh: controller.load,
         color: KarryamColors.tealInk.forInk(context),
@@ -230,7 +221,7 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
           children: [
             if (!controller.loaded) ...[
               const Text(
-                "Let us get your business ready.",
+                "Set up your business",
                 style: TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.w700,
@@ -259,12 +250,12 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
             ] else ...[
               Text(
                 controller.activated
-                    ? "You are ready to move."
+                    ? "Your business is ready"
                     : controller.blocked
                     ? 'Your business needs attention.'
                     : controller.submitted
                     ? 'Your business is under review.'
-                    : 'Your next chapter starts here.',
+                    : 'Set up your business',
                 style: const TextStyle(
                   fontSize: 38,
                   letterSpacing: -1.8,
@@ -302,8 +293,8 @@ class _BusinessOnboardingScreenState extends State<BusinessOnboardingScreen> {
                 ),
               const SizedBox(height: 12),
               const SetupSectionLabel(
-                label: 'MAKE IT YOURS',
-                caption: 'Your business, brought together.',
+                label: 'BUSINESS',
+                caption: 'Complete these steps',
               ),
               _step(
                 'Business details',

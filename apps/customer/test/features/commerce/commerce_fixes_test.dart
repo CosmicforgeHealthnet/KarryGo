@@ -47,15 +47,16 @@ typedef Handler = http.Response? Function(http.Request request);
 
 Future<CommerceController> buildController(
   Handler handler,
-  List<http.Request> requests,
-) async {
+  List<http.Request> requests, {
+  String phone = '+2348000000000',
+}) async {
   final client = MockClient((request) async {
     requests.add(request);
     final path = request.url.path;
     if (path.endsWith('/customer/me')) {
       return ok({
         'id': 'cust-1',
-        'phone': '+2348000000000',
+        'phone': phone,
         'onboarding_status': 'complete',
       });
     }
@@ -68,9 +69,9 @@ Future<CommerceController> buildController(
       accessToken: 'access-1',
       refreshToken: 'refresh-1',
       expiresAt: DateTime.now().add(const Duration(hours: 1)),
-      customer: const CustomerProfile(
+      customer: CustomerProfile(
         id: 'cust-1',
-        phone: '+2348000000000',
+        phone: phone,
         onboardingStatus: 'complete',
       ),
     ),

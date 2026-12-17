@@ -1,4 +1,5 @@
 import '../../data/commerce_media.dart';
+import '../store_rating.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -174,10 +175,10 @@ class FoodRestaurantCard extends StatelessWidget {
                   ),
                   child: Text(
                     store.canOrder
-                        ? 'Taking orders'
+                        ? 'Open now'
                         : store.isOpen
                         ? 'Orders paused'
-                        : 'Closed',
+                        : 'Closed now',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -205,6 +206,8 @@ class FoodRestaurantCard extends StatelessWidget {
                   size: 19,
                   color: Theme.of(context).colorScheme.primary,
                 ),
+              const SizedBox(width: 8),
+              StoreRatingBadge(branchId: store.branchId),
             ],
           ),
           const SizedBox(height: 5),
@@ -315,17 +318,21 @@ class FoodMealCard extends StatelessWidget {
                         foregroundColor: Theme.of(
                           context,
                         ).colorScheme.onSurface,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         side: BorderSide(color: Theme.of(context).dividerColor),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            'Choose',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
+                          Flexible(
+                            child: Text(
+                              'Choose',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                           SizedBox(width: 6),

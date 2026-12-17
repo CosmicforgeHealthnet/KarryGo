@@ -60,8 +60,8 @@ class ProviderApi {
   Future<AvailabilityState> setAvailability({
     required String accessToken,
     required bool online,
-    required double lat,
-    required double lng,
+    double? lat,
+    double? lng,
     String vehicleId = '',
     double heading = 0,
     double speed = 0,
@@ -74,8 +74,8 @@ class ProviderApi {
       body: {
         'status': online ? 'online' : 'offline',
         if (vehicleId.isNotEmpty) 'vehicle_id': vehicleId,
-        'lat': lat,
-        'lng': lng,
+        if (online && lat != null) 'lat': lat,
+        if (online && lng != null) 'lng': lng,
         'heading': heading,
         'speed': speed,
         'accuracy': accuracy,

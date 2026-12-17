@@ -14,7 +14,8 @@ class TripStats extends StatelessWidget {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _chip(context, JourneySymbol.route, request.distanceDisplay),
+        if (request.hasDistance)
+          _chip(context, JourneySymbol.route, request.distanceDisplay),
         _chip(context, JourneySymbol.wallet, request.fareDisplayGrouped),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),

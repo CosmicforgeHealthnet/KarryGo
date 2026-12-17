@@ -1171,7 +1171,11 @@ type redisCounter struct {
 func (r redisCounter) Incr(ctx context.Context, key string, window time.Duration) (int64, error) {
 	pipe := r.client.TxPipeline()
 	incr := pipe.Incr(ctx, key)
-	pipe.Expire(ctx, key, window)
+	// Start the window's clock once. Re-arming the expiry on every hit turned
+	// the fixed window into one that never closed for a steady caller (a
+	// rider app polling its offers), so its count climbed past the limit and
+	// every later request was refused until the polling stopped.
+	pipe.ExpireNX(ctx, key, window)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return 0, err
 	}

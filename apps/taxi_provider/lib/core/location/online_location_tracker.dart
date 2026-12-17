@@ -26,7 +26,8 @@ class OnlineLocationTracker {
   Position? get recentPosition {
     final p = _last;
     if (p == null) return null;
-    if (DateTime.now().difference(p.timestamp) > const Duration(seconds: 60)) return null;
+    if (DateTime.now().difference(p.timestamp) > const Duration(seconds: 60))
+      return null;
     return p;
   }
 
@@ -36,15 +37,16 @@ class OnlineLocationTracker {
     if (_sub != null) return;
     try {
       final permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return;
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever)
+        return;
       if (_sub != null) return;
       _sub = Geolocator.getPositionStream(locationSettings: _settings()).listen(
         (p) {
           _last = p;
           onFix();
         },
-        // A dropped GPS fix must never take the driver offline; the heartbeat
-        // timer and its Lagos fallback still run.
+        // A dropped fix is retried; no substitute coordinates are reported.
         onError: (Object _) {},
       );
     } catch (_) {
@@ -65,14 +67,21 @@ class OnlineLocationTracker {
         intervalDuration: const Duration(seconds: 15),
         foregroundNotificationConfig: ForegroundNotificationConfig(
           notificationTitle: "You're online",
-          notificationText: '$appName is sharing your location so you can receive requests.',
+          notificationText:
+              '$appName is sharing your location so you can receive requests.',
           notificationChannelName: 'Online status',
           enableWakeLock: true,
           setOngoing: true,
-          notificationIcon: const AndroidResource(name: 'ic_launcher', defType: 'mipmap'),
+          notificationIcon: const AndroidResource(
+            name: 'ic_launcher',
+            defType: 'mipmap',
+          ),
         ),
       );
     }
-    return const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 0);
+    return const LocationSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: 0,
+    );
   }
 }

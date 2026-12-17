@@ -22,8 +22,12 @@ class TaxiFareSelectionView extends StatelessWidget {
       subtitle: 'Compare the fares. Choose the car that works for you.',
       step: 2,
       onBack: controller.backToLocationEntry,
-      action: selected == null ? 'Choose a ride' : 'Review ${selected.label}',
-      onAction: selected == null ? null : controller.proceedToRideOptions,
+      action: selected == null || !selected.available
+          ? 'Choose a ride'
+          : 'Review ${selected.label}',
+      onAction: selected == null || !selected.available
+          ? null
+          : controller.proceedToRideOptions,
       children: [
         JourneyRoute(
           pickup: state.pickupAddress,
@@ -36,6 +40,13 @@ class TaxiFareSelectionView extends StatelessWidget {
             tile: tile,
             selected: selected?.vehicleClass == tile.vehicleClass,
             onTap: () => controller.selectClass(tile),
+          ),
+        if (state.fareTiles.isNotEmpty &&
+            !state.fareTiles.any((tile) => tile.available))
+          const JourneyNotice(
+            'No drivers are nearby for this pickup right now. The fares below '
+            'are what each ride would cost once one is.',
+            tone: JourneyTone.error,
           ),
         if (state.error != null)
           JourneyNotice(state.error!, tone: JourneyTone.error),
@@ -60,9 +71,14 @@ class _RideOption extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 17),
     child: Semantics(
-      button: true,
+      button: tile.available,
+      enabled: tile.available,
       selected: selected,
-      child: AnimatedContainer(
+      child: Opacity(
+        // Shown but clearly out of reach: the price is still useful
+        // information, the ride itself is not currently bookable.
+        opacity: tile.available ? 1 : .55,
+        child: AnimatedContainer(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 200),
@@ -89,7 +105,7 @@ class _RideOption extends StatelessWidget {
             role: CustomerColorRole.surface,
           ),
           child: InkWell(
-            onTap: onTap,
+            onTap: tile.available ? onTap : null,
             borderRadius: BorderRadius.circular(25),
             child: Padding(
               padding: const EdgeInsets.all(20),
@@ -166,7 +182,7 @@ class _RideOption extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (selected) ...[
+                      if (selected && tile.available) ...[
                         const SizedBox(width: 14),
                         CustomerIcon(
                           CustomerSymbol.check,
@@ -180,10 +196,26 @@ class _RideOption extends StatelessWidget {
                       ],
                     ],
                   ),
+                  if (!tile.available) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'No drivers nearby right now',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: customerColor(
+                          context,
+                          journeyMuted,
+                          role: CustomerColorRole.foreground,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
+        ),
         ),
       ),
     ),

@@ -1,7 +1,8 @@
+import '../../chat/ui/rider_chat_contacts.dart';
+import 'package:karryam_chat/karryam_chat.dart';
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
-import '../../../core/theme/vendor_theme.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../../dashboard/ui/dashboard_empty_state.dart';
@@ -9,7 +10,6 @@ import '../../settings/ui/settings_design.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../state/rider_workspace_controller.dart';
-import 'vendor_missions_screen.dart' show missionColor;
 
 String riderActionLabel(String action) => switch (action) {
   'acknowledge' => 'Accept assignment',
@@ -20,6 +20,7 @@ String riderActionLabel(String action) => switch (action) {
   'arrive-receiver' => 'I?ve arrived',
   'complete-delivery' => 'Verify delivery',
   'receiver-unavailable' => 'Receiver unavailable',
+  'start-return' => 'Return to branch',
   _ => 'Verify return',
 };
 
@@ -59,18 +60,14 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
 
   Future<void> action(String action) async {
     final secure = ['complete-delivery', 'return'].contains(action);
+    // Dispatch resolves the live challenge for delivery and return. Preserve
+    // a saved reference only when retrying an older pending command.
     final pending = c.attempt.pending;
     final saved = pending == null
         ? <String, dynamic>{}
         : jsonObject(pending['body']);
     final mock = widget.runtime.mode == VendorDataMode.mock;
-    final evidence = TextEditingController(
-      text:
-          saved['evidence_ref']?.toString() ??
-          (mock
-              ? 'demo-handover-${widget.id}-${action == 'return' ? 'return' : 'delivery'}'
-              : ''),
-    );
+    final evidence = saved['evidence_ref']?.toString();
     final credential = TextEditingController(text: mock ? '654321' : '');
     final reason = TextEditingController(
       text:
@@ -89,20 +86,13 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
               SettingsHeading(
                 riderActionLabel(action),
                 subtitle: secure
-                    ? 'Use the reference and credential issued for this handover.'
+                    ? (action == 'return'
+                          ? 'Use the verification code issued for this return.'
+                          : 'Ask the customer for their delivery code.')
                     : null,
               ),
               const SizedBox(height: 20),
               if (secure) ...[
-                TextField(
-                  controller: evidence,
-                  readOnly: pending != null,
-                  decoration: const InputDecoration(
-                    labelText: 'Handover reference',
-                  ),
-                  onChanged: (_) => set(() {}),
-                ),
-                const SizedBox(height: 16),
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(
@@ -150,10 +140,10 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
               SettingsAction(
                 'Review verification',
                 onPressed: secure
-                    ? (evidence.text.trim().isEmpty || credential.text.isEmpty
+                    ? (credential.text.isEmpty
                           ? null
                           : () => Navigator.pop(context, {
-                              'evidence': evidence.text.trim(),
+                              'evidence': ?evidence,
                               'method': method,
                               'credential': credential.text,
                             }))
@@ -168,7 +158,6 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
         ),
       );
     }
-    evidence.dispose();
     credential.dispose();
     reason.dispose();
     if (input == null || !mounted) return;
@@ -178,6 +167,8 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
         riderActionLabel(action),
         action == 'complete-pickup'
             ? 'Confirm the branch has verified the pickup handover before taking custody.'
+            : action == 'start-return'
+            ? 'Confirm you are returning the order to the branch. Your return code will appear next.'
             : secure
             ? 'Verify this handover with the issued credential?'
             : input['reason']?.toString() ??
@@ -281,30 +272,19 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: missionColor(
-                    mission['status'],
-                  ).withValues(alpha: .10).forSurface(context),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(
-                  Icons.delivery_dining_rounded,
-                  size: 32,
-                  color: missionColor(mission['status']).forInk(context),
-                ),
-              ),
-              const SizedBox(width: 14),
               Expanded(
-                child: SettingsHeading(
+                child: Text(
                   dashboardLabel(stage),
-                  subtitle: dashboardLabel(mission['status']),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+              SettingsStatus(mission['status']),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           if (widget.id != null) ...[
             for (final stop in (mission['stops'] as List? ?? []).map(
               jsonObject,
@@ -315,6 +295,12 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                   dashboardLabel(stop['stop_type']),
                   stop['address']?.toString() ?? 'Address not supplied',
                 ),
+              ),
+            if (widget.runtime.riderChat case final hub?)
+              RiderChatContacts(
+                hub: hub,
+                missionId:
+                    mission['vendor_mission_id']?.toString() ?? widget.id!,
               ),
             if (value['receiver_unavailable_reason'] != null)
               SettingsFact(
@@ -352,12 +338,17 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
       canPop: !c.busy,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            widget.id == null ? 'My rider workspace' : 'Assigned delivery',
-          ),
+          title: Text(widget.id == null ? 'My delivery jobs' : 'Delivery job'),
           actions: [
+            if (widget.id == null && widget.runtime.riderChat != null)
+              ListenableBuilder(
+                listenable: widget.runtime.riderChat!,
+                builder: (_, _) => widget.runtime.riderChat!.inbox == null
+                    ? const SizedBox.shrink()
+                    : ChatHeaderButton(hub: widget.runtime.riderChat!),
+              ),
             IconButton(
-              tooltip: 'Refresh rider workspace',
+              tooltip: 'Refresh',
               onPressed: c.busy || c.loading ? null : c.load,
               icon: const Icon(Icons.refresh_rounded),
             ),
@@ -377,7 +368,12 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SettingsHeading('Update needs attention'),
-                        Text(c.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                        Text(
+                          c.error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                         const SizedBox(height: 16),
                         SettingsAction(
                           'Refresh',
@@ -398,7 +394,7 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                           c.availability == null
                               ? 'Set your availability'
                               : dashboardLabel(c.availability!['state']),
-                          subtitle: 'Your rider status',
+                          subtitle: 'Turn this on when you can take deliveries',
                         ),
                         const SizedBox(height: 16),
                         SettingsAction(
@@ -450,6 +446,70 @@ class _RiderWorkspaceScreenState extends State<RiderWorkspaceScreen> {
                         width: 22,
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  ),
+                if (c.pickupCode != null || c.pickupCodeError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SettingsCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SettingsHeading('Your pickup code'),
+                          if (c.pickupCode != null) ...[
+                            Text(
+                              c.pickupCode!['otp'].toString(),
+                              style: Theme.of(context).textTheme.headlineMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 6,
+                                  ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Show this code to branch staff. They check it before handing over the order.',
+                            ),
+                          ] else
+                            Text(
+                              c.pickupCodeError!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (c.returnCode != null || c.returnCodeError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SettingsCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SettingsHeading('Your return code'),
+                          if (c.returnCode != null) ...[
+                            Text(
+                              c.returnCode!['otp'].toString(),
+                              style: Theme.of(context).textTheme.headlineMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 6,
+                                  ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Use this code to confirm the return when you are back at the branch.',
+                            ),
+                          ] else
+                            Text(
+                              c.returnCodeError!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),

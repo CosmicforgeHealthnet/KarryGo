@@ -73,6 +73,54 @@ void main() {
     expect(delivery.pickedUpAt, isNull);
     expect(parsed.activeRider!.firstName, 'Bisi');
   });
+  test(
+    'physical return replaces active delivery without promising a refund',
+    () {
+      for (final status in ['returning', 'returned']) {
+        final tracked = order('DELIVERING', delivery: {'status': status});
+        final label = status == 'returned'
+            ? 'Returned to shop'
+            : 'Returning to shop';
+        expect(tracked.deliveryProgressTitle, label);
+        expect(tracked.vendorOrders.single.statusLabel, label);
+        expect(tracked.activeRider, isNull);
+        expect(tracked.activeDelivery, isNull);
+        expect(tracked.allDelivered, isFalse);
+        expect(tracked.vendorOrders.single.status, 'DELIVERING');
+        expect(tracked.deliveryProgressMessage, isNot(contains('refunded')));
+      }
+      final pending = order('REFUND_PENDING', delivery: {'status': 'returned'});
+      expect(pending.vendorOrders.single.statusLabel, 'Refund in progress');
+      final closed = order('REFUNDED', delivery: {'status': 'returned'});
+      expect(closed.vendorOrders.single.statusLabel, 'Refunded');
+      expect(closed.hasReturnedDelivery, isFalse);
+    },
+  );
+  test('a returned shop part does not mark another delivery returned', () {
+    final parent = ParentOrder.fromJson({
+      'parent_order_id': 'mixed',
+      'state': 'IN_PROGRESS',
+      'vendor_orders': [
+        {
+          'vendor_order_id': 'returned',
+          'status': 'DELIVERING',
+          'delivery': {'status': 'returned'},
+        },
+        {
+          'vendor_order_id': 'active',
+          'status': 'DELIVERING',
+          'delivery': {
+            'status': 'picked_up',
+            'rider': {'first_name': 'Bisi'},
+          },
+        },
+      ],
+    });
+    expect(parent.deliveryProgressTitle, 'Part of your order was returned');
+    expect(parent.activeDelivery?.status, OrderDelivery.pickedUp);
+    expect(parent.activeRider?.firstName, 'Bisi');
+    expect(parent.vendorOrders.last.statusLabel, 'On the way');
+  });
   test('missing or empty delivery block parses as null', () {
     expect(order('ACCEPTED').vendorOrders.single.delivery, isNull);
     expect(

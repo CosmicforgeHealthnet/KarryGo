@@ -1,0 +1,6 @@
+{
+  "DISPATCH_PROVIDER_API_BASE_URL": "https://api-gateway.staging.karryam.com",
+  "DISPATCH_PROVIDER_WALLET_BASE_URL": "https://api-gateway.staging.karryam.com/api/v1/payment-wallet",
+  "NOTIFICATION_WS_URL": "wss://api-gateway.staging.karryam.com/api/v1/notifications/ws",
+  "SUPPORT_API_BASE_URL": "https://api-gateway.staging.karryam.com/api/v1/support-disputes"
+}

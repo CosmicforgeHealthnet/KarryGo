@@ -1,11 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import '../../../core/widgets/vendor_widgets.dart';
+
+/// Google Maps key for address search, passed at build time with
+/// --dart-define(-from-file); the map itself reads the Android manifest key.
+const _mapsKey = String.fromEnvironment('GOOGLE_MAPS_API_KEY');
+
+gm.LatLng _toGoogle(LatLng p) => gm.LatLng(p.latitude, p.longitude);
 
 class BranchLocationPicker extends StatefulWidget {
   const BranchLocationPicker({super.key, this.initial});
@@ -15,11 +22,19 @@ class BranchLocationPicker extends StatefulWidget {
 }
 
 class _BranchLocationPickerState extends State<BranchLocationPicker> {
-  final _map = MapController();
+  gm.GoogleMapController? _map;
   late LatLng? _selected = widget.initial;
   bool _locating = false;
   String? _error;
   Future<bool> Function()? _openSettings;
+
+  final _search = TextEditingController();
+  bool _searching = false;
+  Timer? _debounce;
+  List<({String id, String text})> _suggestions = const [];
+
+  void _moveTo(LatLng point) =>
+      _map?.animateCamera(gm.CameraUpdate.newLatLngZoom(_toGoogle(point), 17));
 
   Future<void> _locate() async {
     setState(() {
@@ -55,7 +70,7 @@ class _BranchLocationPickerState extends State<BranchLocationPicker> {
       if (!mounted) return;
       final selected = LatLng(point.latitude, point.longitude);
       setState(() => _selected = selected);
-      _map.move(selected, 17);
+      _moveTo(selected);
     } on LocationServiceDisabledException {
       if (!mounted) return;
       _openSettings = Geolocator.openLocationSettings;
@@ -72,51 +87,96 @@ class _BranchLocationPickerState extends State<BranchLocationPicker> {
     }
   }
 
-  final _search = TextEditingController();
-  bool _searching = false;
+  /// Google Places (New) suggestions in Nigeria, fetched as the vendor types.
+  void _onQuery(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () => _suggest(value));
+  }
 
-  /// Finds a typed address in Nigeria (OpenStreetMap Nominatim, one request
-  /// per search press, within its usage policy) and moves the pin there.
-  Future<void> _find() async {
-    final query = _search.text.trim();
-    if (query.length < 3 || _searching) return;
+  Future<void> _suggest(String value) async {
+    final query = value.trim();
+    if (query.length < 3 || _mapsKey.isEmpty) {
+      if (mounted) setState(() => _suggestions = const []);
+      return;
+    }
+    setState(() => _searching = true);
+    try {
+      final res = await http
+          .post(
+            Uri.https('places.googleapis.com', '/v1/places:autocomplete'),
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': _mapsKey,
+            },
+            body: jsonEncode({
+              'input': query,
+              'includedRegionCodes': ['ng'],
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      final body = jsonDecode(res.body);
+      final rows = res.statusCode == 200 && body is Map
+          ? (body['suggestions'] as List? ?? const [])
+          : const [];
+      if (!mounted || _search.text.trim() != query) return;
+      setState(() {
+        _error = res.statusCode == 200
+            ? null
+            : 'Address search is unavailable right now. Place the pin on the map.';
+        _suggestions = [
+          for (final row in rows)
+            if (row is Map && row['placePrediction'] is Map)
+              (
+                id: '${row['placePrediction']['placeId']}',
+                text:
+                    '${(row['placePrediction']['text'] as Map?)?['text'] ?? ''}',
+              ),
+        ];
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'We couldn’t search right now. Check your internet connection, or place the pin on the map.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  Future<void> _choose(({String id, String text}) place) async {
     FocusScope.of(context).unfocus();
     setState(() {
       _searching = true;
-      _error = null;
-      _openSettings = null;
+      _suggestions = const [];
+      _search.text = place.text;
     });
     try {
-      final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
-        'q': query,
-        'countrycodes': 'ng',
-        'format': 'jsonv2',
-        'limit': '1',
-      });
       final res = await http
           .get(
-            uri,
-            headers: {'User-Agent': 'KarryamVendor/1.0 (com.karryam.vendor)'},
+            Uri.https(
+              'places.googleapis.com',
+              '/v1/places/${Uri.encodeComponent(place.id)}',
+            ),
+            headers: {
+              'X-Goog-Api-Key': _mapsKey,
+              'X-Goog-FieldMask': 'location',
+            },
           )
-          .timeout(const Duration(seconds: 15));
-      final results = res.statusCode == 200 ? jsonDecode(res.body) : null;
-      if (results is! List || results.isEmpty) {
-        throw const FormatException(
-          'We couldn’t find that address. Try adding the area or city, or place the pin on the map.',
-        );
-      }
-      final first = results.first as Map<String, dynamic>;
-      final lat = double.tryParse('${first['lat']}');
-      final lon = double.tryParse('${first['lon']}');
-      if (lat == null || lon == null) {
+          .timeout(const Duration(seconds: 10));
+      final location = (jsonDecode(res.body) as Map?)?['location'] as Map?;
+      final lat = (location?['latitude'] as num?)?.toDouble();
+      final lng = (location?['longitude'] as num?)?.toDouble();
+      if (lat == null || lng == null) {
         throw const FormatException(
           'We couldn’t find that address. Place the pin on the map.',
         );
       }
       if (!mounted) return;
-      final selected = LatLng(lat, lon);
+      final selected = LatLng(lat, lng);
       setState(() => _selected = selected);
-      _map.move(selected, 17);
+      _moveTo(selected);
     } catch (error) {
       if (!mounted) return;
       setState(
@@ -131,8 +191,8 @@ class _BranchLocationPickerState extends State<BranchLocationPicker> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _search.dispose();
-    _map.dispose();
     super.dispose();
   }
 
@@ -146,7 +206,7 @@ class _BranchLocationPickerState extends State<BranchLocationPicker> {
           child: TextField(
             controller: _search,
             textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _find(),
+            onChanged: _onQuery,
             decoration: InputDecoration(
               hintText: 'Search address, e.g. 12 Allen Avenue, Ikeja',
               prefixIcon: const Icon(Icons.search_rounded),
@@ -159,52 +219,62 @@ class _BranchLocationPickerState extends State<BranchLocationPicker> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     )
-                  : IconButton(
-                      tooltip: 'Search',
-                      icon: const Icon(Icons.arrow_forward_rounded),
-                      onPressed: _find,
-                    ),
+                  : null,
             ),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: Text(
-            'Or tap the map to place your branch pin, or use your location if you are at the branch.',
           ),
         ),
         Expanded(
-          child: FlutterMap(
-            mapController: _map,
-            options: MapOptions(
-              initialCenter: widget.initial ?? const LatLng(9.082, 8.6753),
-              initialZoom: widget.initial == null ? 6 : 16,
-              onTap: (_, point) => setState(() => _selected = point),
-            ),
+          child: Stack(
             children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.karryam.vendor',
-              ),
-              if (_selected != null)
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: _selected!,
-                      width: 52,
-                      height: 52,
-                      alignment: Alignment.topCenter,
-                      child: Icon(
-                        Icons.location_pin,
-                        size: 48,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ],
+              gm.GoogleMap(
+                initialCameraPosition: gm.CameraPosition(
+                  target: _toGoogle(
+                    widget.initial ?? const LatLng(6.5244, 3.3792),
+                  ),
+                  zoom: widget.initial == null ? 11 : 16,
                 ),
-              const SimpleAttributionWidget(
-                source: Text('OpenStreetMap contributors'),
+                onMapCreated: (controller) => _map = controller,
+                onTap: (point) => setState(() {
+                  _suggestions = const [];
+                  _selected = LatLng(point.latitude, point.longitude);
+                }),
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: false,
+                mapToolbarEnabled: false,
+                markers: {
+                  if (_selected != null)
+                    gm.Marker(
+                      markerId: const gm.MarkerId('branch'),
+                      position: _toGoogle(_selected!),
+                    ),
+                },
               ),
+              if (_suggestions.isNotEmpty)
+                Positioned(
+                  left: 20,
+                  right: 20,
+                  top: 0,
+                  child: Material(
+                    elevation: 6,
+                    borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final place in _suggestions.take(5))
+                          ListTile(
+                            leading: const Icon(Icons.place_outlined),
+                            title: Text(
+                              place.text,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: () => _choose(place),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

@@ -632,7 +632,7 @@ func (s *Service) UpdateBranch(ctx context.Context, actor Actor, businessID, id 
 		return Branch{}, err
 	}
 	defer tx.Rollback(ctx)
-	b, err := scanBranch(tx.QueryRow(ctx, `UPDATE vendor_branches SET brand_id=NULLIF($1,''),display_name=$2,address_line1=$3,address_line2=NULLIF($4,''),city=$5,region=$6,postal_code=NULLIF($7,''),country_code=$8,latitude=$9,longitude=$10,timezone=$11,updated_at=now(),version=version+1 WHERE id=$12 AND business_id=$13 AND version=$14 RETURNING `+branchCols, in.BrandID, in.DisplayName, in.Address.Line1, in.Address.Line2, in.Address.City, in.Address.Region, in.Address.PostalCode, in.Address.CountryCode, in.Latitude, in.Longitude, in.Timezone, id, actor.VendorID, expected))
+	b, err := scanBranch(tx.QueryRow(ctx, `UPDATE vendor_branches SET brand_id=NULLIF($1,''),display_name=$2,address_line1=$3,address_line2=NULLIF($4,''),city=$5,region=$6,postal_code=NULLIF($7,''),country_code=$8,latitude=$9,longitude=$10,timezone=COALESCE(NULLIF($11,''),timezone),updated_at=now(),version=version+1 WHERE id=$12 AND business_id=$13 AND version=$14 RETURNING `+branchCols, in.BrandID, in.DisplayName, in.Address.Line1, in.Address.Line2, in.Address.City, in.Address.Region, in.Address.PostalCode, in.Address.CountryCode, in.Latitude, in.Longitude, in.Timezone, id, actor.VendorID, expected))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Branch{}, conflict(err)
 	}
@@ -836,7 +836,14 @@ func (s *Service) PutSettings(ctx context.Context, actor Actor, businessID, bran
 		return OperationsSettings{}, err
 	}
 	defer tx.Rollback(ctx)
-	err = tx.QueryRow(ctx, `INSERT INTO vendor_branch_settings(branch_id,business_id,settings_schema_version,accepting_new_orders,pickup_enabled) SELECT $1,$2,$3,$4,$5 WHERE $6=0 AND EXISTS(SELECT 1 FROM vendor_branches WHERE id=$1 AND business_id=$2) ON CONFLICT(branch_id) DO UPDATE SET settings_schema_version=EXCLUDED.settings_schema_version,accepting_new_orders=EXCLUDED.accepting_new_orders,pickup_enabled=EXCLUDED.pickup_enabled,updated_at=now(),version=vendor_branch_settings.version+1 WHERE vendor_branch_settings.business_id=$2 AND vendor_branch_settings.version=$6 RETURNING settings_schema_version,accepting_new_orders,pickup_enabled,version`, branchID, actor.VendorID, o.SchemaVersion, o.AcceptingNewOrders, o.PickupEnabled, expected).Scan(&o.SchemaVersion, &o.AcceptingNewOrders, &o.PickupEnabled, &o.Version)
+	// Version 0 creates the row; any other version updates it in place. A
+	// single INSERT ... WHERE $6=0 could never reach its ON CONFLICT update
+	// for an existing row, so every change after the first was refused.
+	if expected == 0 {
+		err = tx.QueryRow(ctx, `INSERT INTO vendor_branch_settings(branch_id,business_id,settings_schema_version,accepting_new_orders,pickup_enabled) SELECT $1,$2,$3,$4,$5 WHERE EXISTS(SELECT 1 FROM vendor_branches WHERE id=$1 AND business_id=$2) ON CONFLICT(branch_id) DO UPDATE SET settings_schema_version=EXCLUDED.settings_schema_version,accepting_new_orders=EXCLUDED.accepting_new_orders,pickup_enabled=EXCLUDED.pickup_enabled,updated_at=now(),version=vendor_branch_settings.version+1 WHERE vendor_branch_settings.business_id=$2 AND vendor_branch_settings.version=0 RETURNING settings_schema_version,accepting_new_orders,pickup_enabled,version`, branchID, actor.VendorID, o.SchemaVersion, o.AcceptingNewOrders, o.PickupEnabled).Scan(&o.SchemaVersion, &o.AcceptingNewOrders, &o.PickupEnabled, &o.Version)
+	} else {
+		err = tx.QueryRow(ctx, `UPDATE vendor_branch_settings SET settings_schema_version=$3,accepting_new_orders=$4,pickup_enabled=$5,updated_at=now(),version=version+1 WHERE branch_id=$1 AND business_id=$2 AND version=$6 RETURNING settings_schema_version,accepting_new_orders,pickup_enabled,version`, branchID, actor.VendorID, o.SchemaVersion, o.AcceptingNewOrders, o.PickupEnabled, expected).Scan(&o.SchemaVersion, &o.AcceptingNewOrders, &o.PickupEnabled, &o.Version)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return OperationsSettings{}, conflict(nil)
 	}

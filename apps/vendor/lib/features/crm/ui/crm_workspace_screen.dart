@@ -22,94 +22,106 @@ class CrmHub extends StatelessWidget {
   const CrmHub({super.key, required this.runtime});
   final VendorRuntime runtime;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Customers & relationships')),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const SettingsHeading('Relationships'),
-              for (final area in [
-                CrmArea.customers,
-                CrmArea.tasks,
-                CrmArea.interactions,
-                CrmArea.corporates,
-              ])
-                SettingsLink(
-                  area.title,
-                  area.icon,
-                  color:
-                      (area == CrmArea.tasks
-                              ? const Color(0xFFB47A25)
-                              : area == CrmArea.corporates
-                              ? const Color(0xFF7660A6)
-                              : KarryamColors.tealInk)
-                          .forInk(context),
-                  onTap: () => Navigator.push(
-                    context,
-                    setupRoute<void>(
-                      CrmWorkspaceScreen(runtime: runtime, area: area),
+  Widget build(BuildContext context) {
+    void open(Widget screen) =>
+        Navigator.push(context, setupRoute<void>(screen));
+    void area(CrmArea a) => open(CrmWorkspaceScreen(runtime: runtime, area: a));
+    return Scaffold(
+      backgroundColor: KarryamColors.canvas.forSurface(context),
+      appBar: AppBar(title: const Text('Customers')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              children: [
+                const SettingsHeading(
+                  'Customers',
+                  subtitle:
+                      'Everyone who has ordered from you, and ways to bring them back.',
+                ),
+                SettingsGroup(
+                  title: 'Your customers',
+                  children: [
+                    SettingsRow(
+                      'All customers',
+                      subtitle: 'Each customer with their orders and spend',
+                      onTap: () => area(CrmArea.customers),
                     ),
-                  ),
-                ),
-              const SizedBox(height: 20),
-              SettingsLink(
-                'Campaigns',
-                Icons.campaign_outlined,
-                color: const Color(0xFF7660A6).forInk(context),
-                subtitle: 'Audiences, messages and delivery',
-                onTap: () => Navigator.push(
-                  context,
-                  setupRoute<void>(CampaignWorkspaceScreen(runtime: runtime)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SettingsLink(
-                'Customer insights',
-                Icons.insights_outlined,
-                subtitle: 'Customer value, risk and score availability',
-                onTap: () => Navigator.push(
-                  context,
-                  setupRoute<void>(CrmInsightsScreen(runtime: runtime)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SettingsLink(
-                'Exports',
-                Icons.file_download_outlined,
-                subtitle: 'Create and download CRM files',
-                onTap: () => Navigator.push(
-                  context,
-                  setupRoute<void>(CrmExportsScreen(runtime: runtime)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              const SettingsHeading('Organise & reward'),
-              for (final area in [
-                CrmArea.tags,
-                CrmArea.segments,
-                CrmArea.program,
-                CrmArea.tiers,
-              ])
-                SettingsLink(
-                  area.title,
-                  area.icon,
-                  onTap: () => Navigator.push(
-                    context,
-                    setupRoute<void>(
-                      CrmWorkspaceScreen(runtime: runtime, area: area),
+                    SettingsRow(
+                      'Insights',
+                      subtitle: 'Who orders most and who has stopped',
+                      onTap: () => open(CrmInsightsScreen(runtime: runtime)),
                     ),
-                  ),
+                    SettingsRow(
+                      'Business customers',
+                      subtitle: 'Companies that order from you',
+                      onTap: () => area(CrmArea.corporates),
+                    ),
+                  ],
                 ),
-            ],
+                SettingsGroup(
+                  title: 'Bring them back',
+                  children: [
+                    SettingsRow(
+                      'Messages & campaigns',
+                      subtitle:
+                          'Send an offer or update to a group of customers',
+                      onTap: () =>
+                          open(CampaignWorkspaceScreen(runtime: runtime)),
+                    ),
+                    SettingsRow(
+                      'Loyalty rewards',
+                      subtitle: 'Give points that repeat customers can spend',
+                      onTap: () => area(CrmArea.program),
+                    ),
+                    SettingsRow(
+                      'Reward levels',
+                      subtitle: 'Bigger rewards for your best customers',
+                      onTap: () => area(CrmArea.tiers),
+                    ),
+                  ],
+                ),
+                SettingsGroup(
+                  title: 'Organise',
+                  children: [
+                    SettingsRow(
+                      'Groups',
+                      subtitle:
+                          'Sets of customers to message or reward together',
+                      onTap: () => area(CrmArea.segments),
+                    ),
+                    SettingsRow(
+                      'Labels',
+                      subtitle:
+                          'Tags like "VIP" or "Office lunch" to sort customers',
+                      onTap: () => area(CrmArea.tags),
+                    ),
+                    SettingsRow(
+                      'Follow-ups',
+                      subtitle: 'Reminders for your team to contact a customer',
+                      onTap: () => area(CrmArea.tasks),
+                    ),
+                    SettingsRow(
+                      'Contact notes',
+                      subtitle: 'Calls and conversations your team has logged',
+                      onTap: () => area(CrmArea.interactions),
+                    ),
+                    SettingsRow(
+                      'Download customer list',
+                      subtitle: 'A spreadsheet of your customers',
+                      onTap: () => open(CrmExportsScreen(runtime: runtime)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class CrmWorkspaceScreen extends StatefulWidget {
@@ -1499,26 +1511,24 @@ class _CrmWorkspaceScreenState extends State<CrmWorkspaceScreen> {
                       if (c.rows.isEmpty)
                         SettingsCard(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 26),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             child: Column(
                               children: [
-                                Icon(
-                                  area.icon,
-                                  size: 52,
-                                  color: KarryamColors.tealInk.forInk(context),
-                                ),
-                                const SizedBox(height: 18),
                                 Text(
-                                  'No ${area.title.toLowerCase()} yet',
-                                  style: Theme.of(context).textTheme.titleLarge,
+                                  'Nothing here yet',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
                                   textAlign: TextAlign.center,
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 6),
                                 Text(
                                   area == CrmArea.customers
-                                      ? 'Customer relationships appear from supported commerce activity.'
-                                      : 'Your saved records will appear here.',
+                                      ? 'Customers appear here after their first order.'
+                                      : 'What you add here will show in this list.',
                                   textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: settingsMuted(context),
+                                  ),
                                 ),
                               ],
                             ),

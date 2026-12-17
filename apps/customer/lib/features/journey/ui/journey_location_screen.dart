@@ -1,3 +1,4 @@
+import '../../../shared/location_address.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../../shared/design/customer_journey.dart';
@@ -90,9 +91,27 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
 
   Widget _stop(String label, String value, bool pickup) => ListTile(
     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    leading: CustomerIcon(
-      pickup ? CustomerSymbol.pin : CustomerSymbol.arrow,
-      size: 22,
+    // A filled dot for where it starts, a ring for where it goes.
+    leading: Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+        shape: BoxShape.circle,
+      ),
+      child: Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: pickup ? Theme.of(context).colorScheme.primary : null,
+          border: Border.all(
+            color: Theme.of(context).colorScheme.primary,
+            width: 3,
+          ),
+        ),
+      ),
     ),
     title: Text(
       label,
@@ -104,7 +123,7 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
     subtitle: Padding(
       padding: const EdgeInsets.only(top: 5),
       child: Text(
-        value.isEmpty ? 'Choose an address' : value,
+        isReadableAddress(value) ? readableAddress(value) : 'Choose an address',
         style: TextStyle(
           fontSize: 16,
           height: 1.4,
@@ -119,8 +138,8 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
   @override
   Widget build(BuildContext context) {
     final ready =
-        widget.pickup.isNotEmpty &&
-        widget.dropoff.isNotEmpty &&
+        isReadableAddress(widget.pickup) &&
+        isReadableAddress(widget.dropoff) &&
         (widget.pickupLat != 0 || widget.pickupLng != 0) &&
         (widget.dropoffLat != 0 || widget.dropoffLng != 0);
     return JourneyPage(
@@ -128,10 +147,10 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
           ? 'Book a truck'
           : widget.delivery
           ? 'Send a parcel'
-          : 'Where are we going?',
+          : 'Book a ride',
       subtitle: widget.delivery
-          ? 'Where are we collecting and delivering?'
-          : 'Choose your stops. Then find the ride that suits you.',
+          ? 'Choose pickup and delivery addresses.'
+          : 'Choose pickup and destination addresses.',
       step: 1,
       steps: widget.truck ? 4 : 3,
       onBack: widget.onBack,

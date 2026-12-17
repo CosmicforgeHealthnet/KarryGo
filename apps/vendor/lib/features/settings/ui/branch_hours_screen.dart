@@ -131,7 +131,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
               SettingsLink(
                 'Opens at',
                 Icons.wb_sunny_outlined,
-                subtitle: _clock(opens),
+                subtitle: _pretty(_clock(opens)),
                 onTap: () async {
                   final time = await showTimePicker(
                     context: context,
@@ -143,7 +143,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
               SettingsLink(
                 'Closes at',
                 Icons.nightlight_outlined,
-                subtitle: _clock(closes),
+                subtitle: _pretty(_clock(closes)),
                 onTap: () async {
                   final time = await showTimePicker(
                     context: context,
@@ -156,8 +156,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
             if (error != null) SettingsNote(error!),
             const SizedBox(height: 18),
             SettingsAction(
-              'Save interval',
-              icon: Icons.check_rounded,
+              'Save',
               onPressed: () {
                 final o = _clock(opens), e = _clock(closes);
                 if (!closed && o.compareTo(e) >= 0) {
@@ -178,7 +177,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
                     )) {
                   setSheet(
                     () => error =
-                        'This interval overlaps another opening interval.',
+                        'These times overlap other opening times on this day.',
                   );
                   return;
                 }
@@ -249,7 +248,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
     });
     await showOrderFeedback(
       context,
-      title: saved ? 'Operating hours saved' : 'Hours not saved',
+      title: saved ? 'Opening hours saved' : 'Hours not saved',
       message: saved
           ? 'Your branch hours are updated.'
           : _error ?? 'Try again.',
@@ -278,7 +277,7 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Operating hours'),
+          title: const Text('Opening hours'),
           backgroundColor: KarryamColors.canvas.forSurface(context),
         ),
         bottomNavigationBar: SafeArea(
@@ -286,7 +285,6 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
             child: SettingsAction(
               'Save hours',
-              icon: Icons.check_rounded,
               busy: c.busy,
               onPressed:
                   _dirty &&
@@ -300,102 +298,109 @@ class _BranchHoursScreenState extends State<BranchHoursScreen> {
           ),
         ),
         body: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: [
             SettingsHeading(
-              widget.branch['display_name'].toString(),
-              subtitle: 'Times follow the branch timezone.',
+              'Opening hours',
+              subtitle:
+                  '${widget.branch['display_name']} takes orders only during these times. Tap a day to change it.',
             ),
             if (_loading) const PremiumSkeleton(rows: 2),
             if (_error != null) ...[
               SettingsNote(_error!),
-              SettingsAction(
-                'Reload hours',
-                secondary: true,
-                icon: Icons.refresh_rounded,
-                onPressed: _load,
-              ),
+              SettingsAction('Try again', secondary: true, onPressed: _load),
               const SizedBox(height: 18),
             ],
-            for (var day = 1; day <= 7; day++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: SettingsCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              days[day - 1],
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Add ${days[day - 1]} interval',
-                            onPressed: !_ready || _loading || c.busy || c.stale
-                                ? null
-                                : () => _window(day),
-                            icon: Icon(
-                              Icons.add_circle_outline_rounded,
-                              color: KarryamColors.tealInk.forInk(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (!_windows.any((w) => w['weekday'] == day))
-                        Text(
-                          'Not configured',
-                          style: TextStyle(
-                            color: Color(0xFF71818A).forInk(context),
-                            fontSize: 12,
-                          ),
-                        ),
-                      for (final window in _windows.where(
-                        (w) => w['weekday'] == day,
-                      ))
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            window['is_closed'] == true
-                                ? Icons.do_not_disturb_on_outlined
-                                : Icons.schedule_rounded,
-                            color:
-                                (window['is_closed'] == true
-                                        ? const Color(0xFF986013)
-                                        : KarryamColors.tealInk)
-                                    .forInk(context),
-                          ),
-                          title: Text(
-                            window['is_closed'] == true
-                                ? 'Closed'
-                                : '${window['opens_at']} - ${window['closes_at']}',
-                          ),
-                          onTap: !_ready || _loading || c.busy || c.stale
-                              ? null
-                              : () => _window(day, record: window),
-                          trailing: IconButton(
-                            tooltip: 'Remove interval',
-                            icon: const Icon(Icons.close_rounded, size: 20),
-                            onPressed: !_ready || _loading || c.busy || c.stale
-                                ? null
-                                : () => setState(() {
-                                    _windows.remove(window);
-                                    _dirty = true;
-                                  }),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+            if (!_loading)
+              SettingsGroup(
+                children: [
+                  for (var day = 1; day <= 7; day++)
+                    SettingsRow(
+                      days[day - 1],
+                      trailing: _summary(day),
+                      onTap: !_ready || c.busy || c.stale
+                          ? null
+                          : () => _day(day),
+                    ),
+                ],
               ),
           ],
         ),
       ),
     ),
   );
+
+  /// "9:00 AM – 9:00 PM", "Closed" or "Not set" for one day.
+  String _summary(int day) {
+    final windows = _windows.where((w) => w['weekday'] == day).toList();
+    if (windows.isEmpty) return 'Not set';
+    if (windows.any((w) => w['is_closed'] == true)) return 'Closed';
+    return windows
+        .map((w) => '${_pretty(w['opens_at'])} – ${_pretty(w['closes_at'])}')
+        .join(', ');
+  }
+
+  static String _pretty(Object? clock) {
+    final parts = clock?.toString().split(':') ?? const [];
+    final h = int.tryParse(parts.isNotEmpty ? parts[0] : '');
+    final m = parts.length > 1 ? parts[1] : '00';
+    if (h == null) return clock?.toString() ?? '';
+    final hour = h % 12 == 0 ? 12 : h % 12;
+    return '$hour:$m ${h < 12 ? 'AM' : 'PM'}';
+  }
+
+  /// One day's times: change or remove each, or add another.
+  Future<void> _day(int day) async {
+    final action = await settingsSheet<(String, JsonObject?)>(
+      context,
+      StatefulBuilder(
+        builder: (context, _) {
+          final windows = _windows.where((w) => w['weekday'] == day).toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SettingsHeading(days[day - 1]),
+              if (windows.isNotEmpty)
+                SettingsGroup(
+                  children: [
+                    for (final w in windows)
+                      SettingsRow(
+                        w['is_closed'] == true
+                            ? 'Closed all day'
+                            : '${_pretty(w['opens_at'])} – ${_pretty(w['closes_at'])}',
+                        subtitle: 'Tap to change',
+                        onTap: () => Navigator.pop(context, ('edit', w)),
+                      ),
+                  ],
+                ),
+              SettingsAction(
+                windows.isEmpty ? 'Set opening times' : 'Add another time',
+                onPressed: () => Navigator.pop(context, ('add', null)),
+              ),
+              if (windows.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SettingsAction(
+                  'Clear this day',
+                  danger: true,
+                  onPressed: () => Navigator.pop(context, ('clear', null)),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+    if (action == null || !mounted) return;
+    switch (action.$1) {
+      case 'edit':
+        await _window(day, record: action.$2);
+      case 'add':
+        await _window(day);
+      case 'clear':
+        setState(() {
+          _windows.removeWhere((w) => w['weekday'] == day);
+          _dirty = true;
+        });
+    }
+  }
 }

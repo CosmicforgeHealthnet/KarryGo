@@ -26,6 +26,31 @@ services=("$@")
 echo "EVIDENCE host=$(hostname) at=$(date -u +%Y-%m-%dT%H:%M:%SZ) account=$(id -un)"
 
 for key in "${services[@]}"; do
+  if [ "$key" = vendor-service ]; then
+    c=karrygo-vendor-api-staging
+    img="$(docker inspect -f '{{.Image}}' "$c" 2>/dev/null)"
+    rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$img" 2>/dev/null)"
+    state="$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null)"
+    health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}' "$c" 2>/dev/null)"
+    started="$(docker inspect -f '{{.State.StartedAt}}' "$c" 2>/dev/null)"
+    echo "== SERVICE vendor-service"
+    echo "CONTAINER name=$c state=${state:-unknown} health=${health:-unknown} revision=${rev:-unknown} started=${started:-unknown}"
+    if [ "$state" = running ]; then
+      # Only the bounded, privacy-safe diagnostic fields are emitted.
+      docker logs --since 30m "$c" 2>&1 | perl -ne '
+        next unless /"event":"commerce_quote_not_orderable"/;
+        my ($t) = /"timestamp":"([^"]+)"/;
+        my ($id) = /"request_id":"([^"]+)"/;
+        my ($r) = /"route":"([^"]+)"/;
+        my ($reason) = /"reason":"([^"]+)"/;
+        next unless defined $reason;
+        print "QUOTE_REJECTION at=" . ($t // "unknown") .
+          " request_id=" . ($id // "unknown") .
+          " route=" . ($r // "unknown") .
+          " reason=$reason\n"' 2>/dev/null
+    fi
+    continue
+  fi
   ( load_service "$key" ) >/dev/null 2>&1 || { echo "SERVICE $key unknown"; continue; }
   load_service "$key"
   echo "== SERVICE $key"

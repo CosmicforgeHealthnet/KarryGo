@@ -1,3 +1,4 @@
+import '../../../../shared/trip/tracking_map_style.dart';
 import '../../../../shared/design/customer_colors.dart';
 import '../../../mock/customer_mock_scope.dart';
 import 'dart:async';
@@ -23,6 +24,8 @@ class HaulingMapWidget extends StatefulWidget {
     this.initialCenter,
     this.liveTrack,
     this.routePolyline,
+    this.showDirectConnection = true,
+    this.modernTracking = false,
   });
 
   final LatLng? pickupLatLng;
@@ -41,6 +44,8 @@ class HaulingMapWidget extends StatefulWidget {
   /// Encoded road route for the active leg. Empty falls back to the dashed
   /// straight line between pickup and drop-off.
   final String? routePolyline;
+  final bool showDirectConnection;
+  final bool modernTracking;
 
   @override
   State<HaulingMapWidget> createState() => _HaulingMapWidgetState();
@@ -55,12 +60,28 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
 
   List<TrackLatLng> _route = const [];
   bool _framedOnce = false;
+  BitmapDescriptor? _pickupIcon, _dropoffIcon, _riderIcon;
 
   @override
   void initState() {
     super.initState();
     _decodeRoute();
+    if (widget.modernTracking) _createMarkers();
     widget.liveTrack?.addListener(_onVehicleMoved);
+  }
+
+  Future<void> _createMarkers() async {
+    final icons = await Future.wait([
+      trackingMarker(label: 'Pickup', color: const Color(0xFF102D39)),
+      trackingMarker(label: 'Drop-off', color: const Color(0xFF007F78)),
+      trackingMarker(color: const Color(0xFF007F78)),
+    ]);
+    if (mounted)
+      setState(() {
+        _pickupIcon = icons[0];
+        _dropoffIcon = icons[1];
+        _riderIcon = icons[2];
+      });
   }
 
   @override
@@ -124,6 +145,43 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
     _framedOnce = true;
 
     final map = await _controller.future;
+    if (widget.modernTracking) {
+      final points = [
+        if (_vehiclePosition() != null) _vehiclePosition()!.toGoogleMaps(),
+        if (widget.pickupLatLng != null) widget.pickupLatLng!,
+        if (widget.dropoffLatLng != null) widget.dropoffLatLng!,
+      ];
+      if (points.isEmpty) return;
+      var south = points.first.latitude,
+          north = south,
+          west = points.first.longitude,
+          east = west;
+      for (final p in points) {
+        if (p.latitude < south) south = p.latitude;
+        if (p.latitude > north) north = p.latitude;
+        if (p.longitude < west) west = p.longitude;
+        if (p.longitude > east) east = p.longitude;
+      }
+      final midLat = (south + north) / 2, midLng = (west + east) / 2;
+      if (north - south < .004) {
+        south = midLat - .002;
+        north = midLat + .002;
+      }
+      if (east - west < .004) {
+        west = midLng - .002;
+        east = midLng + .002;
+      }
+      await map.animateCamera(
+        CameraUpdate.newLatLngBounds(
+          LatLngBounds(
+            southwest: LatLng(south, west),
+            northeast: LatLng(north, east),
+          ),
+          48,
+        ),
+      );
+      return;
+    }
     await fitTripBounds(
       map,
       vehicle: _vehiclePosition(),
@@ -141,6 +199,38 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
   }
 
   Set<Marker> _buildMarkers() {
+    if (widget.modernTracking) {
+      final vehicle = _vehiclePosition();
+      return {
+        if (widget.pickupLatLng != null)
+          Marker(
+            markerId: const MarkerId('pickup'),
+            position: widget.pickupLatLng!,
+            anchor: const Offset(.5, .5),
+            icon: _pickupIcon ?? BitmapDescriptor.defaultMarker,
+            infoWindow: const InfoWindow(title: 'Pickup'),
+          ),
+        if (widget.dropoffLatLng != null)
+          Marker(
+            markerId: const MarkerId('dropoff'),
+            position: widget.dropoffLatLng!,
+            anchor: const Offset(.5, .5),
+            icon: _dropoffIcon ?? BitmapDescriptor.defaultMarker,
+            infoWindow: const InfoWindow(title: 'Drop-off'),
+          ),
+        if (vehicle != null)
+          Marker(
+            markerId: const MarkerId('rider'),
+            position: vehicle.toGoogleMaps(),
+            anchor: const Offset(.5, .5),
+            flat: true,
+            icon: _riderIcon ?? BitmapDescriptor.defaultMarker,
+            rotation: widget.liveTrack?.renderedBearing ?? 0,
+            zIndexInt: 3,
+            infoWindow: const InfoWindow(title: 'Your rider'),
+          ),
+      };
+    }
     final markers = buildEndpointMarkers(
       pickup: widget.pickupLatLng?.toTrackLatLng(),
       dropoff: widget.dropoffLatLng?.toTrackLatLng(),
@@ -173,12 +263,30 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
   Set<Polyline> _buildPolylines() {
     // A real road route, split into covered and remaining at the vehicle.
     if (_route.length >= 2) {
-      return buildRoutePolylines(route: _route, vehicle: _vehiclePosition());
+      return {
+        Polyline(
+          polylineId: const PolylineId('route-outline'),
+          points: _route.map((p) => p.toGoogleMaps()).toList(),
+          color: const Color(0xFF004E49),
+          width: 9,
+          zIndex: 0,
+        ),
+        for (final line in buildRoutePolylines(
+          route: _route,
+          vehicle: _vehiclePosition(),
+          remainingColor: const Color(0xFF00A396),
+          travelledColor: const Color(0xFFB9C6C4),
+          width: 6,
+        ))
+          line.copyWith(zIndexParam: 1),
+      };
     }
 
     // No route geometry (no routing key configured, or not fetched yet):
     // the original dashed straight line.
-    if (widget.pickupLatLng == null || widget.dropoffLatLng == null) {
+    if (!widget.showDirectConnection ||
+        widget.pickupLatLng == null ||
+        widget.dropoffLatLng == null) {
       return const {};
     }
     return {
@@ -202,6 +310,8 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
     return GoogleMap(
       style: Theme.of(context).brightness == Brightness.dark
           ? customerDarkMapStyle
+          : widget.modernTracking
+          ? trackingMapStyle
           : null,
       initialCameraPosition: CameraPosition(
         target: widget.pickupLatLng ?? widget.initialCenter ?? _lagosCenter,

@@ -6,8 +6,36 @@
 --   0800 000 3002  Segun Rides    approved (economy car), 2 completed rides
 --   0800 000 3003  Halima Newdriver awaiting approval (identity, documents and car in review)
 --
--- Rides were booked by the test customer Tolu Tester (0800 000 1001). Uses the
--- staging Lagos market and zone.
+-- Rides were booked by the test customer Tolu Tester (0800 000 1001).
+--
+-- The Lagos market and its zones are created below. They used to be assumed
+-- rather than inserted: the bookings further down reference the market and
+-- zone ids that only seeds/dev_seed.sql creates, and market_id/operating_zone_id
+-- are NOT NULL foreign keys, so this file could only ever succeed on a database
+-- where someone had already applied the dev seed by hand. The ids and values
+-- below match dev_seed.sql exactly, so a database holding both stays consistent.
+
+-- ─── Markets and operating zones ────────────────────────────────────────────
+INSERT INTO markets (id, country, name, code) VALUES
+  ('a0000000-0000-4000-8000-000000000001', 'NG', 'Lagos', 'NG-LAG')
+ON CONFLICT DO NOTHING;
+
+-- Two zones under the one Lagos market. The Redis matching index is partitioned
+-- by market_id (not zone), so a driver who resolves to one of these zones can
+-- still be offered a booking whose pickup resolved to the other -- only the
+-- driver-to-pickup radius (TAXI_MATCH_MAX_RADIUS_KM) decides that.
+--
+-- Ibeju-Lekki exists because Lagos Mainland's 25 km circle stops well short of
+-- the Lekki-Epe corridor: Awoyaya is ~30 km from 6.52/3.37, so a driver there
+-- was refused going online with outside_service_area and no booking could be
+-- placed from that axis at all. Centre 6.47/3.60 puts Awoyaya ~4 km inside
+-- rather than on the boundary, and also covers Ajah, Sangotedo and Lekki. At
+-- 25 km it does not reach Ikeja (~32 km away), so Mainland behaviour is
+-- unchanged.
+INSERT INTO operating_zones (id, market_id, name, code, center_lat, center_lng, supported_classes, match_radius_km) VALUES
+  ('a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'Lagos Mainland', 'NG-LAG-MAIN', 6.52, 3.37, '{economy,comfort,xl}', 25.00),
+  ('5eed0a00-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'Ibeju-Lekki',    'NG-LAG-IBJ',  6.47, 3.60, '{economy,comfort,xl}', 25.00)
+ON CONFLICT DO NOTHING;
 
 INSERT INTO taxi_providers (
   id, phone, email, first_name, last_name, account_status, onboarding_status,
