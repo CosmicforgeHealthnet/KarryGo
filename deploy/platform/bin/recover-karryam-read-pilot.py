@@ -1,5 +1,5 @@
-#!/usr/bin/env python3
-"""One-time staging recovery from the accepted Karryam read pilot v3 to v4."""
+#!/usr/bin/python3 -I
+"""Verify the signed staging feed or recover the accepted Karryam read pilot v3 to v4."""
 import argparse
 import base64
 import datetime as dt
@@ -336,14 +336,26 @@ def recover(candidate_path, bridge_feed_only=False):
             print("KARRYAM_READ_PILOT_RECOVERY_PASS", flush=True)
 
 
+def verify_feed_revision(revision):
+    inspect(BRIDGE)
+    need(accepted()[0] == revision, "Bridge has not accepted the expected policy revision")
+    for name in (APP, WORKER):
+        inspect(name)
+        signed_feed(name)
+
+
 def main():
+    os.umask(0o077)
+    need(os.geteuid() == 0 and socket.gethostname().split(".")[0] == HOST, "requires root on the approved staging VPS")
+    # The lifecycle promoter invokes the signed probe with only the expected revision.
+    if len(os.sys.argv) == 2 and re.fullmatch(r"[1-9][0-9]{0,18}", os.sys.argv[1]):
+        verify_feed_revision(int(os.sys.argv[1]))
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bridge-feed-only", action="store_true",
                         help="renew the Bridge policy and verify its feed while owner services await enrollment")
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()
-    os.umask(0o077)
-    need(os.geteuid() == 0 and socket.gethostname().split(".")[0] == HOST, "requires root on the approved staging VPS")
     file = args.candidate
     need(file.is_absolute() and file.resolve() == file and file.is_relative_to("/root")
          and file.stat().st_uid == 0 and not file.stat().st_mode & 0o077

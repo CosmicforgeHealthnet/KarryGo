@@ -18,6 +18,18 @@ with mock.patch.dict(sys.modules, {"fcntl": types.ModuleType("fcntl")}):
 
 
 class ReadPilotRecoveryTest(unittest.TestCase):
+    def test_renewal_probe_requires_accepted_revision_and_both_signed_workloads(self):
+        with mock.patch.object(recovery, "inspect") as inspect, \
+                mock.patch.object(recovery, "accepted", return_value=(4, "fixture")), \
+                mock.patch.object(recovery, "signed_feed") as signed_feed:
+            with self.assertRaisesRegex(ValueError, "expected policy revision"):
+                recovery.verify_feed_revision(5)
+            signed_feed.assert_not_called()
+            inspect.reset_mock()
+            recovery.verify_feed_revision(4)
+            self.assertEqual(inspect.call_args_list, [mock.call(name) for name in (recovery.BRIDGE, recovery.APP, recovery.WORKER)])
+            self.assertEqual(signed_feed.call_args_list, [mock.call(recovery.APP), mock.call(recovery.WORKER)])
+
     def test_explicit_feed_recovery_changes_only_the_bridge_consumer(self):
         feed = {"owner": "admin-backoffice-service", "capability": "hq.events.feed",
                 "source_contract": "karryam.admin-events.v1"}

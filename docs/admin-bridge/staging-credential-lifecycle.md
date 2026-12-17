@@ -34,7 +34,7 @@ The independent approvers sign the domain prefix `karryam-staging-lifecycle-auth
 
 Use `allow_new:false` for current certificates. To overlap an approved replacement, add its verified public certificate and exact grant binding with `allow_new:true`. A revoked or expired existing enrollment requires recovery under fresh authorization. Shorter certificate, issuer, policy and grant deadlines bound the database expiry.
 
-For a signed `bridge_feed_only:true` grant, configure only the Backoffice policy mount and use a signed probe that verifies the accepted Bridge revision and signed feed requests from both workloads. The promoter refuses this mode as soon as a policy-named owner has a configured policy or its staging identity cannot be verified. Commission the complete consumer set and switch to a new independently signed grant when owner enrollment begins.
+For a signed `bridge_feed_only:true` grant, configure only the Backoffice policy mount. Install the packaged `recover-karryam-read-pilot.py` at `/usr/local/lib/karryam-admin-lifecycle/recover-karryam-read-pilot.py` with executable permissions and use that path and its package digest for the signed probe. With a single revision argument it verifies the accepted Bridge revision and signed feed requests from both workloads. The promoter refuses this mode as soon as a policy-named owner has a configured policy or its staging identity cannot be verified. Commission the complete consumer set and switch to a new independently signed grant when owner enrollment begins.
 
 ## Host configuration
 

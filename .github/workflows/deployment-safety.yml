@@ -46,6 +46,7 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
             -o "$package/hq-staging-policy" ./services/admin-backoffice-service/cmd/hq-staging-policy
           cp deploy/platform/bin/promote-karryam-read-policy.py "$package/"
+          cp deploy/platform/bin/recover-karryam-read-pilot.py "$package/"
           cp deploy/platform/systemd/karryam-admin-lifecycle{,-alert}.service deploy/platform/systemd/karryam-admin-lifecycle.timer "$package/"
           printf '%s\n' "$GITHUB_SHA" > "$package/BUILD_SHA"
           (cd "$package" && sha256sum BUILD_SHA hq-staging-policy *.py *.service *.timer > SHA256SUMS)
