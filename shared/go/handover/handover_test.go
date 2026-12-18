@@ -194,3 +194,19 @@ func TestCodeRecordCanResend(t *testing.T) {
 		}
 	})
 }
+
+func TestDeliveryCodesLastTheWholeDelivery(t *testing.T) {
+	if got := TTLForChallenge(BuildChallengeID("dispatch", StepDelivery, "trip-1")); got != DeliveryTTL {
+		t.Fatalf("delivery TTL = %v, want %v", got, DeliveryTTL)
+	}
+	if got := TTLForChallenge(BuildChallengeID("dispatch", StepPickup, "trip-1")); got != DefaultTTL {
+		t.Fatalf("pickup TTL = %v, want %v", got, DefaultTTL)
+	}
+	if got := TTLForChallenge("not-a-challenge"); got != DefaultTTL {
+		t.Fatalf("unknown TTL = %v, want %v", got, DefaultTTL)
+	}
+	rec, err := NewCodeRecord([]byte("secret"), BuildChallengeID("hauling", StepDelivery, "b-1"), time.Now())
+	if err != nil || time.Until(rec.ExpiresAt) < 5*time.Hour {
+		t.Fatalf("delivery code expires too soon: %v %v", rec.ExpiresAt, err)
+	}
+}

@@ -20,7 +20,7 @@ func NewCompatibilityCodeRecord(secret []byte, challengeID string, now time.Time
 		return handover.CodeRecord{}, err
 	}
 	code := cipher.deriveOTP("compatibility:"+challengeID+":"+ref, 1)
-	return handover.CodeRecord{Code: ref, Hash: handover.HashCode(secret, challengeID, code), ExpiresAt: now.Add(handover.DefaultTTL)}, nil
+	return handover.CodeRecord{Code: ref, Hash: handover.HashCode(secret, challengeID, code), ExpiresAt: now.Add(handover.TTLForChallenge(challengeID))}, nil
 }
 
 // CompatibilityCode is called only after existing customer/provider ownership

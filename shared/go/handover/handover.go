@@ -32,6 +32,11 @@ const (
 const (
 	// DefaultTTL is how long a generated code remains valid.
 	DefaultTTL = 15 * time.Minute
+	// DeliveryTTL is how long the receiver's delivery code remains valid:
+	// the whole delivery, as in standard delivery apps. A short-lived code
+	// ran out (with its resends) on long deliveries and blocked the handover.
+	// Wrong guesses stay capped by MaxVerifyAttempts.
+	DeliveryTTL = 6 * time.Hour
 	// MaxVerifyAttempts caps how many incorrect submissions are allowed
 	// against a single generated code before it must be regenerated.
 	MaxVerifyAttempts = 5
@@ -41,6 +46,23 @@ const (
 	// regenerated before requiring operational intervention.
 	MaxResends = 5
 )
+
+// TTLFor is how long a new code for this step stays valid.
+func TTLFor(step Step) time.Duration {
+	if step == StepDelivery {
+		return DeliveryTTL
+	}
+	return DefaultTTL
+}
+
+// TTLForChallenge reads the step from a BuildChallengeID value.
+func TTLForChallenge(challengeID string) time.Duration {
+	parts := strings.SplitN(challengeID, ":", 4)
+	if len(parts) >= 3 && parts[0] == "handover" {
+		return TTLFor(Step(parts[2]))
+	}
+	return DefaultTTL
+}
 
 // BuildChallengeID namespaces a handover code so it never collides with
 // login OTPs or other services' handover codes, since auth.HashOTP hardcodes
@@ -98,7 +120,7 @@ func NewSecureCodeRecord(secret []byte, service string, stage Step, challengeRef
 		ProviderID: strings.TrimSpace(providerID), OwnerID: strings.TrimSpace(ownerID),
 		// PostgreSQL stores timestamptz at microsecond precision. Normalize before
 		// hashing so a persisted-and-reloaded expiry reproduces the same binding.
-		ExpiresAt: now.UTC().Truncate(time.Microsecond).Add(DefaultTTL), ResendCount: resendCount,
+		ExpiresAt: now.UTC().Truncate(time.Microsecond).Add(TTLFor(stage)), ResendCount: resendCount,
 	}
 	if record.ChallengeRef == "" || record.Version < 1 || record.BookingID == "" || record.ProviderID == "" || record.OwnerID == "" {
 		return CodeRecord{}, fmt.Errorf("secure handover binding is incomplete")
@@ -173,7 +195,7 @@ func NewCodeRecord(secret []byte, challengeID string, now time.Time) (CodeRecord
 	return CodeRecord{
 		Code:      code,
 		Hash:      HashCode(secret, challengeID, code),
-		ExpiresAt: now.Add(DefaultTTL),
+		ExpiresAt: now.Add(TTLForChallenge(challengeID)),
 	}, nil
 }
 
