@@ -43,10 +43,11 @@ func TestNoticeRetryAfterFailure(t *testing.T) {
 	}
 	ctx := context.Background()
 	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil || cfg.ConnConfig.Database != "notice_test" {
-		t.Fatal("expected notice_test")
+	if err != nil || (cfg.ConnConfig.Database != "notice_test" && cfg.ConnConfig.Database != "v4cert_test_gate_shared_go_verificationintake_0") {
+		t.Fatal("expected disposable notice or verificationintake gate database")
 	}
 	cfg.MaxConns = 1
+	cfg.ConnConfig.RuntimeParams["search_path"] = "pg_temp"
 	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)

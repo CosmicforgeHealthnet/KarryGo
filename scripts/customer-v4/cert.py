@@ -84,7 +84,7 @@ GATES = [
              "POLICY_INGEST_TEST_DATABASE_URL": "empty", "CUSTODY_TEST_DATABASE_URL": "tip:driver-dispatch-delivery-service",
              "OUTBOX_TEST_DATABASE_URL": "empty", "ADMIN_CONTEXT_TEST_DATABASE_URL": "empty", "ADMIN_OWNER_TEST_DATABASE_URL": "empty",
              "ANALYTICS_ADMIN_TEST_DATABASE_URL": "empty",
-             "FLEETEVENTS_TEST_DATABASE_URL": "empty"}},
+             "FLEETEVENTS_TEST_DATABASE_URL": "empty", "VERIFICATION_NOTICE_TEST_DATABASE_URL": "empty"}},
     {"name": "customer", "dir": "services/customer-service", "packages": ["./..."],
      "env": {"CUSTOMER_TEST_DATABASE_URL": "tip:customer-service", "CLOSURE_MIGRATION_DATABASE_URL": "empty",
              "JOURNEY_TEST_REDIS_ADDR": "redis", "ADMIN_OWNER_TEST_DATABASE_URL": "empty"}},
