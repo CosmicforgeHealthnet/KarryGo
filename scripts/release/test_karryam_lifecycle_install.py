@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -100,6 +101,32 @@ class LifecycleInboxTest(unittest.TestCase):
         for definition in (renewal, updater):
             self.assertIn("Persistent=true", definition)
             self.assertIn("WantedBy=timers.target", definition)
+
+    def test_updater_units_pass_systemd_validation(self):
+        verifier = shutil.which("systemd-analyze")
+        if not verifier:
+            self.skipTest("requires Linux systemd-analyze")
+        rendered = []
+        for name, definition in installer.UPDATE_UNITS.items():
+            path = self.releases / name
+            path.write_text(re.sub(r"^ExecStart=.*$", "ExecStart=/usr/bin/true", definition, flags=re.M))
+            rendered.append(str(path))
+        subprocess.run([verifier, "verify", *rendered], check=True)
+
+    def test_lifecycle_scope_keeps_mixed_application_releases_in_the_normal_plan(self):
+        workflow = (ROOT / ".github/workflows/deploy-staging-auto.yml").read_text()
+        line = next(line for line in workflow.splitlines() if "! grep -Ev '^(" in line and "bootstrap-admin-lifecycle" in line)
+        allowed = re.compile(line.split("'")[1])
+        lifecycle = [
+            "deploy/platform/bin/bootstrap-admin-lifecycle.py",
+            "services/admin-backoffice-service/cmd/hq-staging-policy/lifecycle.go",
+            "deploy/platform/systemd/karryam-admin-lifecycle-runtime-authorization.json",
+        ]
+        self.assertTrue(all(allowed.fullmatch(path) for path in lifecycle))
+        self.assertFalse(all(allowed.fullmatch(path) for path in lifecycle + [
+            "services/admin-backoffice-service/internal/config/config.go",
+        ]))
+        self.assertFalse(allowed.fullmatch("services/verification-compliance-service/go.mod"))
 
     def test_only_new_in_scope_dual_signed_runtime_is_approved(self):
         openssl = shutil.which("openssl")

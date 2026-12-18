@@ -90,7 +90,7 @@ jobs:
              git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA" &&
              files=$(git -c core.quotePath=true diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA") &&
              [[ -n "$files" ]] &&
-             ! grep -Ev '^([.]github/workflows/(deploy-staging-auto|deployment-safety)[.]yml|deploy/platform/bin/(bootstrap-admin-lifecycle[.]py|package-admin-lifecycle[.]sh|promote-karryam-read-policy[.]py|recover-karryam-read-pilot[.]py)|deploy/platform/systemd/karryam-admin-lifecycle((-alert)?[.](service|timer)|-runtime-authorization[.]json)|docs/admin-bridge/staging-credential-lifecycle[.]md|scripts/release/test_karryam_lifecycle_install[.]py)$' <<< "$files" >/dev/null; then
+             ! grep -Ev '^([.]github/workflows/(deploy-staging-auto|deployment-safety)[.]yml|deploy/platform/bin/(bootstrap-admin-lifecycle[.]py|package-admin-lifecycle[.]sh|promote-karryam-read-policy[.]py|recover-karryam-read-pilot[.]py)|deploy/platform/systemd/karryam-admin-lifecycle((-alert)?[.](service|timer)|-runtime-authorization[.]json)|docs/admin-bridge/staging-credential-lifecycle[.]md|services/admin-backoffice-service/cmd/hq-staging-policy/[a-z0-9_]+[.]go|scripts/release/test_karryam_lifecycle_install[.]py)$' <<< "$files" >/dev/null; then
             echo 'lifecycle_only=true' >> "$GITHUB_OUTPUT"
             echo 'KARRYAM_LIFECYCLE_ONLY: no application reconciliation or provisioning'
             exit 0
