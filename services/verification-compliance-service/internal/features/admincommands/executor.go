@@ -1,6 +1,6 @@
 // Package admincommands executes Verification's closed Secure Admin review
 // dictionary (admincommand.VerificationSpec) against the native vendor case
-// state machine. The Bridge only carries a validated, approved intent; this
+// state machine. The Bridge only carries a validated HQ intent; this
 // owner locks the case, fences on source_version, applies the transition,
 // names the human reviewer in the append-only history and queues the existing
 // signed Vendor callback. Nothing here writes Vendor state.
@@ -17,6 +17,7 @@ import (
 	"cosmicforge/logistics/services/verification-compliance-service/internal/features/providers"
 	"cosmicforge/logistics/services/verification-compliance-service/internal/features/vendors"
 	"cosmicforge/logistics/shared/go/admincommand"
+	"cosmicforge/logistics/shared/go/adminpolicy"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -74,8 +75,7 @@ func Decision(in admincommand.Execution) (vendors.DecisionInput, error) {
 }
 
 // Apply runs one Bridge-originated decision. Centralized Admin (HQ) has
-// authorized it (permission, scope and, where the dictionary requires it, an
-// independent approval bound to the exact intent), so no native operator
+// authorized the staff permission and scope, so no native operator
 // grant is re-checked here. The subject-kind and action lists still close the
 // dictionary, and every family's own state machine, version fence and
 // callback outbox decide what actually happens.
@@ -83,6 +83,24 @@ func (Executor) Apply(ctx context.Context, tx pgx.Tx, in admincommand.Execution)
 	var out admincommand.Transition
 	if in.SubjectKind != SubjectKind && in.SubjectKind != OrganizationSubjectKind && in.SubjectKind != ProviderSubjectKind {
 		return out, admincommand.ErrNotFound
+	}
+	// Resolve the subject from the owner's case index, never caller parameters.
+	// Use the same transaction as the version-fenced native transition.
+	var conflict bool
+	err := tx.QueryRow(ctx, `SELECT lower($3::text) IN
+		(lower(coalesce(subject_id::text,'')), lower(coalesce(organization_id::text,'')))
+		OR EXISTS (SELECT 1 FROM vendor_verification_cases v
+			WHERE $1='vendor-cases' AND v.id::text=$2 AND lower(v.business_id::text)=lower($3::text))
+		FROM verification_case_index WHERE case_kind=$1 AND id::text=$2`,
+		in.SubjectKind, in.SubjectID, in.Staff).Scan(&conflict)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, admincommand.ErrNotFound
+	}
+	if err != nil {
+		return out, err
+	}
+	if conflict || strings.TrimSpace(in.Staff) == "" {
+		return out, adminpolicy.ErrDenied
 	}
 	if in.SubjectKind == ProviderSubjectKind {
 		return applyProvider(ctx, tx, in)

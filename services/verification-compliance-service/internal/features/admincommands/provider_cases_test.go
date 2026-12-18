@@ -70,9 +70,7 @@ func providerCommand(h *harness, kind, id, action string, version int64, params 
 		IdempotencyKey: uuid.NewString(), ReasonCode: "HQ_REVIEW", Params: params, RequestedAt: time.Now().UTC().Add(-time.Second)}
 }
 
-// HQ decides a dispatch rider through the bridge: REQUEST_MORE_INFO needs no
-// approval; APPROVE and SUSPEND need an independent HQ approval; every
-// decision queues the signed callback to the owning service.
+// A single authorized reviewer decides, suspends and restores a rider.
 func TestHQDecidesProviderCasesThroughTheBridge(t *testing.T) {
 	h := newKindHarness(t, "provider-cases")
 	ctx := context.Background()
@@ -92,7 +90,11 @@ func TestHQDecidesProviderCasesThroughTheBridge(t *testing.T) {
 	if _, err = h.service.Execute(ctx, who, "case-1", h.scope, providerCommand(h, "provider-cases", c.ID, "REQUEST_MORE_INFO", 1, nil)); !errors.Is(err, admincommand.ErrInvalid) {
 		t.Fatalf("REQUEST_MORE_INFO without reason accepted: %v", err)
 	}
-	receipt, err := h.service.Execute(ctx, who, "case-1", h.scope, approve(providerCommand(h, "provider-cases", c.ID, "APPROVE", 1, nil), staff, "hq-approver", h.scope))
+	cmd := providerCommand(h, "provider-cases", c.ID, "APPROVE", 1, nil)
+	if _, err := h.service.Execute(ctx, actor(req.SubjectID, h.spec, h.scope), "case-1", h.scope, cmd); !errors.Is(err, adminpolicy.ErrDenied) {
+		t.Fatalf("self verification: %v", err)
+	}
+	receipt, err := h.service.Execute(ctx, who, "case-1", h.scope, cmd)
 	if err != nil || receipt.PriorState != vi.StatusPendingReview || receipt.ResultingState != vi.StatusVerified {
 		t.Fatalf("approve: %+v %v", receipt, err)
 	}
@@ -101,8 +103,11 @@ func TestHQDecidesProviderCasesThroughTheBridge(t *testing.T) {
 	if receipt, err = h.service.Execute(ctx, who, "case-1", h.scope, providerCommand(h, "provider-cases", c.ID, "SUSPEND", 2, map[string]string{"reason": "FRAUD_SIGNAL"})); err != nil || receipt.ResultingState != vi.StatusSuspended || receipt.ApprovalID != "" {
 		t.Fatalf("suspend without a second approval: %+v %v", receipt, err)
 	}
+	if receipt, err = h.service.Execute(ctx, who, "case-1", h.scope, providerCommand(h, "provider-cases", c.ID, "APPROVE", 3, nil)); err != nil || receipt.ResultingState != vi.StatusVerified || receipt.ApprovalID != "" {
+		t.Fatalf("restore: %+v %v", receipt, err)
+	}
 	var callbacks int
-	if err = h.pool.QueryRow(ctx, `SELECT count(*) FROM verification_outbox WHERE aggregate_id=$1 AND event_type=$2 AND delivery_target=$3`, c.ID, providers.CallbackEventType, vi.SourceDispatch).Scan(&callbacks); err != nil || callbacks != 2 {
+	if err = h.pool.QueryRow(ctx, `SELECT count(*) FROM verification_outbox WHERE aggregate_id=$1 AND event_type=$2 AND delivery_target=$3`, c.ID, providers.CallbackEventType, vi.SourceDispatch).Scan(&callbacks); err != nil || callbacks != 3 {
 		t.Fatalf("callbacks=%d %v", callbacks, err)
 	}
 	var decidedBy string

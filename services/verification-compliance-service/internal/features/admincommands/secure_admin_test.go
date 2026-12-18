@@ -131,6 +131,10 @@ func TestVerificationSecureAdminOwnerBoundary(t *testing.T) {
 		t.Fatalf("staff without the HQ execute permission mutated: %v", err)
 	}
 
+	if _, err := h.service.Execute(ctx, actor("biz-admin", h.spec, h.scope), "case-1", h.scope, h.command(caseID, "START_REVIEW", 1, nil)); !errors.Is(err, adminpolicy.ErrDenied) {
+		t.Fatalf("own business review: %v", err)
+	}
+
 	// Two reviewers decide the same version concurrently: exactly one wins.
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
@@ -210,19 +214,19 @@ func TestVerificationSecureAdminOwnerBoundary(t *testing.T) {
 	if _, err := h.service.Execute(ctx, reviewerActor, "case-1", h.scope, reject); !errors.Is(err, admincommand.ErrRejected) {
 		t.Fatalf("VERIFIED -> REJECTED accepted: %v", err)
 	}
-	suspend := approve(h.command(caseID, "SUSPEND_CASE", version, map[string]string{"reason": "COMPLIANCE_LAPSE"}), reviewer, "independent-reviewer", h.scope)
+	suspend := h.command(caseID, "SUSPEND_CASE", version, map[string]string{"reason": "COMPLIANCE_LAPSE"})
 	if receipt, err = h.service.Execute(ctx, reviewerActor, "case-1", h.scope, suspend); err != nil || receipt.ResultingState != "SUSPENDED" {
 		t.Fatalf("suspend failed: %+v %v", receipt, err)
 	}
 	version++
 
-	// Appeal: self-approval is refused; an independent approval reopens and
+	// A supplied self-approval is invalid. The direct appeal command
 	// records the appeal exactly once.
 	selfApproved := approve(h.command(caseID, "REOPEN_CASE", version, map[string]string{"appeal_ref": "appeal-001"}), reviewer, reviewer, h.scope)
 	if _, err := h.service.Execute(ctx, reviewerActor, "case-1", h.scope, selfApproved); err == nil {
 		t.Fatal("self approval accepted")
 	}
-	reopen := approve(h.command(caseID, "REOPEN_CASE", version, map[string]string{"appeal_ref": "appeal-001"}), reviewer, "independent-reviewer", h.scope)
+	reopen := h.command(caseID, "REOPEN_CASE", version, map[string]string{"appeal_ref": "appeal-001"})
 	if receipt, err = h.service.Execute(ctx, reviewerActor, "case-1", h.scope, reopen); err != nil || receipt.PriorState != "SUSPENDED" || receipt.ResultingState != "PENDING_REVIEW" {
 		t.Fatalf("reopen failed: %+v %v", receipt, err)
 	}
