@@ -70,7 +70,10 @@ func NewHQSweeper(db *pgxpool.Pool) *vi.Sweeper {
 func (r *PostgresRepository) ApplyVerificationDecision(ctx context.Context, tx pgx.Tx, e vi.DecisionEvent) error {
 	switch e.SubjectType {
 	case vi.SubjectDispatchRider:
-		return r.applyRiderDecision(ctx, tx, e)
+		if err := r.applyRiderDecision(ctx, tx, e); err != nil {
+			return err
+		}
+		return vi.QueueNotice(ctx, tx, e, e.SubjectID)
 	case vi.SubjectVehicle:
 		return r.applyBikeDecision(ctx, tx, e)
 	}
@@ -144,12 +147,33 @@ func (r *PostgresRepository) applyBikeDecision(ctx context.Context, tx pgx.Tx, e
 	} else if err != nil {
 		return err
 	}
+	// Serialize the availability calculation across decisions for different bikes.
+	if _, err := tx.Exec(ctx, `SELECT id FROM providers WHERE id::text=$1 FOR UPDATE`, providerID); err != nil {
+		return err
+	}
 	bike, step, note := map[string]string{vi.DecisionApprove: "verified", vi.DecisionReject: "rejected", vi.DecisionRequestMoreInfo: "unverified", vi.DecisionSuspend: "suspended"}[e.Decision], "rejected", "HQ_"+e.ReasonCode
 	if e.Decision == vi.DecisionApprove {
 		step, note = "approved", ""
 	}
 	if _, err := tx.Exec(ctx, `UPDATE bikes SET verification_status=$2, updated_at=now() WHERE id::text=$1`, e.SubjectID, bike); err != nil {
 		return err
+	}
+	// A rejected secondary bike must not invalidate another approved bike.
+	if e.Decision != vi.DecisionApprove {
+		var other bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM bikes WHERE provider_id::text=$1 AND is_active AND verification_status='verified')`, providerID).Scan(&other); err != nil {
+			return err
+		}
+		if other {
+			return vi.QueueNotice(ctx, tx, e, providerID)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE providers SET verification_status='pending_review', verification_source_version=verification_source_version+1, updated_at=now()
+			WHERE id::text=$1 AND verification_status='verified'`, providerID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE provider_availability SET verified_to_go_online=false,last_changed_at=now() WHERE provider_id::text=$1`, providerID); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE verification_steps SET status=$2, reviewed_at=now(), rejection_reason=NULLIF($3,''), updated_at=now() WHERE provider_id::text=$1 AND step='vehicle'`, providerID, step, note); err != nil {
 		return err
@@ -158,9 +182,11 @@ func (r *PostgresRepository) applyBikeDecision(ctx context.Context, tx pgx.Tx, e
 		return err
 	}
 	if e.Decision == vi.DecisionApprove {
-		return r.hqVerifiedGate(ctx, tx, providerID)
+		if err := r.hqVerifiedGate(ctx, tx, providerID); err != nil {
+			return err
+		}
 	}
-	return nil
+	return vi.QueueNotice(ctx, tx, e, providerID)
 }
 
 // hqVerifiedGate marks a rider verified (and lets them go online) once every
@@ -168,7 +194,8 @@ func (r *PostgresRepository) applyBikeDecision(ctx context.Context, tx pgx.Tx, e
 func (r *PostgresRepository) hqVerifiedGate(ctx context.Context, tx pgx.Tx, providerID string) error {
 	tag, err := tx.Exec(ctx, `UPDATE providers p SET verification_status='verified', verification_source_version=verification_source_version+1, updated_at=now()
 		WHERE p.id::text=$1 AND p.verification_status IN ('unverified','pending_review')
-		  AND (SELECT count(*) FROM verification_steps s WHERE s.provider_id=p.id AND s.step IN ('identity','vehicle','face','guarantor','emergency') AND s.status='approved') = 5`, providerID)
+		  AND EXISTS (SELECT 1 FROM bikes b WHERE b.provider_id=p.id AND b.is_active AND b.verification_status='verified')
+ AND (SELECT count(*) FROM verification_steps s WHERE s.provider_id=p.id AND s.step IN ('identity','vehicle','face','guarantor','emergency') AND s.status='approved') = 5`, providerID)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}

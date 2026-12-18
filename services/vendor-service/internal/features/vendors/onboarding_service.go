@@ -555,6 +555,12 @@ func (s *Service) applyProjection(ctx context.Context, actor Actor, source strin
 	if err = s.publish(ctx, tx, "vendor.verification.projection_changed", "vendor_verification_projection", p.ID, p.Version, actor, p); err != nil {
 		return VerificationProjection{}, err
 	}
+	// Emit a dedicated event so enabling the notice worker cannot replay prior projections.
+	if terminalVerificationStatus(p.Status) || (p.Status == VerificationInProgress && p.Remediation != "") {
+		if err = s.publish(ctx, tx, "vendor.verification.notice", "vendor_verification_projection", p.ID, p.Version, actor, map[string]any{"status": string(p.Status)}); err != nil {
+			return VerificationProjection{}, err
+		}
+	}
 	if err = s.auditTx(ctx, tx, actor, "vendor.verification.projection_changed", "vendor_verification_projection", p.ID, "", nil, map[string]any{"dimension": p.Dimension, "status": p.Status, "source_ref": p.SourceRef, "source_version": p.SourceVersion}, p.ReasonCode); err != nil {
 		return VerificationProjection{}, err
 	}

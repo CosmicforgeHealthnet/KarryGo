@@ -135,6 +135,19 @@ func TestHQVerificationIntakeAndDecisionsDriveDispatchState(t *testing.T) {
 		t.Fatalf("gate: rider=%s online=%t bike=%s", riderStatus, online, bikeStatus)
 	}
 
+	// Only applied decisions create notices, addressed to the vehicle owner.
+	var notices int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM verification_notice_outbox WHERE provider_id=$1`, rider).Scan(&notices); err != nil || notices != 2 {
+		t.Fatalf("expected two distinct notices, got %d: %v", notices, err)
+	}
+	receive(event(bikeCase, vi.SubjectVehicle, bike, vi.DecisionSuspend, vi.StatusSuspended, "FRAUD_SIGNAL", 3), vi.OutcomeApplied)
+	if err := pool.QueryRow(ctx, `SELECT verified_to_go_online FROM provider_availability WHERE provider_id=$1`, rider).Scan(&online); err != nil || online {
+		t.Fatalf("suspended bike still eligible: %v", err)
+	}
+	receive(event(bikeCase, vi.SubjectVehicle, bike, vi.DecisionApprove, vi.StatusVerified, "", 4), vi.OutcomeApplied)
+	if err := pool.QueryRow(ctx, `SELECT verified_to_go_online FROM provider_availability WHERE provider_id=$1`, rider).Scan(&online); err != nil || !online {
+		t.Fatalf("bike restore did not recompute gate: %v", err)
+	}
 	// Suspension stops the rider and records the marketplace event.
 	receive(event(riderCase, vi.SubjectDispatchRider, rider, vi.DecisionSuspend, vi.StatusSuspended, "FRAUD_SIGNAL", 3), vi.OutcomeApplied)
 	_ = pool.QueryRow(ctx, `SELECT verification_status FROM providers WHERE id=$1`, rider).Scan(&riderStatus)

@@ -44,6 +44,10 @@ func NewSweeper(db *pgxpool.Pool) *vi.Sweeper {
 		if table == "" {
 			return nil
 		}
+		if table == "trucks" {
+			_, err := tx.Exec(ctx, `UPDATE trucks SET verification_status='pending_review',status='inactive',updated_at=now() WHERE id::text=$1 AND verification_status='unverified' AND status='active'`, c.SubjectID)
+			return err
+		}
 		_, err := tx.Exec(ctx, `UPDATE `+table+` SET verification_status='pending_review', updated_at=now() WHERE id::text=$1 AND verification_status IN ('unverified','rejected','more_info_required')`, c.SubjectID)
 		return err
 	}}
@@ -79,12 +83,21 @@ func (Applier) ApplyVerificationDecision(ctx context.Context, tx pgx.Tx, e vi.De
 		// existing status='active' gates.
 		_, err = tx.Exec(ctx, `UPDATE truck_providers SET verification_status=$2,
 			onboarding_status = CASE WHEN $2='verified' THEN 'complete' ELSE onboarding_status END,
-			status = CASE WHEN $2='verified' AND status='suspended' THEN 'active' WHEN $2='suspended' THEN 'suspended' ELSE status END,
+			status = CASE WHEN $2='verified' AND status='suspended' AND verification_status='suspended' THEN 'active' WHEN $2='suspended' THEN 'suspended' ELSE status END,
 			updated_at=now() WHERE id::text=$1`, e.SubjectID, verification)
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE trucks SET verification_status=$2,
-			status = CASE WHEN $2='verified' THEN 'active' WHEN $2 IN ('rejected','suspended') THEN 'inactive' ELSE status END,
+			status = CASE WHEN $2='verified' THEN 'active' WHEN $2 IN ('rejected','suspended','more_info_required') THEN 'inactive' ELSE status END,
 			updated_at=now() WHERE id::text=$1`, e.SubjectID, verification)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	provider := e.SubjectID
+	if table == "trucks" {
+		if err = tx.QueryRow(ctx, "SELECT provider_id::text FROM trucks WHERE id::text=$1", id).Scan(&provider); err != nil {
+			return err
+		}
+	}
+	return vi.QueueNotice(ctx, tx, e, provider)
 }

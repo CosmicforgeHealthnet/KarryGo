@@ -870,7 +870,7 @@ func main() {
 					}
 					return nil
 				}
-				return verificationintake.Run(ctx, hqverification.NewSweeper(db), &verificationintake.Worker{DB: db, Owner: "taxi-verification-intake",
+				return verificationintake.Run(ctx, hqverification.NewSweeper(db), &verificationintake.Worker{DB: db, Notices: verificationintake.NewNoticeClient(cfg.NotificationURL, verificationintake.SourceTaxi, cfg.NotificationSecret), Owner: "taxi-verification-intake",
 					Client: &verificationintake.Client{BaseURL: cfg.VerificationIntakeURL, Caller: verificationintake.SourceTaxi, Secret: []byte(cfg.VerificationIntakeSecret)}}, 15*time.Second)
 			},
 			taxiOutboxMetrics.Run,

@@ -524,6 +524,9 @@ func BuildComponents(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.C
 	financePosting := financialPostingAdapter{wallet: walletPostingAdapter{client: walletHTTP}, accounting: accountingPostingAdapter{client: accountingHTTP}}
 	financeOperations := financeopsusecases.NewService(financeopsusecases.Options{Store: financeopsrepos.NewRepository(pool), Events: publisher, Media: contracts.Media, Wallet: financePosting, Approvals: NewApprovalGate(approvalService), Flags: financeopsmodels.Flags{Invoices: cfg.InvoicesEnabled, Receivables: cfg.ReceivablesEnabled, Expenses: cfg.ExpensesEnabled, Budgets: cfg.BudgetsEnabled, Compensation: cfg.CompensationEnabled, Payroll: cfg.PayrollEnabled, Settlements: cfg.SubcontractorSettlementsEnabled, Claims: cfg.ClaimsEnabled, Posting: cfg.FinancePostingEnabled, Workers: cfg.Section22WorkersEnabled, KillSwitch: cfg.IntegrationsKillSwitch}, InvoiceOverdueLocalHour: cfg.InvoiceOverdueLocalHour})
 	communicationsService, engagementService := newSection23Services(cfg, pool, publisher, contracts.Media, supportCaseAdapter{client: supportHTTP}, notificationDeliveryAdapter{client: notificationHTTP})
+	if cfg.CommunicationsEnabled && cfg.Section23WorkersEnabled && !cfg.IntegrationsKillSwitch {
+		organizations.SetVerificationNotices(verificationNotices(communicationsService))
+	}
 	authorizer := accesscontrol.NewAuthorizer(roles, entryCache, cfg.AuthorizationCacheTTL)
 	searchService := BuildSearchService(cfg, pool, authorizer, metrics)
 	shipmentsService := BuildShipmentsService(cfg, pool, metrics, publisher)

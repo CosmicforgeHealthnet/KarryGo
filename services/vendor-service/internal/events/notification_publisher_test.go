@@ -150,3 +150,26 @@ func TestNotificationPublisherNoProviderNotifiesCustomerAndVendor(t *testing.T) 
 		t.Fatalf("unexpected notifications: %+v", got)
 	}
 }
+
+func TestVerificationNoticeUsesBoundVendorOnly(t *testing.T) {
+	var request notifications.Request
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"data":{"message_id":"accepted"}}`))
+	}))
+	defer server.Close()
+	envelope, err := NewEnvelope("vendor.verification.notice", 1, "vendor_verification_projection", "projection", 1, "owner", "corr", "", map[string]string{"business_ref": "wrong", "reason_code": "private"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(envelope)
+	publisher := NewNotificationPublisher(notifications.Client{BaseURL: server.URL, ServiceName: ServiceName, Secret: []byte("test-secret")})
+	if err := publisher.Publish(context.Background(), OutboxRecord{Payload: raw}); err != nil {
+		t.Fatal(err)
+	}
+	if request.Recipient.ID != "owner" || request.Recipient.Type != notifications.RecipientVendor || request.Data != nil || request.IDempotencyKey == "" {
+		t.Fatal("unexpected recipient or content")
+	}
+}

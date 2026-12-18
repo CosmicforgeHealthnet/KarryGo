@@ -38,14 +38,15 @@ type MembershipCreator interface {
 
 // Options configure the onboarding service.
 type Options struct {
-	Pool          *pgxpool.Pool
-	Organizations OrganizationStore
-	Onboarding    OnboardingStore
-	Branches      BranchStore
-	Departments   DepartmentStore
-	Settings      SettingsStore
-	Memberships   MembershipCreator
-	Contracts     platformclients.ContractSet
+	VerificationNotices func(context.Context, pgx.Tx, string, string, int64) error
+	Pool                *pgxpool.Pool
+	Organizations       OrganizationStore
+	Onboarding          OnboardingStore
+	Branches            BranchStore
+	Departments         DepartmentStore
+	Settings            SettingsStore
+	Memberships         MembershipCreator
+	Contracts           platformclients.ContractSet
 	// Eligibility gates activation. Activation is the moment an organization
 	// becomes able to take real work, so it is gated on a durable decision
 	// rather than only on the local assessment.

@@ -107,7 +107,7 @@ func TestTaxiDriversAndVehiclesAreDecidedByHQ(t *testing.T) {
 	}
 	must(decision(vi.SubjectVehicle, vehicle, vi.DecisionReject, vi.StatusRejected, "DOCUMENT_MISMATCH", 3))
 	read()
-	if vstatus != "rejected" || vdim != "failed" {
+	if vstatus != "rejected" || vdim != "failed" || operational != "inactive" {
 		t.Fatalf("vehicle reject: vehicle=%s dim=%s", vstatus, vdim)
 	}
 	// REQUEST_MORE_INFO sends the driver back to resubmit; only new documents

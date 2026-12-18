@@ -120,6 +120,11 @@ func (s *Service) ApplyVerificationOutcome(ctx context.Context, input Verificati
 			return err
 		}
 		result.Applied = true
+		if s.opts.VerificationNotices != nil && mapped != models.VerificationStatusUnderReview && VerificationEventType(mapped, input.Status) != "" {
+			if err := s.opts.VerificationNotices(ctx, tx, input.OrganizationID, request.ID, input.SourceVersion); err != nil {
+				return err
+			}
+		}
 
 		if len(input.Issues) > 0 && (mapped == models.VerificationStatusChangesRequired || mapped == models.VerificationStatusRejected) {
 			issues := make([]models.VerificationIssue, 0, len(input.Issues))
@@ -421,4 +426,9 @@ func optionalString(value string) *string {
 		return nil
 	}
 	return &value
+}
+
+// SetVerificationNotices is called once at startup, before workers or routes start.
+func (s *Service) SetVerificationNotices(queue func(context.Context, pgx.Tx, string, string, int64) error) {
+	s.opts.VerificationNotices = queue
 }

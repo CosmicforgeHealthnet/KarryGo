@@ -67,7 +67,10 @@ type Applier struct{}
 func (Applier) ApplyVerificationDecision(ctx context.Context, tx pgx.Tx, e vi.DecisionEvent) error {
 	switch e.SubjectType {
 	case vi.SubjectTaxiDriver:
-		return applyDriver(ctx, tx, e)
+		if err := applyDriver(ctx, tx, e); err != nil {
+			return err
+		}
+		return vi.QueueNotice(ctx, tx, e, e.SubjectID)
 	case vi.SubjectVehicle:
 		return applyVehicle(ctx, tx, e)
 	}
@@ -87,15 +90,17 @@ func applyDriver(ctx context.Context, tx pgx.Tx, e vi.DecisionEvent) error {
 		// Same effect as the local approval, decided by HQ. An approval also
 		// lifts an HQ suspension.
 		_, err = tx.Exec(ctx, `UPDATE taxi_providers SET
-			    account_status = 'active',
+			    account_status = CASE WHEN account_status='suspended' AND EXISTS (
+ SELECT 1 FROM verification_subject_decisions d WHERE d.subject_id=$1 AND d.subject_type='TAXI_DRIVER' AND d.decision='SUSPEND')
+ THEN 'active' ELSE account_status END,
 			    identity_verification_status = 'verified',
 			    document_compliance_status   = 'compliant',
 			    vehicle_verification_status  = CASE
 			        WHEN EXISTS (SELECT 1 FROM vehicles v WHERE v.provider_id = taxi_providers.id AND v.status = 'active' AND v.verification_status = 'verified')
 			        THEN 'verified' ELSE vehicle_verification_status END,
 			    vehicle_operational_status   = CASE
-			        WHEN EXISTS (SELECT 1 FROM vehicles v WHERE v.provider_id = taxi_providers.id AND v.status = 'active')
-			        THEN 'active' ELSE vehicle_operational_status END,
+			        WHEN EXISTS (SELECT 1 FROM vehicles v WHERE v.provider_id = taxi_providers.id AND v.status = 'active' AND v.verification_status='verified')
+			        THEN 'active' ELSE 'inactive' END,
 			    updated_at = now()
 			WHERE id::text = $1`, e.SubjectID)
 	case vi.DecisionReject:
@@ -130,8 +135,11 @@ func applyVehicle(ctx context.Context, tx pgx.Tx, e vi.DecisionEvent) error {
 		    WHEN $2 = 'rejected' THEN 'failed' ELSE 'pending' END,
 		  vehicle_operational_status = CASE
 		    WHEN p.identity_verification_status='verified' AND EXISTS (SELECT 1 FROM vehicles v WHERE v.provider_id=p.id AND v.status='active' AND v.verification_status='verified') THEN 'active'
-		    ELSE p.vehicle_operational_status END,
+		    ELSE 'inactive' END,
 		  updated_at = now()
 		WHERE p.id::text=$1`, providerID, status)
-	return err
+	if err != nil {
+		return err
+	}
+	return vi.QueueNotice(ctx, tx, e, providerID)
 }

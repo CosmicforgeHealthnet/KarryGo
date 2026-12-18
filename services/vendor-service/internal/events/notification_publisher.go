@@ -29,9 +29,9 @@ type notificationIntent struct {
 }
 
 var commerceNotificationCatalog = map[string][]notificationIntent{
-	"commerce.vendor_order.created":               {{"commerce.vendor.new_order", "commerce.vendor.new_order", notifications.RecipientVendor, "business_ref", nil, notifications.PriorityHigh, nil}},
-	"commerce.vendor_order.accepted":              {{"commerce.customer.order_accepted", "commerce.customer.order_accepted", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityNormal, nil}},
-	"commerce.vendor_order.rejected":              {{"commerce.customer.order_rejected", "commerce.customer.order_rejected", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityHigh, nil}},
+	"commerce.vendor_order.created":  {{"commerce.vendor.new_order", "commerce.vendor.new_order", notifications.RecipientVendor, "business_ref", nil, notifications.PriorityHigh, nil}},
+	"commerce.vendor_order.accepted": {{"commerce.customer.order_accepted", "commerce.customer.order_accepted", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityNormal, nil}},
+	"commerce.vendor_order.rejected": {{"commerce.customer.order_rejected", "commerce.customer.order_rejected", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityHigh, nil}},
 	"commerce.vendor_order.no_provider": {
 		{"commerce.customer.no_provider", "commerce.customer.no_provider", notifications.RecipientCustomer, "customer_ref", nil, notifications.PriorityHigh, nil},
 		{"commerce.vendor.no_provider", "commerce.vendor.no_provider", notifications.RecipientVendor, "business_ref", nil, notifications.PriorityHigh, nil},
@@ -85,7 +85,7 @@ var commerceNotificationCatalog = map[string][]notificationIntent{
 // streams this adapter owns. Keeping the list beside the catalog prevents the
 // composition root from silently forgetting a newly supported semantic type.
 func NotificationEventTypes() []string {
-	result := make([]string, 0, len(commerceNotificationCatalog))
+	result := []string{"vendor.verification.notice"}
 	for eventType := range commerceNotificationCatalog {
 		result = append(result, eventType)
 	}
@@ -100,6 +100,19 @@ func (p *NotificationPublisher) Publish(ctx context.Context, record OutboxRecord
 	var envelope Envelope
 	if err := json.Unmarshal(record.Payload, &envelope); err != nil {
 		return fmt.Errorf("notification outbox envelope: %w", err)
+	}
+	if envelope.EventType == "vendor.verification.notice" {
+		if envelope.VendorID == "" || envelope.EventID == "" || envelope.AggregateType != "vendor_verification_projection" {
+			return fmt.Errorf("invalid verification notice")
+		}
+		_, err := p.client.Send(ctx, notifications.Request{
+			IDempotencyKey: notifications.IdempotencyKey(ServiceName, envelope.EventType, envelope.EventID),
+			SourceService:  ServiceName, EventType: envelope.EventType,
+			Recipient: notifications.Recipient{Type: notifications.RecipientVendor, ID: envelope.VendorID},
+			Channels:  []string{notifications.ChannelInApp}, Title: "Business verification updated",
+			Body: "Open verification to review your business status and any required steps.",
+		})
+		return err
 	}
 	intents := commerceNotificationCatalog[envelope.EventType]
 	if len(intents) == 0 {

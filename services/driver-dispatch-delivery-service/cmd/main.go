@@ -377,7 +377,7 @@ func main() {
 	// C6: send completed rider submissions and new bikes to the HQ
 	// verification inbox (verification-compliance-service).
 	if cfg.HQVerificationActive() {
-		intakeWorker := &verificationintake.Worker{DB: db, Owner: "dispatch-verification-intake", Client: &verificationintake.Client{
+		intakeWorker := &verificationintake.Worker{DB: db, Notices: verificationintake.NewNoticeClient(cfg.NotificationURL, verificationintake.SourceDispatch, cfg.NotificationSecret), Owner: "dispatch-verification-intake", Client: &verificationintake.Client{
 			BaseURL: cfg.VerificationIntakeURL, Caller: verificationintake.SourceDispatch, Secret: []byte(cfg.VerificationIntakeSecret)}}
 		go func() { _ = verificationintake.Run(ctx, verification.NewHQSweeper(db), intakeWorker, 15*time.Second) }()
 	} else if cfg.VerificationIntakeEnabled {

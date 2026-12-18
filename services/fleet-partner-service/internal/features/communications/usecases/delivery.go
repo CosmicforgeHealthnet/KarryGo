@@ -112,6 +112,9 @@ func (s *Service) submitIntent(ctx context.Context, org, id string, readFirst bo
 	_ = json.Unmarshal(intent.SafePayload, &data)
 	key := intent.IdempotencyKey
 	payload, _ := json.Marshal(map[string]any{"idempotency_key": key, "source_service": "fleet-partner-service", "event_type": intent.TemplateCode, "recipient": map[string]any{"type": strings.ToLower(intent.RecipientType), "id": intent.RecipientReference}, "channels": channelValues, "template_key": intent.TemplateCode, "data": data, "priority": "normal"})
+	if intent.TemplateCode == "fleet.verification.updated" && intent.RecipientType == "ORGANIZATION_USER" {
+		payload, _ = json.Marshal(map[string]any{"idempotency_key": key, "source_service": "fleet-partner-service", "event_type": intent.TemplateCode, "recipient": map[string]string{"type": "organization_user", "id": intent.RecipientReference}, "channels": channelValues, "title": "Organization verification updated", "body": "Open verification to review your organization status and any required steps.", "priority": "normal"})
+	}
 	var out models.DeliveryOutcome
 	if readFirst {
 		out, err = s.o.Notification.Read(ctx, org, key)

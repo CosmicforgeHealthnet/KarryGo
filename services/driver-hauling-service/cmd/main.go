@@ -598,7 +598,7 @@ func main() {
 					}
 					return nil
 				}
-				return verificationintake.Run(ctx, hqverification.NewSweeper(db), &verificationintake.Worker{DB: db, Owner: "hauling-verification-intake",
+				return verificationintake.Run(ctx, hqverification.NewSweeper(db), &verificationintake.Worker{DB: db, Notices: verificationintake.NewNoticeClient(cfg.NotificationURL, verificationintake.SourceHauling, cfg.NotificationSecret), Owner: "hauling-verification-intake",
 					Client: &verificationintake.Client{BaseURL: cfg.VerificationIntakeURL, Caller: verificationintake.SourceHauling, Secret: []byte(cfg.VerificationIntakeSecret)}}, 15*time.Second)
 			},
 			haulingMetrics.Run,

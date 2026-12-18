@@ -130,9 +130,10 @@ const MaxAttempts = 10
 
 // Worker delivers queued intake requests with leasing and capped backoff.
 type Worker struct {
-	DB     *pgxpool.Pool
-	Client *Client
-	Owner  string
+	DB      *pgxpool.Pool
+	Client  *Client
+	Owner   string
+	Notices NoticeSender
 }
 
 // Process delivers one batch.
@@ -213,6 +214,25 @@ func Replay(ctx context.Context, db *pgxpool.Pool, id string) error {
 func Run(ctx context.Context, sweeper *Sweeper, worker *Worker, every time.Duration) error {
 	if every <= 0 {
 		every = 15 * time.Second
+	}
+	if worker.Notices != nil && worker.Client != nil {
+		done := make(chan struct{})
+		defer func() { <-done }()
+		go func() {
+			defer close(done)
+			ticker := time.NewTicker(every)
+			defer ticker.Stop()
+			for {
+				if err := DeliverNotices(ctx, worker.DB, worker.Client.Caller, worker.Notices); err != nil && ctx.Err() == nil {
+					log.Print("verification notice delivery pending")
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
 	}
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()

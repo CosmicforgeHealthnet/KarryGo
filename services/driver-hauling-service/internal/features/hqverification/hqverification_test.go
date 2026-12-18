@@ -89,7 +89,7 @@ func TestTruckProvidersAndTrucksGetHQVerification(t *testing.T) {
 		_ = db.QueryRow(ctx, `SELECT verification_status, status FROM trucks WHERE id::text=$1`, truck).Scan(&tv, &tstatus)
 	}
 	read()
-	if pv != "pending_review" || tv != "pending_review" {
+	if pv != "pending_review" || tv != "pending_review" || tstatus == "active" {
 		t.Fatalf("under review: provider=%s truck=%s", pv, tv)
 	}
 	receiver := &vi.Receiver{DB: db, Source: vi.SourceHauling, Applier: Applier{}}
