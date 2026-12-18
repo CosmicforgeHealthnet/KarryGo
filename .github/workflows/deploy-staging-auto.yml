@@ -242,7 +242,7 @@ jobs:
           [ -z "$failed" ] || { echo "::error::image build failed:$failed"; exit 1; }
 
       - name: Verify mandatory CI for the exact staging revision
-        if: steps.preflight.outputs.services != ''
+        if: steps.pick.outputs.evidence_only != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release/staging_auto_ci.py
@@ -413,6 +413,38 @@ jobs:
             grep '^PREFLIGHT_BLOCKED' "$scratch/preflight.out" | sed 's/^PREFLIGHT_BLOCKED /::error::not deployed: /'
             exit 1
           fi
+
+      - name: Publish verified renewal package and check staging timer
+        if: steps.pick.outputs.evidence_only != 'true'
+        env:
+          HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
+          USER_: ${{ secrets.STAGING_DEPLOY_USER }}
+          KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          printf '%s\n' "$KEY" > "$scratch/key"
+          printf '%s\n' "$KNOWN" > "$scratch/known_hosts"
+          opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts")
+          bash deploy/platform/bin/package-admin-lifecycle.sh "$scratch/package"
+          cat "$scratch/package/lifecycle.sha256"
+          dest="/opt/karrygo/releases/$GITHUB_SHA/lifecycle"
+          ssh "${opts[@]}" "$USER_@$HOST" "mkdir -p '$dest'"
+          scp "${opts[@]}" "$scratch/package/"* "$USER_@$HOST:$dest/"
+          ssh "${opts[@]}" "$USER_@$HOST" bash -s -- "$dest" <<'REMOTE'
+          set -euo pipefail
+          cd "$1"
+          sha256sum -c lifecycle.sha256
+          if ! systemctl is-enabled --quiet karryam-admin-lifecycle.timer || ! systemctl is-active --quiet karryam-admin-lifecycle.timer; then
+            echo "::warning::Karryam renewal timer not commissioned. Check protected staging configuration and package installation."
+          elif systemctl is-failed --quiet karryam-admin-lifecycle.service; then
+            echo "::error::Renewal service failed"
+            exit 1
+          fi
+          REMOTE
 
       - name: Verify the whole staging runtime matches this commit
         if: always() && steps.pick.outcome == 'success' && steps.pick.outputs.evidence_only != 'true'
