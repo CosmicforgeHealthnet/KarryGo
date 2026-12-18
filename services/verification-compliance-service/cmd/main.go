@@ -17,6 +17,7 @@ import (
 	assetcapability "cosmicforge/logistics/services/verification-compliance-service/internal/features/assetcapability"
 	organizations "cosmicforge/logistics/services/verification-compliance-service/internal/features/organizations"
 	providers "cosmicforge/logistics/services/verification-compliance-service/internal/features/providers"
+	"cosmicforge/logistics/services/verification-compliance-service/internal/features/stagingallocator"
 	vendors "cosmicforge/logistics/services/verification-compliance-service/internal/features/vendors"
 	"cosmicforge/logistics/shared/go/admincommand"
 	"cosmicforge/logistics/shared/go/adminevents"
@@ -183,6 +184,15 @@ func main() {
 	verificationAdmin, err := adminresources.Runtime(ctx, db)
 	if err != nil {
 		log.Fatalf("verification secure admin configuration invalid: %v", err)
+	}
+	// Staging only: signs every verification record into the staging scope so
+	// HQ can see and decide it (off unless APP_ENV=staging and its key is set).
+	if allocator, err := stagingallocator.FromEnvironment(); err != nil {
+		log.Fatalf("verification staging allocator configuration invalid: %v", err)
+	} else if allocator != nil {
+		workers = append(workers, tickerWorker("verification staging allocator", 30*time.Second, func(runCtx context.Context) error {
+			return allocator.Pass(runCtx, verificationAdmin.Contexts)
+		}))
 	}
 	verificationCommands, err := admincommand.Runtime(verificationAdmin, admincommands.Spec(), admincommands.Executor{}, adminresources.Prefix)
 	if err != nil {
