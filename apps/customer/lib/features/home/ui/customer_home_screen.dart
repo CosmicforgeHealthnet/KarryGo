@@ -90,14 +90,15 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     return false;
   }
 
-  // Spotlight coach-mark targets on the always-mounted bottom bar.
+  // Spotlight coach-mark targets on the always-mounted bottom bar: a white
+  // card with the app's ink and teal over a neutral dim.
   static const _tourTheme = TourTheme(
-    tooltipBackground: Color(0xFF0B1F44),
-    tooltipText: Colors.white,
-    actionColor: Color(0xFF00C2A8),
-    skipTextColor: Color(0xFFCBD5E1),
-    overlayColor: Color(0xFF05124D),
-    overlayOpacity: 0.82,
+    tooltipBackground: Colors.white,
+    tooltipText: CustomerFigmaColors.text,
+    actionColor: CustomerFigmaColors.darkGreenAlt,
+    skipTextColor: CustomerFigmaColors.muted,
+    overlayColor: Colors.black,
+    overlayOpacity: 0.66,
   );
   final _ordersTourKey = GlobalKey();
   final _walletTourKey = GlobalKey();
@@ -116,9 +117,10 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     if (tour != null) {
       tour.register(_tourTheme);
       tour.addListener(_onTourSignal);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        tour.autoStartIfFirstTime(_tourKeys);
+        await _showTabsForTour();
+        if (mounted) tour.autoStartIfFirstTime(_tourKeys);
       });
     }
   }
@@ -148,10 +150,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     if (tour == null || !tour.takeReplayRequest()) return;
     // Replay runs on the home tab where the targets live.
     setState(() => _selectedIndex = 0);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      tour.start(_tourKeys);
+      await _showTabsForTour();
+      if (mounted) tour.start(_tourKeys);
     });
+  }
+
+  /// The tour points at the bottom tabs, which hide while scrolling: bring
+  /// them back and let the slide finish before the spotlight measures them.
+  Future<void> _showTabsForTour() async {
+    if (_navigationVisible.value) return;
+    _navigationVisible.value = true;
+    await Future<void>.delayed(const Duration(milliseconds: 260));
   }
 
   void _selectTab(int index) {
