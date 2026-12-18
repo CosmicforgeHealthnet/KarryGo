@@ -14,6 +14,7 @@ import '../models/storefront.dart';
 import 'cart_screen.dart';
 import 'commerce_scope.dart';
 import 'widgets/commerce_widgets.dart';
+import '../../../shared/trip/tracking_layout.dart';
 
 /// A shop's catalogue, filterable by category and searchable.
 class ShopStoreScreen extends StatefulWidget {
@@ -638,22 +639,58 @@ class _ReplacementRow extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
 
+  Future<void> _choose(BuildContext context) async {
+    final colors = Theme.of(context).colorScheme;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: trackingMenuColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                'If this item is unavailable',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+            for (final entry in _substitutionChoices.entries)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: Text(entry.value),
+                trailing: entry.key == value
+                    ? Icon(Icons.check_rounded, color: colors.primary)
+                    : null,
+                onTap: () => Navigator.of(sheet).pop(entry.key),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) onChanged(picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: colors.surfaceContainerHighest.withValues(alpha: .5),
+      color: dark ? const Color(0xFF222927) : const Color(0xFFF3F6F5),
       borderRadius: BorderRadius.circular(14),
-      child: PopupMenuButton<String>(
-        tooltip: 'If this item is unavailable',
-        initialValue: value,
-        onSelected: onChanged,
-        position: PopupMenuPosition.under,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        itemBuilder: (_) => [
-          for (final entry in _substitutionChoices.entries)
-            PopupMenuItem<String>(value: entry.key, child: Text(entry.value)),
-        ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _choose(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           child: Row(

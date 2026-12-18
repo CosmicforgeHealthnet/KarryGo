@@ -121,6 +121,8 @@ class _MoreButton extends StatelessWidget {
         tooltip: 'More',
         icon: const Icon(Icons.more_horiz_rounded),
         position: PopupMenuPosition.under,
+        color: trackingMenuColor(context),
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         onSelected: (i) => items[i].onTap(),
         itemBuilder: (_) => [
@@ -140,6 +142,13 @@ class _MoreButton extends StatelessWidget {
     );
   }
 }
+
+/// Plain menu background (white, or a neutral dark grey) without the theme's
+/// tinted surface.
+Color trackingMenuColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xFF1F2624)
+    : Colors.white;
 
 final trackingShadow = [
   BoxShadow(
@@ -340,7 +349,18 @@ class TrackingRiderTile extends StatelessWidget {
             ],
           ),
         ),
-        if (chat != null) ...[const SizedBox(width: 8), chat!],
+        if (chat != null) ...[
+          const SizedBox(width: 8),
+          Theme(
+            data: Theme.of(context).copyWith(
+              colorScheme: colors.copyWith(
+                secondaryContainer: colors.primary.withValues(alpha: .12),
+                onSecondaryContainer: colors.primary,
+              ),
+            ),
+            child: chat!,
+          ),
+        ],
         if (onCall != null) ...[
           const SizedBox(width: 8),
           TrackingRoundAction(

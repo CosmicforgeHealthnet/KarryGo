@@ -72,6 +72,11 @@ class _CosmicforgeLogisticsVerificationCodeCardState
   /// for a new one once rather than on every tick.
   DateTime? _renewedFor;
 
+  /// True only while an automatic renewal is in flight. If no new code
+  /// arrives (refused, offline), the card stops waiting and says so.
+  bool _renewing = false;
+  Timer? _renewWait;
+
   @override
   void initState() {
     super.initState();
@@ -84,6 +89,8 @@ class _CosmicforgeLogisticsVerificationCodeCardState
   ) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.expiresAt != widget.expiresAt) {
+      _renewWait?.cancel();
+      _renewing = false;
       _syncTicker();
     }
   }
@@ -121,14 +128,26 @@ class _CosmicforgeLogisticsVerificationCodeCardState
     _renewedFor = deadline;
     // After the current frame: the parent's resend usually calls setState.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) renew();
+      if (!mounted) return;
+      setState(() => _renewing = true);
+      renew();
+      _renewWait?.cancel();
+      _renewWait = Timer(const Duration(seconds: 8), () {
+        if (mounted) setState(() => _renewing = false);
+      });
     });
+  }
+
+  void _requestNew() {
+    _renewedFor = null;
+    _renewIfExpired();
   }
 
   @override
   void dispose() {
     _ticker?.cancel();
     _copiedReset?.cancel();
+    _renewWait?.cancel();
     super.dispose();
   }
 
@@ -159,19 +178,19 @@ class _CosmicforgeLogisticsVerificationCodeCardState
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final palette = _CodePalette.of(context);
     final code = widget.code;
     final hasCode = !widget.isLoading && code != null && code.isNotEmpty;
     final expiresAt = widget.expiresAt;
     final expired = expiresAt != null && !expiresAt.isAfter(DateTime.now());
-    final renewing = expired && widget.onResend != null;
+    final renewing = expired && _renewing;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
+        color: palette.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: .6)),
+        border: Border.all(color: palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,7 +200,7 @@ class _CosmicforgeLogisticsVerificationCodeCardState
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: colors.onSurface,
+              color: palette.ink,
             ),
           ),
           if (widget.subtitle != null) ...[
@@ -191,7 +210,7 @@ class _CosmicforgeLogisticsVerificationCodeCardState
               style: TextStyle(
                 fontSize: 13,
                 height: 1.35,
-                color: colors.onSurfaceVariant,
+                color: palette.muted,
               ),
             ),
           ],
@@ -210,7 +229,7 @@ class _CosmicforgeLogisticsVerificationCodeCardState
           else ...[
             AnimatedOpacity(
               duration: const Duration(milliseconds: 200),
-              opacity: renewing ? .35 : 1,
+              opacity: expired ? .4 : 1,
               child: _CodeDigits(code: code),
             ),
             const SizedBox(height: 14),
@@ -220,7 +239,7 @@ class _CosmicforgeLogisticsVerificationCodeCardState
                   child: _CardAction(
                     icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
                     label: _copied ? 'Copied' : 'Copy',
-                    onTap: renewing ? null : () => _copy(code),
+                    onTap: expired ? null : () => _copy(code),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -228,7 +247,7 @@ class _CosmicforgeLogisticsVerificationCodeCardState
                   child: _CardAction(
                     icon: Icons.qr_code_2_rounded,
                     label: 'Show QR',
-                    onTap: renewing ? null : () => _showQr(code),
+                    onTap: expired ? null : () => _showQr(code),
                   ),
                 ),
               ],
@@ -240,17 +259,31 @@ class _CosmicforgeLogisticsVerificationCodeCardState
               ),
             ],
           ],
-          if (widget.errorMessage != null) ...[
-            const SizedBox(height: 10),
-            CosmicforgeLogisticsFieldError(message: widget.errorMessage!),
+          // A refused or failed renewal says why, with one way forward.
+          if (!renewing &&
+              (widget.errorMessage != null || (expired && hasCode))) ...[
+            if (widget.errorMessage != null) ...[
+              const SizedBox(height: 8),
+              Center(
+                child: Text(
+                  widget.errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.35,
+                    color: palette.muted,
+                  ),
+                ),
+              ),
+            ],
             if (widget.onResend != null)
               Center(
                 child: TextButton(
-                  onPressed: widget.canResend ? widget.onResend : null,
+                  onPressed: widget.canResend ? _requestNew : null,
                   child: Text(
                     widget.canResend
-                        ? 'Try again'
-                        : 'Try again in ${widget.resendCooldownSeconds}s',
+                        ? 'Get a new code'
+                        : 'New code in ${widget.resendCooldownSeconds}s',
                   ),
                 ),
               ),
@@ -270,7 +303,7 @@ class _CodeDigits extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final palette = _CodePalette.of(context);
     final characters = code.split('');
     return Semantics(
       label: 'Verification code ${characters.join(' ')}',
@@ -289,9 +322,8 @@ class _CodeDigits extends StatelessWidget {
                   height: 58,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: colors.surface,
+                    color: palette.tile,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: colors.outlineVariant),
                   ),
                   child: Text(
                     character,
@@ -299,7 +331,7 @@ class _CodeDigits extends StatelessWidget {
                       fontSize: 28,
                       height: 1.0,
                       fontWeight: FontWeight.w800,
-                      color: colors.onSurface,
+                      color: palette.ink,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -310,6 +342,33 @@ class _CodeDigits extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Neutral card colours that do not pick up the theme's tinted surfaces:
+/// white with a hairline in light mode, a deep neutral grey in dark mode.
+class _CodePalette {
+  const _CodePalette._(this.card, this.border, this.tile, this.ink, this.muted);
+
+  factory _CodePalette.of(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return dark
+        ? const _CodePalette._(
+            Color(0xFF1B2120),
+            Color(0xFF2C3533),
+            Color(0xFF262E2C),
+            Color(0xFFF2F5F4),
+            Color(0xFFA3AFAC),
+          )
+        : const _CodePalette._(
+            Colors.white,
+            Color(0xFFE3E9E7),
+            Color(0xFFF3F6F5),
+            Color(0xFF0F1B19),
+            Color(0xFF5E6B68),
+          );
+  }
+
+  final Color card, border, tile, ink, muted;
 }
 
 class _CardAction extends StatelessWidget {
@@ -440,6 +499,7 @@ class _ExpiryLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final palette = _CodePalette.of(context);
     final remaining = expiresAt.difference(DateTime.now());
     final expired = remaining <= Duration.zero;
     final String text;
@@ -455,7 +515,7 @@ class _ExpiryLine extends StatelessWidget {
       style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w600,
-        color: expired && !renewing ? colors.error : colors.onSurfaceVariant,
+        color: expired && !renewing ? colors.error : palette.muted,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
