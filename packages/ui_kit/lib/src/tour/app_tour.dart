@@ -200,6 +200,12 @@ class AppTourController extends ChangeNotifier {
     );
   }
 
+  /// Re-registers with a new look (e.g. the app switched to dark mode).
+  void updateTheme(TourTheme theme, {VoidCallback? onFinish}) {
+    disposeScope();
+    register(theme, onFinish: onFinish);
+  }
+
   /// Tears the scope down. Call from the host screen's `dispose`.
   void disposeScope() {
     _view?.unregister();

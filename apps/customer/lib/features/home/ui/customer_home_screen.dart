@@ -91,8 +91,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
   }
 
   // Spotlight coach-mark targets on the always-mounted bottom bar: a white
-  // card with the app's ink and teal over a neutral dim.
-  static const _tourTheme = TourTheme(
+  // card with the app's ink and teal over a neutral dim; in dark mode a deep
+  // neutral card with light text and the bright teal.
+  static const _lightTourTheme = TourTheme(
     tooltipBackground: Colors.white,
     tooltipText: CustomerFigmaColors.text,
     actionColor: CustomerFigmaColors.darkGreenAlt,
@@ -100,6 +101,15 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     overlayColor: Colors.black,
     overlayOpacity: 0.66,
   );
+  static const _darkTourTheme = TourTheme(
+    tooltipBackground: Color(0xFF1F2624),
+    tooltipText: Color(0xFFF2F5F4),
+    actionColor: CustomerFigmaColors.primary,
+    skipTextColor: Color(0xFFA3AFAC),
+    overlayColor: Colors.black,
+    overlayOpacity: 0.72,
+  );
+  TourTheme _tourTheme = _lightTourTheme;
   final _ordersTourKey = GlobalKey();
   final _walletTourKey = GlobalKey();
   final _profileTourKey = GlobalKey();
@@ -122,6 +132,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
         await _showTabsForTour();
         if (mounted) tour.autoStartIfFirstTime(_tourKeys);
       });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final theme = Theme.of(context).brightness == Brightness.dark
+        ? _darkTourTheme
+        : _lightTourTheme;
+    if (!identical(theme, _tourTheme)) {
+      _tourTheme = theme;
+      widget.tourController?.updateTheme(theme);
     }
   }
 
