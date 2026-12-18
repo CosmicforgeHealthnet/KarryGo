@@ -517,14 +517,14 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 	var handoverRuntime *securehandover.Service
 	if cfg.VendorOwnedHandoverEnabled && len(cfg.VendorServiceSecret) > 0 {
 		vendorRepo, vendorErr := vendorownedhandover.NewRepository(db, cfg.HandoverSecret, vendorownedhandover.Policy{
-			Enabled: true, TTL: cfg.HandoverChallengeTTL, Cooldown: cfg.HandoverResendCooldown,
+			Enabled: true, TTL: cfg.HandoverDeliveryTTL, Cooldown: cfg.HandoverResendCooldown,
 			MaxAttempts: cfg.HandoverMaxAttempts, MaxResends: cfg.HandoverMaxResends,
 		})
 		if vendorErr != nil {
 			panic(fmt.Errorf("configure vendor-owned handover repository: %w", vendorErr))
 		}
 		vendorHandover := vendorownedhandover.NewService(vendorRepo, vendorownedhandover.Policy{
-			Enabled: true, TTL: cfg.HandoverChallengeTTL, Cooldown: cfg.HandoverResendCooldown,
+			Enabled: true, TTL: cfg.HandoverDeliveryTTL, Cooldown: cfg.HandoverResendCooldown,
 			MaxAttempts: cfg.HandoverMaxAttempts, MaxResends: cfg.HandoverMaxResends,
 		}).WithRateLimiter(securehandover.NewRedisRateLimiter(redisClient))
 		if cfg.NotificationURL != "" && len(cfg.NotificationSecret) > 0 {
@@ -556,7 +556,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 		handoverService, handoverErr := securehandover.NewService(handoverRepository, cfg.HandoverSecret, securehandover.Policy{
 			Enabled: cfg.HandoverChallengeEnabled, PickupEvidenceEnabled: cfg.PickupEvidenceGateEnabled,
 			DeliveryEvidenceEnabled: cfg.DeliveryEvidenceGateEnabled, QREnabled: cfg.HandoverQREnabled,
-			TTL: cfg.HandoverChallengeTTL, CaptureTTL: cfg.HandoverCaptureSessionTTL,
+			TTL: cfg.HandoverChallengeTTL, DeliveryTTL: cfg.HandoverDeliveryTTL, CaptureTTL: cfg.HandoverCaptureSessionTTL,
 			ResendCooldown: cfg.HandoverResendCooldown, MaxAttempts: cfg.HandoverMaxAttempts,
 			MaxResends: cfg.HandoverMaxResends, PolicyVersion: cfg.HandoverPolicyVersion,
 			EmailAllowed: cfg.HandoverEmailAllowed, InAppAllowed: cfg.HandoverInAppAllowed,
@@ -1029,6 +1029,7 @@ func startSecureHandoverWorker(ctx context.Context, cfg config.Config, db *pgxpo
 		DeliveryEvidenceEnabled: cfg.DeliveryEvidenceGateEnabled, QREnabled: cfg.HandoverQREnabled,
 		EmailAllowed: cfg.HandoverEmailAllowed, InAppAllowed: cfg.HandoverInAppAllowed,
 		PushAllowed: cfg.HandoverPushAllowed, SMSAllowed: cfg.HandoverSMSAllowed,
+		DeliveryTTL:         cfg.HandoverDeliveryTTL,
 		ReconciliationLease: cfg.ExternalOperationLease, ReconciliationMaxAttempts: cfg.ExternalOperationRetryLimit,
 		ReconciliationBackoffBase: cfg.ExternalOperationBackoffBase, ReconciliationBackoffMax: cfg.ExternalOperationBackoffMax,
 	})

@@ -214,8 +214,11 @@ type Config struct {
 	HandoverQREnabled           bool
 	// VendorOwnedHandoverEnabled exposes the separate VendorMission custody
 	// authority. It is independent of marketplace Trip rollout and defaults off.
-	VendorOwnedHandoverEnabled  bool
-	HandoverChallengeTTL        time.Duration
+	VendorOwnedHandoverEnabled bool
+	HandoverChallengeTTL       time.Duration
+	// HandoverDeliveryTTL is how long the receiver's delivery code stays
+	// valid: the whole delivery, not a few minutes.
+	HandoverDeliveryTTL         time.Duration
 	HandoverWorkerInterval      time.Duration
 	HandoverCaptureSessionTTL   time.Duration
 	HandoverResendCooldown      time.Duration
@@ -459,6 +462,7 @@ func Load() (Config, error) {
 		HandoverQREnabled:              getEnvBool("DISPATCH_HANDOVER_QR_ENABLED", false),
 		VendorOwnedHandoverEnabled:     getEnvBool("DISPATCH_VENDOR_OWNED_HANDOVER_ENABLED", false),
 		HandoverChallengeTTL:           time.Duration(getEnvInt("DISPATCH_HANDOVER_CHALLENGE_TTL_SECONDS", 900)) * time.Second,
+		HandoverDeliveryTTL:            time.Duration(getEnvInt("DISPATCH_HANDOVER_DELIVERY_TTL_SECONDS", 6*60*60)) * time.Second,
 		HandoverWorkerInterval:         time.Duration(getEnvInt("DISPATCH_HANDOVER_WORKER_INTERVAL_SECONDS", 30)) * time.Second,
 		HandoverCaptureSessionTTL:      time.Duration(getEnvInt("DISPATCH_EVIDENCE_CAPTURE_SESSION_TTL_SECONDS", 600)) * time.Second,
 		HandoverResendCooldown:         time.Duration(getEnvInt("DISPATCH_HANDOVER_RESEND_COOLDOWN_SECONDS", 45)) * time.Second,

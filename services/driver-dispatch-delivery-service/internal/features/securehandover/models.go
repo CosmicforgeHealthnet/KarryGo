@@ -33,11 +33,15 @@ const (
 )
 
 type Policy struct {
-	Enabled                   bool
-	PickupEvidenceEnabled     bool
-	DeliveryEvidenceEnabled   bool
-	QREnabled                 bool
-	TTL                       time.Duration
+	Enabled                 bool
+	PickupEvidenceEnabled   bool
+	DeliveryEvidenceEnabled bool
+	QREnabled               bool
+	TTL                     time.Duration
+	// DeliveryTTL keeps the receiver's code valid for the whole delivery.
+	// Standard delivery apps show one code until the order is handed over;
+	// wrong guesses stay capped by MaxAttempts.
+	DeliveryTTL               time.Duration
 	CaptureTTL                time.Duration
 	ResendCooldown            time.Duration
 	MaxAttempts               int
@@ -66,9 +70,20 @@ type ProtectionSnapshot struct {
 	ExistingChallenge        bool
 }
 
+// ttl is how long a new code for this stage stays valid.
+func (p Policy) ttl(stage Stage) time.Duration {
+	if stage == StageDelivery {
+		return p.DeliveryTTL
+	}
+	return p.TTL
+}
+
 func (p Policy) normalized() Policy {
 	if p.TTL <= 0 {
 		p.TTL = 15 * time.Minute
+	}
+	if p.DeliveryTTL <= 0 {
+		p.DeliveryTTL = 6 * time.Hour
 	}
 	if p.CaptureTTL <= 0 {
 		p.CaptureTTL = 10 * time.Minute

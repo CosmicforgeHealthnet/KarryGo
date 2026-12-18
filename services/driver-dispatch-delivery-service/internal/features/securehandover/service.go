@@ -199,7 +199,7 @@ func (s *Service) issue(ctx context.Context, context Context, stage Stage, recip
 	}
 	now := s.now()
 	input := issueInput{Context: context, Stage: stage, ChallengeRef: reference, RecipientRef: recipientRef,
-		RecipientType: recipientType, MaskedDestination: maskPhone(context.ReceiverPhone), ExpiresAt: now.Add(s.policy.TTL),
+		RecipientType: recipientType, MaskedDestination: maskPhone(context.ReceiverPhone), ExpiresAt: now.Add(s.policy.ttl(stage)),
 		CooldownUntil: now.Add(s.policy.ResendCooldown), MaxAttempts: s.policy.MaxAttempts, PolicyVersion: s.policy.PolicyVersion,
 		OperationRef: operation, CallerScope: caller, Notify: notify, ParcelScans: context.MissionID != "" && (stage == StagePickup || stage == StageReturn),
 		PhotoRequired: (stage == StagePickup && s.policy.PickupEvidenceEnabled) || ((stage == StageDelivery || stage == StageReturn) && s.policy.DeliveryEvidenceEnabled), Now: now}
@@ -369,7 +369,7 @@ func (s *Service) Resend(ctx context.Context, actor Actor, command ResendCommand
 	}
 	now := s.now()
 	input := resendInput{OldChallenge: old, NewReference: reference, OperationRef: command.OperationRef,
-		CallerScope: strings.ToLower(actor.Type) + ":" + actor.Ref, ExpiresAt: now.Add(s.policy.TTL),
+		CallerScope: strings.ToLower(actor.Type) + ":" + actor.Ref, ExpiresAt: now.Add(s.policy.ttl(old.Stage)),
 		CooldownUntil: now.Add(s.policy.ResendCooldown), MaxResends: s.policy.MaxResends, Now: now}
 	input.Fingerprint = fingerprint(struct {
 		Ref   string
