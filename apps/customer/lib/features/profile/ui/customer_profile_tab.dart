@@ -4,7 +4,6 @@ import 'customer_appearance_screen.dart';
 import 'profile_design.dart';
 import 'package:flutter/material.dart';
 
-import '../../mock/dev_preview_scope.dart';
 
 import '../../../shared/design/customer_journey.dart';
 import '../../../shared/design/customer_icons.dart';
@@ -196,15 +195,6 @@ class CustomerProfileTab extends StatelessWidget {
             label: 'Take the app tour',
             description: 'Replay the quick guide to getting around',
             onTap: onReplayTour!,
-          ),
-        if (DevPreviewScope.maybeOf(context) case final preview?)
-          CustomerProfileMenuItem(
-            icon: CustomerSymbol.edit,
-            label: 'Developer preview',
-            description: preview.mock
-                ? 'Mock data is on. Change sample data or go back to live'
-                : 'Switch to sample data for testing',
-            onTap: preview.open,
           ),
         const SizedBox(height: 24),
         OutlinedButton.icon(

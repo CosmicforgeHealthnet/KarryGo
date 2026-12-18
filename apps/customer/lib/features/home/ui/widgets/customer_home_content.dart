@@ -525,11 +525,6 @@ class CustomerHomeContent extends StatelessWidget {
                                 onTap: onInvite!,
                               ),
                             ],
-                            if (preview && onPreviewSettings != null)
-                              TextButton(
-                                onPressed: onPreviewSettings,
-                                child: const Text('Mock controls'),
-                              ),
                           ],
                         ),
                       ),

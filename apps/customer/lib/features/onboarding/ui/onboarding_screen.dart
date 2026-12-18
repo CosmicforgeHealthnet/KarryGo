@@ -309,25 +309,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                       ),
                     ),
-                    if (widget.onSourceChanged != null)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: IconButton(
-                          tooltip: 'Data source',
-                          onPressed: _source,
-                          icon: Icon(
-                            widget.controller.isMock
-                                ? Icons.science_outlined
-                                : Icons.cloud_outlined,
-                            color: customerColor(
-                              context,
-                              _navy,
-                              role: CustomerColorRole.foreground,
-                            ),
-                            size: 20,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
               ),
