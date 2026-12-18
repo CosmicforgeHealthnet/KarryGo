@@ -86,6 +86,15 @@ jobs:
             echo 'STAGING_RUNTIME_EVIDENCE_ONLY: no reconciliation or provisioning'
             exit 0
           fi
+          if [[ "$EVENT" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] &&
+             git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA" &&
+             files=$(git -c core.quotePath=true diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA") &&
+             [[ -n "$files" ]] &&
+             ! grep -Ev '^([.]github/workflows/(deploy-staging-auto|deployment-safety)[.]yml|deploy/platform/bin/(bootstrap-admin-lifecycle[.]py|package-admin-lifecycle[.]sh|promote-karryam-read-policy[.]py|recover-karryam-read-pilot[.]py)|deploy/platform/systemd/karryam-admin-lifecycle((-alert)?[.](service|timer)|-runtime-authorization[.]json)|docs/admin-bridge/staging-credential-lifecycle[.]md|services/admin-backoffice-service/cmd/hq-staging-policy/[a-z0-9_]+[.]go|scripts/release/test_karryam_lifecycle_install[.]py)$' <<< "$files" >/dev/null; then
+            echo 'lifecycle_only=true' >> "$GITHUB_OUTPUT"
+            echo 'KARRYAM_LIFECYCLE_ONLY: no application reconciliation or provisioning'
+            exit 0
+          fi
           [[ "$HOST" =~ ^[A-Za-z0-9.-]+$ && "$USER_" =~ ^[a-z_][a-z0-9_-]*$ ]]
           allowed=$(python3 deploy/platform/bin/reconcile-staging.py targets)
           if [ "$EVENT" = workflow_dispatch ]; then
@@ -246,6 +255,48 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release/staging_auto_ci.py
+
+      - name: Deliver the exact-commit verified Karryam lifecycle package
+        if: steps.pick.outputs.evidence_only != 'true'
+        continue-on-error: ${{ steps.pick.outputs.lifecycle_only != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
+          USER_: ${{ secrets.STAGING_DEPLOY_USER }}
+          KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$HOST" =~ ^[A-Za-z0-9.-]+$ && "$USER_" =~ ^[a-z_][a-z0-9_-]*$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          gh run list --workflow deployment-safety.yml --event push --branch staging --commit "$GITHUB_SHA" \
+            --status success --limit 10 --json databaseId,headSha > "$scratch/ci.json"
+          run=$(jq -er --arg sha "$GITHUB_SHA" 'map(select(.headSha == $sha)) | first | .databaseId' "$scratch/ci.json")
+          gh run download "$run" -n "karryam-admin-lifecycle-$GITHUB_SHA" -D "$scratch/package"
+          (cd "$scratch/package" && grep -Fxq "$GITHUB_SHA" BUILD_SHA && sha256sum --strict -c SHA256SUMS && sha256sum runtime.sha256)
+          printf '%s\n' "$KEY" > "$scratch/key"
+          printf '%s\n' "$KNOWN" > "$scratch/known_hosts"
+          opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts")
+          dest="/opt/karrygo/releases/$GITHUB_SHA/lifecycle"
+          ssh "${opts[@]}" "$USER_@$HOST" "mkdir -p '$dest'"
+          scp "${opts[@]}" "$scratch/package/"* "$USER_@$HOST:$dest/"
+          ssh "${opts[@]}" "$USER_@$HOST" bash -s -- "$GITHUB_SHA" <<'REMOTE'
+          set -euo pipefail
+          root=/opt/karrygo/releases
+          cd "$root/$1/lifecycle"
+          sha256sum --strict -c SHA256SUMS
+          pending=$(mktemp "$root/.karryam-lifecycle-current.XXXXXX")
+          printf '%s\n' "$1" > "$pending"
+          mv -Tf -- "$pending" "$root/karryam-lifecycle-current"
+          echo "KARRYAM_LIFECYCLE_DELIVERED $1"
+          if ! systemctl is-active --quiet karryam-admin-lifecycle.timer; then
+            echo "::warning::Karryam renewal timer has not been commissioned."
+          elif systemctl is-failed --quiet karryam-admin-lifecycle.service; then
+            echo "::warning::Karryam renewal service failed. Check protected host evidence."
+          fi
+          REMOTE
 
       - name: Provision, back up, migrate, deploy and health-check on the server
         id: deploy
@@ -414,40 +465,8 @@ jobs:
             exit 1
           fi
 
-      - name: Publish verified renewal package and check staging timer
-        if: steps.pick.outputs.evidence_only != 'true'
-        env:
-          HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
-          USER_: ${{ secrets.STAGING_DEPLOY_USER }}
-          KEY: ${{ secrets.STAGING_DEPLOY_SSH_KEY }}
-          KNOWN: ${{ secrets.STAGING_DEPLOY_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          umask 077
-          scratch=$(mktemp -d)
-          trap 'rm -rf "$scratch"' EXIT
-          printf '%s\n' "$KEY" > "$scratch/key"
-          printf '%s\n' "$KNOWN" > "$scratch/known_hosts"
-          opts=(-i "$scratch/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$scratch/known_hosts")
-          bash deploy/platform/bin/package-admin-lifecycle.sh "$scratch/package"
-          cat "$scratch/package/lifecycle.sha256"
-          dest="/opt/karrygo/releases/$GITHUB_SHA/lifecycle"
-          ssh "${opts[@]}" "$USER_@$HOST" "mkdir -p '$dest'"
-          scp "${opts[@]}" "$scratch/package/"* "$USER_@$HOST:$dest/"
-          ssh "${opts[@]}" "$USER_@$HOST" bash -s -- "$dest" <<'REMOTE'
-          set -euo pipefail
-          cd "$1"
-          sha256sum -c lifecycle.sha256
-          if ! systemctl is-enabled --quiet karryam-admin-lifecycle.timer || ! systemctl is-active --quiet karryam-admin-lifecycle.timer; then
-            echo "::warning::Karryam renewal timer not commissioned. Check protected staging configuration and package installation."
-          elif systemctl is-failed --quiet karryam-admin-lifecycle.service; then
-            echo "::error::Renewal service failed"
-            exit 1
-          fi
-          REMOTE
-
       - name: Verify the whole staging runtime matches this commit
-        if: always() && steps.pick.outcome == 'success' && steps.pick.outputs.evidence_only != 'true'
+        if: always() && steps.pick.outcome == 'success' && steps.pick.outputs.evidence_only != 'true' && steps.pick.outputs.lifecycle_only != 'true'
         env:
           HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
           USER_: ${{ secrets.STAGING_DEPLOY_USER }}

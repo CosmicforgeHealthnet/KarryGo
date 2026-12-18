@@ -44,14 +44,8 @@ jobs:
         run: |
           set -euo pipefail
           package="$RUNNER_TEMP/karryam-admin-lifecycle"
-          mkdir "$package"
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-            -o "$package/hq-staging-policy" ./services/admin-backoffice-service/cmd/hq-staging-policy
-          cp deploy/platform/bin/promote-karryam-read-policy.py "$package/"
-          cp deploy/platform/bin/recover-karryam-read-pilot.py "$package/"
-          cp deploy/platform/systemd/karryam-admin-lifecycle{,-alert}.service deploy/platform/systemd/karryam-admin-lifecycle.timer "$package/"
-          printf '%s\n' "$GITHUB_SHA" > "$package/BUILD_SHA"
-          (cd "$package" && sha256sum BUILD_SHA hq-staging-policy *.py *.service *.timer > SHA256SUMS)
+          bash deploy/platform/bin/package-admin-lifecycle.sh "$package"
+          (cd "$package" && sha256sum --strict -c SHA256SUMS && sha256sum runtime.sha256 bootstrap-admin-lifecycle.py)
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
         with:
