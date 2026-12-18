@@ -5,6 +5,8 @@ import '../../../shared/design/customer_colors.dart';
 import '../../wallet/ui/customer_wallet_screen.dart';
 import '../../profile/ui/saved_locations/saved_locations_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import '../../support/ui/support_chat_screen.dart';
 
 import '../../../app/app_routes.dart';
 import '../../../shared/widgets/figma_customer_widgets.dart';
@@ -67,16 +69,47 @@ class CustomerHomeScreen extends StatefulWidget {
 class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  final _navigationVisible = ValueNotifier<bool>(true);
 
-  // Spotlight coach-mark targets on the always-mounted bottom bar.
-  static const _tourTheme = TourTheme(
-    tooltipBackground: Color(0xFF0B1F44),
-    tooltipText: Colors.white,
-    actionColor: Color(0xFF00C2A8),
-    skipTextColor: Color(0xFFCBD5E1),
-    overlayColor: Color(0xFF05124D),
-    overlayOpacity: 0.82,
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification.metrics.pixels <=
+        notification.metrics.minScrollExtent + 2) {
+      _navigationVisible.value = true;
+    } else if (notification is UserScrollNotification &&
+        notification.direction != ScrollDirection.idle) {
+      _navigationVisible.value =
+          notification.direction == ScrollDirection.forward;
+    } else if (notification is ScrollUpdateNotification &&
+        notification.dragDetails != null) {
+      final delta = notification.scrollDelta ?? 0;
+      if (delta < 0) _navigationVisible.value = true;
+      if (delta > 0 && notification.metrics.pixels > 8)
+        _navigationVisible.value = false;
+    }
+    return false;
+  }
+
+  // Spotlight coach-mark targets on the always-mounted bottom bar: a white
+  // card with the app's ink and teal over a neutral dim; in dark mode a deep
+  // neutral card with light text and the bright teal.
+  static const _lightTourTheme = TourTheme(
+    tooltipBackground: Colors.white,
+    tooltipText: CustomerFigmaColors.text,
+    actionColor: CustomerFigmaColors.darkGreenAlt,
+    skipTextColor: CustomerFigmaColors.muted,
+    overlayColor: Colors.black,
+    overlayOpacity: 0.66,
   );
+  static const _darkTourTheme = TourTheme(
+    tooltipBackground: Color(0xFF1F2624),
+    tooltipText: Color(0xFFF2F5F4),
+    actionColor: CustomerFigmaColors.primary,
+    skipTextColor: Color(0xFFA3AFAC),
+    overlayColor: Colors.black,
+    overlayOpacity: 0.72,
+  );
+  TourTheme _tourTheme = _lightTourTheme;
   final _ordersTourKey = GlobalKey();
   final _walletTourKey = GlobalKey();
   final _profileTourKey = GlobalKey();
@@ -94,15 +127,29 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     if (tour != null) {
       tour.register(_tourTheme);
       tour.addListener(_onTourSignal);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        tour.autoStartIfFirstTime(_tourKeys);
+        await _showTabsForTour();
+        if (mounted) tour.autoStartIfFirstTime(_tourKeys);
       });
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final theme = Theme.of(context).brightness == Brightness.dark
+        ? _darkTourTheme
+        : _lightTourTheme;
+    if (!identical(theme, _tourTheme)) {
+      _tourTheme = theme;
+      widget.tourController?.updateTheme(theme);
+    }
+  }
+
+  @override
   void dispose() {
+    _navigationVisible.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.tourController
       ?..removeListener(_onTourSignal)
@@ -125,13 +172,23 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
     if (tour == null || !tour.takeReplayRequest()) return;
     // Replay runs on the home tab where the targets live.
     setState(() => _selectedIndex = 0);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      tour.start(_tourKeys);
+      await _showTabsForTour();
+      if (mounted) tour.start(_tourKeys);
     });
   }
 
+  /// The tour points at the bottom tabs, which hide while scrolling: bring
+  /// them back and let the slide finish before the spotlight measures them.
+  Future<void> _showTabsForTour() async {
+    if (_navigationVisible.value) return;
+    _navigationVisible.value = true;
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+  }
+
   void _selectTab(int index) {
+    _navigationVisible.value = true;
     setState(() => _selectedIndex = index);
     if (index == 1) {
       widget.haulingController.loadHistory();
@@ -152,97 +209,129 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen>
         CustomerFigmaColors.surface,
         role: CustomerColorRole.surface,
       ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          CustomerHomeTab(
-            walletApi: widget.walletApi,
-            onWallet: () => _selectTab(3),
-            notificationController: widget.notificationController,
-            onNotifications: () => _selectTab(2),
-            onProfile: () => _selectTab(4),
-            onTrips: () => _selectTab(1),
-            onRegisterServiceLauncher: (_) {},
-            onSavedPlaces: session == null
-                ? null
-                : () async {
-                    await Navigator.of(context).push<void>(
+      extendBody: true,
+      body: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: IndexedStack(
+          index: _selectedIndex,
+          children: [
+            CustomerHomeTab(
+              walletApi: widget.walletApi,
+              onWallet: () => _selectTab(3),
+              notificationController: widget.notificationController,
+              onNotifications: () => _selectTab(2),
+              onProfile: () => _selectTab(4),
+              onSupport: session == null
+                  ? null
+                  : () => Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => SavedLocationsScreen(
+                        builder: (_) => SupportChatScreen(
                           session: session,
-                          api: widget.authApi,
-                          placesApi: widget.placesApi,
+                          supportApi: widget.supportApi,
                         ),
                       ),
-                    );
-                  },
-            state: widget.state,
-            controller: widget.controller,
-            haulingController: widget.haulingController,
-            dispatchController: widget.dispatchController,
-            taxiController: widget.taxiController,
-            commerceController: widget.commerceController,
-            authApi: widget.authApi,
-            placesApi: widget.placesApi,
-          ),
-          CustomerTripsTab(
-            onCommerceOrders: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => OrdersScreen(
-                  scope: CommerceScope(
-                    controller: widget.commerceController,
-                    authApi: widget.authApi,
-                    placesApi: widget.placesApi,
+                    ),
+              onTrips: () => _selectTab(1),
+              onRegisterServiceLauncher: (_) {},
+              onSavedPlaces: session == null
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => SavedLocationsScreen(
+                            session: session,
+                            api: widget.authApi,
+                            placesApi: widget.placesApi,
+                          ),
+                        ),
+                      );
+                    },
+              state: widget.state,
+              controller: widget.controller,
+              haulingController: widget.haulingController,
+              dispatchController: widget.dispatchController,
+              taxiController: widget.taxiController,
+              commerceController: widget.commerceController,
+              authApi: widget.authApi,
+              placesApi: widget.placesApi,
+            ),
+            CustomerTripsTab(
+              onCommerceOrders: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => OrdersScreen(
+                    scope: CommerceScope(
+                      controller: widget.commerceController,
+                      authApi: widget.authApi,
+                      placesApi: widget.placesApi,
+                    ),
                   ),
                 ),
               ),
+              controller: widget.haulingController,
+              dispatchController: widget.dispatchController,
+              taxiController: widget.taxiController,
+              placesApi: widget.placesApi,
             ),
-            controller: widget.haulingController,
-            dispatchController: widget.dispatchController,
-            taxiController: widget.taxiController,
-            placesApi: widget.placesApi,
-          ),
-          CustomerNotificationsTab(controller: widget.notificationController),
-          session == null
-              ? const _ProfilePlaceholder()
-              : CustomerWalletScreen(
-                  session: session,
-                  walletApi: widget.walletApi,
-                  supportApi: widget.supportApi,
-                  authApi: widget.authApi,
-                  onCustomerUpdated: widget.controller.applyCustomerUpdate,
-                  embedded: true,
-                ),
-          session == null
-              ? const _ProfilePlaceholder()
-              : CustomerProfileScreen(
-                  session: session,
-                  api: widget.authApi,
-                  supportApi: widget.supportApi,
-                  walletApi: widget.walletApi,
-                  controller: widget.controller,
-                  mediaUploadService: widget.mediaUploadService,
-                  placesApi: widget.placesApi,
-                  isTabView: true,
-                  onReplayTour: widget.tourController == null
-                      ? null
-                      : () => widget.tourController!.requestReplay(),
-                ),
-        ],
+            CustomerNotificationsTab(controller: widget.notificationController),
+            session == null
+                ? const _ProfilePlaceholder()
+                : CustomerWalletScreen(
+                    session: session,
+                    walletApi: widget.walletApi,
+                    supportApi: widget.supportApi,
+                    authApi: widget.authApi,
+                    onCustomerUpdated: widget.controller.applyCustomerUpdate,
+                    embedded: true,
+                  ),
+            session == null
+                ? const _ProfilePlaceholder()
+                : CustomerProfileScreen(
+                    session: session,
+                    api: widget.authApi,
+                    supportApi: widget.supportApi,
+                    walletApi: widget.walletApi,
+                    controller: widget.controller,
+                    mediaUploadService: widget.mediaUploadService,
+                    placesApi: widget.placesApi,
+                    isTabView: true,
+                    onReplayTour: widget.tourController == null
+                        ? null
+                        : () => widget.tourController!.requestReplay(),
+                  ),
+          ],
+        ),
       ),
-      bottomNavigationBar: AnimatedBuilder(
-        animation: widget.notificationController,
-        builder: (context, _) => CustomerHomeBottomNav(
-          selectedIndex: _selectedIndex,
-          alertsBadgeCount: widget.notificationController.unreadCount,
-          onTap: _selectTab,
-          tourTheme: widget.tourController == null ? null : _tourTheme,
-          tourScope: widget.tourController?.scope,
-          ordersTourKey: widget.tourController == null ? null : _ordersTourKey,
-          walletTourKey: widget.tourController == null ? null : _walletTourKey,
-          profileTourKey: widget.tourController == null
-              ? null
-              : _profileTourKey,
+      bottomNavigationBar: ValueListenableBuilder<bool>(
+        valueListenable: _navigationVisible,
+        builder: (context, visible, child) => IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedSlide(
+            offset: visible ? Offset.zero : const Offset(0, 1.1),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: child,
+          ),
+        ),
+        child: AnimatedBuilder(
+          animation: widget.notificationController,
+          builder: (context, _) => CustomerHomeBottomNav(
+            selectedIndex: _selectedIndex,
+            alertsBadgeCount: widget.notificationController.unreadCount,
+            onTap: _selectTab,
+            tourTheme: widget.tourController == null ? null : _tourTheme,
+            tourScope: widget.tourController?.scope,
+            ordersTourKey: widget.tourController == null
+                ? null
+                : _ordersTourKey,
+            walletTourKey: widget.tourController == null
+                ? null
+                : _walletTourKey,
+            profileTourKey: widget.tourController == null
+                ? null
+                : _profileTourKey,
+          ),
         ),
       ),
     );

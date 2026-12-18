@@ -8,7 +8,6 @@ import 'views/taxi_completed_view.dart';
 import 'views/taxi_error_view.dart';
 import 'views/taxi_fare_selection_view.dart';
 import 'views/taxi_location_entry_view.dart';
-import 'views/taxi_mode_selection_view.dart';
 import 'views/taxi_parcel_details_view.dart';
 import 'views/taxi_review_view.dart';
 import 'views/taxi_ride_options_view.dart';
@@ -34,11 +33,13 @@ class TaxiFlowScreen extends StatelessWidget {
       builder: (context, _) {
         final state = controller.state;
         return switch (state.status) {
-          TaxiFlowStatus.idle || TaxiFlowStatus.modeSelection =>
-            TaxiModeSelectionView(controller: controller, state: state),
-
-          TaxiFlowStatus.locationEntry || TaxiFlowStatus.checkingAvailability =>
-            TaxiLocationEntryView(controller: controller, placesApi: placesApi),
+          TaxiFlowStatus.idle ||
+          TaxiFlowStatus.modeSelection ||
+          TaxiFlowStatus.locationEntry ||
+          TaxiFlowStatus.checkingAvailability => TaxiLocationEntryView(
+            controller: controller,
+            placesApi: placesApi,
+          ),
 
           TaxiFlowStatus.unavailable => TaxiUnavailableView(
             controller: controller,

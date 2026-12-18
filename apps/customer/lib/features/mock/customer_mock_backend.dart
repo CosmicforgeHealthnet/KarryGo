@@ -1,19 +1,23 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
 import 'package:http/http.dart' as http;
 import '../onboarding/data/onboarding_preview_client.dart';
 
 /// Shared in-memory backend for the real API clients. Never delegates to a
 /// network client; unsupported requests fail visibly instead of escaping Mock.
 class CustomerMockBackend extends ChangeNotifier {
-  final auth = OnboardingPreviewClient();
-  bool empty = false, unavailable = false, lowBalance = false;
+  final auth = OnboardingPreviewClient(
+    initialPhotoUrl: 'assets/home/mock-customer-chidex.png',
+  );
+  bool empty = false, unavailable = false, lowBalance = false, offline = false;
   String? failNextService;
   Duration latency = const Duration(milliseconds: 450);
   int balance = 7500000, sequence = 10;
   final Map<String, Map<String, dynamic>> bookings = {};
   final Map<String, Map<String, dynamic>> carts = {};
   final Map<String, Map<String, dynamic>> orders = {};
+  final Map<String, Map<String, dynamic>> recurringBaskets = {};
   final Map<String, Map<String, dynamic>> complaints = {};
   final Map<String, List<Map<String, dynamic>>> messages = {};
   final Map<String, Map<String, dynamic>> reviews = {};
@@ -52,7 +56,119 @@ class CustomerMockBackend extends ChangeNotifier {
           .toIso8601String();
       bookings['$service/${b['id']}'] = b;
     }
+    // Matches the approved home reference: "Parcel to Lekki Phase 1". The
+    // rider drives real Lagos roads on a loop (see [_driveDemoParcel]).
+    final parcel = booking('dispatch', {
+      'pickup_address': 'Akin Adesola Street, Victoria Island, Lagos',
+      'pickup_lat': 6.4281,
+      'pickup_lng': 3.4219,
+      'dropoff_address': 'Lekki Phase 1, Lagos',
+      'dropoff_lat': 6.4474,
+      'dropoff_lng': 3.4723,
+    }, status: 'in_transit');
+    parcel['provider_id'] = 'driver-1';
+    parcel['route_pickup_polyline'] = _demoToPickup;
+    parcel['route_dropoff_polyline'] = _demoToDropoff;
+    _demoParcelId = parcel['id'] as String;
+    bookings['dispatch/${parcel['id']}'] = parcel;
+    seedHomeOrders();
+    recurringBaskets['weekly-essentials'] = {
+      'template_id': 'weekly-essentials',
+      'name': 'Weekly essentials',
+      'currency': 'NGN',
+      'address_ref': 'home',
+      'requirements': [
+        {'ref': 'eggs', 'product_ref': 'product-3', 'quantity': 1},
+        {'ref': 'bread', 'product_ref': 'product-1', 'quantity': 1},
+      ],
+      'cadence': 'WEEKLY',
+      'timezone': 'Africa/Lagos',
+      'local_hour': 9,
+      'local_minute': 0,
+      'weekday': 1,
+      'approval_policy': 'ALWAYS_ASK',
+      'objective': 'VALUE',
+      'enabled': true,
+      'version': 1,
+    };
   }
+
+  void seedHomeOrders() {
+    for (final entry in [
+      (
+        'preview-food',
+        'FOOD',
+        'food-1',
+        'Jollof Rice & Chicken',
+        'food-item-0',
+        'jollof-chicken',
+        300000,
+        'COMPLETED',
+      ),
+      (
+        'preview-shop',
+        'SHOP',
+        'shop-1',
+        'Bread & Milk',
+        'product-1',
+        'bread-milk',
+        240000,
+        'COMPLETED',
+      ),
+    ]) {
+      orders.putIfAbsent(
+        entry.$1,
+        () => {
+          'parent_order_id': entry.$1,
+          'domain': entry.$2,
+          'currency': 'NGN',
+          'state': entry.$8,
+          'customer_approved_total_minor': entry.$7 + 80000,
+          'product_subtotal_minor': entry.$7,
+          'delivery_subtotal_minor': 80000,
+          'address_snapshot': {
+            'title': 'Home',
+            'address': locations.first['address'],
+          },
+          'created_at': DateTime.now()
+              .subtract(
+                Duration(
+                  days: entry.$1 == 'preview-food'
+                      ? 1
+                      : entry.$1 == 'preview-shop'
+                      ? 3
+                      : 0,
+                ),
+              )
+              .toUtc()
+              .toIso8601String(),
+          'vendor_orders': [
+            {
+              'id': 'vendor-${entry.$1}',
+              'vendor_order_id': 'vendor-${entry.$1}',
+              'business_id': 'business-1',
+              'branch_id': entry.$3,
+              'status': entry.$8 == 'COMPLETED' ? 'DELIVERED' : 'PREPARING',
+              'version': 1,
+              'customer_payable_minor': entry.$7 + 80000,
+              'lines': [
+                {
+                  'id': 'line-${entry.$1}',
+                  'item_name': entry.$4,
+                  'item_ref': entry.$5,
+                  'quantity': 1,
+                  'quoted_total_minor': entry.$7,
+                  'unit_price_minor': entry.$7,
+                  'image_urls': ['assets/home/${entry.$6}.webp'],
+                },
+              ],
+            },
+          ],
+        },
+      );
+    }
+  }
+
   http.Client client(String service) => _MockClient(this, service);
   void update(void Function() change) {
     change();
@@ -176,15 +292,75 @@ class CustomerMockBackend extends ChangeNotifier {
     'owner_type': 'customer',
     'owner_id': 'mock-customer',
     'currency': 'NGN',
-    'available_kobo': lowBalance ? 10000 : balance,
+    'available_kobo': empty
+        ? 0
+        : lowBalance
+        ? 10000
+        : balance,
     'escrow_kobo': 0,
     'pending_kobo': 0,
   };
+
+  // ─── Demo rider ───────────────────────────────────────────────────────────
+  // Road routes from OpenStreetMap (OSRM), stored so Mock works offline.
+  static const _demoToPickup =
+      r'ozgf@wdyS?gBzB?D?lDCN?|AAjA?|D?tBCF?DATARCd@If@GVGNCSsAOw@Is@Eg@EoB?[?}BAgB?cB?Q?sADoB?_AHcBNqAHw@r@eEFi@Jm@@QF]j@wDX_B^oBPiAL}@lD?';
+  static const _demoToDropoff =
+      r'opff@oj{SmD?Di@BW@M@a@De@@_@?y@?eC?SQ?iD?e@?Q?e@?qB?_@?yS@_A?s@Cu@Ee@Ag@E[Ec@Eq@Ku@OYYEKCGAK?I?IXaAEUiA[uBq@aAOk@Ge@AI?E?KCMAC?ICIEEGIMUo@[iBKaAI_AGiAGkBGqCCaAC}AEu@OsBAQMs@QoAWyASeAe@mB_@}AU_AG[Ic@C]CYAa@?U@UB]B_@H[Ja@Na@Pa@Va@l@y@tBoCV]P[l@oAzC_Hb@_AJSP]FMJOb@s@BEj@_A~@yAp@kAf@_AtBqEd@iADKFUTu@Ni@Fc@Hm@Ds@?SD_A?c@Ag@Ai@c@wC{@mFiAgHk@mDu@eC[{@oDgIQg@Kc@Ea@Ac@?g@Dg@He@Pk@Ra@Va@VYjBiBPOFGH[^_@VYZ]BQDY@S[YSOOOQQWWm@g@WUUQWUSGUI]Kc@G_@Cc@CE?]@W@]D[FWFa@NYNQJYRONEDQTU\k@~@]f@KNg@v@ORUXONUPYPYJ[HWBUBc@?c@A_ESgAE_@EYE]IYKWOYSSUOSOWO]_JaU_A_CQk@Qk@AKUeAYwACWAU?IBODK@M?MEKIIKWEMAICQE{@IiAOwBe@iF?g@q@mJGs@a@kFEc@SiCEu@E_AAw@CaA?e@Aq@?S@eD@eGnA?';
+  String? _demoParcelId;
+  // Starts on the way to the drop-off, so Home opens on "In Transit" as in
+  // the reference; the loop then runs through collection again.
+  final _demoStart = DateTime.now().subtract(const Duration(seconds: 70));
+  late final _demoLegs = [
+    TrackGeo.decodePolyline(_demoToPickup),
+    TrackGeo.decodePolyline(_demoToDropoff),
+  ];
+
+  /// Moves the demo parcel along its route: about a minute to the pickup,
+  /// ten seconds collecting, a minute and a half to the drop-off, then again.
+  /// Returns the rider's position and heading for the location endpoint.
+  ({TrackLatLng at, double heading}) _driveDemoParcel() {
+    final parcel = bookings['dispatch/$_demoParcelId'];
+    final t = DateTime.now().difference(_demoStart).inMilliseconds / 1000 % 170;
+    final String status;
+    final List<TrackLatLng> leg;
+    final double f;
+    if (t < 60) {
+      (status, leg, f) = ('en_route_pickup', _demoLegs[0], t / 60);
+    } else if (t < 70) {
+      (status, leg, f) = ('arrived_at_pickup', _demoLegs[0], 1.0);
+    } else {
+      (status, leg, f) = ('in_transit', _demoLegs[1], (t - 70) / 100);
+    }
+    if (parcel != null) parcel['status'] = status;
+    // Walk the polyline to fraction f of its length.
+    final steps = [
+      for (var i = 1; i < leg.length; i++)
+        TrackGeo.haversineKm(leg[i - 1], leg[i]),
+    ];
+    var left = steps.fold<double>(0, (a, b) => a + b) * f;
+    for (var i = 0; i < steps.length; i++) {
+      if (left <= steps[i] || i == steps.length - 1) {
+        final r = steps[i] == 0 ? 0.0 : (left / steps[i]).clamp(0.0, 1.0);
+        final a = leg[i], b = leg[i + 1];
+        return (
+          at: TrackLatLng(
+            a.lat + (b.lat - a.lat) * r,
+            a.lng + (b.lng - a.lng) * r,
+          ),
+          heading: TrackGeo.bearingDegrees(a, b),
+        );
+      }
+      left -= steps[i];
+    }
+    return (at: leg.last, heading: 0);
+  }
 
   Future<http.StreamedResponse> handle(
     String service,
     http.BaseRequest request,
   ) async {
+    if (service == 'dispatch' && _demoParcelId != null) _driveDemoParcel();
     // Auth uses the existing tested challenge/profile adapter.
     final path = request.url.path;
     if (service == 'customer' &&
@@ -209,6 +385,8 @@ class CustomerMockBackend extends ChangeNotifier {
         ? <String, dynamic>{}
         : Map<String, dynamic>.from(jsonDecode(utf8.decode(bytes)) as Map);
     await Future<void>.delayed(latency);
+    if (offline)
+      throw http.ClientException('Simulated offline connection', request.url);
     if (failNextService == service) {
       failNextService = null;
       notifyListeners();
@@ -281,6 +459,37 @@ class CustomerMockBackend extends ChangeNotifier {
       } else if (path.endsWith('/devices')) {
         data = {};
       }
+    } else if (service == 'referrals' &&
+        method == 'GET' &&
+        path.endsWith('/me/dashboard')) {
+      data = {
+        'code': 'PREVIEW-KARRYAM',
+        'share_link': '',
+        'status': 'active',
+        'qualified_customer_referrals': empty ? 0 : 1,
+        'power_user': false,
+        'earnings': {
+          'net_kobo': empty ? 0 : 50000,
+          'pending_kobo': empty ? 0 : 50000,
+        },
+        'rules': {'customer_referral_bonus_kobo': 50000},
+        'referrals': empty
+            ? []
+            : [
+                {
+                  'kind': 'customer',
+                  'stage': 'qualified',
+                  'joined_at': now(),
+                  'earned_kobo': 50000,
+                },
+                {
+                  'kind': 'customer',
+                  'stage': 'signed_up',
+                  'joined_at': now(),
+                  'earned_kobo': 0,
+                },
+              ],
+      };
     } else if (service == 'wallet') {
       if (path.endsWith('/wallets/me')) {
         data = wallet;
@@ -379,6 +588,41 @@ class CustomerMockBackend extends ChangeNotifier {
               'max_passengers': 4,
             },
           ],
+        };
+      } else if (path.endsWith('/parcel-options')) {
+        data = {
+          'options': [
+            {
+              'mode': 'bike',
+              'label': 'Bike',
+              'fits': true,
+              'available': true,
+              'fare_kobo': 250000,
+              'distance_km': 8.4,
+              'eta': '25 min',
+            },
+            {
+              'mode': 'car',
+              'vehicle_class': 'economy',
+              'label': 'Economy',
+              'fits': true,
+              'available': true,
+              'fare_kobo': 420000,
+              'distance_km': 8.4,
+              'duration_min': 22,
+            },
+            {
+              'mode': 'car',
+              'vehicle_class': 'comfort',
+              'label': 'Comfort',
+              'fits': true,
+              'available': true,
+              'fare_kobo': 560000,
+              'distance_km': 8.4,
+              'duration_min': 22,
+            },
+          ],
+          'recommended': 0,
         };
       } else if (path.endsWith('/estimate')) {
         data = {
@@ -520,12 +764,14 @@ class CustomerMockBackend extends ChangeNotifier {
                 .toIso8601String(),
           };
         } else if (action == 'location') {
+          final demo = bid == _demoParcelId ? _driveDemoParcel() : null;
+          final lat = demo?.at.lat ?? 6.439, lng = demo?.at.lng ?? 3.448;
           data = {
-            'lat': 6.439,
-            'lng': 3.448,
-            'latitude': 6.439,
-            'longitude': 3.448,
-            'heading': 240,
+            'lat': lat,
+            'lng': lng,
+            'latitude': lat,
+            'longitude': lng,
+            'heading': demo?.heading ?? 240,
             'available': true,
             'updated_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
           };
@@ -636,16 +882,16 @@ class CustomerMockBackend extends ChangeNotifier {
         .toIso8601String(),
   };
   static const foodNames = [
-    'Smoky jollof rice',
-    'Grilled chicken',
+    'Jollof Rice & Chicken',
+    'Beef Shawarma',
     'Still water',
     'Fresh orange juice',
   ];
   static const shopNames = [
-    'Fresh tomatoes',
-    'Wholegrain bread',
+    'Red Apples',
+    'Bread & Milk',
     'Orange juice',
-    'Free-range eggs',
+    'Fresh eggs',
   ];
   Object? commerce(
     String path,
@@ -653,6 +899,32 @@ class CustomerMockBackend extends ChangeNotifier {
     Map<String, dynamic> b,
     Map<String, String> query,
   ) {
+    if (path.endsWith('/basket/recurring')) {
+      if (method == 'GET')
+        return {'templates': empty ? [] : recurringBaskets.values.toList()};
+      if (method == 'POST') {
+        final key = id('basket');
+        return recurringBaskets[key] = {...b, 'template_id': key, 'version': 1};
+      }
+    }
+    if (path.contains('/basket/recurring/')) {
+      final parts = path.split('/');
+      final key = parts[parts.indexOf('recurring') + 1];
+      final basket = recurringBaskets[key];
+      if (basket == null) return null;
+      if (path.endsWith('/occurrences')) return {'occurrences': []};
+      if (path.endsWith('/generate'))
+        return {
+          'generation_id': id('run'),
+          'state': 'UNFULFILLABLE',
+          'reason': 'Preview only: no real scheduled order was created.',
+        };
+      if (method == 'PUT') {
+        basket.addAll(b);
+        basket['version'] = (basket['version'] as int) + 1;
+      }
+      return basket;
+    }
     final food = path.contains('/food/');
     if (path.contains('/substitution-cases/')) {
       final parts = path.split('/');
@@ -698,6 +970,23 @@ class CustomerMockBackend extends ChangeNotifier {
     if (path.endsWith('/substitution-cases')) {
       return empty ? <Object>[] : substitutionCases.values.toList();
     }
+    if (path.endsWith('/branch-ratings')) {
+      return {
+        'items': empty
+            ? <Object>[]
+            : [
+                for (final branch
+                    in (query['branch_ids'] ?? '')
+                        .split(',')
+                        .where((id) => id.isNotEmpty))
+                  {
+                    'branch_id': branch,
+                    'average': branch.endsWith('1') ? 4.8 : 4.6,
+                    'count': branch.endsWith('1') ? 120 : 84,
+                  },
+              ],
+      };
+    }
     if (path.endsWith('/branches')) {
       return {
         'storefronts': empty
@@ -713,7 +1002,9 @@ class CustomerMockBackend extends ChangeNotifier {
                         : (i == 1 ? 'Neighbourhood Market' : 'Daily Basket'),
                     if (!food)
                       'media_refs': [
-                        'assets/food/grocery-photography.png#produce',
+                        i == 1
+                            ? 'assets/home/grocery-store.webp'
+                            : 'assets/home/daily-basket.webp',
                       ],
                     'description': food
                         ? 'Freshly cooked favourites.'
@@ -721,8 +1012,8 @@ class CustomerMockBackend extends ChangeNotifier {
                     if (food)
                       'media_refs': [
                         i == 1
-                            ? 'assets/food/discovery-table.png'
-                            : 'assets/food/menu-photography.png#chicken',
+                            ? 'assets/home/restaurant-lunch-room.webp'
+                            : 'assets/home/restaurant-mama-t.webp',
                       ],
                     'capabilities': food ? ['RESTAURANT'] : ['SHOP_RETAIL'],
                     'address_line1': 'Admiralty Way',
@@ -765,11 +1056,11 @@ class CustomerMockBackend extends ChangeNotifier {
                               'ref': 'food-item-$i',
                               'name': foodNames[i],
                               'media_refs': [
-                                'assets/food/menu-photography.png#${['jollof', 'chicken', 'water', 'juice'][i]}',
+                                'assets/home/${['jollof-chicken', 'beef-shawarma', 'water', 'orange-juice'][i]}.webp',
                               ],
                               'description': [
                                 'Firewood-style rice, grilled chicken & sweet plantain.',
-                                'Pepper-glazed wings with a little heat.',
+                                'Grilled beef, fresh vegetables and creamy shawarma sauce.',
                                 'Chilled bottled water · 75 cl',
                                 'Freshly squeezed · 35 cl',
                               ][i],
@@ -801,7 +1092,7 @@ class CustomerMockBackend extends ChangeNotifier {
                               'ref': 'food-item-$i',
                               'name': foodNames[i],
                               'media_refs': [
-                                'assets/food/menu-photography.png#${['jollof', 'chicken', 'water', 'juice'][i]}',
+                                'assets/home/${['jollof-chicken', 'beef-shawarma', 'water', 'orange-juice'][i]}.webp',
                               ],
                               'description': [
                                 'Firewood-style rice, grilled chicken & sweet plantain.',
@@ -845,7 +1136,7 @@ class CustomerMockBackend extends ChangeNotifier {
                               ['produce', 'bakery', 'drinks', 'dairy'][i]))
                     {
                       'media_refs': [
-                        'assets/food/grocery-photography.png#${['produce', 'bread', 'drink', 'eggs'][i]}',
+                        'assets/home/${['red-apples', 'bread-milk', 'orange-juice', 'fresh-eggs'][i]}.webp',
                       ],
                       'category_ref': i == 0
                           ? 'produce'
@@ -896,20 +1187,31 @@ class CustomerMockBackend extends ChangeNotifier {
       };
     }
     if (path.endsWith('/search')) {
+      final names = food ? foodNames : shopNames;
+      final term = (query['q'] ?? query['query'] ?? '').toLowerCase();
       return {
         'hits': empty
             ? []
             : [
-                {
-                  'branch_ref': food ? 'food-1' : 'shop-1',
-                  'food_item_ref': 'food-item-0',
-                  'product_ref': 'product-0',
-                  'name': food ? foodNames.first : shopNames.first,
-                  'brand': food ? 'The Lunch Room' : 'Daily Basket',
-                  'price_minor': 300000,
-                  'distance_meters': 600,
-                  'availability_status': 'AVAILABLE',
-                },
+                for (var i = 0; i < names.length; i++)
+                  if (names[i].toLowerCase().contains(term))
+                    {
+                      'branch_ref': food ? 'food-1' : 'shop-1',
+                      if (food) 'food_item_ref': 'food-item-$i',
+                      if (!food) 'product_ref': 'product-$i',
+                      'name': names[i],
+                      'brand': food ? 'The Lunch Room' : 'Neighbourhood Market',
+                      'price_minor': food
+                          ? [300000, 450000, 50000, 150000][i]
+                          : (i + 1) * 120000,
+                      'distance_meters': 600,
+                      'availability_status': unavailable
+                          ? 'UNAVAILABLE'
+                          : 'AVAILABLE',
+                      'image_urls': [
+                        'assets/home/${(food ? ['jollof-chicken', 'beef-shawarma', 'water', 'orange-juice'] : ['red-apples', 'bread-milk', 'orange-juice', 'fresh-eggs'])[i]}.webp',
+                      ],
+                    },
               ],
       };
     }

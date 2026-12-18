@@ -4,6 +4,7 @@ import 'customer_appearance_screen.dart';
 import 'profile_design.dart';
 import 'package:flutter/material.dart';
 
+
 import '../../../shared/design/customer_journey.dart';
 import '../../../shared/design/customer_icons.dart';
 import '../../auth/data/customer_auth_api.dart';
@@ -54,7 +55,12 @@ class CustomerProfileTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ProfileReveal(
     child: ListView(
-      padding: const EdgeInsets.fromLTRB(22, 22, 22, 32),
+      padding: EdgeInsets.fromLTRB(
+        22,
+        22,
+        22,
+        MediaQuery.paddingOf(context).bottom + 32,
+      ),
       children: [
         JourneyCard(
           child: Column(
@@ -243,45 +249,52 @@ class CustomerProfileTab extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Center(
-          child: TextButton(
-            onPressed: () async {
-              final confirmed = await showJourneyConfirm(
-                context,
-                title: 'Delete your account?',
-                message:
-                    'Your profile, saved places and contacts will be removed and you will be signed out. Past trips are kept for our records. This cannot be undone.',
-                action: 'Delete account',
-                destructive: true,
-              );
-              if (confirmed != true || !context.mounted) return;
-              await ChatHubScope.maybeOf(context)?.hangUpCalls();
-              try {
-                await api.deleteAccount(accessToken: session.accessToken);
-                controller.logout();
-              } catch (_) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'We could not delete your account. Please try again.',
-                    ),
-                  ),
-                );
-              }
-            },
-            child: Text(
-              'Delete account',
-              style: TextStyle(
-                fontSize: 13,
-                decoration: TextDecoration.underline,
-                color: customerColor(
-                  context,
-                  journeyMuted,
-                  role: CustomerColorRole.foreground,
+        const SizedBox(height: 12),
+        // Same shape as Sign out, filled with a soft red: clearly a
+        // destructive action without shouting.
+        FilledButton.icon(
+        onPressed: () async {
+          final confirmed = await showJourneyConfirm(
+            context,
+            title: 'Delete your account?',
+            message:
+                'Your profile, saved places and contacts will be removed and you will be signed out. Past trips are kept for our records. This cannot be undone.',
+            action: 'Delete account',
+            destructive: true,
+          );
+          if (confirmed != true || !context.mounted) return;
+          await ChatHubScope.maybeOf(context)?.hangUpCalls();
+          try {
+            await api.deleteAccount(accessToken: session.accessToken);
+            controller.logout();
+          } catch (_) {
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'We could not delete your account. Please try again.',
                 ),
               ),
+            );
+          }
+        },
+          icon: const Icon(Icons.delete_outline_rounded, size: 20),
+          label: const Text('Delete account'),
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xFF3A2122)
+                : const Color(0xFFFCECEC),
+            foregroundColor: Theme.of(context).brightness == Brightness.dark
+                ? const Color(0xFFFF8A80)
+                : const Color(0xFFC62828),
+            minimumSize: const Size(double.infinity, 52),
+            elevation: 0,
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
         ),
@@ -323,7 +336,7 @@ class CustomerProfileAvatar extends StatelessWidget {
             ? fallback
             : url.startsWith('mock://')
             ? Image.asset(
-                'assets/onboarding/everyday.png',
+                'assets/home/mock-customer-chidex.png',
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => fallback,
               )

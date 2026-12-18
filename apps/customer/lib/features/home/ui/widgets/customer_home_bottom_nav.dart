@@ -1,6 +1,8 @@
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'home_glass.dart';
 
 /// Badge text for unread alerts, shared by the home bell.
 String alertBadgeLabel(int count) => count > 9 ? '9+' : '$count';
@@ -38,16 +40,9 @@ class CustomerHomeBottomNav extends StatelessWidget {
       Colors.white,
       role: CustomerColorRole.surface,
     );
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: bar,
-        border: Border(
-          top: BorderSide(
-            color: dark ? const Color(0x1FFFFFFF) : const Color(0xFFE6ECEA),
-          ),
-        ),
-      ),
+    return HomeGlassSurface(
+      topBorder: true,
+      color: bar,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -140,7 +135,7 @@ class _NavItem extends StatelessWidget {
     final active = index == selected;
     final teal = customerColor(
       context,
-      const Color(0xFF00A38C),
+      const Color(0xFF00783E),
       role: CustomerColorRole.foreground,
     );
     final muted = customerColor(
@@ -163,7 +158,12 @@ class _NavItem extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(active ? activeIcon : icon, size: 27, color: color),
+              _TabSymbol(
+                index: index,
+                active: active,
+                color: color,
+                detail: Theme.of(context).colorScheme.onPrimary,
+              ),
               const SizedBox(height: 4),
               Text(
                 label,
@@ -193,6 +193,41 @@ class _NavItem extends StatelessWidget {
               targetBorderRadius: BorderRadius.circular(16),
               child: tile,
             ),
+    );
+  }
+}
+
+/// One rounded geometric family; a filled house and a small door echo the reference.
+class _TabSymbol extends StatelessWidget {
+  const _TabSymbol({
+    required this.index,
+    required this.active,
+    required this.color,
+    required this.detail,
+  });
+  final int index;
+  final bool active;
+  final Color color, detail;
+  @override
+  Widget build(BuildContext context) {
+    String hex(Color c) => '#${c.toARGB32().toRadixString(16).substring(2)}';
+    final ink = hex(color), line = hex(active ? Colors.white : color);
+    final fill = active ? ink : 'none';
+    final shape = switch (index) {
+      0 =>
+        '<path d="M4 9.5 10 4.5Q12 3 14 4.5L20 9.5Q21 10.5 20.7 12L19 19Q18.7 21 16.5 21H7.5Q5.3 21 5 19L3.3 12Q3 10.5 4 9.5Z" fill="$fill" stroke="$ink"/><path d="M12 14v3.5" stroke="$line"/>',
+      1 =>
+        '<rect x="3" y="3" width="18" height="18" rx="4" fill="$fill" stroke="$ink"/><path d="M8 8h8M8 12h8M8 16h5" stroke="$line"/>',
+      3 =>
+        '<path d="M19 7V4.5L7 3Q4 2.5 4 5.5V8M6 7h12q3 0 3 3v8q0 3-3 3H6q-3 0-3-3v-8q0-3 3-3Z" fill="$fill" stroke="$ink"/><path d="M21 12h-6v5h6" stroke="$line"/><path d="M17.5 14.5h.01" stroke="$line"/>',
+      _ =>
+        '<circle cx="12" cy="7" r="4" fill="$fill" stroke="$ink"/><path d="M4 21v-2c0-7 16-7 16 0v2Z" fill="$fill" stroke="$ink"/>',
+    };
+    return SvgPicture.string(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">$shape</g></svg>',
+      width: 28,
+      height: 28,
+      excludeFromSemantics: true,
     );
   }
 }

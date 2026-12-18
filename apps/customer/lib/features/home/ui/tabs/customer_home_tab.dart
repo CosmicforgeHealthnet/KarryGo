@@ -1,7 +1,10 @@
 import '../widgets/home_commerce_section.dart';
+import '../../../mock/customer_mock_scope.dart';
+import '../../../referrals/ui/invite_friends_screen.dart';
 import '../../../commerce/ui/cart_access.dart';
 import '../../../wallet/data/wallet_api.dart';
 import '../widgets/home_personal_section.dart';
+import '../widgets/home_symbols.dart';
 import 'package:flutter/material.dart';
 
 import '../../../auth/data/customer_auth_api.dart';
@@ -10,7 +13,9 @@ import '../../../auth/state/customer_auth_controller.dart';
 import '../../../commerce/models/storefront.dart';
 import '../../../commerce/state/commerce_controller.dart';
 import '../../../commerce/ui/commerce_home_screen.dart';
+import '../../../commerce/ui/commerce_search_screen.dart';
 import '../../../commerce/ui/commerce_scope.dart';
+import '../../../dispatch/models/dispatch_models.dart' show ParcelOption;
 import '../../../dispatch/state/dispatch_booking_controller.dart';
 import '../../../dispatch/ui/dispatch_flow_screen.dart';
 import '../../../hauling/data/places_api.dart';
@@ -21,6 +26,7 @@ import '../../../notifications/state/notification_controller.dart';
 import '../../../taxi/state/taxi_booking_controller.dart';
 import '../../../taxi/models/taxi_models.dart';
 import '../../../taxi/ui/taxi_flow_screen.dart';
+import '../widgets/active_order_card.dart';
 import '../widgets/customer_home_content.dart';
 
 class CustomerHomeTab extends StatefulWidget {
@@ -40,6 +46,7 @@ class CustomerHomeTab extends StatefulWidget {
     this.onSavedPlaces,
     this.walletApi,
     this.onWallet,
+    this.onSupport,
     this.notificationController,
     this.onRegisterServiceLauncher,
   });
@@ -53,7 +60,7 @@ class CustomerHomeTab extends StatefulWidget {
   final CustomerAuthApi authApi;
   final PlacesApi placesApi;
   final WalletApi? walletApi;
-  final VoidCallback? onWallet;
+  final VoidCallback? onWallet, onSupport;
   final VoidCallback? onNotifications, onProfile, onTrips;
   final Future<void> Function()? onSavedPlaces;
 
@@ -69,8 +76,79 @@ class CustomerHomeTab extends StatefulWidget {
 }
 
 class _CustomerHomeTabState extends State<CustomerHomeTab> {
+  /// True while ride, parcel or truck bookings show "Active Orders".
+  final _bookingsActive = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _bookingsActive.dispose();
+    super.dispose();
+  }
+
+  /// "Parcel to Lekki Phase 1": the first part of the address.
+  static String _toPlace(String what, String address) {
+    final place = address.split(',').first.trim();
+    return place.isEmpty ? what : '$what to $place';
+  }
+
+  /// What is happening now, in words. No times are invented.
+  static String _rideDetail(String status, {bool parcel = false}) =>
+      switch (status) {
+        'scheduled' => 'Booked for later',
+        'searching' || 'pendingMatch' || 'awaitingAcceptance' =>
+          parcel ? 'Finding a rider near you' : 'Finding a driver near you',
+        'accepted' || 'enRoutePickup' =>
+          parcel ? 'Rider on the way to pickup' : 'Driver on the way to you',
+        'arrivedAtPickup' =>
+          parcel ? 'Rider at the pickup' : 'Your driver has arrived',
+        'inTransit' ||
+        'pickedUp' ||
+        'enRouteDelivery' => 'On the way to the drop-off',
+        'inProgress' => 'On your way',
+        _ => 'Tap to see your trip',
+      };
+
+  /// Short pill labels for the home card, as in the reference.
+  static String _shortStatus(String status, {bool rider = false}) =>
+      switch (status) {
+        'scheduled' => 'Scheduled',
+        'searching' ||
+        'pendingMatch' ||
+        'awaitingAcceptance' => rider ? 'Finding Rider' : 'Finding Driver',
+        'accepted' => 'Accepted',
+        'enRoutePickup' => 'On the Way',
+        'arrivedAtPickup' => rider ? 'At Pickup' : 'Driver Arrived',
+        'pickedUp' => 'Picked Up',
+        'inTransit' || 'enRouteDelivery' => 'In Transit',
+        'inProgress' => 'On Trip',
+        'delivered' => 'Delivered',
+        _ => 'Active',
+      };
+
+  static double? _rideProgress(String status) => switch (status) {
+    'scheduled' || 'searching' || 'pendingMatch' || 'awaitingAcceptance' => .08,
+    'accepted' || 'enRoutePickup' => .3,
+    'arrivedAtPickup' => .5,
+    'inTransit' || 'pickedUp' || 'enRouteDelivery' || 'inProgress' => .78,
+    _ => null,
+  };
+
   Future<List<SavedLocation>>? _places;
   String? _placesToken;
+  int _refreshGeneration = 0;
+
+  Future<void> _refreshHome() async {
+    if (!mounted) return;
+    setState(() {
+      _placesToken = null;
+      _loadPlaces();
+      _refreshGeneration++;
+    });
+    await Future.wait([
+      commerceController.refreshStorefronts(),
+      commerceController.loadOrders(),
+    ]);
+  }
 
   CustomerAuthController get controller => widget.controller;
   HaulingBookingController get haulingController => widget.haulingController;
@@ -195,9 +273,45 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
         builder: (_) => DispatchFlowScreen(
           controller: dispatchController,
           placesApi: placesApi,
+          onSendByCar: (option) => _sendParcelByCar(context, option),
         ),
       ),
     );
+  }
+
+  /// Send parcel chose a car: close the bike flow and continue the same
+  /// parcel as a Taxi parcel ride in the chosen class.
+  void _sendParcelByCar(BuildContext context, ParcelOption option) {
+    final ride = taxiController.state.activeBooking;
+    if (ride != null && !ride.status.isTerminal) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'You already have a taxi trip in progress. Finish it first, or choose Bike.',
+          ),
+        ),
+      );
+      return;
+    }
+    final s = dispatchController.state;
+    Navigator.of(context).pop();
+    dispatchController.reset();
+    taxiController.startParcelByCar(
+      pickupAddress: s.pickupAddress,
+      pickupLat: s.pickupLat,
+      pickupLng: s.pickupLng,
+      dropoffAddress: s.dropoffAddress,
+      dropoffLat: s.dropoffLat,
+      dropoffLng: s.dropoffLng,
+      packageDesc: s.packageDesc,
+      packageType: s.packageType,
+      packageSize: s.packageSize?.wire ?? '',
+      isFragile: s.isFragile,
+      receiverName: s.receiverName,
+      receiverPhone: s.receiverPhone,
+      vehicleClass: option.vehicleClass,
+    );
+    _openTaxiFlow(context);
   }
 
   void _openHaulingFlow(BuildContext context) {
@@ -275,8 +389,102 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
     final state = widget.state;
     final walletApi = widget.walletApi;
     final authState = controller.state;
+    final mock = CustomerMockScope.maybeOf(context);
+    final savedPlaces = walletApi == null || state.session == null
+        ? null
+        : HomePersonalSection(
+            authApi: authApi,
+            walletApi: walletApi,
+            token: state.session!.accessToken,
+            places: _places,
+            onPlaces: _manageSavedPlaces,
+            onPlaceSelected: (place) => _rideTo(context, place),
+            onWallet: widget.onWallet,
+            showWallet: false,
+          );
     return CustomerHomeContent(
-      commerceSection: HomeCommerceSection(scope: scope),
+      preview: mock != null,
+      onPreviewSettings: mock == null
+          ? null
+          : () => showCustomerMockControls(
+              context,
+              mock,
+              onRefresh: () {
+                _refreshHome();
+              },
+            ),
+      locationLabel: places?.firstOrNull?.address
+          .split(',')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty && s.toLowerCase() != 'nigeria')
+          .lastOrNull,
+      commerceSection: mock == null
+          ? HomeCommerceSection(
+              key: ValueKey(_refreshGeneration),
+              scope: scope,
+              savedPlaces: savedPlaces,
+              onTrips: widget.onTrips,
+              bookingsActive: _bookingsActive,
+            )
+          : AnimatedBuilder(
+              animation: mock,
+              builder: (_, _) => HomeCommerceSection(
+                key: ValueKey((
+                  _refreshGeneration,
+                  mock.empty,
+                  mock.unavailable,
+                  mock.latency,
+                  mock.lowBalance,
+                  mock.offline,
+                )),
+                scope: scope,
+                savedPlaces: savedPlaces,
+                onTrips: widget.onTrips,
+              ),
+            ),
+      onInvite: state.session == null
+          ? null
+          : () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => InviteFriendsScreen(session: state.session!),
+              ),
+            ),
+      onMockMessages: widget.controller.isMock
+          ? () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const _MockMessagesScreen()),
+            )
+          : null,
+      onSupport: widget.onSupport,
+      onSearch: () async {
+        final domain = await showModalBottomSheet<CommerceDomain>(
+          context: context,
+          builder: (context) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ListTile(title: Text('Search Karryam')),
+                ListTile(
+                  leading: const Icon(Icons.restaurant_outlined),
+                  title: const Text('Food'),
+                  onTap: () => Navigator.pop(context, CommerceDomain.food),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.shopping_basket_outlined),
+                  title: const Text('Groceries'),
+                  onTap: () => Navigator.pop(context, CommerceDomain.shop),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (domain != null && context.mounted)
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) =>
+                  CommerceSearchScreen(scope: scope, domain: domain),
+            ),
+          );
+      },
       onCarts: () => openCustomerCarts(context, scope),
       cartCount: CommerceDomain.values.fold<int>(
         0,
@@ -292,6 +500,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
               onPlaces: _manageSavedPlaces,
               onPlaceSelected: (place) => _rideTo(context, place),
               onWallet: widget.onWallet,
+              showPlaces: false,
             ),
       firstName: state.session?.customer.firstName ?? state.profileFirstName,
       alertCount: widget.notificationController?.unreadCount ?? 0,
@@ -310,10 +519,7 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
       onTrips: widget.onTrips,
       onSavedPlaces: _manageSavedPlaces,
       onServiceTap: (index) => _onServiceTap(context, index),
-      onRefresh: () async {
-        await commerceController.refreshStorefronts();
-        await commerceController.loadOrders();
-      },
+      onRefresh: _refreshHome,
       activeBookings: ListenableBuilder(
         listenable: Listenable.merge([
           taxiController,
@@ -324,30 +530,100 @@ class _CustomerHomeTabState extends State<CustomerHomeTab> {
           final taxi = taxiController.state.activeBooking;
           final dispatch = dispatchController.state.activeBooking;
           final hauling = haulingController.state.activeBooking;
+          final taxiOn = taxi != null && !taxi.status.isTerminal;
+          final dispatchOn =
+              dispatch != null &&
+              (dispatch.status.isActive || dispatch.status.isSearching);
+          final haulingOn = hauling != null && !hauling.status.isTerminal;
+          final shown = taxiOn || dispatchOn || haulingOn;
+          // The orders section below hides its own title while this one shows.
+          if (_bookingsActive.value != shown) {
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _bookingsActive.value = shown,
+            );
+          }
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (taxi != null && !taxi.status.isTerminal)
-                HomeBookingCard(
-                  title: taxi.status.displayLabel,
-                  destination: taxiController.state.dropoffAddress,
+              if (shown) ActiveOrdersHeader(onViewAll: widget.onTrips),
+              if (taxiOn)
+                ActiveOrderCard(
+                  // A parcel sent by car shows as a parcel, not a ride.
+                  image: taxi.isParcel
+                      ? const ActiveOrderPicture.asset(
+                          'assets/home/parcel-box.webp',
+                        )
+                      : const ActiveOrderPicture.icon(Icons.directions_car),
+                  status: _shortStatus(taxi.status.name),
+                  title: _toPlace(
+                    taxi.isParcel ? 'Parcel' : 'Ride',
+                    taxiController.state.dropoffAddress,
+                  ),
+                  subtitle: _rideDetail(taxi.status.name),
+                  progress: _rideProgress(taxi.status.name),
+                  endIcon: Icons.directions_car,
                   onTap: () => _openTaxiFlow(context),
                 ),
-              if (dispatch != null && !dispatch.status.isTerminal)
-                HomeBookingCard(
-                  title: dispatch.status.displayLabel,
-                  destination: dispatch.dropoffAddress,
+              if (dispatchOn)
+                ActiveOrderCard(
+                  image: const ActiveOrderPicture.asset(
+                    'assets/home/parcel-box.webp',
+                  ),
+                  status: _shortStatus(dispatch.status.name, rider: true),
+                  title: _toPlace('Parcel', dispatch.dropoffAddress),
+                  subtitle: _rideDetail(dispatch.status.name, parcel: true),
+                  progress: _rideProgress(dispatch.status.name),
+                  endIcon: Icons.two_wheeler,
                   onTap: () => _openDispatchFlow(context),
                 ),
-              if (hauling != null && !hauling.status.isTerminal)
-                HomeBookingCard(
-                  title: hauling.status.displayLabel,
-                  destination: hauling.dropoffAddress,
+              if (haulingOn)
+                ActiveOrderCard(
+                  image: const ActiveOrderPicture.icon(Icons.local_shipping),
+                  status: _shortStatus(hauling.status.name),
+                  title: _toPlace('Truck', hauling.dropoffAddress),
+                  subtitle: _rideDetail(hauling.status.name, parcel: true),
+                  progress: _rideProgress(hauling.status.name),
                   onTap: () => _openHaulingFlow(context),
                 ),
+              if (shown) const SizedBox(height: 10),
             ],
           );
         },
       ),
     );
   }
+}
+
+class _MockMessagesScreen extends StatelessWidget {
+  const _MockMessagesScreen();
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Messages')),
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const HomeEmptyArtwork(kind: 2),
+            const SizedBox(height: 18),
+            const Text(
+              'No conversations yet',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Messages from shops and riders will appear here when you have an active order.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

@@ -458,8 +458,8 @@ class CustomerAuthController extends ChangeNotifier {
       if (isMock && _state.status == CustomerAuthStatus.profileDetails) {
         _setState(
           _state.copyWith(
-            profileName: 'Ada Okafor',
-            profileFirstName: 'Ada',
+            profileName: 'Chidex Okafor',
+            profileFirstName: 'Chidex',
             profileLastName: 'Okafor',
             profileEmail: _state.email,
           ),

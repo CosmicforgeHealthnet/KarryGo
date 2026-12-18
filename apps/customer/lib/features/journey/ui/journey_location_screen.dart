@@ -186,6 +186,7 @@ class _JourneyLocationScreenState extends State<JourneyLocationScreen> {
               dropoffLatLng: widget.dropoffLat == 0 && widget.dropoffLng == 0
                   ? null
                   : LatLng(widget.dropoffLat, widget.dropoffLng),
+              showControls: false,
             ),
           ),
         ),

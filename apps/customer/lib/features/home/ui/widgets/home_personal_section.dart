@@ -1,6 +1,8 @@
 import '../../../../shared/design/customer_colors.dart';
 import 'package:flutter/material.dart';
-import '../../../../shared/design/customer_icons.dart';
+
+import 'active_order_card.dart';
+import 'home_symbols.dart';
 import '../../../auth/data/customer_auth_api.dart';
 import '../../../auth/models/customer_auth_models.dart';
 import '../../../wallet/data/wallet_api.dart';
@@ -16,10 +18,13 @@ class HomePersonalSection extends StatefulWidget {
     this.onPlaces,
     this.onPlaceSelected,
     this.onWallet,
+    this.showPlaces = true,
+    this.showWallet = true,
   });
   final CustomerAuthApi authApi;
   final WalletApi walletApi;
   final String token;
+  final bool showPlaces, showWallet;
 
   /// Saved places already being fetched by the home tab; fetched here when
   /// absent.
@@ -32,7 +37,8 @@ class HomePersonalSection extends StatefulWidget {
 
 class _HomePersonalSectionState extends State<HomePersonalSection> {
   late Future<List<SavedLocation>> _places;
-  late Future<WalletSummary> _wallet;
+  Future<WalletSummary>? _wallet;
+  bool _balanceVisible = true;
   @override
   void initState() {
     super.initState();
@@ -45,9 +51,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
     if (widget.token != oldWidget.token) {
       _load();
     } else if (widget.places != oldWidget.places) {
-      _places =
-          widget.places ??
-          widget.authApi.getSavedLocations(accessToken: widget.token);
+      _load();
     }
   }
 
@@ -55,161 +59,192 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
     _places =
         widget.places ??
         widget.authApi.getSavedLocations(accessToken: widget.token);
-    _wallet = widget.walletApi.getWallet(accessToken: widget.token);
+    if (widget.showWallet)
+      _wallet = widget.walletApi.getWallet(accessToken: widget.token);
   }
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Saved places',
-              style: TextStyle(
-                color: customerColor(
-                  context,
-                  Color(0xFF092339),
-                  role: CustomerColorRole.foreground,
-                ),
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.5,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: widget.onPlaces,
-            child: Text(
-              'Manage',
-              style: TextStyle(
-                color: customerColor(
-                  context,
-                  Color(0xFF007C70),
-                  role: CustomerColorRole.foreground,
-                ),
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-      FutureBuilder<List<SavedLocation>>(
-        future: _places,
-        builder: (context, snapshot) {
-          final places = snapshot.data ?? [];
-          if (snapshot.hasError) {
-            return _retry(
-              'Your saved places could not load.',
-              () => setState(
-                () => _places = widget.authApi.getSavedLocations(
-                  accessToken: widget.token,
-                ),
-              ),
-            );
-          }
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const LinearProgressIndicator(minHeight: 2);
-          }
-          if (places.isEmpty) {
-            return _place(
-              'Add a place',
-              'Save home, work or a favourite stop.',
-            );
-          }
-          return Column(
-            children: [
-              for (var i = 0; i < places.length.clamp(0, 2); i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 9),
-                  child: _place(
-                    places[i].title,
-                    places[i].address,
-                    onTap: widget.onPlaceSelected == null
-                        ? widget.onPlaces
-                        : () => widget.onPlaceSelected!(places[i]),
+      if (widget.showPlaces) ...[
+        HomeSectionTitle(
+          'Saved Places',
+          action: 'Manage →',
+          onTap: widget.onPlaces,
+        ),
+        FutureBuilder<List<SavedLocation>>(
+          future: _places,
+          builder: (context, snapshot) {
+            final places = snapshot.data ?? [];
+            if (snapshot.hasError) {
+              return _retry(
+                'Your saved places could not load.',
+                () => setState(
+                  () => _places = widget.authApi.getSavedLocations(
+                    accessToken: widget.token,
                   ),
                 ),
-            ],
-          );
-        },
-      ),
-      const SizedBox(height: 16),
-      FutureBuilder<WalletSummary>(
-        future: _wallet,
-        builder: (context, snapshot) => Material(
-          color: customerColor(
-            context,
-            const Color(0xFFE5F2EC),
-            role: CustomerColorRole.brandSurface,
-          ),
-          borderRadius: BorderRadius.circular(21),
-          child: InkWell(
-            onTap: widget.onWallet,
-            borderRadius: BorderRadius.circular(21),
-            child: Padding(
-              padding: const EdgeInsets.all(19),
-              child: Row(
+              );
+            }
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const LinearProgressIndicator(minHeight: 2);
+            }
+            if (places.isEmpty) {
+              return Column(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: customerColor(
-                        context,
-                        Colors.white.withValues(alpha: .7),
-                        role: CustomerColorRole.surface,
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const CustomerIcon(CustomerSymbol.wallet, size: 25),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Your wallet',
-                          style: TextStyle(
-                            color: customerColor(
-                              context,
-                              Color(0xFF49665D),
-                              role: CustomerColorRole.foreground,
-                            ),
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          snapshot.data?.formattedBalance ??
-                              (snapshot.hasError
-                                  ? 'View wallet'
-                                  : 'Loading balance...'),
-                          style: TextStyle(
-                            color: customerColor(
-                              context,
-                              Color(0xFF092339),
-                              role: CustomerColorRole.foreground,
-                            ),
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const CustomerIcon(CustomerSymbol.arrow, size: 20),
+                  _place('Add home', 'Save your home address.'),
+                  const SizedBox(height: 8),
+                  _place('Add work', 'Save your work address.'),
                 ],
-              ),
+              );
+            }
+            return Column(
+              children: [
+                for (var i = 0; i < places.length.clamp(0, 2); i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: _place(
+                      places[i].title,
+                      places[i].address,
+                      onTap: widget.onPlaceSelected == null
+                          ? widget.onPlaces
+                          : () => widget.onPlaceSelected!(places[i]),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 24),
+      ],
+      if (widget.showWallet)
+        FutureBuilder<WalletSummary>(
+          future: _wallet,
+          builder: (context, snapshot) => snapshot.hasError
+              ? _retry(
+                  'Your wallet balance could not load.',
+                  () => setState(
+                    () => _wallet = widget.walletApi.getWallet(
+                      accessToken: widget.token,
+                    ),
+                  ),
+                )
+              : _walletCard(snapshot),
+        ),
+    ],
+  );
+
+  Widget _walletCard(AsyncSnapshot<WalletSummary> snapshot) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: widget.onWallet,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: .45),
             ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact =
+                  constraints.maxWidth < 300 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 18;
+              final amount = Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Your Wallet Balance',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _balanceVisible
+                            ? snapshot.data?.formattedBalance ?? 'Loading...'
+                            : '\u2022\u2022\u2022\u2022\u2022\u2022',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.6,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+              final eye = IconButton(
+                tooltip: _balanceVisible ? 'Hide balance' : 'Show balance',
+                visualDensity: VisualDensity.compact,
+                onPressed: () =>
+                    setState(() => _balanceVisible = !_balanceVisible),
+                icon: Icon(
+                  _balanceVisible
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 20,
+                  color: colors.onSurface,
+                ),
+              );
+              final topUp = FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.primary,
+                  foregroundColor: colors.onPrimary,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  textStyle: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onPressed: widget.onWallet,
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add, size: 17),
+                    SizedBox(width: 4),
+                    Text('Top Up'),
+                  ],
+                ),
+              );
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      HomeWalletIcon(color: colors.primary),
+                      const SizedBox(width: 10),
+                      amount,
+                      eye,
+                      if (!compact) ...[const SizedBox(width: 4), topUp],
+                    ],
+                  ),
+                  if (compact)
+                    Align(alignment: Alignment.centerRight, child: topUp),
+                ],
+              );
+            },
           ),
         ),
       ),
-    ],
-  );
+    );
+  }
+
   Widget _place(String title, String address, {VoidCallback? onTap}) =>
       Material(
         color: customerColor(
@@ -225,11 +260,14 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
             padding: const EdgeInsets.all(15),
             child: Row(
               children: [
-                CustomerIcon(
-                  title.toLowerCase() == 'home'
-                      ? CustomerSymbol.home
-                      : CustomerSymbol.pin,
-                  size: 23,
+                Icon(
+                  title.toLowerCase().contains('home')
+                      ? Icons.home_outlined
+                      : title.toLowerCase().contains('work')
+                      ? Icons.work_outline_rounded
+                      : Icons.location_on_outlined,
+                  size: 28,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -254,7 +292,7 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: customerColor(
                             context,
                             Color(0xFF677784),
@@ -265,14 +303,10 @@ class _HomePersonalSectionState extends State<HomePersonalSection> {
                     ],
                   ),
                 ),
-                CustomerIcon(
-                  CustomerSymbol.arrow,
-                  size: 17,
-                  color: customerColor(
-                    context,
-                    Color(0xFF677784),
-                    role: CustomerColorRole.foreground,
-                  ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 23,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ],
             ),

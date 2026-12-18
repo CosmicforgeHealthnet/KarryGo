@@ -5,6 +5,7 @@ import '../../../../shared/trip/trip_safety_actions.dart';
 import '../../../mock/customer_mock_scope.dart';
 import 'package:cosmicforge_logistics_ui_kit/cosmicforge_logistics_ui_kit.dart';
 import 'package:flutter/material.dart';
+import '../../../../shared/trip/tracking_markers.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
@@ -96,6 +97,10 @@ class HaulingActiveTripView extends StatelessWidget {
               driverLatLng: driverLatLng,
               liveTrack: tracking.controller,
               routePolyline: booking.activeRoutePolyline,
+              modernTracking: true,
+              vehicle: TrackingVehicle.truck,
+              beforePickup: booking.status.isBeforePickup,
+              nextLegPolyline: booking.routeDropoffPolyline,
             ),
           ),
         ),

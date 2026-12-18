@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:cosmicforge_logistics_live_tracking/cosmicforge_logistics_live_tracking.dart';
 import 'package:flutter/material.dart';
+import '../../../shared/trip/tracking_markers.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/config/customer_app_config.dart';
@@ -21,9 +22,21 @@ class FoodLiveMap extends StatefulWidget {
     super.key,
     required this.missionRef,
     required this.accessToken,
+    this.storeName,
+    this.shop = false,
+    this.fill = false,
   });
 
+  /// Fills its parent (full-screen tracking) instead of a 280-high card.
+  final bool fill;
+
   final String missionRef;
+
+  /// The restaurant or shop, labelled on the pickup pin.
+  final String? storeName;
+
+  /// A grocery order: a bag in the pickup pin instead of a fork and knife.
+  final bool shop;
   final String? Function() accessToken;
 
   @override
@@ -94,13 +107,7 @@ class _FoodLiveMapState extends State<FoodLiveMap> {
     final beforePickup = booking.status.isBeforePickup;
     final pickup = TrackLatLng(booking.pickupLat, booking.pickupLng);
     final dropoff = TrackLatLng(booking.dropoffLat, booking.dropoffLng);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(
-          height: 240,
-          child: LiveTripScope(
+    final map = LiveTripScope(
             vehicle: hasRider ? rider.asTrackPoint : null,
             leg: beforePickup ? TripLeg.toPickup : TripLeg.toDropoff,
             origin: beforePickup && hasRider
@@ -117,9 +124,30 @@ class _FoodLiveMapState extends State<FoodLiveMap> {
               routePolyline: booking.activeRoutePolyline,
               showDirectConnection: false,
               modernTracking: true,
+              vehicle: TrackingVehicle.bike,
+              beforePickup: beforePickup,
+              nextLegPolyline: booking.routeDropoffPolyline,
+              pickupLabel: widget.storeName ?? 'Pickup',
+              dropoffLabel: 'You',
+              pickupIcon: widget.shop
+                  ? Icons.shopping_bag_rounded
+                  : Icons.restaurant_rounded,
+              // Full screen: keep the map buttons clear of the back button
+              // and the tracking sheet.
+              controlsInset: widget.fill
+                  ? EdgeInsets.only(
+                      top: MediaQuery.paddingOf(context).top + 56,
+                      bottom: MediaQuery.sizeOf(context).height * .08,
+                    )
+                  : EdgeInsets.zero,
             ),
-          ),
-        ),
+          );
+    if (widget.fill) return map;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: SizedBox(height: 280, child: map),
       ),
     );
   }

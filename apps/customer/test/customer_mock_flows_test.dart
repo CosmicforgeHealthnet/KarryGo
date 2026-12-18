@@ -6,11 +6,14 @@ import 'package:flutter/rendering.dart';
 import 'package:customer/features/commerce/ui/food/food_design.dart';
 import 'package:customer/features/commerce/ui/food_store_screen.dart';
 import 'package:customer/features/commerce/ui/commerce_scope.dart';
+import 'package:customer/features/commerce/ui/commerce_home_screen.dart';
+import 'package:customer/features/commerce/ui/commerce_search_screen.dart';
 import 'package:customer/features/commerce/models/catalogue.dart';
 import 'package:customer/shared/design/customer_journey.dart';
 import 'package:customer/features/hauling/state/hauling_booking_controller.dart';
 import 'package:customer/features/hauling/ui/hauling_flow_screen.dart';
 import 'package:flutter/services.dart';
+import 'package:customer/features/home/ui/widgets/active_order_card.dart';
 import 'package:flutter/material.dart';
 import 'package:customer/app/customer_app.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,7 +75,7 @@ void main() {
         client: backend.client('hauling'),
       );
       expect(await taxi.listBookings(accessToken: token), hasLength(1));
-      expect(await dispatch.listBookings(accessToken: token), hasLength(1));
+      expect(await dispatch.listBookings(accessToken: token), hasLength(2));
       expect(await hauling.listBookings(accessToken: token), hasLength(1));
       expect(
         await taxi.estimateFare(
@@ -199,6 +202,7 @@ void main() {
         authController: c,
         walletApi: wallet,
       );
+      final initialOrderCount = backend.orders.length;
       for (final domain in CommerceDomain.values) {
         expect(
           (await api.listStorefronts(
@@ -252,8 +256,8 @@ void main() {
           expect(
             items.map((i) => i.name),
             containsAll([
-              'Smoky jollof rice',
-              'Grilled chicken',
+              'Jollof Rice & Chicken',
+              'Beef Shawarma',
               'Still water',
               'Fresh orange juice',
             ]),
@@ -263,11 +267,11 @@ void main() {
           expect(item.itemRef, 'food-item-0');
           expect(
             await commerce.foodMediaFor(item),
-            contains('assets/food/menu-photography.png#jollof'),
+            contains('assets/home/jollof-chicken.webp'),
           );
           expect(
             await commerce.foodMediaForRef('food-1', 'food-item-2'),
-            contains('assets/food/menu-photography.png#water'),
+            contains('assets/home/water.webp'),
           );
         }
         if (domain == CommerceDomain.shop) {
@@ -279,7 +283,7 @@ void main() {
               item.itemRef,
               item.displayName,
             ),
-            contains('assets/food/grocery-photography.png#produce'),
+            contains('assets/home/red-apples.webp'),
           );
           final drinks = await api.getShopCatalogue(
             accessToken: token,
@@ -301,7 +305,7 @@ void main() {
         await commerce.placeOrder();
         expect(commerce.checkout.step, CheckoutStep.placed);
       }
-      expect(backend.orders.length, 2);
+      expect(backend.orders.length, initialOrderCount + 2);
       backend.requestReplacement();
       final cases = await api.listSubstitutionCases(accessToken: token);
       expect(cases.single.needsDecision, true);
@@ -415,7 +419,13 @@ void main() {
   testWidgets(
     'Mock app has real tabs, prefilled booking and commerce navigation',
     (tester) async {
-      tester.view.physicalSize = const Size(430, 932);
+      tester.view.physicalSize = Size(
+        const int.fromEnvironment(
+          'CUSTOMER_TEST_WIDTH',
+          defaultValue: 430,
+        ).toDouble(),
+        932,
+      );
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -564,6 +574,10 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       truck.dispose();
+      tester.platformDispatcher.textScaleFactorTestValue = double.parse(
+        const String.fromEnvironment('CUSTOMER_TEST_SCALE', defaultValue: '1'),
+      );
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpWidget(
         RepaintBoundary(
           key: foodPreview,
@@ -579,7 +593,157 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(CustomerHomeBottomNav), findsOneWidget);
       expect(tester.takeException(), isNull);
+      // Capture the actual home with parsed Mock orders, catalogues and wallet.
+      await tester.runAsync(() async {
+        final context = tester.element(find.byType(CustomerApp));
+        for (final file in Directory(
+          'assets/home',
+        ).listSync().whereType<File>()) {
+          if (file.path.endsWith('.webp')) {
+            await precacheImage(
+              AssetImage(file.path.replaceAll('\\', '/')),
+              context,
+            );
+          }
+        }
+      });
+      await tester.pumpAndSettle();
+      Future<void> captureHome(String name) async {
+        await tester.runAsync(() async {
+          final image =
+              await (foodPreview.currentContext!.findRenderObject()
+                      as RenderRepaintBoundary)
+                  .toImage();
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          final theme = const bool.fromEnvironment('CUSTOMER_TEST_DARK')
+              ? 'dark'
+              : 'light';
+          final suffix = const bool.fromEnvironment('CUSTOMER_HOME_ONLY')
+              ? '-${tester.view.physicalSize.width.toInt()}-large-text'
+              : '';
+          final file = File(
+            'build/design-preview/home-$theme$suffix-$name.png',
+          );
+          await file.parent.create(recursive: true);
+          await file.writeAsBytes(data!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+
+      expect(find.text('Active Bookings'), findsNothing);
+      // The mock's active order matches the approved home reference.
+      expect(find.text('Parcel to Lekki Phase 1'), findsOneWidget);
+      expect(find.byType(ActiveOrderCard), findsOneWidget);
+      expect(find.text('Safety and support'), findsNothing);
+      expect(find.textContaining('How was '), findsNothing);
+      expect(
+        c.state.session?.customer.photoUrl,
+        'assets/home/mock-customer-chidex.png',
+      );
+      await captureHome('top');
+      final navSlide = find
+          .ancestor(
+            of: find.byType(CustomerHomeBottomNav),
+            matching: find.byType(AnimatedSlide),
+          )
+          .first;
+      await tester.drag(
+        find.byKey(const PageStorageKey('customer-home-scroll')),
+        const Offset(0, -140),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.widget<AnimatedSlide>(navSlide).offset.dy, greaterThan(0));
+      await tester.drag(
+        find.byKey(const PageStorageKey('customer-home-scroll')),
+        const Offset(0, 35),
+      );
+      await tester.pump();
+      expect(tester.widget<AnimatedSlide>(navSlide).offset, Offset.zero);
+      await tester.drag(
+        find.byKey(const PageStorageKey('customer-home-scroll')),
+        const Offset(0, 300),
+      );
+      await tester.pumpAndSettle();
+
+      for (var page = 1; page <= 12; page++) {
+        await tester.drag(
+          find.byKey(const PageStorageKey('customer-home-scroll')),
+          const Offset(0, -580),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await captureHome('section-$page');
+        final scrollable = find
+            .descendant(
+              of: find.byKey(const PageStorageKey('customer-home-scroll')),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Scrollable &&
+                    widget.axisDirection == AxisDirection.down,
+              ),
+            )
+            .first;
+        if (tester.state<ScrollableState>(scrollable).position.extentAfter < 1)
+          break;
+      }
+      await tester.drag(
+        find.byKey(const PageStorageKey('customer-home-scroll')),
+        const Offset(0, 5000),
+      );
+      await tester.pumpAndSettle();
+      if (const bool.fromEnvironment('CUSTOMER_HOME_ONLY')) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        c.dispose();
+        return;
+      }
+      Future<void> tapSectionAction(String title) async {
+        final heading = find.text(title);
+        await tester.ensureVisible(heading);
+        await tester.pumpAndSettle();
+        final row = find
+            .ancestor(of: heading, matching: find.byType(Row))
+            .first;
+        final action = find.descendant(
+          of: row,
+          matching: find.byType(TextButton),
+        );
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+
+      await tapSectionAction('Nearby Grocery Stores');
+      expect(find.byType(CommerceHomeScreen), findsOneWidget);
+      expect(
+        tester
+            .widget<CommerceHomeScreen>(find.byType(CommerceHomeScreen))
+            .domain,
+        CommerceDomain.shop,
+      );
+      await tester.tap(find.byTooltip('Back').first);
+      await tester.pumpAndSettle();
+      await tapSectionAction('Recommended for You');
+      await tester.tap(find.text('Browse food'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CommerceSearchScreen), findsOneWidget);
+      await tester.tap(find.byTooltip('Back').first);
+      await tester.pumpAndSettle();
       final nav = find.byType(CustomerHomeBottomNav);
+      Future<void> revealBottomTabs() async {
+        if (tester.widget<AnimatedSlide>(navSlide).offset.dy > 0) {
+          await tester.dragFrom(
+            Offset(
+              tester.view.physicalSize.width / 2,
+              tester.view.physicalSize.height * .65,
+            ),
+            const Offset(0, 90),
+          );
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await revealBottomTabs();
       await tester.tap(find.descendant(of: nav, matching: find.text('Orders')));
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
@@ -589,11 +753,13 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
+      await revealBottomTabs();
       await tester.tap(find.descendant(of: nav, matching: find.text('Home')));
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byKey(const ValueKey('home-alerts-button')));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Welcome to Karryam'), findsOneWidget);
+      await revealBottomTabs();
       await tester.tap(find.descendant(of: nav, matching: find.text('Wallet')));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Available balance'), findsOneWidget);
@@ -605,6 +771,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(find.byType(TabBar), findsNothing);
+      await revealBottomTabs();
       await tester.tap(
         find.descendant(of: nav, matching: find.text('Profile')),
       );
@@ -620,6 +787,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(profileHeader), headerPosition);
       expect(tester.takeException(), isNull);
+      await revealBottomTabs();
       await tester.tap(find.descendant(of: nav, matching: find.text('Home')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Your carts'));
@@ -631,14 +799,19 @@ void main() {
       expect(find.text('Your cart'), findsOneWidget);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const PageStorageKey('customer-home-scroll')),
+        const Offset(0, 5000),
+      );
+      await tester.pumpAndSettle();
       await tester.runAsync(() async {
         await precacheImage(
           const AssetImage('assets/food/discovery-table.png'),
           tester.element(find.byType(CustomerApp)),
         );
       });
-      await tester.ensureVisible(find.text('Order food'));
-      await tester.tap(find.text('Order food'));
+      await tester.ensureVisible(find.text('Food'));
+      await tester.tap(find.text('Food'));
       await tester.pumpAndSettle();
       expect(find.text('Restaurants near you'), findsOneWidget);
       await tester.runAsync(() async {
@@ -695,8 +868,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('home-book-ride')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ride'));
-      await tester.pumpAndSettle();
       expect(find.text('12 Admiralty Way, Lekki, Lagos'), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('See available rides'));
@@ -708,10 +879,10 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Review ride'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Request ride'));
+      await tester.tap(find.textContaining('Request ride'));
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Finding your driver.'), findsOneWidget);
+      expect(find.text('Finding your driver'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

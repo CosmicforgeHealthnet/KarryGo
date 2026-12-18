@@ -54,7 +54,7 @@ void main() {
       expect(c.state.error, isNotNull);
       await c.verifyOtp('123456');
       expect(c.state.status, CustomerAuthStatus.profileDetails);
-      expect(c.state.profileName, 'Ada Okafor');
+      expect(c.state.profileName, 'Chidex Okafor');
       c.completeProfileDetails(
         fullName: 'Ada Okafor',
         email: 'ada@example.com',

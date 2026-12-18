@@ -71,6 +71,11 @@ class _TaxiLiveMapState extends State<TaxiLiveMap> {
                     : null,
                 liveTrack: tracking.controller,
                 showDirectConnection: false,
+                modernTracking: true,
+                beforePickup: beforePickup,
+                dropoffLabel: widget.booking.isParcel
+                    ? 'Drop-off'
+                    : 'Destination',
               ),
             ),
           ),

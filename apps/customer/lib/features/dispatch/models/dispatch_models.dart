@@ -101,7 +101,20 @@ enum DispatchBookingStatus {
 enum PackageSizeOption {
   small,
   medium,
-  large;
+  large,
+
+  /// Too big for a bike: sent by car only.
+  extraLarge;
+
+  /// The server's spelling.
+  String get wire => this == extraLarge ? 'extra_large' : name;
+
+  static PackageSizeOption? fromWire(String wire) {
+    for (final o in PackageSizeOption.values) {
+      if (o.wire == wire) return o;
+    }
+    return null;
+  }
 
   static PackageSizeOption? fromName(String name) {
     for (final o in PackageSizeOption.values) {
@@ -114,12 +127,14 @@ enum PackageSizeOption {
     PackageSizeOption.small => 'Small',
     PackageSizeOption.medium => 'Medium',
     PackageSizeOption.large => 'Large',
+    PackageSizeOption.extraLarge => 'Extra large',
   };
 
   String get description => switch (this) {
     PackageSizeOption.small => 'Fits in a backpack',
     PackageSizeOption.medium => 'Fits in a delivery box',
     PackageSizeOption.large => 'Needs the full carrier',
+    PackageSizeOption.extraLarge => 'Needs a car',
   };
 }
 
@@ -148,6 +163,62 @@ enum ServiceTierOption {
 // ─── Fare data ────────────────────────────────────────────────────────────────
 
 @immutable
+/// One way to send a parcel: by bike, or by car in a Taxi class.
+class ParcelOption {
+  const ParcelOption({
+    required this.mode,
+    required this.label,
+    required this.fits,
+    required this.available,
+    required this.fareKobo,
+    this.vehicleClass = '',
+    this.reason = '',
+    this.eta = '',
+    this.durationMin = 0,
+  });
+
+  final String mode, label, vehicleClass, reason, eta;
+  final bool fits, available;
+  final int fareKobo, durationMin;
+
+  bool get isBike => mode == 'bike';
+  bool get canChoose => fits && available;
+
+  factory ParcelOption.fromJson(Map<String, dynamic> j) => ParcelOption(
+    mode: j['mode'] as String? ?? '',
+    label: j['label'] as String? ?? '',
+    vehicleClass: j['vehicle_class'] as String? ?? '',
+    fits: j['fits'] as bool? ?? false,
+    available: j['available'] as bool? ?? false,
+    reason: j['reason'] as String? ?? '',
+    fareKobo: (j['fare_kobo'] as num?)?.toInt() ?? 0,
+    eta: j['eta'] as String? ?? '',
+    durationMin: (j['duration_min'] as num?)?.toInt() ?? 0,
+  );
+}
+
+/// Bike and car prices for one parcel, from POST /parcel-options.
+class ParcelOptions {
+  const ParcelOptions({
+    required this.options,
+    required this.recommended,
+    this.carError = '',
+  });
+
+  final List<ParcelOption> options;
+  final int recommended;
+  final String carError;
+
+  factory ParcelOptions.fromJson(Map<String, dynamic> j) => ParcelOptions(
+    options: [
+      for (final o in j['options'] as List? ?? const [])
+        if (o is Map) ParcelOption.fromJson(Map<String, dynamic>.from(o)),
+    ],
+    recommended: (j['recommended'] as num?)?.toInt() ?? -1,
+    carError: j['car_error'] as String? ?? '',
+  );
+}
+
 class DispatchFareEstimate {
   const DispatchFareEstimate({
     required this.distanceKm,

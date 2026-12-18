@@ -71,6 +71,7 @@ class JourneySearchScreen extends StatelessWidget {
               child: HaulingMapWidget(
                 pickupLatLng: LatLng(pickupLat, pickupLng),
                 dropoffLatLng: LatLng(dropoffLat, dropoffLng),
+                showControls: false,
               ),
             ),
             // A calm pulse over the map while the request is offered.

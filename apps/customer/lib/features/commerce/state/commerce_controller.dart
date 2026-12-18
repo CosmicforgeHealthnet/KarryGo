@@ -214,6 +214,7 @@ class CommerceController extends ChangeNotifier {
   final FlutterSecureStorage _checkoutMemory;
 
   String? _checkoutMemoryKey(CommerceDomain domain) {
+    if (_auth.isMock) return null;
     final customerId = _auth.state.session?.customer.id;
     return customerId == null || customerId.isEmpty
         ? null
@@ -400,22 +401,29 @@ class CommerceController extends ChangeNotifier {
 
   /// Searches the domain. When platform search is switched off (404) it falls
   /// back to searching the catalogues of nearby storefronts directly.
+  /// An empty query (home recommendations) browses the open stores' menus,
+  /// because platform search needs search text.
   Future<List<SearchHit>> search(CommerceDomain domain, String query) async {
     final token = await _token();
     final location = _location;
-    try {
-      return await _api.search(
-        accessToken: token,
-        domain: domain,
-        query: query,
-        latitude: location?.latitude,
-        longitude: location?.longitude,
-      );
-    } on ApiException catch (error) {
-      if (error.statusCode != 404) rethrow;
+    final browsing = query.trim().isEmpty;
+    if (!browsing) {
+      try {
+        return await _api.search(
+          accessToken: token,
+          domain: domain,
+          query: query,
+          latitude: location?.latitude,
+          longitude: location?.longitude,
+        );
+      } on ApiException catch (error) {
+        if (error.statusCode != 404) rethrow;
+      }
     }
     if (storefronts(domain).storefronts.isEmpty) await loadStorefronts(domain);
-    final stores = storefronts(domain).storefronts.take(10);
+    final stores = storefronts(
+      domain,
+    ).storefronts.where((s) => !browsing || s.canOrder).take(10);
     final pages = await Future.wait(
       stores.map((store) => _searchStore(token, domain, store, query)),
     );

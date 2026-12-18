@@ -391,15 +391,16 @@ class DispatchBookingController extends ChangeNotifier {
     if (_state.status != DispatchFlowStatus.idle) return;
     await loadHistory();
     if (_state.status != DispatchFlowStatus.idle) return;
-    DispatchBooking? match;
-    for (final b in _state.bookingHistory) {
-      if (b.status.isActive ||
-          b.status.isSearching ||
-          b.status == DispatchBookingStatus.delivered) {
-        match = b;
-        break;
-      }
-    }
+    // A delivery still on the way comes first; a delivered one waiting for
+    // its review is resumed only when nothing is in progress.
+    final history = _state.bookingHistory;
+    final match =
+        history
+            .where((b) => b.status.isActive || b.status.isSearching)
+            .firstOrNull ??
+        history
+            .where((b) => b.status == DispatchBookingStatus.delivered)
+            .firstOrNull;
     if (match != null) openActiveBooking(match);
   }
 
@@ -455,6 +456,11 @@ class DispatchBookingController extends ChangeNotifier {
     );
   }
 
+  /// True when Send parcel can fall back to a car (set by the flow screen).
+  /// With no rider nearby the customer still reaches the Bike or Car choice
+  /// instead of a dead end; the bike then shows as unavailable.
+  bool carChoiceEnabled = false;
+
   Future<void> checkAvailabilityAndProceed() async {
     final token = _accessToken();
     if (token == null) {
@@ -478,7 +484,7 @@ class DispatchBookingController extends ChangeNotifier {
         lat: _state.pickupLat,
         lng: _state.pickupLng,
       );
-      if (result.available) {
+      if (result.available || carChoiceEnabled) {
         _emit(
           _state.copyWith(
             status: DispatchFlowStatus.packageInfo,
@@ -509,13 +515,15 @@ class DispatchBookingController extends ChangeNotifier {
 
   void _fetchPreviewFare() {
     if (_state.pickupLat == 0 && _state.pickupLng == 0) return;
+    // An extra large parcel has no bike price; the car is priced later.
+    if (_state.packageSize == PackageSizeOption.extraLarge) return;
     _api
         .estimateFare(
           pickupLat: _state.pickupLat,
           pickupLng: _state.pickupLng,
           dropoffLat: _state.dropoffLat,
           dropoffLng: _state.dropoffLng,
-          packageSize: _state.packageSize?.name ?? 'small',
+          packageSize: _state.packageSize?.wire ?? 'small',
           serviceTier: _state.serviceTier.name,
         )
         .then((estimate) {
@@ -542,6 +550,51 @@ class DispatchBookingController extends ChangeNotifier {
 
   void setReceiverName(String v) => _emit(_state.copyWith(receiverName: v));
   void setReceiverPhone(String v) => _emit(_state.copyWith(receiverPhone: v));
+
+  /// Bike and car prices for the parcel as entered, for the send-by choice.
+  ///
+  /// A server without the endpoint yet (404) still lets the parcel go by
+  /// bike: the bike is priced on its own and the car is reported missing.
+  Future<ParcelOptions> loadParcelOptions() async {
+    try {
+      return await _api.parcelOptions(
+        pickupLat: _state.pickupLat,
+        pickupLng: _state.pickupLng,
+        dropoffLat: _state.dropoffLat,
+        dropoffLng: _state.dropoffLng,
+        packageSize: _state.packageSize?.wire ?? 'small',
+        weightKg: _state.packageWeight,
+        isFragile: _state.isFragile,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) rethrow;
+    }
+    final fits = _state.packageSize != PackageSizeOption.extraLarge;
+    final estimate = await _api.estimateFare(
+      pickupLat: _state.pickupLat,
+      pickupLng: _state.pickupLng,
+      dropoffLat: _state.dropoffLat,
+      dropoffLng: _state.dropoffLng,
+      packageSize: fits ? _state.packageSize?.wire ?? 'small' : 'large',
+      serviceTier: _state.serviceTier.name,
+    );
+    final available = fits && (_state.availability?.available ?? true);
+    return ParcelOptions(
+      options: [
+        ParcelOption(
+          mode: 'bike',
+          label: 'Bike',
+          fits: fits,
+          available: available,
+          reason: fits ? '' : 'Too big for a bike.',
+          fareKobo: estimate.fareEstimateKobo,
+          eta: estimate.eta,
+        ),
+      ],
+      recommended: available ? 0 : -1,
+      carError: 'Car prices are not available right now.',
+    );
+  }
 
   void proceedFromPackageInfoToPayment() {
     initiatePayment();
@@ -626,7 +679,7 @@ class DispatchBookingController extends ChangeNotifier {
         pickupLng: _state.pickupLng,
         dropoffLat: _state.dropoffLat,
         dropoffLng: _state.dropoffLng,
-        packageSize: _state.packageSize?.name ?? 'small',
+        packageSize: _state.packageSize?.wire ?? 'small',
         serviceTier: _state.serviceTier.name,
       );
 
@@ -722,7 +775,7 @@ class DispatchBookingController extends ChangeNotifier {
         packageDesc: _state.packageDesc,
         packageWeight: _state.packageWeight,
         packageType: _state.packageType,
-        packageSize: _state.packageSize?.name ?? 'small',
+        packageSize: _state.packageSize?.wire ?? 'small',
         isFragile: _state.isFragile,
         serviceTier: _state.serviceTier.name,
         paymentMethod: 'wallet',

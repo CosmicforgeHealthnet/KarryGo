@@ -31,11 +31,15 @@ class JourneyPackageEditor extends StatefulWidget {
     this.busy = false,
     this.error,
     this.descriptionRequired = true,
+    this.extraLarge = false,
   });
   final PackageDraft initial;
   final ValueChanged<PackageDraft> onChanged;
   final VoidCallback onBack, onContinue;
   final bool speedEnabled, freeSize, busy, descriptionRequired;
+
+  /// Adds an Extra large size (too big for a bike) as a fourth choice.
+  final bool extraLarge;
   final String? error;
   @override
   State<JourneyPackageEditor> createState() => _JourneyPackageEditorState();
@@ -187,13 +191,24 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  for (final entry in const [
+                  for (final entry in [
                     ('small', 'Small', 25.0, 'Fits in a bag'),
                     ('medium', 'Medium', 33.0, 'Shoebox size'),
                     ('large', 'Large', 41.0, 'Box or carton'),
+                    if (widget.extraLarge)
+                      (
+                        'extra_large',
+                        'Extra large',
+                        45.0,
+                        'Suitcase or bigger',
+                      ),
                   ])
                     SizedBox(
-                      width: large ? c.maxWidth : (c.maxWidth - 20) / 3,
+                      width: large
+                          ? c.maxWidth
+                          : widget.extraLarge
+                          ? (c.maxWidth - 10) / 2
+                          : (c.maxWidth - 20) / 3,
                       child: Material(
                         color: _size == entry.$1
                             ? Theme.of(

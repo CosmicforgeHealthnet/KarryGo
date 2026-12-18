@@ -16,11 +16,17 @@ class StoreRatings {
   static final Set<String> _pending = {};
   static final _changes = StreamController<void>.broadcast();
   static Timer? _batch;
+  static int _generation = 0;
 
   static void configure({
     required CommerceApi api,
     required String? Function() accessToken,
   }) {
+    _generation++;
+    _batch?.cancel();
+    _batch = null;
+    _pending.clear();
+    _known.clear();
     _api = api;
     _token = accessToken;
   }
@@ -47,6 +53,7 @@ class StoreRatings {
 
   static Future<void> _flush() async {
     _batch = null;
+    final generation = _generation;
     final ids = _pending.toList();
     _pending.clear();
     final api = _api, token = _token?.call();
@@ -56,6 +63,7 @@ class StoreRatings {
         accessToken: token,
         branchIds: ids,
       );
+      if (generation != _generation) return;
       for (final id in ids) {
         _known[id] = ratings[id];
       }
@@ -83,6 +91,12 @@ class _StoreRatingBadgeState extends State<StoreRatingBadge> {
       if (mounted) setState(() {});
     });
     StoreRatings.request(widget.branchId);
+  }
+
+  @override
+  void didUpdateWidget(covariant StoreRatingBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.branchId != widget.branchId) StoreRatings.request(widget.branchId);
   }
 
   @override

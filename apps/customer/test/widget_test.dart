@@ -9,6 +9,7 @@ import 'package:customer/features/auth/state/customer_auth_controller.dart';
 import 'package:customer/features/media/data/media_file_api.dart';
 import 'package:customer/features/media/data/media_upload_service.dart';
 import 'package:customer/features/media/models/media_upload_result.dart';
+import 'package:customer/features/mock/dev_preview_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -258,10 +259,16 @@ void main() {
       mediaUploadService: _FakeMediaUploadService(),
     );
 
-    await tester.pumpWidget(CustomerApp(controller: controller));
+    await tester.pumpWidget(
+      CustomerApp(controller: controller, onSourceChanged: (_) {}),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Home'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-book-ride')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    // No floating switch over the screens; it lives in Profile instead.
+    expect(find.bySemanticsLabel('Switch to mock data'), findsNothing);
+    expect(find.byType(DevPreviewScope), findsOneWidget);
   });
 }

@@ -14,10 +14,28 @@ void main() {
   );
 }
 
-class CustomerExperience extends StatelessWidget {
+class CustomerExperience extends StatefulWidget {
   const CustomerExperience({super.key});
   @override
-  Widget build(BuildContext context) => const CustomerApp();
+  State<CustomerExperience> createState() => _CustomerExperienceState();
+}
+
+class _CustomerExperienceState extends State<CustomerExperience> {
+  bool _mock = false;
+  int _generation = 0;
+
+  void _switch(bool mock) {
+    if (kReleaseMode || mock == _mock) return;
+    setState(() { _mock = mock; _generation++; });
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomerApp(
+    key: ValueKey(_generation),
+    mock: !kReleaseMode && _mock,
+    onSourceChanged: kReleaseMode ? null : _switch,
+    onReplay: kReleaseMode ? null : () => setState(() => _generation++),
+  );
 }
 
 /// A release build made without production settings cannot reach any server,

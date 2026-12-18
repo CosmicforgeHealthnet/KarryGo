@@ -507,7 +507,12 @@ class _CustomerTripsTabState extends State<CustomerTripsTab>
           ? _EmptyOrLoading(loaded: _loadedOnce, message: emptyText)
           : ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
+              padding: EdgeInsets.fromLTRB(
+                22,
+                20,
+                22,
+                MediaQuery.paddingOf(context).bottom + 28,
+              ),
               itemCount: filtered.length,
               itemBuilder: (context, i) => switch (filtered[i]) {
                 _HaulingEntry(booking: final b) => TripHistoryCard(
@@ -562,7 +567,12 @@ class _EmptyOrLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(30),
+    padding: EdgeInsets.fromLTRB(
+      30,
+      30,
+      30,
+      MediaQuery.paddingOf(context).bottom + 30,
+    ),
     children: [
       const SizedBox(height: 55),
       if (!loaded)

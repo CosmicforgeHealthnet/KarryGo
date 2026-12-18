@@ -126,7 +126,7 @@ class MockWalletWithdrawalGateway implements WalletWithdrawalGateway {
       bankCode: '058',
       bankName: 'Guaranty Trust Bank (GTBank)',
       accountNumber: '0123456789',
-      accountName: 'Ada Okafor',
+      accountName: 'Chidex Okafor',
       isDefault: true,
     ),
     BankAccount(
@@ -134,7 +134,7 @@ class MockWalletWithdrawalGateway implements WalletWithdrawalGateway {
       bankCode: '044',
       bankName: 'Access Bank',
       accountNumber: '0987654321',
-      accountName: 'Ada Okafor',
+      accountName: 'Chidex Okafor',
     ),
   ];
 
@@ -161,7 +161,7 @@ class MockWalletWithdrawalGateway implements WalletWithdrawalGateway {
     await _wait();
     return ResolvedBankAccount(
       accountNumber: accountNumber,
-      accountName: 'Ada Okafor',
+      accountName: 'Chidex Okafor',
     );
   }
 
@@ -177,7 +177,7 @@ class MockWalletWithdrawalGateway implements WalletWithdrawalGateway {
       bankCode: bankCode,
       bankName: bankName,
       accountNumber: accountNumber,
-      accountName: 'Ada Okafor',
+      accountName: 'Chidex Okafor',
       isDefault: _accounts.isEmpty,
     );
     _accounts.add(account);

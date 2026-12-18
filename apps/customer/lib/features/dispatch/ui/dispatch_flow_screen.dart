@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../hauling/data/places_api.dart';
+import '../models/dispatch_models.dart';
 import '../state/dispatch_booking_controller.dart';
 import 'views/dispatch_active_trip_view.dart';
 import 'views/dispatch_cancelled_view.dart';
@@ -21,13 +22,19 @@ class DispatchFlowScreen extends StatelessWidget {
     super.key,
     required this.controller,
     required this.placesApi,
+    this.onSendByCar,
   });
 
   final DispatchBookingController controller;
   final PlacesApi placesApi;
 
+  /// Set when the customer may send by car instead: Continue on the parcel
+  /// step then asks Bike or Car, and a car choice is handed here.
+  final ValueSetter<ParcelOption>? onSendByCar;
+
   @override
   Widget build(BuildContext context) {
+    controller.carChoiceEnabled = onSendByCar != null;
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
@@ -48,6 +55,7 @@ class DispatchFlowScreen extends StatelessWidget {
           DispatchFlowStatus.packageInfo => DispatchPackageInfoView(
             controller: controller,
             state: state,
+            onSendByCar: onSendByCar,
           ),
 
           DispatchFlowStatus.payment => DispatchPaymentView(

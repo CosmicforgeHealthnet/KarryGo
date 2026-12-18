@@ -70,13 +70,67 @@ Future<void> showCustomerMockControls(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Mock controls',
+                'Developer preview',
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               const Text(
                 'All data stays on this device. No real bookings or payments are made.',
               ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.science_outlined),
+                title: Text('Mock Data Mode'),
+                subtitle: Text('Using the isolated local backend'),
+                trailing: Icon(Icons.check_circle_outline),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ActionChip(
+                    label: const Text('Populated'),
+                    onPressed: () => backend.update(() {
+                      backend.empty = false;
+                      backend.offline = false;
+                      backend.unavailable = false;
+                      backend.lowBalance = false;
+                      backend.latency = const Duration(milliseconds: 450);
+                      backend.failNextService = null;
+                    }),
+                  ),
+                  ActionChip(
+                    label: const Text('Empty lists'),
+                    onPressed: () => backend.update(() {
+                      backend.empty = true;
+                      backend.offline = false;
+                      backend.unavailable = false;
+                      backend.lowBalance = false;
+                      backend.latency = const Duration(milliseconds: 450);
+                      backend.failNextService = null;
+                    }),
+                  ),
+                  ActionChip(
+                    label: const Text('Slow loading'),
+                    onPressed: () => backend.update(() {
+                      backend.empty = false;
+                      backend.offline = false;
+                      backend.latency = const Duration(seconds: 8);
+                      backend.failNextService = null;
+                    }),
+                  ),
+                  ActionChip(
+                    label: const Text('Commerce error'),
+                    onPressed: () => backend.update(() {
+                      backend.offline = false;
+                      backend.latency = const Duration(milliseconds: 450);
+                      backend.failNextService = 'commerce';
+                    }),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Offline'), subtitle: const Text('Simulate loss of network connection'), value: backend.offline, onChanged: (v) => backend.update(() => backend.offline = v)),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Empty lists'),

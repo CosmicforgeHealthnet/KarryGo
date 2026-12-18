@@ -34,7 +34,6 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
       CommerceDeliveryHandoverApi(dispatchApiBaseUrl: widget.apiBaseUrl);
   CommerceDeliveryCode? _deliveryCode;
   CommerceDeliveryCodeException? _error;
-  Timer? _expiryTimer;
   bool _loading = false;
   bool _resending = false;
 
@@ -46,7 +45,6 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
 
   @override
   void dispose() {
-    _expiryTimer?.cancel();
     super.dispose();
   }
 
@@ -110,35 +108,10 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
   }
 
   void _setCode(CommerceDeliveryCode code) {
-    _expiryTimer?.cancel();
     setState(() {
       _deliveryCode = code;
       _error = null;
     });
-    final expiry = code.expiresAt;
-    if (expiry != null && expiry.isAfter(DateTime.now())) {
-      _expiryTimer = Timer(expiry.difference(DateTime.now()), _renewExpired);
-    } else if (expiry != null) {
-      _renewExpired();
-    }
-  }
-
-  // Codes expire after a few minutes, often before the rider arrives. A
-  // platform code is renewed for the customer instead of asking them to.
-  DateTime? _lastAutoRenew;
-
-  void _renewExpired() {
-    if (!mounted) return;
-    final now = DateTime.now();
-    final recent =
-        _lastAutoRenew != null &&
-        now.difference(_lastAutoRenew!) < const Duration(seconds: 30);
-    if (widget.vendorOwned || recent) {
-      setState(() {});
-      return;
-    }
-    _lastAutoRenew = now;
-    _resend();
   }
 
   Future<void> _resend() async {
@@ -155,13 +128,22 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
       );
       if (mounted) _setCode(code);
     } on CommerceDeliveryCodeException catch (error) {
-      if (mounted) setState(() => _error = error);
+      if (mounted) {
+        setState(
+          () => _error = error.statusCode == 429
+              ? const CommerceDeliveryCodeException(
+                  429,
+                  'No more new codes for this delivery. When your rider arrives, they can confirm it with Karryam support.',
+                )
+              : error,
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
           _error = const CommerceDeliveryCodeException(
             0,
-            'A new code could not be requested. Try again shortly.',
+            'A new code could not be requested. Check your connection.',
           );
         });
       }
@@ -183,7 +165,7 @@ class _CommerceDeliveryCodeCardState extends State<CommerceDeliveryCodeCard> {
         code: code?.code,
         expiresAt: code?.expiresAt,
         isLoading: loadingFirst || (_resending && code == null),
-        errorMessage: code == null ? _error?.message : null,
+        errorMessage: _error?.message,
         onResend: widget.vendorOwned ? null : _resend,
         canResend: !_resending,
       ),

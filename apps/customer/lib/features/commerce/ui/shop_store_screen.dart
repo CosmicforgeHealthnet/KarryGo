@@ -14,6 +14,7 @@ import '../models/storefront.dart';
 import 'cart_screen.dart';
 import 'commerce_scope.dart';
 import 'widgets/commerce_widgets.dart';
+import '../../../shared/trip/tracking_layout.dart';
 
 /// A shop's catalogue, filterable by category and searchable.
 class ShopStoreScreen extends StatefulWidget {
@@ -421,12 +422,19 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.scope.controller;
+    final colors = Theme.of(context).colorScheme;
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
         final unit = _unit;
         final busy = controller.cartBusy(CommerceDomain.shop);
-        final price = unit?.retailPriceMinor;
+        final price = unit?.retailPriceMinor ?? _item.startingPriceMinor;
+        final measured = unit?.isMeasured ?? false;
+        final facts = [
+          if (_item.brand.isNotEmpty) _item.brand,
+          if (_item.categoryName.isNotEmpty) _item.categoryName,
+          if (unit != null && _item.sellUnits.length == 1) unit.displayName,
+        ];
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -438,59 +446,81 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                     children: [
-                      FoodPhoto(
-                        refs: _item.mediaRefs,
-                        height: 200,
-                        label: _item.productName,
-                        radius: 20,
+                      // Product photos are shot on white: they sit on a white
+                      // tile in either theme rather than as a bright block.
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: ColoredBox(
+                          color: Colors.white,
+                          child: FoodPhoto(
+                            refs: _item.mediaRefs,
+                            height: 240,
+                            label: _item.productName,
+                            radius: 20,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 18),
                       Text(
                         _item.productName,
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
+                        style: TextStyle(
+                          fontSize: 24,
+                          height: 1.2,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.3,
+                          color: colors.onSurface,
                         ),
                       ),
-                      if (_item.onlyLeft != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            'Only ${_item.onlyLeft} left',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFFB26A00),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          if (price != null)
+                            Text(
+                              '${measured ? 'From ' : ''}${money(price)}',
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                color: colors.primary,
+                              ),
                             ),
-                          ),
-                        ),
-                      if (_item.brand.isNotEmpty)
+                          const Spacer(),
+                          if (_item.onlyLeft != null)
+                            Text(
+                              'Only ${_item.onlyLeft} left',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB7791F),
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (facts.isNotEmpty) ...[
+                        const SizedBox(height: 6),
                         Text(
-                          _item.brand,
+                          facts.join(' · '),
                           style: TextStyle(
-                            color: customerColor(
-                              context,
-                              CustomerFigmaColors.muted,
-                              role: CustomerColorRole.foreground,
-                            ),
+                            fontSize: 14,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
-                      if (_item.handlingFlags.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Wrap(
-                            spacing: 6,
-                            children: [
-                              for (final flag in _item.handlingFlags)
-                                StatusPill(
-                                  flag.replaceAll('_', ' ').toLowerCase(),
-                                  tone: PillTone.warning,
-                                ),
-                            ],
-                          ),
+                      ],
+                      if (_item.handlingFlags.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final flag in _item.handlingFlags)
+                              StatusPill(
+                                flag.replaceAll('_', ' ').toLowerCase(),
+                                tone: PillTone.warning,
+                              ),
+                          ],
                         ),
+                      ],
                       if (widget.variants.length > 1) ...[
                         const CommerceSectionTitle('Variant'),
                         Wrap(
@@ -536,7 +566,7 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                             hintText: 'Amount',
                             suffixText: unit.measureRef,
                             helperText:
-                                'This item is weighed or counted when picked. The final price may change slightly.',
+                                'Weighed or counted when picked, so the final price may change slightly.',
                             helperMaxLines: 2,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -544,18 +574,33 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                           ),
                         ),
                       ],
-                      const CommerceSectionTitle('If it is out of stock'),
-                      ChoiceList<String>(
-                        options: _substitutionChoices.keys.toList(),
-                        selected: _substitution,
+                      const SizedBox(height: 18),
+                      _ReplacementRow(
+                        value: _substitution,
                         onChanged: (value) =>
                             setState(() => _substitution = value),
-                        title: (key) => _substitutionChoices[key]!,
                       ),
-                      const SizedBox(height: 12),
-                      if (unit != null)
-                        Center(
-                          child: QuantityStepper(
+                      if (controller.cartError != null) ...[
+                        const SizedBox(height: 10),
+                        InlineError(controller.cartError!),
+                      ],
+                    ],
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        color: colors.outlineVariant.withValues(alpha: .5),
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                    child: Row(
+                      children: [
+                        if (unit != null && _item.canBuy) ...[
+                          QuantityStepper(
                             value: _quantity,
                             min: unit.minimumOrderQuantity,
                             step: unit.orderMultiple < 1
@@ -564,20 +609,19 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                             max: _item.onlyLeft ?? 100000,
                             onChanged: (v) => setState(() => _quantity = v),
                           ),
+                          const SizedBox(width: 14),
+                        ],
+                        Expanded(
+                          child: FigmaPrimaryButton(
+                            label: _item.canBuy
+                                ? 'Add${unit?.retailPriceMinor == null || measured ? '' : '  ${money(unit!.retailPriceMinor! * _quantity)}'}'
+                                : 'Unavailable',
+                            isLoading: busy,
+                            onPressed: _ready && !busy ? _add : null,
+                          ),
                         ),
-                      if (controller.cartError != null)
-                        InlineError(controller.cartError!),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                  child: FigmaPrimaryButton(
-                    label: _item.canBuy
-                        ? 'Add to cart${price == null || (unit?.isMeasured ?? false) ? '' : '  ${money(price * _quantity)}'}'
-                        : 'Unavailable',
-                    isLoading: busy,
-                    onPressed: _ready && !busy ? _add : null,
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -585,6 +629,106 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
           ),
         );
       },
+    );
+  }
+}
+
+/// "If unavailable: Keep this item ▾" — one line instead of four choices.
+class _ReplacementRow extends StatelessWidget {
+  const _ReplacementRow({required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  Future<void> _choose(BuildContext context) async {
+    final colors = Theme.of(context).colorScheme;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: trackingMenuColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                'If this item is unavailable',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+            for (final entry in _substitutionChoices.entries)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: Text(entry.value),
+                trailing: entry.key == value
+                    ? Icon(Icons.check_rounded, color: colors.primary)
+                    : null,
+                onTap: () => Navigator.of(sheet).pop(entry.key),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) onChanged(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: dark ? const Color(0xFF222927) : const Color(0xFFF3F6F5),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _choose(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Icon(
+                Icons.swap_horiz_rounded,
+                size: 20,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'If unavailable',
+                style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
+              ),
+              const Spacer(),
+              Flexible(
+                flex: 3,
+                child: Text(
+                  _substitutionChoices[value] ?? '',
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.expand_more_rounded,
+                size: 20,
+                color: colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

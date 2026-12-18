@@ -67,25 +67,20 @@ void main() {
     ),
   );
 
-  testWidgets('home bell shows the unread count and hides at zero', (
+  testWidgets('home bell shows a red dot for unread alerts and hides at zero', (
     tester,
   ) async {
     await tester.pumpWidget(home(alerts: 4));
     final badge = find.byKey(const ValueKey('home-alerts-badge'));
     expect(tester.widget<Badge>(badge).isLabelVisible, isTrue);
-    expect(
-      find.descendant(of: badge, matching: find.text('4')),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('Notifications, 4 unread'), findsOneWidget);
 
     await tester.pumpWidget(home(alerts: 12));
-    expect(
-      find.descendant(of: badge, matching: find.text('9+')),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('Notifications, 9+ unread'), findsOneWidget);
 
     await tester.pumpWidget(home());
     expect(tester.widget<Badge>(badge).isLabelVisible, isFalse);
+    expect(find.byTooltip('Notifications'), findsOneWidget);
   });
 
   testWidgets('home profile button shows the customer photo', (tester) async {
