@@ -35,6 +35,45 @@ func NewResources(owner, origin string, secret []byte) (*Resources, error) {
 func (c *Resources) Close()        { c.transport.Close() }
 func (c *Resources) Owner() string { return c.profile.Owner }
 
+// MaxContentBytes caps one file passed through to HQ.
+const MaxContentBytes = adminowner.MaxContentBytes
+
+// Content streams the file behind one record. The owner repeats every record
+// read check before it serves any byte. The caller must close the body.
+func (c *Resources) Content(ctx context.Context, q adminread.Query, kind, ref string) (io.ReadCloser, string, error) {
+	if _, ok := c.profile.Definitions[kind]; !ok || q.Validate(time.Now()) != nil || ref == "" || !adminread.Opaque(ref) || strings.ContainsAny(ref, "/\\") || ref == "." || ref == ".." || q.Cursor != "" {
+		return nil, "", ErrInvalid
+	}
+	u := *c.transport.origin
+	u.Path = c.profile.Path + "/resources/" + kind + "/" + ref + "/content"
+	u.RawQuery = q.Values().Encode()
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, "", ErrInvalid
+	}
+	if serviceauth.SignRequest(r, adminread.Caller, c.transport.secret, nil, time.Now()) != nil {
+		return nil, "", ErrUnavailable
+	}
+	res, err := c.transport.client.Do(r)
+	if err != nil {
+		return nil, "", ErrUnavailable
+	}
+	switch res.StatusCode {
+	case http.StatusOK:
+		return res.Body, res.Header.Get("Content-Type"), nil
+	case http.StatusNotFound:
+		err = ErrNotFound
+	case http.StatusForbidden:
+		err = ErrScopeDenied
+	case http.StatusUnauthorized, http.StatusConflict:
+		err = ErrRefused
+	default:
+		err = ErrUnavailable
+	}
+	res.Body.Close()
+	return nil, "", err
+}
+
 func (c *Resources) Read(ctx context.Context, q adminread.Query, kind, ref string) (adminowner.Snapshot, error) {
 	var out adminowner.Snapshot
 	definition, ok := c.profile.Definitions[kind]

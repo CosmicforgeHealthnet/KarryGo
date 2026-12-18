@@ -311,6 +311,11 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resourceProfile, resourceDefinition, resourceRef, resourceRead := adminowner.MatchBridge(path)
+	resourceContent := false
+	if !resourceRead {
+		resourceProfile, resourceDefinition, resourceRef, resourceContent = adminowner.MatchBridgeContent(path)
+		resourceRead = resourceContent
+	}
 	workItemRequest := capability.ID == "customer.review.work_item.submit" || capability.ID == "customer.review.work_item.readback"
 	reviewRequest := capability.ID == "customer.review.submit" || capability.ID == "customer.review.readback" || workItemRequest
 	analyticsRate := capability.ID == analyticsadmin.MissionRatePermission
@@ -799,6 +804,10 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.TargetRef = resourceRef
+		if resourceContent {
+			b.serveResourceContent(w, r, a, correlation, resourceProfile.Owner, resourceDefinition.Kind, resourceRef, taxiQuery, fail)
+			return
+		}
 		snapshot, e := b.resources[resourceProfile.Owner].Read(r.Context(), taxiQuery, resourceDefinition.Kind, resourceRef)
 		if errors.Is(e, clients.ErrScopeDenied) {
 			fail(403, "forbidden")

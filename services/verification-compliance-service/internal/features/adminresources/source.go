@@ -23,7 +23,11 @@ const (
 	PermissionDecide = "verification.case.decide"
 )
 
-type SourceReader struct{ *adminowner.SQLSource }
+type SourceReader struct {
+	*adminowner.SQLSource
+	db    *pgxpool.Pool
+	files DocumentFiles
+}
 
 // vendorCases projects counts, never the document references themselves.
 const vendorCases = `(SELECT c.id,c.business_id,c.dimension,c.subject_type,c.subject_ref,c.status,c.source_version,c.reason_code,c.expires_at,c.automation_recommendation,c.created_at,c.updated_at,
@@ -44,7 +48,7 @@ const providerCases = `(SELECT p.id,p.product,p.source_service,p.subject_type,p.
 const providerDocuments = `(SELECT d.id,d.case_id,d.ordinal,d.document_kind,d.content_type,d.media_object_id,d.created_at FROM provider_verification_case_documents d)`
 
 func Source() *SourceReader {
-	return &SourceReader{adminowner.NewSQLSource(Owner, map[string]adminowner.SQLSpec{
+	return &SourceReader{SQLSource: adminowner.NewSQLSource(Owner, map[string]adminowner.SQLSpec{
 		"vendor-cases": {Table: vendorCases, StateColumn: "status", VersionColumn: "source_version", BindingColumns: []string{"business_id", "dimension", "subject_type", "subject_ref"},
 			Dimensions: map[string]string{"dimension": "dimension", "subject_type": "subject_type", "automation_recommendation": "automation_recommendation", "expires_at": "expires_at", "reason_code": "reason_code"},
 			Counters:   map[string]string{"document_count": "document_count", "finding_count": "finding_count", "appeal_count": "appeal_count"},
@@ -127,9 +131,14 @@ func RequireMutationGrant(ctx context.Context, tx pgx.Tx, staff, permission stri
 }
 
 // Runtime builds the owner read/context handler. Everything is default off.
-func Runtime(ctx context.Context, db *pgxpool.Pool) (*adminowner.Handler, error) {
+// files may be nil: then document content is not served.
+func Runtime(ctx context.Context, db *pgxpool.Pool, files DocumentFiles) (*adminowner.Handler, error) {
 	p := adminowner.VerificationProfile()
-	return adminowner.FromEnvironment(ctx, db, Source(), p.Definitions, Owner, p.Prefix, p.Path)
+	source := Source()
+	if files != nil {
+		source.WithDocuments(db, files)
+	}
+	return adminowner.FromEnvironment(ctx, db, source, p.Definitions, Owner, p.Prefix, p.Path)
 }
 
 var _ adminowner.StaffAuthorizer = (*SourceReader)(nil)

@@ -181,7 +181,13 @@ func main() {
 
 	// Section 18: Secure Admin owner boundary. Every switch defaults off; with
 	// all of them off no credential, policy or schema is touched.
-	verificationAdmin, err := adminresources.Runtime(ctx, db)
+	// HQ views onboarding documents through the owner read channel; CF Media
+	// lists this service as a read-only document reviewer.
+	var documentFiles adminresources.DocumentFiles
+	if cfg.MediaBaseURL != "" && cfg.MediaToken != "" {
+		documentFiles = mediaclient.New(mediaclient.Config{BaseURL: cfg.MediaBaseURL, ServiceName: assetcapability.ServiceName, Token: cfg.MediaToken})
+	}
+	verificationAdmin, err := adminresources.Runtime(ctx, db, documentFiles)
 	if err != nil {
 		log.Fatalf("verification secure admin configuration invalid: %v", err)
 	}

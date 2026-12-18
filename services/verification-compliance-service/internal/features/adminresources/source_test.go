@@ -66,7 +66,7 @@ func TestRuntimeDefaultsOffWithoutTouchingCredentials(t *testing.T) {
 	for _, key := range []string{"_ADMIN_RESOURCE_READ_ENABLED", "_ADMIN_CONTEXT_PUBLISH_ENABLED", "_ADMIN_CASE_SOURCE_READ_ENABLED", "_ADMIN_CASE_CONTEXT_PUBLISH_ENABLED", "_ADMIN_COMMAND_WRITES_ENABLED", "_ADMIN_COMMAND_READBACK_ENABLED", "_ADMIN_EVENTS_ENABLED"} {
 		t.Setenv(Prefix+key, "")
 	}
-	h, err := Runtime(context.Background(), nil)
+	h, err := Runtime(context.Background(), nil, nil)
 	if err != nil || h.Enabled || h.PublishEnabled {
 		t.Fatalf("owner runtime must default off: %+v %v", h, err)
 	}

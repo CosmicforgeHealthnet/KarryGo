@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -58,9 +59,24 @@ func (h *Handler) RegisterOn(group *gin.RouterGroup) {
 	prefix := strings.TrimPrefix(h.Path, base)
 	group.GET(prefix+"/resources/:kind", h.Serve)
 	group.GET(prefix+"/resources/:kind/:id", h.Serve)
+	group.GET(prefix+"/resources/:kind/:id/content", h.Serve)
 	group.POST(prefix+"/authorization-contexts", h.PublishContext)
 	group.GET(prefix+"/authorization-contexts/bindings/:kind/:id", h.PrepareContext)
 }
+
+// ContentSource is implemented by an owner Source that can hand over the
+// file behind a record (e.g. a verification document). Optional.
+type ContentSource interface {
+	ServesContent(kind string) bool
+	Content(ctx context.Context, kind, ref string) (io.ReadCloser, string, error)
+}
+
+// ErrNoContent: the record has no file, or the file no longer exists.
+var ErrNoContent = errors.New("record has no content")
+
+// MaxContentBytes caps one served file.
+const MaxContentBytes = 25 << 20
+
 func (h *Handler) fail(c *gin.Context, status int, code string) {
 	// Only a verified workload's fully parsed query can enter durable owner
 	// audit fields. No raw headers, URI, credentials or rejection text is stored.
@@ -91,6 +107,17 @@ func (h *Handler) Serve(c *gin.Context) {
 	if !ok {
 		h.fail(c, 404, "not_found")
 		return
+	}
+	// The content of one record (a verification document's file) passes every
+	// check a record read does, and only kinds the owner serves content for.
+	content := strings.HasSuffix(c.FullPath(), "/content")
+	var contents ContentSource
+	if content {
+		contents, ok = h.Source.(ContentSource)
+		if !ok || !contents.ServesContent(definition.Kind) || c.Param("id") == "" {
+			h.fail(c, 404, "not_found")
+			return
+		}
 	}
 	if !h.Enabled || h.DB == nil || h.Source == nil || h.Contexts == nil || len(h.Secret) < 32 {
 		h.fail(c, 503, "owner_read_disabled")
@@ -246,7 +273,33 @@ func (h *Handler) Serve(c *gin.Context) {
 		h.fail(c, 503, "audit_unavailable")
 		return
 	}
+	if content {
+		h.serveContent(c, contents, definition.Kind, ref)
+		return
+	}
 	c.JSON(http.StatusOK, result)
+}
+
+// serveContent streams one record's file after the record read was
+// authorized and audited. Bytes are never stored or cached here.
+func (h *Handler) serveContent(c *gin.Context, contents ContentSource, kind, ref string) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+	defer cancel()
+	body, contentType, err := contents.Content(ctx, kind, ref)
+	if errors.Is(err, ErrNoContent) {
+		h.fail(c, 404, "content_unavailable")
+		return
+	}
+	if err != nil {
+		h.fail(c, 503, "content_unavailable")
+		return
+	}
+	defer body.Close()
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	c.Header("Content-Disposition", "inline")
+	c.DataFromReader(http.StatusOK, -1, contentType, io.LimitReader(body, MaxContentBytes), nil)
 }
 
 type cursorPayload struct {
