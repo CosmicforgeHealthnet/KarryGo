@@ -1,4 +1,5 @@
 import 'food_live_map.dart';
+import '../../../shared/trip/tracking_layout.dart';
 import 'checkout_schedule.dart';
 import '../../../shared/design/customer_colors.dart';
 import '../../../shared/design/customer_journey.dart';
@@ -179,6 +180,29 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       animation: _order,
       builder: (context, _) {
         final order = _order.order;
+        final delivery = order == null ? null : _liveDelivery(order);
+        if (order != null && delivery != null) {
+          return TrackingScaffold(
+            map: FoodLiveMap(
+              key: ValueKey('map-${delivery.missionRef}'),
+              missionRef: delivery.missionRef,
+              accessToken: widget.scope.controller.accessToken,
+              storeName: order.vendorOrders.isEmpty
+                  ? null
+                  : _storeName(order.vendorOrders.first),
+              shop: order.domain == CommerceDomain.shop.wire,
+              fill: true,
+            ),
+            menu: [
+              TrackingMenuItem(
+                Icons.help_outline_rounded,
+                'Get help',
+                _openHelp,
+              ),
+            ],
+            children: _content(order, sheet: true),
+          );
+        }
         return Scaffold(
           backgroundColor: customerColor(
             context,
@@ -198,23 +222,91 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     : const CommerceMessage.loading())
               : RefreshIndicator(
                   onRefresh: _order.refresh,
-                  child: _body(order),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+                    children: _content(order, sheet: false),
+                  ),
                 ),
         );
       },
     );
   }
 
-  Widget _body(ParentOrder order) {
+  /// The delivery being tracked live on the map, while it is under way.
+  OrderDelivery? _liveDelivery(ParentOrder order) {
+    final delivery = order.activeDelivery;
+    if (delivery == null ||
+        !delivery.isPlatform ||
+        delivery.missionRef.isEmpty ||
+        order.isTerminal) {
+      return null;
+    }
+    return delivery;
+  }
+
+  void _openHelp() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) =>
+          ReportProblemScreen(orderController: _order, storeName: _storeName),
+    ),
+  );
+
+  /// One status line: what is happening and when it arrives. Problems
+  /// (no rider, failed or returning delivery) keep their warning banner.
+  Widget _status(ParentOrder order, OrderEta? eta) {
+    final problem =
+        order.anyNoRider ||
+        order.deliveryFailed ||
+        order.hasReturningDelivery ||
+        order.hasReturnedDelivery;
+    if (problem) {
+      return _Banner(
+        icon: order.anyNoRider ? Icons.info_outline : Icons.local_shipping_outlined,
+        tone: PillTone.warning,
+        title: order.deliveryProgressTitle,
+        body: order.deliveryProgressMessage,
+        action: order.anyNoRider
+            ? FigmaPrimaryButton(
+                label: 'Order again',
+                onPressed: () => _orderAgain(order),
+              )
+            : null,
+      );
+    }
+    final hasEta = eta != null && eta.available && !order.isTerminal;
+    // A window that has already passed is not shown as a promise.
+    final late =
+        hasEta &&
+        (eta.delayed ||
+            (eta.latest != null && eta.latest!.isBefore(DateTime.now())));
+    final windowPassed =
+        hasEta && eta.latest != null && eta.latest!.isBefore(DateTime.now());
+    final String? detail;
+    if (hasEta && !windowPassed) {
+      detail = 'Arriving ${_window(eta)}${eta.delayed ? ' · a little late' : ''}';
+    } else if (windowPassed) {
+      detail = 'Taking longer than expected. Your rider is still on the way.';
+    } else {
+      detail = order.deliveryProgressMessage;
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TrackingStatusHeader(
+        title: order.deliveryProgressTitle,
+        detail: detail,
+        warning: late,
+      ),
+    );
+  }
+
+  List<Widget> _content(ParentOrder order, {required bool sheet}) {
     final eta = _order.eta;
     final cases = _order.openCases;
     final delivered = order.vendorOrders
         .where((v) => v.status == 'DELIVERED' || v.status == 'COMPLETED')
         .firstOrNull;
     final ratedDelivery = delivered?.delivery;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
-      children: [
+    return [
         if (delivered != null)
           OrderRatingCard(
             key: ValueKey('rate-${order.id}'),
@@ -238,28 +330,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 'You have paid. The shop starts preparing it in time for your slot.',
           )
         else
-          _Banner(
-            icon: order.anyNoRider
-                ? Icons.info_outline
-                : Icons.local_shipping_outlined,
-            tone:
-                order.anyNoRider ||
-                    order.deliveryFailed ||
-                    order.hasReturningDelivery ||
-                    order.hasReturnedDelivery
-                ? PillTone.warning
-                : order.isTerminal
-                ? PillTone.good
-                : PillTone.neutral,
-            title: order.deliveryProgressTitle,
-            body: order.deliveryProgressMessage,
-            action: order.anyNoRider
-                ? FigmaPrimaryButton(
-                    label: 'Order again',
-                    onPressed: () => _orderAgain(order),
-                  )
-                : null,
-          ),
+          _status(order, eta),
         if (order.activeRider case final rider?)
           _riderCard(
             rider,
@@ -269,7 +340,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 : null,
           ),
         if (order.activeDelivery case final delivery?
-            when delivery.isPlatform &&
+            when !sheet &&
+                delivery.isPlatform &&
                 delivery.missionRef.isNotEmpty &&
                 !order.isTerminal)
           FoodLiveMap(
@@ -282,21 +354,6 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             shop: order.domain == CommerceDomain.shop.wire,
           ),
         ..._deliveryCodeCards(order),
-        if (eta != null && eta.available && !order.isTerminal)
-          // A window that has already passed is not shown as a promise.
-          eta.latest != null && eta.latest!.isBefore(DateTime.now())
-              ? const _Banner(
-                  icon: Icons.schedule,
-                  tone: PillTone.warning,
-                  title: 'Running late',
-                  body: 'Your order is on its way and will arrive soon.',
-                )
-              : _Banner(
-                  icon: Icons.schedule,
-                  tone: eta.delayed ? PillTone.warning : PillTone.neutral,
-                  title: 'Arriving ${_window(eta)}',
-                  body: eta.delayed ? 'Running a little late.' : null,
-                ),
         if (_order.error != null) InlineError(_order.error!),
         if (_order.change case final change?)
           if (change.awaitingApproval)
@@ -365,7 +422,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             ],
           ),
         ),
-        const CommerceSectionTitle('Need help?'),
+        if (!sheet || _order.problems.isNotEmpty)
+          CommerceSectionTitle(sheet ? 'Your reports' : 'Need help?'),
         if (_order.problems.isNotEmpty)
           for (final problem in _order.problems)
             Padding(
@@ -384,17 +442,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ),
               ),
             ),
-        FigmaSecondaryButton(
-          label: 'Report a problem',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ReportProblemScreen(
-                orderController: _order,
-                storeName: _storeName,
-              ),
-            ),
-          ),
-        ),
+        if (!sheet)
+          FigmaSecondaryButton(label: 'Report a problem', onPressed: _openHelp),
         if (order.isTerminal) ...[
           const SizedBox(height: 12),
           FigmaPrimaryButton(
@@ -402,8 +451,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             onPressed: () => _orderAgain(order),
           ),
         ],
-      ],
-    );
+    ];
   }
 
   List<Widget> _deliveryCodeCards(ParentOrder order) {
@@ -530,46 +578,19 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     String? chatReference, [
     String? missionRef,
   ]) {
-    final muted = TextStyle(
-      color: customerColor(
-        context,
-        CustomerFigmaColors.muted,
-        role: CustomerColorRole.foreground,
-      ),
-    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: CommerceCard(
-        child: Row(
-          children: [
-            _RiderPhoto(
-              missionRef: missionRef,
-              accessToken: widget.scope.controller.accessToken,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    rider.displayName,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  if (rider.vehicle case final vehicle?)
-                    Text(vehicle, style: muted),
-                  if (rider.vehicle == null &&
-                      !rider.displayName.toLowerCase().contains('rider'))
-                    Text('Your rider', style: muted),
-                ],
-              ),
-            ),
-            if (chatReference != null)
-              OrderChatActions(
-                reference: chatReference,
-                kind: 'CUSTOMER_RIDER',
-              ),
-          ],
+      padding: const EdgeInsets.only(bottom: 18),
+      child: TrackingRiderTile(
+        name: rider.displayName,
+        subtitle: rider.vehicle ?? 'Your Karryam rider',
+        photo: _RiderPhoto(
+          name: rider.displayName,
+          missionRef: missionRef,
+          accessToken: widget.scope.controller.accessToken,
         ),
+        chat: chatReference == null
+            ? null
+            : OrderChatActions(reference: chatReference, kind: 'CUSTOMER_RIDER'),
       ),
     );
   }
@@ -908,9 +929,14 @@ class _Banner extends StatelessWidget {
 }
 
 /// The rider's photo for a KarryGo delivery, from the Dispatch booking behind
-/// it; the bike icon while it loads, or when there is no photo.
+/// it; the rider's initials while it loads, or when there is no photo.
 class _RiderPhoto extends StatefulWidget {
-  const _RiderPhoto({required this.missionRef, required this.accessToken});
+  const _RiderPhoto({
+    required this.name,
+    required this.missionRef,
+    required this.accessToken,
+  });
+  final String name;
   final String? missionRef;
   final String? Function() accessToken;
 
@@ -944,33 +970,14 @@ class _RiderPhotoState extends State<_RiderPhoto> {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = CircleAvatar(
-      radius: 24,
-      backgroundColor: customerColor(
-        context,
-        CustomerFigmaColors.primaryPale,
-        role: CustomerColorRole.surface,
-      ),
-      child: Icon(
-        Icons.two_wheeler_rounded,
-        color: customerColor(
-          context,
-          CustomerFigmaColors.darkGreenAlt,
-          role: CustomerColorRole.foreground,
-        ),
-      ),
-    );
+    final fallback = TrackingInitials(name: widget.name);
     final url = _url;
     if (url == null) return fallback;
-    return ClipOval(
-      child: Image.network(
-        url,
-        width: 48,
-        height: 48,
-        fit: BoxFit.cover,
-        headers: {'Authorization': 'Bearer ${widget.accessToken() ?? ''}'},
-        errorBuilder: (_, _, _) => fallback,
-      ),
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      headers: {'Authorization': 'Bearer ${widget.accessToken() ?? ''}'},
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 }

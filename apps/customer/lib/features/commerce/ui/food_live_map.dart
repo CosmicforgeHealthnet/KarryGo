@@ -24,7 +24,11 @@ class FoodLiveMap extends StatefulWidget {
     required this.accessToken,
     this.storeName,
     this.shop = false,
+    this.fill = false,
   });
+
+  /// Fills its parent (full-screen tracking) instead of a 280-high card.
+  final bool fill;
 
   final String missionRef;
 
@@ -103,13 +107,7 @@ class _FoodLiveMapState extends State<FoodLiveMap> {
     final beforePickup = booking.status.isBeforePickup;
     final pickup = TrackLatLng(booking.pickupLat, booking.pickupLng);
     final dropoff = TrackLatLng(booking.dropoffLat, booking.dropoffLng);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(
-          height: 280,
-          child: LiveTripScope(
+    final map = LiveTripScope(
             vehicle: hasRider ? rider.asTrackPoint : null,
             leg: beforePickup ? TripLeg.toPickup : TripLeg.toDropoff,
             origin: beforePickup && hasRider
@@ -134,9 +132,22 @@ class _FoodLiveMapState extends State<FoodLiveMap> {
               pickupIcon: widget.shop
                   ? Icons.shopping_bag_rounded
                   : Icons.restaurant_rounded,
+              // Full screen: keep the map buttons clear of the back button
+              // and the tracking sheet.
+              controlsInset: widget.fill
+                  ? EdgeInsets.only(
+                      top: MediaQuery.paddingOf(context).top + 56,
+                      bottom: MediaQuery.sizeOf(context).height * .08,
+                    )
+                  : EdgeInsets.zero,
             ),
-          ),
-        ),
+          );
+    if (widget.fill) return map;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: SizedBox(height: 280, child: map),
       ),
     );
   }

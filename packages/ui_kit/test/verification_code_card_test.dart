@@ -37,8 +37,9 @@ void main() {
     for (final digit in ['0', '2', '1', '6', '3', '1']) {
       expect(find.text(digit), findsWidgets);
     }
-    // The QR is offered as the alternative, not the headline.
-    expect(find.text('or let them scan'), findsOneWidget);
+    // The QR is one tap away, not the headline.
+    expect(find.text('Show QR'), findsOneWidget);
+    expect(find.text('Copy'), findsOneWidget);
   });
 
   testWidgets('shows a spinner instead of an empty code', (tester) async {
@@ -51,7 +52,7 @@ void main() {
       ),
     ));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('or let them scan'), findsNothing);
+    expect(find.text('Show QR'), findsNothing);
   });
 
   testWidgets('says so when the code has already expired', (tester) async {
@@ -124,6 +125,43 @@ void main() {
     ));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('or let them scan'), findsOneWidget);
+    expect(find.text('Show QR'), findsOneWidget);
+  });
+
+  testWidgets('asks for a new code by itself once the code expires',
+      (tester) async {
+    var renewals = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CosmicforgeLogisticsVerificationCodeCard(
+          title: 'Your delivery code',
+          code: '021631',
+          expiresAt: DateTime.now().subtract(const Duration(seconds: 5)),
+          onResend: () => renewals++,
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(renewals, 1);
+    expect(find.text('Getting a new code…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(renewals, 1, reason: 'one request per expired code');
+  });
+
+  testWidgets('opens a large QR to scan', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: CosmicforgeLogisticsVerificationCodeCard(
+          title: 'Your delivery code',
+          code: '021631',
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Show QR'));
+    await tester.pumpAndSettle();
+    expect(find.text('Let them scan this'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Let them scan this'), findsNothing);
   });
 }
