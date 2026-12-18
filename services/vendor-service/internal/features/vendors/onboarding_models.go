@@ -126,6 +126,9 @@ type VerificationCaseInput struct {
 	SubjectType     string
 	SubjectRef      string
 	DocumentRefs    []string
+	// DocumentFiles: the private media object behind each document, so HQ
+	// can view what it reviews.
+	DocumentFiles map[string]string
 }
 
 type VerificationCaseResult struct {

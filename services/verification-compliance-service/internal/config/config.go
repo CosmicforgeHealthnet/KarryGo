@@ -56,6 +56,8 @@ type Config struct {
 	// than trusted.
 	MediaBaseURL string
 	MediaToken   string
+	// MediaPrivateSecret signs reads of private media objects (vendor documents).
+	MediaPrivateSecret string
 
 	// Section 18. AutomationEnabled (VERIFICATION_COMPLIANCE_AUTOMATION_ENABLED)
 	// runs the leased pre-verification worker that records findings and an
@@ -111,8 +113,9 @@ func Load() Config {
 		HaulingCallbackURL:     strings.TrimSpace(os.Getenv("VERIFICATION_COMPLIANCE_HAULING_CALLBACK_URL")),
 		HaulingCallbackSecret:  strings.TrimSpace(os.Getenv("VERIFICATION_COMPLIANCE_HAULING_CALLBACK_SECRET")),
 
-		MediaBaseURL: strings.TrimSpace(os.Getenv("VERIFICATION_COMPLIANCE_MEDIA_BASE_URL")),
-		MediaToken:   strings.TrimSpace(os.Getenv("VERIFICATION_COMPLIANCE_MEDIA_TOKEN")),
+		MediaBaseURL:       strings.TrimSpace(os.Getenv("VERIFICATION_COMPLIANCE_MEDIA_BASE_URL")),
+		MediaToken:         strings.TrimSpace(os.Getenv("VERIFICATION_COMPLIANCE_MEDIA_TOKEN")),
+		MediaPrivateSecret: strings.TrimSpace(os.Getenv("VERIFICATION_COMPLIANCE_MEDIA_PRIVATE_SECRET")),
 
 		AutomationEnabled: getEnv("VERIFICATION_COMPLIANCE_AUTOMATION_ENABLED", "false") == "true",
 		CaseExpiryEnabled: getEnv("VERIFICATION_COMPLIANCE_CASE_EXPIRY_ENABLED", "false") == "true",

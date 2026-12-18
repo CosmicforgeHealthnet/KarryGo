@@ -59,7 +59,10 @@ func (h *Handler) RegisterOn(group *gin.RouterGroup) {
 	prefix := strings.TrimPrefix(h.Path, base)
 	group.GET(prefix+"/resources/:kind", h.Serve)
 	group.GET(prefix+"/resources/:kind/:id", h.Serve)
-	group.GET(prefix+"/resources/:kind/:id/content", h.Serve)
+	// Only owners that hand over files expose the content route.
+	if _, ok := h.Source.(ContentSource); ok {
+		group.GET(prefix+"/resources/:kind/:id/content", h.Serve)
+	}
 	group.POST(prefix+"/authorization-contexts", h.PublishContext)
 	group.GET(prefix+"/authorization-contexts/bindings/:kind/:id", h.PrepareContext)
 }
@@ -68,7 +71,9 @@ func (h *Handler) RegisterOn(group *gin.RouterGroup) {
 // file behind a record (e.g. a verification document). Optional.
 type ContentSource interface {
 	ServesContent(kind string) bool
-	Content(ctx context.Context, kind, ref string) (io.ReadCloser, string, error)
+	// document: for records holding several files (a vendor case), which
+	// one; requested as "<record>:<document>". Empty for one-file records.
+	Content(ctx context.Context, kind, ref, document string) (io.ReadCloser, string, error)
 }
 
 // ErrNoContent: the record has no file, or the file no longer exists.
@@ -182,6 +187,16 @@ func (h *Handler) Serve(c *gin.Context) {
 		h.fail(c, 400, "invalid_reference")
 		return
 	}
+	document := ""
+	if content {
+		if i := strings.IndexByte(ref, ':'); i > 0 {
+			ref, document = ref[:i], ref[i+1:]
+			if document == "" || !adminread.Opaque(document) {
+				h.fail(c, 400, "invalid_reference")
+				return
+			}
+		}
+	}
 	scope := adminpolicy.Scope{Product: "karryam", Market: query.Scope.Market, Zone: query.Scope.Zone, Organization: query.Scope.Organization, Tenant: query.Scope.Tenant}
 	actor := adminpolicy.Actor{Product: "karryam", Staff: query.Staff, Roles: []string{query.Role}, Permissions: []string{definition.Capability}, Markets: []string{scope.Market}, Zones: []string{scope.Zone}, Organizations: []string{scope.Organization}, Tenants: []string{scope.Tenant}}
 	if err := h.Policy.AuthorizeDelegation(actor, definition.Capability, query.Purpose, scope, time.Now()); err != nil {
@@ -274,7 +289,7 @@ func (h *Handler) Serve(c *gin.Context) {
 		return
 	}
 	if content {
-		h.serveContent(c, contents, definition.Kind, ref)
+		h.serveContent(c, contents, definition.Kind, ref, document)
 		return
 	}
 	c.JSON(http.StatusOK, result)
@@ -282,10 +297,10 @@ func (h *Handler) Serve(c *gin.Context) {
 
 // serveContent streams one record's file after the record read was
 // authorized and audited. Bytes are never stored or cached here.
-func (h *Handler) serveContent(c *gin.Context, contents ContentSource, kind, ref string) {
+func (h *Handler) serveContent(c *gin.Context, contents ContentSource, kind, ref, document string) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
 	defer cancel()
-	body, contentType, err := contents.Content(ctx, kind, ref)
+	body, contentType, err := contents.Content(ctx, kind, ref, document)
 	if errors.Is(err, ErrNoContent) {
 		h.fail(c, 404, "content_unavailable")
 		return

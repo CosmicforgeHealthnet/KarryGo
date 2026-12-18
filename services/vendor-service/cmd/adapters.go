@@ -88,7 +88,7 @@ type verificationAuthorityAdapter struct {
 }
 
 func (a verificationAuthorityAdapter) CreateCase(ctx context.Context, in vendors.VerificationCaseInput) (vendors.VerificationCaseResult, error) {
-	r, e := a.client.Create(ctx, verificationintegration.CreateInput{ClientReference: in.ClientReference, BusinessID: in.BusinessID, Dimension: string(in.Dimension), SubjectType: in.SubjectType, SubjectRef: in.SubjectRef, DocumentRefs: in.DocumentRefs})
+	r, e := a.client.Create(ctx, verificationintegration.CreateInput{ClientReference: in.ClientReference, BusinessID: in.BusinessID, Dimension: string(in.Dimension), SubjectType: in.SubjectType, SubjectRef: in.SubjectRef, DocumentRefs: in.DocumentRefs, DocumentFiles: in.DocumentFiles})
 	return vendors.VerificationCaseResult{SourceRef: r.SourceRef, SourceVersion: r.SourceVersion, Status: vendors.VerificationState(r.Status), ObservedAt: r.ObservedAt, ExpiresAt: r.ExpiresAt, ReasonCode: r.ReasonCode, Remediation: r.Remediation}, e
 }
 func (a verificationAuthorityAdapter) GetCaseByClientReference(ctx context.Context, reference string) (vendors.VerificationCaseResult, error) {

@@ -34,6 +34,8 @@ type CreateInput struct {
 	SubjectType     string   `json:"subject_type"`
 	SubjectRef      string   `json:"subject_ref"`
 	DocumentRefs    []string `json:"document_refs"`
+	// DocumentFiles maps each document ref to its private media object.
+	DocumentFiles map[string]string `json:"document_files,omitempty"`
 }
 type Result struct {
 	SourceRef     string     `json:"source_ref"`

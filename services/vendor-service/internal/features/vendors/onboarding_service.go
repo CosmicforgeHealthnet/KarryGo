@@ -386,13 +386,18 @@ func (s *Service) SubmitVerification(ctx context.Context, actor Actor, in Submit
 	if s.verification == nil {
 		return VerificationProjection{}, apperrors.Unavailable("Verification authority is not configured; no submission was recorded.", nil)
 	}
+	files := map[string]string{}
 	for _, documentID := range in.DocumentRefs {
-		var valid bool
-		if err := s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM vendor_onboarding_documents WHERE id=$1 AND business_id=$2 AND dimension=$3 AND status<>'SUPERSEDED')`, documentID, actor.VendorID, in.Dimension).Scan(&valid); err != nil {
+		var mediaRef string
+		err := s.db.QueryRow(ctx, `SELECT COALESCE(media_ref,'') FROM vendor_onboarding_documents WHERE id=$1 AND business_id=$2 AND dimension=$3 AND status<>'SUPERSEDED'`, documentID, actor.VendorID, in.Dimension).Scan(&mediaRef)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return VerificationProjection{}, apperrors.NotFound("Onboarding document not found.", nil)
+		}
+		if err != nil {
 			return VerificationProjection{}, err
 		}
-		if !valid {
-			return VerificationProjection{}, apperrors.NotFound("Onboarding document not found.", nil)
+		if strings.HasPrefix(mediaRef, "mobj_") {
+			files[documentID] = mediaRef
 		}
 	}
 	clientRef := "vcase_" + uuid.NewString()
@@ -415,7 +420,7 @@ func (s *Service) SubmitVerification(ctx context.Context, actor Actor, in Submit
 	if err = tx.Commit(ctx); err != nil {
 		return VerificationProjection{}, err
 	}
-	result, callErr := s.verification.CreateCase(ctx, VerificationCaseInput{ClientReference: clientRef, BusinessID: actor.VendorID, Dimension: in.Dimension, SubjectType: in.SubjectType, SubjectRef: in.SubjectRef, DocumentRefs: in.DocumentRefs})
+	result, callErr := s.verification.CreateCase(ctx, VerificationCaseInput{ClientReference: clientRef, BusinessID: actor.VendorID, Dimension: in.Dimension, SubjectType: in.SubjectType, SubjectRef: in.SubjectRef, DocumentRefs: in.DocumentRefs, DocumentFiles: files})
 	if callErr != nil {
 		_, _ = s.db.Exec(ctx, `UPDATE vendor_verification_operations SET status='UNKNOWN',attempts=1,next_attempt_at=now()+interval '30 seconds',last_error='VERIFICATION_SOURCE_UNAVAILABLE',updated_at=now(),version=version+1 WHERE client_reference=$1`, clientRef)
 		return VerificationProjection{}, apperrors.Unavailable("Verification submission outcome is unknown and will be reconciled.", callErr)

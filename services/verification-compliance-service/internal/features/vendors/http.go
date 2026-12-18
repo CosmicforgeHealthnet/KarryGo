@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"cosmicforge/logistics/shared/go/mediaclient"
 	"cosmicforge/logistics/shared/go/serviceauth"
 )
 
@@ -69,6 +71,9 @@ type createBody struct {
 	SubjectType     string   `json:"subject_type"`
 	SubjectRef      string   `json:"subject_ref"`
 	DocumentRefs    []string `json:"document_refs"`
+	// DocumentFiles: the private media object behind each document ref, so
+	// HQ can view what it decides on. Optional; keys must be document refs.
+	DocumentFiles map[string]string `json:"document_files,omitempty"`
 }
 type decisionBody struct {
 	Status                string     `json:"status"`
@@ -121,6 +126,12 @@ func (h *Handler) create(c *gin.Context) {
 		c.AbortWithStatus(http.StatusBadRequest)
 		return
 	}
+	for ref, file := range b.DocumentFiles {
+		if !slices.Contains(b.DocumentRefs, ref) || !mediaclient.ObjectID(file) {
+			c.AbortWithStatus(http.StatusBadRequest)
+			return
+		}
+	}
 	key := c.GetHeader("Idempotency-Key")
 	if key == "" {
 		c.AbortWithStatus(http.StatusBadRequest)
@@ -135,7 +146,7 @@ func (h *Handler) create(c *gin.Context) {
 		return
 	}
 	defer tx.Rollback(c)
-	v, e := scan(tx.QueryRow(c, `INSERT INTO vendor_verification_cases(client_reference,business_id,dimension,subject_type,subject_ref,document_refs,request_fingerprint,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key WHERE vendor_verification_cases.request_fingerprint=EXCLUDED.request_fingerprint RETURNING `+cols, b.ClientReference, b.BusinessID, b.Dimension, b.SubjectType, b.SubjectRef, rawDocs(b.DocumentRefs), fp, key))
+	v, e := scan(tx.QueryRow(c, `INSERT INTO vendor_verification_cases(client_reference,business_id,dimension,subject_type,subject_ref,document_refs,request_fingerprint,idempotency_key,document_files) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key WHERE vendor_verification_cases.request_fingerprint=EXCLUDED.request_fingerprint RETURNING `+cols, b.ClientReference, b.BusinessID, b.Dimension, b.SubjectType, b.SubjectRef, rawDocs(b.DocumentRefs), fp, key, rawFiles(b.DocumentFiles)))
 	if errors.Is(e, pgx.ErrNoRows) {
 		c.JSON(409, gin.H{"error": gin.H{"code": "IDEMPOTENCY_CONFLICT"}})
 		return
@@ -162,6 +173,13 @@ func (h *Handler) create(c *gin.Context) {
 	respond(c, http.StatusCreated, v)
 }
 func rawDocs(v []string) []byte { b, _ := json.Marshal(v); return b }
+func rawFiles(v map[string]string) []byte {
+	if v == nil {
+		v = map[string]string{}
+	}
+	b, _ := json.Marshal(v)
+	return b
+}
 func dimension(v string) bool {
 	switch v {
 	case "IDENTITY", "BUSINESS", "BANK", "LOCATION", "BRAND", "FOOD_KITCHEN":

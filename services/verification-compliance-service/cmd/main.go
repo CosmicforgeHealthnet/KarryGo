@@ -183,11 +183,14 @@ func main() {
 	// all of them off no credential, policy or schema is touched.
 	// HQ views onboarding documents through the owner read channel; CF Media
 	// lists this service as a read-only document reviewer.
-	var documentFiles adminresources.DocumentFiles
+	var documentFiles, privateDocumentFiles adminresources.DocumentFiles
 	if cfg.MediaBaseURL != "" && cfg.MediaToken != "" {
 		documentFiles = mediaclient.New(mediaclient.Config{BaseURL: cfg.MediaBaseURL, ServiceName: assetcapability.ServiceName, Token: cfg.MediaToken})
 	}
-	verificationAdmin, err := adminresources.Runtime(ctx, db, documentFiles)
+	if cfg.MediaBaseURL != "" && len(cfg.MediaPrivateSecret) >= 32 {
+		privateDocumentFiles = mediaclient.NewPrivate(cfg.MediaBaseURL, assetcapability.ServiceName, []byte(cfg.MediaPrivateSecret))
+	}
+	verificationAdmin, err := adminresources.Runtime(ctx, db, documentFiles, privateDocumentFiles)
 	if err != nil {
 		log.Fatalf("verification secure admin configuration invalid: %v", err)
 	}

@@ -25,8 +25,9 @@ const (
 
 type SourceReader struct {
 	*adminowner.SQLSource
-	db    *pgxpool.Pool
-	files DocumentFiles
+	db           *pgxpool.Pool
+	files        DocumentFiles
+	privateFiles DocumentFiles
 }
 
 // vendorCases projects counts, never the document references themselves.
@@ -131,12 +132,12 @@ func RequireMutationGrant(ctx context.Context, tx pgx.Tx, staff, permission stri
 }
 
 // Runtime builds the owner read/context handler. Everything is default off.
-// files may be nil: then document content is not served.
-func Runtime(ctx context.Context, db *pgxpool.Pool, files DocumentFiles) (*adminowner.Handler, error) {
+// files / privateFiles may be nil: then those documents are not served.
+func Runtime(ctx context.Context, db *pgxpool.Pool, files, privateFiles DocumentFiles) (*adminowner.Handler, error) {
 	p := adminowner.VerificationProfile()
 	source := Source()
-	if files != nil {
-		source.WithDocuments(db, files)
+	if files != nil || privateFiles != nil {
+		source.WithDocuments(db, files, privateFiles)
 	}
 	return adminowner.FromEnvironment(ctx, db, source, p.Definitions, Owner, p.Prefix, p.Path)
 }
