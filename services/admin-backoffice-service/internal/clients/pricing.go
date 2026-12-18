@@ -154,6 +154,12 @@ func (c *Pricing) Execute(ctx context.Context, operation PricingOperation) (json
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 1048577))
 	if err != nil || len(raw) > 1048576 || !json.Valid(raw) {
+		if sourceMethod != http.MethodGet && operation.Path != "simulate" &&
+			response.StatusCode >= http.StatusOK && response.StatusCode < http.StatusMultipleChoices {
+			// A write may already have committed. A damaged success response
+			// must never be reported as a definite request rejection.
+			return nil, ErrUnavailable
+		}
 		return nil, ErrInvalid
 	}
 	switch response.StatusCode {

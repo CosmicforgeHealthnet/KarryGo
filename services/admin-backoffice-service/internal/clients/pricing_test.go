@@ -12,6 +12,27 @@ import (
 	"cosmicforge/logistics/shared/go/serviceauth"
 )
 
+func TestPricingDraftDamagedSuccessIsUncertain(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("{"))
+	}))
+	defer server.Close()
+	client, err := NewPricing(server.URL, []byte(strings.Repeat("p", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	op := PricingOperation{Method: http.MethodPut, Path: "policy.version", Target: "version-1",
+		Staff: "staff-1", Reason: "CASE-1", IdempotencyKey: "command-1", Payload: json.RawMessage(`{}`)}
+	if _, err := client.Execute(context.Background(), op); err != ErrUnavailable {
+		t.Fatalf("malformed success response: got %v, want uncertain transport outcome", err)
+	}
+	if _, err := client.Execute(context.Background(), PricingOperation{Method: http.MethodGet, Path: "policy.version", Target: "version-1"}); err != ErrInvalid {
+		t.Fatalf("malformed read response: got %v, want invalid response", err)
+	}
+}
+
 func TestPricingAdminClientUsesFixedSignedRoutesAndResolveQuery(t *testing.T) {
 	secret := []byte(strings.Repeat("p", 32))
 	var seen int
