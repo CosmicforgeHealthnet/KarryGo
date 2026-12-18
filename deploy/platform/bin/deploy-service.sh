@@ -97,6 +97,10 @@ else
 fi
 
 # 5. Start the new version of the program containers.
+if [[ "${KARRYGO_DEPLOY_ENVIRONMENT:-}" = staging && "$SVC_KEY" = driver-hauling-service ]]; then
+  source "$PLATFORM_DIR/bin/hauling-staging-adoption.sh"
+  hauling_adopt_if_needed
+fi
 targets=(app)
 has_compose_service worker && targets+=(worker)
 log "starting ${targets[*]}"

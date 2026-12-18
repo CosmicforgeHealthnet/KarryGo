@@ -31,6 +31,10 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$db" 2>/dev/null)" = true ]; the
   test -s "$out" && gzip -t "$out"
   echo "backed up database to $out"
 else
+  if [ "$svc" = driver-hauling-service ] && docker container inspect "$SVC_CONTAINER" >/dev/null 2>&1; then
+    echo "::error::Existing staging hauling app requires a running database and verified backup"
+    exit 1
+  fi
   [ "$svc" != notification-service ] || { echo "::error::Notification database backup required"; exit 1; }
   echo "no running database container for $svc; skipping backup"
 fi
