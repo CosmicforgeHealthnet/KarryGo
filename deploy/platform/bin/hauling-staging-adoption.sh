@@ -65,7 +65,8 @@ hauling_adopt_if_needed() {
     docker stop -t 30 "$old" >/dev/null
     docker rename "$old" "karrygo-hauling-legacy-${old:0:12}"
     moved=true
-    RELEASE_OVERRIDE="$NEW_RELEASE" svc_compose up -d --no-deps app
+    # Compose discovers a stopped failed candidate by label even after a rename.
+    RELEASE_OVERRIDE="$NEW_RELEASE" svc_compose up -d --no-deps --force-recreate app
     [ "$(docker inspect -f '{{.Image}}' "$SVC_CONTAINER")" = "$new_id" ]
     wait_healthy "$SVC_CONTAINER" 120
     printf 'IMAGE=%s\n' "$previous" > "$SVC_RELEASE_PREV"

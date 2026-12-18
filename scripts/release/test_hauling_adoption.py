@@ -25,7 +25,7 @@ warn() { echo "$*"; }
 wait_healthy() { [[ $1 = old || $mode != unhealthy ]]; }
 svc_compose() {
   if [[ $1 = config ]]; then return 0; fi
-  [[ "$*" = "up -d --no-deps app" ]]
+  [[ "$*" = "up -d --no-deps --force-recreate app" ]]
   [[ $mode != create_failure ]] || return 1
   touch candidate
 }
