@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../delivery/ui/vendor_missions_screen.dart';
 import '../../chat/ui/order_chat_section.dart';
 import '../../readiness/ui/order_readiness_screen.dart';
@@ -27,10 +29,16 @@ class OrderDetailScreen extends StatefulWidget {
     required this.runtime,
     required this.id,
     required this.onChanged,
+    this.startAction,
   });
   final VendorRuntime runtime;
   final String id;
   final VoidCallback onChanged;
+
+  /// An action to begin as soon as the order loads ("accept" or "reject"),
+  /// when the vendor chose it from the home screen. Its usual confirmation
+  /// still shows; it is skipped if the order no longer allows it.
+  final String? startAction;
   @override
   State<OrderDetailScreen> createState() => _OrderDetailScreenState();
 }
@@ -48,6 +56,20 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     if (c.changed) widget.onChanged();
     if (mounted) setState(() {});
     _checkPickup();
+    _startChosen();
+  }
+
+  bool _started = false;
+  void _startChosen() {
+    if (_started || widget.startAction == null || c.order == null) return;
+    _started = true;
+    final action = actions
+        .where((a) => a.route == widget.startAction)
+        .firstOrNull;
+    if (action == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_confirm(action));
+    });
   }
 
   // The rider's pickup is verified once: after that the verify action is

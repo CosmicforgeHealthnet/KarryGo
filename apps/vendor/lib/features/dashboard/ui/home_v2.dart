@@ -6,30 +6,41 @@ import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
 import '../../media/ui/vendor_media_screen.dart';
+import '../../orders/ui/order_detail_screen.dart' show shortOrderId;
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/branch_settings_screen.dart';
 import '../state/catalogue_entries.dart';
+import 'dashboard_format.dart' show dashboardLabel;
 import 'home_sections.dart' show homeNaira;
 
+// One small palette and one type scale for the whole home screen:
+// 12 caption, 13 secondary, 15 body, 17 section, 22 key figures.
 const _navy = Color(0xFF0B1F44);
-const _muted = Color(0xFF6B7A8C);
+const _muted = Color(0xFF5B6B7D);
 const _teal = Color(0xFF00A893);
-const _tealDeep = Color(0xFF0B6E66);
-const _line = Color(0xFFE8EEF0);
+const _tealInk = Color(0xFF007D6D);
+const _line = Color(0xFFE6EBEF);
 const _up = Color(0xFF16A34A);
+const _amber = Color(0xFFB45309);
 const _down = Color(0xFFDC2626);
 
-BoxDecoration _card(BuildContext context) => BoxDecoration(
+/// The one card style: flat, white, hairline border.
+BoxDecoration _card(BuildContext context, {Color? border}) => BoxDecoration(
   color: Colors.white.forSurface(context),
-  borderRadius: BorderRadius.circular(22),
-  border: Border.all(color: _line.forOutline(context)),
-  boxShadow: [
-    BoxShadow(
-      color: _navy.withValues(alpha: .05),
-      blurRadius: 18,
-      offset: const Offset(0, 6),
-    ),
-  ],
+  borderRadius: BorderRadius.circular(16),
+  border: Border.all(color: (border ?? _line).forOutline(context)),
+);
+
+TextStyle _text(
+  BuildContext context,
+  double size, {
+  FontWeight weight = FontWeight.w400,
+  Color color = _navy,
+}) => TextStyle(
+  fontSize: size,
+  fontWeight: weight,
+  color: color.forInk(context),
+  height: 1.3,
 );
 
 DateTime? _at(JsonObject o) =>
@@ -47,47 +58,99 @@ String timeAgo(DateTime? at) {
   return '${d.inDays}d ago';
 }
 
-/// Section title with "View All →" on the same line.
+/// "2× Jollof rice, 1× Plantain".
+String _items(JsonObject order) {
+  final lines = (order['lines'] as List? ?? const []).map(jsonObject);
+  return lines
+      .map((l) {
+        final name = l['item_name']?.toString() ?? '';
+        final q = (l['quantity'] as num?)?.toInt();
+        return q == null || q <= 1 ? name : '$q× $name';
+      })
+      .where((s) => s.isNotEmpty)
+      .join(', ');
+}
+
+/// Rebuilds its child every minute so "5 min ago" stays true.
+class _Ticker extends StatefulWidget {
+  const _Ticker({required this.builder});
+  final WidgetBuilder builder;
+  @override
+  State<_Ticker> createState() => _TickerState();
+}
+
+class _TickerState extends State<_Ticker> {
+  late final Timer _timer;
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
+/// Section title, an optional count and "View all".
 class V2Title extends StatelessWidget {
-  const V2Title(this.title, {super.key, this.onViewAll});
+  const V2Title(this.title, {super.key, this.count, this.onViewAll});
   final String title;
+  final int? count;
   final VoidCallback? onViewAll;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 26, bottom: 12),
+    padding: const EdgeInsets.only(top: 24, bottom: 10),
     child: Row(
       children: [
-        Expanded(
+        Flexible(
           child: Text(
             title,
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -.3,
-              color: _navy.forInk(context),
-            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _text(context, 17, weight: FontWeight.w700),
           ),
         ),
+        if (count != null && count! > 0) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: _teal.withValues(alpha: .14),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '$count',
+              style: _text(
+                context,
+                12,
+                weight: FontWeight.w700,
+                color: _tealInk,
+              ),
+            ),
+          ),
+        ],
+        const Spacer(),
         if (onViewAll != null)
-          InkWell(
-            onTap: onViewAll,
-            child: Row(
-              children: [
-                Text(
-                  'View All',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: _teal.forInk(context),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 18,
-                  color: _teal.forInk(context),
-                ),
-              ],
+          TextButton(
+            onPressed: onViewAll,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 36),
+            ),
+            child: Text(
+              'View all',
+              style: _text(
+                context,
+                13,
+                weight: FontWeight.w600,
+                color: _tealInk,
+              ),
             ),
           ),
       ],
@@ -95,7 +158,35 @@ class V2Title extends StatelessWidget {
   );
 }
 
-/// "Orders are Open" with a big switch: the branch's taking-orders setting.
+/// The business's initials in a teal circle, for the header.
+class V2BusinessAvatar extends StatelessWidget {
+  const V2BusinessAvatar(this.name, {super.key});
+  final String name;
+  @override
+  Widget build(BuildContext context) {
+    final words = name
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty && RegExp(r'[A-Za-z0-9]').hasMatch(w[0]))
+        .toList();
+    final initials = words.take(2).map((w) => w[0].toUpperCase()).join();
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: _teal, shape: BoxShape.circle),
+      child: Text(
+        initials.isEmpty ? 'K' : initials,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// Taking orders or closed: a slim bar with a switch. Closing asks first.
 class V2OpenCard extends StatefulWidget {
   const V2OpenCard({super.key, required this.runtime, required this.branch});
   final VendorRuntime runtime;
@@ -111,23 +202,29 @@ class _V2OpenCardState extends State<V2OpenCard> {
   );
   static const _path = '$branchSettingsBase/operations-settings';
 
-  /// The last status seen per branch, so the card shows it at once when it
-  /// scrolls back into view and refreshes quietly behind it.
+  /// The last status read per branch, so the bar shows it at once when it
+  /// scrolls back into view. Only successful reads are kept.
   static final _known = <String, JsonObject>{};
   JsonObject? _record;
-  bool _saving = false;
+  bool _failed = false, _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _record = _known[widget.branch['id']];
+    _record = _known['${widget.branch['id']}'];
     unawaited(_load());
   }
 
   @override
   void didUpdateWidget(covariant V2OpenCard old) {
     super.didUpdateWidget(old);
-    if (old.branch['id'] != widget.branch['id']) unawaited(_load());
+    if (old.branch['id'] != widget.branch['id']) {
+      setState(() {
+        _record = _known['${widget.branch['id']}'];
+        _failed = false;
+      });
+      unawaited(_load());
+    }
   }
 
   @override
@@ -137,14 +234,22 @@ class _V2OpenCardState extends State<V2OpenCard> {
   }
 
   Future<void> _load() async {
+    final id = '${widget.branch['id']}';
     try {
       await c.load();
       final r = await c.read(_path, parameters: c.params(widget.branch));
+      // No saved setting yet: a new branch takes orders by default.
       final record = r.data == null ? <String, dynamic>{} : r.object;
-      _known['${widget.branch['id']}'] = record;
-      if (mounted) setState(() => _record = record);
+      _known[id] = record;
+      if (mounted && '${widget.branch['id']}' == id) {
+        setState(() {
+          _record = record;
+          _failed = false;
+        });
+      }
     } catch (_) {
-      if (mounted && _record == null) setState(() => _record = {});
+      // Never guess "open": say the status is unknown and offer a retry.
+      if (mounted && _record == null) setState(() => _failed = true);
     }
   }
 
@@ -152,9 +257,34 @@ class _V2OpenCardState extends State<V2OpenCard> {
       _record != null &&
       (_record!.isEmpty || _record!['accepting_new_orders'] == true);
 
+  bool get _canChange => c.allowed('PUT', _path);
+
   Future<void> _toggle(bool next) async {
     final record = _record;
-    if (record == null || _saving || !c.allowed('PUT', _path)) return;
+    if (record == null || _saving) return;
+    if (!next) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Stop taking orders?'),
+          content: const Text(
+            'Customers won\'t be able to order from this branch until you open again. Orders already placed are not affected.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep open'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(backgroundColor: _amber),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+    }
     setState(() => _saving = true);
     final saved = await c.mutate('PUT', _path, {
       'schema_version': 1,
@@ -175,155 +305,92 @@ class _V2OpenCardState extends State<V2OpenCard> {
     }
   }
 
-  /// First load only: the card's shape in soft placeholder bars.
-  Widget _placeholder(BuildContext context) {
-    Widget bar(double w, double h) => Container(
-      width: w,
-      height: h,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .55),
-        borderRadius: BorderRadius.circular(h / 2),
-      ),
-    );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(22, 22, 18, 22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          colors: [
-            const Color(0xFFDDF6F1).forSurface(context),
-            const Color(0xFFB8EDE3).forSurface(context),
-          ],
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                bar(84, 14),
-                const SizedBox(height: 12),
-                bar(140, 34),
-                const SizedBox(height: 12),
-                bar(170, 14),
-              ],
-            ),
-          ),
-          bar(64, 36),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (_record == null) return _placeholder(context);
+    final known = _record != null;
     final open = _open;
-    // Until the real status arrives, stay neutral rather than flash Closed.
-    final calm = _record == null || open;
-    final dot = _record == null
+    final tone = !known
         ? _muted
         : open
         ? _up
-        : const Color(0xFFD97706);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(22, 20, 18, 20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: calm
-              ? [
-                  const Color(0xFFDDF6F1).forSurface(context),
-                  const Color(0xFFB8EDE3).forSurface(context),
-                ]
-              : [
-                  const Color(0xFFFFF4E0).forSurface(context),
-                  const Color(0xFFFDE7C2).forSurface(context),
-                ],
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Orders are',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: _navy.forInk(context),
-                  ),
-                ),
-                Row(
+        : _amber;
+    final title = _failed && !known
+        ? 'Status unavailable'
+        : !known
+        ? 'Checking status…'
+        : open
+        ? 'Taking orders'
+        : 'Closed';
+    final subtitle = _failed && !known
+        ? 'Could not load your status. Tap to retry.'
+        : !known
+        ? ''
+        : !_canChange
+        ? 'Only a manager can change this'
+        : open
+        ? 'Customers can order now'
+        : 'Customers can\'t order from this branch';
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: _failed && !known ? () => unawaited(_load()) : null,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+          decoration: _card(
+            context,
+            border: known && !open ? _amber.withValues(alpha: .45) : null,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        _record == null
-                            ? 'Checking…'
-                            : open
-                            ? 'Open'
-                            : 'Closed',
-                        style: TextStyle(
-                          fontSize: 38,
-                          height: 1.15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -1,
-                          color: _navy.forInk(context),
-                        ),
-                      ),
+                    Text(
+                      title,
+                      style: _text(context, 15, weight: FontWeight.w700),
                     ),
-                    const SizedBox(width: 10),
-                    Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: dot,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+                    if (subtitle.isNotEmpty)
+                      Text(subtitle, style: _text(context, 12, color: _muted)),
                   ],
                 ),
-                Text(
-                  _record == null
-                      ? 'Getting your status'
-                      : open
-                      ? 'Accepting new orders'
-                      : 'Not taking new orders',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: _navy.withValues(alpha: .75).forInk(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_record == null)
-            const SizedBox.square(
-              dimension: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.4),
-            )
-          else
-            Transform.scale(
-              scale: 1.25,
-              child: Switch(
-                value: open,
-                activeThumbColor: Colors.white,
-                activeTrackColor: _teal,
-                onChanged: _record == null || _saving ? null : _toggle,
               ),
-            ),
-        ],
+              if (known)
+                Switch(
+                  value: open,
+                  activeThumbColor: Colors.white,
+                  activeTrackColor: _teal,
+                  onChanged: _saving || !_canChange ? null : _toggle,
+                )
+              else if (!_failed)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Icon(Icons.refresh_rounded, color: _muted),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-/// Orders today, sales today and rating, each with a trend and a 7-day line.
+/// Today in one row: sales, orders and rating.
 class V2Stats extends StatefulWidget {
   const V2Stats({
     super.key,
@@ -350,6 +417,18 @@ class _V2StatsState extends State<V2Stats> {
     unawaited(_loadRating());
   }
 
+  @override
+  void didUpdateWidget(covariant V2Stats old) {
+    super.didUpdateWidget(old);
+    if (old.branchId != widget.branchId) {
+      setState(() {
+        _rating = null;
+        _reviews = 0;
+      });
+      unawaited(_loadRating());
+    }
+  }
+
   Future<void> _loadRating() async {
     final b = widget.branchId;
     if (b == null) return;
@@ -361,215 +440,41 @@ class _V2StatsState extends State<V2Stats> {
       )).object;
       final s = jsonObject(data['summary'] ?? {});
       final count = (s['count'] as num?)?.toInt() ?? 0;
-      if (mounted && count > 0) {
+      if (mounted && widget.branchId == b) {
         setState(() {
-          _rating = (s['average'] as num?)?.toDouble();
+          _rating = count > 0 ? (s['average'] as num?)?.toDouble() : null;
           _reviews = count;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      // The rating is a nice-to-have: the row keeps "No reviews".
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final days = [for (var i = 6; i >= 0; i--) now.subtract(Duration(days: i))];
-    List<JsonObject> on(DateTime d) => widget.orders.where((o) {
+    final today = widget.orders.where((o) {
       final at = _at(o);
-      return at != null && _sameDay(at, d) && !_gone.contains(o['status']);
+      return at != null && _sameDay(at, now) && !_gone.contains(o['status']);
     }).toList();
-    int sales(List<JsonObject> l) => l.fold(
+    final sales = today.fold<int>(
       0,
       (s, o) => s + ((o['vendor_payable_minor'] as num?)?.toInt() ?? 0),
     );
-    final counts = [for (final d in days) on(d).length.toDouble()];
-    final money = [for (final d in days) sales(on(d)).toDouble()];
-    // A fair comparison: yesterday only up to this time of day.
-    final soFar = on(days[5]).where((o) {
-      final at = _at(o)!;
-      return at.hour * 60 + at.minute <= now.hour * 60 + now.minute;
-    }).toList();
-    String? trend(double today, double yesterday) {
-      if (yesterday <= 0 || today <= 0) return null;
-      final p = ((today - yesterday) / yesterday * 100).round();
-      return p == 0 ? null : '${p > 0 ? '↑' : '↓'} ${p.abs()}%';
-    }
-
-    List<double> line(List<double> v) =>
-        v.where((x) => x > 0).length >= 2 ? v : const [];
-
-    final salesTrend = trend(money.last, sales(soFar).toDouble());
-    final up = salesTrend?.startsWith('↑') ?? true;
-    return Column(
-      children: [
-        // Sales gets the full width: the number that matters most.
-        Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: _card(context),
-          child: Stack(
-            children: [
-              if (line(money).isNotEmpty)
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  width: 150,
-                  height: 64,
-                  child: CustomPaint(painter: _Spark(money, _teal)),
-                ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    const _StatIcon(Icons.payments_rounded),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Sales today',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: _muted.forInk(context),
-                            ),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              homeNaira(money.last.toInt()),
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -.5,
-                                color: _navy.forInk(context),
-                              ),
-                            ),
-                          ),
-                          Text(
-                            salesTrend == null
-                                ? (money.last == 0
-                                      ? 'No sales yet today'
-                                      : 'First sales of the day')
-                                : '$salesTrend vs yesterday',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: salesTrend == null
-                                  ? FontWeight.w500
-                                  : FontWeight.w700,
-                              color: salesTrend == null
-                                  ? _muted.forInk(context)
-                                  : up
-                                  ? _up
-                                  : _down,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // Orders and rating share the next row, half each.
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _StatCard(
-                icon: Icons.shopping_cart_rounded,
-                value: '${counts.last.toInt()}',
-                label: 'Orders today',
-                trend: trend(counts.last, soFar.length.toDouble()),
-                note: counts.last == 0 ? 'None yet' : null,
-                series: const [],
-              ),
-              const SizedBox(width: 12),
-              _StatCard(
-                icon: Icons.star_rounded,
-                value: _rating == null ? 'New' : _rating!.toStringAsFixed(1),
-                label: 'Rating',
-                note: _reviews == 0
-                    ? 'No reviews yet'
-                    : '$_reviews review${_reviews == 1 ? '' : 's'}',
-                series: const [],
-                onTap: widget.onRating,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// One icon size for every stat: a 44px tinted circle with a 22px glyph.
-class _StatIcon extends StatelessWidget {
-  const _StatIcon(this.icon, {this.size = 52});
-  final IconData icon;
-  final double size;
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      color: _teal.withValues(alpha: .14),
-      shape: BoxShape.circle,
-    ),
-    child: Icon(
-      icon,
-      size: size * .5,
-      color: icon == Icons.star_rounded
-          ? const Color(0xFFF5A623)
-          : _teal.forInk(context),
-    ),
-  );
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.value,
-    required this.label,
-    required this.series,
-    this.trend,
-    this.note,
-    this.onTap,
-  });
-  final IconData icon;
-  final String value, label;
-  final String? trend, note;
-  final List<double> series;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final up = trend?.startsWith('↑') ?? true;
-    // A small tile reads best centred: icon, number, label, then context.
-    return Expanded(
-      child: GestureDetector(
+    Widget cell(String value, String label, {VoidCallback? onTap}) => Expanded(
+      child: InkWell(
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
-          decoration: _card(context),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _StatIcon(icon, size: 52),
-              const SizedBox(height: 12),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   value,
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -.4,
-                    color: _navy.forInk(context),
-                  ),
+                  style: _text(context, 20, weight: FontWeight.w700),
                 ),
               ),
               const SizedBox(height: 2),
@@ -577,82 +482,38 @@ class _StatCard extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: _muted.forInk(context)),
+                style: _text(context, 12, color: _muted),
               ),
-              if (trend != null || note != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  trend ?? note!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: trend != null
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                    color: trend == null
-                        ? _muted.forInk(context)
-                        : up
-                        ? _up
-                        : _down,
-                  ),
-                ),
-              ],
             ],
           ),
         ),
       ),
     );
+    Widget divider() =>
+        Container(width: 1, height: 32, color: _line.forOutline(context));
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: _card(context),
+      child: Row(
+        children: [
+          cell(homeNaira(sales), 'Sales today'),
+          divider(),
+          cell('${today.length}', 'Orders today'),
+          divider(),
+          cell(
+            _rating == null ? '–' : '★ ${_rating!.toStringAsFixed(1)}',
+            _reviews == 0
+                ? 'No reviews yet'
+                : '$_reviews review${_reviews == 1 ? '' : 's'}',
+            onTap: widget.onRating,
+          ),
+        ],
+      ),
+    );
   }
 }
 
-class _Spark extends CustomPainter {
-  _Spark(this.values, this.color);
-  final List<double> values;
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final max = values.reduce((a, b) => a > b ? a : b);
-    if (max <= 0) return;
-    final pts = [
-      for (var i = 0; i < values.length; i++)
-        Offset(
-          size.width * i / (values.length - 1),
-          size.height - 6 - (size.height - 12) * values[i] / max,
-        ),
-    ];
-    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (var i = 1; i < pts.length; i++) {
-      final mid = (pts[i - 1].dx + pts[i].dx) / 2;
-      path.cubicTo(mid, pts[i - 1].dy, mid, pts[i].dy, pts[i].dx, pts[i].dy);
-    }
-    final fill = Path.from(path)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: .22), color.withValues(alpha: 0)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Spark old) => old.values != values;
-}
-
-/// Teal balance card with a white Withdraw pill.
+/// Available balance with Withdraw, and what is still on its way.
 class V2Balance extends StatelessWidget {
   const V2Balance({
     super.key,
@@ -667,112 +528,237 @@ class V2Balance extends StatelessWidget {
   final VoidCallback? onToggle, onWithdraw;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(20, 18, 16, 16),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [_tealDeep, Color(0xFF0E8A7E)],
-      ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Icon(
-              Icons.account_balance_wallet_rounded,
-              size: 36,
-              color: Color(0xFFCFF3EC),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Tooltip(
-                message: visible ? 'Hide balances' : 'Show balances',
-                child: GestureDetector(
-                  onTap: onToggle,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+  Widget build(BuildContext context) {
+    final pending = pendingMinor is int && pendingMinor != 0;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+      decoration: _card(context),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
                         'Available balance',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.white.withValues(alpha: .9),
-                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _text(context, 13, color: _muted),
                       ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          visible ? homeNaira(availableMinor) : '₦ ••••',
-                          style: const TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
+                    ),
+                    IconButton(
+                      onPressed: onToggle,
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      tooltip: visible ? 'Hide balances' : 'Show balances',
+                      icon: Icon(
+                        visible
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: _muted.forInk(context),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    visible ? homeNaira(availableMinor) : '₦ ••••••',
+                    style: _text(context, 22, weight: FontWeight.w700),
                   ),
                 ),
-              ),
+                if (pending) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    visible
+                        ? '${homeNaira(pendingMinor)} pending until deliveries finish'
+                        : 'More pending until deliveries finish',
+                    style: _text(context, 12, color: _muted),
+                  ),
+                ],
+              ],
             ),
-            FilledButton(
-              onPressed: onWithdraw,
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: _navy,
-                minimumSize: const Size(0, 42),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              child: const Text('Withdraw'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(12),
           ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: onWithdraw,
+            style: FilledButton.styleFrom(
+              backgroundColor: _teal,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            child: const Text('Withdraw'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Order number, how it leaves (delivery or pickup) and its age.
+class _OrderHead extends StatelessWidget {
+  const _OrderHead(this.order, {this.trailing, this.showMode = true});
+  final JsonObject order;
+  final Widget? trailing;
+  final bool showMode;
+  @override
+  Widget build(BuildContext context) {
+    final mode = showMode ? order['fulfilment_mode']?.toString() ?? '' : '';
+    return Row(
+      children: [
+        Expanded(
           child: Row(
             children: [
-              Icon(
-                Icons.local_shipping_rounded,
-                size: 16,
-                color: Colors.white.withValues(alpha: .9),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
+              Flexible(
                 child: Text(
-                  visible
-                      ? '${homeNaira(pendingMinor)} coming after delivery'
-                      : 'More coming after delivery',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: Colors.white.withValues(alpha: .92),
-                  ),
+                  '#${shortOrderId(order['vendor_order_id']?.toString() ?? '')}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _text(context, 15, weight: FontWeight.w700),
                 ),
               ),
+              if (mode.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _line.forSurface(context),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      dashboardLabel(mode),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _text(
+                        context,
+                        12,
+                        weight: FontWeight.w600,
+                        color: _muted,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
+        const SizedBox(width: 8),
+        trailing ??
+            _Ticker(
+              builder: (context) => Text(
+                timeAgo(_at(order)),
+                style: _text(context, 12, color: _muted),
+              ),
+            ),
       ],
-    ),
-  );
+    );
+  }
 }
 
-/// One live order: food photo, who, what, how much, how long ago, Accept.
+/// A new order waiting for the vendor: what it is, and Accept or Decline.
+class V2NewOrder extends StatelessWidget {
+  const V2NewOrder({
+    super.key,
+    required this.order,
+    required this.onOpen,
+    required this.onAccept,
+    required this.onDecline,
+  });
+  final JsonObject order;
+  final VoidCallback onOpen, onAccept, onDecline;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items(order);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: _card(context, border: _teal.withValues(alpha: .55)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _OrderHead(order),
+                const SizedBox(height: 6),
+                Text(
+                  items.isEmpty ? 'Tap to see items' : items,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _text(context, 13, color: _muted),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        homeNaira(order['vendor_payable_minor']),
+                        style: _text(context, 17, weight: FontWeight.w700),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: onDecline,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _down,
+                        side: BorderSide(color: _down.withValues(alpha: .4)),
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('Decline'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: onAccept,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _teal,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      child: const Text('Accept'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An accepted order being worked: its stage, and tap to take the next step.
 class V2LiveOrder extends StatelessWidget {
   const V2LiveOrder({
     super.key,
@@ -786,126 +772,96 @@ class V2LiveOrder extends StatelessWidget {
   final List<CatalogueItem> catalogue;
   final VoidCallback onOpen;
 
+  static (String, Color) stage(Object? status) => switch (status) {
+    'READY' || 'READY_FOR_PICKUP' => ('Ready', _up),
+    'PICKED_UP' || 'HANDED_OVER' || 'DELIVERING' => ('With rider', _tealInk),
+    'SUBSTITUTION_REQUIRED' ||
+    'AWAITING_CUSTOMER' => ('Waiting on customer', _amber),
+    'PICKING' => ('Picking', _amber),
+    'PACKING' => ('Packing', _amber),
+    'ACCEPTED' => ('Accepted', _amber),
+    _ => ('Preparing', _amber),
+  };
+
   @override
   Widget build(BuildContext context) {
-    final lines = (order['lines'] as List? ?? const [])
-        .map(jsonObject)
-        .toList();
-    final names = lines.map((l) => l['item_name']?.toString() ?? '').toList();
-    final id = order['vendor_order_id']?.toString() ?? '';
-    final number = id.length > 4
-        ? id.substring(id.length - 4).toUpperCase()
-        : id;
-    final incoming = const {
-      'PAID',
-      'SENT_TO_VENDOR',
-      'CREATED',
-    }.contains(order['status']);
-    return GestureDetector(
-      onTap: onOpen,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(12),
-        decoration: _card(context),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: SizedBox(
-                width: 92,
-                height: 92,
-                child: _photo(context, runtime, order, catalogue, 34),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Order #$number',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: _navy.forInk(context),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    names.isEmpty ? 'Tap to see items' : names.join(', '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: _muted.forInk(context),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    homeNaira(order['vendor_payable_minor']),
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: _navy.forInk(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+    final items = _items(order);
+    final (label, tone) = stage(order['status']);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: _card(context),
+            child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox.square(
+                    dimension: 52,
+                    child: _photo(context, runtime, order, catalogue, 22),
                   ),
-                  decoration: BoxDecoration(
-                    color: _line.forSurface(context),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.schedule_rounded,
-                        size: 14,
-                        color: _navy.forInk(context),
+                      _OrderHead(
+                        order,
+                        showMode: false,
+                        trailing: _Pill(label, tone),
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(height: 4),
                       Text(
-                        timeAgo(_at(order)),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: _navy.forInk(context),
-                        ),
+                        items.isEmpty
+                            ? homeNaira(order['vendor_payable_minor'])
+                            : '$items  ·  ${homeNaira(order['vendor_payable_minor'])}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _text(context, 13, color: _muted),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: onOpen,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _teal,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(96, 42),
-                    shape: const StadiumBorder(),
-                    textStyle: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  child: Text(incoming ? 'Accept' : 'Open'),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: _muted.forInk(context),
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill(this.label, this.tone);
+  final String label;
+  final Color tone;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: tone.withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: tone.forInk(context),
+      ),
+    ),
+  );
 }
 
 /// One finished or past order in a single line.
@@ -924,8 +880,6 @@ class V2RecentOrder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lines = (order['lines'] as List? ?? const []).map(jsonObject);
-    final names = lines.map((l) => l['item_name']?.toString() ?? '').join(', ');
     final status = order['status']?.toString() ?? '';
     final done = const {'DELIVERED', 'COMPLETED'}.contains(status);
     final gone = _gone.contains(status);
@@ -933,90 +887,57 @@ class V2RecentOrder extends StatelessWidget {
         ? _up
         : gone
         ? _down
-        : const Color(0xFFD97706);
+        : _amber;
     final label = done
         ? 'Delivered'
         : gone
         ? 'Cancelled'
         : 'In progress';
-    final id = order['vendor_order_id']?.toString() ?? '';
-    final number = id.length > 4
-        ? id.substring(id.length - 4).toUpperCase()
-        : id;
-    return GestureDetector(
-      onTap: onOpen,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: _card(context),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox.square(
-                dimension: 52,
-                child: _photo(context, runtime, order, catalogue, 24),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Order #$number',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: _navy.forInk(context),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${names.isEmpty ? 'Order' : names}  ·  ${homeNaira(order['vendor_payable_minor'])}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: _muted.forInk(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: _card(context),
+            child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tone.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: tone,
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '#${shortOrderId(order['vendor_order_id']?.toString() ?? '')}',
+                        style: _text(context, 15, weight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${_items(order).isEmpty ? 'Order' : _items(order)}  ·  ${homeNaira(order['vendor_payable_minor'])}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _text(context, 13, color: _muted),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  timeAgo(_at(order)),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: _muted.forInk(context),
-                  ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    _Pill(label, tone),
+                    const SizedBox(height: 4),
+                    Text(
+                      timeAgo(_at(order)),
+                      style: _text(context, 12, color: _muted),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1033,6 +954,7 @@ Widget _photo(
   double iconSize,
 ) {
   final lines = (order['lines'] as List? ?? const []).map(jsonObject).toList();
+  final shop = order['domain'] == 'SHOP';
   // Each line carries its item's current photo; use the first one.
   for (final l in lines) {
     final refs = (l['media_refs'] as List? ?? const []).map((e) => '$e');
@@ -1041,7 +963,7 @@ Widget _photo(
     if (ref != null && item.isNotEmpty) {
       return MediaPreview(
         runtime: runtime,
-        targetType: order['domain'] == 'SHOP' ? 'SHOP_PRODUCT' : 'FOOD_ITEM',
+        targetType: shop ? 'SHOP_PRODUCT' : 'FOOD_ITEM',
         targetRef: item,
         ref: ref,
       );
@@ -1064,8 +986,8 @@ Widget _photo(
     return Container(
       color: _teal.withValues(alpha: .10),
       child: Icon(
-        Icons.restaurant_rounded,
-        color: _teal.forInk(context),
+        shop ? Icons.shopping_bag_outlined : Icons.restaurant_rounded,
+        color: _tealInk.forInk(context),
         size: iconSize,
       ),
     );
@@ -1078,42 +1000,44 @@ Widget _photo(
   );
 }
 
-/// No live orders: a calm, finished empty state.
+/// No orders right now: a calm empty state.
 class V2NoLiveOrders extends StatelessWidget {
   const V2NoLiveOrders({super.key});
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
     decoration: _card(context),
-    child: Column(
+    child: Row(
       children: [
         Container(
-          width: 64,
-          height: 64,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
             color: _teal.withValues(alpha: .10),
             shape: BoxShape.circle,
           ),
           child: Icon(
             Icons.receipt_long_rounded,
-            size: 30,
-            color: _teal.forInk(context),
+            size: 22,
+            color: _tealInk.forInk(context),
           ),
         ),
-        const SizedBox(height: 14),
-        Text(
-          'No live orders',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: _navy.forInk(context),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'No orders right now',
+                style: _text(context, 15, weight: FontWeight.w600),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'New orders appear here the moment they come in.',
+                style: _text(context, 13, color: _muted),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'New orders will appear here the moment they come in.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14, color: _muted.forInk(context)),
         ),
       ],
     ),

@@ -16,7 +16,6 @@ import '../../onboarding/ui/setup_design.dart';
 import '../state/dashboard_controller.dart';
 import 'dashboard_catalogue_banner.dart';
 import 'home_v2.dart';
-import '../../../core/widgets/vendor_widgets.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
 import 'dashboard_empty_state.dart';
@@ -203,7 +202,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
                     child: Row(
                       children: [
-                        const KarryamMark(size: 38),
+                        V2BusinessAvatar(_businessName),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -636,14 +635,57 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ),
     if (c.branch != null)
       V2OpenCard(runtime: widget.runtime, branch: c.branch!),
-    const SizedBox(height: 16),
+    // New orders first: the one thing a vendor must never miss.
+    V2Title(
+      'New orders',
+      count: _new.length,
+      onViewAll: _new.length > 3 ? () => _ordersTab('Incoming') : null,
+    ),
+    _resource(
+      'orders',
+      _new.isEmpty
+          ? const V2NoLiveOrders()
+          : Column(
+              children: [
+                for (final order in _new.take(3))
+                  V2NewOrder(
+                    order: order,
+                    onOpen: () =>
+                        _orderDetails(order['vendor_order_id'].toString()),
+                    onAccept: () => _orderDetails(
+                      order['vendor_order_id'].toString(),
+                      start: 'accept',
+                    ),
+                    onDecline: () => _orderDetails(
+                      order['vendor_order_id'].toString(),
+                      start: 'reject',
+                    ),
+                  ),
+              ],
+            ),
+    ),
+    if (_working.isNotEmpty) ...[
+      V2Title(
+        'In progress',
+        count: _working.length,
+        onViewAll: _working.length > 4 ? () => _ordersTab('All') : null,
+      ),
+      for (final order in _working.take(4))
+        V2LiveOrder(
+          runtime: widget.runtime,
+          order: order,
+          catalogue: [...c.foodEntries, ...c.shopEntries],
+          onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+        ),
+    ],
+    const V2Title('Today'),
     V2Stats(
       runtime: widget.runtime,
       orders: c.orders,
       branchId: c.branchId,
       onRating: c.branch == null ? null : _openReviews,
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: 10),
     _resource(
       'wallet',
       V2Balance(
@@ -658,38 +700,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       const SizedBox(height: 16),
       _runningLow(_lowStock()),
     ],
-    V2Title(
-      'Live Orders',
-      onViewAll: () {
-        _filter = 'All';
-        _select(1);
-      },
-    ),
-    _resource(
-      'orders',
-      _live.isEmpty
-          ? const V2NoLiveOrders()
-          : Column(
-              children: [
-                for (final order in _live.take(4))
-                  V2LiveOrder(
-                    runtime: widget.runtime,
-                    order: order,
-                    catalogue: [...c.foodEntries, ...c.shopEntries],
-                    onOpen: () =>
-                        _orderDetails(order['vendor_order_id'].toString()),
-                  ),
-              ],
-            ),
-    ),
     if (_recent.isNotEmpty) ...[
-      V2Title(
-        'Recent Orders',
-        onViewAll: () {
-          _filter = 'All';
-          _select(1);
-        },
-      ),
+      V2Title('Recent orders', onViewAll: () => _ordersTab('All')),
       for (final order in _recent.take(3))
         V2RecentOrder(
           runtime: widget.runtime,
@@ -714,11 +726,20 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     const SizedBox(height: 32),
   ];
 
-  /// Orders still being worked, newest first.
-  List<JsonObject> get _live => c.orders
+  void _ordersTab(String filter) {
+    _filter = filter;
+    _select(1);
+  }
+
+  /// Orders waiting for the vendor to accept or decline.
+  List<JsonObject> get _new => c.orders
+      .where((o) => DashboardController.incoming.contains(o['status']))
+      .toList();
+
+  /// Accepted orders still being worked or waiting for the rider.
+  List<JsonObject> get _working => c.orders
       .where(
         (o) =>
-            DashboardController.incoming.contains(o['status']) ||
             DashboardController.working.contains(o['status']) ||
             DashboardController.ready.contains(o['status']),
       )
@@ -1308,13 +1329,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     ),
   );
 
-  Future<void> _orderDetails(String id) async {
+  Future<void> _orderDetails(String id, {String? start}) async {
     var changed = false;
     await orderPage<void>(
       context,
       OrderDetailScreen(
         runtime: widget.runtime,
         id: id,
+        startAction: start,
         onChanged: () => changed = true,
       ),
     );
