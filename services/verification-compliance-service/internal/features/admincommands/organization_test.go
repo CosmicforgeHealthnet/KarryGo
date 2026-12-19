@@ -31,15 +31,14 @@ func TestOrganizationDecisionMapping(t *testing.T) {
 			t.Fatalf("%s -> %s %s %d %v", c.action, status, restriction, len(issues), err)
 		}
 	}
-	// No second approval is required (owner decision 2026-12-05): the HQ
-	// staff member with the decide permission decides directly.
-	if spec.Actions["APPROVE_ORGANIZATION"].RequiresApproval || spec.Actions["REJECT_ORGANIZATION"].RequiresApproval {
-		t.Fatal("final company decisions must not require a second approver")
+	if !spec.Actions["APPROVE_ORGANIZATION"].RequiresApproval || !spec.Actions["REJECT_ORGANIZATION"].RequiresApproval {
+		t.Fatal("final company decisions must require a second approver")
 	}
 	if _, _, _, err := OrganizationDecision(admincommand.Execution{Command: admincommand.Command{Action: "APPROVE_CASE"}}); err != admincommand.ErrRejected {
 		t.Fatal("a vendor action must not decide a company")
 	}
-	// HQ permissions, not native grants or approvals, separate the steps.
+	// Deciding is stronger than reviewing through the HQ approval the
+	// dictionary requires, not a native grant.
 	if spec.Actions["START_ORGANIZATION_REVIEW"].RequiresApproval {
 		t.Fatal("starting a review must not need an approval")
 	}

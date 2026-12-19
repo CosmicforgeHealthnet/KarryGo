@@ -156,8 +156,8 @@ func TestOwnerCommandDictionaryRejectsUnknownActionsParamsAndUnboundApproval(t *
 	spec, _ := ForOwner("customer-service")
 	now := time.Now()
 	base := Command{ContractVersion: spec.Contract, OperationID: uuid.NewString(), SubjectKind: "customers", SubjectID: "c-1", Action: "RESTRICT_ACCOUNT", IdempotencyKey: "k-1", ReasonCode: "FRAUD_REVIEW", Params: map[string]string{"restriction": "LOGIN_BLOCKED"}, RequestedAt: now}
-	if _, err := base.Validate(spec, now); err != nil {
-		t.Fatal("action refused without a second approval", err)
+	if _, err := base.Validate(spec, now); !errors.Is(err, ErrInvalid) {
+		t.Fatal("approval-required action accepted without approval", err)
 	}
 	for name, mutate := range map[string]func(*Command){
 		"generic state setter": func(c *Command) { c.Action = "SET_STATE" },
@@ -381,10 +381,8 @@ func TestTextBlockParamCarriesBoundedMultiLineDocuments(t *testing.T) {
 			t.Fatalf("%s declares %d params", name, len(action.Params))
 		}
 	}
-	for _, name := range []string{"ACTIVATE_CAMPAIGN", "SCHEDULE_CAMPAIGN", "END_CAMPAIGN", "INCREASE_CAMPAIGN_BUDGET", "PAUSE_CAMPAIGN"} {
-		if spec.Actions[name].RequiresApproval {
-			t.Fatalf("campaign action %s requires a second approval", name)
-		}
+	if !spec.Actions["ACTIVATE_CAMPAIGN"].RequiresApproval || !spec.Actions["SCHEDULE_CAMPAIGN"].RequiresApproval || !spec.Actions["END_CAMPAIGN"].RequiresApproval || !spec.Actions["INCREASE_CAMPAIGN_BUDGET"].RequiresApproval || spec.Actions["PAUSE_CAMPAIGN"].RequiresApproval {
+		t.Fatal("campaign approval declarations changed")
 	}
 }
 

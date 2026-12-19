@@ -141,10 +141,7 @@ func (i Intent) Validate(now time.Time) error {
 			return ErrInvalid
 		}
 	}
-	// No second approval is required (owner decision 2026-12-05): the HQ staff
-	// member holding the permission submits directly. Carried approvals must
-	// still be well formed and decided by someone other than the requester.
-	if len(i.Approvals) > 4 {
+	if len(i.Approvals) == 0 || len(i.Approvals) > 4 {
 		return ErrInvalid
 	}
 	approvers := map[string]bool{}
