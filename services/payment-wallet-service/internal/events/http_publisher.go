@@ -3,6 +3,7 @@ package events
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,10 @@ import (
 
 	"cosmicforge/logistics/shared/go/serviceauth"
 )
+
+// Fleet acknowledges same-payload duplicates with 200. Its 409 is a
+// different payload for an existing event identity.
+var errConsumerConflict = errors.New("outbox: consumer returned http_409")
 
 // HTTPPublisher delivers the already-versioned envelope to Fleet using the
 // shared service HMAC contract. Redelivery reuses the same event ID and body.
@@ -30,7 +35,13 @@ func NewHTTPPublisher(baseURL, path, serviceName string, secret []byte, timeout 
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
-	return &HTTPPublisher{baseURL: strings.TrimRight(baseURL, "/"), path: path, serviceName: serviceName, secret: secret, client: &http.Client{Timeout: timeout}}, nil
+	client := &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	return &HTTPPublisher{baseURL: strings.TrimRight(baseURL, "/"), path: path, serviceName: serviceName, secret: secret, client: client}, nil
 }
 
 func (p *HTTPPublisher) Publish(ctx context.Context, record OutboxRecord) error {
@@ -50,8 +61,11 @@ func (p *HTTPPublisher) Publish(ctx context.Context, record OutboxRecord) error 
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
-	if resp.StatusCode == http.StatusConflict || (resp.StatusCode >= 200 && resp.StatusCode < 300) {
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return nil
+	}
+	if resp.StatusCode == http.StatusConflict {
+		return errConsumerConflict
 	}
 	return fmt.Errorf("outbox: consumer returned http_%d", resp.StatusCode)
 }
