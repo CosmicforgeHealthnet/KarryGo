@@ -103,7 +103,11 @@ class _ChatTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         child: Row(
           children: [
-            ChatAvatar(name: thread.counterpartName, size: 48),
+            ChatAvatar(
+              name: thread.counterpartName,
+              photoUrl: thread.counterpartPhotoUrl,
+              size: 48,
+            ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -113,7 +117,7 @@ class _ChatTile extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          thread.counterpartName,
+                          thread.displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

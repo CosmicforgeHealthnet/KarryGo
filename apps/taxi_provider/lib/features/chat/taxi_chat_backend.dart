@@ -82,6 +82,7 @@ class TaxiChatBackend implements ChatBackend {
       closeReason: j['close_reason'] as String?,
       counterpartUserId: extras.counterpartUserId,
       supportNames: extras.supportNames,
+      counterpartPhotoUrl: j['counterpart_photo_url'] as String?,
     );
   }
 }

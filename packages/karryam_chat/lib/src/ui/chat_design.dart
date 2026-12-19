@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../chat_backend.dart';
 import '../state/chat_room_controller.dart';
 
 /// Chat's visual language, derived from the Karryam theme so light and dark
@@ -13,58 +14,83 @@ class ChatPalette {
   final ColorScheme scheme;
   final bool dark;
 
-  Color get canvas => dark ? ChatBrand.darkCanvas : const Color(0xFFF3F6F4);
+  /// A quiet, warm canvas: the bubbles carry the colour.
+  Color get canvas => dark ? const Color(0xFF111315) : const Color(0xFFF4F5F3);
+  Color get bar => dark ? const Color(0xFF1A1C1F) : Colors.white;
+
+  /// Your messages: solid brand colour with white text.
   Color get mineBubble =>
-      dark ? const Color(0xFF0F4A44) : const Color(0xFFD8F5F0);
-  Color get theirBubble => dark ? ChatBrand.darkRaised : Colors.white;
-  Color get ink => dark ? ChatBrand.darkText : ChatBrand.navy;
-  Color get muted => dark ? ChatBrand.darkMuted : const Color(0xFF6B7684);
-  Color get accent => dark ? const Color(0xFF64DBC9) : ChatBrand.tealInk;
+      dark ? const Color(0xFF0E6B5F) : const Color(0xFF0A7D70);
+  Color get mineInk => Colors.white;
+  Color get mineMuted => Colors.white.withValues(alpha: .72);
+  Color get theirBubble => dark ? const Color(0xFF24272B) : Colors.white;
+  Color get ink => dark ? const Color(0xFFF2F2F3) : const Color(0xFF111418);
+  Color get muted => dark ? const Color(0xFFA9ADB4) : const Color(0xFF6B7470);
+  Color get accent => dark ? const Color(0xFF45D7C4) : const Color(0xFF0A7D70);
+  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE4F3EF);
   Color get readTick =>
-      dark ? const Color(0xFF64DBC9) : const Color(0xFF00A891);
-  Color get hairline => dark ? ChatBrand.darkBorder : const Color(0xFFE3E8E5);
+      dark ? const Color(0xFF9FF0E3) : const Color(0xFFB8FFF2);
+  Color get hairline =>
+      dark ? const Color(0xFF2E3136) : const Color(0xFFE6E9E7);
+
+  /// Comfortable reading width on phones; never a wall of text on tablets.
+  double bubbleWidth(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    return (w * .78).clamp(0, 520).toDouble();
+  }
 }
 
-/// The customer's initials on a soft brand tone.
+/// The other side's photo or logo; their initials on a soft brand tone when
+/// there is none or it does not load.
 class ChatAvatar extends StatelessWidget {
-  const ChatAvatar({super.key, required this.name, this.size = 44});
+  const ChatAvatar({
+    super.key,
+    required this.name,
+    this.size = 44,
+    this.photoUrl,
+  });
   final String name;
   final double size;
+  final String? photoUrl;
 
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
-    final parts = name
+    final parts = chatDisplayName(name).name
         .trim()
         .split(RegExp(r'\s+'))
-        .where((s) => s.isNotEmpty)
+        .where((s) => s.isNotEmpty && RegExp(r'[A-Za-z0-9]').hasMatch(s[0]))
         .toList();
     final initials = parts.isEmpty
         ? '?'
-        : (parts.first[0] + (parts.length > 1 ? parts.last[0] : ''))
+        : (parts.first[0] + (parts.length > 1 ? parts[1][0] : ''))
               .toUpperCase();
-    return Container(
+    final fallback = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: p.dark
-              ? const [Color(0xFF1E3A47), Color(0xFF15555A)]
-              : const [Color(0xFFE6F9F6), Color(0xFFC9EFE8)],
-        ),
-      ),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: p.tint),
       child: Text(
         initials,
         style: TextStyle(
           color: p.accent,
           fontWeight: FontWeight.w700,
           fontSize: size * 0.36,
-          letterSpacing: 0.4,
+          letterSpacing: 0.2,
         ),
+      ),
+    );
+    final url = photoUrl?.trim() ?? '';
+    if (!url.startsWith('http')) return fallback;
+    return ClipOval(
+      child: Image.network(
+        url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+        frameBuilder: (_, child, frame, sync) =>
+            frame == null && !sync ? fallback : child,
       ),
     );
   }
@@ -72,9 +98,12 @@ class ChatAvatar extends StatelessWidget {
 
 /// Sent, delivered or read.
 class TickIcon extends StatelessWidget {
-  const TickIcon(this.tick, {super.key, this.size = 15});
+  const TickIcon(this.tick, {super.key, this.size = 15, this.onBrand = false});
   final Tick tick;
   final double size;
+
+  /// Drawn on your own (brand-coloured) bubble.
+  final bool onBrand;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +111,9 @@ class TickIcon extends StatelessWidget {
     return Icon(
       tick == Tick.sent ? Icons.done_rounded : Icons.done_all_rounded,
       size: size,
-      color: tick == Tick.read ? p.readTick : p.muted,
+      color: tick == Tick.read
+          ? (onBrand ? p.readTick : p.accent)
+          : (onBrand ? p.mineMuted : p.muted),
       semanticLabel: switch (tick) {
         Tick.sent => 'Sent',
         Tick.delivered => 'Delivered',

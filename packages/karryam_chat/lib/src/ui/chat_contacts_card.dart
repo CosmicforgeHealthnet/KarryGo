@@ -86,14 +86,18 @@ class _ContactRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          ChatAvatar(name: thread.counterpartName, size: 40),
+          ChatAvatar(
+            name: thread.counterpartName,
+            photoUrl: thread.counterpartPhotoUrl,
+            size: 40,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  thread.counterpartName,
+                  thread.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

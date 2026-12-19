@@ -302,7 +302,7 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
                     icon: Icon(
                       playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       size: 30,
-                      color: p.accent,
+                      color: widget.mine ? p.mineInk : p.accent,
                     ),
                     onPressed: _toggle,
                   ),
@@ -319,9 +319,10 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
                       enabledThumbRadius: 6,
                     ),
                     overlayShape: SliderComponentShape.noOverlay,
-                    activeTrackColor: p.accent,
-                    inactiveTrackColor: p.muted.withValues(alpha: 0.3),
-                    thumbColor: p.accent,
+                    activeTrackColor: widget.mine ? p.mineInk : p.accent,
+                    inactiveTrackColor: (widget.mine ? p.mineMuted : p.muted)
+                        .withValues(alpha: 0.3),
+                    thumbColor: widget.mine ? p.mineInk : p.accent,
                   ),
                   child: Slider(
                     value: progress,
@@ -342,7 +343,7 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
                   ),
                   style: TextStyle(
                     fontSize: 11,
-                    color: p.muted,
+                    color: widget.mine ? p.mineMuted : p.muted,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),

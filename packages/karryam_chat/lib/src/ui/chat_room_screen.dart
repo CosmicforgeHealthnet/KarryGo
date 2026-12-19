@@ -96,42 +96,56 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
+    final t = widget.thread;
+    final place = t.displayPlace;
     final subtitle = c.otherTyping
         ? 'typing…'
-        : (c.canSend ? widget.thread.title : '${widget.thread.title} · ended');
+        : [?place, t.title, if (!c.canSend) 'Ended'].join(' · ');
     return Scaffold(
       backgroundColor: p.canvas,
       appBar: AppBar(
-        backgroundColor: p.dark ? const Color(0xFF131C25) : Colors.white,
+        backgroundColor: p.bar,
         surfaceTintColor: Colors.transparent,
-        elevation: 0.5,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         titleSpacing: 0,
+        toolbarHeight: 64,
+        shape: Border(bottom: BorderSide(color: p.hairline)),
+        iconTheme: IconThemeData(color: p.ink),
         title: Row(
           children: [
-            ChatAvatar(name: widget.thread.counterpartName, size: 38),
+            ChatAvatar(
+              name: t.counterpartName,
+              photoUrl: t.counterpartPhotoUrl,
+              size: 42,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    widget.thread.counterpartName,
+                    t.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: p.ink,
-                      fontSize: 16,
+                      fontSize: 16.5,
                       fontWeight: FontWeight.w700,
+                      letterSpacing: -.2,
                     ),
                   ),
+                  const SizedBox(height: 1),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
                     child: Text(
                       subtitle,
                       key: ValueKey(subtitle),
                       maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 12.5,
                         color: c.otherTyping ? p.accent : p.muted,
                         fontWeight: c.otherTyping
                             ? FontWeight.w600
@@ -146,25 +160,38 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         ),
         actions: [
           if (c.canCall && widget.hub.calls != null)
-            IconButton(
-              tooltip: 'Voice call',
-              icon: Icon(Icons.call_outlined, color: p.accent),
-              onPressed: _call,
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: IconButton(
+                tooltip: 'Voice call',
+                style: IconButton.styleFrom(
+                  backgroundColor: p.tint,
+                  fixedSize: const Size(42, 42),
+                ),
+                icon: Icon(Icons.call_rounded, color: p.accent, size: 21),
+                onPressed: _call,
+              ),
             ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 8),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(child: _messages(p)),
-          if (c.canSend)
-            _Composer(controller: c)
-          else
-            _ReadOnlyBar(
-              cancelled: widget.thread.closeReason == 'CANCELLED',
-              copy: widget.hub.copy,
-            ),
-        ],
+      // On tablets the conversation keeps a readable column.
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            children: [
+              Expanded(child: _messages(p)),
+              if (c.canSend)
+                _Composer(controller: c)
+              else
+                _ReadOnlyBar(
+                  cancelled: t.closeReason == 'CANCELLED',
+                  copy: widget.hub.copy,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -184,7 +211,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     final items = _items();
     if (items.isEmpty) {
       return _EmptyRoom(
-        name: widget.thread.counterpartName,
+        name: widget.thread.displayName,
         open: c.canSend,
         copy: widget.hub.copy,
       );
@@ -192,7 +219,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     return ListView.builder(
       controller: _scroll,
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       itemCount: items.length + (c.loadingOlder ? 1 : 0),
       itemBuilder: (context, i) {
         if (i == items.length) {
@@ -298,22 +325,13 @@ class _DaySeparator extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 14),
       child: Center(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
-            color: p.dark ? KarryamChatColors.pillDark : Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            boxShadow: p.dark
-                ? null
-                : const [
-                    BoxShadow(
-                      color: Color(0x0F0B1F44),
-                      blurRadius: 6,
-                      offset: Offset(0, 1),
-                    ),
-                  ],
+            color: p.ink.withValues(alpha: p.dark ? .10 : .06),
+            borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
             label,
@@ -423,8 +441,10 @@ class _Bubble extends StatelessWidget {
         : message.text;
     final reply = controller.byId(message.replyToId);
     final support = mine ? null : controller.supportName(message);
-    const r = Radius.circular(18);
+    const r = Radius.circular(20);
     const tight = Radius.circular(6);
+    final ink = mine ? p.mineInk : p.ink;
+    final soft = mine ? p.mineMuted : p.muted;
     final radius = BorderRadius.only(
       topLeft: !mine && !firstOfGroup ? tight : r,
       topRight: mine && !firstOfGroup ? tight : r,
@@ -436,40 +456,38 @@ class _Bubble extends StatelessWidget {
       children: [
         Text(
           chatClock(message.createdAt),
-          style: TextStyle(fontSize: 11, color: p.muted),
+          style: TextStyle(fontSize: 10.5, color: soft),
         ),
         if (mine) ...[
-          const SizedBox(width: 4),
-          TickIcon(controller.tickFor(message)),
+          const SizedBox(width: 3),
+          TickIcon(controller.tickFor(message), size: 14, onBrand: true),
         ],
       ],
     );
     return Padding(
       padding: EdgeInsets.only(
-        top: firstOfGroup ? 6 : 1.5,
+        top: firstOfGroup ? 8 : 2,
         bottom: lastOfGroup ? 2 : 0,
       ),
       child: Align(
         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
         child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-          ),
+          constraints: BoxConstraints(maxWidth: p.bubbleWidth(context)),
           child: GestureDetector(
             onLongPress: () => _actions(context),
             child: Container(
               padding: isPhoto
                   ? const EdgeInsets.all(4)
-                  : const EdgeInsets.fromLTRB(12, 8, 10, 6),
+                  : const EdgeInsets.fromLTRB(14, 9, 12, 7),
               decoration: BoxDecoration(
                 color: mine ? p.mineBubble : p.theirBubble,
                 borderRadius: radius,
-                boxShadow: p.dark
+                boxShadow: p.dark || mine
                     ? null
                     : const [
                         BoxShadow(
-                          color: Color(0x0D0B1F44),
-                          blurRadius: 3,
+                          color: Color(0x0F000000),
+                          blurRadius: 6,
                           offset: Offset(0, 1),
                         ),
                       ],
@@ -481,7 +499,11 @@ class _Bubble extends StatelessWidget {
                   if (support != null && firstOfGroup)
                     _SupportLabel(name: support, padded: isPhoto),
                   if (reply != null)
-                    _ReplyQuote(controller: controller, message: reply),
+                    _ReplyQuote(
+                      controller: controller,
+                      message: reply,
+                      onBrand: mine,
+                    ),
                   if (isPhoto)
                     ChatPhoto(
                       controller: controller,
@@ -510,9 +532,9 @@ class _Bubble extends StatelessWidget {
                       child: Text(
                         caption,
                         style: TextStyle(
-                          color: p.ink,
+                          color: ink,
                           fontSize: 15.5,
-                          height: 1.32,
+                          height: 1.35,
                         ),
                       ),
                     ),
@@ -574,10 +596,14 @@ class _ReplyQuote extends StatelessWidget {
     required this.controller,
     required this.message,
     this.onClose,
+    this.onBrand = false,
   });
   final ChatRoomController controller;
   final ChatMessage message;
   final VoidCallback? onClose;
+
+  /// Inside your own (brand-coloured) bubble.
+  final bool onBrand;
 
   @override
   Widget build(BuildContext context) {
@@ -589,9 +615,13 @@ class _ReplyQuote extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
       decoration: BoxDecoration(
-        color: p.ink.withValues(alpha: 0.05),
+        color: onBrand
+            ? Colors.white.withValues(alpha: .14)
+            : p.ink.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(10),
-        border: Border(left: BorderSide(color: p.accent, width: 3)),
+        border: Border(
+          left: BorderSide(color: onBrand ? p.mineInk : p.accent, width: 3),
+        ),
       ),
       child: Row(
         children: [
@@ -602,7 +632,7 @@ class _ReplyQuote extends StatelessWidget {
                 Text(
                   controller.senderName(message),
                   style: TextStyle(
-                    color: p.accent,
+                    color: onBrand ? p.mineInk : p.accent,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -612,7 +642,10 @@ class _ReplyQuote extends StatelessWidget {
                   previewText(message.text, kind),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: p.muted, fontSize: 13),
+                  style: TextStyle(
+                    color: onBrand ? p.mineMuted : p.muted,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
@@ -651,17 +684,15 @@ class _PendingBubble extends StatelessWidget {
         child: GestureDetector(
           onTap: failed ? () => _failedMenu(context) : null,
           child: Opacity(
-            opacity: failed ? 1 : 0.78,
+            opacity: failed ? 1 : 0.85,
             child: Container(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-              ),
+              constraints: BoxConstraints(maxWidth: p.bubbleWidth(context)),
               padding: photo
                   ? const EdgeInsets.all(4)
-                  : const EdgeInsets.fromLTRB(12, 8, 10, 6),
+                  : const EdgeInsets.fromLTRB(14, 9, 12, 7),
               decoration: BoxDecoration(
                 color: p.mineBubble,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(20),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -680,11 +711,11 @@ class _PendingBubble extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.mic_rounded, color: p.accent, size: 18),
+                        Icon(Icons.mic_rounded, color: p.mineInk, size: 18),
                         const SizedBox(width: 6),
                         Text(
                           'Voice message · ${durationLabel(message.durationMs ?? 0)}',
-                          style: TextStyle(color: p.ink),
+                          style: TextStyle(color: p.mineInk),
                         ),
                       ],
                     )
@@ -692,9 +723,9 @@ class _PendingBubble extends StatelessWidget {
                     Text(
                       message.text,
                       style: TextStyle(
-                        color: p.ink,
+                        color: p.mineInk,
                         fontSize: 15.5,
-                        height: 1.32,
+                        height: 1.35,
                       ),
                     ),
                   const SizedBox(height: 3),
@@ -705,18 +736,23 @@ class _PendingBubble extends StatelessWidget {
                         Icon(
                           Icons.error_outline_rounded,
                           size: 14,
-                          color: Theme.of(context).colorScheme.error,
+                          color: p.mineInk,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           'Not sent · tap to retry',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Theme.of(context).colorScheme.error,
+                            fontWeight: FontWeight.w600,
+                            color: p.mineInk,
                           ),
                         ),
                       ] else
-                        Icon(Icons.schedule_rounded, size: 13, color: p.muted),
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 13,
+                          color: p.mineMuted,
+                        ),
                     ],
                   ),
                 ],
@@ -895,29 +931,61 @@ class _EmptyRoom extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ChatAvatar(name: name, size: 64),
-            const SizedBox(height: 16),
-            Text(
-              name,
-              style: TextStyle(
-                color: p.ink,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(36, 24, 36, 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: p.tint,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        open
+                            ? Icons.waving_hand_outlined
+                            : Icons.chat_bubble_outline_rounded,
+                        size: 32,
+                        color: p.accent,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      open ? 'Say hello to $name' : 'No messages',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: p.ink,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.2,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      open
+                          ? copy.privacyNote
+                          : 'This chat closed without any messages.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: p.muted,
+                        fontSize: 14,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              open ? copy.privacyNote : 'This chat has no messages.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: p.muted, fontSize: 13.5, height: 1.4),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -933,24 +1001,45 @@ class _ReadOnlyBar extends StatelessWidget {
     final p = ChatPalette.of(context);
     return SafeArea(
       top: false,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-        decoration: BoxDecoration(
-          color: p.dark ? const Color(0xFF131C25) : Colors.white,
-          border: Border(top: BorderSide(color: p.hairline)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.lock_outline_rounded, size: 18, color: p.muted),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                cancelled ? copy.cancelledNote : copy.completedNote,
-                style: TextStyle(color: p.muted, fontSize: 13, height: 1.35),
+      minimum: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+          decoration: BoxDecoration(
+            color: p.bar,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: p.hairline),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: p.ink.withValues(alpha: p.dark ? .10 : .05),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.lock_outline_rounded,
+                  size: 18,
+                  color: p.muted,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  cancelled ? copy.cancelledNote : copy.completedNote,
+                  style: TextStyle(
+                    color: p.muted,
+                    fontSize: 13.5,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1069,7 +1158,7 @@ class _ComposerState extends State<_Composer> {
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
     final c = widget.controller;
-    final surface = p.dark ? const Color(0xFF131C25) : Colors.white;
+    final surface = p.bar;
     return SafeArea(
       top: false,
       child: Container(
@@ -1110,9 +1199,10 @@ class _ComposerState extends State<_Composer> {
                     child: Container(
                       decoration: BoxDecoration(
                         color: p.dark
-                            ? KarryamChatColors.fieldDark
-                            : const Color(0xFFF2F5F3),
-                        borderRadius: BorderRadius.circular(22),
+                            ? const Color(0xFF24272B)
+                            : const Color(0xFFF4F5F3),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: p.hairline),
                       ),
                       child: TextField(
                         controller: _text,
@@ -1230,7 +1320,7 @@ class _SendButton extends StatelessWidget {
       _SendMode.stopRecording => Icons.send_rounded,
     };
     return Material(
-      color: p.accent,
+      color: p.mineBubble,
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -1250,7 +1340,7 @@ class _SendButton extends StatelessWidget {
               icon,
               key: ValueKey(icon),
               size: 21,
-              color: p.dark ? const Color(0xFF06231F) : Colors.white,
+              color: Colors.white,
               semanticLabel: mode == _SendMode.record
                   ? 'Record a voice message'
                   : 'Send',
@@ -1367,17 +1457,9 @@ class _CallLogRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: p.dark ? KarryamChatColors.pillDark : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: p.dark
-                ? null
-                : const [
-                    BoxShadow(
-                      color: Color(0x0F0B1F44),
-                      blurRadius: 6,
-                      offset: Offset(0, 1),
-                    ),
-                  ],
+            color: p.theirBubble,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: p.hairline),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

@@ -226,7 +226,7 @@ class CallController extends ChangeNotifier {
     if (busy) return;
     phase = CallPhase.outgoing;
     remoteRinging = false;
-    peerName = thread.counterpartName;
+    peerName = thread.displayName;
     endedReason = null;
     muted = false;
     notifyListeners();

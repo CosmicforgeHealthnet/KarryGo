@@ -19,6 +19,7 @@ class DriverContact extends StatelessWidget {
   /// is attached.
   final String? reference;
   final Widget fallback;
+
   /// The full-width button label; null shows compact chat and call icons.
   final String? label;
 

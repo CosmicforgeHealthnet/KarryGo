@@ -91,7 +91,7 @@ class ChatRoomController extends ChangeNotifier {
 
   /// Who sent [m], as shown above a quote.
   String senderName(ChatMessage m) =>
-      mine(m) ? 'You' : supportName(m) ?? thread.counterpartName;
+      mine(m) ? 'You' : supportName(m) ?? thread.displayName;
 
   /// Whether [principal] is the other side (not this account, not support).
   bool _isCounterpart(Object? principal) {

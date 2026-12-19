@@ -83,6 +83,7 @@ class VendorChatBackend implements ChatBackend {
     closeReason: j['close_reason'] as String?,
     counterpartUserId: ChatThread.supportFromJson(j).counterpartUserId,
     supportNames: ChatThread.supportFromJson(j).supportNames,
+    counterpartPhotoUrl: j['counterpart_photo_url'] as String?,
   );
 }
 
@@ -179,6 +180,7 @@ class VendorRiderChatBackend implements ChatBackend {
       closeReason: j['close_reason'] as String?,
       counterpartUserId: ChatThread.supportFromJson(j).counterpartUserId,
       supportNames: ChatThread.supportFromJson(j).supportNames,
+      counterpartPhotoUrl: j['counterpart_photo_url'] as String?,
     );
   }
 }

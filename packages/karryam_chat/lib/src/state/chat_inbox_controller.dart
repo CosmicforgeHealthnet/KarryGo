@@ -221,7 +221,7 @@ class ChatInboxController extends ChangeNotifier with WidgetsBindingObserver {
     _alerts.add(
       ChatAlert(
         thread: thread,
-        from: thread.supportNames[m.senderId] ?? thread.counterpartName,
+        from: thread.supportNames[m.senderId] ?? thread.displayName,
         text: m.text,
       ),
     );

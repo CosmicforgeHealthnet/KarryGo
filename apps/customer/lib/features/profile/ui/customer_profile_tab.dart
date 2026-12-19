@@ -2,8 +2,8 @@ import 'package:karryam_chat/karryam_chat.dart';
 import '../../../shared/design/customer_colors.dart';
 import 'customer_appearance_screen.dart';
 import 'profile_design.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
-
 
 import '../../../shared/design/customer_journey.dart';
 import '../../../shared/design/customer_icons.dart';
@@ -253,31 +253,31 @@ class CustomerProfileTab extends StatelessWidget {
         // Same shape as Sign out, filled with a soft red: clearly a
         // destructive action without shouting.
         FilledButton.icon(
-        onPressed: () async {
-          final confirmed = await showJourneyConfirm(
-            context,
-            title: 'Delete your account?',
-            message:
-                'Your profile, saved places and contacts will be removed and you will be signed out. Past trips are kept for our records. This cannot be undone.',
-            action: 'Delete account',
-            destructive: true,
-          );
-          if (confirmed != true || !context.mounted) return;
-          await ChatHubScope.maybeOf(context)?.hangUpCalls();
-          try {
-            await api.deleteAccount(accessToken: session.accessToken);
-            controller.logout();
-          } catch (_) {
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'We could not delete your account. Please try again.',
-                ),
-              ),
+          onPressed: () async {
+            final confirmed = await showJourneyConfirm(
+              context,
+              title: 'Delete your account?',
+              message:
+                  'Your profile, saved places and contacts will be removed and you will be signed out. Past trips are kept for our records. This cannot be undone.',
+              action: 'Delete account',
+              destructive: true,
             );
-          }
-        },
+            if (confirmed != true || !context.mounted) return;
+            await ChatHubScope.maybeOf(context)?.hangUpCalls();
+            try {
+              await api.deleteAccount(accessToken: session.accessToken);
+              controller.logout();
+            } catch (_) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'We could not delete your account. Please try again.',
+                  ),
+                ),
+              );
+            }
+          },
           icon: const Icon(Icons.delete_outline_rounded, size: 20),
           label: const Text('Delete account'),
           style: FilledButton.styleFrom(
@@ -298,6 +298,30 @@ class CustomerProfileTab extends StatelessWidget {
             ),
           ),
         ),
+        // Test builds only: start again from the introduction. Never in a
+        // store build.
+        if (!kReleaseMode) ...[
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: () async {
+              final confirmed = await showJourneyConfirm(
+                context,
+                title: 'Reset the app?',
+                message:
+                    'You will be signed out and the app will start again from the introduction, like a new install. Your account is not changed.',
+                action: 'Reset app',
+              );
+              if (confirmed != true || !context.mounted) return;
+              await ChatHubScope.maybeOf(context)?.hangUpCalls();
+              await controller.resetApp();
+            },
+            icon: const Icon(Icons.restart_alt_rounded, size: 20),
+            label: const Text('Reset app (test builds only)'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
       ],
     ),

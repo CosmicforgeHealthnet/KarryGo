@@ -323,7 +323,8 @@ class CustomerAuthController extends ChangeNotifier {
 
   /// Optional invite code typed on sign-up. Only counts for a new account.
   String get referralCode => _referralCode;
-  void setReferralCode(String value) => _referralCode = value.trim().toUpperCase();
+  void setReferralCode(String value) =>
+      _referralCode = value.trim().toUpperCase();
 
   Future<void> startAuth({
     required CustomerAuthIdentifierType type,
@@ -691,6 +692,25 @@ class CustomerAuthController extends ChangeNotifier {
       await _sessionStore.clearSession();
       _setState(const CustomerAuthState(status: CustomerAuthStatus.phoneEntry));
     }
+  }
+
+  /// Test builds only: signs out, forgets the introduction and starts the
+  /// app from the very first screen, as on a fresh install.
+  Future<void> resetApp() async {
+    final refreshToken = _state.session?.refreshToken;
+    try {
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await _api.logout(refreshToken: refreshToken);
+      }
+    } catch (_) {
+      // Reset locally even when the server cannot be reached.
+    }
+    await _sessionStore.clearSession();
+    _introSeen = false;
+    try {
+      await _introStorage.delete(key: 'customer.introduction.seen');
+    } catch (_) {}
+    _setState(const CustomerAuthState(status: CustomerAuthStatus.onboarding));
   }
 
   Future<void> clearAndRestart() async {

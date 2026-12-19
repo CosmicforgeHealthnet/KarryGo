@@ -40,6 +40,7 @@ class ChatThread {
     this.closeReason,
     this.counterpartUserId = '',
     this.supportNames = const {},
+    this.counterpartPhotoUrl,
   });
 
   /// Reads the `counterpart_user_id` and `support` fields every Karryam
@@ -76,6 +77,31 @@ class ChatThread {
   final Map<String, String> supportNames;
 
   bool get open => state == 'OPEN';
+
+  /// The other side's photo or logo, when their service sends one.
+  final String? counterpartPhotoUrl;
+
+  /// The name to show, with a repeated business name removed:
+  /// "Mama Put - Mama Put - Lekki" reads "Mama Put - Lekki".
+  String get displayName => chatDisplayName(counterpartName).name;
+
+  /// The branch part of a business name ("Lekki"), when there is one.
+  String? get displayPlace => chatDisplayName(counterpartName).place;
+}
+
+/// Splits "Business - Business - Branch" into the business once and the
+/// branch, so a name never repeats.
+({String name, String? place}) chatDisplayName(String raw) {
+  final parts = <String>[];
+  for (final part in raw.split(' - ')) {
+    final t = part.trim();
+    if (t.isNotEmpty && !parts.any((p) => p.toLowerCase() == t.toLowerCase())) {
+      parts.add(t);
+    }
+  }
+  if (parts.isEmpty) return (name: raw.trim(), place: null);
+  if (parts.length == 1) return (name: parts.first, place: null);
+  return (name: parts.first, place: parts.sublist(1).join(' · '));
 }
 
 /// The app's own Karryam service, which checks who the person is and what
@@ -109,9 +135,9 @@ class ChatCopy {
     this.privacyNote =
         'Messages and calls stay inside Karryam. Phone numbers are never shared.',
     this.completedNote =
-        'This order is complete. The chat is read-only — contact support for help.',
+        'This order is complete, so the chat is now read-only.',
     this.cancelledNote =
-        'This order was cancelled. The chat is read-only — contact support for help.',
+        'This order was cancelled, so the chat is now read-only.',
     this.fallbackName = 'Karryam user',
     this.unavailable = 'Chat is connecting. Pull down to try again.',
   });
@@ -130,10 +156,8 @@ class ChatCopy {
     emptyList:
         'When you take a job, you can chat here with the customer, the vendor or your fleet.',
     startHint: 'Send a message',
-    completedNote:
-        'This delivery is complete. The chat is read-only — contact support for help.',
-    cancelledNote:
-        'This delivery was cancelled. The chat is read-only — contact support for help.',
+    completedNote: 'This delivery is complete, so the chat is now read-only.',
+    cancelledNote: 'This delivery was cancelled, so the chat is now read-only.',
     fallbackName: 'Karryam',
   );
 
