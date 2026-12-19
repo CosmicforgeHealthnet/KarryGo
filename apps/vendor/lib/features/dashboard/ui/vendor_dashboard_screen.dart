@@ -4,7 +4,6 @@ import '../../catalogue/state/catalogue_controller.dart';
 import '../../orders/ui/order_feedback_dialog.dart';
 import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
-import '../../settings/ui/settings_design.dart';
 import '../../settings/ui/settings_screen.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -14,7 +13,6 @@ import '../../../core/theme/vendor_theme.dart';
 import '../../onboarding/ui/business_onboarding_screen.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/dashboard_controller.dart';
-import 'dashboard_catalogue_banner.dart';
 import 'home_v2.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
@@ -28,6 +26,7 @@ import 'catalogue_overview.dart';
 import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
+import '../../finance/ui/bank_account_screen.dart';
 import '../../finance/ui/finance_panel.dart';
 
 class VendorDashboardScreen extends StatefulWidget {
@@ -65,7 +64,36 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   @override
   void initState() {
     super.initState();
-    unawaited(c.load());
+    unawaited(_loadHome());
+  }
+
+  /// Home also needs the catalogue (low stock, sold out, empty menu) and
+  /// whether a payout account exists.
+  Future<void> _loadHome() async {
+    await c.load();
+    if (!mounted) return;
+    unawaited(c.loadCatalogue());
+    unawaited(_checkPayout());
+  }
+
+  bool _payoutMissing = false;
+  Future<void> _checkPayout() async {
+    try {
+      final data =
+          (await widget.runtime.backend.financeApi.getFinanceBankAccounts())
+              .data;
+      final active = (data is List ? data : const [])
+          .map(jsonObject)
+          .where(
+            (b) => const {
+              'active',
+              'verified',
+            }.contains(b['status']?.toString().toLowerCase()),
+          );
+      if (mounted) setState(() => _payoutMissing = active.isEmpty);
+    } catch (_) {
+      // Unknown: say nothing rather than nag.
+    }
   }
 
   @override
@@ -90,7 +118,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   Future<void> _refresh() async {
     await c.load();
-    if (_tab == 2) await c.loadCatalogue();
+    await c.loadCatalogue();
+    unawaited(_checkPayout());
   }
 
   Future<void> _branches() async {
@@ -198,99 +227,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               constraints: const BoxConstraints(maxWidth: 600),
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
-                    child: Row(
-                      children: [
-                        V2BusinessAvatar(_businessName),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _businessName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -.3,
-                                ),
-                              ),
-                              if (c.branch != null)
-                                InkWell(
-                                  onTap: c.branches.length > 1
-                                      ? _branches
-                                      : null,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.location_on_rounded,
-                                        size: 17,
-                                        color: KarryamColors.teal.forInk(
-                                          context,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Flexible(
-                                        child: Text(
-                                          _branchShort,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            color: KarryamColors.indigo.forInk(
-                                              context,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      if (c.branches.length > 1)
-                                        Icon(
-                                          Icons.keyboard_arrow_down_rounded,
-                                          size: 20,
-                                          color: KarryamColors.teal.forInk(
-                                            context,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (widget.runtime.chat case final hub?)
-                          Container(
-                            margin: const EdgeInsets.only(right: 8),
-                            decoration: BoxDecoration(
-                              color: const Color(
-                                0xFFEFF3F6,
-                              ).forSurface(context),
-                              shape: BoxShape.circle,
-                            ),
-                            child: ChatHeaderButton(hub: hub),
-                          ),
-                        Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEFF3F6).forSurface(context),
-                            shape: BoxShape.circle,
-                          ),
-                          child: IconButton(
-                            onPressed: _activity,
-                            tooltip: 'Order activity',
-                            icon: Icon(
-                              Icons.notifications_none_rounded,
-                              color: KarryamColors.tealInk.forInk(context),
-                              size: 24,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _header(),
                   Expanded(
                     child: FadeTransition(
                       opacity: CurvedAnimation(
@@ -503,228 +440,320 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ? const [PremiumSkeleton(detail: true, rows: 3)]
       : _homeContent();
 
-  List<Widget> _homeContent() => [
-    if ({
-      'PENDING_VERIFICATION',
-      'PENDING_REVIEW',
-    }.contains(c.business['status']))
-      Padding(
-        padding: const EdgeInsets.only(bottom: 22),
-        child: Material(
-          color: Colors.white.forSurface(context),
-          borderRadius: BorderRadius.circular(24),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: _setup,
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: const Color(
-                    0xFFAE781E,
-                  ).forOutline(context).withValues(alpha: .25),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFAE781E).withValues(alpha: .12),
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Icon(
-                      Icons.fact_check_outlined,
-                      color: const Color(0xFFAE781E).forInk(context),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Business under review',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          'Prepare your catalogue while we review your business. Customer ordering becomes available after activation.',
-                          style: TextStyle(
-                            color: KarryamColors.gray.forInk(context),
-                            height: 1.5,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Text(
-                              'Track verification',
-                              style: TextStyle(
-                                color: KarryamColors.tealInk.forInk(context),
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 17,
-                              color: KarryamColors.tealInk.forInk(context),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+  List<Widget> _homeContent() {
+    final attention = _attention();
+    final catalogue = [...c.foodEntries, ...c.shopEntries];
+    return [
+      if (c.errors['business'] != null)
+        _notice(
+          'Business unavailable',
+          c.errors['business']!,
+          story: c.restricted.contains('business')
+              ? EmptyStory.restricted
+              : EmptyStory.unavailable,
+          Icons.info_outline,
+          error: true,
+          retry: _refresh,
         ),
-      ),
-    if (c.business['status'] == 'PAUSED')
-      Padding(
-        padding: const EdgeInsets.only(bottom: 18),
-        child: SettingsLink(
-          'Business paused',
-          Icons.pause_circle_outline,
-          color: Color(0xFF986013).forInk(context),
-          subtitle: 'Open your profile to resume.',
-          onTap: () async {
-            await Navigator.push(
-              context,
-              setupRoute<void>(
-                SettingsCollectionScreen(
-                  runtime: widget.runtime,
-                  kind: SettingsKind.profile,
-                ),
-              ),
-            );
-            await c.load();
-          },
+      if (c.errors['branches'] != null)
+        _notice(
+          'Branches unavailable',
+          c.errors['branches']!,
+          story: c.restricted.contains('branches')
+              ? EmptyStory.restricted
+              : EmptyStory.unavailable,
+          Icons.info_outline,
+          error: true,
+          retry: _refresh,
         ),
-      ),
-    if (c.errors['business'] != null)
-      _notice(
-        'Business unavailable',
-        c.errors['business']!,
-        story: c.restricted.contains('business')
-            ? EmptyStory.restricted
-            : EmptyStory.unavailable,
-        Icons.info_outline,
-        error: true,
-        retry: _refresh,
-      ),
-    if (c.errors['branches'] != null)
-      _notice(
-        'Branches unavailable',
-        c.errors['branches']!,
-        story: c.restricted.contains('branches')
-            ? EmptyStory.restricted
-            : EmptyStory.unavailable,
-        Icons.info_outline,
-        error: true,
-        retry: _refresh,
-      ),
-    if (c.branch != null)
-      V2OpenCard(runtime: widget.runtime, branch: c.branch!),
-    // New orders first: the one thing a vendor must never miss.
-    V2Title(
-      'New orders',
-      count: _new.length,
-      onViewAll: _new.length > 3 ? () => _ordersTab('Incoming') : null,
-    ),
-    _resource(
-      'orders',
-      _new.isEmpty
-          ? const V2NoLiveOrders()
-          : Column(
-              children: [
-                for (final order in _new.take(3))
-                  V2NewOrder(
-                    order: order,
-                    onOpen: () =>
-                        _orderDetails(order['vendor_order_id'].toString()),
-                    onAccept: () => _orderDetails(
-                      order['vendor_order_id'].toString(),
-                      start: 'accept',
-                    ),
-                    onDecline: () => _orderDetails(
-                      order['vendor_order_id'].toString(),
-                      start: 'reject',
-                    ),
-                  ),
-              ],
-            ),
-    ),
-    if (_working.isNotEmpty) ...[
+      // New orders and small tasks first: what needs the vendor now.
       V2Title(
-        'In progress',
-        count: _working.length,
-        onViewAll: _working.length > 4 ? () => _ordersTab('All') : null,
+        'Needs your attention',
+        onViewAll: _new.length > 3 ? () => _ordersTab('Incoming') : null,
+        action: 'All ${_new.length} new',
       ),
-      for (final order in _working.take(4))
-        V2LiveOrder(
-          runtime: widget.runtime,
-          order: order,
-          catalogue: [...c.foodEntries, ...c.shopEntries],
-          onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+      _resource(
+        'orders',
+        Column(
+          children: [
+            for (final order in _new.take(3))
+              V2NewOrder(
+                order: order,
+                onOpen: () =>
+                    _orderDetails(order['vendor_order_id'].toString()),
+                onAccept: () => _orderDetails(
+                  order['vendor_order_id'].toString(),
+                  start: 'accept',
+                ),
+                onDecline: () => _orderDetails(
+                  order['vendor_order_id'].toString(),
+                  start: 'reject',
+                ),
+              ),
+            if (attention.isNotEmpty)
+              V2AttentionCard(attention)
+            else if (_new.isEmpty)
+              const V2NoLiveOrders(),
+          ],
         ),
-    ],
-    const V2Title('Today'),
-    V2Stats(
-      runtime: widget.runtime,
-      orders: c.orders,
-      branchId: c.branchId,
-      onRating: c.branch == null ? null : _openReviews,
-    ),
-    const SizedBox(height: 10),
-    _resource(
-      'wallet',
-      V2Balance(
-        availableMinor: c.wallet['available_kobo'],
-        pendingMinor: c.wallet['pending_kobo'],
-        visible: widget.runtime.balancesVisible,
-        onToggle: widget.runtime.toggleBalances,
-        onWithdraw: () => _select(3),
       ),
-    ),
-    if (_lowStock().isNotEmpty) ...[
-      const SizedBox(height: 16),
-      _runningLow(_lowStock()),
-    ],
-    if (_recent.isNotEmpty) ...[
-      V2Title('Recent orders', onViewAll: () => _ordersTab('All')),
-      for (final order in _recent.take(3))
-        V2RecentOrder(
-          runtime: widget.runtime,
-          order: order,
-          catalogue: [...c.foodEntries, ...c.shopEntries],
-          onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+      const V2Title('Today'),
+      V2Stats(
+        runtime: widget.runtime,
+        orders: c.orders,
+        branchId: c.branchId,
+        onRating: c.branch == null ? null : _openReviews,
+      ),
+      if (_working.isNotEmpty) ...[
+        V2Title(
+          'In progress',
+          onViewAll: _working.length > 4 ? () => _ordersTab('All') : null,
         ),
-    ],
-    // Only while there is nothing to sell yet.
-    if (!c.loading &&
+        for (final order in _working.take(4))
+          V2LiveOrder(
+            runtime: widget.runtime,
+            order: order,
+            catalogue: catalogue,
+            onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+          ),
+      ],
+      if (_recent.isNotEmpty) ...[
+        V2Title('Recent orders', onViewAll: () => _ordersTab('All')),
+        for (final order in _recent.take(3))
+          V2RecentOrder(
+            runtime: widget.runtime,
+            order: order,
+            catalogue: catalogue,
+            onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+          ),
+      ],
+      const V2Title('Balance'),
+      _resource(
+        'wallet',
+        V2Balance(
+          availableMinor: c.wallet['available_kobo'],
+          pendingMinor: c.wallet['pending_kobo'],
+          visible: widget.runtime.balancesVisible,
+          onToggle: widget.runtime.toggleBalances,
+          onWithdraw: () => _select(3),
+        ),
+      ),
+      const SizedBox(height: 32),
+    ];
+  }
+
+  /// The small tasks for "Needs your attention", most important first.
+  /// Each appears only when it applies.
+  List<V2Attention> _attention() {
+    final status = c.business['status'];
+    final scheduled = c.orders.where(orderWaitingForSlot).toList()
+      ..sort(
+        (a, b) => (orderScheduledFor(a) ?? DateTime(0)).compareTo(
+          orderScheduledFor(b) ?? DateTime(0),
+        ),
+      );
+    final waiting = c.orders
+        .where(
+          (o) => const {
+            'SUBSTITUTION_REQUIRED',
+            'AWAITING_CUSTOMER',
+          }.contains(o['status']),
+        )
+        .length;
+    final low = _lowStock();
+    final soldOut = [
+      ...c.foodEntries,
+      ...c.shopEntries,
+    ].where((e) => e.status == 'Sold out').length;
+    final emptyCatalogue =
+        c.catalogueLoaded &&
         c.errors['capabilities'] == null &&
         (c.food || c.shop) &&
-        (c.food ? c.foodEntries.isEmpty : c.shopEntries.isEmpty)) ...[
-      const SizedBox(height: 18),
-      DashboardCatalogueBanner(
-        food: c.food,
-        onTap: () => _catalogueWorkspace(
-          c.food ? CatalogueKind.menus : CatalogueKind.products,
+        (c.food ? c.foodEntries.isEmpty : c.shopEntries.isEmpty);
+    String plural(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
+    final first = scheduled.isEmpty ? null : orderScheduledFor(scheduled.first);
+    return [
+      if (const {'PENDING_VERIFICATION', 'PENDING_REVIEW'}.contains(status))
+        V2Attention(
+          icon: Icons.fact_check_outlined,
+          title: 'Business under review',
+          subtitle: 'Prepare your menu while we check your details',
+          warning: true,
+          onTap: _setup,
+        ),
+      if (status == 'PAUSED')
+        V2Attention(
+          icon: Icons.pause_circle_outline_rounded,
+          title: 'Business paused',
+          subtitle: "Customers can't see you. Tap to resume",
+          warning: true,
+          onTap: _openProfile,
+        ),
+      if (waiting > 0)
+        V2Attention(
+          icon: Icons.hourglass_top_rounded,
+          title: '${plural(waiting, 'order')} waiting on customer',
+          subtitle: 'A replacement needs their answer',
+          warning: true,
+          onTap: () => _ordersTab('All'),
+        ),
+      if (scheduled.isNotEmpty)
+        V2Attention(
+          icon: Icons.event_outlined,
+          title: plural(scheduled.length, 'scheduled order'),
+          subtitle: first == null
+              ? null
+              : 'First for ${scheduleTimeLabel(first)}',
+          onTap: () => _ordersTab('All'),
+        ),
+      if (low.isNotEmpty)
+        V2Attention(
+          icon: Icons.inventory_2_outlined,
+          title: '${plural(low.length, 'item')} running low',
+          subtitle: low.take(3).map((e) => e.name).join(', '),
+          warning: true,
+          onTap: () => _select(2),
+        ),
+      if (soldOut > 0)
+        V2Attention(
+          icon: Icons.remove_shopping_cart_outlined,
+          title: '${plural(soldOut, 'item')} sold out',
+          subtitle: 'Turn them back on when you restock',
+          onTap: () => _select(2),
+        ),
+      if (_payoutMissing)
+        V2Attention(
+          icon: Icons.account_balance_outlined,
+          title: 'Add a payout account',
+          subtitle: 'You need one to withdraw your money',
+          onTap: _addPayout,
+        ),
+      if (emptyCatalogue)
+        V2Attention(
+          icon: Icons.add_circle_outline_rounded,
+          title: c.food ? 'Add your first menu item' : 'Add your first product',
+          subtitle: 'Customers can order once you have items',
+          onTap: () => _catalogueWorkspace(
+            c.food ? CatalogueKind.menus : CatalogueKind.products,
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _openProfile() async {
+    await Navigator.push(
+      context,
+      setupRoute<void>(
+        SettingsCollectionScreen(
+          runtime: widget.runtime,
+          kind: SettingsKind.profile,
         ),
       ),
-    ],
-    const SizedBox(height: 32),
-  ];
+    );
+    await c.load();
+  }
+
+  Future<void> _addPayout() async {
+    await Navigator.push(
+      context,
+      setupRoute<void>(BankAccountScreen(runtime: widget.runtime)),
+    );
+    await _checkPayout();
+  }
+
+  /// Greeting, business, open status and branch; chat and activity.
+  Widget _header() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 12, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          V2BusinessAvatar(_businessName),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  greeting(),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                Text(
+                  _businessName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (c.branch != null)
+                      V2OpenCard(runtime: widget.runtime, branch: c.branch!),
+                    if (c.branch != null)
+                      InkWell(
+                        onTap: c.branches.length > 1 ? _branches : null,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.storefront_outlined,
+                                size: 15,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  _branchShort,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              if (c.branches.length > 1)
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (widget.runtime.chat case final hub?) ChatHeaderButton(hub: hub),
+          IconButton(
+            onPressed: _activity,
+            tooltip: 'Order activity',
+            icon: Icon(
+              Icons.notifications_none_rounded,
+              color: scheme.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _ordersTab(String filter) {
     _filter = filter;
@@ -733,7 +762,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// Orders waiting for the vendor to accept or decline.
   List<JsonObject> get _new => c.orders
-      .where((o) => DashboardController.incoming.contains(o['status']))
+      .where(
+        (o) =>
+            DashboardController.incoming.contains(o['status']) &&
+            !orderWaitingForSlot(o),
+      )
       .toList();
 
   /// Accepted orders still being worked or waiting for the rider.
@@ -768,121 +801,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         ..sort(
           (a, b) => a.tone == b.tone ? 0 : (a.tone == EntryTone.out ? -1 : 1),
         );
-
-  Widget _runningLow(List<CatalogueItem> items) {
-    const amber = Color(0xFFB27318);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Material(
-        color: Colors.white.forSurface(context),
-        borderRadius: BorderRadius.circular(22),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _select(2),
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: amber.forOutline(context).withValues(alpha: .3),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: amber.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        Icons.inventory_2_outlined,
-                        color: amber.forInk(context),
-                        size: 21,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            items.length == 1
-                                ? '1 product needs restocking'
-                                : '${items.length} products need restocking',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            "Customers can't buy more than you have.",
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: KarryamColors.indigo.forInk(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: KarryamColors.tealInk.forInk(context),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                for (final item in items.take(3))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                        ),
-                        Text(
-                          item.status,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color:
-                                (item.tone == EntryTone.out
-                                        ? KarryamColors.error
-                                        : amber)
-                                    .forInk(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (items.length > 3)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      '+${items.length - 3} more',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: KarryamColors.indigo.forInk(context),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   bool _quickOpening = false;
 
