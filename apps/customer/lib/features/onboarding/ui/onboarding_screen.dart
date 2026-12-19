@@ -34,24 +34,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   static const _stories = [
     (
-      accent: 'Life,',
-      title: ' with\nless effort.',
-      description: 'More time for you.',
-      image: 'ribbon-everyday.png',
-    ),
-    (
-      accent: 'Need a ride?',
-      title: '\nLet\'s go.',
+      first: 'Need a ride?',
+      second: 'Let\'s go.',
       description: 'Book a ride when you\'re ready to head out.',
-      image: 'ribbon-ride.png',
+      image: 'intro-ride.jpg',
+      action: 'Explore more',
     ),
     (
-      accent: 'Sending',
-      title: '\nsomething?',
+      first: 'Life, with',
+      second: 'less effort.',
+      description: 'More time for you.',
+      image: 'intro-everyday.jpg',
+      action: 'See what you can do',
+    ),
+    (
+      first: 'Sending',
+      second: 'something?',
       description: 'Get your parcel on its way.',
-      image: 'ribbon-send.png',
+      image: 'intro-send.jpg',
+      action: 'Get started',
     ),
   ];
+
+  /// The intro's own colours: the same in light and dark mode, like the
+  /// photos they sit on.
+  static const _panel = Color(0xFF13223F);
+  static const _brightTeal = Color(0xFF00D1BC);
+
+  Duration _motion(int ms) =>
+      Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : ms);
+
+  void _next() {
+    if (_index == _stories.length - 1) {
+      _startSetup();
+    } else {
+      _pages.nextPage(duration: _motion(320), curve: Curves.easeInOutCubic);
+    }
+  }
 
   @override
   void dispose() {
@@ -203,237 +222,176 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value:
-        (Theme.of(context).brightness == Brightness.dark
-                ? SystemUiOverlayStyle.light
-                : SystemUiOverlayStyle.dark)
-            .copyWith(
-              statusBarColor: Colors.transparent,
-              systemNavigationBarColor: customerColor(context, _paper),
-            ),
+    value: _permissions
+        ? (Theme.of(context).brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark)
+              .copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: customerColor(context, _paper),
+              )
+        // The intro photos are bright teal: dark status icons on them, and
+        // a navy navigation bar under the panel.
+        : SystemUiOverlayStyle.dark.copyWith(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: _panel,
+            systemNavigationBarIconBrightness: Brightness.light,
+          ),
     child: Scaffold(
-      backgroundColor: customerColor(
-        context,
-        _paper,
-        role: CustomerColorRole.surface,
-      ),
+      backgroundColor: _permissions
+          ? customerColor(context, _paper, role: CustomerColorRole.surface)
+          : _panel,
       body: AnimatedSwitcher(
-        duration: Duration(
-          milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 320,
-        ),
+        duration: _motion(320),
         child: _permissions ? _permissionStage() : _introduction(),
       ),
     ),
   );
 
-  Widget _introduction() => SafeArea(
+  /// Photo on top, navy panel below, one button: the same on every slide.
+  Widget _introduction() => Stack(
     key: const ValueKey('introduction'),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SizedBox(
-                height: 52,
-                child: Stack(
-                  children: [
-                    Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: List.generate(
-                          3,
-                          (i) => Semantics(
-                            label: 'Introduction ${i + 1}',
-                            selected: i == _index,
-                            button: true,
-                            child: InkResponse(
-                              onTap: () => _pages.animateToPage(
-                                i,
-                                duration:
-                                    MediaQuery.disableAnimationsOf(context)
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 320),
-                                curve: Curves.easeInOutCubic,
-                              ),
-                              radius: 22,
-                              child: SizedBox(
-                                width: 24,
-                                height: 44,
-                                child: Center(
-                                  child: AnimatedContainer(
-                                    duration: Duration(
-                                      milliseconds:
-                                          MediaQuery.disableAnimationsOf(
-                                            context,
-                                          )
-                                          ? 0
-                                          : 160,
-                                    ),
-                                    width: i == _index ? 8 : 6,
-                                    height: i == _index ? 8 : 6,
-                                    decoration: BoxDecoration(
-                                      color: customerColor(
-                                        context,
-                                        i == _index
-                                            ? _teal
-                                            : const Color(0xFFD4DBD8),
-                                        role: CustomerColorRole.surface,
-                                      ),
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
+    children: [
+      PageView.builder(
+        key: const PageStorageKey('customer-introduction-pages'),
+        controller: _pages,
+        itemCount: _stories.length,
+        onPageChanged: (index) => setState(() => _index = index),
+        itemBuilder: (context, index) => _story(index),
+      ),
+      // Progress and Skip sit on the photo.
+      SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 52,
+          child: Stack(
+            children: [
+              Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(
+                    _stories.length,
+                    (i) => Semantics(
+                      label: 'Introduction ${i + 1}',
+                      selected: i == _index,
+                      button: true,
+                      child: InkResponse(
+                        onTap: () => _pages.animateToPage(
+                          i,
+                          duration: _motion(320),
+                          curve: Curves.easeInOutCubic,
+                        ),
+                        radius: 22,
+                        child: SizedBox(
+                          width: 34,
+                          height: 44,
+                          child: Center(
+                            child: AnimatedContainer(
+                              duration: _motion(200),
+                              width: 26,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: i == _index
+                                    ? _brightTeal
+                                    : Colors.white.withValues(alpha: .85),
+                                borderRadius: BorderRadius.circular(3),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: widget.controller.completeOnboarding,
-                        child: Text(
-                          'Skip',
-                          style: TextStyle(
-                            color: customerColor(
-                              context,
-                              _navy,
-                              role: CustomerColorRole.foreground,
-                            ),
-                            fontFamily: 'Inter',
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(
-              child: PageView.builder(
-                key: const PageStorageKey('customer-introduction-pages'),
-                controller: _pages,
-                itemCount: _stories.length,
-                onPageChanged: (index) => setState(() => _index = index),
-                itemBuilder: (context, index) => _story(index),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
-              child: Column(
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    height: MediaQuery.textScalerOf(context).scale(16) > 23
-                        ? 72
-                        : 58,
-                    child: FilledButton(
-                      onPressed: () {
-                        if (_index == _stories.length - 1) {
-                          _startSetup();
-                        } else {
-                          _pages.nextPage(
-                            duration: Duration(
-                              milliseconds:
-                                  MediaQuery.disableAnimationsOf(context)
-                                  ? 0
-                                  : 320,
-                            ),
-                            curve: Curves.easeInOutCubic,
-                          );
-                        }
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: customerColor(
-                          context,
-                          _teal,
-                          role: CustomerColorRole.surface,
-                        ),
-                        foregroundColor: customerColor(
-                          context,
-                          _navy,
-                          role: CustomerColorRole.button,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(29),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              switch (_index) {
-                                0 => 'See what you can do',
-                                1 => 'Explore more',
-                                _ => 'Get started',
-                              },
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: 16),
-                          Icon(Icons.arrow_forward, size: 21),
-                        ],
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-          ],
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: TextButton(
+                    onPressed: widget.controller.completeOnboarding,
+                    style: TextButton.styleFrom(foregroundColor: _navy),
+                    child: const Text(
+                      'Skip',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
+      // One button for every slide, pinned to the bottom of the panel.
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: MediaQuery.textScalerOf(context).scale(16) > 23
+                      ? 72
+                      : 58,
+                  child: FilledButton(
+                    onPressed: _next,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _brightTeal,
+                      foregroundColor: _navy,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 30),
+                          child: Text(
+                            _stories[_index].action,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const Align(
+                          alignment: Alignment.centerRight,
+                          child: Icon(Icons.arrow_forward_rounded, size: 24),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
   );
 
   Widget _story(int index) {
     final story = _stories[index];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxHeight < 520;
-        final largeText = MediaQuery.textScalerOf(context).scale(16) > 23;
-        final heading = Padding(
-          padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: story.accent,
-                  style: TextStyle(
-                    color: customerColor(
-                      context,
-                      _teal,
-                      role: CustomerColorRole.foreground,
-                    ),
-                  ),
-                ),
-                TextSpan(text: story.title),
-              ],
-            ),
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: compact ? 39 : 49,
-              height: 1.04,
-              letterSpacing: -1.8,
-              fontWeight: FontWeight.w700,
-              color: customerColor(
-                context,
-                _navy,
-                role: CustomerColorRole.foreground,
-              ),
-            ),
-          ),
-        );
-        final art = AnimatedBuilder(
+        final compact = constraints.maxHeight < 640;
+        final photo = AnimatedBuilder(
           animation: _pages,
           builder: (context, child) {
             final page =
@@ -441,55 +399,85 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     _pages.position.hasContentDimensions
                 ? _pages.page ?? _index.toDouble()
                 : _index.toDouble();
+            // A gentle parallax: the photo moves a little slower than the page.
             final shift = MediaQuery.disableAnimationsOf(context)
                 ? 0.0
-                : (index - page).clamp(-1.0, 1.0) * 14;
+                : (index - page).clamp(-1.0, 1.0) * -40;
             return Transform.translate(offset: Offset(shift, 0), child: child);
           },
           child: Image.asset(
             'assets/onboarding/${story.image}',
-            fit: BoxFit.contain,
+            fit: BoxFit.cover,
             alignment: Alignment.center,
+            width: double.infinity,
+            height: double.infinity,
             excludeFromSemantics: true,
           ),
         );
         final copy = Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              story.description,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 15,
-                height: 1.5,
-                color: customerColor(
-                  context,
-                  _navy,
-                  role: CustomerColorRole.foreground,
+          padding: EdgeInsets.fromLTRB(28, compact ? 22 : 34, 28, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: '${story.first}\n'),
+                    TextSpan(
+                      text: story.second,
+                      style: const TextStyle(color: _brightTeal),
+                    ),
+                  ],
+                ),
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: compact ? 32 : 38,
+                  height: 1.12,
+                  letterSpacing: -1,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
                 ),
               ),
-            ),
+              const SizedBox(height: 14),
+              Text(
+                story.description,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 16,
+                  height: 1.5,
+                  color: Colors.white.withValues(alpha: .9),
+                ),
+              ),
+            ],
           ),
         );
-        if (largeText) {
-          return SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                heading,
-                SizedBox(height: compact ? 260 : 360, child: art),
-                copy,
-              ],
-            ),
-          );
-        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            heading,
-            Expanded(child: art),
-            copy,
+            Expanded(
+              flex: 63,
+              child: ClipRRect(
+                borderRadius: const BorderRadius.only(
+                  bottomRight: Radius.circular(28),
+                ),
+                child: photo,
+              ),
+            ),
+            Expanded(
+              flex: 37,
+              // Room at the bottom for the pinned button.
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(
+                  bottom: 100 + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: copy,
+                  ),
+                ),
+              ),
+            ),
           ],
         );
       },

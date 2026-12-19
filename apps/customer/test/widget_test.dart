@@ -129,10 +129,10 @@ void main() {
     await tester.pumpWidget(CustomerApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('Life, with\nless effort.'), findsOneWidget);
-    await tester.tap(find.text('See what you can do'));
-    await tester.pumpAndSettle();
+    expect(find.text("Need a ride?\nLet's go."), findsOneWidget);
     await tester.tap(find.text('Explore more'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See what you can do'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();

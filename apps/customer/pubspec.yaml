@@ -106,6 +106,9 @@ flutter:
     - assets/onboarding/ribbon-everyday.png
     - assets/onboarding/ribbon-ride.png
     - assets/onboarding/ribbon-send.png
+    - assets/onboarding/intro-ride.jpg
+    - assets/onboarding/intro-everyday.jpg
+    - assets/onboarding/intro-send.jpg
 
   fonts:
     - family: Inter
