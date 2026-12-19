@@ -6,12 +6,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"cosmicforge/logistics/shared/go/serviceauth"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -24,14 +27,19 @@ type OutboxWorker struct {
 type outboxRow struct {
 	ID, AggregateType, AggregateID, EventType, CorrelationID string
 	Version                                                  int64
-	Attempts                                                 int
 	Occurred                                                 time.Time
+	LeaseUntil                                               time.Time
 	Payload                                                  json.RawMessage
 }
 
 func (w *OutboxWorker) Run(ctx context.Context) {
 	if w.Client == nil {
-		w.Client = &http.Client{Timeout: 10 * time.Second}
+		w.Client = &http.Client{
+			Timeout: 10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 	}
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
@@ -46,7 +54,21 @@ func (w *OutboxWorker) Run(ctx context.Context) {
 }
 
 func (w *OutboxWorker) runBatch(ctx context.Context) error {
-	rows, err := w.DB.Query(ctx, `UPDATE hauling_domain_outbox SET lease_owner='hauling-outbox',lease_until=now()+interval '30 seconds',attempts=attempts+1 WHERE id IN (SELECT id FROM hauling_domain_outbox WHERE target='fleet-events' AND delivered_at IS NULL AND dead_lettered_at IS NULL AND attempts<12 AND available_at<=now() AND (lease_until IS NULL OR lease_until<now()) ORDER BY occurred_at FOR UPDATE SKIP LOCKED LIMIT 25) RETURNING id::text,aggregate_type,aggregate_id::text,event_type,event_version,payload,correlation_id,occurred_at,attempts`)
+	// If the last attempt was interrupted, preserve the unresolved event for
+	// operator reconciliation once the old delivery lease has expired.
+	if _, err := w.DB.Exec(ctx, `UPDATE hauling_domain_outbox SET dead_lettered_at=now(),
+		lease_owner=NULL, lease_until=NULL, last_error='delivery_outcome_unknown_after_final_attempt'
+		WHERE target='fleet-events' AND delivered_at IS NULL AND dead_lettered_at IS NULL
+		AND attempts>=12 AND (lease_until IS NULL OR lease_until<=now())`); err != nil {
+		return err
+	}
+	claim := "hauling-outbox:" + uuid.NewString()
+	rows, err := w.DB.Query(ctx, `UPDATE hauling_domain_outbox
+		SET lease_owner=$1,lease_until=now()+interval '30 seconds'
+		WHERE id IN (SELECT id FROM hauling_domain_outbox WHERE target='fleet-events'
+		AND delivered_at IS NULL AND dead_lettered_at IS NULL AND attempts<12 AND available_at<=now()
+		AND (lease_until IS NULL OR lease_until<now()) ORDER BY occurred_at FOR UPDATE SKIP LOCKED LIMIT 25)
+		RETURNING id::text,aggregate_type,aggregate_id::text,event_type,event_version,payload,correlation_id,occurred_at,lease_until`, claim)
 	if err != nil {
 		return err
 	}
@@ -54,19 +76,43 @@ func (w *OutboxWorker) runBatch(ctx context.Context) error {
 	var batch []outboxRow
 	for rows.Next() {
 		var r outboxRow
-		if err := rows.Scan(&r.ID, &r.AggregateType, &r.AggregateID, &r.EventType, &r.Version, &r.Payload, &r.CorrelationID, &r.Occurred, &r.Attempts); err != nil {
+		if err := rows.Scan(&r.ID, &r.AggregateType, &r.AggregateID, &r.EventType, &r.Version, &r.Payload, &r.CorrelationID, &r.Occurred, &r.LeaseUntil); err != nil {
 			return err
 		}
 		batch = append(batch, r)
 	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var failures []error
 	for _, r := range batch {
-		if err := w.deliver(ctx, r); err != nil {
-			_, _ = w.DB.Exec(ctx, `UPDATE hauling_domain_outbox SET lease_owner=NULL,lease_until=NULL,available_at=now()+LEAST(attempts,10)*interval '10 seconds',last_error=$2,dead_lettered_at=CASE WHEN attempts>=12 THEN now() ELSE NULL END WHERE id=$1`, r.ID, err.Error())
+		var attempts int
+		err := w.DB.QueryRow(ctx, `UPDATE hauling_domain_outbox SET attempts=attempts+1
+			WHERE id=$1 AND lease_owner=$2 AND lease_until>now() RETURNING attempts`, r.ID, claim).Scan(&attempts)
+		if errors.Is(err, pgx.ErrNoRows) {
 			continue
 		}
-		_, _ = w.DB.Exec(ctx, `UPDATE hauling_domain_outbox SET delivered_at=now(),lease_owner=NULL,lease_until=NULL,last_error=NULL WHERE id=$1`, r.ID)
+		if err != nil {
+			return errors.Join(append(failures, err)...)
+		}
+		delivery, cancel := context.WithDeadline(ctx, r.LeaseUntil)
+		err = w.deliver(delivery, r)
+		cancel()
+		if err != nil {
+			_, err = w.DB.Exec(ctx, `UPDATE hauling_domain_outbox SET lease_owner=NULL,lease_until=NULL,
+				available_at=now()+LEAST($4,10)*interval '10 seconds',last_error=$3,
+				dead_lettered_at=CASE WHEN $4>=12 THEN now() ELSE NULL END
+				WHERE id=$1 AND lease_owner=$2 AND lease_until>now()`, r.ID, claim, err.Error(), attempts)
+		} else {
+			_, err = w.DB.Exec(ctx, `UPDATE hauling_domain_outbox SET delivered_at=now(),lease_owner=NULL,
+				lease_until=NULL,last_error=NULL WHERE id=$1 AND lease_owner=$2 AND lease_until>now()`, r.ID, claim)
+		}
+		if err != nil {
+			failures = append(failures, err)
+		}
 	}
-	return rows.Err()
+	return errors.Join(failures...)
 }
 func (w *OutboxWorker) deliver(ctx context.Context, r outboxRow) error {
 	var payload map[string]any
@@ -92,7 +138,8 @@ func (w *OutboxWorker) deliver(ctx context.Context, r outboxRow) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Service-Nonce", r.ID)
+	// The body carries the idempotent event ID. The transport signs a fresh
+	// nonce for each attempt so a retry can reach Fleet's deduplication check.
 	if err = serviceauth.SignRequest(req, "driver-hauling-service", w.Secret, body, time.Time{}); err != nil {
 		return err
 	}
