@@ -36,7 +36,7 @@ class _Look {
 
   BoxDecoration box({Color? border, Color? fill}) => BoxDecoration(
     color: fill ?? card,
-    borderRadius: BorderRadius.circular(20),
+    borderRadius: BorderRadius.circular(16),
     border: Border.all(color: border ?? line),
   );
 
@@ -129,7 +129,7 @@ class V2Title extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = _Look(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 10),
+      padding: const EdgeInsets.only(top: 22, bottom: 8),
       child: Row(
         children: [
           Expanded(
@@ -137,7 +137,7 @@ class V2Title extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: l.text(17, weight: FontWeight.w700),
+              style: l.text(16, weight: FontWeight.w700),
             ),
           ),
           if (onViewAll != null)
@@ -186,8 +186,8 @@ class V2BusinessAvatar extends StatelessWidget {
         .toList();
     final initials = words.take(2).map((w) => w[0].toUpperCase()).join();
     return Container(
-      width: 46,
-      height: 46,
+      width: 42,
+      height: 42,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
       child: Text(
@@ -480,18 +480,18 @@ class V2AttentionCard extends StatelessWidget {
       child: Column(
         children: [
           for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) Divider(height: 1, indent: 64, color: l.line),
+            if (i > 0) Divider(height: 1, indent: 58, color: l.line),
             Material(
               color: Colors.transparent,
               child: InkWell(
                 onTap: items[i].onTap,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
                   child: Row(
                     children: [
                       Container(
-                        width: 38,
-                        height: 38,
+                        width: 34,
+                        height: 34,
                         decoration: BoxDecoration(
                           color: items[i].warning
                               ? l.amber.withValues(alpha: l.dark ? .16 : .10)
@@ -500,7 +500,7 @@ class V2AttentionCard extends StatelessWidget {
                         ),
                         child: Icon(
                           items[i].icon,
-                          size: 20,
+                          size: 18,
                           color: items[i].warning ? l.amber : l.tealInk,
                         ),
                       ),
@@ -511,12 +511,16 @@ class V2AttentionCard extends StatelessWidget {
                           children: [
                             Text(
                               items[i].title,
-                              style: l.text(15, weight: FontWeight.w600),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: l.text(14, weight: FontWeight.w600),
                             ),
                             if (items[i].subtitle != null)
                               Text(
                                 items[i].subtitle!,
-                                style: l.text(13, color: l.muted),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: l.text(12.5, color: l.muted),
                               ),
                           ],
                         ),
@@ -624,38 +628,42 @@ class _V2StatsState extends State<V2Stats> {
       ),
     );
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
       decoration: l.box(fill: l.tint, border: Colors.transparent),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Text('Sales today', style: l.text(13, color: l.muted)),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              homeNaira(sales),
-              style: l
-                  .text(28, weight: FontWeight.w700)
-                  .copyWith(letterSpacing: -.5),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Sales today', style: l.text(12.5, color: l.muted)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    homeNaira(sales),
+                    style: l
+                        .text(22, weight: FontWeight.w700)
+                        .copyWith(letterSpacing: -.3),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 18,
-            runSpacing: 4,
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               fact(
                 Icons.receipt_long_outlined,
                 '${today.length} order${today.length == 1 ? '' : 's'}',
               ),
+              const SizedBox(height: 4),
               fact(
                 Icons.star_rounded,
                 _rating == null
-                    ? 'No reviews yet'
-                    : '${_rating!.toStringAsFixed(1)} · $_reviews review${_reviews == 1 ? '' : 's'}',
+                    ? 'No reviews'
+                    : '${_rating!.toStringAsFixed(1)} ($_reviews)',
                 onTap: widget.onRating,
               ),
             ],
@@ -840,7 +848,7 @@ class V2NewOrder extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onOpen,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
             decoration: l.box(border: l.teal.withValues(alpha: .6)),
@@ -931,7 +939,7 @@ class V2LiveOrder extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onOpen,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: l.box(),
@@ -1027,9 +1035,9 @@ class V2RecentOrder extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onOpen,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: l.box(),
             child: Row(
               children: [
@@ -1039,7 +1047,7 @@ class V2RecentOrder extends StatelessWidget {
                     children: [
                       Text(
                         _number(order),
-                        style: l.text(15, weight: FontWeight.w600),
+                        style: l.text(14, weight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
                       Text(

@@ -569,7 +569,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         c.catalogueLoaded &&
         c.errors['capabilities'] == null &&
         (c.food || c.shop) &&
-        (c.food ? c.foodEntries.isEmpty : c.shopEntries.isEmpty);
+        c.foodEntries.isEmpty &&
+        c.shopEntries.isEmpty;
     String plural(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
     final first = scheduled.isEmpty ? null : orderScheduledFor(scheduled.first);
     return [
@@ -665,7 +666,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   Widget _header() {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 12, 6),
+      padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -769,24 +770,30 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       )
       .toList();
 
-  /// Accepted orders still being worked or waiting for the rider.
+  /// Accepted orders not finished yet: being made, ready, or out with the
+  /// rider.
   List<JsonObject> get _working => c.orders
       .where(
         (o) =>
-            DashboardController.working.contains(o['status']) ||
-            DashboardController.ready.contains(o['status']),
+            !DashboardController.incoming.contains(o['status']) &&
+            !_finished.contains(o['status']) &&
+            !orderWaitingForSlot(o),
       )
       .toList();
 
+  static const _finished = {
+    'DELIVERED',
+    'COMPLETED',
+    'CANCELLED',
+    'REJECTED',
+    'FAILED',
+    'EXPIRED',
+    'REFUNDED',
+  };
+
   /// Orders that are finished one way or another.
-  List<JsonObject> get _recent => c.orders
-      .where(
-        (o) =>
-            !DashboardController.incoming.contains(o['status']) &&
-            !DashboardController.working.contains(o['status']) &&
-            !DashboardController.ready.contains(o['status']),
-      )
-      .toList();
+  List<JsonObject> get _recent =>
+      c.orders.where((o) => _finished.contains(o['status'])).toList();
 
   /// Counted products at five or fewer, most urgent first. A product the
   /// vendor marked sold out themselves is their choice, not an alert.
