@@ -110,6 +110,7 @@ type sessionBody struct {
 	ActorID     string `json:"actorId"`
 	DisplayName string `json:"displayName"`
 	OperatorRef string `json:"operatorRef"`
+	PhotoURL    string `json:"photoUrl"`
 }
 
 func (h *handler) session(c *gin.Context) {
@@ -120,6 +121,7 @@ func (h *handler) session(c *gin.Context) {
 	}
 	s, err := h.service.IssueSession(c.Request.Context(), c.GetString("service_name"), threadusecases.SessionRequest{
 		ActorType: b.ActorType, ActorID: b.ActorID, DisplayName: b.DisplayName, OperatorRef: b.OperatorRef,
+		PhotoURL: b.PhotoURL,
 	})
 	if err != nil {
 		httpx.Abort(c, err)

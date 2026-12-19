@@ -122,6 +122,10 @@ type SessionRequest struct {
 	ActorID     string `json:"actorId"`
 	DisplayName string `json:"displayName"`
 	OperatorRef string `json:"operatorRef,omitempty"`
+	// PhotoURL is the account's own photo or logo, shown to the other side
+	// of its chats: an https URL or a gateway path ("/api/v1/..."). Empty
+	// keeps initials.
+	PhotoURL string `json:"photoUrl,omitempty"`
 }
 
 // IssueSession asks for a chat session. The caller must already have
@@ -136,6 +140,7 @@ func (c Client) IssueSession(ctx context.Context, r SessionRequest) (Session, er
 type Counterpart struct {
 	Slot        string `json:"slot"`
 	DisplayName string `json:"displayName"`
+	PhotoURL    string `json:"photoUrl,omitempty"`
 }
 
 // Thread is one conversation as its participant sees it.

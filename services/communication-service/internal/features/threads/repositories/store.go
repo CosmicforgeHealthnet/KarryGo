@@ -158,19 +158,31 @@ func (s *Store) EnsureIdentity(ctx context.Context, q database.Querier, actorTyp
 	return s.upsertIdentity(ctx, q, actorType, actorID, displayName)
 }
 
+// SetIdentityPhoto records the photo the account's own service gives; empty
+// clears it. Only writes when it changed.
+func (s *Store) SetIdentityPhoto(ctx context.Context, q database.Querier, actorType, actorID, photoURL string) error {
+	_, err := q.Exec(ctx, `UPDATE comm_identities SET photo_url = NULLIF($3, ''), updated_at = now()
+		WHERE actor_type = $1 AND actor_id = $2 AND photo_url IS DISTINCT FROM NULLIF($3, '')`, actorType, actorID, photoURL)
+	if err != nil {
+		return fmt.Errorf("write identity photo: %w", err)
+	}
+	return nil
+}
+
 // Identity is a Karryam account's CF Meet link.
 type Identity struct {
 	ActorType    string
 	ActorID      string
 	DisplayName  string
 	CFMeetUserID string
+	PhotoURL     string
 }
 
 // Identity loads one identity.
 func (s *Store) Identity(ctx context.Context, q database.Querier, actorType, actorID string) (Identity, error) {
 	var id Identity
-	err := q.QueryRow(ctx, `SELECT actor_type, actor_id, display_name, COALESCE(cfmeet_user_id::text, '') FROM comm_identities WHERE actor_type = $1 AND actor_id = $2`,
-		actorType, actorID).Scan(&id.ActorType, &id.ActorID, &id.DisplayName, &id.CFMeetUserID)
+	err := q.QueryRow(ctx, `SELECT actor_type, actor_id, display_name, COALESCE(cfmeet_user_id::text, ''), COALESCE(photo_url, '') FROM comm_identities WHERE actor_type = $1 AND actor_id = $2`,
+		actorType, actorID).Scan(&id.ActorType, &id.ActorID, &id.DisplayName, &id.CFMeetUserID, &id.PhotoURL)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return id, ErrNotFound
 	}

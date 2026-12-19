@@ -119,6 +119,9 @@ func Register(group *gin.RouterGroup, s *Service, who Who) {
 			}
 			if t.Counterpart != nil {
 				row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
+				if t.Counterpart.PhotoURL != "" {
+					row["counterpart_photo_url"] = t.Counterpart.PhotoURL
+				}
 			}
 			for k, v := range t.AppFields() {
 				row[k] = v

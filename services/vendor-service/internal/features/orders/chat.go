@@ -7,6 +7,7 @@ package orders
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 
+	"cosmicforge/logistics/services/vendor-service/internal/platform/customermedia"
 	"cosmicforge/logistics/shared/go/apperrors"
 	"cosmicforge/logistics/shared/go/commcontract"
 	"cosmicforge/logistics/shared/go/httpx"
@@ -72,6 +74,7 @@ func (s *Service) ChatSession(ctx context.Context, actor Actor, branchID string)
 	}
 	return s.chat.IssueSession(ctx, commcontract.SessionRequest{
 		ActorType: commcontract.ActorVendorBranch, ActorID: strings.TrimSpace(branchID), DisplayName: name, OperatorRef: actor.StaffID,
+		PhotoURL: s.branchChatPhoto(ctx, actor.VendorID, strings.TrimSpace(branchID)),
 	})
 }
 
@@ -123,6 +126,38 @@ func (s *Store) branchChatName(ctx context.Context, businessID, branchID string)
 		return "", err
 	}
 	return BranchChatName(brand, branch), nil
+}
+
+// branchChatPhoto is the branch's brand logo as customers' apps load it, or
+// "" when there is none. A failed lookup only costs the photo.
+func (s *Service) branchChatPhoto(ctx context.Context, businessID, branchID string) string {
+	if s.store == nil || s.store.db == nil {
+		return ""
+	}
+	var raw []byte
+	err := s.store.db.QueryRow(ctx, `
+		SELECT COALESCE(br.media_refs, '[]'::jsonb)
+		  FROM vendor_branches b
+		  JOIN vendor_brands br ON br.id = b.brand_id AND br.business_id = b.business_id
+		 WHERE b.id = $1 AND b.business_id = $2`, branchID, businessID).Scan(&raw)
+	if err != nil {
+		return ""
+	}
+	var refs []struct {
+		Kind     string `json:"kind"`
+		MediaRef string `json:"media_ref"`
+	}
+	if json.Unmarshal(raw, &refs) != nil {
+		return ""
+	}
+	for _, r := range refs {
+		if r.Kind == "LOGO" {
+			if u, err := commcontract.CleanPhotoURL(customermedia.URL(r.MediaRef)); err == nil {
+				return u
+			}
+		}
+	}
+	return ""
 }
 
 // ---- HTTP ----
@@ -248,6 +283,9 @@ func chatThreadRows(threads []commcontract.Thread) []gin.H {
 		}
 		if t.Counterpart != nil {
 			row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
+			if t.Counterpart.PhotoURL != "" {
+				row["counterpart_photo_url"] = t.Counterpart.PhotoURL
+			}
 			row["customer_name"] = t.Counterpart.DisplayName
 		}
 		for k, v := range t.AppFields() {

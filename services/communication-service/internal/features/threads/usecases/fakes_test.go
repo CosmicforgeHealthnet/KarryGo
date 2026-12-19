@@ -117,6 +117,13 @@ func (f *fakeStore) EnsureIdentity(_ context.Context, _ database.Querier, t, id,
 	return nil
 }
 
+func (f *fakeStore) SetIdentityPhoto(_ context.Context, _ database.Querier, t, id, photo string) error {
+	if existing, ok := f.identities[idKey(t, id)]; ok {
+		existing.PhotoURL = photo
+	}
+	return nil
+}
+
 func (f *fakeStore) Identity(_ context.Context, _ database.Querier, t, id string) (threadrepositories.Identity, error) {
 	if i, ok := f.identities[idKey(t, id)]; ok {
 		return *i, nil

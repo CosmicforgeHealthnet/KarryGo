@@ -134,14 +134,16 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 	})
 
 	authhttp.RegisterRoutes(engine.Group("/api/v1/auth"), authService)
+	var riderChat *ridechat.Service
 	if cfg.CommunicationURL != "" {
-		ridechat.Register(engine, authService.TokenUsecase(), &ridechat.Service{
+		riderChat = &ridechat.Service{
 			Client: commcontract.Client{BaseURL: cfg.CommunicationURL, ServiceName: "driver-dispatch-delivery-service", Secret: cfg.CommunicationSecret,
 				HTTPClient: &http.Client{Timeout: 15 * time.Second}},
 			Sessions:   authrepositories.NewPostgresSessionRepository(db),
 			Identities: authrepositories.NewPostgresIdentityRepository(db),
 			Names:      ridechat.ProviderNames(db),
-		})
+		}
+		ridechat.Register(engine, authService.TokenUsecase(), riderChat)
 	}
 	profileRepository := profile.NewPostgresRepository(db)
 	profileEventPublisher := profile.NewRedisProfileEventPublisher(redisClient)
@@ -155,6 +157,14 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 		panic(fmt.Errorf("configure avatar storage: %w", err))
 	}
 	profile.RegisterRoutes(engine, authService.TokenUsecase(), profile.NewHandlerWithUploader(profileService, avatarUploader))
+	// Riders' photos in chat: a signed link the customer's or vendor's app
+	// can load, since the photo itself is private storage.
+	if opener, ok := avatarUploader.(ridechat.AvatarOpener); ok && riderChat != nil {
+		if links := ridechat.NewPhotoLinks(cfg.CommunicationSecret, db, opener); links != nil {
+			riderChat.Photos = links
+			ridechat.RegisterPhotos(engine, links)
+		}
+	}
 	profile.StartSubscribers(context.Background(), redisClient, profileRepository)
 
 	// Riders' fuel price reports go to pricing whenever it is reachable,

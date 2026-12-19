@@ -67,7 +67,7 @@ var (
 // person is an authenticated customer allowed to chat, with the name the
 // other side sees.
 type person struct {
-	id, name string
+	id, name, photo string
 }
 
 func (s *Service) admit(ctx context.Context, customerID, sessionID string) (person, error) {
@@ -95,7 +95,14 @@ func (s *Service) admit(ctx context.Context, customerID, sessionID string) (pers
 			return person{}, errRestricted
 		}
 	}
-	return person{id: customerID, name: displayName(customer.FirstName)}, nil
+	photo := ""
+	if customer.ProfilePhotoURL != nil {
+		// Only a link the other side's app can open is shared.
+		if u, err := commcontract.CleanPhotoURL(*customer.ProfilePhotoURL); err == nil {
+			photo = u
+		}
+	}
+	return person{id: customerID, name: displayName(customer.FirstName), photo: photo}, nil
 }
 
 // displayName is what vendors and riders see: the first name only, never a
@@ -116,7 +123,7 @@ func (s *Service) session(ctx context.Context, customerID, sessionID string) (co
 	if err != nil {
 		return commcontract.Session{}, err
 	}
-	return s.Client.IssueSession(ctx, commcontract.SessionRequest{ActorType: commcontract.ActorCustomer, ActorID: p.id, DisplayName: p.name})
+	return s.Client.IssueSession(ctx, commcontract.SessionRequest{ActorType: commcontract.ActorCustomer, ActorID: p.id, DisplayName: p.name, PhotoURL: p.photo})
 }
 
 func (s *Service) threads(ctx context.Context, customerID, sessionID string) ([]commcontract.Thread, error) {
@@ -187,6 +194,9 @@ func Register(root *gin.RouterGroup, s *Service, signer *sharedauth.TokenSigner)
 			}
 			if t.Counterpart != nil {
 				row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
+				if t.Counterpart.PhotoURL != "" {
+					row["counterpart_photo_url"] = t.Counterpart.PhotoURL
+				}
 			}
 			for k, v := range t.AppFields() {
 				row[k] = v

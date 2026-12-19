@@ -99,7 +99,10 @@ func appendChatEvents(ctx context.Context, tx pgx.Tx, outbox *vendorevents.Domai
 func BranchChatName(brand, branch string) string {
 	brand, branch = strings.TrimSpace(brand), strings.TrimSpace(branch)
 	candidates := []string{}
-	if brand != "" && branch != "" && !strings.EqualFold(brand, branch) {
+	// A branch often already starts with its brand ("Mama Put - Lekki"):
+	// the brand is not said twice.
+	if brand != "" && branch != "" && !strings.EqualFold(brand, branch) &&
+		!strings.HasPrefix(strings.ToLower(branch), strings.ToLower(brand)) {
 		candidates = append(candidates, brand+" - "+branch)
 	}
 	candidates = append(candidates, branch, brand)

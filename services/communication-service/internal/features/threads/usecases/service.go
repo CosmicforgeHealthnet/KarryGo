@@ -45,6 +45,7 @@ type Store interface {
 	Members(ctx context.Context, q database.Querier, threadID string) ([]threadmodels.Member, error)
 	Save(ctx context.Context, q database.Querier, c threadmodels.Change, ownsName func(actorType string) bool) (string, error)
 	EnsureIdentity(ctx context.Context, q database.Querier, actorType, actorID, displayName string) error
+	SetIdentityPhoto(ctx context.Context, q database.Querier, actorType, actorID, photoURL string) error
 	Identity(ctx context.Context, q database.Querier, actorType, actorID string) (threadrepositories.Identity, error)
 	SetCFMeetUser(ctx context.Context, q database.Querier, actorType, actorID, userID string) error
 	ClaimDue(ctx context.Context, q database.Querier, limit int, lease time.Duration) ([]threadrepositories.Due, error)
@@ -328,6 +329,8 @@ type SessionRequest struct {
 	// OperatorRef names the person behind a shared account (the staff member
 	// using a branch's chat). Recorded, never shown to the other side.
 	OperatorRef string
+	// PhotoURL is the account's photo or logo for the other side's app.
+	PhotoURL string
 }
 
 // Session is what the app needs to open CF Meet chat and calls.
@@ -351,7 +354,15 @@ func (s *Service) IssueSession(ctx context.Context, caller string, r SessionRequ
 	if err != nil {
 		return Session{}, apperrors.BadRequest("The display name is not valid: "+err.Error()+".", nil)
 	}
+	photo, err := commcontract.CleanPhotoURL(r.PhotoURL)
+	if err != nil {
+		return Session{}, apperrors.BadRequest("The photo is not valid: "+err.Error()+".", nil)
+	}
 	if err := s.store.EnsureIdentity(ctx, s.db, r.ActorType, r.ActorID, name); err != nil {
+		return Session{}, err
+	}
+	// Like the name, the photo belongs to the account's own service.
+	if err := s.store.SetIdentityPhoto(ctx, s.db, r.ActorType, r.ActorID, photo); err != nil {
 		return Session{}, err
 	}
 	// The calling service owns this account's name, so CF Meet is brought up
@@ -429,6 +440,8 @@ type SupportUser struct {
 type Participant struct {
 	Slot        string `json:"slot"`
 	DisplayName string `json:"displayName"`
+	// PhotoURL is the photo or logo the other side's service gave, if any.
+	PhotoURL string `json:"photoUrl,omitempty"`
 }
 
 // ListThreads returns the threads an account can see.
@@ -454,12 +467,12 @@ func (s *Service) ListThreads(ctx context.Context, caller, actorType, actorID st
 		if other, ok := threadmodels.Counterpart(members, actorType, actorID); ok {
 			// The account's own service names it; the thread only has the
 			// name the producer knew.
-			name := other.DisplayName
+			name, photo := other.DisplayName, ""
 			if id, err := s.store.Identity(ctx, s.db, other.ActorType, other.ActorID); err == nil {
-				name = id.DisplayName
+				name, photo = id.DisplayName, id.PhotoURL
 				view.CounterpartUserID = id.CFMeetUserID
 			}
-			view.Other = &Participant{Slot: other.Slot, DisplayName: name}
+			view.Other = &Participant{Slot: other.Slot, DisplayName: name, PhotoURL: photo}
 		}
 		if s.support != nil {
 			agents, err := s.support.SupportUsers(ctx, s.db, t.ID)

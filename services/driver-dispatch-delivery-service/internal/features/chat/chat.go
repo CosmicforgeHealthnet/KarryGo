@@ -55,7 +55,9 @@ type Service struct {
 	Sessions   Sessions
 	Identities Identities
 	Names      Names
-	Now        func() time.Time
+	// Photos signs the rider's chat photo link; nil keeps initials.
+	Photos *PhotoLinks
+	Now    func() time.Time
 }
 
 var (
@@ -119,7 +121,8 @@ func (s *Service) session(ctx context.Context, riderID, sessionID string) (commc
 	if err != nil {
 		return commcontract.Session{}, err
 	}
-	return s.Client.IssueSession(ctx, commcontract.SessionRequest{ActorType: commcontract.ActorDispatch, ActorID: r.id, DisplayName: r.name})
+	return s.Client.IssueSession(ctx, commcontract.SessionRequest{ActorType: commcontract.ActorDispatch, ActorID: r.id, DisplayName: r.name,
+		PhotoURL: s.Photos.Link(ctx, r.id)})
 }
 
 func (s *Service) threads(ctx context.Context, riderID, sessionID string) ([]commcontract.Thread, error) {
@@ -200,6 +203,9 @@ func Register(engine *gin.Engine, tokens *authusecases.TokenUsecase, s *Service)
 			}
 			if t.Counterpart != nil {
 				row["counterpart_name"], row["counterpart_role"] = t.Counterpart.DisplayName, t.Counterpart.Slot
+				if t.Counterpart.PhotoURL != "" {
+					row["counterpart_photo_url"] = t.Counterpart.PhotoURL
+				}
 			}
 			for k, v := range t.AppFields() {
 				row[k] = v
