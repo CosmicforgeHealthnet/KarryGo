@@ -227,7 +227,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               constraints: const BoxConstraints(maxWidth: 600),
               child: Column(
                 children: [
-                  _header(),
+                  if (_tab == 0) _header(),
                   Expanded(
                     child: FadeTransition(
                       opacity: CurvedAnimation(
@@ -466,44 +466,58 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           error: true,
           retry: _refresh,
         ),
-      // New orders and small tasks first: what needs the vendor now.
-      V2Title(
-        'Needs your attention',
-        onViewAll: _new.length > 3 ? () => _ordersTab('Incoming') : null,
-        action: 'All ${_new.length} new',
-      ),
+      // Today first: sales, rating, open status and balance in one card.
       _resource(
-        'orders',
-        Column(
-          children: [
-            for (final order in _new.take(3))
-              V2NewOrder(
-                order: order,
-                onOpen: () =>
-                    _orderDetails(order['vendor_order_id'].toString()),
-                onAccept: () => _orderDetails(
-                  order['vendor_order_id'].toString(),
-                  start: 'accept',
+        'wallet',
+        V2Stats(
+          runtime: widget.runtime,
+          orders: c.orders,
+          branchId: c.branchId,
+          onRating: c.branch == null ? null : _openReviews,
+          status: c.branch == null
+              ? null
+              : V2OpenCard(
+                  runtime: widget.runtime,
+                  branch: c.branch!,
+                  onDark: true,
                 ),
-                onDecline: () => _orderDetails(
-                  order['vendor_order_id'].toString(),
-                  start: 'reject',
-                ),
-              ),
-            if (attention.isNotEmpty)
-              V2AttentionCard(attention)
-            else if (_new.isEmpty)
-              const V2NoLiveOrders(),
-          ],
+          availableMinor: c.wallet['available_kobo'],
+          pendingMinor: c.wallet['pending_kobo'],
+          balanceVisible: widget.runtime.balancesVisible,
+          onToggleBalance: widget.runtime.toggleBalances,
+          onWithdraw: () => _select(3),
         ),
       ),
-      const V2Title('Today'),
-      V2Stats(
-        runtime: widget.runtime,
-        orders: c.orders,
-        branchId: c.branchId,
-        onRating: c.branch == null ? null : _openReviews,
-      ),
+      // New orders and small tasks: only when there is something to do.
+      if (_new.isNotEmpty || attention.isNotEmpty) ...[
+        V2Title(
+          'Needs your attention',
+          onViewAll: _new.length > 3 ? () => _ordersTab('Incoming') : null,
+          action: 'All ${_new.length} new',
+        ),
+        _resource(
+          'orders',
+          Column(
+            children: [
+              for (final order in _new.take(3))
+                V2NewOrder(
+                  order: order,
+                  onOpen: () =>
+                      _orderDetails(order['vendor_order_id'].toString()),
+                  onAccept: () => _orderDetails(
+                    order['vendor_order_id'].toString(),
+                    start: 'accept',
+                  ),
+                  onDecline: () => _orderDetails(
+                    order['vendor_order_id'].toString(),
+                    start: 'reject',
+                  ),
+                ),
+              if (attention.isNotEmpty) V2AttentionCard(attention),
+            ],
+          ),
+        ),
+      ],
       if (_working.isNotEmpty) ...[
         V2Title(
           'In progress',
@@ -527,17 +541,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
           ),
       ],
-      const V2Title('Balance'),
-      _resource(
-        'wallet',
-        V2Balance(
-          availableMinor: c.wallet['available_kobo'],
-          pendingMinor: c.wallet['pending_kobo'],
-          visible: widget.runtime.balancesVisible,
-          onToggle: widget.runtime.toggleBalances,
-          onWithdraw: () => _select(3),
-        ),
-      ),
       const SizedBox(height: 32),
     ];
   }
@@ -662,94 +665,83 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     await _checkPayout();
   }
 
-  /// Greeting, business, open status and branch; chat and activity.
+  /// Business and branch, with messages and activity: the same header the
+  /// customer app uses, on Home only.
   Widget _header() {
     final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? scheme.onSurface : const Color(0xFF111418);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           V2BusinessAvatar(_businessName),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  greeting(),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
                 Text(
                   _businessName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: 19,
+                    height: 1.2,
                     fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
+                    letterSpacing: -.4,
+                    color: ink,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (c.branch != null)
-                      V2OpenCard(runtime: widget.runtime, branch: c.branch!),
-                    if (c.branch != null)
-                      InkWell(
-                        onTap: c.branches.length > 1 ? _branches : null,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.storefront_outlined,
-                                size: 15,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  _branchShort,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              if (c.branches.length > 1)
-                                Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 18,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                            ],
+                if (c.branch != null) ...[
+                  const SizedBox(height: 2),
+                  InkWell(
+                    onTap: c.branches.length > 1 ? _branches : null,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.location_on,
+                          size: 16,
+                          color: dark
+                              ? const Color(0xFF4CC38A)
+                              : const Color(0xFF1E9E5A),
+                        ),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            _branchShort,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.3,
+                              fontWeight: FontWeight.w500,
+                              color: ink,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
+                        if (c.branches.length > 1)
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: ink,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-          if (widget.runtime.chat case final hub?) ChatHeaderButton(hub: hub),
+          if (widget.runtime.chat case final hub?)
+            ChatHeaderButton(hub: hub, color: ink),
           IconButton(
             onPressed: _activity,
             tooltip: 'Order activity',
-            icon: Icon(
-              Icons.notifications_none_rounded,
-              color: scheme.onSurface,
-            ),
+            icon: Icon(Icons.notifications_none_rounded, color: ink),
           ),
         ],
       ),

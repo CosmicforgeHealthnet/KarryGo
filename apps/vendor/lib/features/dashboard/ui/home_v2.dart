@@ -21,23 +21,30 @@ class _Look {
       scheme = Theme.of(context).colorScheme;
   final bool dark;
   final ColorScheme scheme;
-  Color get ink => scheme.onSurface;
-  Color get muted => scheme.onSurfaceVariant;
-  Color get card => scheme.surface;
-  Color get line => scheme.outlineVariant;
-  Color get teal => scheme.primary;
-  Color get tealInk => dark ? const Color(0xFF45D7C4) : const Color(0xFF007D73);
-  Color get tint => dark
-      ? const Color(0xFF45D7C4).withValues(alpha: .12)
-      : const Color(0xFFE4F3EE);
-  Color get up => dark ? const Color(0xFF6DD49A) : const Color(0xFF15803D);
+  Color get ink => dark ? scheme.onSurface : const Color(0xFF111418);
+  Color get muted => dark ? scheme.onSurfaceVariant : const Color(0xFF5F6B66);
+  Color get card => dark ? scheme.surface : Colors.white;
+  Color get line => dark ? scheme.outlineVariant : const Color(0xFFE5EBE7);
+  Color get green => dark ? const Color(0xFF4CC38A) : const Color(0xFF0B6B3A);
+  Color get tealInk => green;
+  Color get tint => dark ? const Color(0xFF15281F) : const Color(0xFFEBF4EF);
+  Color get up => dark ? const Color(0xFF4CC38A) : const Color(0xFF0B6B3A);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
 
-  BoxDecoration box({Color? border, Color? fill}) => BoxDecoration(
-    color: fill ?? card,
-    borderRadius: BorderRadius.circular(16),
-    border: Border.all(color: border ?? line),
+  BoxDecoration box({Color? border}) => BoxDecoration(
+    color: card,
+    borderRadius: BorderRadius.circular(22),
+    border: border == null ? null : Border.all(color: border, width: 1.4),
+    boxShadow: dark
+        ? null
+        : const [
+            BoxShadow(
+              color: Color(0x12000000),
+              blurRadius: 18,
+              offset: Offset(0, 4),
+            ),
+          ],
   );
 
   TextStyle text(
@@ -129,7 +136,7 @@ class V2Title extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = _Look(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 22, bottom: 8),
+      padding: const EdgeInsets.only(top: 26, bottom: 10),
       child: Row(
         children: [
           Expanded(
@@ -137,7 +144,9 @@ class V2Title extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: l.text(16, weight: FontWeight.w700),
+              style: l
+                  .text(18, weight: FontWeight.w700)
+                  .copyWith(letterSpacing: -.2),
             ),
           ),
           if (onViewAll != null)
@@ -186,8 +195,8 @@ class V2BusinessAvatar extends StatelessWidget {
         .toList();
     final initials = words.take(2).map((w) => w[0].toUpperCase()).join();
     return Container(
-      width: 42,
-      height: 42,
+      width: 46,
+      height: 46,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
       child: Text(
@@ -202,9 +211,17 @@ class V2BusinessAvatar extends StatelessWidget {
 /// sheet to change it; closing asks first. Never claims "Open" when the
 /// status could not be read.
 class V2OpenCard extends StatefulWidget {
-  const V2OpenCard({super.key, required this.runtime, required this.branch});
+  const V2OpenCard({
+    super.key,
+    required this.runtime,
+    required this.branch,
+    this.onDark = false,
+  });
   final VendorRuntime runtime;
   final JsonObject branch;
+
+  /// Drawn on the green Today card: white text on a glass pill.
+  final bool onDark;
   @override
   State<V2OpenCard> createState() => _V2OpenCardState();
 }
@@ -385,11 +402,13 @@ class _V2OpenCardState extends State<V2OpenCard> {
     final l = _Look(context);
     final known = _record != null;
     final open = _open;
+    final onDark = widget.onDark;
     final tone = !known
-        ? l.muted
+        ? (onDark ? Colors.white70 : l.muted)
         : open
-        ? l.up
-        : l.amber;
+        ? (onDark ? const Color(0xFF9BF0C4) : l.up)
+        : (onDark ? const Color(0xFFFFD08A) : l.amber);
+    final ink = onDark ? Colors.white : tone;
     final label = !known
         ? (_failed ? 'Status unavailable' : 'Checking…')
         : open
@@ -399,7 +418,9 @@ class _V2OpenCardState extends State<V2OpenCard> {
       button: true,
       label: 'Order status: $label',
       child: Material(
-        color: tone.withValues(alpha: l.dark ? .16 : .10),
+        color: onDark
+            ? Colors.white.withValues(alpha: .16)
+            : tone.withValues(alpha: l.dark ? .16 : .10),
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -432,7 +453,7 @@ class _V2OpenCardState extends State<V2OpenCard> {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: l.text(13, weight: FontWeight.w600, color: tone),
+                    style: l.text(13, weight: FontWeight.w600, color: ink),
                   ),
                 ),
                 Icon(
@@ -440,7 +461,7 @@ class _V2OpenCardState extends State<V2OpenCard> {
                       ? Icons.refresh_rounded
                       : Icons.keyboard_arrow_down_rounded,
                   size: 18,
-                  color: tone,
+                  color: ink,
                 ),
               ],
             ),
@@ -539,19 +560,29 @@ class V2AttentionCard extends StatelessWidget {
   }
 }
 
-/// Today: sales as the headline, with orders and rating under it.
+/// Today's money in one premium card: sales, orders and rating, the open
+/// status in the corner, and the balance with Withdraw at the bottom.
 class V2Stats extends StatefulWidget {
   const V2Stats({
     super.key,
     required this.runtime,
     required this.orders,
     required this.branchId,
+    this.status,
     this.onRating,
+    this.availableMinor,
+    this.pendingMinor,
+    this.balanceVisible = true,
+    this.onToggleBalance,
+    this.onWithdraw,
   });
   final VendorRuntime runtime;
   final List<JsonObject> orders;
   final String? branchId;
-  final VoidCallback? onRating;
+  final Widget? status;
+  final VoidCallback? onRating, onToggleBalance, onWithdraw;
+  final Object? availableMinor, pendingMinor;
+  final bool balanceVisible;
   @override
   State<V2Stats> createState() => _V2StatsState();
 }
@@ -596,7 +627,7 @@ class _V2StatsState extends State<V2Stats> {
         });
       }
     } catch (_) {
-      // The rating is a nice-to-have: the card keeps "No reviews yet".
+      // The rating is a nice-to-have: the card keeps "New".
     }
   }
 
@@ -612,63 +643,194 @@ class _V2StatsState extends State<V2Stats> {
       0,
       (s, o) => s + ((o['vendor_payable_minor'] as num?)?.toInt() ?? 0),
     );
-    Widget fact(IconData icon, String text, {VoidCallback? onTap}) => InkWell(
+    const white = Colors.white;
+    final soft = white.withValues(alpha: .78);
+    final visible = widget.balanceVisible;
+    final pending = widget.pendingMinor is int && widget.pendingMinor != 0;
+    Widget stat(String value, String label, {VoidCallback? onTap}) => InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 16, color: l.muted),
-            const SizedBox(width: 6),
-            Text(text, style: l.text(13, color: l.muted)),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: white,
+                height: 1.2,
+              ),
+            ),
+            Text(label, style: TextStyle(fontSize: 12.5, color: soft)),
           ],
         ),
       ),
     );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
-      decoration: l.box(fill: l.tint, border: Colors.transparent),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: l.dark
+              ? const [Color(0xFF1C4A33), Color(0xFF133626)]
+              : const [Color(0xFF0B6B3A), Color(0xFF075530)],
+        ),
+        boxShadow: l.dark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x290B6B3A),
+                  blurRadius: 24,
+                  offset: Offset(0, 8),
+                ),
+              ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Text('Sales today', style: l.text(12.5, color: l.muted)),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
+                Expanded(
                   child: Text(
-                    homeNaira(sales),
-                    style: l
-                        .text(22, weight: FontWeight.w700)
-                        .copyWith(letterSpacing: -.3),
+                    'Sales today',
+                    style: TextStyle(fontSize: 13.5, color: soft),
+                  ),
+                ),
+                if (widget.status != null) Flexible(child: widget.status!),
+              ],
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                homeNaira(sales),
+                style: const TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.8,
+                  color: white,
+                  height: 1.15,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: stat(
+                    '${today.length}',
+                    today.length == 1 ? 'Order today' : 'Orders today',
+                  ),
+                ),
+                Expanded(
+                  child: stat(
+                    _rating == null
+                        ? 'New'
+                        : '★ ${_rating!.toStringAsFixed(1)}',
+                    _reviews == 0
+                        ? 'No reviews yet'
+                        : '$_reviews review${_reviews == 1 ? '' : 's'}',
+                    onTap: widget.onRating,
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              fact(
-                Icons.receipt_long_outlined,
-                '${today.length} order${today.length == 1 ? '' : 's'}',
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+              decoration: BoxDecoration(
+                color: white.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(16),
               ),
-              const SizedBox(height: 4),
-              fact(
-                Icons.star_rounded,
-                _rating == null
-                    ? 'No reviews'
-                    : '${_rating!.toStringAsFixed(1)} ($_reviews)',
-                onTap: widget.onRating,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: widget.onToggleBalance,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Available balance',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12.5, color: soft),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Tooltip(
+                                message: visible
+                                    ? 'Hide balances'
+                                    : 'Show balances',
+                                child: Icon(
+                                  visible
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 15,
+                                  color: soft,
+                                ),
+                              ),
+                            ],
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              visible
+                                  ? homeNaira(widget.availableMinor)
+                                  : '₦ ••••••',
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: white,
+                              ),
+                            ),
+                          ),
+                          if (pending)
+                            Text(
+                              visible
+                                  ? '+ ${homeNaira(widget.pendingMinor)} after deliveries'
+                                  : 'More after deliveries',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: soft),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: widget.onWithdraw,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: white,
+                      foregroundColor: const Color(0xFF0B6B3A),
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    child: const Text('Withdraw'),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -848,10 +1010,10 @@ class V2NewOrder extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onOpen,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(22),
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-            decoration: l.box(border: l.teal.withValues(alpha: .6)),
+            decoration: l.box(border: l.green.withValues(alpha: .55)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -885,6 +1047,10 @@ class V2NewOrder extends StatelessWidget {
                     FilledButton(
                       onPressed: onAccept,
                       style: FilledButton.styleFrom(
+                        backgroundColor: l.green,
+                        foregroundColor: l.dark
+                            ? const Color(0xFF073A22)
+                            : Colors.white,
                         minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         textStyle: const TextStyle(
@@ -939,7 +1105,7 @@ class V2LiveOrder extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onOpen,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(22),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: l.box(),
@@ -1035,12 +1201,20 @@ class V2RecentOrder extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onOpen,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(22),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.all(12),
             decoration: l.box(),
             child: Row(
               children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: _photo(context, runtime, order, catalogue, 20),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
