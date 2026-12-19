@@ -2,6 +2,7 @@ package providerprofileusecases
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -155,6 +156,17 @@ func (f *fakeVehicles) Update(_ context.Context, v providerprofilemodels.Vehicle
 		return providerprofilemodels.Vehicle{}, apperrors.NotFound("Vehicle could not be found.", nil)
 	}
 	f.byID[v.ID] = v
+	f.byPlate[v.PlateNumber] = v
+	return v, nil
+}
+
+func (f *fakeVehicles) SetPhotos(_ context.Context, id, providerID string, front, back, side *string) (providerprofilemodels.Vehicle, error) {
+	v, ok := f.byID[id]
+	if !ok || v.ProviderID != providerID {
+		return providerprofilemodels.Vehicle{}, apperrors.NotFound("Vehicle could not be found.", nil)
+	}
+	v.PhotoFrontURL, v.PhotoBackURL, v.PhotoSideURL = front, back, side
+	f.byID[id] = v
 	f.byPlate[v.PlateNumber] = v
 	return v, nil
 }
@@ -492,5 +504,103 @@ func TestUpdateVehicleValidatesStatus(t *testing.T) {
 	}
 	if updated.Status != "inactive" {
 		t.Fatalf("status should be inactive, got %q", updated.Status)
+	}
+}
+
+// ─── vehicle photo tests ──────────────────────────────────────────────────────
+
+func newCar(t *testing.T, svc *ProfileService) providerprofilemodels.PublicVehicle {
+	t.Helper()
+	car, err := svc.CreateVehicle(context.Background(), CreateVehicleInput{ProviderID: "driver-1", VehicleClass: "economy", PlateNumber: "lnd123ab"})
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	return car
+}
+
+func validationFields(t *testing.T, err error) []string {
+	t.Helper()
+	var appErr *apperrors.Error
+	if !errors.As(err, &appErr) || appErr.Code != apperrors.CodeValidationFailed {
+		t.Fatalf("expected a validation error, got %v", err)
+	}
+	var out []string
+	for _, f := range appErr.Fields {
+		out = append(out, f.Field)
+	}
+	return out
+}
+
+func TestSetVehiclePhotosNeedsAllThreeTheFirstTime(t *testing.T) {
+	svc, _, _ := newTestService()
+	car := newCar(t, svc)
+	_, err := svc.SetVehiclePhotos(context.Background(), VehiclePhotosInput{
+		ProviderID: "driver-1", VehicleID: car.ID,
+		FrontURL: "https://media.example/front.jpg",
+	})
+	got := validationFields(t, err)
+	if strings.Join(got, ",") != "back_url,side_url" {
+		t.Fatalf("missing angles should be named, got %v", got)
+	}
+}
+
+func TestSetVehiclePhotosSavesThenReplacesOneAngle(t *testing.T) {
+	svc, _, vehicles := newTestService()
+	ctx := context.Background()
+	car := newCar(t, svc)
+	saved, err := svc.SetVehiclePhotos(ctx, VehiclePhotosInput{
+		ProviderID: "driver-1", VehicleID: car.ID,
+		FrontURL: " https://media.example/front.jpg ",
+		BackURL:  "https://media.example/back.jpg",
+		SideURL:  "https://media.example/side.jpg",
+	})
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if *saved.PhotoFrontURL != "https://media.example/front.jpg" || *saved.PhotoBackURL != "https://media.example/back.jpg" || *saved.PhotoSideURL != "https://media.example/side.jpg" {
+		t.Fatalf("photos not stored trimmed: %+v", saved)
+	}
+
+	replaced, err := svc.SetVehiclePhotos(ctx, VehiclePhotosInput{
+		ProviderID: "driver-1", VehicleID: car.ID,
+		SideURL: "https://media.example/side-2.jpg",
+	})
+	if err != nil {
+		t.Fatalf("replace side: %v", err)
+	}
+	if *replaced.PhotoSideURL != "https://media.example/side-2.jpg" || *replaced.PhotoFrontURL != "https://media.example/front.jpg" || *replaced.PhotoBackURL != "https://media.example/back.jpg" {
+		t.Fatalf("replacing one angle should keep the others: %+v", replaced)
+	}
+	stored := vehicles.byID[car.ID]
+	if stored.PlateNumber != "LND123AB" || stored.VehicleClass != "economy" || stored.Status != providerprofilemodels.VehicleStatusActive {
+		t.Fatalf("saving photos changed checked details: %+v", stored)
+	}
+
+	_, err = svc.SetVehiclePhotos(ctx, VehiclePhotosInput{ProviderID: "driver-1", VehicleID: car.ID})
+	if got := validationFields(t, err); strings.Join(got, ",") != "photos" {
+		t.Fatalf("an empty request should be refused, got %v", got)
+	}
+}
+
+func TestSetVehiclePhotosRejectsNonLinksAndOtherDriversCars(t *testing.T) {
+	svc, _, _ := newTestService()
+	ctx := context.Background()
+	car := newCar(t, svc)
+	for _, bad := range []string{"not a url", "javascript:alert(1)", "ftp://x/y.jpg", "https://", "https://x/" + strings.Repeat("a", MaxVehiclePhotoURLLength)} {
+		_, err := svc.SetVehiclePhotos(ctx, VehiclePhotosInput{
+			ProviderID: "driver-1", VehicleID: car.ID,
+			FrontURL: bad, BackURL: "https://media.example/back.jpg", SideURL: "https://media.example/side.jpg",
+		})
+		if got := validationFields(t, err); strings.Join(got, ",") != "front_url" {
+			t.Fatalf("%q: expected front_url to be refused, got %v", bad, got)
+		}
+	}
+	_, err := svc.SetVehiclePhotos(ctx, VehiclePhotosInput{
+		ProviderID: "someone-else", VehicleID: car.ID,
+		FrontURL: "https://media.example/f.jpg", BackURL: "https://media.example/b.jpg", SideURL: "https://media.example/s.jpg",
+	})
+	var appErr *apperrors.Error
+	if !errors.As(err, &appErr) || appErr.Status != 404 {
+		t.Fatalf("another driver's car must look missing, got %v", err)
 	}
 }
