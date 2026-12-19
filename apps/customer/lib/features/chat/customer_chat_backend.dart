@@ -16,7 +16,9 @@ class CustomerChatBackend implements ChatBackend {
     http.Client? client,
   }) : _base = apiBaseUrl.replaceAll(RegExp(r'/+$'), ''),
        _auth = auth,
-       _http = client ?? http.Client();
+       _http = client ?? http.Client() {
+    chatMediaOrigin = Uri.parse(_base).origin;
+  }
 
   final String customerId;
   final String _base;

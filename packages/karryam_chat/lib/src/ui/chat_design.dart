@@ -40,6 +40,22 @@ class ChatPalette {
   }
 }
 
+/// Where chat photos given as gateway paths ("/api/v1/...") load from: the
+/// app's own server. Each app's chat backend sets it when it connects.
+String? chatMediaOrigin;
+
+/// A chat photo as a loadable address: https stays as it is, a gateway path
+/// gets the app's server in front, anything else is no photo.
+String? resolveChatPhoto(String? raw) {
+  final u = raw?.trim() ?? '';
+  if (u.startsWith('https://')) return u;
+  final origin = chatMediaOrigin;
+  if (u.startsWith('/api/v1/') && origin != null && origin.isNotEmpty) {
+    return origin.replaceAll(RegExp(r'/+$'), '') + u;
+  }
+  return null;
+}
+
 /// The other side's photo or logo; their initials on a soft brand tone when
 /// there is none or it does not load.
 class ChatAvatar extends StatelessWidget {
@@ -80,8 +96,8 @@ class ChatAvatar extends StatelessWidget {
         ),
       ),
     );
-    final url = photoUrl?.trim() ?? '';
-    if (!url.startsWith('http')) return fallback;
+    final url = resolveChatPhoto(photoUrl);
+    if (url == null) return fallback;
     return ClipOval(
       child: Image.network(
         url,

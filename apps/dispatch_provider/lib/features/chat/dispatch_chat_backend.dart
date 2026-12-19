@@ -14,7 +14,10 @@ class DispatchChatBackend implements ChatBackend {
     required String apiBaseUrl,
     required http.Client client,
   }) : _base = apiBaseUrl.replaceAll(RegExp(r'/+$'), ''),
-       _http = client;
+       _http = client {
+    // Store logos in chat load from this server.
+    chatMediaOrigin = Uri.parse(_base).origin;
+  }
 
   final String riderId;
   final String _base;

@@ -436,6 +436,8 @@ class VendorRuntime extends ChangeNotifier {
   void _syncChat() {
     final hub = chat, app = _app;
     if (hub == null || app == null) return;
+    // Store logos and rider photos in chat load from this server.
+    chatMediaOrigin = Uri.tryParse(liveOrigin)?.origin;
     final branch = app.scope.branchId;
     final live =
         page == VendorPage.signedIn &&
