@@ -34,18 +34,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   static const _stories = [
     (
-      first: 'Need a ride?',
-      second: 'Let\'s go.',
-      description: 'Book a ride when you\'re ready to head out.',
-      image: 'intro-ride.jpg',
-      action: 'Explore more',
-    ),
-    (
       first: 'Life, with',
       second: 'less effort.',
       description: 'More time for you.',
       image: 'intro-everyday.jpg',
       action: 'See what you can do',
+    ),
+    (
+      first: 'Need a ride?',
+      second: 'Let\'s go.',
+      description: 'Book a ride when you\'re ready to head out.',
+      image: 'intro-ride.jpg',
+      action: 'Explore more',
     ),
     (
       first: 'Sending',

@@ -157,8 +157,8 @@ void main() {
       expect(find.text('Shop'), findsNothing);
       await tester.drag(find.byType(PageView), Offset(-size.width * .85, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Life, with\nless effort.'), findsOneWidget);
-      await captureScreen('customer-onboarding-everyday');
+      expect(find.text("Need a ride?\nLet's go."), findsOneWidget);
+      await captureScreen('customer-onboarding-ride');
       await tester.drag(find.byType(PageView), Offset(-size.width * .85, 0));
       await tester.pumpAndSettle();
       expect(find.text('Sending\nsomething?'), findsOneWidget);
