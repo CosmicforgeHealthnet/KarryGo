@@ -32,9 +32,9 @@ class _Look {
   Color get muted => dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
   Color get card => dark ? scheme.surface : Colors.white;
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
-  Color get green => dark ? const Color(0xFF45D7C4) : const Color(0xFF0A7D70);
+  Color get green => dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
   Color get tealInk => green;
-  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE4F3EF);
+  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
   Color get up => dark ? const Color(0xFF6DD49A) : const Color(0xFF15803D);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);

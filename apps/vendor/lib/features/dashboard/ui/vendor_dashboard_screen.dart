@@ -890,7 +890,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                                   size: 16,
                                   color: dark
                                       ? const Color(0xFF45D7C4)
-                                      : const Color(0xFF0A7D70),
+                                      : const Color(0xFF00808A),
                                 ),
                                 const SizedBox(width: 3),
                                 Flexible(
