@@ -10,6 +10,7 @@ import '../../media/ui/vendor_media_screen.dart';
 import '../../orders/ui/order_detail_screen.dart' show shortOrderId;
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/branch_settings_screen.dart';
+import 'home_sample.dart';
 import '../state/catalogue_entries.dart';
 import 'dashboard_format.dart' show dashboardLabel;
 import 'home_sections.dart' show homeNaira;
@@ -1247,6 +1248,13 @@ class _V2LatestReviewsState extends State<V2LatestReviews> {
   }
 
   Future<void> _load() async {
+    if (HomeSample.on) {
+      // After the first frame: setState is not allowed inside initState.
+      await Future<void>.value();
+      if (!mounted) return;
+      setState(() => _items = HomeSample.reviews(widget.branchId));
+      return;
+    }
     final b = widget.branchId;
     if (b == null) return;
     try {
@@ -2420,6 +2428,17 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
   }
 
   Future<void> _loadRating() async {
+    if (HomeSample.on) {
+      // After the first frame: setState is not allowed inside initState.
+      await Future<void>.value();
+      if (!mounted) return;
+      final r = HomeSample.rating;
+      setState(() {
+        _rating = r?.$1;
+        _reviews = r?.$2 ?? 0;
+      });
+      return;
+    }
     final b = widget.branchId;
     if (b == null) return;
     try {

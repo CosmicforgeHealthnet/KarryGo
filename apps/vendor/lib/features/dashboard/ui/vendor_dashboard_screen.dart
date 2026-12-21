@@ -15,6 +15,8 @@ import '../../onboarding/ui/business_onboarding_screen.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/dashboard_controller.dart';
 import 'home_v2.dart';
+import 'home_sample.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'vendor_tab_bar.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
@@ -107,7 +109,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           animation: c,
           builder: (context, _) => ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-            children: _more(),
+            children: [..._more(), if (!kReleaseMode) _sampleSwitch()],
           ),
         ),
       ),
@@ -118,8 +120,18 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   @override
   void initState() {
     super.initState();
+    HomeSample.mode.addListener(_sampleChanged);
+    unawaited(HomeSample.restore(widget.runtime));
     unawaited(_loadHome());
   }
+
+  void _sampleChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// The home screen's orders: live, or sample data in test builds.
+  List<JsonObject> get _homeOrders =>
+      HomeSample.on ? HomeSample.orders(c.branchId) : c.orders;
 
   /// Home also needs the catalogue (low stock, sold out, empty menu) and
   /// whether a payout account exists.
@@ -154,6 +166,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   @override
   void dispose() {
     _tabMotion.dispose();
+    HomeSample.mode.removeListener(_sampleChanged);
     _navVisible.dispose();
     c.dispose();
     finance.dispose();
@@ -537,8 +550,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         ),
       // 1. How the day is going: on the open page, no box.
       V2SalesOverview(
+        key: ValueKey('sales-${HomeSample.mode.value}'),
         runtime: widget.runtime,
-        orders: c.orders,
+        orders: _homeOrders,
         branchId: c.branchId,
         closed: _status.currentState?.isOpen == false,
         menuEmpty:
@@ -624,18 +638,19 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         V2AttentionCard(attention),
       ],
       // 6. Good to know.
-      if (V2TopSellers.rank(c.orders).isNotEmpty) ...[
+      if (V2TopSellers.rank(_homeOrders).isNotEmpty) ...[
         const V2Title('Top sellers today'),
         V2TopSellers(
           runtime: widget.runtime,
-          orders: c.orders,
+          orders: _homeOrders,
           catalogue: catalogue,
         ),
       ],
       V2LatestReviews(
+        key: ValueKey('reviews-${HomeSample.mode.value}'),
         runtime: widget.runtime,
         branchId: c.branchId,
-        orders: c.orders,
+        orders: _homeOrders,
         onAll: c.branch == null ? null : _openReviews,
       ),
       // 7. History.
@@ -663,13 +678,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   /// Each appears only when it applies.
   List<V2Attention> _attention() {
     final status = c.business['status'];
-    final scheduled = c.orders.where(orderWaitingForSlot).toList()
+    final scheduled = _homeOrders.where(orderWaitingForSlot).toList()
       ..sort(
         (a, b) => (orderScheduledFor(a) ?? DateTime(0)).compareTo(
           orderScheduledFor(b) ?? DateTime(0),
         ),
       );
-    final waiting = c.orders
+    final waiting = _homeOrders
         .where(
           (o) => const {
             'SUBSTITUTION_REQUIRED',
@@ -938,6 +953,43 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     );
   }
 
+  /// Test builds only: show the home screen with sample data.
+  Widget _sampleSwitch() => ValueListenableBuilder<HomeSampleKind?>(
+    valueListenable: HomeSample.mode,
+    builder: (context, current, _) => Padding(
+      padding: const EdgeInsets.only(top: 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Home sample data (test builds only)',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (label, kind) in [
+                ('Live', null),
+                for (final k in HomeSampleKind.values) (k.label, k),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: current == kind,
+                  onSelected: (_) => HomeSample.select(widget.runtime, kind),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
   /// The four jobs a vendor does most, done right here.
   List<V2QuickAction> _quickActions() => [
     V2QuickAction(
@@ -1001,7 +1053,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   }
 
   /// Orders waiting for the vendor to accept or decline.
-  List<JsonObject> get _new => c.orders
+  List<JsonObject> get _new => _homeOrders
       .where(
         (o) =>
             DashboardController.incoming.contains(o['status']) &&
@@ -1018,7 +1070,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   /// not as live work.
   List<JsonObject> get _stuck => _unfinished.where(_overdue).toList();
 
-  List<JsonObject> get _unfinished => c.orders
+  List<JsonObject> get _unfinished => _homeOrders
       .where(
         (o) =>
             !DashboardController.incoming.contains(o['status']) &&
@@ -1045,7 +1097,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// Orders that are finished one way or another.
   List<JsonObject> get _recent =>
-      c.orders.where((o) => _finished.contains(o['status'])).toList();
+      _homeOrders.where((o) => _finished.contains(o['status'])).toList();
 
   /// Counted products at five or fewer, most urgent first. A product the
   /// vendor marked sold out themselves is their choice, not an alert.

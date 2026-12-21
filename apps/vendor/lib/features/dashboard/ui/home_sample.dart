@@ -1,0 +1,198 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import '../../../app/vendor_runtime.dart';
+import '../../../core/contracts/vendor_contract.dart';
+
+/// Sample data for the home screen, for checking its states in test builds.
+/// Only the home screen reads it; every other tab stays live.
+enum HomeSampleKind { busy, quiet, newStore }
+
+extension HomeSampleLabel on HomeSampleKind {
+  String get label => switch (this) {
+    HomeSampleKind.busy => 'Busy day',
+    HomeSampleKind.quiet => 'Quiet day',
+    HomeSampleKind.newStore => 'New store',
+  };
+}
+
+class HomeSample {
+  HomeSample._();
+
+  /// The scenario in use, or null for the live account.
+  static final mode = ValueNotifier<HomeSampleKind?>(null);
+  static const _key = 'home.sample';
+
+  static Future<void> restore(VendorRuntime runtime) async {
+    if (kReleaseMode) return;
+    final saved = await runtime.preferences.read(_key);
+    mode.value = HomeSampleKind.values
+        .where((k) => k.name == saved)
+        .firstOrNull;
+  }
+
+  static Future<void> select(
+    VendorRuntime runtime,
+    HomeSampleKind? next,
+  ) async {
+    mode.value = next;
+    _cache.clear();
+    await runtime.preferences.write(_key, next?.name ?? '');
+  }
+
+  static bool get on => !kReleaseMode && mode.value != null;
+
+  static final Map<String, List<JsonObject>> _cache = {};
+
+  /// Orders for the branch, dated around now so the chart is always alive.
+  static List<JsonObject> orders(String? branchId) {
+    final kind = mode.value;
+    if (kind == null) return const [];
+    return _cache.putIfAbsent(
+      '${kind.name}/$branchId/${DateTime.now().hour}',
+      () => _build(kind, branchId ?? 'sample-branch'),
+    );
+  }
+
+  /// Average rating and review count, or null for a store with no reviews.
+  static (double, int)? get rating => switch (mode.value) {
+    HomeSampleKind.busy => (4.6, 128),
+    HomeSampleKind.quiet => (4.4, 37),
+    _ => null,
+  };
+
+  static List<JsonObject> reviews(String? branchId) {
+    if (mode.value == null || mode.value == HomeSampleKind.newStore) {
+      return const [];
+    }
+    final done = orders(
+      branchId,
+    ).where((o) => o['status'] == 'DELIVERED').toList();
+    final now = DateTime.now();
+    JsonObject review(String name, int stars, String comment, int hoursAgo) => {
+      'reviewer_name': name,
+      'rating': stars,
+      'comment': comment,
+      'created_at': now
+          .subtract(Duration(hours: hoursAgo))
+          .toUtc()
+          .toIso8601String(),
+      if (done.isNotEmpty) 'vendor_order_id': done.first['vendor_order_id'],
+    };
+    return [
+      review(
+        'Adaeze',
+        5,
+        'The jollof was smoky and hot when it arrived. Will order again.',
+        2,
+      ),
+      review(
+        'Tunde',
+        4,
+        'Great portion for the price. Plantain could be a bit softer.',
+        6,
+      ),
+    ];
+  }
+
+  static const _menu = [
+    ('Smoky jollof rice', 450000),
+    ('Fried rice & chicken', 520000),
+    ('Pounded yam & egusi', 600000),
+    ('Beef suya bowl', 380000),
+    ('Plantain & beans', 300000),
+    ('Peppered turkey', 350000),
+    ('Chapman', 150000),
+  ];
+
+  static List<JsonObject> _build(HomeSampleKind kind, String branch) {
+    if (kind == HomeSampleKind.newStore) return const [];
+    final busy = kind == HomeSampleKind.busy;
+    final rnd = Random(busy ? 7 : 3);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    var n = 0;
+    JsonObject order(DateTime at, String status) {
+      n++;
+      final lines = [
+        for (var i = 0; i < 1 + rnd.nextInt(3); i++)
+          () {
+            final (name, price) = _menu[rnd.nextInt(_menu.length)];
+            final qty = 1 + rnd.nextInt(2);
+            return {
+              'id': 'sample-line-$n-$i',
+              'item_name': name,
+              'quantity': qty,
+              'unit_price_minor': price,
+              'quoted_total_minor': price * qty,
+            };
+          }(),
+      ];
+      final total = lines.fold<int>(
+        0,
+        (s, l) => s + (l['quoted_total_minor'] as int),
+      );
+      return {
+        'vendor_order_id': 'sample-${1000 + n}',
+        'branch_id': branch,
+        'domain': 'FOOD',
+        'currency': 'NGN',
+        'status': status,
+        'product_subtotal_minor': total,
+        'customer_payable_minor': total + 80000,
+        'vendor_payable_minor': (total * .9).round(),
+        'fulfilment_mode': 'DELIVERY',
+        'version': 1,
+        'created_at': at.toUtc().toIso8601String(),
+        'lines': lines,
+      };
+    }
+
+    // A trading day: orders from 8 am, busier at lunch and dinner.
+    List<DateTime> times(DateTime date, int count, DateTime until) {
+      // Hours available: 8 am up to [until], at most 9:30 pm.
+      final last = min(21.5, until.difference(date).inMinutes / 60);
+      if (last <= 8) return [];
+      return [
+        for (var i = 0; i < count; i++)
+          () {
+            final peak = rnd.nextBool() ? 13.0 : 19.0;
+            final h = (peak + (rnd.nextDouble() - .5) * 7).clamp(8.0, last);
+            return date.add(Duration(minutes: (h * 60).floor()));
+          }(),
+      ]..sort();
+    }
+
+    final out = <JsonObject>[];
+    // The last seven days, for the usual-day line.
+    for (var d = 1; d <= 7; d++) {
+      final date = day.subtract(Duration(days: d));
+      final count = busy ? 18 + rnd.nextInt(10) : 6 + rnd.nextInt(5);
+      for (final at in times(date, count, date.add(const Duration(days: 1)))) {
+        out.add(order(at, 'DELIVERED'));
+      }
+    }
+    // Today so far, finished.
+    final early = now.subtract(const Duration(minutes: 30));
+    for (final at in times(day, busy ? 24 : 3, early)) {
+      out.add(order(at, 'DELIVERED'));
+    }
+    // Live work.
+    Duration m(int minutes) => Duration(minutes: minutes);
+    if (busy) {
+      out
+        ..add(order(now.subtract(m(2)), 'SENT_TO_VENDOR'))
+        ..add(order(now.subtract(m(6)), 'SENT_TO_VENDOR'))
+        ..add(order(now.subtract(m(12)), 'PREPARING'))
+        ..add(order(now.subtract(m(19)), 'PREPARING'))
+        ..add(order(now.subtract(m(26)), 'READY'))
+        // One left unfinished from yesterday, for checking.
+        ..add(order(now.subtract(const Duration(hours: 30)), 'PREPARING'));
+    } else {
+      out.add(order(now.subtract(m(15)), 'PREPARING'));
+    }
+    return out
+      ..sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
+  }
+}
