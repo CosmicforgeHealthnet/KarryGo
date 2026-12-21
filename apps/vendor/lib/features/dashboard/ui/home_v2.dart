@@ -1943,6 +1943,12 @@ Widget _photo(
         .firstOrNull;
     if (match != null) break;
   }
+  for (final line in lines) {
+    final asset = line['sample_photo']?.toString();
+    if (asset != null && match == null) {
+      return SizedBox.expand(child: Image.asset(asset, fit: BoxFit.cover));
+    }
+  }
   if (match == null) {
     return Container(
       color: l.tint,
@@ -2674,9 +2680,10 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Figure(look: l, label: 'Orders', value: '${today.length}'),
+              const Spacer(),
               VerticalDivider(width: 1, thickness: 1, color: l.line),
+              const Spacer(),
               _Figure(
-                lead: 20,
                 look: l,
                 label: 'Avg. order',
                 value: today.isEmpty
@@ -2685,9 +2692,10 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
                     ? homeNaira(average)
                     : '₦ ••••',
               ),
+              const Spacer(),
               VerticalDivider(width: 1, thickness: 1, color: l.line),
+              const Spacer(),
               _Figure(
-                lead: 20,
                 look: l,
                 label: 'Rating',
                 value: _rating == null
@@ -2715,25 +2723,24 @@ class _Figure extends StatelessWidget {
     required this.value,
     this.star = false,
     this.quiet = false,
-    this.lead = 0,
     this.hint,
     this.onTap,
   });
   final _Look look;
   final String label, value;
   final bool star, quiet;
-  final double lead;
   final String? hint;
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
     final l = look;
-    return Expanded(
+    return Flexible(
+      fit: FlexFit.loose,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(lead, 2, 8, 2),
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.end,
@@ -3137,104 +3144,109 @@ class V2NewOrderCard extends StatelessWidget {
     final l = _Look(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: l.tint.withValues(alpha: l.dark ? 1 : .7),
-        borderRadius: BorderRadius.circular(20),
+      child: Container(
+        decoration: l.box(border: l.green.withValues(alpha: .55)),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: SizedBox(
-                        width: 76,
-                        height: 64,
-                        child: _photo(context, runtime, order, catalogue, 26),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: SizedBox(
+                          width: 76,
+                          height: 64,
+                          child: _photo(context, runtime, order, catalogue, 26),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  _number(order),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: l.text(17, weight: FontWeight.w700),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    _number(order),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: l.text(17, weight: FontWeight.w700),
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
+                                _Pill('New', l.green),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            _Ticker(
+                              builder: (context) => Text(
+                                _countLine(order),
+                                style: l.text(13.5, color: l.muted),
                               ),
-                              const SizedBox(width: 8),
-                              _Pill('New', l.amber),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          _Ticker(
-                            builder: (context) => Text(
-                              _countLine(order),
-                              style: l.text(13.5, color: l.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        homeNaira(order['vendor_payable_minor']),
+                        style: l.text(17, weight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: onDecline,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            foregroundColor: l.ink,
+                            side: BorderSide(color: l.line, width: 1.2),
+                            backgroundColor: l.card,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      homeNaira(order['vendor_payable_minor']),
-                      style: l.text(17, weight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: onDecline,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          foregroundColor: l.red,
-                          side: BorderSide(color: l.line),
-                          backgroundColor: l.card,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                          child: const Text('Decline'),
                         ),
-                        child: const Text('Decline'),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton(
-                        onPressed: onAccept,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          backgroundColor: l.green,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton(
+                          onPressed: onAccept,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            backgroundColor: l.green,
+                            // Dark mode's teal is bright, so its text is dark.
+                            foregroundColor: l.dark
+                                ? const Color(0xFF06201D)
+                                : Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                          textStyle: const TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          child: const Text('Accept order'),
                         ),
-                        child: const Text('Accept order'),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -3346,6 +3358,8 @@ class V2OrderRow extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right_rounded, size: 20, color: l.muted),
           ],
         ),
       ),

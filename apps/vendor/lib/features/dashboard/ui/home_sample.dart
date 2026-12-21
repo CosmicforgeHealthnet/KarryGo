@@ -90,20 +90,18 @@ class HomeSample {
       review(
         'Tunde',
         4,
-        'Great portion for the price. Plantain could be a bit softer.',
+        'Great portion for the price. The burger could be a bit warmer.',
         6,
       ),
     ];
   }
 
   static const _menu = [
-    ('Smoky jollof rice', 450000),
-    ('Fried rice & chicken', 520000),
-    ('Pounded yam & egusi', 600000),
-    ('Beef suya bowl', 380000),
-    ('Plantain & beans', 300000),
-    ('Peppered turkey', 350000),
-    ('Chapman', 150000),
+    ('Smoky jollof rice', 450000, 'assets/onboarding/menu-banner-meal.png'),
+    ('Chicken burger', 520000, 'assets/catalogue/burger.jpg'),
+    ('Pepperoni pizza', 680000, 'assets/catalogue/pizza.jpg'),
+    ('Garden salad', 380000, 'assets/catalogue/salad.jpg'),
+    ('Jollof & plantain', 500000, 'assets/onboarding/menu-banner-meal.png'),
   ];
 
   static List<JsonObject> _build(HomeSampleKind kind, String branch) {
@@ -118,11 +116,12 @@ class HomeSample {
       final lines = [
         for (var i = 0; i < 1 + rnd.nextInt(3); i++)
           () {
-            final (name, price) = _menu[rnd.nextInt(_menu.length)];
+            final (name, price, photo) = _menu[rnd.nextInt(_menu.length)];
             final qty = 1 + rnd.nextInt(2);
             return {
               'id': 'sample-line-$n-$i',
               'item_name': name,
+              'sample_photo': photo,
               'quantity': qty,
               'unit_price_minor': price,
               'quoted_total_minor': price * qty,

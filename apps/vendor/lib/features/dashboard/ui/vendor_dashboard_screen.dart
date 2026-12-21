@@ -593,20 +593,22 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                         start: 'reject',
                       ),
                     ),
-                  if (_working.isNotEmpty)
-                    V2ListCard(
-                      children: [
-                        for (var i = 0; i < _working.take(4).length; i++)
+                  for (final order in _working.take(4))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: V2ListCard(
+                        children: [
                           V2OrderRow(
                             runtime: widget.runtime,
-                            order: _working[i],
+                            order: order,
                             catalogue: catalogue,
-                            divider: i < _working.take(4).length - 1,
+                            divider: false,
                             onOpen: () => _orderDetails(
-                              _working[i]['vendor_order_id'].toString(),
+                              order['vendor_order_id'].toString(),
                             ),
                           ),
-                      ],
+                        ],
+                      ),
                     ),
                 ],
               ),
