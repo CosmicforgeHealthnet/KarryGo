@@ -726,81 +726,100 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final ink = dark ? scheme.onSurface : const Color(0xFF111418);
     final muted = dark ? scheme.onSurfaceVariant : const Color(0xFF5F6B66);
     final switchable = c.branches.length > 1;
+    // Left: who you are, with branch and open status on one quiet line.
+    // Right: one round bell, its edge on the same 20px line as the page.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 16, 10),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
       child: Row(
         children: [
           V2BusinessAvatar(_businessName),
           const SizedBox(width: 12),
           Expanded(
-            child: InkWell(
-              onTap: switchable ? _branches : null,
-              borderRadius: BorderRadius.circular(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _businessName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 17,
-                      height: 1.2,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.3,
-                      color: ink,
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _businessName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.3,
+                    color: ink,
                   ),
-                  if (c.branch != null)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            _branchShort,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              height: 1.3,
-                              color: muted,
-                            ),
+                ),
+                const SizedBox(height: 3),
+                if (c.branch != null)
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      InkWell(
+                        onTap: switchable ? _branches : null,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _branchShort,
+                                style: TextStyle(fontSize: 13.5, color: muted),
+                              ),
+                              if (switchable)
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                  color: muted,
+                                ),
+                            ],
                           ),
                         ),
-                        if (switchable)
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: muted,
-                          ),
-                      ],
-                    ),
-                ],
-              ),
+                      ),
+                      Text('·', style: TextStyle(fontSize: 13.5, color: muted)),
+                      V2OpenCard(
+                        key: _status,
+                        runtime: widget.runtime,
+                        branch: c.branch!,
+                        inline: true,
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          if (c.branch != null)
-            Flexible(
-              child: V2OpenCard(
-                key: _status,
-                runtime: widget.runtime,
-                branch: c.branch!,
+          const SizedBox(width: 12),
+          Semantics(
+            button: true,
+            label: 'Order activity',
+            child: Tooltip(
+              message: 'Order activity',
+              child: Material(
+                color: dark ? scheme.surface : Colors.white,
+                shape: CircleBorder(
+                  side: BorderSide(
+                    color: dark
+                        ? scheme.outlineVariant
+                        : const Color(0xFFE5EBE7),
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _activity,
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: ink,
+                      size: 22,
+                    ),
+                  ),
+                ),
               ),
             ),
-          const SizedBox(width: 10),
-          IconButton(
-            onPressed: _activity,
-            tooltip: 'Order activity',
-            style: IconButton.styleFrom(
-              backgroundColor: dark ? scheme.surface : Colors.white,
-              fixedSize: const Size(42, 42),
-              side: BorderSide(
-                color: dark ? scheme.outlineVariant : const Color(0xFFE5EBE7),
-              ),
-            ),
-            icon: Icon(Icons.notifications_none_rounded, color: ink, size: 22),
           ),
         ],
       ),

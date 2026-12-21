@@ -217,12 +217,16 @@ class V2OpenCard extends StatefulWidget {
     required this.runtime,
     required this.branch,
     this.onDark = false,
+    this.inline = false,
   });
   final VendorRuntime runtime;
   final JsonObject branch;
 
   /// Drawn on the green Today card: white text on a glass pill.
   final bool onDark;
+
+  /// Drawn as words under the business name: a dot and "Open".
+  final bool inline;
   @override
   State<V2OpenCard> createState() => V2OpenCardState();
 }
@@ -419,6 +423,37 @@ class V2OpenCardState extends State<V2OpenCard> {
         : open
         ? 'Open'
         : 'Closed';
+    if (widget.inline) {
+      return Semantics(
+        button: true,
+        label: 'Order status: $label',
+        child: InkWell(
+          onTap: _saving ? null : _sheet,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: tone,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: l.text(13.5, weight: FontWeight.w600, color: tone),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     // A raised capsule like a status control in a banking app: a live dot
     // with a soft halo, the state in plain words, and a chevron that says
     // it can be changed.
@@ -852,23 +887,22 @@ class _CardFact extends StatelessWidget {
   );
 }
 
-/// The card's quiet pattern: two wide arcs in the corner, like the guilloche
-/// on a bank card, drawn at a whisper so the numbers stay the point.
+/// Soft light from the top corner of the card; no drawn shapes.
 class _CardPattern extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = Colors.white.withValues(alpha: .09);
-    final centre = Offset(size.width * 1.02, size.height * 1.18);
-    for (var i = 0; i < 6; i++) {
-      canvas.drawCircle(centre, size.height * (.55 + i * .16), stroke);
-    }
-    canvas.drawCircle(
-      Offset(size.width * .98, -size.height * .1),
-      size.height * .55,
-      Paint()..color = Colors.white.withValues(alpha: .05),
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(.9, -1.1),
+          radius: 1.1,
+          colors: [
+            Colors.white.withValues(alpha: .14),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(rect),
     );
   }
 
@@ -952,14 +986,6 @@ class V2QuickActions extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (var i = 0; i < actions.length; i++) ...[
-              if (i > 0)
-                VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  indent: 18,
-                  endIndent: 18,
-                  color: l.line,
-                ),
               Expanded(
                 child: Semantics(
                   button: true,
@@ -970,18 +996,18 @@ class V2QuickActions extends StatelessWidget {
                       onTap: actions[i].onTap,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          vertical: 16,
+                          vertical: 18,
                           horizontal: 4,
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              width: 44,
-                              height: 44,
+                              width: 50,
+                              height: 50,
                               decoration: BoxDecoration(
                                 color: l.tint,
-                                borderRadius: BorderRadius.circular(14),
+                                shape: BoxShape.circle,
                               ),
                               child: Icon(
                                 actions[i].icon,
