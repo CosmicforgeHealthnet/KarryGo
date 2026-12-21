@@ -782,7 +782,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? scheme.onSurface : const Color(0xFF111418);
     final switchable = c.branches.length > 1;
-    final named = c.business.isNotEmpty || c.errors['business'] != null;
+    // Ready once the branch (or its error) is known; until then, shapes.
+    final named = c.branch != null || !c.loading;
     Widget bar(double width, double height) => Container(
       width: width,
       height: height,
@@ -836,13 +837,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // Like the customer app's "Hi, name": a short, warm
+                        // line. The business name lives on the Account page.
                         Text(
-                          _businessName,
-                          // Long names wrap to a second line, never cut.
-                          maxLines: 2,
+                          greeting(),
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 18,
+                            fontSize: 19,
                             height: 1.2,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -.4,

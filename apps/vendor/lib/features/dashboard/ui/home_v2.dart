@@ -2591,25 +2591,35 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
           ),
         ],
         const SizedBox(height: 18),
-        if (today.isNotEmpty || yesterday.isNotEmpty)
-          SizedBox(
-            height: 176,
-            child: _DayChart(
-              today: today,
-              yesterday: yesterday,
-              now: now,
-              look: l,
-              ghostLabel: _yesterday ? 'Day before' : 'Yesterday',
-            ),
-          )
-        else
-          _FirstSalesPlaceholder(
-            look: l,
-            everSold: everSold,
-            pastDay: _yesterday,
-            menuEmpty: widget.menuEmpty,
-            onAddMenu: widget.onAddMenu,
+        // Always the same chart: with no sales, a flat line at zero up to
+        // now, beside yesterday's faint line when there is one.
+        SizedBox(
+          height: 176,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _DayChart(
+                  today: today,
+                  yesterday: yesterday,
+                  now: now,
+                  look: l,
+                  ghostLabel: _yesterday ? 'Day before' : 'Yesterday',
+                ),
+              ),
+              if (!everSold && !_yesterday)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 64,
+                  child: Text(
+                    'Your first order starts the line',
+                    textAlign: TextAlign.center,
+                    style: l.text(13, color: l.muted),
+                  ),
+                ),
+            ],
           ),
+        ),
         const SizedBox(height: 18),
         IntrinsicHeight(
           child: Row(
@@ -2924,79 +2934,6 @@ class _DayChartPainter extends CustomPainter {
 }
 
 /// The chart space before there is a line to draw: a soft icon, what will
-/// appear here, and the first step for a new store.
-class _FirstSalesPlaceholder extends StatelessWidget {
-  const _FirstSalesPlaceholder({
-    required this.look,
-    required this.menuEmpty,
-    this.everSold = false,
-    this.pastDay = false,
-    this.onAddMenu,
-  });
-  final _Look look;
-  final bool menuEmpty, everSold, pastDay;
-  final VoidCallback? onAddMenu;
-  @override
-  Widget build(BuildContext context) {
-    final l = look;
-    final (title, message) = pastDay
-        ? ('Nothing to chart', 'There were no sales on this day.')
-        : menuEmpty
-        ? ('Your sales will show here', 'Add your menu so customers can order.')
-        : everSold
-        ? (
-            'Your chart starts with today\'s first order',
-            'Each sale adds to the line as the day goes on.',
-          )
-        : (
-            'Your sales will show here',
-            'Your first order will start the chart.',
-          );
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: l.tint.withValues(alpha: l.dark ? 1 : .6),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.insights_rounded, size: 28, color: l.green),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: l.text(15, weight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(message, style: l.text(13.5, color: l.muted)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (menuEmpty && onAddMenu != null && !pastDay) ...[
-            const SizedBox(height: 14),
-            FilledButton(
-              onPressed: onAddMenu,
-              style: FilledButton.styleFrom(
-                backgroundColor: l.green,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-              ),
-              child: const Text('Add your menu'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// The customer app's bell: round 2 px lines on a 24 grid.
 class V2Bell extends StatelessWidget {
   const V2Bell({super.key});
