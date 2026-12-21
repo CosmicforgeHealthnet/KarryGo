@@ -2601,7 +2601,9 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
         // appear here, in words, inside the same frame.
         SizedBox(
           height: 176,
-          child: everSold
+          // A line only when there is something real to draw: sales today,
+          // or a usual day built from at least three orders.
+          child: today.isNotEmpty || usual.length >= 3
               ? _DayChart(
                   today: today,
                   yesterday: usual,
@@ -2615,12 +2617,20 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Sales will show here',
+                        !everSold
+                            ? 'Sales will show here'
+                            : _yesterday
+                            ? 'No sales on this day'
+                            : 'No sales this week',
                         style: l.text(15, weight: FontWeight.w600),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Your first order starts the chart.',
+                        !everSold
+                            ? 'Your first order starts the chart.'
+                            : _yesterday
+                            ? 'Nothing was sold, so there is no line.'
+                            : "Today's sales will show here.",
                         style: l.text(13.5, color: l.muted),
                       ),
                       if (widget.menuEmpty && widget.onAddMenu != null)
@@ -2897,9 +2907,24 @@ class _DayChartPainter extends CustomPainter {
       end.toDouble(),
     );
     final todayRun = _running(today, nowH);
-    final ghostRun = [
+    // The usual day is an average, so it is drawn as a gentle curve: each
+    // point eased with its neighbours instead of jumping at each order.
+    final raw = [
       for (final v in _running(yesterday, end.toDouble()))
         v / (ghostDays < 1 ? 1 : ghostDays),
+    ];
+    final ghostRun = [
+      for (var i = 0; i < raw.length; i++)
+        () {
+          var sum = 0.0, n = 0;
+          for (var k = i - 3; k <= i + 3; k++) {
+            if (k >= 0 && k < raw.length) {
+              sum += raw[k];
+              n++;
+            }
+          }
+          return sum / n;
+        }(),
     ];
     final top = [
       ...todayRun,
