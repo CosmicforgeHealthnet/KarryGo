@@ -2675,36 +2675,48 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
                 ),
         ),
         const SizedBox(height: 18),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Figure(look: l, label: 'Orders', value: '${today.length}'),
-              VerticalDivider(width: 1, thickness: 1, color: l.line),
-              _Figure(
-                look: l,
-                label: 'Avg. order',
-                value: today.isEmpty
-                    ? (visible ? homeNaira(0) : '₦ ••••')
-                    : visible
-                    ? homeNaira(average)
-                    : '₦ ••••',
-              ),
-              VerticalDivider(width: 1, thickness: 1, color: l.line),
-              _Figure(
-                look: l,
-                label: 'Rating',
-                value: _rating == null
-                    ? 'No reviews'
-                    : _rating!.toStringAsFixed(1),
-                quiet: _rating == null,
-                star: _rating != null,
-                hint: _reviews > 0
-                    ? '$_reviews review${_reviews == 1 ? '' : 's'}'
-                    : null,
-                onTap: widget.onRating,
-              ),
-            ],
+        // Spread edge to edge: Orders in line with the left edge, Rating
+        // with the right, equal gaps, dividers halfway.
+        LayoutBuilder(
+          builder: (context, box) => IntrinsicHeight(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Figure(
+                  look: l,
+                  maxWidth: (box.maxWidth - 40) / 3,
+                  label: 'Orders',
+                  value: '${today.length}',
+                ),
+                VerticalDivider(width: 1, thickness: 1, color: l.line),
+                _Figure(
+                  look: l,
+                  maxWidth: (box.maxWidth - 40) / 3,
+                  label: 'Avg. order',
+                  value: today.isEmpty
+                      ? (visible ? homeNaira(0) : '₦ ••••')
+                      : visible
+                      ? homeNaira(average)
+                      : '₦ ••••',
+                ),
+                VerticalDivider(width: 1, thickness: 1, color: l.line),
+                _Figure(
+                  look: l,
+                  maxWidth: (box.maxWidth - 40) / 3,
+                  label: 'Rating',
+                  value: _rating == null
+                      ? 'No reviews'
+                      : _rating!.toStringAsFixed(1),
+                  quiet: _rating == null,
+                  star: _rating != null,
+                  hint: _reviews > 0
+                      ? '$_reviews review${_reviews == 1 ? '' : 's'}'
+                      : null,
+                  onTap: widget.onRating,
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -2715,6 +2727,7 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
 class _Figure extends StatelessWidget {
   const _Figure({
     required this.look,
+    required this.maxWidth,
     required this.label,
     required this.value,
     this.star = false,
@@ -2723,6 +2736,7 @@ class _Figure extends StatelessWidget {
     this.onTap,
   });
   final _Look look;
+  final double maxWidth;
   final String label, value;
   final bool star, quiet;
   final String? hint;
@@ -2732,13 +2746,15 @@ class _Figure extends StatelessWidget {
     final l = look;
     // Equal columns, centred: even gaps on every phone; text shrinks a
     // little rather than breaking onto a second line.
-    return Expanded(
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               FittedBox(

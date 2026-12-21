@@ -941,9 +941,18 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: _activity,
-                    child: const SizedBox.square(
+                    child: SizedBox.square(
                       dimension: 40,
-                      child: Center(child: V2Bell(size: 21)),
+                      child: Center(
+                        child: Badge(
+                          // Sample mode shows what unread activity looks like.
+                          isLabelVisible: HomeSample.on,
+                          label: const Text('4'),
+                          backgroundColor: const Color(0xFFE5484D),
+                          textColor: Colors.white,
+                          child: const V2Bell(size: 21),
+                        ),
+                      ),
                     ),
                   ),
                 ),
