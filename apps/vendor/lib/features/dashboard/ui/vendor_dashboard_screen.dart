@@ -28,9 +28,7 @@ import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
 import '../../finance/ui/bank_account_screen.dart';
 import '../../finance/ui/finance_panel.dart';
-import '../../crm/ui/crm_workspace_screen.dart';
-import '../../delivery/ui/vendor_missions_screen.dart';
-import '../../promotions/ui/promotions_workspace_screen.dart';
+import '../../finance/ui/withdrawal_request_screen.dart';
 
 class VendorDashboardScreen extends StatefulWidget {
   const VendorDashboardScreen({
@@ -62,6 +60,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     duration: const Duration(milliseconds: 220),
   );
   int _tab = 0;
+  final _status = GlobalKey<V2OpenCardState>();
   String _filter = 'All';
   String _catalogueType = 'Food';
   @override
@@ -477,8 +476,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         onRating: c.branch == null ? null : _openReviews,
       ),
       // 2. Everyday tasks, within thumb reach.
-      const SizedBox(height: 16),
+      const SizedBox(height: 22),
       V2QuickActions(_quickActions()),
+      const SizedBox(height: 4),
       // 3. Orders waiting for an answer: the most urgent thing.
       if (_new.isNotEmpty) ...[
         V2Title(
@@ -685,7 +685,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final muted = dark ? scheme.onSurfaceVariant : const Color(0xFF5F6B66);
     final switchable = c.branches.length > 1;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
+      padding: const EdgeInsets.fromLTRB(20, 14, 16, 10),
       child: Row(
         children: [
           V2BusinessAvatar(_businessName),
@@ -741,78 +741,89 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           const SizedBox(width: 8),
           if (c.branch != null)
             Flexible(
-              child: V2OpenCard(runtime: widget.runtime, branch: c.branch!),
+              child: V2OpenCard(
+                key: _status,
+                runtime: widget.runtime,
+                branch: c.branch!,
+              ),
             ),
+          const SizedBox(width: 10),
           IconButton(
             onPressed: _activity,
             tooltip: 'Order activity',
-            icon: Icon(Icons.notifications_none_rounded, color: ink),
+            style: IconButton.styleFrom(
+              backgroundColor: dark ? scheme.surface : Colors.white,
+              fixedSize: const Size(42, 42),
+              side: BorderSide(
+                color: dark ? scheme.outlineVariant : const Color(0xFFE5EBE7),
+              ),
+            ),
+            icon: Icon(Icons.notifications_none_rounded, color: ink, size: 22),
           ),
         ],
       ),
     );
   }
 
-  /// The vendor's everyday tasks, each opening its real screen.
-  List<V2QuickAction> _quickActions() {
-    void push(Widget screen) =>
-        Navigator.push(context, setupRoute<void>(screen));
-    return [
-      V2QuickAction(
-        Icons.add_circle_outline_rounded,
-        'Add item',
-        () => _catalogueWorkspace(
-          c.food ? CatalogueKind.menus : CatalogueKind.products,
-        ),
-      ),
-      V2QuickAction(Icons.inventory_2_outlined, 'Stock', () => _select(2)),
-      V2QuickAction(
-        Icons.local_offer_outlined,
-        'Offers',
-        () => push(PromotionsWorkspaceScreen(runtime: widget.runtime)),
-      ),
-      V2QuickAction(
-        Icons.schedule_rounded,
-        'Hours',
-        () => push(
-          SettingsCollectionScreen(
-            runtime: widget.runtime,
-            kind: SettingsKind.branches,
-          ),
-        ),
-      ),
-      V2QuickAction(
-        Icons.delivery_dining_outlined,
-        'Deliveries',
-        () => push(VendorMissionsScreen(runtime: widget.runtime)),
-      ),
-      V2QuickAction(
-        Icons.star_outline_rounded,
-        'Reviews',
-        c.branch == null ? () {} : _openReviews,
-      ),
-      V2QuickAction(
-        Icons.people_outline_rounded,
-        'Customers',
-        () => push(CrmHub(runtime: widget.runtime)),
-      ),
+  /// The four jobs a vendor does most, done right here.
+  List<V2QuickAction> _quickActions() => [
+    V2QuickAction(
+      Icons.add_rounded,
+      c.food ? 'Add item' : 'Add product',
       c.food
-          ? V2QuickAction(
-              Icons.soup_kitchen_outlined,
-              'Kitchen',
-              () => push(KitchenToolsScreen(runtime: widget.runtime)),
-            )
-          : V2QuickAction(
-              Icons.badge_outlined,
-              'Staff',
-              () => push(
-                SettingsCollectionScreen(
-                  runtime: widget.runtime,
-                  kind: SettingsKind.staff,
-                ),
-              ),
-            ),
-    ];
+          ? () => _quickAdd(foodOnly: true)
+          : c.branchId == null
+          ? () {}
+          : _addShopProduct,
+    ),
+    c.food
+        ? V2QuickAction(Icons.block_rounded, 'Sold out', _soldOut)
+        : V2QuickAction(
+            Icons.inventory_2_outlined,
+            'Update stock',
+            _stockSheet,
+          ),
+    V2QuickAction(
+      Icons.pause_circle_outline_rounded,
+      'Pause orders',
+      () => _status.currentState?.openSheet(),
+    ),
+    V2QuickAction(Icons.account_balance_wallet_outlined, 'Withdraw', _withdraw),
+  ];
+
+  Future<void> _soldOut() async {
+    if (!c.catalogueLoaded) await c.loadCatalogue();
+    if (!mounted) return;
+    await showSoldOutSheet(
+      context,
+      runtime: widget.runtime,
+      items: c.foodEntries,
+      onChanged: c.loadCatalogue,
+    );
+  }
+
+  Future<void> _stockSheet() async {
+    if (!c.catalogueLoaded) await c.loadCatalogue();
+    if (!mounted) return;
+    await showStockSheet(
+      context,
+      runtime: widget.runtime,
+      items: c.shopEntries,
+      stock: c.stock,
+      change: c.changeStock,
+    );
+  }
+
+  Future<void> _withdraw() async {
+    if (!finance.initialized) await finance.initialize();
+    if (!mounted) return;
+    await Navigator.push<String>(
+      context,
+      setupRoute<String>(
+        WithdrawalRequestScreen(runtime: widget.runtime, controller: finance),
+      ),
+    );
+    await c.load();
   }
 
   void _ordersTab(String filter) {
