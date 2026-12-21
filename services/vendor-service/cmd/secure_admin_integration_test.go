@@ -172,10 +172,8 @@ func TestVendorSecureAdminCasesAndNativeMutations(t *testing.T) {
 	if _, err := e.f.env.pool.Exec(ctx, `DELETE FROM vendor_admin_case_history WHERE case_ref=$1`, caseID); err == nil {
 		t.Fatal("mutable case history")
 	}
-	// No second approval is required (owner decision 2026-12-05), but a
-	// carried approval decided by the executor is still refused.
 	bad := e.cmd("REOPEN_BRANCH", "branches", e.f.env.branchA, "", 2, map[string]string{})
-	bad.Approval = &admincommand.Approval{ApprovalID: uuid.NewString(), ApproverRef: e.actor.Staff, IntentDigest: bad.IntentDigest(e.actor.Staff, "case-1", e.scope), ApprovedAt: time.Now().UTC().Add(-time.Second)}
+	bad.Approval.ApproverRef = e.actor.Staff
 	if _, err := e.svc.Execute(ctx, e.actor, "case-1", e.scope, bad); err == nil {
 		t.Fatal("self approval accepted")
 	}

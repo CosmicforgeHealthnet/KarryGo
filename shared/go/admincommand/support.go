@@ -15,8 +15,8 @@ func SupportSpec() Spec {
 		"CLOSE_CASE":            {SubjectKinds: cases, VersionOf: VersionSubject, Params: map[string]ParamSpec{"closure": enum(true, "RESOLVED", "NO_FURTHER_ACTION", "DUPLICATE")}},
 		"ATTACH_EVIDENCE":       {SubjectKinds: cases, VersionOf: VersionSubject, Params: map[string]ParamSpec{"media_object_id": {Kind: ParamUUID, Required: true}}},
 		"ESCALATE_SOS":          {SubjectKinds: kinds("sos-cases"), VersionOf: VersionSubject, Params: map[string]ParamSpec{"level": enum(true, "SAFETY_LEAD", "EMERGENCY_LIAISON")}},
-		"RESOLVE_DISPUTE":       {SubjectKinds: kinds("disputes"), VersionOf: VersionSubject, Params: map[string]ParamSpec{"outcome": enum(true, "FAVOUR_COMPLAINANT", "FAVOUR_RESPONDENT", "SPLIT", "DISMISSED")}},
-		"RECORD_DISPUTE_REMEDY": {SubjectKinds: kinds("disputes"), VersionOf: VersionSubject, Params: map[string]ParamSpec{"wallet_operation_id": {Kind: ParamUUID, Required: true}, "amount_minor": {Kind: ParamUint, Required: true}}},
+		"RESOLVE_DISPUTE":       {SubjectKinds: kinds("disputes"), RequiresApproval: true, VersionOf: VersionSubject, Params: map[string]ParamSpec{"outcome": enum(true, "FAVOUR_COMPLAINANT", "FAVOUR_RESPONDENT", "SPLIT", "DISMISSED")}},
+		"RECORD_DISPUTE_REMEDY": {SubjectKinds: kinds("disputes"), RequiresApproval: true, VersionOf: VersionSubject, Params: map[string]ParamSpec{"wallet_operation_id": {Kind: ParamUUID, Required: true}, "amount_minor": {Kind: ParamUint, Required: true}}},
 
 		// Help centre (FAQs and their categories). The subject is the help
 		// centre; case_ref names the article (its UUID) or the category (its

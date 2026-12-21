@@ -118,14 +118,18 @@ func hqApproval(id, requester, approver string) *HQApproval {
 	return &HQApproval{ID: id, Requester: requester, Approver: approver, CommandDigest: "sha256:" + strings.Repeat("ab", 32), ApprovedAt: now.Add(-time.Minute).Truncate(time.Second), ExpiresAt: now.Add(time.Hour).Truncate(time.Second)}
 }
 
-// No owner action requires a second approval (owner decision 2026-12-05).
-// An approval may still be carried: approvals are decided in Centralized
-// Admin, and the Bridge records HQ's approval as an APPROVED row (source HQ)
-// and consumes it atomically with the operation; owners receive the unchanged
-// Approval contract. A command without one runs directly.
+// Approvals are decided in Centralized Admin. The Bridge records HQ's
+// approval as an APPROVED row (source HQ) and consumes it atomically with the
+// operation; owners receive the unchanged Approval contract.
 func TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly(t *testing.T) {
 	h := setup(t)
 	ctx := context.Background()
+	if _, err := h.s.Submit(ctx, h.alice, h.qAlice, h.submission("RESTRICT_PROVIDER", 0, ""), nil); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatal("approval-required command accepted without approval", err)
+	}
+	if _, err := h.s.Submit(ctx, h.alice, h.qAlice, h.submission("REQUEST_REVERIFICATION", 0, uuid.NewString()), nil); !errors.Is(err, admincommand.ErrInvalid) {
+		t.Fatal("approval attached to an action that does not declare one")
+	}
 	id := uuid.NewString()
 	refused := map[string]*HQApproval{
 		"missing":          nil,
@@ -197,15 +201,6 @@ func TestPostgresOwnerCommandHQApprovalIsBoundSingleUseAndRequesterOnly(t *testi
 	}
 	if _, err := h.s.Submit(ctx, h.alice, h.qAlice, sub, hqApproval(legacy, "staff-a", "staff-b")); !errors.Is(err, ErrApproval) {
 		t.Fatal("retired Bridge-local approval consumed", err)
-	}
-	// The HQ staff member with the permission runs the action directly.
-	h.owner.lastApproval = nil
-	direct, err := h.s.Submit(ctx, h.alice, h.qAlice, h.submission("RESTRICT_PROVIDER", 1, ""), nil)
-	if err != nil || direct.Status != "CONFIRMED" || direct.ApprovalID != "" || direct.Receipt == nil || direct.Receipt.ApprovalID != "" {
-		t.Fatal("command without a second approval not confirmed", err, direct)
-	}
-	if h.owner.lastApproval != nil {
-		t.Fatal("owner received an approval that was never carried", h.owner.lastApproval)
 	}
 }
 

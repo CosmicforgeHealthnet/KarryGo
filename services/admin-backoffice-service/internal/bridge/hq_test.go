@@ -187,9 +187,9 @@ func TestPostgresHQBridgeRoutesEndToEnd(t *testing.T) {
 	if rec := h.do(t, "staff-2", "POST", "/hq/approvals/"+approvalID+"/decisions", map[string]any{"decision": "APPROVE"}); rec.Code != 410 {
 		t.Fatalf("decide %d %s", rec.Code, rec.Body)
 	}
-	// A named approval that the assertion does not carry: refused.
+	// No HQ approval on the assertion: refused.
 	if rec := h.do(t, "staff-1", "POST", "/hq/campaigns", map[string]any{"approval_id": approvalID, "intent": in}); rec.Code != 409 {
-		t.Fatalf("submit naming an uncarried HQ approval %d", rec.Code)
+		t.Fatalf("submit without HQ approval %d", rec.Code)
 	}
 	// Self approval and someone else's approval are refused at authentication.
 	h.f.claims.HQApproval = hqApprovalClaim(approvalID, "staff-1", "staff-1")
@@ -252,17 +252,6 @@ func TestPostgresHQBridgeRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("readback %+v", resolved)
 	}
 
-	// No second approval is required: the permitted staff member submits a
-	// campaign directly, and the owner receives no approval.
-	in3 := intentFor(t)
-	rec = h.do(t, "staff-1", "POST", "/hq/campaigns", map[string]any{"intent": in3})
-	var direct hqops.CampaignOperation
-	result(t, rec, &direct)
-	sent = h.last.Load().(admincampaign.Intent)
-	if direct.Status != "CONFIRMED" || sent.CampaignID != in3.CampaignID || len(sent.Approvals) != 0 || sent.RequestedBy != "staff-1" {
-		t.Fatalf("direct campaign %+v sent %+v", direct, sent)
-	}
-
 	// Finance: validated aggregate passthrough.
 	if rec := h.do(t, "staff-1", "POST", "/hq/finance/reports", map[string]any{"timezone": "Africa/Lagos"}); rec.Code != 200 || !strings.Contains(rec.Body.String(), "NOT_REVENUE") {
 		t.Fatalf("finance %d %s", rec.Code, rec.Body)
@@ -285,17 +274,10 @@ func TestPostgresHQBridgeRoutesEndToEnd(t *testing.T) {
 		t.Fatalf("unproven fulfilment %d", rec.Code)
 	}
 
-	// Export: no second approval is required; a carried HQ approval is
-	// consumed once; the download is single-use and requester-bound.
-	var directExport hqops.Export
-	rec = h.do(t, "staff-1", "POST", "/hq/exports", map[string]any{"row_limit": 50})
-	result(t, rec, &directExport)
-	if directExport.Token == "" {
-		t.Fatalf("direct export %d %s", rec.Code, rec.Body)
-	}
+	// Export: two-person approval, single-use requester-bound download.
 	exportApproval := uuid.NewString()
 	if rec := h.do(t, "staff-1", "POST", "/hq/exports", map[string]any{"approval_id": exportApproval, "row_limit": 50}); rec.Code != 409 {
-		t.Fatalf("export naming an uncarried HQ approval %d", rec.Code)
+		t.Fatalf("export without HQ approval %d", rec.Code)
 	}
 	h.f.claims.HQApproval = hqApprovalClaim(exportApproval, "staff-1", "staff-2")
 	var export hqops.Export

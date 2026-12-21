@@ -73,9 +73,8 @@ type pricingInput struct {
 	Capability        string          `json:"capability"`
 	MarketCode        string          `json:"market_code"`
 	Mode              string          `json:"mode"`
-	// ApprovalID optionally names a Centralized Admin (HQ) approval carried on
-	// the staff assertion. No Pricing write requires one (owner decision
-	// 2026-12-05); when named it is checked, consumed once and forwarded.
+	// ApprovalID names the Centralized Admin (HQ) approval carried on the
+	// staff assertion; every Pricing write (R3/R4) requires it.
 	ApprovalID      string          `json:"approval_id"`
 	ExpectedVersion int64           `json:"expected_version"`
 	Payload         json.RawMessage `json:"payload"`
@@ -122,13 +121,12 @@ func (b *Bridge) servePricing(w http.ResponseWriter, r *http.Request, body []byt
 			b.pricingFailure(w, r, audit, correlation, 400, "invalid_source_version")
 			return
 		}
-		if write && input.ApprovalID != "" {
-			// No second approval is required: the HQ staff member holding the
-			// permission runs the write. An approval that is named must be the
-			// one HQ carried on the assertion, requested by this staff member
-			// and approved by another (C2/C5).
-			if hq == nil || hq.Check(actor.Subject, input.ApprovalID, b.now()) != nil {
-				b.pricingFailure(w, r, audit, correlation, 409, "approval_unusable")
+		if write {
+			// Every Pricing write is R3 or R4: Centralized Admin (HQ) must have
+			// approved this exact command, requested by this staff member and
+			// approved by another (C2/C5).
+			if hq == nil || input.ApprovalID == "" || hq.Check(actor.Subject, input.ApprovalID, b.now()) != nil {
+				b.pricingFailure(w, r, audit, correlation, 409, "approval_required")
 				return
 			}
 		}
@@ -216,8 +214,8 @@ func (b *Bridge) servePricing(w http.ResponseWriter, r *http.Request, body []byt
 		b.pricingFailure(w, r, audit, correlation, 404, "not_found")
 		return
 	}
-	if write && input.ApprovalID != "" {
-		// Record and consume a named HQ approval once, bound to this exact Pricing
+	if r.Method != http.MethodGet && capabilityID != "pricing.simulate" && capabilityID != "pricing.resolve" {
+		// Record and consume the HQ approval once, bound to this exact Pricing
 		// command, before the owner is called. A retry of the same command
 		// (same idempotency key and body) is a replay Pricing answers from its
 		// own idempotency store.
