@@ -2633,28 +2633,37 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
       children: [
         Row(
           children: [
-            Flexible(
-              child: Text(
-                'Net sales',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: l.text(15, weight: FontWeight.w500, color: l.muted),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Net sales',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: l.text(
+                        15,
+                        weight: FontWeight.w500,
+                        color: l.muted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    onPressed: widget.runtime.toggleBalances,
+                    tooltip: visible ? 'Hide amounts' : 'Show amounts',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      visible
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                      color: l.muted,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 4),
-            IconButton(
-              onPressed: widget.runtime.toggleBalances,
-              tooltip: visible ? 'Hide amounts' : 'Show amounts',
-              visualDensity: VisualDensity.compact,
-              icon: Icon(
-                visible
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                size: 20,
-                color: l.muted,
-              ),
-            ),
-            const Spacer(),
             Material(
               color: Colors.white.withValues(alpha: .10),
               shape: RoundedRectangleBorder(
@@ -2665,7 +2674,7 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
               child: InkWell(
                 onTap: _pickDay,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2844,13 +2853,13 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
     return Theme(
       data: _cardTheme,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+        padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF0B2236), Color(0xFF0C3A4C), Color(0xFF0B6470)],
+            colors: [Color(0xFF12324A), Color(0xFF0E4A5C), Color(0xFF0B6E78)],
           ),
           boxShadow: const [
             BoxShadow(
