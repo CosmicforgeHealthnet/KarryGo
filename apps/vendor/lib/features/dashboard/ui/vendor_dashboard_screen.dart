@@ -564,75 +564,95 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           error: true,
           retry: _refresh,
         ),
-      // 1. How the day is going.
-      V2Stats(
+      // 1. How the day is going: on the open page, no box.
+      V2SalesOverview(
         runtime: widget.runtime,
         orders: c.orders,
         branchId: c.branchId,
+        closed: _status.currentState?.isOpen == false,
+        menuEmpty:
+            c.catalogueLoaded && c.foodEntries.isEmpty && c.shopEntries.isEmpty,
         onRating: c.branch == null ? null : _openReviews,
+        onAddMenu: _quickActions().first.onTap,
       ),
-      // 2. Everyday tasks, within thumb reach.
-      const SizedBox(height: 16),
-      V2QuickActions(_quickActions()),
-      // 3. Orders waiting for an answer: the most urgent thing.
-      if (_new.isNotEmpty) ...[
-        V2Title(
-          'New orders',
-          onViewAll: _new.length > 3 ? () => _ordersTab('Incoming') : null,
-          action: 'All ${_new.length}',
-        ),
-        _resource(
-          'orders',
-          Column(
-            children: [
-              for (final order in _new.take(3))
-                V2NewOrder(
-                  order: order,
-                  onOpen: () =>
-                      _orderDetails(order['vendor_order_id'].toString()),
-                  onAccept: () => _orderDetails(
-                    order['vendor_order_id'].toString(),
-                    start: 'accept',
-                  ),
-                  onDecline: () => _orderDetails(
-                    order['vendor_order_id'].toString(),
-                    start: 'reject',
-                  ),
+      const V2Rule(),
+      // 2. Everyday jobs.
+      V2ActionRow(_quickActions()),
+      const V2Rule(),
+      // 3. Live orders: new ones stand out, the rest are quiet rows.
+      V2Title('Live orders', onViewAll: () => _ordersTab('All')),
+      _resource(
+        'orders',
+        _new.isEmpty && _working.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'No live orders right now. New orders appear here as they come in.',
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-            ],
-          ),
-        ),
-      ],
-      // 4. What the kitchen is working on.
-      if (_working.isNotEmpty) ...[
-        V2Title(
-          'In progress',
-          onViewAll: _working.length > 4 ? () => _ordersTab('All') : null,
-        ),
-        for (final order in _working.take(4))
-          V2LiveOrder(
-            runtime: widget.runtime,
-            order: order,
-            catalogue: catalogue,
-            onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
-          ),
-      ],
-      if (_new.isEmpty && _working.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 28),
-          child: V2QuietDay(open: _status.currentState?.isOpen ?? true),
-        ),
+              )
+            : Column(
+                children: [
+                  for (final order in _new.take(3))
+                    V2NewOrderCard(
+                      runtime: widget.runtime,
+                      order: order,
+                      catalogue: catalogue,
+                      onOpen: () =>
+                          _orderDetails(order['vendor_order_id'].toString()),
+                      onAccept: () => _orderDetails(
+                        order['vendor_order_id'].toString(),
+                        start: 'accept',
+                      ),
+                      onDecline: () => _orderDetails(
+                        order['vendor_order_id'].toString(),
+                        start: 'reject',
+                      ),
+                    ),
+                  for (var i = 0; i < _working.take(4).length; i++)
+                    V2OrderRow(
+                      runtime: widget.runtime,
+                      order: _working[i],
+                      catalogue: catalogue,
+                      divider: i < _working.take(4).length - 1,
+                      onOpen: () => _orderDetails(
+                        _working[i]['vendor_order_id'].toString(),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      // 4. Orders that never finished, for checking.
       if (_stuck.isNotEmpty) ...[
         V2Title(
           'Needs checking',
           onViewAll: _stuck.length > 3 ? () => _ordersTab('All') : null,
         ),
-        for (final order in _stuck.take(3))
-          V2StuckOrder(
+        for (var i = 0; i < _stuck.take(3).length; i++)
+          V2OrderRow(
             runtime: widget.runtime,
-            order: order,
+            order: _stuck[i],
             catalogue: catalogue,
-            onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+            overdue: true,
+            divider: i < _stuck.take(3).length - 1,
+            onOpen: () =>
+                _orderDetails(_stuck[i]['vendor_order_id'].toString()),
           ),
       ],
       // 5. Important, not urgent.
@@ -658,12 +678,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       // 7. History.
       if (_recent.isNotEmpty) ...[
         V2Title('Recent orders', onViewAll: () => _ordersTab('All')),
-        for (final order in _recent.take(3))
-          V2RecentOrder(
+        for (var i = 0; i < _recent.take(3).length; i++)
+          V2OrderRow(
             runtime: widget.runtime,
-            order: order,
+            order: _recent[i],
             catalogue: catalogue,
-            onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+            divider: i < _recent.take(3).length - 1,
+            onOpen: () =>
+                _orderDetails(_recent[i]['vendor_order_id'].toString()),
           ),
       ],
       const SizedBox(height: 32),

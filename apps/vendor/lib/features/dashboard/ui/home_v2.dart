@@ -2297,3 +2297,854 @@ class VendorGlass extends StatelessWidget {
     );
   }
 }
+
+// ===================== Home, open layout =====================
+
+/// Today's sales on the open page: the figure, the change against yesterday
+/// at this time, the day as a chart, then orders, average order and rating.
+/// The chart keeps its place in every state, so nothing jumps.
+class V2SalesOverview extends StatefulWidget {
+  const V2SalesOverview({
+    super.key,
+    required this.runtime,
+    required this.orders,
+    required this.branchId,
+    this.closed = false,
+    this.menuEmpty = false,
+    this.onRating,
+    this.onAddMenu,
+  });
+  final VendorRuntime runtime;
+  final List<JsonObject> orders;
+  final String? branchId;
+  final bool closed, menuEmpty;
+  final VoidCallback? onRating, onAddMenu;
+  @override
+  State<V2SalesOverview> createState() => _V2SalesOverviewState();
+}
+
+class _V2SalesOverviewState extends State<V2SalesOverview> {
+  double? _rating;
+  int _reviews = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadRating());
+  }
+
+  @override
+  void didUpdateWidget(covariant V2SalesOverview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.branchId != widget.branchId) {
+      setState(() {
+        _rating = null;
+        _reviews = 0;
+      });
+      unawaited(_loadRating());
+    }
+  }
+
+  Future<void> _loadRating() async {
+    final b = widget.branchId;
+    if (b == null) return;
+    try {
+      final data = (await widget.runtime.backend.ordersApi.request(
+        'GET',
+        '/api/v1/vendor/commerce/orders/reviews',
+        query: {'branch_id': b, 'limit': '1'},
+      )).object;
+      final s = jsonObject(data['summary'] ?? {});
+      final count = (s['count'] as num?)?.toInt() ?? 0;
+      if (mounted && widget.branchId == b) {
+        setState(() {
+          _rating = count > 0 ? (s['average'] as num?)?.toDouble() : null;
+          _reviews = count;
+        });
+      }
+    } catch (_) {
+      // Rating is extra: the row says "New".
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final now = DateTime.now();
+    final yesterdayDate = now.subtract(const Duration(days: 1));
+    List<JsonObject> on(DateTime d) => widget.orders.where((o) {
+      final at = _at(o);
+      return at != null && _sameDay(at, d) && !_gone.contains(o['status']);
+    }).toList();
+    int value(JsonObject o) =>
+        (o['vendor_payable_minor'] as num?)?.toInt() ?? 0;
+    int total(Iterable<JsonObject> l) => l.fold(0, (s, o) => s + value(o));
+    final today = on(now);
+    final yesterday = on(yesterdayDate);
+    final sales = total(today);
+    int soFar(List<JsonObject> list) => total(
+      list.where((o) {
+        final at = _at(o)!;
+        return at.hour * 60 + at.minute <= now.hour * 60 + now.minute;
+      }),
+    );
+    final yesterdaySoFar = soFar(yesterday);
+    final change = yesterdaySoFar > 0 && sales > 0
+        ? (sales - yesterdaySoFar) / yesterdaySoFar * 100
+        : null;
+    final everSold = widget.orders.any((o) => !_gone.contains(o['status']));
+    final visible = widget.runtime.balancesVisible;
+    final average = today.isEmpty ? 0 : sales ~/ today.length;
+
+    String clock(DateTime t) {
+      final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+      return '$h ${t.hour < 12 ? 'am' : 'pm'}';
+    }
+
+    // The line under the figure: what the state means, in one sentence.
+    final String? note = widget.closed
+        ? 'You\'re closed, so customers can\'t order right now'
+        : sales > 0
+        ? null
+        : yesterdaySoFar > 0
+        ? 'No sales yet today · Yesterday ${homeNaira(yesterdaySoFar)} by ${clock(now)}'
+        : everSold
+        ? 'No sales yet today'
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Net sales',
+              style: l.text(15, weight: FontWeight.w500, color: l.muted),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              onPressed: widget.runtime.toggleBalances,
+              tooltip: visible ? 'Hide amounts' : 'Show amounts',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                visible
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 20,
+                color: l.muted,
+              ),
+            ),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: l.line),
+              ),
+              child: Text(
+                'Today',
+                style: l.text(13.5, weight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  visible ? homeNaira(sales) : '₦ ••••••',
+                  style: l
+                      .text(38, weight: FontWeight.w800)
+                      .copyWith(letterSpacing: -1.2, height: 1.1),
+                ),
+              ),
+            ),
+            if (change != null && change.abs() >= .1 && visible) ...[
+              const SizedBox(width: 10),
+              Icon(
+                change > 0
+                    ? Icons.north_east_rounded
+                    : Icons.south_east_rounded,
+                size: 18,
+                color: change > 0 ? l.up : l.red,
+              ),
+              const SizedBox(width: 2),
+              Text(
+                '${change.abs().toStringAsFixed(1)}%',
+                style: l.text(
+                  15,
+                  weight: FontWeight.w700,
+                  color: change > 0 ? l.up : l.red,
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (note != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            note,
+            style: l.text(
+              13.5,
+              weight: FontWeight.w500,
+              color: widget.closed ? l.amber : l.muted,
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
+        SizedBox(
+          height: 168,
+          child: everSold
+              ? _DayChart(today: today, yesterday: yesterday, now: now, look: l)
+              : _FirstSalesPlaceholder(
+                  look: l,
+                  menuEmpty: widget.menuEmpty,
+                  onAddMenu: widget.onAddMenu,
+                ),
+        ),
+        const SizedBox(height: 18),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Figure(look: l, label: 'Orders', value: '${today.length}'),
+              VerticalDivider(width: 1, color: l.line),
+              _Figure(
+                look: l,
+                label: 'Avg. order',
+                value: today.isEmpty
+                    ? '–'
+                    : visible
+                    ? homeNaira(average)
+                    : '₦ ••••',
+              ),
+              VerticalDivider(width: 1, color: l.line),
+              _Figure(
+                look: l,
+                label: 'Rating',
+                value: _rating == null ? 'New' : _rating!.toStringAsFixed(1),
+                star: _rating != null,
+                hint: _reviews > 0
+                    ? '$_reviews review${_reviews == 1 ? '' : 's'}'
+                    : null,
+                onTap: widget.onRating,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Figure extends StatelessWidget {
+  const _Figure({
+    required this.look,
+    required this.label,
+    required this.value,
+    this.star = false,
+    this.hint,
+    this.onTap,
+  });
+  final _Look look;
+  final String label, value;
+  final bool star;
+  final String? hint;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final l = look;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: l.text(13.5, color: l.muted)),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        value,
+                        style: l
+                            .text(22, weight: FontWeight.w800)
+                            .copyWith(letterSpacing: -.4),
+                      ),
+                    ),
+                  ),
+                  if (star) ...[
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.star_rounded,
+                      size: 22,
+                      color: Color(0xFFF5A623),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sales through the day: today's running total as a teal line with a soft
+/// fill, yesterday's as a faint grey ghost for pace, hours along the bottom.
+class _DayChart extends StatelessWidget {
+  const _DayChart({
+    required this.today,
+    required this.yesterday,
+    required this.now,
+    required this.look,
+  });
+  final List<JsonObject> today, yesterday;
+  final DateTime now;
+  final _Look look;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = look;
+    // The trading day shown: 8 am to 8 pm, widened to fit any order outside.
+    var start = 8, end = 20;
+    for (final o in [...today, ...yesterday]) {
+      final h = _at(o)!.hour;
+      if (h < start) start = h;
+      if (h + 1 > end) end = h + 1;
+    }
+    final hours = end - start;
+    String label(int h) {
+      final d = h % 12 == 0 ? 12 : h % 12;
+      return '$d ${h < 12 || h == 24 ? 'am' : 'pm'}';
+    }
+
+    final ticks = [
+      for (var i = 0; i <= 4; i++) start + (hours * i / 4).round(),
+    ];
+    return Column(
+      children: [
+        Expanded(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _DayChartPainter(
+              today: today,
+              yesterday: yesterday,
+              start: start,
+              end: end,
+              now: now,
+              line: l.green,
+              ghost: l.muted.withValues(alpha: .35),
+              grid: l.line,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (final t in ticks)
+              Text(label(t), style: l.text(12, color: l.muted)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _DayChartPainter extends CustomPainter {
+  _DayChartPainter({
+    required this.today,
+    required this.yesterday,
+    required this.start,
+    required this.end,
+    required this.now,
+    required this.line,
+    required this.ghost,
+    required this.grid,
+  });
+  final List<JsonObject> today, yesterday;
+  final int start, end;
+  final DateTime now;
+  final Color line, ghost, grid;
+
+  /// Running total at each half hour from [start] up to [until] hours.
+  List<double> _running(List<JsonObject> orders, double until) {
+    final sorted = [...orders]..sort((a, b) => _at(a)!.compareTo(_at(b)!));
+    final out = <double>[];
+    var sum = 0.0, i = 0;
+    for (var t = start.toDouble(); t <= until + 1e-9; t += .5) {
+      while (i < sorted.length) {
+        final at = _at(sorted[i])!;
+        if (at.hour + at.minute / 60 > t) break;
+        sum += (sorted[i]['vendor_payable_minor'] as num?)?.toDouble() ?? 0;
+        i++;
+      }
+      out.add(sum);
+    }
+    return out;
+  }
+
+  Path _smooth(List<Offset> pts) {
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (var i = 1; i < pts.length; i++) {
+      final mid = (pts[i - 1].dx + pts[i].dx) / 2;
+      path.cubicTo(mid, pts[i - 1].dy, mid, pts[i].dy, pts[i].dx, pts[i].dy);
+    }
+    return path;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Faint dashed guides.
+    final dash = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    for (var g = 0; g < 4; g++) {
+      final y = size.height * g / 3;
+      for (var x = 0.0; x < size.width; x += 7) {
+        canvas.drawLine(Offset(x, y), Offset(x + 3, y), dash);
+      }
+    }
+    final hours = (end - start).toDouble();
+    final nowH = (now.hour + now.minute / 60).clamp(
+      start.toDouble(),
+      end.toDouble(),
+    );
+    final todayRun = _running(today, nowH);
+    final ghostRun = _running(yesterday, end.toDouble());
+    final top = [
+      ...todayRun,
+      ...ghostRun,
+    ].fold<double>(0, (a, b) => b > a ? b : a);
+    final max = top <= 0 ? 1.0 : top * 1.12;
+    Offset at(int i, double v) => Offset(
+      size.width * (i * .5) / hours,
+      size.height - 4 - (size.height - 12) * v / max,
+    );
+
+    if (ghostRun.any((v) => v > 0)) {
+      canvas.drawPath(
+        _smooth([for (var i = 0; i < ghostRun.length; i++) at(i, ghostRun[i])]),
+        Paint()
+          ..color = ghost
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    if (todayRun.isEmpty) return;
+    final pts = [for (var i = 0; i < todayRun.length; i++) at(i, todayRun[i])];
+    if (pts.length == 1) pts.add(pts.first.translate(1, 0));
+    final path = _smooth(pts);
+    final fill = Path.from(path)
+      ..lineTo(pts.last.dx, size.height)
+      ..lineTo(pts.first.dx, size.height)
+      ..close();
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [line.withValues(alpha: .20), line.withValues(alpha: 0)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = line
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(
+      pts.last,
+      6.5,
+      Paint()..color = line.withValues(alpha: .18),
+    );
+    canvas.drawCircle(pts.last, 4, Paint()..color = line);
+  }
+
+  @override
+  bool shouldRepaint(_DayChartPainter old) =>
+      old.today != today || old.yesterday != yesterday || old.line != line;
+}
+
+/// A new store's chart space: a dotted outline and what to do first.
+class _FirstSalesPlaceholder extends StatelessWidget {
+  const _FirstSalesPlaceholder({
+    required this.look,
+    required this.menuEmpty,
+    this.onAddMenu,
+  });
+  final _Look look;
+  final bool menuEmpty;
+  final VoidCallback? onAddMenu;
+  @override
+  Widget build(BuildContext context) {
+    final l = look;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: CustomPaint(
+            painter: _DayChartPainter(
+              today: const [],
+              yesterday: const [],
+              start: 8,
+              end: 20,
+              now: DateTime(2000),
+              line: Colors.transparent,
+              ghost: Colors.transparent,
+              grid: l.line,
+            ),
+          ),
+        ),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Your sales will show here',
+                style: l.text(15, weight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                menuEmpty
+                    ? 'Add your menu so customers can order.'
+                    : 'You\'re ready. Your first order will start the chart.',
+                textAlign: TextAlign.center,
+                style: l.text(13.5, color: l.muted),
+              ),
+              if (menuEmpty && onAddMenu != null) ...[
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: onAddMenu,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: l.green,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                  ),
+                  child: const Text('Add your menu'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Quick actions on the open page: round tinted icons with a label, evenly
+/// spread, no box around them.
+class V2ActionRow extends StatelessWidget {
+  const V2ActionRow(this.actions, {super.key});
+  final List<V2QuickAction> actions;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final a in actions)
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: a.label,
+              child: InkWell(
+                onTap: a.onTap,
+                borderRadius: BorderRadius.circular(18),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: l.tint,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(a.icon, size: 26, color: l.green),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        a.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: l.text(14, weight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+int _itemCount(JsonObject order) => (order['lines'] as List? ?? const [])
+    .map(jsonObject)
+    .fold<int>(0, (s, l) => s + ((l['quantity'] as num?)?.toInt() ?? 1));
+
+String _countLine(JsonObject order) {
+  final n = _itemCount(order);
+  final ago = timeAgo(_at(order));
+  return [
+    if (n > 0) '$n item${n == 1 ? '' : 's'}',
+    if (ago.isNotEmpty) ago,
+  ].join(' · ');
+}
+
+/// A new order, the one thing that should stand out: tinted, with the photo,
+/// what and when, the amount, and Decline or Accept order.
+class V2NewOrderCard extends StatelessWidget {
+  const V2NewOrderCard({
+    super.key,
+    required this.runtime,
+    required this.order,
+    required this.catalogue,
+    required this.onOpen,
+    required this.onAccept,
+    required this.onDecline,
+  });
+  final VendorRuntime runtime;
+  final JsonObject order;
+  final List<CatalogueItem> catalogue;
+  final VoidCallback onOpen, onAccept, onDecline;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: l.tint.withValues(alpha: l.dark ? 1 : .7),
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: SizedBox(
+                        width: 76,
+                        height: 64,
+                        child: _photo(context, runtime, order, catalogue, 26),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _number(order),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: l.text(17, weight: FontWeight.w700),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _Pill('New', l.amber),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          _Ticker(
+                            builder: (context) => Text(
+                              _countLine(order),
+                              style: l.text(13.5, color: l.muted),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      homeNaira(order['vendor_payable_minor']),
+                      style: l.text(17, weight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: onDecline,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          foregroundColor: l.red,
+                          side: BorderSide(color: l.line),
+                          backgroundColor: l.card,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('Decline'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: onAccept,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          backgroundColor: l.green,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: const Text('Accept order'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One order as a quiet row: photo, number, what and when, the amount, and
+/// its stage in colour. Rows sit on the page, divided by hairlines.
+class V2OrderRow extends StatelessWidget {
+  const V2OrderRow({
+    super.key,
+    required this.runtime,
+    required this.order,
+    required this.catalogue,
+    required this.onOpen,
+    this.overdue = false,
+    this.divider = true,
+  });
+  final VendorRuntime runtime;
+  final JsonObject order;
+  final List<CatalogueItem> catalogue;
+  final VoidCallback onOpen;
+  final bool overdue, divider;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final status = order['status']?.toString() ?? '';
+    final days = DateTime.now().difference(_at(order) ?? DateTime.now()).inDays;
+    final (label, tone) = overdue
+        ? ('Overdue · ${days}d', l.amber)
+        : switch (status) {
+            'DELIVERED' || 'COMPLETED' => ('Delivered', l.up),
+            'CANCELLED' || 'REJECTED' => ('Cancelled', l.red),
+            'READY' || 'READY_FOR_PICKUP' => ('Ready', l.up),
+            'PICKED_UP' ||
+            'HANDED_OVER' ||
+            'DELIVERING' => ('With rider', l.green),
+            'SUBSTITUTION_REQUIRED' ||
+            'AWAITING_CUSTOMER' => ('Waiting on customer', l.amber),
+            'ACCEPTED' => ('Accepted', l.amber),
+            _ => ('Preparing', l.amber),
+          };
+    return InkWell(
+      onTap: onOpen,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: divider ? Border(bottom: BorderSide(color: l.line)) : null,
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: 64,
+                height: 56,
+                child: _photo(context, runtime, order, catalogue, 22),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _number(order),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: l.text(16, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 3),
+                  _Ticker(
+                    builder: (context) => Text(
+                      _countLine(order),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: l.text(13.5, color: l.muted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  homeNaira(order['vendor_payable_minor']),
+                  style: l.text(16, weight: FontWeight.w700),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: l.text(13.5, weight: FontWeight.w600, color: tone),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A thin full-width rule between the big blocks of the open layout.
+class V2Rule extends StatelessWidget {
+  const V2Rule({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 20),
+    child: Divider(height: 1, color: _Look(context).line),
+  );
+}

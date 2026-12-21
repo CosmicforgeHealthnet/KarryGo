@@ -158,7 +158,7 @@ void main() {
     expect(find.byType(NavigationDestination), findsNWidgets(4));
     // Home leads with today's sales and the quick actions; the balance
     // lives on Earnings.
-    expect(find.text('Sales today'), findsOneWidget);
+    expect(find.text('Net sales'), findsOneWidget);
     expect(find.text('Add item'), findsOneWidget);
     await tester.dragUntilVisible(
       find.text('Recent orders'),
