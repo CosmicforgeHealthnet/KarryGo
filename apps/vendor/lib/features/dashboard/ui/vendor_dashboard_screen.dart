@@ -6,6 +6,7 @@ import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/settings_screen.dart';
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
@@ -67,6 +68,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// The store's brand, for its logo in the header.
   JsonObject? _brand;
+  bool _brandLoaded = false;
   Future<void> _loadBrand() async {
     final brands = SettingsController(
       widget.runtime.backend,
@@ -83,6 +85,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       // No logo: the header shows the initials.
     } finally {
       brands.dispose();
+      if (mounted) setState(() => _brandLoaded = true);
     }
   }
 
@@ -284,63 +287,83 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               constraints: const BoxConstraints(maxWidth: 600),
               child: Column(
                 children: [
-                  if (_tab == 0)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: _scrolled
-                                ? Theme.of(context).colorScheme.outlineVariant
-                                : Colors.transparent,
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: FadeTransition(
+                            opacity: CurvedAnimation(
+                              parent: _tabMotion,
+                              curve: Curves.easeOut,
+                            ),
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: (n) {
+                                if (n.metrics.axis == Axis.vertical &&
+                                    n.depth == 0) {
+                                  if (n.metrics.pixels <=
+                                      n.metrics.minScrollExtent + 2) {
+                                    _navVisible.value = true;
+                                  } else if (n is ScrollUpdateNotification &&
+                                      n.dragDetails != null) {
+                                    final delta = n.scrollDelta ?? 0;
+                                    if (delta < -2) _navVisible.value = true;
+                                    if (delta > 2 && n.metrics.pixels > 24) {
+                                      _navVisible.value = false;
+                                    }
+                                  }
+                                }
+                                final scrolled =
+                                    n.depth == 0 && n.metrics.pixels > 4;
+                                if (_tab == 0 &&
+                                    n.metrics.axis == Axis.vertical &&
+                                    scrolled != _scrolled) {
+                                  setState(() => _scrolled = scrolled);
+                                }
+                                return false;
+                              },
+                              child: IndexedStack(
+                                index: _tab,
+                                children: [
+                                  _page(
+                                    'home',
+                                    _home(),
+                                    top: _headerHeight + 12,
+                                  ),
+                                  _page('orders', _orders()),
+                                  _page('catalogue', _catalogue()),
+                                  FinancePanel(
+                                    runtime: widget.runtime,
+                                    controller: finance,
+                                    onSetup: _setup,
+                                    onChanged: c.load,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                      child: _header(),
-                    ),
-                  Expanded(
-                    child: FadeTransition(
-                      opacity: CurvedAnimation(
-                        parent: _tabMotion,
-                        curve: Curves.easeOut,
-                      ),
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: (n) {
-                          if (n.metrics.axis == Axis.vertical && n.depth == 0) {
-                            if (n.metrics.pixels <=
-                                n.metrics.minScrollExtent + 2) {
-                              _navVisible.value = true;
-                            } else if (n is ScrollUpdateNotification &&
-                                n.dragDetails != null) {
-                              final delta = n.scrollDelta ?? 0;
-                              if (delta < -2) _navVisible.value = true;
-                              if (delta > 2 && n.metrics.pixels > 24) {
-                                _navVisible.value = false;
-                              }
-                            }
-                          }
-                          final scrolled = n.depth == 0 && n.metrics.pixels > 4;
-                          if (_tab == 0 &&
-                              n.metrics.axis == Axis.vertical &&
-                              scrolled != _scrolled) {
-                            setState(() => _scrolled = scrolled);
-                          }
-                          return false;
-                        },
-                        child: IndexedStack(
-                          index: _tab,
-                          children: [
-                            _page('home', _home()),
-                            _page('orders', _orders()),
-                            _page('catalogue', _catalogue()),
-                            FinancePanel(
-                              runtime: widget.runtime,
-                              controller: finance,
-                              onSetup: _setup,
-                              onChanged: c.load,
+                        if (_tab == 0)
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: ClipRect(
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(
+                                  sigmaX: 9,
+                                  sigmaY: 9,
+                                  tileMode: TileMode.mirror,
+                                ),
+                                child: ColoredBox(
+                                  color: KarryamColors.canvas
+                                      .forSurface(context)
+                                      .withValues(alpha: _scrolled ? .9 : 1),
+                                  child: _header(),
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ],
@@ -371,21 +394,24 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ),
     ),
   );
-  Widget _page(String key, List<Widget> children) => RefreshIndicator(
-    onRefresh: _refresh,
-    color: KarryamColors.tealInk.forInk(context),
-    child: ListView(
-      key: PageStorageKey(key),
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        112 + MediaQuery.paddingOf(context).bottom,
-      ),
-      children: children,
-    ),
-  );
+  static const double _headerHeight = 66;
+  Widget _page(String key, List<Widget> children, {double top = 12}) =>
+      RefreshIndicator(
+        edgeOffset: top - 12,
+        onRefresh: _refresh,
+        color: KarryamColors.tealInk.forInk(context),
+        child: ListView(
+          key: PageStorageKey(key),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            top,
+            20,
+            112 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: children,
+        ),
+      );
   Widget _heading(String title, String caption) => Padding(
     padding: const EdgeInsets.only(bottom: 24),
     child: Column(
@@ -746,128 +772,156 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? scheme.onSurface : const Color(0xFF111418);
-    final muted = dark ? scheme.onSurfaceVariant : const Color(0xFF5F6B66);
     final switchable = c.branches.length > 1;
-    // Left: who you are, with branch and open status on one quiet line.
-    // Right: one round bell, its edge on the same 20px line as the page.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-      child: Row(
-        children: [
-          Tooltip(
-            message: 'Account',
-            child: Semantics(
-              button: true,
-              label: 'Account and settings',
-              child: InkWell(
-                onTap: _openAccount,
-                customBorder: const CircleBorder(),
-                child: V2BusinessAvatar(
-                  _businessName,
-                  runtime: widget.runtime,
-                  brandId: _brand?['id']?.toString(),
-                  logoRef: _logoRef,
+    final named = c.business.isNotEmpty || c.errors['business'] != null;
+    Widget bar(double width, double height) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: dark ? scheme.outlineVariant : const Color(0xFFE5EBE7),
+        borderRadius: BorderRadius.circular(6),
+      ),
+    );
+    // As the customer app: logo, name and place on the left; status and
+    // one round button on the right.
+    return SizedBox(
+      height: _headerHeight,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: Row(
+          children: [
+            Tooltip(
+              message: 'Account',
+              child: Semantics(
+                button: true,
+                label: 'Account and settings',
+                child: InkWell(
+                  onTap: _openAccount,
+                  customBorder: const CircleBorder(),
+                  child: V2BusinessAvatar(
+                    _businessName,
+                    runtime: widget.runtime,
+                    brandId: _brand?['id']?.toString(),
+                    logoRef: _logoRef,
+                    loading: !named || !_brandLoaded,
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _businessName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    height: 1.2,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.3,
-                    color: ink,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                if (c.branch != null)
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    runSpacing: 6,
-                    children: [
-                      InkWell(
-                        onTap: switchable ? _branches : null,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.location_on_rounded,
-                                size: 16,
-                                color: dark
-                                    ? const Color(0xFF45D7C4)
-                                    : const Color(0xFF0A7D70),
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                _branchShort,
-                                style: TextStyle(fontSize: 13.5, color: muted),
-                              ),
-                              if (switchable)
-                                Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 18,
-                                  color: muted,
-                                ),
-                            ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: !named
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        bar(150, 16),
+                        const SizedBox(height: 8),
+                        bar(90, 12),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _businessName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 19,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.4,
+                            color: ink,
                           ),
                         ),
-                      ),
-                      V2OpenCard(
-                        key: _status,
-                        runtime: widget.runtime,
-                        branch: c.branch!,
-                        inline: true,
+                        if (c.branch != null) ...[
+                          const SizedBox(height: 2),
+                          InkWell(
+                            onTap: switchable ? _branches : null,
+                            borderRadius: BorderRadius.circular(8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.location_on,
+                                  size: 16,
+                                  color: dark
+                                      ? const Color(0xFF45D7C4)
+                                      : const Color(0xFF0A7D70),
+                                ),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(
+                                    _branchShort,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      height: 1.3,
+                                      fontWeight: FontWeight.w500,
+                                      color: ink,
+                                    ),
+                                  ),
+                                ),
+                                if (switchable)
+                                  Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 18,
+                                    color: ink,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
+            if (c.branch != null) ...[
+              const SizedBox(width: 10),
+              V2OpenCard(
+                key: _status,
+                runtime: widget.runtime,
+                branch: c.branch!,
+                inline: true,
+              ),
+            ],
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              label: 'Order activity',
+              child: Tooltip(
+                message: 'Order activity',
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    shape: BoxShape.circle,
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 14,
+                        offset: Offset(0, 3),
                       ),
                     ],
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Semantics(
-            button: true,
-            label: 'Order activity',
-            child: Tooltip(
-              message: 'Order activity',
-              child: Material(
-                color: dark ? scheme.surface : Colors.white,
-                shape: CircleBorder(
-                  side: BorderSide(
-                    color: dark
-                        ? scheme.outlineVariant
-                        : const Color(0xFFE5EBE7),
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: _activity,
-                  child: SizedBox.square(
-                    dimension: 44,
-                    child: Icon(
-                      Icons.notifications_none_rounded,
-                      color: ink,
-                      size: 22,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: _activity,
+                      child: const SizedBox.square(
+                        dimension: 44,
+                        child: Center(child: V2Bell()),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

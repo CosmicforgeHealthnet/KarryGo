@@ -200,10 +200,12 @@ class V2BusinessAvatar extends StatelessWidget {
     this.runtime,
     this.brandId,
     this.logoRef,
+    this.loading = false,
   });
   final String name;
   final VendorRuntime? runtime;
   final String? brandId, logoRef;
+  final bool loading;
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
@@ -213,10 +215,17 @@ class V2BusinessAvatar extends StatelessWidget {
         .toList();
     final initials = words.take(2).map((w) => w[0].toUpperCase()).join();
     final hasLogo = runtime != null && brandId != null && logoRef != null;
+    if (loading) {
+      return Container(
+        width: 46,
+        height: 46,
+        decoration: BoxDecoration(color: l.line, shape: BoxShape.circle),
+      );
+    }
     return Container(
       width: 46,
       height: 46,
-      alignment: Alignment.center,
+      alignment: hasLogo ? null : Alignment.center,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: hasLogo ? l.card : l.tint,
@@ -226,11 +235,17 @@ class V2BusinessAvatar extends StatelessWidget {
       child: hasLogo
           // The logo is a button to Account, not an image to open.
           ? IgnorePointer(
-              child: MediaPreview(
-                runtime: runtime!,
-                targetType: 'BRAND',
-                targetRef: brandId!,
-                ref: logoRef!,
+              child: SizedBox.expand(
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  clipBehavior: Clip.hardEdge,
+                  child: MediaPreview(
+                    runtime: runtime!,
+                    targetType: 'BRAND',
+                    targetRef: brandId!,
+                    ref: logoRef!,
+                  ),
+                ),
               ),
             )
           : Text(
@@ -282,6 +297,7 @@ class V2OpenCardState extends State<V2OpenCard> {
   static final _known = <String, JsonObject>{};
   JsonObject? _record;
   bool _failed = false, _saving = false;
+  Timer? _retry;
 
   @override
   void initState() {
@@ -304,6 +320,7 @@ class V2OpenCardState extends State<V2OpenCard> {
 
   @override
   void dispose() {
+    _retry?.cancel();
     c.dispose();
     super.dispose();
   }
@@ -456,6 +473,22 @@ class V2OpenCardState extends State<V2OpenCard> {
         : open
         ? 'Open'
         : 'Closed';
+    if (widget.inline && !known) {
+      if (_failed) {
+        _retry ??= Timer(const Duration(seconds: 6), () {
+          _retry = null;
+          if (mounted && _record == null) unawaited(_load());
+        });
+      }
+      return Container(
+        width: 78,
+        height: 30,
+        decoration: BoxDecoration(
+          color: l.line.withValues(alpha: .7),
+          borderRadius: BorderRadius.circular(99),
+        ),
+      );
+    }
     if (widget.inline) {
       return Semantics(
         button: true,
@@ -467,7 +500,7 @@ class V2OpenCardState extends State<V2OpenCard> {
           child: InkWell(
             onTap: _saving ? null : _sheet,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(9, 4, 6, 4),
+              padding: const EdgeInsets.fromLTRB(11, 6, 8, 6),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -2907,61 +2940,147 @@ class _FirstSalesPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = look;
     final (title, message) = pastDay
-        ? ('Nothing to chart', 'There were no sales on this day.')
+        ? ('No sales on this day', 'Nothing was sold, so there is no line.')
         : menuEmpty
         ? ('Your sales will show here', 'Add your menu so customers can order.')
         : everSold
-        ? (
-            'Your chart starts with today\'s first order',
-            'Each sale adds to the line as the day goes on.',
-          )
-        : (
-            'Your sales will show here',
-            'Your first order will start the chart.',
-          );
+        ? ('Today\'s line starts here', 'Each sale adds to it through the day.')
+        : ('Your sales will show here', 'Your first order starts the line.');
+    final button = menuEmpty && onAddMenu != null && !pastDay;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: l.tint.withValues(alpha: l.dark ? 1 : .6),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      decoration: l.box(),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Icon(Icons.insights_rounded, size: 28, color: l.green),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: l.text(15, weight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(message, style: l.text(13.5, color: l.muted)),
-                  ],
-                ),
-              ),
-            ],
+          Positioned.fill(
+            top: button ? 92 : 60,
+            child: CustomPaint(painter: _SampleCurve(l.green)),
           ),
-          if (menuEmpty && onAddMenu != null && !pastDay) ...[
-            const SizedBox(height: 14),
-            FilledButton(
-              onPressed: onAddMenu,
-              style: FilledButton.styleFrom(
-                backgroundColor: l.green,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-              ),
-              child: const Text('Add your menu'),
+          Padding(
+            padding: EdgeInsets.fromLTRB(18, 18, 18, button ? 70 : 64),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: l
+                      .text(16, weight: FontWeight.w700)
+                      .copyWith(letterSpacing: -.2),
+                ),
+                const SizedBox(height: 3),
+                Text(message, style: l.text(13.5, color: l.muted)),
+                if (button) ...[
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    onPressed: onAddMenu,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: l.green,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                    ),
+                    child: const Text('Add your menu'),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );
   }
+}
+
+/// A soft sample of a sales day: a rising curve fading into the card, drawn
+/// faintly so it reads as a preview, not data.
+class _SampleCurve extends CustomPainter {
+  const _SampleCurve(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    const ys = [.86, .78, .82, .62, .66, .48, .54, .34, .40, .18];
+    final pts = [
+      for (var i = 0; i < ys.length; i++)
+        Offset(size.width * i / (ys.length - 1), size.height * ys[i]),
+    ];
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (var i = 1; i < pts.length; i++) {
+      final mid = (pts[i - 1].dx + pts[i].dx) / 2;
+      path.cubicTo(mid, pts[i - 1].dy, mid, pts[i].dy, pts[i].dx, pts[i].dy);
+    }
+    final fill = Path.from(path)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: .14), color.withValues(alpha: 0)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: .35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SampleCurve old) => old.color != color;
+}
+
+/// The customer app's bell: round 2 px lines on a 24 grid.
+class V2Bell extends StatelessWidget {
+  const V2Bell({super.key});
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 24,
+    child: CustomPaint(painter: _BellPainter(_Look(context).ink)),
+  );
+}
+
+class _BellPainter extends CustomPainter {
+  const _BellPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24, size.height / 24);
+    canvas.drawPath(
+      Path()
+        ..moveTo(12, 2.8)
+        ..lineTo(12, 4.6)
+        ..moveTo(6.3, 16)
+        ..lineTo(6.3, 11)
+        ..cubicTo(6.3, 7.6, 8.8, 4.8, 12, 4.8)
+        ..cubicTo(15.2, 4.8, 17.7, 7.6, 17.7, 11)
+        ..lineTo(17.7, 16)
+        ..lineTo(19.6, 18)
+        ..lineTo(4.4, 18)
+        ..close()
+        ..moveTo(10, 20.3)
+        ..arcToPoint(
+          const Offset(14, 20.3),
+          radius: const Radius.circular(2.1),
+          clockwise: false,
+        ),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BellPainter old) => old.color != color;
 }
 
 /// Quick actions on the open page: round tinted icons with a label, evenly
