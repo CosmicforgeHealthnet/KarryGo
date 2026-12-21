@@ -560,14 +560,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         onRating: c.branch == null ? null : _openReviews,
         onAddMenu: _quickActions().first.onTap,
       ),
-      const SizedBox(height: 22),
+      const V2Rule(),
       // 2. Everyday jobs.
       V2ActionRow(_quickActions()),
-      const SizedBox(height: 8),
+      const V2Rule(),
       // 3. Live orders: new ones stand out, the rest are quiet rows.
       V2Title(
         'Live orders',
-        top: 20,
+        top: 4,
         count: _new.length + _working.length,
         onViewAll: () => _ordersTab('All'),
       ),

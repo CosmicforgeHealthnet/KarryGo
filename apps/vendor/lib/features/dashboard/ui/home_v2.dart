@@ -11,7 +11,6 @@ import '../../orders/ui/order_detail_screen.dart' show shortOrderId;
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/branch_settings_screen.dart';
 import 'home_sample.dart';
-import '../../../core/theme/vendor_theme.dart' show vendorTheme;
 import '../state/catalogue_entries.dart';
 import 'dashboard_format.dart' show dashboardLabel;
 import 'home_sections.dart' show homeNaira;
@@ -23,9 +22,6 @@ class _Look {
   _Look(BuildContext context)
     : dark = Theme.of(context).brightness == Brightness.dark,
       scheme = Theme.of(context).colorScheme;
-  _Look.theme(ThemeData theme)
-    : dark = theme.brightness == Brightness.dark,
-      scheme = theme.colorScheme;
   final bool dark;
   final ColorScheme scheme;
   Color get ink => dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
@@ -2571,12 +2567,9 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
     }
   }
 
-  /// The card is dark in both modes, so it reads with the dark palette.
-  static final _cardTheme = vendorTheme(brightness: Brightness.dark);
-
   @override
   Widget build(BuildContext context) {
-    final l = _Look.theme(_cardTheme);
+    final l = _Look(context);
     final real = DateTime.now();
     // Yesterday shows the whole day, compared with the day before.
     final now = _yesterday
@@ -2628,53 +2621,40 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
         ? 'No sales yet today'
         : null;
 
-    final body = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Net sales',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: l.text(
-                        15,
-                        weight: FontWeight.w500,
-                        color: l.muted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton(
-                    onPressed: widget.runtime.toggleBalances,
-                    tooltip: visible ? 'Hide amounts' : 'Show amounts',
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      visible
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      size: 20,
-                      color: l.muted,
-                    ),
-                  ),
-                ],
+            Text(
+              'Net sales',
+              style: l.text(15, weight: FontWeight.w500, color: l.muted),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              onPressed: widget.runtime.toggleBalances,
+              tooltip: visible ? 'Hide amounts' : 'Show amounts',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                visible
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 20,
+                color: l.muted,
               ),
             ),
+            const Spacer(),
             Material(
-              color: Colors.white.withValues(alpha: .10),
+              color: l.card,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: Colors.white.withValues(alpha: .16)),
+                side: BorderSide(color: l.line, width: 1.2),
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: _pickDay,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2709,32 +2689,20 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
             ),
             if (change != null && change.abs() >= .1 && visible) ...[
               const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.fromLTRB(7, 4, 9, 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .10),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      change > 0
-                          ? Icons.north_east_rounded
-                          : Icons.south_east_rounded,
-                      size: 15,
-                      color: change > 0 ? l.up : l.red,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      '${change.abs().toStringAsFixed(1)}%',
-                      style: l.text(
-                        13.5,
-                        weight: FontWeight.w700,
-                        color: change > 0 ? l.up : l.red,
-                      ),
-                    ),
-                  ],
+              Icon(
+                change > 0
+                    ? Icons.north_east_rounded
+                    : Icons.south_east_rounded,
+                size: 18,
+                color: change > 0 ? l.up : l.red,
+              ),
+              const SizedBox(width: 2),
+              Text(
+                '${change.abs().toStringAsFixed(1)}%',
+                style: l.text(
+                  15,
+                  weight: FontWeight.w700,
+                  color: change > 0 ? l.up : l.red,
                 ),
               ),
             ],
@@ -2752,7 +2720,7 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
         // today's line against its usual day; a new store sees what will
         // appear here, in words, inside the same frame.
         SizedBox(
-          height: 112,
+          height: 176,
           // A line only when there is something real to draw: sales today,
           // or a usual day built from at least three orders.
           child: today.isNotEmpty || usual.length >= 3
@@ -2802,8 +2770,6 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
                 ),
         ),
         const SizedBox(height: 18),
-        Divider(height: 1, color: Colors.white.withValues(alpha: .10)),
-        const SizedBox(height: 12),
         // Spread edge to edge: Orders in line with the left edge, Rating
         // with the right, equal gaps, dividers halfway.
         LayoutBuilder(
@@ -2849,28 +2815,6 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
           ),
         ),
       ],
-    );
-    return Theme(
-      data: _cardTheme,
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF12324A), Color(0xFF0E4A5C), Color(0xFF0B6E78)],
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x2E092339),
-              blurRadius: 24,
-              offset: Offset(0, 10),
-            ),
-          ],
-        ),
-        child: body,
-      ),
     );
   }
 }
@@ -3162,18 +3106,6 @@ class _DayChartPainter extends CustomPainter {
       Paint()..color = line.withValues(alpha: .18),
     );
     canvas.drawCircle(pts.last, 4, Paint()..color = line);
-    if (now.hour + now.minute / 60 < end) {
-      final drop = Paint()
-        ..color = line.withValues(alpha: .45)
-        ..strokeWidth = 1;
-      for (var y = pts.last.dy + 8; y < size.height; y += 6) {
-        canvas.drawLine(
-          Offset(pts.last.dx, y),
-          Offset(pts.last.dx, (y + 3).clamp(0, size.height)),
-          drop,
-        );
-      }
-    }
   }
 
   @override
