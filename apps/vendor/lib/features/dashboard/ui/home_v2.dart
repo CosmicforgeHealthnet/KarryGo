@@ -2334,6 +2334,37 @@ class V2SalesOverview extends StatefulWidget {
 }
 
 class _V2SalesOverviewState extends State<V2SalesOverview> {
+  bool _yesterday = false;
+
+  Future<void> _pickDay() async {
+    final l = _Look(context);
+    final pick = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (label, value) in [
+              ('Today', false),
+              ('Yesterday', true),
+            ])
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: Text(label, style: l.text(16, weight: FontWeight.w600)),
+                trailing: value == _yesterday
+                    ? Icon(Icons.check_rounded, color: l.green)
+                    : null,
+                onTap: () => Navigator.pop(context, value),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (pick != null && mounted) setState(() => _yesterday = pick);
+  }
+
   double? _rating;
   int _reviews = 0;
 
@@ -2380,8 +2411,12 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
-    final now = DateTime.now();
-    final yesterdayDate = now.subtract(const Duration(days: 1));
+    final real = DateTime.now();
+    // Yesterday shows the whole day, compared with the day before.
+    final now = _yesterday
+        ? DateTime(real.year, real.month, real.day - 1, 23, 59)
+        : real;
+    final yesterdayDate = DateTime(now.year, now.month, now.day - 1, 12);
     List<JsonObject> on(DateTime d) => widget.orders.where((o) {
       final at = _at(o);
       return at != null && _sameDay(at, d) && !_gone.contains(o['status']);
@@ -2412,7 +2447,9 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
     }
 
     // The line under the figure: what the state means, in one sentence.
-    final String? note = widget.closed
+    final String? note = _yesterday
+        ? (sales > 0 ? null : 'No sales yesterday')
+        : widget.closed
         ? 'You\'re closed, so customers can\'t order right now'
         : sales > 0
         ? null
@@ -2444,14 +2481,27 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
                 color: l.muted,
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                'Today · ${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][now.weekday - 1]} ${now.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][now.month - 1]}',
-                style: l.text(13.5, weight: FontWeight.w500, color: l.muted),
+            const Spacer(),
+            Material(
+              color: l.card,
+              shape: StadiumBorder(side: BorderSide(color: l.line)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _pickDay,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _yesterday ? 'Yesterday' : 'Today',
+                        style: l.text(14, weight: FontWeight.w600),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.expand_more_rounded, size: 18, color: l.ink),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -3206,27 +3256,32 @@ class V2EmptyCard extends StatelessWidget {
     final l = _Look(context);
     return Container(
       width: double.infinity,
-      decoration: l.box(),
-      padding: const EdgeInsets.fromLTRB(24, 26, 24, 26),
-      child: Column(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: l.tint.withValues(alpha: l.dark ? 1 : .7),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
         children: [
           Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: l.card,
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: Icon(icon, size: 24, color: l.green),
           ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: l.text(15, weight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: l.text(13.5, color: l.muted),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: l.text(15, weight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Text(message, style: l.text(13.5, color: l.muted)),
+              ],
+            ),
           ),
         ],
       ),
