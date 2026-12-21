@@ -8,10 +8,10 @@ abstract final class KarryamColors {
   static const canvas = Color(0xFFF8FAF8);
   static const navy = Color(0xFF092339);
   static const teal = Color(0xFF00BFAE);
-  static const indigo = Color(0xFF5B706C);
-  static const gray = Color(0xFF8A9A96);
+  static const indigo = Color(0xFF586B76);
+  static const gray = Color(0xFF7A8798);
   static const mint = Color(0xFFE4F3EE);
-  static const border = Color(0xFFCEDDD6);
+  static const border = Color(0xFFE3E4E8);
   static const tealInk = Color(0xFF007D73);
   static const error = Color(0xFFB42318);
   static const darkCanvas = Color(0xFF141517);
@@ -27,7 +27,7 @@ abstract final class KarryamColors {
 const _canvases = {0xF8FAF8, 0xF5F7F3};
 const _teals = {0x00BFAE, 0x00C2A8};
 const _inks = {0x092339, 0x0B1F44};
-const _mutedInks = {0x5B706C, 0x8A9A96, 0x2D3A5B, 0xA7B0BB};
+const _mutedInks = {0x586B76, 0x7A8798, 0x5B706C, 0x8A9A96, 0x2D3A5B, 0xA7B0BB};
 const _tealInks = {0x007D73, 0x007D6D};
 
 extension VendorAdaptiveColor on Color {
@@ -121,7 +121,7 @@ ThemeData vendorTheme({Brightness brightness = Brightness.light}) {
         outline: outline,
         outlineVariant: dark
             ? const Color(0xFF2A3945)
-            : const Color(0xFFE1E8E3),
+            : const Color(0xFFE3E4E8),
         error: error,
         onError: dark ? const Color(0xFF4B1713) : Colors.white,
       );

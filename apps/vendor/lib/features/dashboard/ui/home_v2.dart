@@ -3225,32 +3225,50 @@ class V2NewOrderCard extends StatelessWidget {
           child: InkWell(
             onTap: onOpen,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       Container(
-                        width: 8,
-                        height: 8,
+                        padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
                         decoration: BoxDecoration(
                           color: l.green,
-                          shape: BoxShape.circle,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.bolt_rounded,
+                              size: 14,
+                              color: l.dark
+                                  ? const Color(0xFF06201D)
+                                  : Colors.white,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              'New',
+                              style: l.text(
+                                12.5,
+                                weight: FontWeight.w700,
+                                color: l.dark
+                                    ? const Color(0xFF06201D)
+                                    : Colors.white,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _Ticker(
                           builder: (context) => Text(
-                            'New order · ${timeAgo(_at(order))}',
+                            timeAgo(_at(order)),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: l.text(
-                              13,
-                              weight: FontWeight.w600,
-                              color: l.green,
-                            ),
+                            style: l.text(13, color: l.muted),
                           ),
                         ),
                       ),
@@ -3300,43 +3318,48 @@ class V2NewOrderCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Divider(height: 1, color: l.line),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
-                      TextButton(
-                        onPressed: onDecline,
-                        style: TextButton.styleFrom(
-                          foregroundColor: l.muted,
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          textStyle: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: onDecline,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: l.ink,
+                            backgroundColor: l.card,
+                            side: BorderSide(color: l.line, width: 1.2),
+                            minimumSize: const Size(0, 44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
+                          child: const Text('Decline'),
                         ),
-                        child: const Text('Decline'),
                       ),
-                      const Spacer(),
-                      FilledButton(
-                        onPressed: onAccept,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: l.green,
-                          foregroundColor: l.dark
-                              ? const Color(0xFF06201D)
-                              : Colors.white,
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 26),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: onAccept,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: l.green,
+                            foregroundColor: l.dark
+                                ? const Color(0xFF06201D)
+                                : Colors.white,
+                            minimumSize: const Size(0, 44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                          textStyle: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          child: const Text('Accept'),
                         ),
-                        child: const Text('Accept'),
                       ),
                     ],
                   ),
