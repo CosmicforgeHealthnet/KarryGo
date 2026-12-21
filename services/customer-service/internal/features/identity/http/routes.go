@@ -23,4 +23,5 @@ func RegisterIdentityRoutes(group *gin.RouterGroup, profileService *profileuseca
 	// names, which took customer-service down at startup entirely. The name is
 	// internal to routing — the URL contract is unchanged.
 	internal.GET("/customers/:customerId", handler.GetCustomer)
+	internal.GET("/customers/:customerId/reviewer", handler.GetReviewer)
 }

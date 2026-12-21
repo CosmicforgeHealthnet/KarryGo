@@ -22,6 +22,27 @@ func NewHandler(profile *profileusecases.ProfileService) *Handler {
 	return &Handler{profile: profile}
 }
 
+// GET /internal/customers/:customerId/reviewer
+// What a vendor may show next to a customer's review: the first name and the
+// profile photo, never a surname, phone or email.
+func (h *Handler) GetReviewer(c *gin.Context) {
+	customer, err := h.profile.GetProfile(c.Request.Context(), c.Param("customerId"))
+	if err != nil {
+		httpx.Abort(c, err)
+		return
+	}
+	first, photo := "", ""
+	if customer.FirstName != nil {
+		if parts := strings.Fields(*customer.FirstName); len(parts) > 0 {
+			first = parts[0]
+		}
+	}
+	if customer.ProfilePhotoURL != nil && strings.HasPrefix(*customer.ProfilePhotoURL, "https://") {
+		photo = *customer.ProfilePhotoURL
+	}
+	c.JSON(nethttp.StatusOK, gin.H{"success": true, "data": gin.H{"first_name": first, "photo_url": photo}})
+}
+
 // GET /internal/customers/:customerId
 func (h *Handler) GetCustomer(c *gin.Context) {
 	customer, err := h.profile.GetProfile(c.Request.Context(), c.Param("customerId"))

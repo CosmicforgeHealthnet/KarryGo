@@ -28,6 +28,11 @@ type OrderReview struct {
 	Tags          []string  `json:"tags"`
 	Comment       string    `json:"comment,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
+	// Shown to the vendor beside the review: the customer's first name and
+	// photo, when the customer service gives them.
+	ReviewerName     string `json:"reviewer_name,omitempty"`
+	ReviewerPhotoURL string `json:"reviewer_photo_url,omitempty"`
+	customerID       string
 }
 
 // RatingSummary is a branch's average and how many ratings it rests on.
@@ -172,12 +177,15 @@ func (s *Service) VendorReviews(ctx context.Context, actor Actor, branchID strin
 	summary.BranchID = branchID
 	reviews, err := s.queryReviews(ctx, `WHERE business_id=$1 AND branch_id=$2 ORDER BY created_at DESC LIMIT `+strconv.Itoa(limit),
 		actor.VendorID, branchID)
+	if err == nil {
+		s.addReviewers(ctx, reviews)
+	}
 	return summary, reviews, err
 }
 
 func (s *Service) queryReviews(ctx context.Context, where string, args ...any) ([]OrderReview, error) {
 	rows, err := s.store.db.Query(ctx, `
-		SELECT vendor_order_id, branch_id, rating, tags, comment, created_at
+		SELECT vendor_order_id, branch_id, rating, tags, comment, created_at, customer_id
 		  FROM commerce_order_reviews `+where, args...)
 	if err != nil {
 		return nil, err
@@ -186,12 +194,45 @@ func (s *Service) queryReviews(ctx context.Context, where string, args ...any) (
 	out := []OrderReview{}
 	for rows.Next() {
 		var r OrderReview
-		if err := rows.Scan(&r.VendorOrderID, &r.BranchID, &r.Rating, &r.Tags, &r.Comment, &r.CreatedAt); err != nil {
+		if err := rows.Scan(&r.VendorOrderID, &r.BranchID, &r.Rating, &r.Tags, &r.Comment, &r.CreatedAt, &r.customerID); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// ReviewerDirectory gives a customer's public first name and photo.
+type ReviewerDirectory interface {
+	Reviewer(ctx context.Context, customerID string) (name, photoURL string, err error)
+}
+
+// SetReviewers lets vendor review lists show who wrote each review.
+func (s *Service) SetReviewers(d ReviewerDirectory) { s.reviewers = d }
+
+// addReviewers fills in each reviewer once per customer. A failed lookup
+// only costs that review its name and photo.
+func (s *Service) addReviewers(ctx context.Context, reviews []OrderReview) {
+	if s.reviewers == nil {
+		return
+	}
+	type who struct{ name, photo string }
+	seen := map[string]who{}
+	for i := range reviews {
+		id := reviews[i].customerID
+		if id == "" {
+			continue
+		}
+		w, ok := seen[id]
+		if !ok {
+			name, photo, err := s.reviewers.Reviewer(ctx, id)
+			if err == nil {
+				w = who{name, photo}
+			}
+			seen[id] = w
+		}
+		reviews[i].ReviewerName, reviews[i].ReviewerPhotoURL = w.name, w.photo
+	}
 }
 
 func reviewHTTPError(err error) error {

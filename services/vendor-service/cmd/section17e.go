@@ -24,6 +24,7 @@ import (
 	"cosmicforge/logistics/services/vendor-service/internal/features/orders"
 	"cosmicforge/logistics/services/vendor-service/internal/features/production"
 	staffusecases "cosmicforge/logistics/services/vendor-service/internal/features/staff/usecases"
+	customerintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/customer"
 	handoverintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/handover"
 	supportintegration "cosmicforge/logistics/services/vendor-service/internal/integrations/support"
 	"cosmicforge/logistics/services/vendor-service/internal/jobs"
@@ -64,6 +65,8 @@ func buildSection17EOrderService(
 	if err != nil {
 		return nil
 	}
+	// Reviews show the customer's first name and photo.
+	service.SetReviewers(customerintegration.NewClient(cfg.CustomerURL, []byte(cfg.CustomerSecret), cfg.InternalServiceCallTimeout))
 
 	// Section 17F. The money authority is wired separately, so an order
 	// service without Wallet credentials is fully working and simply exposes

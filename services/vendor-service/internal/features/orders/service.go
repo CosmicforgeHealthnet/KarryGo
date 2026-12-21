@@ -94,6 +94,9 @@ type Service struct {
 	inventory InventoryAuthority
 	missions  MissionAuthority
 
+	// reviewers names the customers behind reviews; nil leaves them anonymous.
+	reviewers ReviewerDirectory
+
 	// chat reaches communication-service for vendor app chat; nil keeps the
 	// chat routes answering "not available".
 	chat ChatClient
