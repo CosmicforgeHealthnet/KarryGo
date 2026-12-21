@@ -156,12 +156,15 @@ void main() {
     );
     await flush(tester);
     expect(find.byType(NavigationDestination), findsNWidgets(5));
+    // Home leads with today's sales and the quick actions; the balance
+    // lives on Earnings.
+    expect(find.text('Sales today'), findsOneWidget);
+    expect(find.text('Add item'), findsOneWidget);
     await tester.dragUntilVisible(
-      find.text('₦284,650'),
+      find.text('Recent orders'),
       find.byKey(const PageStorageKey<String>('home')),
       const Offset(0, -300),
     );
-    expect(find.text('₦284,650'), findsOneWidget);
     expect(tester.takeException(), isNull);
     Future<void> tab(String label) async {
       await tester.tap(
@@ -173,16 +176,15 @@ void main() {
       await flush(tester);
     }
 
+    await tab('Earnings');
+    expect(find.text('NGN 284,650.00'), findsOneWidget);
     await tester.tap(find.byTooltip('Hide balances'));
     await tester.pumpAndSettle();
-    expect(find.text('NGN 284,650.00'), findsNothing);
-    await tab('Earnings');
     expect(find.text('NGN 284,650.00'), findsNothing);
     await tester.tap(find.byTooltip('Show balances'));
     await tester.pumpAndSettle();
     expect(find.text('NGN 284,650.00'), findsOneWidget);
     await tab('Home');
-    expect(find.text('₦284,650'), findsOneWidget);
 
     await tab('Orders');
     await tester.tap(find.text('#demo-order-1048'));

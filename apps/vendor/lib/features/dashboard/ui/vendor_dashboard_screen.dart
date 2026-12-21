@@ -28,6 +28,9 @@ import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
 import '../../finance/ui/bank_account_screen.dart';
 import '../../finance/ui/finance_panel.dart';
+import '../../crm/ui/crm_workspace_screen.dart';
+import '../../delivery/ui/vendor_missions_screen.dart';
+import '../../promotions/ui/promotions_workspace_screen.dart';
 
 class VendorDashboardScreen extends StatefulWidget {
   const VendorDashboardScreen({
@@ -466,34 +469,22 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           error: true,
           retry: _refresh,
         ),
-      // Today first: sales, rating, open status and balance in one card.
-      _resource(
-        'wallet',
-        V2Stats(
-          runtime: widget.runtime,
-          orders: c.orders,
-          branchId: c.branchId,
-          onRating: c.branch == null ? null : _openReviews,
-          status: c.branch == null
-              ? null
-              : V2OpenCard(
-                  runtime: widget.runtime,
-                  branch: c.branch!,
-                  onDark: true,
-                ),
-          availableMinor: c.wallet['available_kobo'],
-          pendingMinor: c.wallet['pending_kobo'],
-          balanceVisible: widget.runtime.balancesVisible,
-          onToggleBalance: widget.runtime.toggleBalances,
-          onWithdraw: () => _select(3),
-        ),
+      // 1. How the day is going.
+      V2Stats(
+        runtime: widget.runtime,
+        orders: c.orders,
+        branchId: c.branchId,
+        onRating: c.branch == null ? null : _openReviews,
       ),
-      // New orders and small tasks: only when there is something to do.
-      if (_new.isNotEmpty || attention.isNotEmpty) ...[
+      // 2. Everyday tasks, within thumb reach.
+      const SizedBox(height: 16),
+      V2QuickActions(_quickActions()),
+      // 3. Orders waiting for an answer: the most urgent thing.
+      if (_new.isNotEmpty) ...[
         V2Title(
-          'Needs your attention',
+          'New orders',
           onViewAll: _new.length > 3 ? () => _ordersTab('Incoming') : null,
-          action: 'All ${_new.length} new',
+          action: 'All ${_new.length}',
         ),
         _resource(
           'orders',
@@ -513,11 +504,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     start: 'reject',
                   ),
                 ),
-              if (attention.isNotEmpty) V2AttentionCard(attention),
             ],
           ),
         ),
       ],
+      // 4. What the kitchen is working on.
       if (_working.isNotEmpty) ...[
         V2Title(
           'In progress',
@@ -531,6 +522,26 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
           ),
       ],
+      // 5. Important, not urgent.
+      if (attention.isNotEmpty) ...[
+        const V2Title('Needs your attention'),
+        V2AttentionCard(attention),
+      ],
+      // 6. Good to know.
+      if (V2TopSellers.rank(c.orders).isNotEmpty) ...[
+        const V2Title('Top sellers today'),
+        V2TopSellers(
+          runtime: widget.runtime,
+          orders: c.orders,
+          catalogue: catalogue,
+        ),
+      ],
+      V2LatestReviews(
+        runtime: widget.runtime,
+        branchId: c.branchId,
+        onAll: c.branch == null ? null : _openReviews,
+      ),
+      // 7. History.
       if (_recent.isNotEmpty) ...[
         V2Title('Recent orders', onViewAll: () => _ordersTab('All')),
         for (final order in _recent.take(3))
@@ -665,79 +676,73 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     await _checkPayout();
   }
 
-  /// Business and branch, with messages and activity: the same header the
-  /// customer app uses, on Home only.
+  /// Who you are on the left (logo, name, branch under it); on the right
+  /// only the two things needed at any moment: open status and alerts.
   Widget _header() {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? scheme.onSurface : const Color(0xFF111418);
+    final muted = dark ? scheme.onSurfaceVariant : const Color(0xFF5F6B66);
+    final switchable = c.branches.length > 1;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
       child: Row(
         children: [
           V2BusinessAvatar(_businessName),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _businessName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 19,
-                    height: 1.2,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.4,
-                    color: ink,
+            child: InkWell(
+              onTap: switchable ? _branches : null,
+              borderRadius: BorderRadius.circular(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _businessName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 17,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.3,
+                      color: ink,
+                    ),
                   ),
-                ),
-                if (c.branch != null) ...[
-                  const SizedBox(height: 2),
-                  InkWell(
-                    onTap: c.branches.length > 1 ? _branches : null,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Row(
+                  if (c.branch != null)
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.location_on,
-                          size: 16,
-                          color: dark
-                              ? const Color(0xFF4CC38A)
-                              : const Color(0xFF1E9E5A),
-                        ),
-                        const SizedBox(width: 3),
                         Flexible(
                           child: Text(
                             _branchShort,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 13.5,
                               height: 1.3,
-                              fontWeight: FontWeight.w500,
-                              color: ink,
+                              color: muted,
                             ),
                           ),
                         ),
-                        if (c.branches.length > 1)
+                        if (switchable)
                           Icon(
                             Icons.keyboard_arrow_down_rounded,
                             size: 18,
-                            color: ink,
+                            color: muted,
                           ),
                       ],
                     ),
-                  ),
                 ],
-              ],
+              ),
             ),
           ),
-          if (widget.runtime.chat case final hub?)
-            ChatHeaderButton(hub: hub, color: ink),
+          const SizedBox(width: 8),
+          if (c.branch != null)
+            Flexible(
+              child: V2OpenCard(runtime: widget.runtime, branch: c.branch!),
+            ),
           IconButton(
             onPressed: _activity,
             tooltip: 'Order activity',
@@ -746,6 +751,68 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         ],
       ),
     );
+  }
+
+  /// The vendor's everyday tasks, each opening its real screen.
+  List<V2QuickAction> _quickActions() {
+    void push(Widget screen) =>
+        Navigator.push(context, setupRoute<void>(screen));
+    return [
+      V2QuickAction(
+        Icons.add_circle_outline_rounded,
+        'Add item',
+        () => _catalogueWorkspace(
+          c.food ? CatalogueKind.menus : CatalogueKind.products,
+        ),
+      ),
+      V2QuickAction(Icons.inventory_2_outlined, 'Stock', () => _select(2)),
+      V2QuickAction(
+        Icons.local_offer_outlined,
+        'Offers',
+        () => push(PromotionsWorkspaceScreen(runtime: widget.runtime)),
+      ),
+      V2QuickAction(
+        Icons.schedule_rounded,
+        'Hours',
+        () => push(
+          SettingsCollectionScreen(
+            runtime: widget.runtime,
+            kind: SettingsKind.branches,
+          ),
+        ),
+      ),
+      V2QuickAction(
+        Icons.delivery_dining_outlined,
+        'Deliveries',
+        () => push(VendorMissionsScreen(runtime: widget.runtime)),
+      ),
+      V2QuickAction(
+        Icons.star_outline_rounded,
+        'Reviews',
+        c.branch == null ? () {} : _openReviews,
+      ),
+      V2QuickAction(
+        Icons.people_outline_rounded,
+        'Customers',
+        () => push(CrmHub(runtime: widget.runtime)),
+      ),
+      c.food
+          ? V2QuickAction(
+              Icons.soup_kitchen_outlined,
+              'Kitchen',
+              () => push(KitchenToolsScreen(runtime: widget.runtime)),
+            )
+          : V2QuickAction(
+              Icons.badge_outlined,
+              'Staff',
+              () => push(
+                SettingsCollectionScreen(
+                  runtime: widget.runtime,
+                  kind: SettingsKind.staff,
+                ),
+              ),
+            ),
+    ];
   }
 
   void _ordersTab(String filter) {

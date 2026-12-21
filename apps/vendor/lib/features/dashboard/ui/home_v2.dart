@@ -25,10 +25,10 @@ class _Look {
   Color get muted => dark ? scheme.onSurfaceVariant : const Color(0xFF5F6B66);
   Color get card => dark ? scheme.surface : Colors.white;
   Color get line => dark ? scheme.outlineVariant : const Color(0xFFE5EBE7);
-  Color get green => dark ? const Color(0xFF4CC38A) : const Color(0xFF0B6B3A);
+  Color get green => dark ? const Color(0xFF45D7C4) : const Color(0xFF0A7D70);
   Color get tealInk => green;
-  Color get tint => dark ? const Color(0xFF15281F) : const Color(0xFFEBF4EF);
-  Color get up => dark ? const Color(0xFF4CC38A) : const Color(0xFF0B6B3A);
+  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE4F3EF);
+  Color get up => dark ? const Color(0xFF6DD49A) : const Color(0xFF15803D);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
 
@@ -560,29 +560,21 @@ class V2AttentionCard extends StatelessWidget {
   }
 }
 
-/// Today's money in one premium card: sales, orders and rating, the open
-/// status in the corner, and the balance with Withdraw at the bottom.
+/// Today at a glance: sales as the one big number, the change against the
+/// same time yesterday, orders and rating, and the last seven days as a
+/// line. Nothing else lives on this card.
 class V2Stats extends StatefulWidget {
   const V2Stats({
     super.key,
     required this.runtime,
     required this.orders,
     required this.branchId,
-    this.status,
     this.onRating,
-    this.availableMinor,
-    this.pendingMinor,
-    this.balanceVisible = true,
-    this.onToggleBalance,
-    this.onWithdraw,
   });
   final VendorRuntime runtime;
   final List<JsonObject> orders;
   final String? branchId;
-  final Widget? status;
-  final VoidCallback? onRating, onToggleBalance, onWithdraw;
-  final Object? availableMinor, pendingMinor;
-  final bool balanceVisible;
+  final VoidCallback? onRating;
   @override
   State<V2Stats> createState() => _V2StatsState();
 }
@@ -627,7 +619,7 @@ class _V2StatsState extends State<V2Stats> {
         });
       }
     } catch (_) {
-      // The rating is a nice-to-have: the card keeps "New".
+      // The rating is a nice-to-have: the card says "New".
     }
   }
 
@@ -635,40 +627,30 @@ class _V2StatsState extends State<V2Stats> {
   Widget build(BuildContext context) {
     final l = _Look(context);
     final now = DateTime.now();
-    final today = widget.orders.where((o) {
+    final days = [for (var i = 6; i >= 0; i--) now.subtract(Duration(days: i))];
+    List<JsonObject> on(DateTime d) => widget.orders.where((o) {
       final at = _at(o);
-      return at != null && _sameDay(at, now) && !_gone.contains(o['status']);
+      return at != null && _sameDay(at, d) && !_gone.contains(o['status']);
     }).toList();
-    final sales = today.fold<int>(
+    int total(Iterable<JsonObject> l) => l.fold(
       0,
       (s, o) => s + ((o['vendor_payable_minor'] as num?)?.toInt() ?? 0),
     );
-    const white = Colors.white;
-    final soft = white.withValues(alpha: .78);
-    final visible = widget.balanceVisible;
-    final pending = widget.pendingMinor is int && widget.pendingMinor != 0;
-    Widget stat(String value, String label, {VoidCallback? onTap}) => InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: white,
-                height: 1.2,
-              ),
-            ),
-            Text(label, style: TextStyle(fontSize: 12.5, color: soft)),
-          ],
-        ),
-      ),
+    final today = on(now);
+    final sales = total(today);
+    final series = [for (final d in days) total(on(d)).toDouble()];
+    // A fair comparison: yesterday only up to this time of day.
+    final yesterdaySoFar = total(
+      on(days[5]).where((o) {
+        final at = _at(o)!;
+        return at.hour * 60 + at.minute <= now.hour * 60 + now.minute;
+      }),
     );
+    final change = yesterdaySoFar > 0 && sales > 0
+        ? ((sales - yesterdaySoFar) / yesterdaySoFar * 100).round()
+        : null;
+    const white = Colors.white;
+    final soft = white.withValues(alpha: .80);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
@@ -676,21 +658,21 @@ class _V2StatsState extends State<V2Stats> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: l.dark
-              ? const [Color(0xFF1C4A33), Color(0xFF133626)]
-              : const [Color(0xFF0B6B3A), Color(0xFF075530)],
+              ? const [Color(0xFF0F5B53), Color(0xFF0B3F3A)]
+              : const [Color(0xFF0A8F80), Color(0xFF07665C)],
         ),
         boxShadow: l.dark
             ? null
             : const [
                 BoxShadow(
-                  color: Color(0x290B6B3A),
+                  color: Color(0x2E0A7D70),
                   blurRadius: 24,
-                  offset: Offset(0, 8),
+                  offset: Offset(0, 10),
                 ),
               ],
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
+        padding: const EdgeInsets.fromLTRB(20, 18, 18, 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -699,13 +681,35 @@ class _V2StatsState extends State<V2Stats> {
                 Expanded(
                   child: Text(
                     'Sales today',
-                    style: TextStyle(fontSize: 13.5, color: soft),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: soft,
+                    ),
                   ),
                 ),
-                if (widget.status != null) Flexible(child: widget.status!),
+                if (change != null && change != 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: white.withValues(alpha: .16),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${change > 0 ? '↑' : '↓'} ${change.abs()}% vs yesterday',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: white,
+                      ),
+                    ),
+                  ),
               ],
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 6),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -720,118 +724,375 @@ class _V2StatsState extends State<V2Stats> {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
-                  child: stat(
-                    '${today.length}',
-                    today.length == 1 ? 'Order today' : 'Orders today',
+                  child: Wrap(
+                    spacing: 14,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${today.length} order${today.length == 1 ? '' : 's'}',
+                        style: TextStyle(fontSize: 14, color: soft),
+                      ),
+                      InkWell(
+                        onTap: widget.onRating,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: Color(0xFFFFD166),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              _rating == null
+                                  ? 'New'
+                                  : '${_rating!.toStringAsFixed(1)} ($_reviews)',
+                              style: TextStyle(fontSize: 14, color: soft),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: stat(
-                    _rating == null
-                        ? 'New'
-                        : '★ ${_rating!.toStringAsFixed(1)}',
-                    _reviews == 0
-                        ? 'No reviews yet'
-                        : '$_reviews review${_reviews == 1 ? '' : 's'}',
-                    onTap: widget.onRating,
-                  ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 112,
+                  height: 36,
+                  child: CustomPaint(painter: _SalesLine(series)),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-              decoration: BoxDecoration(
-                color: white.withValues(alpha: .12),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The last seven days of sales as a soft white line; flat when there is
+/// nothing to draw yet.
+class _SalesLine extends CustomPainter {
+  _SalesLine(this.values);
+  final List<double> values;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final max = values.fold<double>(0, (a, b) => b > a ? b : a);
+    final pts = [
+      for (var i = 0; i < values.length; i++)
+        Offset(
+          size.width * i / (values.length - 1),
+          max <= 0
+              ? size.height - 4
+              : size.height - 4 - (size.height - 8) * values[i] / max,
+        ),
+    ];
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (var i = 1; i < pts.length; i++) {
+      final mid = (pts[i - 1].dx + pts[i].dx) / 2;
+      path.cubicTo(mid, pts[i - 1].dy, mid, pts[i].dy, pts[i].dx, pts[i].dy);
+    }
+    final fill = Path.from(path)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: .28),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.white.withValues(alpha: .9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(pts.last, 3.5, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_SalesLine old) => old.values != values;
+}
+
+/// One quick action: an icon in a soft circle with a short label.
+class V2QuickAction {
+  const V2QuickAction(this.icon, this.label, this.onTap);
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+}
+
+/// The everyday tasks, four to a row, within thumb reach under the summary.
+class V2QuickActions extends StatelessWidget {
+  const V2QuickActions(this.actions, {super.key});
+  final List<V2QuickAction> actions;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+      decoration: l.box(),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth / 4;
+          return Wrap(
+            runSpacing: 14,
+            children: [
+              for (final a in actions)
+                SizedBox(
+                  width: w,
+                  child: Semantics(
+                    button: true,
+                    label: a.label,
                     child: InkWell(
-                      onTap: widget.onToggleBalance,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Available balance',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 12.5, color: soft),
-                                ),
+                      onTap: a.onTap,
+                      borderRadius: BorderRadius.circular(14),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: l.tint,
+                                shape: BoxShape.circle,
                               ),
-                              const SizedBox(width: 4),
-                              Tooltip(
-                                message: visible
-                                    ? 'Hide balances'
-                                    : 'Show balances',
-                                child: Icon(
-                                  visible
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  size: 15,
-                                  color: soft,
-                                ),
-                              ),
-                            ],
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              visible
-                                  ? homeNaira(widget.availableMinor)
-                                  : '₦ ••••••',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: white,
-                              ),
+                              child: Icon(a.icon, size: 22, color: l.green),
                             ),
-                          ),
-                          if (pending)
+                            const SizedBox(height: 7),
                             Text(
-                              visible
-                                  ? '+ ${homeNaira(widget.pendingMinor)} after deliveries'
-                                  : 'More after deliveries',
+                              a.label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: soft),
+                              textAlign: TextAlign.center,
+                              style: l.text(12.5, weight: FontWeight.w600),
                             ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: widget.onWithdraw,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: white,
-                      foregroundColor: const Color(0xFF0B6B3A),
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      shape: const StadiumBorder(),
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Today's best sellers by quantity, with their photos.
+class V2TopSellers extends StatelessWidget {
+  const V2TopSellers({
+    super.key,
+    required this.runtime,
+    required this.orders,
+    required this.catalogue,
+  });
+  final VendorRuntime runtime;
+  final List<JsonObject> orders;
+  final List<CatalogueItem> catalogue;
+
+  /// Item name to (quantity, a line to draw its photo from).
+  static List<(String, int, JsonObject)> rank(List<JsonObject> orders) {
+    final now = DateTime.now();
+    final sold = <String, (int, JsonObject)>{};
+    for (final o in orders) {
+      final at = _at(o);
+      if (at == null || !_sameDay(at, now) || _gone.contains(o['status'])) {
+        continue;
+      }
+      for (final line in (o['lines'] as List? ?? const []).map(jsonObject)) {
+        final name = line['item_name']?.toString().trim() ?? '';
+        if (name.isEmpty) continue;
+        final q = (line['quantity'] as num?)?.toInt() ?? 1;
+        final seen = sold[name];
+        sold[name] = (
+          (seen?.$1 ?? 0) + q,
+          seen?.$2 ??
+              <String, dynamic>{
+                'domain': o['domain'],
+                'lines': [line],
+              },
+        );
+      }
+    }
+    final out = [for (final e in sold.entries) (e.key, e.value.$1, e.value.$2)]
+      ..sort((a, b) => b.$2.compareTo(a.$2));
+    return out.take(3).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final top = rank(orders);
+    return Container(
+      decoration: l.box(),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < top.length; i++) ...[
+            if (i > 0) Divider(height: 1, indent: 76, color: l.line),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: _photo(context, runtime, top[i].$3, catalogue, 20),
                     ),
-                    child: const Text('Withdraw'),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      top[i].$1,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: l.text(15, weight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${top[i].$2} sold',
+                    style: l.text(
+                      13.5,
+                      weight: FontWeight.w600,
+                      color: l.muted,
+                    ),
                   ),
                 ],
               ),
             ),
           ],
-        ),
+        ],
       ),
+    );
+  }
+}
+
+/// The newest reviews, so the vendor sees what customers say without
+/// opening the reviews page. Shows nothing until there are reviews.
+class V2LatestReviews extends StatefulWidget {
+  const V2LatestReviews({
+    super.key,
+    required this.runtime,
+    required this.branchId,
+    this.onAll,
+  });
+  final VendorRuntime runtime;
+  final String? branchId;
+  final VoidCallback? onAll;
+  @override
+  State<V2LatestReviews> createState() => _V2LatestReviewsState();
+}
+
+class _V2LatestReviewsState extends State<V2LatestReviews> {
+  List<JsonObject> _items = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant V2LatestReviews old) {
+    super.didUpdateWidget(old);
+    if (old.branchId != widget.branchId) {
+      setState(() => _items = const []);
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load() async {
+    final b = widget.branchId;
+    if (b == null) return;
+    try {
+      final data = (await widget.runtime.backend.ordersApi.request(
+        'GET',
+        '/api/v1/vendor/commerce/orders/reviews',
+        query: {'branch_id': b, 'limit': '2'},
+      )).object;
+      final items = (data['items'] as List? ?? const []).map(jsonObject);
+      if (mounted && widget.branchId == b) {
+        setState(() => _items = items.take(2).toList());
+      }
+    } catch (_) {
+      // Reviews are extra: the section stays hidden.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_items.isEmpty) return const SizedBox.shrink();
+    final l = _Look(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        V2Title('Latest reviews', onViewAll: widget.onAll),
+        for (final r in _items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              decoration: l.box(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      for (var s = 1; s <= 5; s++)
+                        Icon(
+                          Icons.star_rounded,
+                          size: 18,
+                          color: s <= ((r['rating'] as num?)?.toInt() ?? 0)
+                              ? const Color(0xFFF5A623)
+                              : l.line,
+                        ),
+                      const Spacer(),
+                      Text(
+                        timeAgo(
+                          DateTime.tryParse(
+                            r['created_at']?.toString() ?? '',
+                          )?.toLocal(),
+                        ),
+                        style: l.text(12, color: l.muted),
+                      ),
+                    ],
+                  ),
+                  if ((r['comment']?.toString() ?? '').trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      r['comment'].toString().trim(),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: l.text(14.5).copyWith(height: 1.45),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

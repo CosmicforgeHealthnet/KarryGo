@@ -184,7 +184,7 @@ class SettingsHub extends StatelessWidget {
                 'Kitchen tools',
                 subtitle: 'Recipes, ingredients and preparation costs',
                 onTap: () =>
-                    _push(context, _KitchenToolsScreen(runtime: runtime)),
+                    _push(context, KitchenToolsScreen(runtime: runtime)),
               ),
           ],
         ),
@@ -256,8 +256,8 @@ class SettingsHub extends StatelessWidget {
 
 /// The food-production tools, each with what it is for. Kept off the main
 /// menu: most restaurants never need them.
-class _KitchenToolsScreen extends StatelessWidget {
-  const _KitchenToolsScreen({required this.runtime});
+class KitchenToolsScreen extends StatelessWidget {
+  const KitchenToolsScreen({super.key, required this.runtime});
   final VendorRuntime runtime;
 
   @override
