@@ -24,10 +24,10 @@ class _Look {
       scheme = Theme.of(context).colorScheme;
   final bool dark;
   final ColorScheme scheme;
-  Color get ink => dark ? scheme.onSurface : const Color(0xFF111418);
-  Color get muted => dark ? scheme.onSurfaceVariant : const Color(0xFF5F6B66);
+  Color get ink => dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
+  Color get muted => dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
   Color get card => dark ? scheme.surface : Colors.white;
-  Color get line => dark ? scheme.outlineVariant : const Color(0xFFE5EBE7);
+  Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
   Color get green => dark ? const Color(0xFF45D7C4) : const Color(0xFF0A7D70);
   Color get tealInk => green;
   Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE4F3EF);
@@ -2680,9 +2680,7 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Figure(look: l, label: 'Orders', value: '${today.length}'),
-              const Spacer(),
               VerticalDivider(width: 1, thickness: 1, color: l.line),
-              const Spacer(),
               _Figure(
                 look: l,
                 label: 'Avg. order',
@@ -2692,9 +2690,7 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
                     ? homeNaira(average)
                     : '₦ ••••',
               ),
-              const Spacer(),
               VerticalDivider(width: 1, thickness: 1, color: l.line),
-              const Spacer(),
               _Figure(
                 look: l,
                 label: 'Rating',
@@ -2734,48 +2730,45 @@ class _Figure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = look;
-    return Flexible(
-      fit: FlexFit.loose,
+    // Equal columns, centred: even gaps on every phone; text shrinks a
+    // little rather than breaking onto a second line.
+    return Expanded(
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(label, style: l.text(14.5, color: l.muted)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, style: l.text(14, color: l.muted)),
+              ),
               const SizedBox(height: 6),
-              Row(
-                children: [
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        value,
-                        style: quiet
-                            ? l.text(
-                                16,
-                                weight: FontWeight.w600,
-                                color: l.muted,
-                              )
-                            : l
-                                  .text(24, weight: FontWeight.w800)
-                                  .copyWith(letterSpacing: -.4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      value,
+                      style: quiet
+                          ? l.text(16, weight: FontWeight.w600, color: l.muted)
+                          : l
+                                .text(24, weight: FontWeight.w800)
+                                .copyWith(letterSpacing: -.4),
+                    ),
+                    if (star) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.star_rounded,
+                        size: 22,
+                        color: Color(0xFFF5A623),
                       ),
-                    ),
-                  ),
-                  if (star) ...[
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.star_rounded,
-                      size: 22,
-                      color: Color(0xFFF5A623),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ],
           ),
@@ -2785,8 +2778,6 @@ class _Figure extends StatelessWidget {
   }
 }
 
-/// Sales through the day: today's running total as a teal line with a soft
-/// fill, yesterday's as a faint grey ghost for pace, hours along the bottom.
 class _DayChart extends StatelessWidget {
   const _DayChart({
     required this.today,
@@ -3110,21 +3101,102 @@ class V2ActionRow extends StatelessWidget {
   }
 }
 
-int _itemCount(JsonObject order) => (order['lines'] as List? ?? const [])
-    .map(jsonObject)
-    .fold<int>(0, (s, l) => s + ((l['quantity'] as num?)?.toInt() ?? 1));
-
-String _countLine(JsonObject order) {
-  final n = _itemCount(order);
-  final ago = timeAgo(_at(order));
-  return [
-    if (n > 0) '$n item${n == 1 ? '' : 's'}',
-    if (ago.isNotEmpty) ago,
-  ].join(' · ');
+/// The order's main dish: one photo with a small "+2" when there is more,
+/// as on the customer app's order cards.
+class _OrderThumb extends StatelessWidget {
+  const _OrderThumb({
+    required this.runtime,
+    required this.order,
+    required this.catalogue,
+    this.size = 58,
+  });
+  final VendorRuntime runtime;
+  final JsonObject order;
+  final List<CatalogueItem> catalogue;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final more = (order['lines'] as List? ?? const []).length - 1;
+    return SizedBox(
+      width: size + 6,
+      height: size + 6,
+      child: Stack(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox.square(
+              dimension: size,
+              child: ColoredBox(
+                color: l.tint,
+                child: _photo(context, runtime, order, catalogue, size * .4),
+              ),
+            ),
+          ),
+          if (more > 0)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: l.green,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: l.card, width: 2),
+                ),
+                child: Text(
+                  '+$more',
+                  style: l.text(
+                    11.5,
+                    weight: FontWeight.w700,
+                    color: l.dark ? const Color(0xFF06201D) : Colors.white,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-/// A new order, the one thing that should stand out: tinted, with the photo,
-/// what and when, the amount, and Decline or Accept order.
+/// The first dish's name, and the rest as one quiet line.
+(String, String) _dishes(JsonObject order) {
+  final names = (order['lines'] as List? ?? const [])
+      .map(jsonObject)
+      .map((l) {
+        final name = l['item_name']?.toString().trim() ?? '';
+        final q = (l['quantity'] as num?)?.toInt() ?? 1;
+        return q > 1 ? '$q× $name' : name;
+      })
+      .where((n) => n.isNotEmpty)
+      .toList();
+  if (names.isEmpty) return (_number(order), '');
+  return (names.first, names.skip(1).join(', '));
+}
+
+/// A round, soft "open" button, as on the customer app.
+class _OpenChevron extends StatelessWidget {
+  const _OpenChevron();
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: l.dark
+            ? l.scheme.surfaceContainerHighest
+            : const Color(0xFFF1F4F3),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(Icons.chevron_right_rounded, size: 22, color: l.ink),
+    );
+  }
+}
+
+/// A new order waiting for a decision: when it came and what it is worth,
+/// the dishes, then Decline or Accept below a hairline.
 class V2NewOrderCard extends StatelessWidget {
   const V2NewOrderCard({
     super.key,
@@ -3142,106 +3214,129 @@ class V2NewOrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
+    final (title, rest) = _dishes(order);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
-        decoration: l.box(border: l.green.withValues(alpha: .55)),
+        decoration: l.box(),
         clipBehavior: Clip.antiAlias,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onOpen,
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: SizedBox(
-                          width: 76,
-                          height: 64,
-                          child: _photo(context, runtime, order, catalogue, 26),
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: l.green,
+                          shape: BoxShape.circle,
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: _Ticker(
+                          builder: (context) => Text(
+                            'New order · ${timeAgo(_at(order))}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: l.text(
+                              13,
+                              weight: FontWeight.w600,
+                              color: l.green,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        homeNaira(order['vendor_payable_minor']),
+                        style: l
+                            .text(17, weight: FontWeight.w700)
+                            .copyWith(letterSpacing: -.3),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _OrderThumb(
+                        runtime: runtime,
+                        order: order,
+                        catalogue: catalogue,
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    _number(order),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: l.text(17, weight: FontWeight.w700),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                _Pill('New', l.green),
-                              ],
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: l.text(16, weight: FontWeight.w700),
                             ),
-                            const SizedBox(height: 4),
-                            _Ticker(
-                              builder: (context) => Text(
-                                _countLine(order),
+                            if (rest.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                '+ $rest',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: l.text(13.5, color: l.muted),
                               ),
+                            ],
+                            const SizedBox(height: 2),
+                            Text(
+                              _number(order),
+                              style: l.text(12.5, color: l.muted),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        homeNaira(order['vendor_payable_minor']),
-                        style: l.text(17, weight: FontWeight.w700),
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
+                  Divider(height: 1, color: l.line),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: onDecline,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            foregroundColor: l.ink,
-                            side: BorderSide(color: l.line, width: 1.2),
-                            backgroundColor: l.card,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
+                      TextButton(
+                        onPressed: onDecline,
+                        style: TextButton.styleFrom(
+                          foregroundColor: l.muted,
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          textStyle: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
                           ),
-                          child: const Text('Decline'),
                         ),
+                        child: const Text('Decline'),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: FilledButton(
-                          onPressed: onAccept,
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            backgroundColor: l.green,
-                            // Dark mode's teal is bright, so its text is dark.
-                            foregroundColor: l.dark
-                                ? const Color(0xFF06201D)
-                                : Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+                      const Spacer(),
+                      FilledButton(
+                        onPressed: onAccept,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: l.green,
+                          foregroundColor: l.dark
+                              ? const Color(0xFF06201D)
+                              : Colors.white,
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 26),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Text('Accept order'),
+                          textStyle: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
+                        child: const Text('Accept'),
                       ),
                     ],
                   ),
@@ -3255,8 +3350,9 @@ class V2NewOrderCard extends StatelessWidget {
   }
 }
 
-/// One order as a quiet row: photo, number, what and when, the amount, and
-/// its stage in colour. Rows sit on the page, divided by hairlines.
+/// One order as its own card, like the customer app's order cards: a stage
+/// pill, the dish, the code and time, and a round open button. Live orders
+/// also show a track of where they are; finished ones show the amount.
 class V2OrderRow extends StatelessWidget {
   const V2OrderRow({
     super.key,
@@ -3271,98 +3367,132 @@ class V2OrderRow extends StatelessWidget {
   final JsonObject order;
   final List<CatalogueItem> catalogue;
   final VoidCallback onOpen;
-  final bool overdue, divider;
+  final bool overdue;
+
+  /// Kept for older callers; each order is now its own card.
+  final bool divider;
 
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
     final status = order['status']?.toString() ?? '';
     final days = DateTime.now().difference(_at(order) ?? DateTime.now()).inDays;
-    final (label, tone) = overdue
-        ? ('Overdue · ${days}d', l.amber)
+    const done = {'DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED'};
+    final finished = done.contains(status);
+    final (label, tone, stage) = overdue
+        ? ('Overdue · ${days}d', l.amber, -1)
         : switch (status) {
-            'DELIVERED' || 'COMPLETED' => ('Delivered', l.up),
-            'CANCELLED' || 'REJECTED' => ('Cancelled', l.red),
-            'READY' || 'READY_FOR_PICKUP' => ('Ready', l.up),
+            'DELIVERED' || 'COMPLETED' => ('Delivered', l.up, -1),
+            'CANCELLED' || 'REJECTED' => ('Cancelled', l.red, -1),
+            'READY' || 'READY_FOR_PICKUP' => ('Ready', l.green, 2),
             'PICKED_UP' ||
             'HANDED_OVER' ||
-            'DELIVERING' => ('With rider', l.green),
+            'DELIVERING' => ('With rider', l.green, 3),
             'SUBSTITUTION_REQUIRED' ||
-            'AWAITING_CUSTOMER' => ('Waiting on customer', l.amber),
-            'ACCEPTED' => ('Accepted', l.amber),
-            _ => ('Preparing', l.amber),
+            'AWAITING_CUSTOMER' => ('Waiting on customer', l.amber, 1),
+            'ACCEPTED' => ('Accepted', l.green, 0),
+            _ => ('Preparing', l.green, 1),
           };
-    return InkWell(
-      onTap: onOpen,
+    final (title, _) = _dishes(order);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          border: divider ? Border(bottom: BorderSide(color: l.line)) : null,
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 52,
-                height: 52,
-                child: _photo(context, runtime, order, catalogue, 22),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        decoration: l.box(),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              child: Row(
                 children: [
-                  Text(
-                    _number(order),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: l.text(15, weight: FontWeight.w700),
+                  _OrderThumb(
+                    runtime: runtime,
+                    order: order,
+                    catalogue: catalogue,
+                    size: 54,
                   ),
-                  const SizedBox(height: 3),
-                  _Ticker(
-                    builder: (context) => Text(
-                      _countLine(order),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: l.text(13.5, color: l.muted),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!finished) ...[
+                          _Pill(label, tone),
+                          const SizedBox(height: 6),
+                        ],
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: l.text(15.5, weight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        _Ticker(
+                          builder: (context) => Text(
+                            finished
+                                ? '${timeAgo(_at(order))} · $label'
+                                : '${_number(order)} · ${timeAgo(_at(order))}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: l.text(13, color: l.muted),
+                          ),
+                        ),
+                        if (stage >= 0) ...[
+                          const SizedBox(height: 10),
+                          _StageTrack(stage: stage, look: l),
+                        ],
+                      ],
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  if (finished || overdue) ...[
+                    Text(
+                      homeNaira(order['vendor_payable_minor']),
+                      style: l.text(15, weight: FontWeight.w700),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  const _OpenChevron(),
                 ],
               ),
             ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  homeNaira(order['vendor_payable_minor']),
-                  style: l.text(15, weight: FontWeight.w700),
-                ),
-                const SizedBox(height: 5),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tone.withValues(alpha: l.dark ? .18 : .10),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    label,
-                    style: l.text(12, weight: FontWeight.w600, color: tone),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 6),
-            Icon(Icons.chevron_right_rounded, size: 20, color: l.muted),
-          ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Accepted → Preparing → Ready → With rider, as dots on a line.
+class _StageTrack extends StatelessWidget {
+  const _StageTrack({required this.stage, required this.look});
+  final int stage;
+  final _Look look;
+  @override
+  Widget build(BuildContext context) {
+    final l = look;
+    Widget dot(int i) => Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+        color: i <= stage ? l.green : l.line,
+        shape: BoxShape.circle,
+      ),
+    );
+    Widget bar(int i) => Expanded(
+      child: Container(
+        height: 3,
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: i < stage ? l.green : l.line,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+    return Row(
+      children: [dot(0), bar(0), dot(1), bar(1), dot(2), bar(2), dot(3)],
     );
   }
 }
@@ -3372,18 +3502,10 @@ class V2ListCard extends StatelessWidget {
   const V2ListCard({super.key, required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) {
-    final l = _Look(context);
-    return Container(
-      decoration: l.box(),
-      clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(children: children),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: children,
+  );
 }
 
 /// Nothing to list yet, in the customer app's way: a soft icon, a short

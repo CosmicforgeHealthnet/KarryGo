@@ -595,7 +595,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     ),
                   for (final order in _working.take(4))
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                      padding: EdgeInsets.zero,
                       child: V2ListCard(
                         children: [
                           V2OrderRow(
@@ -801,7 +801,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   Widget _header() {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final ink = dark ? scheme.onSurface : const Color(0xFF111418);
+    final ink = dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
     final switchable = c.branches.length > 1;
     // Ready once the branch (or its error) is known; until then, shapes.
     final named = c.branch != null || !c.loading;
