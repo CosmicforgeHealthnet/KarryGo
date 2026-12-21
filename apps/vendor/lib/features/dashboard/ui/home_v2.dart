@@ -2940,100 +2940,61 @@ class _FirstSalesPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = look;
     final (title, message) = pastDay
-        ? ('No sales on this day', 'Nothing was sold, so there is no line.')
+        ? ('Nothing to chart', 'There were no sales on this day.')
         : menuEmpty
         ? ('Your sales will show here', 'Add your menu so customers can order.')
         : everSold
-        ? ('Today\'s line starts here', 'Each sale adds to it through the day.')
-        : ('Your sales will show here', 'Your first order starts the line.');
-    final button = menuEmpty && onAddMenu != null && !pastDay;
+        ? (
+            'Your chart starts with today\'s first order',
+            'Each sale adds to the line as the day goes on.',
+          )
+        : (
+            'Your sales will show here',
+            'Your first order will start the chart.',
+          );
     return Container(
       width: double.infinity,
-      decoration: l.box(),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: l.tint.withValues(alpha: l.dark ? 1 : .6),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Positioned.fill(
-            top: button ? 92 : 60,
-            child: CustomPaint(painter: _SampleCurve(l.green)),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(18, 18, 18, button ? 70 : 64),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: l
-                      .text(16, weight: FontWeight.w700)
-                      .copyWith(letterSpacing: -.2),
+          Row(
+            children: [
+              Icon(Icons.insights_rounded, size: 28, color: l.green),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: l.text(15, weight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(message, style: l.text(13.5, color: l.muted)),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                Text(message, style: l.text(13.5, color: l.muted)),
-                if (button) ...[
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    onPressed: onAddMenu,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: l.green,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 38),
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                    ),
-                    child: const Text('Add your menu'),
-                  ),
-                ],
-              ],
-            ),
+              ),
+            ],
           ),
+          if (menuEmpty && onAddMenu != null && !pastDay) ...[
+            const SizedBox(height: 14),
+            FilledButton(
+              onPressed: onAddMenu,
+              style: FilledButton.styleFrom(
+                backgroundColor: l.green,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+              ),
+              child: const Text('Add your menu'),
+            ),
+          ],
         ],
       ),
     );
   }
-}
-
-/// A soft sample of a sales day: a rising curve fading into the card, drawn
-/// faintly so it reads as a preview, not data.
-class _SampleCurve extends CustomPainter {
-  const _SampleCurve(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    const ys = [.86, .78, .82, .62, .66, .48, .54, .34, .40, .18];
-    final pts = [
-      for (var i = 0; i < ys.length; i++)
-        Offset(size.width * i / (ys.length - 1), size.height * ys[i]),
-    ];
-    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (var i = 1; i < pts.length; i++) {
-      final mid = (pts[i - 1].dx + pts[i].dx) / 2;
-      path.cubicTo(mid, pts[i - 1].dy, mid, pts[i].dy, pts[i].dx, pts[i].dy);
-    }
-    final fill = Path.from(path)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: .14), color.withValues(alpha: 0)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color.withValues(alpha: .35)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_SampleCurve old) => old.color != color;
 }
 
 /// The customer app's bell: round 2 px lines on a 24 grid.

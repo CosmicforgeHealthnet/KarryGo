@@ -394,7 +394,16 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ),
     ),
   );
-  static const double _headerHeight = 66;
+  // The header's real height, so the page starts just below it.
+  final _headerKey = GlobalKey();
+  double _headerHeight = 66;
+  void _measureHeader() {
+    final box = _headerKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && box.size.height != _headerHeight) {
+      setState(() => _headerHeight = box.size.height);
+    }
+  }
+
   Widget _page(String key, List<Widget> children, {double top = 12}) =>
       RefreshIndicator(
         edgeOffset: top - 12,
@@ -784,8 +793,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     );
     // As the customer app: logo, name and place on the left; status and
     // one round button on the right.
-    return SizedBox(
-      height: _headerHeight,
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measureHeader();
+    });
+    return KeyedSubtree(
+      key: _headerKey,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
         child: Row(
@@ -826,10 +838,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                       children: [
                         Text(
                           _businessName,
-                          maxLines: 1,
+                          // Long names wrap to a second line, never cut.
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 19,
+                            fontSize: 18,
                             height: 1.2,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -.4,
