@@ -127,6 +127,44 @@ func TestFinanceOutboxWorkerDeliveryRetryAndDeadLetter(t *testing.T) {
 	}
 }
 
+func TestFinanceOutboxConflictPreservesEventWithoutAcknowledging(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	repo := events.NewOutboxRepository(pool)
+	envelope, err := events.NewEnvelope("wallet.test.v1", 1, "TEST", "conflict", 1, "org-outbox", "corr", "", map[string]any{"safe": true}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.WithinTx(ctx, pool, func(tx pgx.Tx) error { return repo.Append(ctx, tx, envelope) }); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Idempotency-Key") != envelope.EventID || r.Header.Get("X-Event-ID") != envelope.EventID {
+			t.Error("delivery did not preserve the original event identity")
+		}
+		w.WriteHeader(http.StatusConflict)
+	}))
+	defer server.Close()
+	publisher, err := events.NewHTTPPublisher(server.URL, "", "payment-wallet-service", []byte("fixture-key"), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := events.NewWorker(repo, publisher, events.WorkerConfig{Owner: "test", Lease: 30 * time.Second, MaxAttempts: 10})
+	if err := worker.RunPass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var status, lastError string
+	var attempts int
+	var acknowledged bool
+	if err := pool.QueryRow(ctx, `SELECT status, last_error_redacted, attempts, published_at IS NOT NULL
+		FROM finance_outbox WHERE id=$1`, envelope.EventID).Scan(&status, &lastError, &attempts, &acknowledged); err != nil {
+		t.Fatal(err)
+	}
+	if status != events.OutboxStatusDeadLettered || lastError == "" || attempts != 1 || acknowledged {
+		t.Fatalf("unexpected conflict state: status=%q attempts=%d acknowledged=%t", status, attempts, acknowledged)
+	}
+}
+
 func TestFinanceConcurrentWalletCreationIsSingleAndIdempotent(t *testing.T) {
 	f := newFinanceFixture(t)
 	ctx := context.Background()
