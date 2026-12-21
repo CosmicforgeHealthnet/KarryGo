@@ -14,6 +14,7 @@ import '../../onboarding/ui/business_onboarding_screen.dart';
 import '../../onboarding/ui/setup_design.dart';
 import '../state/dashboard_controller.dart';
 import 'home_v2.dart';
+import 'vendor_tab_bar.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
 import 'dashboard_empty_state.dart';
@@ -274,7 +275,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     builder: (context, _) => _withCalls(
       Scaffold(
         backgroundColor: KarryamColors.canvas.forSurface(context),
+        // The page runs under the tab bar, so nothing is left behind when
+        // the bar slides away.
         body: SafeArea(
+          bottom: false,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
@@ -358,87 +362,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               child: child,
             ),
           ),
-          child: VendorGlass(
-            child: NavigationBar(
-              height: 72,
-              elevation: 0,
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              indicatorColor: Colors.transparent,
-              selectedIndex: _tab,
-              onDestinationSelected: _select,
-              labelTextStyle: WidgetStateProperty.resolveWith(
-                (states) => TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: states.contains(WidgetState.selected)
-                      ? FontWeight.w700
-                      : FontWeight.w400,
-                  color:
-                      (states.contains(WidgetState.selected)
-                              ? KarryamColors.tealInk
-                              : const Color(0xFF76858A))
-                          .forInk(context),
-                ),
-              ),
-              destinations: [
-                NavigationDestination(
-                  icon: Icon(
-                    Icons.home_outlined,
-                    color: Color(0xFF76858A).forInk(context),
-                    size: 26,
-                  ),
-                  selectedIcon: Icon(
-                    Icons.home_rounded,
-                    color: KarryamColors.tealInk.forInk(context),
-                    size: 26,
-                  ),
-                  label: 'Home',
-                ),
-                NavigationDestination(
-                  icon: Icon(
-                    Icons.receipt_long_outlined,
-                    color: Color(0xFF76858A).forInk(context),
-                    size: 26,
-                  ),
-                  selectedIcon: Icon(
-                    Icons.receipt_long_rounded,
-                    color: KarryamColors.tealInk.forInk(context),
-                    size: 26,
-                  ),
-                  label: 'Orders',
-                ),
-                NavigationDestination(
-                  icon: Icon(
-                    c.food
-                        ? Icons.restaurant_menu_rounded
-                        : Icons.inventory_2_outlined,
-                    color: Color(0xFF76858A).forInk(context),
-                    size: 26,
-                  ),
-                  selectedIcon: Icon(
-                    c.food
-                        ? Icons.restaurant_menu_rounded
-                        : Icons.inventory_2_rounded,
-                    color: KarryamColors.tealInk.forInk(context),
-                    size: 26,
-                  ),
-                  label: c.food ? 'Menu' : 'Products',
-                ),
-                NavigationDestination(
-                  icon: Icon(
-                    Icons.account_balance_wallet_outlined,
-                    color: Color(0xFF76858A).forInk(context),
-                    size: 26,
-                  ),
-                  selectedIcon: Icon(
-                    Icons.account_balance_wallet_rounded,
-                    color: KarryamColors.tealInk.forInk(context),
-                    size: 26,
-                  ),
-                  label: 'Earnings',
-                ),
-              ],
-            ),
+          child: VendorTabBar(
+            selectedIndex: _tab,
+            onTap: _select,
+            food: c.food,
           ),
         ),
       ),
@@ -450,7 +377,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     child: ListView(
       key: PageStorageKey(key),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        20,
+        112 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: children,
     ),
   );

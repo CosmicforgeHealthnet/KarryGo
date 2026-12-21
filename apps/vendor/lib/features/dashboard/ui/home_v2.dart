@@ -2558,31 +2558,25 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
           ),
         ],
         const SizedBox(height: 18),
-        SizedBox(
-          height: 168,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: _DayChart(
-                  today: today,
-                  yesterday: yesterday,
-                  now: now,
-                  look: l,
-                ),
-              ),
-              if (today.isEmpty && yesterday.isEmpty)
-                Positioned.fill(
-                  bottom: 24,
-                  child: _FirstSalesPlaceholder(
-                    look: l,
-                    everSold: everSold,
-                    menuEmpty: widget.menuEmpty,
-                    onAddMenu: widget.onAddMenu,
-                  ),
-                ),
-            ],
+        if (today.isNotEmpty || yesterday.isNotEmpty)
+          SizedBox(
+            height: 176,
+            child: _DayChart(
+              today: today,
+              yesterday: yesterday,
+              now: now,
+              look: l,
+              ghostLabel: _yesterday ? 'Day before' : 'Yesterday',
+            ),
+          )
+        else
+          _FirstSalesPlaceholder(
+            look: l,
+            everSold: everSold,
+            pastDay: _yesterday,
+            menuEmpty: widget.menuEmpty,
+            onAddMenu: widget.onAddMenu,
           ),
-        ),
         const SizedBox(height: 18),
         IntrinsicHeight(
           child: Row(
@@ -2701,10 +2695,12 @@ class _DayChart extends StatelessWidget {
     required this.yesterday,
     required this.now,
     required this.look,
+    this.ghostLabel = 'Yesterday',
   });
   final List<JsonObject> today, yesterday;
   final DateTime now;
   final _Look look;
+  final String ghostLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -2727,6 +2723,25 @@ class _DayChart extends StatelessWidget {
     ];
     return Column(
       children: [
+        if (yesterday.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Container(
+                  width: 14,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: l.muted.withValues(alpha: .45),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(ghostLabel, style: l.text(12, color: l.muted)),
+              ],
+            ),
+          ),
         Expanded(
           child: CustomPaint(
             size: Size.infinite,
@@ -2836,7 +2851,7 @@ class _DayChartPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round,
       );
     }
-    if (todayRun.every((v) => v <= 0)) return;
+    if (todayRun.isEmpty) return;
     final pts = [for (var i = 0; i < todayRun.length; i++) at(i, todayRun[i])];
     if (pts.length == 1) pts.add(pts.first.translate(1, 0));
     final path = _smooth(pts);
@@ -2882,35 +2897,62 @@ class _FirstSalesPlaceholder extends StatelessWidget {
     required this.look,
     required this.menuEmpty,
     this.everSold = false,
+    this.pastDay = false,
     this.onAddMenu,
   });
   final _Look look;
-  final bool menuEmpty, everSold;
+  final bool menuEmpty, everSold, pastDay;
   final VoidCallback? onAddMenu;
   @override
   Widget build(BuildContext context) {
     final l = look;
-    return Center(
+    final (title, message) = pastDay
+        ? ('Nothing to chart', 'There were no sales on this day.')
+        : menuEmpty
+        ? ('Your sales will show here', 'Add your menu so customers can order.')
+        : everSold
+        ? (
+            'Your chart starts with today\'s first order',
+            'Each sale adds to the line as the day goes on.',
+          )
+        : (
+            'Your sales will show here',
+            'Your first order will start the chart.',
+          );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: l.tint.withValues(alpha: l.dark ? 1 : .6),
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            menuEmpty
-                ? 'Add your menu to start selling'
-                : everSold
-                ? 'Your sales line starts with the first order'
-                : 'Your first order will start the chart',
-            textAlign: TextAlign.center,
-            style: l.text(13.5, weight: FontWeight.w500, color: l.muted),
+          Row(
+            children: [
+              Icon(Icons.insights_rounded, size: 28, color: l.green),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: l.text(15, weight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(message, style: l.text(13.5, color: l.muted)),
+                  ],
+                ),
+              ),
+            ],
           ),
-          if (menuEmpty && onAddMenu != null) ...[
-            const SizedBox(height: 10),
+          if (menuEmpty && onAddMenu != null && !pastDay) ...[
+            const SizedBox(height: 14),
             FilledButton(
               onPressed: onAddMenu,
               style: FilledButton.styleFrom(
                 backgroundColor: l.green,
                 foregroundColor: Colors.white,
-                minimumSize: const Size(0, 38),
+                minimumSize: const Size(0, 40),
                 padding: const EdgeInsets.symmetric(horizontal: 18),
               ),
               child: const Text('Add your menu'),

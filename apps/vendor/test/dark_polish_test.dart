@@ -1,3 +1,4 @@
+import 'package:vendor/features/dashboard/ui/vendor_tab_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vendor/core/theme/vendor_theme.dart';
@@ -28,7 +29,7 @@ void main() {
       Future<void> tab(String label) async {
         await tester.tap(
           find.descendant(
-            of: find.byType(NavigationBar),
+            of: find.byType(VendorTabBar),
             matching: find.text(label),
           ),
         );
@@ -45,7 +46,7 @@ void main() {
           .widgetList<Material>(find.byType(Material))
           .where((m) => m.color != null && m.color!.a > .9);
       expect(surfaces.where((m) => m.color!.computeLuminance() > .5), isEmpty);
-      final context = tester.element(find.byType(NavigationBar));
+      final context = tester.element(find.byType(VendorTabBar));
       showVendorToast(context, 'Changes saved');
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Changes saved'), findsOneWidget);

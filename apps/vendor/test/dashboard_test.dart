@@ -1,3 +1,4 @@
+import 'package:vendor/features/dashboard/ui/vendor_tab_bar.dart';
 import 'package:vendor/features/catalogue/ui/catalogue_editor.dart';
 import 'package:vendor/features/dashboard/ui/home_v2.dart';
 import 'package:vendor/features/catalogue/ui/catalogue_screen.dart';
@@ -60,7 +61,7 @@ void main() {
     await flush(tester);
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(VendorTabBar),
         matching: find.text('Menu'),
       ),
     );
@@ -155,7 +156,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.byType(VendorTabItem), findsNWidgets(4));
     // Home leads with today's sales and the quick actions; the balance
     // lives on Earnings.
     expect(find.text('Net sales'), findsOneWidget);
@@ -173,7 +174,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(VendorTabBar),
           matching: find.text(label),
         ),
       );
@@ -285,7 +286,7 @@ void main() {
     );
     await flush(tester);
     expect(find.text('Set up your business'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(VendorTabBar), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await flush(tester);
   });
