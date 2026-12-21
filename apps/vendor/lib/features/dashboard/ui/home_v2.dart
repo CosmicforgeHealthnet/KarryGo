@@ -2850,7 +2850,7 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF0B2236), Color(0xFF0C3440), Color(0xFF0E5550)],
+            colors: [Color(0xFF0B2236), Color(0xFF0C3A4C), Color(0xFF0B6470)],
           ),
           boxShadow: const [
             BoxShadow(
@@ -3164,23 +3164,6 @@ class _DayChartPainter extends CustomPainter {
           drop,
         );
       }
-      final label = TextPainter(
-        text: TextSpan(
-          text: 'Now',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: line,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final x = (pts.last.dx - label.width / 2).clamp(
-        0.0,
-        size.width - label.width,
-      );
-      final y = pts.last.dy - label.height - 10;
-      label.paint(canvas, Offset(x, y < 0 ? pts.last.dy + 10 : y));
     }
   }
 
