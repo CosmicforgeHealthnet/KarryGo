@@ -565,7 +565,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       V2ActionRow(_quickActions()),
       const V2Rule(),
       // 3. Live orders: new ones stand out, the rest are quiet rows.
-      V2Title('Live orders', top: 4, onViewAll: () => _ordersTab('All')),
+      V2Title(
+        'Live orders',
+        top: 4,
+        count: _new.length + _working.length,
+        onViewAll: () => _ordersTab('All'),
+      ),
       _resource(
         'orders',
         _new.isEmpty && _working.isEmpty
@@ -1074,8 +1079,15 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// Accepted orders not finished yet: being made, ready, or out with the
   /// rider.
-  List<JsonObject> get _working =>
-      _unfinished.where((o) => !_overdue(o)).toList();
+  List<JsonObject> get _working {
+    int urgency(JsonObject o) => switch (o['status']) {
+      'READY' || 'READY_FOR_PICKUP' => 0,
+      'PREPARING' || 'ACCEPTED' => 1,
+      _ => 2,
+    };
+    return _unfinished.where((o) => !_overdue(o)).toList()
+      ..sort((a, b) => urgency(a).compareTo(urgency(b)));
+  }
 
   /// Accepted orders left unfinished for over a day: shown for checking,
   /// not as live work.

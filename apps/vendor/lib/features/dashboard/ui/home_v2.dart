@@ -137,9 +137,11 @@ class V2Title extends StatelessWidget {
     this.onViewAll,
     this.action,
     this.top = 28,
+    this.count,
   });
   final double top;
   final String title;
+  final int? count;
   final VoidCallback? onViewAll;
   final String? action;
   @override
@@ -149,7 +151,7 @@ class V2Title extends StatelessWidget {
       padding: EdgeInsets.only(top: top, bottom: 12),
       child: Row(
         children: [
-          Expanded(
+          Flexible(
             child: Text(
               title,
               maxLines: 1,
@@ -159,6 +161,23 @@ class V2Title extends StatelessWidget {
                   .copyWith(letterSpacing: -.2),
             ),
           ),
+          if (count != null && count! > 0) ...[
+            const SizedBox(width: 8),
+            Container(
+              constraints: const BoxConstraints(minWidth: 26),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: l.tint,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Text(
+                '$count',
+                style: l.text(13, weight: FontWeight.w700, color: l.green),
+              ),
+            ),
+          ],
+          const Spacer(),
           if (onViewAll != null)
             InkWell(
               onTap: onViewAll,
@@ -1120,7 +1139,8 @@ class V2QuickActions extends StatelessWidget {
   }
 }
 
-/// Today's best sellers by quantity, with their photos.
+/// Today's best sellers: rank, photo, how many sold and what they earned,
+/// with a bar showing each one against the day's best.
 class V2TopSellers extends StatelessWidget {
   const V2TopSellers({
     super.key,
@@ -1132,10 +1152,10 @@ class V2TopSellers extends StatelessWidget {
   final List<JsonObject> orders;
   final List<CatalogueItem> catalogue;
 
-  /// Item name to (quantity, a line to draw its photo from).
-  static List<(String, int, JsonObject)> rank(List<JsonObject> orders) {
+  /// Item name, quantity, a line to draw its photo from, and takings.
+  static List<(String, int, JsonObject, int)> rank(List<JsonObject> orders) {
     final now = DateTime.now();
-    final sold = <String, (int, JsonObject)>{};
+    final sold = <String, (int, JsonObject, int)>{};
     for (final o in orders) {
       final at = _at(o);
       if (at == null || !_sameDay(at, now) || _gone.contains(o['status'])) {
@@ -1145,6 +1165,9 @@ class V2TopSellers extends StatelessWidget {
         final name = line['item_name']?.toString().trim() ?? '';
         if (name.isEmpty) continue;
         final q = (line['quantity'] as num?)?.toInt() ?? 1;
+        final money =
+            (line['quoted_total_minor'] as num?)?.toInt() ??
+            ((line['unit_price_minor'] as num?)?.toInt() ?? 0) * q;
         final seen = sold[name];
         sold[name] = (
           (seen?.$1 ?? 0) + q,
@@ -1153,11 +1176,13 @@ class V2TopSellers extends StatelessWidget {
                 'domain': o['domain'],
                 'lines': [line],
               },
+          (seen?.$3 ?? 0) + money,
         );
       }
     }
-    final out = [for (final e in sold.entries) (e.key, e.value.$1, e.value.$2)]
-      ..sort((a, b) => b.$2.compareTo(a.$2));
+    final out = [
+      for (final e in sold.entries) (e.key, e.value.$1, e.value.$2, e.value.$3),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
     return out.take(3).toList();
   }
 
@@ -1165,40 +1190,116 @@ class V2TopSellers extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = _Look(context);
     final top = rank(orders);
+    final best = top.isEmpty ? 1 : top.first.$2;
+    final visible = runtime.balancesVisible;
     return Container(
       decoration: l.box(),
-      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
         children: [
           for (var i = 0; i < top.length; i++) ...[
-            if (i > 0) Divider(height: 1, indent: 76, color: l.line),
+            if (i > 0)
+              Divider(height: 1, indent: 84, endIndent: 16, color: l.line),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+              padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
               child: Row(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: SizedBox.square(
-                      dimension: 48,
-                      child: _photo(context, runtime, top[i].$3, catalogue, 20),
+                  SizedBox(
+                    width: 58,
+                    height: 58,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: SizedBox.square(
+                              dimension: 52,
+                              child: ColoredBox(
+                                color: l.tint,
+                                child: _photo(
+                                  context,
+                                  runtime,
+                                  top[i].$3,
+                                  catalogue,
+                                  20,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // The rank, in a small badge on the photo's corner.
+                        Container(
+                          width: 22,
+                          height: 22,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: i == 0 ? l.green : l.card,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: i == 0 ? l.card : l.line,
+                              width: 2,
+                            ),
+                          ),
+                          child: Text(
+                            '${i + 1}',
+                            style: l.text(
+                              11,
+                              weight: FontWeight.w800,
+                              color: i == 0
+                                  ? (l.dark
+                                        ? const Color(0xFF06201D)
+                                        : Colors.white)
+                                  : l.ink,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      top[i].$1,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: l.text(15, weight: FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${top[i].$2} sold',
-                    style: l.text(
-                      13.5,
-                      weight: FontWeight.w600,
-                      color: l.muted,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                top[i].$1,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: l.text(15, weight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${top[i].$2} sold',
+                              style: l.text(14, weight: FontWeight.w700),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          visible
+                              ? '${homeNaira(top[i].$4)} today'
+                              : '₦ •••• today',
+                          style: l.text(13, color: l.muted),
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: top[i].$2 / best,
+                            minHeight: 5,
+                            backgroundColor: l.line.withValues(alpha: .6),
+                            color: i == 0
+                                ? l.green
+                                : l.green.withValues(alpha: .45),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

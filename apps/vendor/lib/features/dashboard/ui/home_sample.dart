@@ -70,8 +70,15 @@ class HomeSample {
       branchId,
     ).where((o) => o['status'] == 'DELIVERED').toList();
     final now = DateTime.now();
-    JsonObject review(String name, int stars, String comment, int hoursAgo) => {
+    JsonObject review(
+      String name,
+      String photo,
+      int stars,
+      String comment,
+      int hoursAgo,
+    ) => {
       'reviewer_name': name,
+      'reviewer_photo_url': photo,
       'rating': stars,
       'comment': comment,
       'created_at': now
@@ -83,12 +90,14 @@ class HomeSample {
     return [
       review(
         'Adaeze',
+        'https://randomuser.me/api/portraits/women/68.jpg',
         5,
         'The jollof was smoky and hot when it arrived. Will order again.',
         2,
       ),
       review(
         'Tunde',
+        'https://randomuser.me/api/portraits/men/32.jpg',
         4,
         'Great portion for the price. The burger could be a bit warmer.',
         6,
