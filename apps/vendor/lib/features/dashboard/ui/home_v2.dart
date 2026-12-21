@@ -2484,18 +2484,21 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
             const Spacer(),
             Material(
               color: l.card,
-              shape: StadiumBorder(side: BorderSide(color: l.line)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: l.line, width: 1.2),
+              ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: _pickDay,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         _yesterday ? 'Yesterday' : 'Today',
-                        style: l.text(14, weight: FontWeight.w600),
+                        style: l.text(14.5, weight: FontWeight.w500),
                       ),
                       const SizedBox(width: 4),
                       Icon(Icons.expand_more_rounded, size: 18, color: l.ink),
@@ -2557,14 +2560,28 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
         const SizedBox(height: 18),
         SizedBox(
           height: 168,
-          child: everSold && (today.isNotEmpty || yesterday.isNotEmpty)
-              ? _DayChart(today: today, yesterday: yesterday, now: now, look: l)
-              : _FirstSalesPlaceholder(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _DayChart(
+                  today: today,
+                  yesterday: yesterday,
+                  now: now,
                   look: l,
-                  everSold: everSold,
-                  menuEmpty: widget.menuEmpty,
-                  onAddMenu: widget.onAddMenu,
                 ),
+              ),
+              if (today.isEmpty && yesterday.isEmpty)
+                Positioned.fill(
+                  bottom: 24,
+                  child: _FirstSalesPlaceholder(
+                    look: l,
+                    everSold: everSold,
+                    menuEmpty: widget.menuEmpty,
+                    onAddMenu: widget.onAddMenu,
+                  ),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 18),
         IntrinsicHeight(
@@ -2572,7 +2589,9 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Figure(look: l, label: 'Orders', value: '${today.length}'),
+              VerticalDivider(width: 1, thickness: 1, color: l.line),
               _Figure(
+                lead: 20,
                 look: l,
                 label: 'Avg. order',
                 value: today.isEmpty
@@ -2581,7 +2600,9 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
                     ? homeNaira(average)
                     : '₦ ••••',
               ),
+              VerticalDivider(width: 1, thickness: 1, color: l.line),
               _Figure(
+                lead: 20,
                 look: l,
                 label: 'Rating',
                 value: _rating == null
@@ -2609,12 +2630,14 @@ class _Figure extends StatelessWidget {
     required this.value,
     this.star = false,
     this.quiet = false,
+    this.lead = 0,
     this.hint,
     this.onTap,
   });
   final _Look look;
   final String label, value;
   final bool star, quiet;
+  final double lead;
   final String? hint;
   final VoidCallback? onTap;
   @override
@@ -2625,13 +2648,13 @@ class _Figure extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: EdgeInsets.fromLTRB(lead, 2, 8, 2),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Text(label, style: l.text(13.5, color: l.muted)),
-              const SizedBox(height: 4),
+              Text(label, style: l.text(14.5, color: l.muted)),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Flexible(
@@ -2647,7 +2670,7 @@ class _Figure extends StatelessWidget {
                                 color: l.muted,
                               )
                             : l
-                                  .text(22, weight: FontWeight.w800)
+                                  .text(24, weight: FontWeight.w800)
                                   .copyWith(letterSpacing: -.4),
                       ),
                     ),
@@ -2867,55 +2890,33 @@ class _FirstSalesPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = look;
-    return Container(
-      decoration: BoxDecoration(
-        color: l.tint.withValues(alpha: l.dark ? .5 : .45),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: l.card, shape: BoxShape.circle),
-              child: Icon(Icons.show_chart_rounded, size: 22, color: l.green),
-            ),
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            menuEmpty
+                ? 'Add your menu to start selling'
+                : everSold
+                ? 'Your sales line starts with the first order'
+                : 'Your first order will start the chart',
+            textAlign: TextAlign.center,
+            style: l.text(13.5, weight: FontWeight.w500, color: l.muted),
+          ),
+          if (menuEmpty && onAddMenu != null) ...[
             const SizedBox(height: 10),
-            Text(
-              everSold
-                  ? 'Today\'s sales will build up here'
-                  : 'Your sales will show here',
-              textAlign: TextAlign.center,
-              style: l.text(15, weight: FontWeight.w700),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              menuEmpty
-                  ? 'Add your menu so customers can order.'
-                  : everSold
-                  ? 'Each order adds to the line as the day goes on.'
-                  : 'Your first order will start the chart.',
-              textAlign: TextAlign.center,
-              style: l.text(13, color: l.muted),
-            ),
-            if (menuEmpty && onAddMenu != null) ...[
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: onAddMenu,
-                style: FilledButton.styleFrom(
-                  backgroundColor: l.green,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(0, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                ),
-                child: const Text('Add your menu'),
+            FilledButton(
+              onPressed: onAddMenu,
+              style: FilledButton.styleFrom(
+                backgroundColor: l.green,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
               ),
-            ],
+              child: const Text('Add your menu'),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -3263,15 +3264,7 @@ class V2EmptyCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: l.card,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(icon, size: 24, color: l.green),
-          ),
+          Icon(icon, size: 30, color: l.green),
           const SizedBox(width: 14),
           Expanded(
             child: Column(

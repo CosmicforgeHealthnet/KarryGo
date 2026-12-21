@@ -585,7 +585,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         'orders',
         _new.isEmpty && _working.isEmpty
             ? const V2EmptyCard(
-                icon: Icons.receipt_long_outlined,
+                icon: Icons.room_service_outlined,
                 title: 'No live orders',
                 message: 'New orders will show here as they come in.',
               )
