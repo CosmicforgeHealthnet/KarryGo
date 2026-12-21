@@ -61,6 +61,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   );
   int _tab = 0;
   final _status = GlobalKey<V2OpenCardState>();
+  bool _scrolled = false;
   String _filter = 'All';
   String _catalogueType = 'Food';
   @override
@@ -229,27 +230,50 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               constraints: const BoxConstraints(maxWidth: 600),
               child: Column(
                 children: [
-                  if (_tab == 0) _header(),
+                  if (_tab == 0)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: _scrolled
+                                ? Theme.of(context).colorScheme.outlineVariant
+                                : Colors.transparent,
+                          ),
+                        ),
+                      ),
+                      child: _header(),
+                    ),
                   Expanded(
                     child: FadeTransition(
                       opacity: CurvedAnimation(
                         parent: _tabMotion,
                         curve: Curves.easeOut,
                       ),
-                      child: IndexedStack(
-                        index: _tab,
-                        children: [
-                          _page('home', _home()),
-                          _page('orders', _orders()),
-                          _page('catalogue', _catalogue()),
-                          FinancePanel(
-                            runtime: widget.runtime,
-                            controller: finance,
-                            onSetup: _setup,
-                            onChanged: c.load,
-                          ),
-                          _page('more', _more()),
-                        ],
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (n) {
+                          final scrolled = n.depth == 0 && n.metrics.pixels > 4;
+                          if (_tab == 0 &&
+                              n.metrics.axis == Axis.vertical &&
+                              scrolled != _scrolled) {
+                            setState(() => _scrolled = scrolled);
+                          }
+                          return false;
+                        },
+                        child: IndexedStack(
+                          index: _tab,
+                          children: [
+                            _page('home', _home()),
+                            _page('orders', _orders()),
+                            _page('catalogue', _catalogue()),
+                            FinancePanel(
+                              runtime: widget.runtime,
+                              controller: finance,
+                              onSetup: _setup,
+                              onChanged: c.load,
+                            ),
+                            _page('more', _more()),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -354,7 +378,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     child: ListView(
       key: PageStorageKey(key),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: children,
     ),
   );
@@ -476,9 +500,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         onRating: c.branch == null ? null : _openReviews,
       ),
       // 2. Everyday tasks, within thumb reach.
-      const SizedBox(height: 22),
+      const SizedBox(height: 16),
       V2QuickActions(_quickActions()),
-      const SizedBox(height: 4),
       // 3. Orders waiting for an answer: the most urgent thing.
       if (_new.isNotEmpty) ...[
         V2Title(
@@ -522,6 +545,24 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
           ),
       ],
+      if (_new.isEmpty && _working.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 28),
+          child: V2QuietDay(open: _status.currentState?.isOpen ?? true),
+        ),
+      if (_stuck.isNotEmpty) ...[
+        V2Title(
+          'Needs checking',
+          onViewAll: _stuck.length > 3 ? () => _ordersTab('All') : null,
+        ),
+        for (final order in _stuck.take(3))
+          V2StuckOrder(
+            runtime: widget.runtime,
+            order: order,
+            catalogue: catalogue,
+            onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+          ),
+      ],
       // 5. Important, not urgent.
       if (attention.isNotEmpty) ...[
         const V2Title('Needs your attention'),
@@ -539,6 +580,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       V2LatestReviews(
         runtime: widget.runtime,
         branchId: c.branchId,
+        orders: c.orders,
         onAll: c.branch == null ? null : _openReviews,
       ),
       // 7. History.
@@ -700,7 +742,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 children: [
                   Text(
                     _businessName,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 17,
@@ -778,14 +820,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     ),
     c.food
         ? V2QuickAction(Icons.block_rounded, 'Sold out', _soldOut)
-        : V2QuickAction(
-            Icons.inventory_2_outlined,
-            'Update stock',
-            _stockSheet,
-          ),
+        : V2QuickAction(Icons.inventory_2_outlined, 'Stock', _stockSheet),
     V2QuickAction(
       Icons.pause_circle_outline_rounded,
-      'Pause orders',
+      'Pause',
       () => _status.currentState?.openSheet(),
     ),
     V2QuickAction(Icons.account_balance_wallet_outlined, 'Withdraw', _withdraw),
@@ -842,7 +880,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// Accepted orders not finished yet: being made, ready, or out with the
   /// rider.
-  List<JsonObject> get _working => c.orders
+  List<JsonObject> get _working =>
+      _unfinished.where((o) => !_overdue(o)).toList();
+
+  /// Accepted orders left unfinished for over a day: shown for checking,
+  /// not as live work.
+  List<JsonObject> get _stuck => _unfinished.where(_overdue).toList();
+
+  List<JsonObject> get _unfinished => c.orders
       .where(
         (o) =>
             !DashboardController.incoming.contains(o['status']) &&
@@ -850,6 +895,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             !orderWaitingForSlot(o),
       )
       .toList();
+
+  static bool _overdue(JsonObject o) {
+    final at = DateTime.tryParse(o['created_at']?.toString() ?? '')?.toLocal();
+    return at != null &&
+        DateTime.now().difference(at) > const Duration(hours: 24);
+  }
 
   static const _finished = {
     'DELIVERED',

@@ -137,7 +137,7 @@ class V2Title extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = _Look(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 26, bottom: 10),
+      padding: const EdgeInsets.only(top: 28, bottom: 12),
       child: Row(
         children: [
           Expanded(
@@ -230,6 +230,9 @@ class V2OpenCard extends StatefulWidget {
 class V2OpenCardState extends State<V2OpenCard> {
   /// Opens the open/close sheet (the Pause orders quick action).
   Future<void> openSheet() => _sheet();
+
+  /// Whether the store is taking orders, once known.
+  bool? get isOpen => _record == null ? null : _open;
 
   late final c = SettingsController(
     widget.runtime.backend,
@@ -444,7 +447,7 @@ class V2OpenCardState extends State<V2OpenCard> {
           child: InkWell(
             onTap: _saving ? null : _sheet,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+              padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -481,14 +484,10 @@ class V2OpenCardState extends State<V2OpenCard> {
                       style: l.text(13.5, weight: FontWeight.w700),
                     ),
                   ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    _failed && !known
-                        ? Icons.refresh_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                    color: l.muted,
-                  ),
+                  if (_failed && !known) ...[
+                    const SizedBox(width: 4),
+                    Icon(Icons.refresh_rounded, size: 16, color: l.muted),
+                  ],
                 ],
               ),
             ),
@@ -617,9 +616,9 @@ class _V2StatsState extends State<V2Stats> {
   }
 
   @override
-  void didUpdateWidget(covariant V2Stats old) {
-    super.didUpdateWidget(old);
-    if (old.branchId != widget.branchId) {
+  void didUpdateWidget(covariant V2Stats oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.branchId != widget.branchId) {
       setState(() {
         _rating = null;
         _reviews = 0;
@@ -664,11 +663,12 @@ class _V2StatsState extends State<V2Stats> {
       (s, o) => s + ((o['vendor_payable_minor'] as num?)?.toInt() ?? 0),
     );
     final today = on(now);
+    final yesterday = on(days[5]);
     final sales = total(today);
     final series = [for (final d in days) total(on(d)).toDouble()];
-    // A fair comparison: yesterday only up to this time of day.
+    final hasHistory = series.where((v) => v > 0).length >= 2;
     final yesterdaySoFar = total(
-      on(days[5]).where((o) {
+      yesterday.where((o) {
         final at = _at(o)!;
         return at.hour * 60 + at.minute <= now.hour * 60 + now.minute;
       }),
@@ -676,132 +676,204 @@ class _V2StatsState extends State<V2Stats> {
     final change = yesterdaySoFar > 0 && sales > 0
         ? ((sales - yesterdaySoFar) / yesterdaySoFar * 100).round()
         : null;
+    final everSold = widget.orders.any((o) => !_gone.contains(o['status']));
     const white = Colors.white;
     final soft = white.withValues(alpha: .80);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: l.dark
-              ? const [Color(0xFF0F5B53), Color(0xFF0B3F3A)]
-              : const [Color(0xFF0A8F80), Color(0xFF07665C)],
+
+    // Three honest states: a day with sales, a quiet day so far, and a
+    // brand-new store.
+    final Widget headline;
+    final String? footnote;
+    if (sales > 0) {
+      headline = FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          homeNaira(sales),
+          style: const TextStyle(
+            fontSize: 36,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -.9,
+            color: white,
+            height: 1.1,
+          ),
         ),
-        boxShadow: l.dark
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color(0x2E0A7D70),
-                  blurRadius: 24,
-                  offset: Offset(0, 10),
-                ),
-              ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 18, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      );
+      footnote = null;
+    } else {
+      headline = Text(
+        everSold ? 'No sales yet today' : 'Your first sales will show here',
+        style: const TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -.4,
+          color: white,
+          height: 1.2,
+        ),
+      );
+      footnote = yesterday.isNotEmpty
+          ? 'Yesterday: ${homeNaira(total(yesterday))} · ${yesterday.length} order${yesterday.length == 1 ? '' : 's'}'
+          : everSold
+          ? 'Orders you accept today add up here.'
+          : 'Add your menu and open for orders to get started.';
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: l.dark
+                ? const [Color(0xFF0F5B53), Color(0xFF0A3B36)]
+                : const [Color(0xFF0B9383), Color(0xFF06645A)],
+          ),
+        ),
+        child: CustomPaint(
+          painter: _CardPattern(),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    'Sales today',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: soft,
-                    ),
-                  ),
-                ),
-                if (change != null && change != 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: white.withValues(alpha: .16),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '${change > 0 ? '↑' : '↓'} ${change.abs()}% vs yesterday',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: white,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                homeNaira(sales),
-                style: const TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -.8,
-                  color: white,
-                  height: 1.15,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 14,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        '${today.length} order${today.length == 1 ? '' : 's'}',
-                        style: TextStyle(fontSize: 14, color: soft),
-                      ),
-                      InkWell(
-                        onTap: widget.onRating,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 16,
-                              color: Color(0xFFFFD166),
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              _rating == null
-                                  ? 'New'
-                                  : '${_rating!.toStringAsFixed(1)} ($_reviews)',
-                              style: TextStyle(fontSize: 14, color: soft),
-                            ),
-                          ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Sales today',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: soft,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    if (change != null && change != 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: white.withValues(alpha: .16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${change > 0 ? '↑' : '↓'} ${change.abs()}% vs yesterday',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: white,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 112,
-                  height: 36,
-                  child: CustomPaint(painter: _SalesLine(series)),
+                const SizedBox(height: 8),
+                headline,
+                if (footnote != null) ...[
+                  const SizedBox(height: 6),
+                  Text(footnote, style: TextStyle(fontSize: 13.5, color: soft)),
+                ],
+                const SizedBox(height: 18),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 16,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _CardFact(
+                            Icons.receipt_long_outlined,
+                            '${today.length} order${today.length == 1 ? '' : 's'}',
+                          ),
+                          InkWell(
+                            onTap: widget.onRating,
+                            borderRadius: BorderRadius.circular(8),
+                            child: _CardFact(
+                              Icons.star_rounded,
+                              _rating == null
+                                  ? 'No ratings yet'
+                                  : '${_rating!.toStringAsFixed(1)} · $_reviews review${_reviews == 1 ? '' : 's'}',
+                              star: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (hasHistory) ...[
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 104,
+                        height: 34,
+                        child: CustomPaint(painter: _SalesLine(series)),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _CardFact extends StatelessWidget {
+  const _CardFact(this.icon, this.text, {this.star = false});
+  final IconData icon;
+  final String text;
+  final bool star;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(
+        icon,
+        size: 16,
+        color: star
+            ? const Color(0xFFFFD166)
+            : Colors.white.withValues(alpha: .80),
+      ),
+      const SizedBox(width: 5),
+      Text(
+        text,
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
+          color: Colors.white.withValues(alpha: .88),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The card's quiet pattern: two wide arcs in the corner, like the guilloche
+/// on a bank card, drawn at a whisper so the numbers stay the point.
+class _CardPattern extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = Colors.white.withValues(alpha: .09);
+    final centre = Offset(size.width * 1.02, size.height * 1.18);
+    for (var i = 0; i < 6; i++) {
+      canvas.drawCircle(centre, size.height * (.55 + i * .16), stroke);
+    }
+    canvas.drawCircle(
+      Offset(size.width * .98, -size.height * .1),
+      size.height * .55,
+      Paint()..color = Colors.white.withValues(alpha: .05),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CardPattern old) => false;
 }
 
 /// The last seven days of sales as a soft white line; flat when there is
@@ -865,63 +937,77 @@ class V2QuickAction {
   final VoidCallback onTap;
 }
 
-/// Four everyday jobs done right here, in a sheet, without leaving Home.
+/// Four everyday jobs in one strip: each opens and does its job right here.
 class V2QuickActions extends StatelessWidget {
   const V2QuickActions(this.actions, {super.key});
   final List<V2QuickAction> actions;
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final a in actions)
-          Expanded(
-            child: Semantics(
-              button: true,
-              label: a.label,
-              child: InkWell(
-                onTap: a.onTap,
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: l.card,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: l.line),
-                          boxShadow: l.dark
-                              ? null
-                              : const [
-                                  BoxShadow(
-                                    color: Color(0x10000000),
-                                    blurRadius: 12,
-                                    offset: Offset(0, 3),
-                                  ),
-                                ],
+    return Container(
+      decoration: l.box(),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < actions.length; i++) ...[
+              if (i > 0)
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  indent: 18,
+                  endIndent: 18,
+                  color: l.line,
+                ),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: actions[i].label,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: actions[i].onTap,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 16,
+                          horizontal: 4,
                         ),
-                        child: Icon(a.icon, size: 25, color: l.green),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: l.tint,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                actions[i].icon,
+                                size: 22,
+                                color: l.green,
+                              ),
+                            ),
+                            const SizedBox(height: 9),
+                            Text(
+                              actions[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: l.text(13, weight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        a.label,
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                        style: l
-                            .text(12.5, weight: FontWeight.w600)
-                            .copyWith(height: 1.2),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-      ],
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1024,10 +1110,12 @@ class V2LatestReviews extends StatefulWidget {
     super.key,
     required this.runtime,
     required this.branchId,
+    required this.orders,
     this.onAll,
   });
   final VendorRuntime runtime;
   final String? branchId;
+  final List<JsonObject> orders;
   final VoidCallback? onAll;
   @override
   State<V2LatestReviews> createState() => _V2LatestReviewsState();
@@ -1043,9 +1131,9 @@ class _V2LatestReviewsState extends State<V2LatestReviews> {
   }
 
   @override
-  void didUpdateWidget(covariant V2LatestReviews old) {
-    super.didUpdateWidget(old);
-    if (old.branchId != widget.branchId) {
+  void didUpdateWidget(covariant V2LatestReviews oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.branchId != widget.branchId) {
       setState(() => _items = const []);
       unawaited(_load());
     }
@@ -1058,9 +1146,13 @@ class _V2LatestReviewsState extends State<V2LatestReviews> {
       final data = (await widget.runtime.backend.ordersApi.request(
         'GET',
         '/api/v1/vendor/commerce/orders/reviews',
-        query: {'branch_id': b, 'limit': '2'},
+        query: {'branch_id': b, 'limit': '20'},
       )).object;
-      final items = (data['items'] as List? ?? const []).map(jsonObject);
+      // Only reviews that say something: a row of stars alone tells the
+      // vendor nothing the rating above does not.
+      final items = (data['items'] as List? ?? const [])
+          .map(jsonObject)
+          .where((r) => (r['comment']?.toString() ?? '').trim().isNotEmpty);
       if (mounted && widget.branchId == b) {
         setState(() => _items = items.take(2).toList());
       }
@@ -1078,49 +1170,125 @@ class _V2LatestReviewsState extends State<V2LatestReviews> {
       children: [
         V2Title('Latest reviews', onViewAll: widget.onAll),
         for (final r in _items)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              decoration: l.box(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+          _ReviewCard(review: r, orders: widget.orders, look: l),
+      ],
+    );
+  }
+}
+
+class _ReviewCard extends StatelessWidget {
+  const _ReviewCard({
+    required this.review,
+    required this.orders,
+    required this.look,
+  });
+  final JsonObject review;
+  final List<JsonObject> orders;
+  final _Look look;
+  @override
+  Widget build(BuildContext context) {
+    final l = look;
+    final name = (review['reviewer_name']?.toString() ?? '').trim();
+    final photo = review['reviewer_photo_url']?.toString() ?? '';
+    final rating = (review['rating'] as num?)?.toInt() ?? 0;
+    final order = orders
+        .where((o) => o['vendor_order_id'] == review['vendor_order_id'])
+        .firstOrNull;
+    final items = order == null ? '' : _items(order);
+    final initials = name.isEmpty ? '?' : name[0].toUpperCase();
+    final fallback = Container(
+      color: l.tint,
+      alignment: Alignment.center,
+      child: Text(
+        initials,
+        style: l.text(16, weight: FontWeight.w700, color: l.green),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: l.box(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ClipOval(
+                  child: SizedBox.square(
+                    dimension: 42,
+                    child: photo.startsWith('https://')
+                        ? Image.network(
+                            photo,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => fallback,
+                          )
+                        : fallback,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (var s = 1; s <= 5; s++)
-                        Icon(
-                          Icons.star_rounded,
-                          size: 18,
-                          color: s <= ((r['rating'] as num?)?.toInt() ?? 0)
-                              ? const Color(0xFFF5A623)
-                              : l.line,
-                        ),
-                      const Spacer(),
                       Text(
-                        timeAgo(
-                          DateTime.tryParse(
-                            r['created_at']?.toString() ?? '',
-                          )?.toLocal(),
-                        ),
-                        style: l.text(12, color: l.muted),
+                        name.isEmpty ? 'A customer' : name,
+                        style: l.text(15, weight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          for (var s = 1; s <= 5; s++)
+                            Icon(
+                              Icons.star_rounded,
+                              size: 15,
+                              color: s <= rating
+                                  ? const Color(0xFFF5A623)
+                                  : l.line,
+                            ),
+                          const SizedBox(width: 6),
+                          Text(
+                            timeAgo(
+                              DateTime.tryParse(
+                                review['created_at']?.toString() ?? '',
+                              )?.toLocal(),
+                            ),
+                            style: l.text(12.5, color: l.muted),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  if ((r['comment']?.toString() ?? '').trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      r['comment'].toString().trim(),
-                      maxLines: 3,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              review['comment'].toString().trim(),
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: l.text(14.5).copyWith(height: 1.5),
+            ),
+            if (items.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(Icons.receipt_long_outlined, size: 15, color: l.muted),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      items,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: l.text(14.5).copyWith(height: 1.45),
+                      style: l.text(13, color: l.muted),
                     ),
-                  ],
+                  ),
                 ],
               ),
-            ),
-          ),
-      ],
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1426,6 +1594,8 @@ class _OrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
+    // Three aligned rows (number and status, items, amount and time) beside
+    // a photo as tall as they are.
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
@@ -1436,48 +1606,128 @@ class _OrderCard extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: l.box(),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox.square(
-                    dimension: 64,
-                    child: _photo(context, runtime, order, catalogue, 26),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _OrderHead(order, showMode: false, trailing: pill),
-                      const SizedBox(height: 5),
-                      Text(
-                        detail,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: l.text(13.5, color: l.muted),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 76),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: SizedBox(
+                        width: 76,
+                        child: _photo(context, runtime, order, catalogue, 26),
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              homeNaira(order['vendor_payable_minor']),
-                              style: l.text(16, weight: FontWeight.w700),
-                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _OrderHead(order, showMode: false, trailing: pill),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: l.text(13.5, color: l.muted),
                           ),
-                          footnote,
-                        ],
-                      ),
-                    ],
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                homeNaira(order['vendor_payable_minor']),
+                                style: l.text(16, weight: FontWeight.w700),
+                              ),
+                            ),
+                            footnote,
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// An order that never finished: same card, amber, with how long it has
+/// been waiting, so it reads as "check this", not as live work.
+class V2StuckOrder extends StatelessWidget {
+  const V2StuckOrder({
+    super.key,
+    required this.runtime,
+    required this.order,
+    required this.catalogue,
+    required this.onOpen,
+  });
+  final VendorRuntime runtime;
+  final JsonObject order;
+  final List<CatalogueItem> catalogue;
+  final VoidCallback onOpen;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final at = _at(order);
+    final days = at == null ? 0 : DateTime.now().difference(at).inDays;
+    final items = _items(order);
+    return _OrderCard(
+      runtime: runtime,
+      order: order,
+      catalogue: catalogue,
+      onOpen: onOpen,
+      pill: _Pill(days >= 1 ? 'Overdue · ${days}d' : 'Overdue', l.amber),
+      detail: items.isEmpty ? 'Tap to see items' : items,
+      footnote: Text(
+        'Check order',
+        style: l.text(12.5, weight: FontWeight.w600, color: l.amber),
+      ),
+    );
+  }
+}
+
+/// Nothing to work on right now: one calm card that says the store is
+/// ready, instead of an empty page.
+class V2QuietDay extends StatelessWidget {
+  const V2QuietDay({super.key, required this.open});
+  final bool open;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      decoration: l.box(),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
+            child: Icon(Icons.receipt_long_rounded, size: 30, color: l.green),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'No orders right now',
+            style: l.text(17, weight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            open
+                ? 'You\'re open. New orders appear here the moment they come in.'
+                : 'You\'re closed. Open your store to start getting orders.',
+            textAlign: TextAlign.center,
+            style: l.text(14, color: l.muted).copyWith(height: 1.45),
+          ),
+        ],
       ),
     );
   }
