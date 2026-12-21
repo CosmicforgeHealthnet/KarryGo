@@ -130,7 +130,14 @@ class _TickerState extends State<_Ticker> {
 
 /// Section title with an optional "View all".
 class V2Title extends StatelessWidget {
-  const V2Title(this.title, {super.key, this.onViewAll, this.action});
+  const V2Title(
+    this.title, {
+    super.key,
+    this.onViewAll,
+    this.action,
+    this.top = 28,
+  });
+  final double top;
   final String title;
   final VoidCallback? onViewAll;
   final String? action;
@@ -138,7 +145,7 @@ class V2Title extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = _Look(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 28, bottom: 12),
+      padding: EdgeInsets.only(top: top, bottom: 12),
       child: Row(
         children: [
           Expanded(
@@ -442,7 +449,7 @@ class V2OpenCardState extends State<V2OpenCard> {
     final tone = !known
         ? l.muted
         : open
-        ? const Color(0xFF16A34A)
+        ? l.green
         : l.amber;
     final label = !known
         ? (_failed ? 'Retry' : 'Checking')
@@ -2437,16 +2444,14 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
                 color: l.muted,
               ),
             ),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: l.line),
-              ),
+            const SizedBox(width: 8),
+            Expanded(
               child: Text(
-                'Today',
-                style: l.text(13.5, weight: FontWeight.w600),
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                'Today · ${const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][now.weekday - 1]} ${now.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][now.month - 1]}',
+                style: l.text(13.5, weight: FontWeight.w500, color: l.muted),
               ),
             ),
           ],
@@ -2502,10 +2507,11 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
         const SizedBox(height: 18),
         SizedBox(
           height: 168,
-          child: everSold
+          child: everSold && (today.isNotEmpty || yesterday.isNotEmpty)
               ? _DayChart(today: today, yesterday: yesterday, now: now, look: l)
               : _FirstSalesPlaceholder(
                   look: l,
+                  everSold: everSold,
                   menuEmpty: widget.menuEmpty,
                   onAddMenu: widget.onAddMenu,
                 ),
@@ -2516,21 +2522,22 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Figure(look: l, label: 'Orders', value: '${today.length}'),
-              VerticalDivider(width: 1, color: l.line),
               _Figure(
                 look: l,
                 label: 'Avg. order',
                 value: today.isEmpty
-                    ? '–'
+                    ? (visible ? homeNaira(0) : '₦ ••••')
                     : visible
                     ? homeNaira(average)
                     : '₦ ••••',
               ),
-              VerticalDivider(width: 1, color: l.line),
               _Figure(
                 look: l,
                 label: 'Rating',
-                value: _rating == null ? 'New' : _rating!.toStringAsFixed(1),
+                value: _rating == null
+                    ? 'No reviews'
+                    : _rating!.toStringAsFixed(1),
+                quiet: _rating == null,
                 star: _rating != null,
                 hint: _reviews > 0
                     ? '$_reviews review${_reviews == 1 ? '' : 's'}'
@@ -2551,12 +2558,13 @@ class _Figure extends StatelessWidget {
     required this.label,
     required this.value,
     this.star = false,
+    this.quiet = false,
     this.hint,
     this.onTap,
   });
   final _Look look;
   final String label, value;
-  final bool star;
+  final bool star, quiet;
   final String? hint;
   final VoidCallback? onTap;
   @override
@@ -2567,9 +2575,10 @@ class _Figure extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Text(label, style: l.text(13.5, color: l.muted)),
               const SizedBox(height: 4),
@@ -2581,9 +2590,15 @@ class _Figure extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         value,
-                        style: l
-                            .text(22, weight: FontWeight.w800)
-                            .copyWith(letterSpacing: -.4),
+                        style: quiet
+                            ? l.text(
+                                16,
+                                weight: FontWeight.w600,
+                                color: l.muted,
+                              )
+                            : l
+                                  .text(22, weight: FontWeight.w800)
+                                  .copyWith(letterSpacing: -.4),
                       ),
                     ),
                   ),
@@ -2748,7 +2763,7 @@ class _DayChartPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round,
       );
     }
-    if (todayRun.isEmpty) return;
+    if (todayRun.every((v) => v <= 0)) return;
     final pts = [for (var i = 0; i < todayRun.length; i++) at(i, todayRun[i])];
     if (pts.length == 1) pts.add(pts.first.translate(1, 0));
     final path = _smooth(pts);
@@ -2787,68 +2802,71 @@ class _DayChartPainter extends CustomPainter {
       old.today != today || old.yesterday != yesterday || old.line != line;
 }
 
-/// A new store's chart space: a dotted outline and what to do first.
+/// The chart space before there is a line to draw: a soft icon, what will
+/// appear here, and the first step for a new store.
 class _FirstSalesPlaceholder extends StatelessWidget {
   const _FirstSalesPlaceholder({
     required this.look,
     required this.menuEmpty,
+    this.everSold = false,
     this.onAddMenu,
   });
   final _Look look;
-  final bool menuEmpty;
+  final bool menuEmpty, everSold;
   final VoidCallback? onAddMenu;
   @override
   Widget build(BuildContext context) {
     final l = look;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: CustomPaint(
-            painter: _DayChartPainter(
-              today: const [],
-              yesterday: const [],
-              start: 8,
-              end: 20,
-              now: DateTime(2000),
-              line: Colors.transparent,
-              ghost: Colors.transparent,
-              grid: l.line,
+    return Container(
+      decoration: BoxDecoration(
+        color: l.tint.withValues(alpha: l.dark ? .5 : .45),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: l.card, shape: BoxShape.circle),
+              child: Icon(Icons.show_chart_rounded, size: 22, color: l.green),
             ),
-          ),
-        ),
-        Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Your sales will show here',
-                style: l.text(15, weight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                menuEmpty
-                    ? 'Add your menu so customers can order.'
-                    : 'You\'re ready. Your first order will start the chart.',
-                textAlign: TextAlign.center,
-                style: l.text(13.5, color: l.muted),
-              ),
-              if (menuEmpty && onAddMenu != null) ...[
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: onAddMenu,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: l.green,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                  ),
-                  child: const Text('Add your menu'),
+            const SizedBox(height: 10),
+            Text(
+              everSold
+                  ? 'Today\'s sales will build up here'
+                  : 'Your sales will show here',
+              textAlign: TextAlign.center,
+              style: l.text(15, weight: FontWeight.w700),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              menuEmpty
+                  ? 'Add your menu so customers can order.'
+                  : everSold
+                  ? 'Each order adds to the line as the day goes on.'
+                  : 'Your first order will start the chart.',
+              textAlign: TextAlign.center,
+              style: l.text(13, color: l.muted),
+            ),
+            if (menuEmpty && onAddMenu != null) ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: onAddMenu,
+                style: FilledButton.styleFrom(
+                  backgroundColor: l.green,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                 ),
-              ],
+                child: const Text('Add your menu'),
+              ),
             ],
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -2890,7 +2908,7 @@ class V2ActionRow extends StatelessWidget {
                         a.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: l.text(14, weight: FontWeight.w600),
+                        style: l.text(13.5, weight: FontWeight.w500),
                       ),
                     ],
                   ),
@@ -3083,6 +3101,7 @@ class V2OrderRow extends StatelessWidget {
     return InkWell(
       onTap: onOpen,
       child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           border: divider ? Border(bottom: BorderSide(color: l.line)) : null,
@@ -3090,10 +3109,10 @@ class V2OrderRow extends StatelessWidget {
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               child: SizedBox(
-                width: 64,
-                height: 56,
+                width: 52,
+                height: 52,
                 child: _photo(context, runtime, order, catalogue, 22),
               ),
             ),
@@ -3106,7 +3125,7 @@ class V2OrderRow extends StatelessWidget {
                     _number(order),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: l.text(16, weight: FontWeight.w700),
+                    style: l.text(15, weight: FontWeight.w700),
                   ),
                   const SizedBox(height: 3),
                   _Ticker(
@@ -3126,17 +3145,90 @@ class V2OrderRow extends StatelessWidget {
               children: [
                 Text(
                   homeNaira(order['vendor_payable_minor']),
-                  style: l.text(16, weight: FontWeight.w700),
+                  style: l.text(15, weight: FontWeight.w700),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  style: l.text(13.5, weight: FontWeight.w600, color: tone),
+                const SizedBox(height: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: l.dark ? .18 : .10),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    label,
+                    style: l.text(12, weight: FontWeight.w600, color: tone),
+                  ),
                 ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A white rounded card holding a list of rows, as the customer app does.
+class V2ListCard extends StatelessWidget {
+  const V2ListCard({super.key, required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Container(
+      decoration: l.box(),
+      clipBehavior: Clip.antiAlias,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(children: children),
+      ),
+    );
+  }
+}
+
+/// Nothing to list yet, in the customer app's way: a soft icon, a short
+/// title and one muted line, inside the same white card.
+class V2EmptyCard extends StatelessWidget {
+  const V2EmptyCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
+  final IconData icon;
+  final String title, message;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Container(
+      width: double.infinity,
+      decoration: l.box(),
+      padding: const EdgeInsets.fromLTRB(24, 26, 24, 26),
+      child: Column(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
+            child: Icon(icon, size: 24, color: l.green),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: l.text(15, weight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: l.text(13.5, color: l.muted),
+          ),
+        ],
       ),
     );
   }

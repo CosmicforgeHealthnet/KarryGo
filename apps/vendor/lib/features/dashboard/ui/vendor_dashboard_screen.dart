@@ -580,34 +580,17 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       V2ActionRow(_quickActions()),
       const V2Rule(),
       // 3. Live orders: new ones stand out, the rest are quiet rows.
-      V2Title('Live orders', onViewAll: () => _ordersTab('All')),
+      V2Title('Live orders', top: 4, onViewAll: () => _ordersTab('All')),
       _resource(
         'orders',
         _new.isEmpty && _working.isEmpty
-            ? Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline_rounded,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'No live orders right now. New orders appear here as they come in.',
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.4,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            ? const V2EmptyCard(
+                icon: Icons.receipt_long_outlined,
+                title: 'No live orders',
+                message: 'New orders will show here as they come in.',
               )
             : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final order in _new.take(3))
                     V2NewOrderCard(
@@ -625,15 +608,20 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                         start: 'reject',
                       ),
                     ),
-                  for (var i = 0; i < _working.take(4).length; i++)
-                    V2OrderRow(
-                      runtime: widget.runtime,
-                      order: _working[i],
-                      catalogue: catalogue,
-                      divider: i < _working.take(4).length - 1,
-                      onOpen: () => _orderDetails(
-                        _working[i]['vendor_order_id'].toString(),
-                      ),
+                  if (_working.isNotEmpty)
+                    V2ListCard(
+                      children: [
+                        for (var i = 0; i < _working.take(4).length; i++)
+                          V2OrderRow(
+                            runtime: widget.runtime,
+                            order: _working[i],
+                            catalogue: catalogue,
+                            divider: i < _working.take(4).length - 1,
+                            onOpen: () => _orderDetails(
+                              _working[i]['vendor_order_id'].toString(),
+                            ),
+                          ),
+                      ],
                     ),
                 ],
               ),
@@ -644,16 +632,20 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           'Needs checking',
           onViewAll: _stuck.length > 3 ? () => _ordersTab('All') : null,
         ),
-        for (var i = 0; i < _stuck.take(3).length; i++)
-          V2OrderRow(
-            runtime: widget.runtime,
-            order: _stuck[i],
-            catalogue: catalogue,
-            overdue: true,
-            divider: i < _stuck.take(3).length - 1,
-            onOpen: () =>
-                _orderDetails(_stuck[i]['vendor_order_id'].toString()),
-          ),
+        V2ListCard(
+          children: [
+            for (var i = 0; i < _stuck.take(3).length; i++)
+              V2OrderRow(
+                runtime: widget.runtime,
+                order: _stuck[i],
+                catalogue: catalogue,
+                overdue: true,
+                divider: i < _stuck.take(3).length - 1,
+                onOpen: () =>
+                    _orderDetails(_stuck[i]['vendor_order_id'].toString()),
+              ),
+          ],
+        ),
       ],
       // 5. Important, not urgent.
       if (attention.isNotEmpty) ...[
@@ -678,15 +670,19 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       // 7. History.
       if (_recent.isNotEmpty) ...[
         V2Title('Recent orders', onViewAll: () => _ordersTab('All')),
-        for (var i = 0; i < _recent.take(3).length; i++)
-          V2OrderRow(
-            runtime: widget.runtime,
-            order: _recent[i],
-            catalogue: catalogue,
-            divider: i < _recent.take(3).length - 1,
-            onOpen: () =>
-                _orderDetails(_recent[i]['vendor_order_id'].toString()),
-          ),
+        V2ListCard(
+          children: [
+            for (var i = 0; i < _recent.take(3).length; i++)
+              V2OrderRow(
+                runtime: widget.runtime,
+                order: _recent[i],
+                catalogue: catalogue,
+                divider: i < _recent.take(3).length - 1,
+                onOpen: () =>
+                    _orderDetails(_recent[i]['vendor_order_id'].toString()),
+              ),
+          ],
+        ),
       ],
       const SizedBox(height: 32),
     ];
