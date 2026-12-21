@@ -62,6 +62,53 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   int _tab = 0;
   final _status = GlobalKey<V2OpenCardState>();
   bool _scrolled = false;
+  final _navVisible = ValueNotifier<bool>(true);
+
+  /// The store's brand, for its logo in the header.
+  JsonObject? _brand;
+  Future<void> _loadBrand() async {
+    final brands = SettingsController(
+      widget.runtime.backend,
+      SettingsKind.brands,
+    );
+    try {
+      await brands.load();
+      final branchBrand = c.branch?['brand_id'];
+      final brand =
+          brands.rows.where((b) => b['id'] == branchBrand).firstOrNull ??
+          brands.rows.firstOrNull;
+      if (mounted) setState(() => _brand = brand);
+    } catch (_) {
+      // No logo: the header shows the initials.
+    } finally {
+      brands.dispose();
+    }
+  }
+
+  String? get _logoRef {
+    final refs = (_brand?['media_refs'] as List? ?? const []).map(jsonObject);
+    return refs
+        .where((e) => e['kind'] == 'LOGO')
+        .firstOrNull?['media_ref']
+        ?.toString();
+  }
+
+  /// Settings, staff, branches and tools: one tap on the logo, not a tab.
+  Future<void> _openAccount() => Navigator.push(
+    context,
+    setupRoute<void>(
+      Scaffold(
+        appBar: AppBar(title: const Text('Account')),
+        body: AnimatedBuilder(
+          animation: c,
+          builder: (context, _) => ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            children: _more(),
+          ),
+        ),
+      ),
+    ),
+  );
   String _filter = 'All';
   String _catalogueType = 'Food';
   @override
@@ -77,6 +124,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     if (!mounted) return;
     unawaited(c.loadCatalogue());
     unawaited(_checkPayout());
+    unawaited(_loadBrand());
   }
 
   bool _payoutMissing = false;
@@ -102,12 +150,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   @override
   void dispose() {
     _tabMotion.dispose();
+    _navVisible.dispose();
     c.dispose();
     finance.dispose();
     super.dispose();
   }
 
   void _select(int tab) {
+    _navVisible.value = true;
     if (_tab == tab) return;
     setState(() => _tab = tab);
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -251,6 +301,19 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                       ),
                       child: NotificationListener<ScrollNotification>(
                         onNotification: (n) {
+                          if (n.metrics.axis == Axis.vertical && n.depth == 0) {
+                            if (n.metrics.pixels <=
+                                n.metrics.minScrollExtent + 2) {
+                              _navVisible.value = true;
+                            } else if (n is ScrollUpdateNotification &&
+                                n.dragDetails != null) {
+                              final delta = n.scrollDelta ?? 0;
+                              if (delta < -2) _navVisible.value = true;
+                              if (delta > 2 && n.metrics.pixels > 24) {
+                                _navVisible.value = false;
+                              }
+                            }
+                          }
                           final scrolled = n.depth == 0 && n.metrics.pixels > 4;
                           if (_tab == 0 &&
                               n.metrics.axis == Axis.vertical &&
@@ -271,7 +334,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                               onSetup: _setup,
                               onChanged: c.load,
                             ),
-                            _page('more', _more()),
                           ],
                         ),
                       ),
@@ -282,91 +344,101 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             ),
           ),
         ),
-        bottomNavigationBar: Container(
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: Color(0xFFE0E6E1).forOutline(context)),
+        extendBody: true,
+        bottomNavigationBar: ValueListenableBuilder<bool>(
+          valueListenable: _navVisible,
+          builder: (context, visible, child) => IgnorePointer(
+            ignoring: !visible,
+            child: AnimatedSlide(
+              offset: visible ? Offset.zero : const Offset(0, 1.1),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              child: child,
             ),
           ),
-          child: NavigationBar(
-            height: 76,
-            elevation: 0,
-            backgroundColor: Colors.white.forSurface(context),
-            indicatorColor: Color(0xFFE0F8F1).forSurface(context),
-            selectedIndex: _tab,
-            onDestinationSelected: _select,
-            labelTextStyle: WidgetStateProperty.resolveWith(
-              (states) => TextStyle(
-                fontSize: 11,
-                fontWeight: states.contains(WidgetState.selected)
-                    ? FontWeight.w700
-                    : FontWeight.w400,
-                color:
-                    (states.contains(WidgetState.selected)
-                            ? KarryamColors.tealInk
-                            : const Color(0xFF76858A))
-                        .forInk(context),
+          child: VendorGlass(
+            child: NavigationBar(
+              height: 72,
+              elevation: 0,
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              indicatorColor: Colors.transparent,
+              selectedIndex: _tab,
+              onDestinationSelected: _select,
+              labelTextStyle: WidgetStateProperty.resolveWith(
+                (states) => TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: states.contains(WidgetState.selected)
+                      ? FontWeight.w700
+                      : FontWeight.w400,
+                  color:
+                      (states.contains(WidgetState.selected)
+                              ? KarryamColors.tealInk
+                              : const Color(0xFF76858A))
+                          .forInk(context),
+                ),
               ),
+              destinations: [
+                NavigationDestination(
+                  icon: Icon(
+                    Icons.home_outlined,
+                    color: Color(0xFF76858A).forInk(context),
+                    size: 26,
+                  ),
+                  selectedIcon: Icon(
+                    Icons.home_rounded,
+                    color: KarryamColors.tealInk.forInk(context),
+                    size: 26,
+                  ),
+                  label: 'Home',
+                ),
+                NavigationDestination(
+                  icon: Icon(
+                    Icons.receipt_long_outlined,
+                    color: Color(0xFF76858A).forInk(context),
+                    size: 26,
+                  ),
+                  selectedIcon: Icon(
+                    Icons.receipt_long_rounded,
+                    color: KarryamColors.tealInk.forInk(context),
+                    size: 26,
+                  ),
+                  label: 'Orders',
+                ),
+                NavigationDestination(
+                  icon: Icon(
+                    c.food
+                        ? Icons.restaurant_menu_rounded
+                        : Icons.inventory_2_outlined,
+                    color: Color(0xFF76858A).forInk(context),
+                    size: 26,
+                  ),
+                  selectedIcon: Icon(
+                    c.food
+                        ? Icons.restaurant_menu_rounded
+                        : Icons.inventory_2_rounded,
+                    color: KarryamColors.tealInk.forInk(context),
+                    size: 26,
+                  ),
+                  label: c.food ? 'Menu' : 'Products',
+                ),
+                NavigationDestination(
+                  icon: Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: Color(0xFF76858A).forInk(context),
+                    size: 26,
+                  ),
+                  selectedIcon: Icon(
+                    Icons.account_balance_wallet_rounded,
+                    color: KarryamColors.tealInk.forInk(context),
+                    size: 26,
+                  ),
+                  label: 'Earnings',
+                ),
+              ],
             ),
-            destinations: [
-              NavigationDestination(
-                icon: Icon(
-                  Icons.home_outlined,
-                  color: Color(0xFF76858A).forInk(context),
-                ),
-                selectedIcon: Icon(
-                  Icons.home_rounded,
-                  color: KarryamColors.tealInk.forInk(context),
-                ),
-                label: 'Home',
-              ),
-              NavigationDestination(
-                icon: Icon(
-                  Icons.receipt_long_outlined,
-                  color: Color(0xFF76858A).forInk(context),
-                ),
-                selectedIcon: Icon(
-                  Icons.receipt_long_rounded,
-                  color: KarryamColors.tealInk.forInk(context),
-                ),
-                label: 'Orders',
-              ),
-              NavigationDestination(
-                icon: Icon(
-                  c.food
-                      ? Icons.restaurant_menu_outlined
-                      : Icons.storefront_outlined,
-                  color: Color(0xFF76858A).forInk(context),
-                ),
-                selectedIcon: Icon(
-                  c.food ? Icons.restaurant_menu_rounded : Icons.storefront,
-                  color: KarryamColors.tealInk.forInk(context),
-                ),
-                label: c.food ? 'Menu' : 'Products',
-              ),
-              NavigationDestination(
-                icon: Icon(
-                  Icons.payments_outlined,
-                  color: Color(0xFF76858A).forInk(context),
-                ),
-                selectedIcon: Icon(
-                  Icons.payments_rounded,
-                  color: KarryamColors.tealInk.forInk(context),
-                ),
-                label: 'Earnings',
-              ),
-              NavigationDestination(
-                icon: Icon(
-                  Icons.more_horiz_rounded,
-                  color: Color(0xFF76858A).forInk(context),
-                ),
-                selectedIcon: Icon(
-                  Icons.more_horiz_rounded,
-                  color: KarryamColors.tealInk.forInk(context),
-                ),
-                label: 'More',
-              ),
-            ],
           ),
         ),
       ),
@@ -378,7 +450,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     child: ListView(
       key: PageStorageKey(key),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
       children: children,
     ),
   );
@@ -732,7 +804,23 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
       child: Row(
         children: [
-          V2BusinessAvatar(_businessName),
+          Tooltip(
+            message: 'Account',
+            child: Semantics(
+              button: true,
+              label: 'Account and settings',
+              child: InkWell(
+                onTap: _openAccount,
+                customBorder: const CircleBorder(),
+                child: V2BusinessAvatar(
+                  _businessName,
+                  runtime: widget.runtime,
+                  brandId: _brand?['id']?.toString(),
+                  logoRef: _logoRef,
+                ),
+              ),
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -755,7 +843,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 if (c.branch != null)
                   Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
+                    spacing: 10,
+                    runSpacing: 6,
                     children: [
                       InkWell(
                         onTap: switchable ? _branches : null,
@@ -765,6 +854,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              Icon(
+                                Icons.location_on_rounded,
+                                size: 16,
+                                color: dark
+                                    ? const Color(0xFF45D7C4)
+                                    : const Color(0xFF0A7D70),
+                              ),
+                              const SizedBox(width: 3),
                               Text(
                                 _branchShort,
                                 style: TextStyle(fontSize: 13.5, color: muted),
@@ -779,7 +876,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                           ),
                         ),
                       ),
-                      Text('·', style: TextStyle(fontSize: 13.5, color: muted)),
                       V2OpenCard(
                         key: _status,
                         runtime: widget.runtime,
@@ -829,7 +925,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   /// The four jobs a vendor does most, done right here.
   List<V2QuickAction> _quickActions() => [
     V2QuickAction(
-      Icons.add_rounded,
+      Icons.add_circle_outline_rounded,
       c.food ? 'Add item' : 'Add product',
       c.food
           ? () => _quickAdd(foodOnly: true)
@@ -838,7 +934,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           : _addShopProduct,
     ),
     c.food
-        ? V2QuickAction(Icons.block_rounded, 'Sold out', _soldOut)
+        ? V2QuickAction(Icons.no_food_outlined, 'Sold out', _soldOut)
         : V2QuickAction(Icons.inventory_2_outlined, 'Stock', _stockSheet),
     V2QuickAction(
       Icons.pause_circle_outline_rounded,

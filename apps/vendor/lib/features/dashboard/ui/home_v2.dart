@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -183,10 +184,19 @@ class V2Title extends StatelessWidget {
   }
 }
 
-/// The business's initials in a soft teal circle, for the header.
+/// The brand's logo in a circle; the business initials on soft teal when
+/// there is no logo yet.
 class V2BusinessAvatar extends StatelessWidget {
-  const V2BusinessAvatar(this.name, {super.key});
+  const V2BusinessAvatar(
+    this.name, {
+    super.key,
+    this.runtime,
+    this.brandId,
+    this.logoRef,
+  });
   final String name;
+  final VendorRuntime? runtime;
+  final String? brandId, logoRef;
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
@@ -195,15 +205,28 @@ class V2BusinessAvatar extends StatelessWidget {
         .where((w) => w.isNotEmpty && RegExp(r'[A-Za-z0-9]').hasMatch(w[0]))
         .toList();
     final initials = words.take(2).map((w) => w[0].toUpperCase()).join();
+    final hasLogo = runtime != null && brandId != null && logoRef != null;
     return Container(
       width: 46,
       height: 46,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
-      child: Text(
-        initials.isEmpty ? 'K' : initials,
-        style: l.text(16, weight: FontWeight.w700, color: l.tealInk),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: hasLogo ? l.card : l.tint,
+        shape: BoxShape.circle,
+        border: hasLogo ? Border.all(color: l.line) : null,
       ),
+      child: hasLogo
+          ? MediaPreview(
+              runtime: runtime!,
+              targetType: 'BRAND',
+              targetRef: brandId!,
+              ref: logoRef!,
+            )
+          : Text(
+              initials.isEmpty ? 'K' : initials,
+              style: l.text(16, weight: FontWeight.w700, color: l.tealInk),
+            ),
     );
   }
 }
@@ -426,29 +449,44 @@ class V2OpenCardState extends State<V2OpenCard> {
     if (widget.inline) {
       return Semantics(
         button: true,
-        label: 'Order status: $label',
-        child: InkWell(
-          onTap: _saving ? null : _sheet,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: tone,
-                    shape: BoxShape.circle,
+        label: 'Order status: $label. Tap to change',
+        child: Material(
+          color: tone.withValues(alpha: l.dark ? .18 : .12),
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: _saving ? null : _sheet,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(9, 4, 6, 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_saving)
+                    SizedBox.square(
+                      dimension: 8,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.5,
+                        color: tone,
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: tone,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: l.text(13, weight: FontWeight.w700, color: tone),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: l.text(13.5, weight: FontWeight.w600, color: tone),
-                ),
-              ],
+                  const SizedBox(width: 2),
+                  Icon(Icons.expand_more_rounded, size: 17, color: tone),
+                ],
+              ),
             ),
           ),
         ),
@@ -822,7 +860,7 @@ class _V2StatsState extends State<V2Stats> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _CardFact(
-                            Icons.receipt_long_outlined,
+                            Icons.shopping_bag_outlined,
                             '${today.length} order${today.length == 1 ? '' : 's'}',
                           ),
                           InkWell(
@@ -1738,7 +1776,7 @@ class V2QuietDay extends StatelessWidget {
             width: 64,
             height: 64,
             decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
-            child: Icon(Icons.receipt_long_rounded, size: 30, color: l.green),
+            child: Icon(Icons.storefront_rounded, size: 30, color: l.green),
           ),
           const SizedBox(height: 14),
           Text(
@@ -2224,6 +2262,37 @@ class _QuickRow extends StatelessWidget {
           ),
           trailing,
         ],
+      ),
+    );
+  }
+}
+
+/// Frosted glass behind the tab bar: the page shows through, softly.
+class VendorGlass extends StatelessWidget {
+  const VendorGlass({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final tint = dark ? const Color(0xFF1A1C1F) : Colors.white;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(
+          sigmaX: 9,
+          sigmaY: 9,
+          tileMode: TileMode.mirror,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tint.withValues(alpha: dark ? .87 : .9),
+            border: Border(
+              top: BorderSide(
+                color: dark ? const Color(0x1FFFFFFF) : const Color(0x120C342A),
+              ),
+            ),
+          ),
+          child: child,
+        ),
       ),
     );
   }

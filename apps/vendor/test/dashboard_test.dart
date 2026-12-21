@@ -155,7 +155,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
     // Home leads with today's sales and the quick actions; the balance
     // lives on Earnings.
     expect(find.text('Sales today'), findsOneWidget);
@@ -167,6 +167,10 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     Future<void> tab(String label) async {
+      // The tab bar slides away while reading down a page; a small scroll
+      // up brings it back, as on a phone.
+      await tester.dragFrom(const Offset(180, 300), const Offset(0, 120));
+      await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
@@ -238,13 +242,18 @@ void main() {
     await tab('Earnings');
     expect(find.text('Earnings'), findsWidgets);
     expect(tester.takeException(), isNull);
-    await tab('More');
+    // Account and settings open from the logo, not a tab.
+    await tab('Home');
+    await tester.tap(find.byTooltip('Account'));
+    await flush(tester);
     expect(find.text('Verification & payouts'), findsOneWidget);
     await tester.ensureVisible(find.text('Switch branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Switch branch'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lekki branch'));
+    await flush(tester);
+    Navigator.of(tester.element(find.text('Account'))).pop();
     await flush(tester);
     await tab('Home');
     await tester.dragUntilVisible(
