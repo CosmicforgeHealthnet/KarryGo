@@ -2459,6 +2459,11 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
     int total(Iterable<JsonObject> l) => l.fold(0, (s, o) => s + value(o));
     final today = on(now);
     final yesterday = on(yesterdayDate);
+    final recent = [
+      for (var d = 1; d <= 7; d++)
+        on(DateTime(now.year, now.month, now.day - d, 12)),
+    ].where((day) => day.isNotEmpty).toList();
+    final usual = [for (final day in recent) ...day];
     final sales = total(today);
     int soFar(List<JsonObject> list) => total(
       list.where((o) {
@@ -2591,34 +2596,48 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
           ),
         ],
         const SizedBox(height: 18),
-        // Always the same chart: with no sales, a flat line at zero up to
-        // now, beside yesterday's faint line when there is one.
+        // One chart, always the same size. A store that has sold sees
+        // today's line against its usual day; a new store sees what will
+        // appear here, in words, inside the same frame.
         SizedBox(
           height: 176,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: _DayChart(
+          child: everSold
+              ? _DayChart(
                   today: today,
-                  yesterday: yesterday,
+                  yesterday: usual,
+                  ghostDays: recent.length,
                   now: now,
                   look: l,
-                  ghostLabel: _yesterday ? 'Day before' : 'Yesterday',
-                ),
-              ),
-              if (!everSold && !_yesterday)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 64,
-                  child: Text(
-                    'Your first order starts the line',
-                    textAlign: TextAlign.center,
-                    style: l.text(13, color: l.muted),
+                  ghostLabel: 'Usual day',
+                )
+              : Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Sales will show here',
+                        style: l.text(15, weight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Your first order starts the chart.',
+                        style: l.text(13.5, color: l.muted),
+                      ),
+                      if (widget.menuEmpty && widget.onAddMenu != null)
+                        TextButton(
+                          onPressed: widget.onAddMenu,
+                          style: TextButton.styleFrom(
+                            foregroundColor: l.green,
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: const Text('Add your menu →'),
+                        ),
+                    ],
                   ),
                 ),
-            ],
-          ),
         ),
         const SizedBox(height: 18),
         IntrinsicHeight(
@@ -2739,11 +2758,13 @@ class _DayChart extends StatelessWidget {
     required this.now,
     required this.look,
     this.ghostLabel = 'Yesterday',
+    this.ghostDays = 1,
   });
   final List<JsonObject> today, yesterday;
   final DateTime now;
   final _Look look;
   final String ghostLabel;
+  final int ghostDays;
 
   @override
   Widget build(BuildContext context) {
@@ -2791,6 +2812,7 @@ class _DayChart extends StatelessWidget {
             painter: _DayChartPainter(
               today: today,
               yesterday: yesterday,
+              ghostDays: ghostDays,
               start: start,
               end: end,
               now: now,
@@ -2823,7 +2845,9 @@ class _DayChartPainter extends CustomPainter {
     required this.line,
     required this.ghost,
     required this.grid,
+    this.ghostDays = 1,
   });
+  final int ghostDays;
   final List<JsonObject> today, yesterday;
   final int start, end;
   final DateTime now;
@@ -2873,7 +2897,10 @@ class _DayChartPainter extends CustomPainter {
       end.toDouble(),
     );
     final todayRun = _running(today, nowH);
-    final ghostRun = _running(yesterday, end.toDouble());
+    final ghostRun = [
+      for (final v in _running(yesterday, end.toDouble()))
+        v / (ghostDays < 1 ? 1 : ghostDays),
+    ];
     final top = [
       ...todayRun,
       ...ghostRun,
@@ -2936,10 +2963,11 @@ class _DayChartPainter extends CustomPainter {
 /// The chart space before there is a line to draw: a soft icon, what will
 /// The customer app's bell: round 2 px lines on a 24 grid.
 class V2Bell extends StatelessWidget {
-  const V2Bell({super.key});
+  const V2Bell({super.key, this.size = 24});
+  final double size;
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 24,
+    dimension: size,
     child: CustomPaint(painter: _BellPainter(_Look(context).ink)),
   );
 }

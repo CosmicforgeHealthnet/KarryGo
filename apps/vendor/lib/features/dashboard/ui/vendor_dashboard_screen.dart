@@ -844,7 +844,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 19,
+                            fontSize: 17,
                             height: 1.2,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -.4,
@@ -908,28 +908,21 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               label: 'Order activity',
               child: Tooltip(
                 message: 'Order activity',
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    shape: BoxShape.circle,
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x14000000),
-                        blurRadius: 14,
-                        offset: Offset(0, 3),
-                      ),
-                    ],
+                child: Material(
+                  color: scheme.surface,
+                  shape: CircleBorder(
+                    side: BorderSide(
+                      color: dark
+                          ? scheme.outlineVariant
+                          : const Color(0xFFE2E8E5),
+                    ),
                   ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: _activity,
-                      child: const SizedBox.square(
-                        dimension: 44,
-                        child: Center(child: V2Bell()),
-                      ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: _activity,
+                    child: const SizedBox.square(
+                      dimension: 40,
+                      child: Center(child: V2Bell(size: 21)),
                     ),
                   ),
                 ),
