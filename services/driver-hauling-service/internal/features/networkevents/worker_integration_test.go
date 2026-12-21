@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -174,5 +175,41 @@ func TestTheFleetWorkerLeavesAnalyticsRowsAlone(t *testing.T) {
 	if err := pool.QueryRow(context.Background(), `SELECT lease_owner IS NOT NULL OR attempts > 0
 		FROM hauling_domain_outbox WHERE id=$1::uuid`, analytics).Scan(&leased); err != nil || leased {
 		t.Fatalf("the Fleet worker claimed an analytics row (leased=%v err=%v)", leased, err)
+	}
+}
+
+func TestExpiredFleetClaimCannotMarkReclaimedEventDelivered(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	event := enqueue(t, pool, "fleet-events", "hauling.recovery.resolved", map[string]any{})
+	var requests atomic.Int32
+	var worker *fleetauthority.OutboxWorker
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests.Add(1) != 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if _, err := pool.Exec(ctx, "UPDATE hauling_domain_outbox SET lease_until=now()-interval '1 second' WHERE id=$1::uuid", event); err != nil {
+			t.Errorf("expire first claim: %v", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		worker.RunBatchForTest(ctx)
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	t.Cleanup(server.Close)
+	worker = &fleetauthority.OutboxWorker{DB: pool, URL: server.URL, Secret: []byte("s"), Client: server.Client()}
+	worker.RunBatchForTest(ctx)
+
+	var attempts int
+	var complete, dead bool
+	var lastError string
+	if err := pool.QueryRow(ctx, `SELECT attempts, delivered_at IS NOT NULL, dead_lettered_at IS NOT NULL, COALESCE(last_error,'')
+		FROM hauling_domain_outbox WHERE id=$1::uuid`, event).Scan(&attempts, &complete, &dead, &lastError); err != nil {
+		t.Fatal(err)
+	}
+	if requests.Load() != 2 || attempts != 2 || complete || dead || lastError != "fleet event status 503" {
+		t.Fatalf("reclaimed event changed by previous worker: requests=%d attempts=%d delivered=%v dead=%v last_error=%q",
+			requests.Load(), attempts, complete, dead, lastError)
 	}
 }
