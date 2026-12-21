@@ -777,12 +777,26 @@ class MediaPreview extends StatefulWidget {
 }
 
 class _MediaPreviewState extends State<MediaPreview> {
+  /// Photos already fetched this session, so a logo or dish photo shows
+  /// at once when its screen is rebuilt instead of loading again.
+  static final _memory = <String, Uint8List>{};
+  String get _key => '${widget.targetType}/${widget.targetRef}/${widget.ref}';
+
   late Future<Uint8List> file = load();
-  Future<Uint8List> load() => widget.runtime.backend.client.mediaFile(
-    widget.ref,
-    widget.targetType,
-    widget.targetRef,
-  );
+  Future<Uint8List> load() async {
+    final hit = _memory[_key];
+    if (hit != null) return hit;
+    final key = _key;
+    final bytes = await widget.runtime.backend.client.mediaFile(
+      widget.ref,
+      widget.targetType,
+      widget.targetRef,
+    );
+    if (_memory.length > 80) _memory.remove(_memory.keys.first);
+    _memory[key] = bytes;
+    return bytes;
+  }
+
   @override
   void didUpdateWidget(MediaPreview old) {
     super.didUpdateWidget(old);
@@ -794,8 +808,11 @@ class _MediaPreviewState extends State<MediaPreview> {
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
     future: file,
+    // A photo seen before draws on the first frame, with no spinner.
+    initialData: _memory[_key],
     builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
+      if (snapshot.connectionState != ConnectionState.done &&
+          !snapshot.hasData) {
         // Fills whatever box the photo sits in; a list skeleton here was
         // taller than small photo slots and overflowed until the image came.
         return ColoredBox(

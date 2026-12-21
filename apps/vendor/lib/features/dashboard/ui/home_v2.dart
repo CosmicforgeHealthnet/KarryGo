@@ -2613,8 +2613,6 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
     // The line under the figure: what the state means, in one sentence.
     final String? note = _yesterday
         ? (sales > 0 ? null : 'No sales yesterday')
-        : widget.closed
-        ? 'You\'re closed, so customers can\'t order right now'
         : sales > 0
         ? null
         : yesterdaySoFar > 0
@@ -2714,11 +2712,7 @@ class _V2SalesOverviewState extends State<V2SalesOverview> {
           const SizedBox(height: 4),
           Text(
             note,
-            style: l.text(
-              13.5,
-              weight: FontWeight.w500,
-              color: widget.closed ? l.amber : l.muted,
-            ),
+            style: l.text(13.5, weight: FontWeight.w500, color: l.muted),
           ),
         ],
         const SizedBox(height: 18),
