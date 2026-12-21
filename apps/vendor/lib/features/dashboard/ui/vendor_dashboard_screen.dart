@@ -498,20 +498,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// "Yaba" from "Karryam Test Kitchen - Yaba": the business name is already
   /// on the line above.
-  /// One short label for the branch: its city, or its own name when
-  /// another branch shares that city.
+  /// The branch's city only; tapping it shows the full branch list.
   String get _branchShort {
-    (String, String) parts(JsonObject? b) {
-      final full = b?['display_name']?.toString().trim() ?? '';
-      final cut = full.lastIndexOf(' - ');
-      return cut > 0
-          ? (full.substring(0, cut).trim(), full.substring(cut + 3).trim())
-          : (full, full);
-    }
-
-    final (name, city) = parts(c.branch);
-    final shared = c.branches.where((b) => parts(b).$2 == city).length > 1;
-    return shared ? name : city;
+    final full = c.branch?['display_name']?.toString().trim() ?? '';
+    final cut = full.lastIndexOf(' - ');
+    return cut > 0 ? full.substring(cut + 3) : full;
   }
 
   List<Widget> _home() => c.loading
