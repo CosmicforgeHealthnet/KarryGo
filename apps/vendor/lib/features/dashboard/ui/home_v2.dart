@@ -217,11 +217,14 @@ class V2BusinessAvatar extends StatelessWidget {
         border: hasLogo ? Border.all(color: l.line) : null,
       ),
       child: hasLogo
-          ? MediaPreview(
-              runtime: runtime!,
-              targetType: 'BRAND',
-              targetRef: brandId!,
-              ref: logoRef!,
+          // The logo is a button to Account, not an image to open.
+          ? IgnorePointer(
+              child: MediaPreview(
+                runtime: runtime!,
+                targetType: 'BRAND',
+                targetRef: brandId!,
+                ref: logoRef!,
+              ),
             )
           : Text(
               initials.isEmpty ? 'K' : initials,
