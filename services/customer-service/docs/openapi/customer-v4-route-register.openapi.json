@@ -1961,6 +1961,50 @@
         "x-internal": true
       }
     },
+    "/api/v1/customer/internal/customers/{customerId}/reviewer": {
+      "get": {
+        "operationId": "get_api_v1_customer_internal_customers_customerId_reviewer",
+        "x-handler": "cosmicforge/logistics/services/customer-service/internal/features/identity/http.(*Handler).GetReviewer-fm",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ServiceHMAC": []
+          }
+        ],
+        "x-internal": true
+      }
+    },
     "/api/v1/customer/preferences": {
       "get": {
         "operationId": "get_api_v1_customer_preferences",
