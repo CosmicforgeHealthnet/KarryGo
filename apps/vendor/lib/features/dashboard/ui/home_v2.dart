@@ -4259,23 +4259,14 @@ class V2OrdersEmpty extends StatelessWidget {
                 Image.asset(image!, width: 176, height: 176)
               else
                 Container(
-                  width: 112,
-                  height: 112,
+                  width: 88,
+                  height: 88,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: l.tint.withValues(alpha: .5),
+                    color: l.tint,
                     shape: BoxShape.circle,
                   ),
-                  child: Container(
-                    width: 84,
-                    height: 84,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: l.tint,
-                      shape: BoxShape.circle,
-                    ),
-                    child: VendorIcon(icon, size: 40),
-                  ),
+                  child: VendorIcon(icon, size: 44, weight: 2),
                 ),
               const SizedBox(height: 20),
               Text(

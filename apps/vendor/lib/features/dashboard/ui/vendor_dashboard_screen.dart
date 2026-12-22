@@ -1622,8 +1622,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                       )
                     : closed
                     ? V2OrdersEmpty(
-                        icon: VendorSymbol.success,
-                        image: 'assets/empty/all-caught-up.png',
+                        icon: VendorSymbol.bell,
                         title: 'You’re closed',
                         message:
                             'Customers can’t order right now. Open when you’re ready.',
@@ -1646,8 +1645,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                         onAction: () => _select(2),
                       )
                     : const V2OrdersEmpty(
-                        icon: VendorSymbol.success,
-                        image: 'assets/empty/all-caught-up.png',
+                        icon: VendorSymbol.bell,
                         title: 'You’re all caught up',
                         message:
                             'New orders show here with a sound the moment they arrive.',
@@ -1678,7 +1676,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               if (activeCount == 0)
                 V2OrdersEmpty(
                   icon: q.isEmpty ? VendorSymbol.cloche : VendorSymbol.search,
-                  image: q.isEmpty ? 'assets/empty/nothing-cooking.png' : null,
                   action: q.isEmpty ? 'View history' : null,
                   onAction: () => setState(() => _filter = 'History'),
                   title: q.isEmpty ? 'Nothing cooking right now' : 'No matches',
@@ -1713,7 +1710,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               if (scheduled.isEmpty)
                 V2OrdersEmpty(
                   icon: q.isEmpty ? VendorSymbol.calendar : VendorSymbol.search,
-                  image: q.isEmpty ? 'assets/empty/no-scheduled.png' : null,
                   title: q.isEmpty ? 'No orders booked ahead' : 'No matches',
                   message: q.isEmpty
                       ? 'Orders booked for later show here, and move to Needs action an hour before they’re due.'
@@ -1743,7 +1739,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               if (history.isEmpty)
                 V2OrdersEmpty(
                   icon: q.isEmpty ? VendorSymbol.receipt : VendorSymbol.search,
-                  image: q.isEmpty ? 'assets/empty/no-history.png' : null,
                   action: q.isEmpty ? 'Change period' : null,
                   onAction: _pickRange,
                   title: q.isEmpty ? 'No orders in this period' : 'No matches',

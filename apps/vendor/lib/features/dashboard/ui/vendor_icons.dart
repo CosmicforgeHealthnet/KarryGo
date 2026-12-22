@@ -3,12 +3,27 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 /// The customer app's icon family, for the vendor app: rounded 1.65 px
 /// lines with one small teal accent stroke.
-enum VendorSymbol { history, search, close, success, cloche, calendar, receipt }
+enum VendorSymbol {
+  history,
+  search,
+  close,
+  success,
+  bell,
+  cloche,
+  calendar,
+  receipt,
+}
 
 class VendorIcon extends StatelessWidget {
-  const VendorIcon(this.symbol, {super.key, this.size = 24, this.color});
+  const VendorIcon(
+    this.symbol, {
+    super.key,
+    this.size = 24,
+    this.color,
+    this.weight = 1.65,
+  });
   final VendorSymbol symbol;
-  final double size;
+  final double size, weight;
   final Color? color;
   @override
   Widget build(BuildContext context) {
@@ -26,6 +41,8 @@ class VendorIcon extends StatelessWidget {
       VendorSymbol.close => '<path d="m6 6 12 12M6 18 18 6"/>',
       VendorSymbol.success =>
         '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6" stroke="$tint"/>',
+      VendorSymbol.bell =>
+        '<path d="M5 16h14l-2-3V9a5 5 0 0 0-10 0v4Zm5 4h4"/><path d="M12 2v2"/><path d="m9.5 10 1.8 1.8L15 8" stroke="$tint"/>',
       VendorSymbol.cloche =>
         '<path d="M4 17a8 8 0 0 1 16 0Z"/><path d="M12 9V7.5m-1.5 0h3M2.5 20h19"/><path d="M8 14.5q1.2-2.2 3.5-2.7" stroke="$tint"/>',
       VendorSymbol.calendar =>
@@ -35,7 +52,7 @@ class VendorIcon extends StatelessWidget {
     };
     return ExcludeSemantics(
       child: SvgPicture.string(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="$stroke" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">$path</g></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="$stroke" stroke-width="$weight" stroke-linecap="round" stroke-linejoin="round">$path</g></svg>',
         width: size,
         height: size,
       ),
