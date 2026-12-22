@@ -60,7 +60,8 @@ class OrderChatSection extends StatelessWidget {
         final unread = hub.inbox?.unread[thread.conversationId] ?? 0;
         return _ContactRow(
           name: thread.displayName,
-          photoUrl: (thread.counterpartPhotoUrl ?? '').isNotEmpty
+          // The chat's photo when it can load, else the order's own.
+          photoUrl: resolveChatPhoto(thread.counterpartPhotoUrl) != null
               ? thread.counterpartPhotoUrl
               : fallbackPhotoUrl,
           note: thread.open ? 'Customer' : 'Customer · chat closed',
