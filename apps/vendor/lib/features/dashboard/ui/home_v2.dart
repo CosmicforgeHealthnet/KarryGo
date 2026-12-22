@@ -3895,12 +3895,12 @@ class V2ActiveOrderCard extends StatelessWidget {
         ? '${status == 'ACCEPTED' ? 'Accepted' : 'Cooking'} · $minutes min'
         : DashboardController.ready.contains(status)
         ? (rider.isNotEmpty
-              ? '$rider arriving${eta == null ? '' : ' · $eta min'}'
+              ? 'Rider on the way · $rider${eta == null ? '' : ', $eta min'}'
               : pickup
               ? 'Waiting for the customer'
-              : 'Waiting for a rider')
+              : 'Finding a rider')
         : const {'PICKED_UP', 'HANDED_OVER', 'DELIVERING'}.contains(status)
-        ? (rider.isNotEmpty ? '$rider is delivering' : 'On the way')
+        ? (rider.isNotEmpty ? 'Out for delivery · $rider' : 'Out for delivery')
         : null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),

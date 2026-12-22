@@ -951,14 +951,30 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       if (_pickupStatus == 'CONSUMED') {
         return box(
           Icons.verified_outlined,
-          'Pickup verified',
-          'The rider has the order.',
+          'Handed to rider',
+          riderName.isEmpty
+              ? 'The rider has the order.'
+              : '$riderName has the order.',
         );
       }
+      final vehicle = (rider['vehicle'] ?? '').toString();
+      final arrived =
+          (order['delivery'] is Map
+              ? jsonObject(order['delivery'])['status']
+              : null) ==
+          'at_pickup';
       return box(
         Icons.two_wheeler_outlined,
-        riderName.isEmpty ? 'Waiting for a rider' : '$riderName is coming',
-        mission ? 'Check the rider’s pickup code when they arrive.' : null,
+        riderName.isEmpty
+            ? 'Finding a rider'
+            : arrived
+            ? 'Rider has arrived'
+            : 'Rider on the way',
+        riderName.isEmpty
+            ? 'We’ll show who’s coming once a rider accepts.'
+            : arrived
+            ? '$riderName is waiting. Check their pickup code.'
+            : '$riderName${vehicle.isEmpty ? '' : ' · $vehicle'}. Check their pickup code when they arrive.',
         action: mission
             ? link('Verify', c.loading || c.busy || _sample ? null : _handover)
             : null,
