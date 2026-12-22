@@ -38,6 +38,7 @@ class HomeSample {
   ) async {
     mode.value = next;
     _cache.clear();
+    _extra.clear();
     await runtime.preferences.write(_key, next?.name ?? '');
   }
 
@@ -45,14 +46,72 @@ class HomeSample {
 
   static final Map<String, List<JsonObject>> _cache = {};
 
+  /// Orders added by "Simulate", newest first; bumps [tick] when they land.
+  static final _extra = <JsonObject>[];
+  static final tick = ValueNotifier<int>(0);
+  static int _simulated = 0;
+
+  static void simulate() {
+    if (mode.value == null) return;
+    final now = DateTime.now();
+    const dishes = [
+      ('Smoky jollof rice', 450000, 'assets/onboarding/menu-banner-meal.png'),
+      ('Chicken burger', 520000, 'assets/catalogue/burger.jpg'),
+      ('Pepperoni pizza', 680000, 'assets/catalogue/pizza.jpg'),
+    ];
+    for (var i = 0; i < 2; i++) {
+      _simulated++;
+      final (name, price, photo) = dishes[(_simulated + i) % dishes.length];
+      final qty = 1 + i;
+      _extra.insert(0, {
+        'vendor_order_id': 'sample-new-$_simulated',
+        'domain': 'FOOD',
+        'currency': 'NGN',
+        'status': 'SENT_TO_VENDOR',
+        'product_subtotal_minor': price * qty,
+        'customer_payable_minor': price * qty + 80000,
+        'vendor_payable_minor': (price * qty * .9).round(),
+        'fulfilment_mode': 'DELIVERY',
+        'version': 1,
+        'created_at': now
+            .subtract(Duration(seconds: 5 - i))
+            .toUtc()
+            .toIso8601String(),
+        'customer_first_name': const [
+          'Ngozi',
+          'Ibrahim',
+          'Tolu',
+          'Uche',
+        ][_simulated % 4],
+        'lines': [
+          {
+            'id': 'sample-new-line-$_simulated',
+            'item_name': name,
+            'sample_photo': photo,
+            'quantity': qty,
+            'unit_price_minor': price,
+            'quoted_total_minor': price * qty,
+          },
+        ],
+      });
+    }
+    tick.value++;
+  }
+
   /// Orders for the branch, dated around now so the chart is always alive.
   static List<JsonObject> orders(String? branchId) {
     final kind = mode.value;
     if (kind == null) return const [];
-    return _cache.putIfAbsent(
+    final base = _cache.putIfAbsent(
       '${kind.name}/$branchId/${DateTime.now().hour}',
       () => _build(kind, branchId ?? 'sample-branch'),
     );
+    return _extra.isEmpty
+        ? base
+        : [
+            for (final o in _extra) {...o, 'branch_id': branchId},
+            ...base,
+          ];
   }
 
   /// Average rating and review count, or null for a store with no reviews.

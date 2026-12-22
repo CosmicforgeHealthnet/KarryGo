@@ -8,6 +8,7 @@ import '../../settings/ui/settings_screen.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
@@ -115,18 +116,35 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ),
     ),
   );
-  String _filter = 'Active';
+  String _filter = 'Needs action';
   String _catalogueType = 'Food';
   @override
   void initState() {
     super.initState();
     HomeSample.mode.addListener(_sampleChanged);
+    HomeSample.tick.addListener(_arrivalTick);
+    c.addListener(_arrivalTick);
     unawaited(HomeSample.restore(widget.runtime));
     unawaited(_loadHome());
   }
 
   void _sampleChanged() {
+    // A different data set: start watching for arrivals afresh.
+    _seenNew = null;
     if (mounted) setState(() {});
+  }
+
+  String? _seenBranch;
+  void _arrivalTick() {
+    if (mounted) setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_seenBranch != c.branchId) {
+        _seenBranch = c.branchId;
+        _seenNew = null;
+      }
+      _watchArrivals();
+    });
   }
 
   /// The home screen's orders: live, or sample data in test builds.
@@ -167,6 +185,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   void dispose() {
     _tabMotion.dispose();
     HomeSample.mode.removeListener(_sampleChanged);
+    HomeSample.tick.removeListener(_arrivalTick);
+    c.removeListener(_arrivalTick);
     _navVisible.dispose();
     c.dispose();
     finance.dispose();
@@ -976,6 +996,20 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 ),
             ],
           ),
+          if (current != null) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop();
+                Future<void>.delayed(
+                  const Duration(milliseconds: 500),
+                  HomeSample.simulate,
+                );
+              },
+              icon: const Icon(Icons.notifications_active_outlined),
+              label: const Text('Simulate 2 new orders'),
+            ),
+          ],
         ],
       ),
     ),
@@ -1263,14 +1297,105 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     }
   }
 
-  String _historyFilter = 'All';
+  String _historyRange = 'This week';
   String _orderSearch = '';
   bool _searching = false;
+  final _openDays = <String>{};
+
+  /// New orders waiting for a decision, oldest first.
+  List<JsonObject> get _freshOrders =>
+      _homeOrders
+          .where(
+            (o) =>
+                DashboardController.incoming.contains(o['status']) &&
+                !orderWaitingForSlot(o),
+          )
+          .toList()
+        ..sort((a, b) => '${a['created_at']}'.compareTo('${b['created_at']}'));
+
+  // Orders already seen, so only real arrivals open the queue.
+  Set<String>? _seenNew;
+  bool _queueOpen = false;
+
+  void _watchArrivals() {
+    if (c.loading) return;
+    final ids = {for (final o in _freshOrders) '${o['vendor_order_id']}'};
+    final seen = _seenNew;
+    _seenNew = {...?seen, ...ids};
+    if (seen == null) return;
+    if (ids.difference(seen).isEmpty || _queueOpen) return;
+    HapticFeedback.heavyImpact();
+    SystemSound.play(SystemSoundType.alert);
+    unawaited(_openQueue());
+  }
+
+  /// One sheet for all waiting orders: decide, then the next one comes up.
+  Future<void> _openQueue() async {
+    final handled = <String>{};
+    _queueOpen = true;
+    try {
+      while (mounted) {
+        final waiting = _freshOrders
+            .where((o) => !handled.contains('${o['vendor_order_id']}'))
+            .toList();
+        if (waiting.isEmpty || !mounted) break;
+        final pick = await showModalBottomSheet<(String, String)>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => V2NewOrderQueue(
+            runtime: widget.runtime,
+            orders: waiting,
+            catalogue: [...c.foodEntries, ...c.shopEntries],
+          ),
+        );
+        if (pick == null || !mounted) break;
+        handled.add(pick.$1);
+        await _orderDetails(pick.$1, start: pick.$2);
+      }
+    } finally {
+      _queueOpen = false;
+    }
+  }
+
+  Future<void> _pickRange() async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final r in const ['Today', 'This week', 'This month'])
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                title: Text(
+                  r,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                trailing: r == _historyRange
+                    ? Icon(
+                        Icons.check_rounded,
+                        color: KarryamColors.tealInk.forInk(context),
+                      )
+                    : null,
+                onTap: () => Navigator.pop(context, r),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (pick != null && mounted) setState(() => _historyRange = pick);
+  }
 
   List<Widget> _orders() {
-    final view = const {'Scheduled', 'History'}.contains(_filter)
+    final view = const {'Active', 'Scheduled', 'History'}.contains(_filter)
         ? _filter
-        : 'Active';
+        : 'Needs action';
     final q = _orderSearch.trim().toLowerCase();
     bool hit(JsonObject o) =>
         q.isEmpty ||
@@ -1283,13 +1408,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final orders = _homeOrders.where(hit).toList();
     final catalogue = [...c.foodEntries, ...c.shopEntries];
     const riding = {'PICKED_UP', 'HANDED_OVER', 'DELIVERING'};
-    final fresh = orders
-        .where(
-          (o) =>
-              DashboardController.incoming.contains(o['status']) &&
-              !orderWaitingForSlot(o),
-        )
-        .toList();
+    final fresh = _freshOrders.where(hit).toList();
     final scheduled = orders.where(orderWaitingForSlot).toList()
       ..sort((a, b) => orderScheduledFor(a)!.compareTo(orderScheduledFor(b)!));
     final live = orders
@@ -1315,49 +1434,37 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         .where((o) => riding.contains(o['status']) && !_overdue(o))
         .toList();
     final stuck = live.where(_overdue).toList();
-    const gone = {'CANCELLED', 'REJECTED', 'FAILED', 'EXPIRED', 'REFUNDED'};
-    final history =
-        orders
-            .where(
-              (o) =>
-                  _finished.contains(o['status']) &&
-                  (_historyFilter == 'All' ||
-                      (_historyFilter == 'Cancelled') ==
-                          gone.contains(o['status'])),
-            )
-            .toList()
-          ..sort(
-            (a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'),
-          );
     final activeCount =
-        fresh.length +
-        cooking.length +
-        ready.length +
-        onRoad.length +
-        stuck.length;
+        cooking.length + ready.length + onRoad.length + stuck.length;
     final closed = V2OpenCardState.openFor(c.branchId) == false;
 
-    void open(String id, {String? start}) =>
-        unawaited(_orderDetails(id, start: start));
-    Widget card(JsonObject o) => V2ArriveIn(
-      key: ValueKey('order-${o['vendor_order_id']}'),
-      child: V2ActiveOrderCard(
-        runtime: widget.runtime,
-        order: o,
-        catalogue: catalogue,
-        onOpen: () => open(o['vendor_order_id'].toString()),
-        onStep: (route) => open(o['vendor_order_id'].toString(), start: route),
-      ),
-    );
-
-    // History, one block per day.
+    // History for the chosen period, newest first.
+    const gone = {'CANCELLED', 'REJECTED', 'FAILED', 'EXPIRED', 'REFUNDED'};
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final from = switch (_historyRange) {
+      'Today' => today,
+      'This month' => DateTime(now.year, now.month),
+      _ => today.subtract(Duration(days: now.weekday - 1)),
+    };
+    final history =
+        orders.where((o) {
+          final at = DateTime.tryParse('${o['created_at']}')?.toLocal();
+          return _finished.contains(o['status']) &&
+              at != null &&
+              !at.isBefore(from);
+        }).toList()..sort(
+          (a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'),
+        );
+    final cancelled = history.where((o) => gone.contains(o['status'])).length;
+    final takings = history
+        .where((o) => !gone.contains(o['status']))
+        .fold<int>(
+          0,
+          (s, o) => s + ((o['vendor_payable_minor'] as num?)?.toInt() ?? 0),
+        );
     String dayLabel(DateTime d) {
-      final now = DateTime.now();
-      final days = DateTime(
-        now.year,
-        now.month,
-        now.day,
-      ).difference(DateTime(d.year, d.month, d.day)).inDays;
+      final days = today.difference(DateTime(d.year, d.month, d.day)).inDays;
       if (days == 0) return 'Today';
       if (days == 1) return 'Yesterday';
       const w = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1380,24 +1487,47 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
     final byDay = <String, List<JsonObject>>{};
     for (final o in history) {
-      final at = DateTime.tryParse('${o['created_at']}')?.toLocal();
-      byDay.putIfAbsent(at == null ? 'Earlier' : dayLabel(at), () => []).add(o);
+      final at = DateTime.tryParse('${o['created_at']}')!.toLocal();
+      byDay.putIfAbsent(dayLabel(at), () => []).add(o);
     }
+
+    void open(String id, {String? start}) =>
+        unawaited(_orderDetails(id, start: start));
+    Widget card(JsonObject o) => V2ArriveIn(
+      key: ValueKey('order-${o['vendor_order_id']}'),
+      child: V2ActiveOrderCard(
+        runtime: widget.runtime,
+        order: o,
+        catalogue: catalogue,
+        onOpen: () => open(o['vendor_order_id'].toString()),
+        onStep: (route) => open(o['vendor_order_id'].toString(), start: route),
+      ),
+    );
 
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
     final muted = dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
+    final border = dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
+    final history_ = view == 'History';
 
     return [
-      // Title, branch and search.
+      // Title, branch, search and history.
       Row(
         children: [
+          if (history_) ...[
+            IconButton(
+              tooltip: 'Back to orders',
+              onPressed: () => setState(() => _filter = 'Needs action'),
+              icon: Icon(Icons.arrow_back_rounded, color: ink),
+            ),
+            const SizedBox(width: 2),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Orders',
+                  history_ ? 'History' : 'Orders',
                   style: TextStyle(
                     fontSize: 28,
                     height: 1.1,
@@ -1427,6 +1557,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               color: ink,
             ),
           ),
+          if (!history_)
+            IconButton(
+              tooltip: 'Order history',
+              onPressed: () => setState(() => _filter = 'History'),
+              icon: Icon(Icons.history_rounded, color: ink),
+            ),
         ],
       ),
       if (_searching) ...[
@@ -1436,85 +1572,122 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           onChanged: (v) => setState(() => _orderSearch = v),
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
-            hintText: 'Search by dish, customer or order code',
+            hintText: 'Dish, customer or order code',
             prefixIcon: const Icon(Icons.search_rounded, size: 20),
             filled: true,
             fillColor: dark ? const Color(0xFF202124) : Colors.white,
             contentPadding: const EdgeInsets.symmetric(vertical: 12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(
-                color: dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8),
-              ),
+              borderSide: BorderSide(color: border),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(
-                color: dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8),
-              ),
+              borderSide: BorderSide(color: border),
             ),
           ),
         ),
       ],
-      const SizedBox(height: 16),
-      V2OrderViews(
-        value: view,
-        counts: {'Active': activeCount, 'Scheduled': scheduled.length},
-        onChanged: (v) => setState(() => _filter = v),
-      ),
+      if (!history_) ...[
+        const SizedBox(height: 10),
+        V2OrderTabs(
+          tabs: const ['Needs action', 'Active', 'Scheduled'],
+          value: view,
+          counts: {
+            'Needs action': fresh.length,
+            'Active': activeCount,
+            'Scheduled': scheduled.length,
+          },
+          onChanged: (v) => setState(() => _filter = v),
+        ),
+      ],
+      // Waiting orders follow the vendor to every other view.
+      if (view != 'Needs action' && fresh.isNotEmpty && q.isEmpty)
+        V2NeedsActionBar(count: fresh.length, onTap: _openQueue),
+      if (closed && view != 'History')
+        V2OrdersNote(
+          'You’re closed, so new orders won’t come in.',
+          action: 'Open',
+          onAction: () {
+            _select(0);
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _status.currentState?.openSheet(),
+            );
+          },
+        ),
       _resource(
         'orders',
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (view == 'Active') ...[
-              if (closed)
-                V2OrdersNote(
-                  'You’re closed, so new orders won’t come in.',
-                  action: 'Open',
-                  onAction: () {
-                    _select(0);
-                    WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => _status.currentState?.openSheet(),
-                    );
-                  },
-                ),
-              if (activeCount == 0)
+            if (view == 'Needs action') ...[
+              if (fresh.isEmpty)
                 V2OrdersEmpty(
                   icon: q.isEmpty
                       ? Icons.check_circle_outline_rounded
                       : Icons.search_off_rounded,
                   title: q.isEmpty ? 'You’re all caught up' : 'No matches',
                   message: q.isEmpty
-                      ? 'New orders will show here the moment they come in.'
-                      : 'No active order matches “$_orderSearch”.',
+                      ? 'New orders pop up the moment they arrive, with a sound.'
+                      : 'No new order matches “$_orderSearch”.',
                 )
               else ...[
-                if (fresh.isNotEmpty) ...[
-                  V2GroupTitle(
-                    'New',
-                    count: fresh.length,
-                    note: 'Accept to start',
-                  ),
-                  for (final o in fresh)
-                    V2ArriveIn(
-                      key: ValueKey('new-${o['vendor_order_id']}'),
-                      child: V2NewOrderCard(
-                        runtime: widget.runtime,
-                        order: o,
-                        catalogue: catalogue,
-                        onOpen: () => open(o['vendor_order_id'].toString()),
-                        onAccept: () => open(
-                          o['vendor_order_id'].toString(),
-                          start: 'accept',
+                const SizedBox(height: 16),
+                if (fresh.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: FilledButton.icon(
+                      onPressed: _openQueue,
+                      icon: const Icon(Icons.bolt_rounded, size: 20),
+                      label: Text('Review ${fresh.length} orders one by one'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: KarryamColors.tealInk.forInk(context),
+                        foregroundColor: dark
+                            ? const Color(0xFF06201D)
+                            : Colors.white,
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        onDecline: () => open(
-                          o['vendor_order_id'].toString(),
-                          start: 'reject',
+                        textStyle: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                ],
+                  ),
+                for (final o in fresh)
+                  V2ArriveIn(
+                    key: ValueKey('new-${o['vendor_order_id']}'),
+                    child: V2NewOrderCard(
+                      runtime: widget.runtime,
+                      order: o,
+                      catalogue: catalogue,
+                      onOpen: () => open(o['vendor_order_id'].toString()),
+                      onAccept: () => open(
+                        o['vendor_order_id'].toString(),
+                        start: 'accept',
+                      ),
+                      onDecline: () => open(
+                        o['vendor_order_id'].toString(),
+                        start: 'reject',
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+            if (view == 'Active') ...[
+              if (activeCount == 0)
+                V2OrdersEmpty(
+                  icon: q.isEmpty
+                      ? Icons.soup_kitchen_outlined
+                      : Icons.search_off_rounded,
+                  title: q.isEmpty ? 'Nothing cooking' : 'No matches',
+                  message: q.isEmpty
+                      ? 'Orders you accept show here until they’re delivered.'
+                      : 'No active order matches “$_orderSearch”.',
+                )
+              else ...[
                 if (ready.isNotEmpty) ...[
                   V2GroupTitle('Ready', count: ready.length),
                   for (final o in ready) card(o),
@@ -1543,11 +1716,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                   icon: Icons.event_available_outlined,
                   title: q.isEmpty ? 'No scheduled orders' : 'No matches',
                   message: q.isEmpty
-                      ? 'Orders customers book for later show here. Each one moves to Active an hour before it’s due.'
+                      ? 'Orders booked for later show here, and move to Needs action an hour before they’re due.'
                       : 'No scheduled order matches “$_orderSearch”.',
                 )
               else ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 16),
                 for (final o in scheduled)
                   V2ActiveOrderCard(
                     runtime: widget.runtime,
@@ -1558,40 +1731,35 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                   ),
               ],
             ],
-            if (view == 'History') ...[
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final f in const ['All', 'Delivered', 'Cancelled'])
-                    ChoiceChip(
-                      label: Text(f),
-                      selected: _historyFilter == f,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() => _historyFilter = f),
-                    ),
-                ],
+            if (history_) ...[
+              V2HistorySummary(
+                range: _historyRange,
+                takings: takings,
+                orders: history.length - cancelled,
+                cancelled: cancelled,
+                visible: widget.runtime.balancesVisible,
+                onRange: _pickRange,
               ),
               if (history.isEmpty)
                 V2OrdersEmpty(
-                  icon: Icons.receipt_long_outlined,
-                  title: q.isNotEmpty
-                      ? 'No matches'
-                      : _historyFilter == 'All'
-                      ? 'No orders yet'
-                      : 'No ${_historyFilter.toLowerCase()} orders',
-                  message: q.isNotEmpty
-                      ? 'No past order matches “$_orderSearch”.'
-                      : 'Finished orders will be listed here by day.',
+                  icon: q.isEmpty
+                      ? Icons.receipt_long_outlined
+                      : Icons.search_off_rounded,
+                  title: q.isEmpty ? 'No orders in this period' : 'No matches',
+                  message: q.isEmpty
+                      ? 'Finished orders are listed here by day.'
+                      : 'No past order matches “$_orderSearch”.',
                 )
               else
                 for (final day in byDay.entries)
-                  V2HistoryDay(
+                  V2HistoryDay2(
                     runtime: widget.runtime,
                     label: day.key,
                     orders: day.value,
                     catalogue: catalogue,
                     onOpen: open,
+                    expanded: _openDays.contains(day.key) || q.isNotEmpty,
+                    onExpand: () => setState(() => _openDays.add(day.key)),
                   ),
             ],
           ],
