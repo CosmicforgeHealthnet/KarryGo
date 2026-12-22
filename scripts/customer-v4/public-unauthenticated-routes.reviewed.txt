@@ -6,6 +6,7 @@ customer-service POST /api/v1/customer/auth/refresh
 customer-service POST /api/v1/customer/auth/start
 customer-service POST /api/v1/customer/auth/verify
 driver-dispatch-delivery-service GET /api/v1/customer/dispatch/bookings/:id/track
+driver-dispatch-delivery-service GET /api/v1/dispatch/chat-photos/:rider
 driver-dispatch-delivery-service GET /api/v1/provider/:id/public
 driver-dispatch-delivery-service POST /api/v1/auth/login/start
 driver-dispatch-delivery-service POST /api/v1/auth/refresh
