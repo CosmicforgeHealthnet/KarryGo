@@ -1594,12 +1594,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           onChanged: (v) => setState(() => _filter = v),
         ),
       ],
-      // Waiting orders follow the vendor to every other view.
-      if (view != 'Needs action' && fresh.isNotEmpty && q.isEmpty)
-        V2NeedsActionBar(
-          count: fresh.length,
-          onTap: () => setState(() => _filter = 'Needs action'),
-        ),
       if (closed &&
           view != 'History' &&
           !(view == 'Needs action' && fresh.isEmpty))

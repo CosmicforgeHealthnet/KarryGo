@@ -4457,124 +4457,6 @@ class V2OrderTabs extends StatelessWidget {
   }
 }
 
-/// "3 orders need action": a soft teal bar that stays until they are
-/// handled; tapping it opens the queue.
-class V2NeedsActionBar extends StatelessWidget {
-  const V2NeedsActionBar({super.key, required this.count, required this.onTap});
-  final int count;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    final l = _Look(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Material(
-        color: l.green,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
-            child: Row(
-              children: [
-                const _PulseDot(),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    count == 1
-                        ? '1 new order needs action'
-                        : '$count new orders need action',
-                    style: l.text(
-                      14.5,
-                      weight: FontWeight.w700,
-                      color: l.dark ? const Color(0xFF06201D) : Colors.white,
-                    ),
-                  ),
-                ),
-                Text(
-                  'Review',
-                  style: l.text(
-                    14,
-                    weight: FontWeight.w600,
-                    color: (l.dark ? const Color(0xFF06201D) : Colors.white)
-                        .withValues(alpha: .85),
-                  ),
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: (l.dark ? const Color(0xFF06201D) : Colors.white)
-                      .withValues(alpha: .85),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A small white dot that breathes, so waiting orders feel alive.
-class _PulseDot extends StatefulWidget {
-  const _PulseDot();
-  @override
-  State<_PulseDot> createState() => _PulseDotState();
-}
-
-class _PulseDotState extends State<_PulseDot>
-    with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: 18,
-    child: AnimatedBuilder(
-      animation: _c,
-      builder: (context, _) => Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 8 + 10 * _c.value,
-            height: 8 + 10 * _c.value,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: .45 * (1 - _c.value)),
-            ),
-          ),
-          Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// History's top: the period on the left, how it went on the right.
 class V2HistorySummary extends StatelessWidget {
   const V2HistorySummary({
     super.key,
@@ -4592,58 +4474,48 @@ class V2HistorySummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
+    // Period, then its total, then the detail: one column, read top down.
     return Padding(
       padding: const EdgeInsets.only(top: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Material(
-            color: l.card,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: l.line, width: 1.2),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onRange,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(range, style: l.text(14, weight: FontWeight.w600)),
-                    const SizedBox(width: 2),
-                    Icon(Icons.expand_more_rounded, size: 18, color: l.ink),
-                  ],
-                ),
+          InkWell(
+            onTap: onRange,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    range,
+                    style: l.text(
+                      14.5,
+                      weight: FontWeight.w600,
+                      color: l.muted,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(Icons.expand_more_rounded, size: 20, color: l.muted),
+                ],
               ),
             ),
           ),
-          const Spacer(),
-          Flexible(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  visible ? homeNaira(takings) : '₦ ••••••',
-                  maxLines: 1,
-                  style: l
-                      .text(18, weight: FontWeight.w800)
-                      .copyWith(letterSpacing: -.4),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  [
-                    '$orders order${orders == 1 ? '' : 's'}',
-                    if (cancelled > 0) '$cancelled cancelled',
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: l.text(12.5, color: l.muted),
-                ),
-              ],
-            ),
+          const SizedBox(height: 2),
+          Text(
+            visible ? homeNaira(takings) : '₦ ••••••',
+            style: l
+                .text(30, weight: FontWeight.w800)
+                .copyWith(letterSpacing: -.8, height: 1.15),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [
+              '$orders order${orders == 1 ? '' : 's'}',
+              if (cancelled > 0) '$cancelled cancelled',
+            ].join(' · '),
+            style: l.text(13.5, color: l.muted),
           ),
         ],
       ),
