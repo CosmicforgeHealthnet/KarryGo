@@ -11,6 +11,7 @@ import '../../orders/ui/order_detail_screen.dart' show shortOrderId;
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/branch_settings_screen.dart';
 import 'home_sample.dart';
+import 'vendor_icons.dart';
 import '../state/catalogue_entries.dart';
 import '../state/dashboard_controller.dart' show DashboardController;
 import 'dashboard_format.dart'
@@ -4222,7 +4223,8 @@ class V2HistoryDay extends StatelessWidget {
   }
 }
 
-/// A calm empty view: a soft icon, a short title and one line.
+/// A calm empty view, centred in the space it has: a large icon in a soft
+/// double circle, a short title and one line.
 class V2OrdersEmpty extends StatelessWidget {
   const V2OrdersEmpty({
     super.key,
@@ -4232,50 +4234,72 @@ class V2OrdersEmpty extends StatelessWidget {
     this.action,
     this.onAction,
   });
-  final IconData icon;
+  final VendorSymbol icon;
   final String title, message;
   final String? action;
   final VoidCallback? onAction;
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
-            child: Icon(icon, size: 30, color: l.green),
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: MediaQuery.sizeOf(context).height * .5,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 290),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 112,
+                height: 112,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: l.tint.withValues(alpha: .5),
+                  shape: BoxShape.circle,
+                ),
+                child: Container(
+                  width: 84,
+                  height: 84,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: l.tint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: VendorIcon(icon, size: 40),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: l
+                    .text(18, weight: FontWeight.w700)
+                    .copyWith(letterSpacing: -.3),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: l.text(14, color: l.muted).copyWith(height: 1.45),
+              ),
+              if (action != null && onAction != null) ...[
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(foregroundColor: l.green),
+                  child: Text(action!),
+                ),
+              ],
+            ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: l.text(17, weight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: l.text(14, color: l.muted).copyWith(height: 1.45),
-          ),
-          if (action != null && onAction != null) ...[
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: onAction,
-              style: TextButton.styleFrom(foregroundColor: l.green),
-              child: Text(action!),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
 }
 
-/// A soft note across the top of the Active view.
 class V2OrdersNote extends StatelessWidget {
   const V2OrdersNote(this.text, {super.key, this.action, this.onAction});
   final String text;

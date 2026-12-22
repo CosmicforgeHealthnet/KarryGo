@@ -19,6 +19,7 @@ import 'home_v2.dart';
 import 'home_sample.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'vendor_tab_bar.dart';
+import 'vendor_icons.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
 import 'dashboard_empty_state.dart';
@@ -1536,16 +1537,15 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               _searching = !_searching;
               if (!_searching) _orderSearch = '';
             }),
-            icon: Icon(
-              _searching ? Icons.close_rounded : Icons.search_rounded,
-              color: ink,
+            icon: VendorIcon(
+              _searching ? VendorSymbol.close : VendorSymbol.search,
             ),
           ),
           if (!history_)
             IconButton(
               tooltip: 'Order history',
               onPressed: () => setState(() => _filter = 'History'),
-              icon: Icon(Icons.history_rounded, color: ink),
+              icon: const VendorIcon(VendorSymbol.history),
             ),
         ],
       ),
@@ -1557,7 +1557,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             hintText: 'Dish, customer or order code',
-            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            prefixIcon: const Padding(
+              padding: EdgeInsets.all(12),
+              child: VendorIcon(VendorSymbol.search, size: 20),
+            ),
             filled: true,
             fillColor: dark ? const Color(0xFF202124) : Colors.white,
             contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -1610,9 +1613,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             if (view == 'Needs action') ...[
               if (fresh.isEmpty)
                 V2OrdersEmpty(
-                  icon: q.isEmpty
-                      ? Icons.check_circle_outline_rounded
-                      : Icons.search_off_rounded,
+                  icon: q.isEmpty ? VendorSymbol.success : VendorSymbol.search,
                   title: q.isEmpty ? 'You’re all caught up' : 'No matches',
                   message: q.isEmpty
                       ? 'New orders show here the moment they arrive, with a sound.'
@@ -1643,9 +1644,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             if (view == 'Active') ...[
               if (activeCount == 0)
                 V2OrdersEmpty(
-                  icon: q.isEmpty
-                      ? Icons.soup_kitchen_outlined
-                      : Icons.search_off_rounded,
+                  icon: q.isEmpty ? VendorSymbol.cloche : VendorSymbol.search,
                   title: q.isEmpty ? 'Nothing cooking' : 'No matches',
                   message: q.isEmpty
                       ? 'Orders you accept show here until they’re delivered.'
@@ -1677,7 +1676,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             if (view == 'Scheduled') ...[
               if (scheduled.isEmpty)
                 V2OrdersEmpty(
-                  icon: Icons.event_available_outlined,
+                  icon: VendorSymbol.calendar,
                   title: q.isEmpty ? 'No scheduled orders' : 'No matches',
                   message: q.isEmpty
                       ? 'Orders booked for later show here, and move to Needs action an hour before they’re due.'
@@ -1706,9 +1705,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               ),
               if (history.isEmpty)
                 V2OrdersEmpty(
-                  icon: q.isEmpty
-                      ? Icons.receipt_long_outlined
-                      : Icons.search_off_rounded,
+                  icon: q.isEmpty ? VendorSymbol.receipt : VendorSymbol.search,
                   title: q.isEmpty ? 'No orders in this period' : 'No matches',
                   message: q.isEmpty
                       ? 'Finished orders are listed here by day.'
