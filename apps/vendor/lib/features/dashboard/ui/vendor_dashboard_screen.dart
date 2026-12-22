@@ -1527,7 +1527,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
-    final muted = dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
     final border = dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
     final history_ = view == 'History';
 
@@ -1570,13 +1569,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                       letterSpacing: -.8,
                       color: ink,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    c.branch?['display_name']?.toString() ?? 'Selected branch',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13.5, color: muted),
                   ),
                 ],
               ),

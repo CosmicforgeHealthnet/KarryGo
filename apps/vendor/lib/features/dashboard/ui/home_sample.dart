@@ -266,6 +266,78 @@ class HomeSample {
     }
     // Live work.
     Duration m(int minutes) => Duration(minutes: minutes);
+    // Two shop orders: one being picked, one already out with a rider.
+    JsonObject shopOrder(
+      DateTime at,
+      String status,
+      List<(String, int, int, String)> items,
+    ) {
+      n++;
+      final lines = [
+        for (var i = 0; i < items.length; i++)
+          {
+            'id': 'sample-shop-line-$n-$i',
+            'item_name': items[i].$1,
+            'sample_photo': items[i].$4,
+            'quantity': items[i].$2,
+            'unit_price_minor': items[i].$3,
+            'quoted_total_minor': items[i].$2 * items[i].$3,
+          },
+      ];
+      final total = lines.fold<int>(
+        0,
+        (s, l) => s + (l['quoted_total_minor'] as int),
+      );
+      return {
+        'vendor_order_id': 'sample-${1000 + n}',
+        'branch_id': branch,
+        'domain': 'SHOP',
+        'currency': 'NGN',
+        'status': status,
+        'product_subtotal_minor': total,
+        'delivery_customer_minor': 127450,
+        'customer_payable_minor': total + 127450,
+        'vendor_payable_minor': total,
+        'fulfilment_mode': 'DELIVERY',
+        'delivery_responsibility': 'PLATFORM_LOGISTICS',
+        'version': 1,
+        'created_at': at.toUtc().toIso8601String(),
+        'customer_first_name': people[n % people.length],
+        'delivery_area': 'Lokoja',
+        'lines': lines,
+        'sample_picking': [
+          for (var i = 0; i < lines.length; i++)
+            {
+              'OrderLineID': lines[i]['id'],
+              'OrderedQuantity': lines[i]['quantity'],
+              'QuantityFound': status == 'PICKING'
+                  ? (i == 0 ? lines[i]['quantity'] : 0)
+                  : lines[i]['quantity'],
+              'State': status == 'PICKING' && i > 0 ? 'PENDING' : 'COMPLETE',
+              'HasOutcome': !(status == 'PICKING' && i > 0),
+              'MeasurementMode': 'FIXED_UNIT',
+              'SubstitutionPolicy': 'EXACT_ONLY',
+              'Version': 1,
+            },
+        ],
+      };
+    }
+
+    const salad = 'assets/catalogue/salad.jpg';
+    out
+      ..add(
+        shopOrder(now.subtract(m(11)), 'PICKING', [
+          ('Fresh salad pack', 2, 180000, salad),
+          ('Tomatoes 1kg', 1, 120000, salad),
+          ('Bell peppers', 3, 60000, salad),
+        ]),
+      )
+      ..add(
+        shopOrder(now.subtract(m(48)), 'DELIVERING', [
+          ('Garden salad bowl', 1, 240000, salad),
+          ('Mixed greens', 2, 90000, salad),
+        ]),
+      );
     if (busy) {
       out
         ..add(order(now.subtract(m(2)), 'SENT_TO_VENDOR'))

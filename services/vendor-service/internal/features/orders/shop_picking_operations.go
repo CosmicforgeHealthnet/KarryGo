@@ -245,6 +245,33 @@ func (s *Service) CompletePacking(ctx context.Context, actor Actor, vendorOrderI
 	return s.Advance(ctx, actor, vendorOrderID, TransitionPack, "", expectedVersion)
 }
 
+// ErrPickingIncomplete refuses packing while a shop line has no recorded
+// picking result.
+var ErrPickingIncomplete = errors.New("shop order has items without a picking result")
+
+// PackingGate allows a shop order to be packed (or marked ready) only when
+// every line has a recorded picking result: found in full, found in part or
+// unavailable. Orders without picking lines (food) always pass.
+func (s *Service) PackingGate(ctx context.Context, actor Actor, vendorOrderID string) error {
+	lines, err := s.PickingQueue(ctx, actor, vendorOrderID)
+	if errors.Is(err, ErrDisabled) || errors.Is(err, ErrOrderNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return pickingComplete(lines)
+}
+
+func pickingComplete(lines []ShopPickingLine) error {
+	for _, line := range lines {
+		if !line.HasOutcome && line.State != PickingComplete {
+			return ErrPickingIncomplete
+		}
+	}
+	return nil
+}
+
 // ExpireSubstitutionCases is a bounded, idempotent recovery operation. It
 // moves only expired unresolved cases and leaves customer-visible history.
 func (s *Store) ExpireSubstitutionCases(ctx context.Context, now time.Time, limit int) (int64, error) {

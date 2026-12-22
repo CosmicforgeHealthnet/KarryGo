@@ -58,6 +58,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       c.order = HomeSample.orders(
         null,
       ).where((o) => o['vendor_order_id'] == widget.id).firstOrNull;
+      c.picking = [
+        for (final row in (c.order?['sample_picking'] as List? ?? const []))
+          jsonObject(row),
+      ];
     } else {
       c.load();
     }
@@ -1193,7 +1197,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         order['vendor_payable_minor'],
                         strong: true,
                       ),
-                      if (shop && !_sample && c.picking.isNotEmpty)
+                      if (shop && c.picking.isNotEmpty)
                         ..._pickingSection(status),
                       // Who and how.
                       _label(pickup ? 'Pickup' : 'Delivery'),
@@ -1307,7 +1311,34 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           ),
                           const SizedBox(width: 8),
                         ],
-                        if (primary != null)
+                        if (primary != null &&
+                            const {
+                              'pack',
+                              'ready-for-pickup',
+                            }.contains(primary!.route) &&
+                            shop &&
+                            _toPick > 0)
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: null,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(54),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              child: Text(
+                                _toPick == 1
+                                    ? 'Pick 1 more item'
+                                    : 'Pick $_toPick more items',
+                              ),
+                            ),
+                          )
+                        else if (primary != null)
                           Expanded(
                             child: FilledButton(
                               onPressed: c.busy || !(_sample || _can(primary!))
@@ -1355,6 +1386,38 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   /// Picking as a checklist while staff collect items; once the order has
   /// moved on, one line that can be opened.
+  static bool _recorded(JsonObject r) =>
+      r['HasOutcome'] == true || r['State'] == 'COMPLETE';
+
+  /// Items still without a picking result, for the main button.
+  int get _toPick => c.picking.where((r) => !_recorded(r)).length;
+
+  /// The usual case in one tap: every unit of this item was found.
+  Future<void> _pickAll(JsonObject row) async {
+    final lineId = row['OrderLineID']?.toString();
+    final version = row['Version'];
+    final ordered = (row['OrderedQuantity'] as num?)?.toInt() ?? 0;
+    if (lineId == null || version is! int || ordered <= 0) return;
+    HapticFeedback.selectionClick();
+    if (_sample) {
+      setState(() {
+        row['QuantityFound'] = ordered;
+        row['State'] = 'COMPLETE';
+        row['HasOutcome'] = true;
+      });
+      return;
+    }
+    final ok = await c.line(lineId, 'availability', {
+      'picked_quantity': ordered,
+      'unavailable_quantity': 0,
+      'outcome': 'FULLY_AVAILABLE',
+    }, version);
+    if (!mounted) return;
+    if (!ok) {
+      showVendorToast(context, 'Couldn\u2019t record that item. Try again.');
+    }
+  }
+
   List<Widget> _pickingSection(String status) {
     final working = const {
       'ACCEPTED',
@@ -1370,7 +1433,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final done = rows
         .where((r) => wanted(r) > 0 && found(r) >= wanted(r))
         .length;
-    final recorded = rows.where((r) => found(r) > 0).length;
+    final recorded = rows.where(_recorded).length;
     if (!working) {
       return [
         const SizedBox(height: 20),
@@ -1381,13 +1444,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(
               children: [
-                Icon(Icons.check_circle_rounded, color: _teal, size: 22),
+                Icon(
+                  recorded == 0
+                      ? Icons.info_outline_rounded
+                      : Icons.check_circle_rounded,
+                  color: recorded == 0 ? _amber : _teal,
+                  size: 22,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    recorded == 0 || done == rows.length
-                        ? 'Items picked'
-                        : '$done of ${rows.length} items recorded as picked',
+                    recorded == 0
+                        ? 'Packed without recording picks'
+                        : done == rows.length
+                        ? 'All ${rows.length} items picked'
+                        : '$done of ${rows.length} items picked in full',
                     style: _t(15, w: FontWeight.w600),
                   ),
                 ),
@@ -1408,6 +1479,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
     return [
       _label('Picking · $done of ${rows.length} items picked'),
+      Text(
+        'Tick each item as you find it. Tap the name if you found fewer.',
+        style: _t(13.5, c: _muted),
+      ),
+      const SizedBox(height: 4),
       for (final r in rows) _pickRow(r, found(r), wanted(r), editable: true),
     ];
   }
@@ -1425,60 +1501,84 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         .firstOrNull;
     final name = line?['item_name']?.toString() ?? 'Item';
     final complete = wanted > 0 && found >= wanted;
-    final short = found > 0 && !complete;
+    final short = !complete && _recorded(row);
     final open = editable && _openPick == id;
+    final box = AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        color: complete ? _teal : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: complete ? _teal : (short ? _amber : _muted),
+          width: 2,
+        ),
+      ),
+      child: complete
+          ? Icon(Icons.check_rounded, size: 18, color: _onTeal)
+          : short
+          ? Icon(Icons.remove_rounded, size: 18, color: _amber)
+          : null,
+    );
     return Column(
       children: [
-        InkWell(
-          onTap: editable
-              ? () => setState(() => _openPick = open ? null : id)
-              : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 11),
-            child: Row(
-              children: [
-                Icon(
-                  complete
-                      ? Icons.check_box_rounded
-                      : Icons.check_box_outline_blank_rounded,
-                  color: complete ? _teal : _muted,
-                  size: 24,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    '${wanted > 1 ? '$wanted× ' : ''}$name',
-                    style: _t(
-                      15,
-                      w: FontWeight.w600,
-                    ).copyWith(color: complete ? _muted : _ink),
-                  ),
-                ),
-                Text(
-                  complete
-                      ? 'Done'
-                      : short
-                      ? '$found of $wanted'
-                      : 'Pick $wanted',
-                  style: _t(
-                    14,
-                    w: FontWeight.w700,
-                    c: complete ? _green : (short ? _amber : _teal),
-                  ),
-                ),
-                if (editable) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    open
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    color: _muted,
-                    size: 20,
-                  ),
-                ],
-              ],
+        Row(
+          children: [
+            InkResponse(
+              onTap: editable && !complete && !c.busy
+                  ? () => _pickAll(row)
+                  : null,
+              radius: 24,
+              child: Padding(padding: const EdgeInsets.all(8), child: box),
             ),
-          ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: InkWell(
+                onTap: editable
+                    ? () => setState(() => _openPick = open ? null : id)
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${wanted > 1 ? '$wanted\u00d7 ' : ''}$name',
+                          style: _t(
+                            15,
+                            w: FontWeight.w600,
+                          ).copyWith(color: complete ? _muted : _ink),
+                        ),
+                      ),
+                      Text(
+                        complete
+                            ? 'Done'
+                            : short
+                            ? '$found of $wanted'
+                            : 'Pick $wanted',
+                        style: _t(
+                          14,
+                          w: FontWeight.w700,
+                          c: complete ? _green : (short ? _amber : _teal),
+                        ),
+                      ),
+                      if (editable) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          open
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          color: _muted,
+                          size: 20,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         if (open) _picking(row),
         Divider(height: 1, color: _rule),

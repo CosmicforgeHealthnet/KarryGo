@@ -164,6 +164,9 @@ func orderHTTPError(err error) error {
 	case errors.Is(err, ErrAwaitingProvider):
 		return apperrors.New(409, "waiting_for_rider",
 			"No rider has accepted this order yet. Start preparing once a rider is assigned.", err)
+	case errors.Is(err, ErrPickingIncomplete):
+		return apperrors.New(409, "picking_incomplete",
+			"Record every item as picked before packing this order.", err)
 	case errors.Is(err, ErrOrderConflict):
 		return apperrors.Conflict("This order cannot make that transition from its current state.", err)
 	case errors.Is(err, ErrNotAttributable):
@@ -530,6 +533,14 @@ func (h *Handler) advance(transition Transition) gin.HandlerFunc {
 			return
 		}
 
+		// A shop order is packed, or handed over as ready, only once every
+		// item has a recorded picking result.
+		if transition == TransitionPack || transition == TransitionReadyForPickup {
+			if err = h.service.PackingGate(c.Request.Context(), actor, c.Param("vendorOrderId")); err != nil {
+				httpx.RespondError(c, orderHTTPError(err))
+				return
+			}
+		}
 		vendorOrder, parent, err := h.service.Advance(
 			c.Request.Context(), actor, c.Param("vendorOrderId"),
 			transition, request.ReasonCode, version,
