@@ -1265,7 +1265,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           ),
                         )
                       else if (widget.runtime.chat case final hub?)
-                        OrderChatSection(hub: hub, vendorOrderId: widget.id)
+                        OrderChatSection(
+                          hub: hub,
+                          vendorOrderId: widget.id,
+                          fallbackPhotoUrl: order['customer_photo_url']
+                              ?.toString(),
+                        )
                       else if (customer.isNotEmpty)
                         _personRow(
                           customer,
@@ -1274,11 +1279,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         ),
                       // Where it goes: only when there is something to say.
                       if (pickup || area.isNotEmpty)
-                        _infoRow(
-                          pickup
+                        _personRow(
+                          pickup ? 'Customer pickup' : area,
+                          pickup ? 'They collect it from you' : 'Delivery area',
+                          icon: pickup
                               ? Icons.storefront_outlined
                               : Icons.location_on_outlined,
-                          pickup ? 'The customer collects it' : area,
                         ),
                       if (!pickup)
                         order['delivery_responsibility'] ==

@@ -11,6 +11,7 @@ class OrderChatSection extends StatelessWidget {
     super.key,
     required ChatHub this.hub,
     required this.vendorOrderId,
+    this.fallbackPhotoUrl,
   }) : previewName = null,
        previewPhoto = null,
        onPreview = null;
@@ -22,6 +23,7 @@ class OrderChatSection extends StatelessWidget {
     required VoidCallback this.onPreview,
     String? photoUrl,
   }) : hub = null,
+       fallbackPhotoUrl = null,
        vendorOrderId = '',
        previewName = name,
        previewPhoto = photoUrl;
@@ -29,6 +31,9 @@ class OrderChatSection extends StatelessWidget {
   final ChatHub? hub;
   final String vendorOrderId;
   final String? previewName, previewPhoto;
+
+  /// The order's own customer photo, used when the chat has none.
+  final String? fallbackPhotoUrl;
   final VoidCallback? onPreview;
 
   @override
@@ -55,7 +60,9 @@ class OrderChatSection extends StatelessWidget {
         final unread = hub.inbox?.unread[thread.conversationId] ?? 0;
         return _ContactRow(
           name: thread.displayName,
-          photoUrl: thread.counterpartPhotoUrl,
+          photoUrl: (thread.counterpartPhotoUrl ?? '').isNotEmpty
+              ? thread.counterpartPhotoUrl
+              : fallbackPhotoUrl,
           note: thread.open ? 'Customer' : 'Customer · chat closed',
           unread: unread,
           onMessage: () => Navigator.push(
