@@ -414,7 +414,12 @@ func (s *Service) ListForVendor(
 	if filter.Limit <= 0 || filter.Limit > defaultListLimit {
 		filter.Limit = defaultListLimit
 	}
-	return s.store.ListVendorOrders(ctx, actor.VendorID, scope, filter)
+	orders, err := s.store.ListVendorOrders(ctx, actor.VendorID, scope, filter)
+	if err != nil {
+		return nil, err
+	}
+	s.attachVendorContext(ctx, orders)
+	return orders, nil
 }
 
 // GetForVendor reads one of the acting vendor's own allocations.
@@ -440,7 +445,9 @@ func (s *Service) GetForVendor(
 	if err != nil {
 		return VendorOrder{}, err
 	}
-	return order, nil
+	orders := []VendorOrder{order}
+	s.attachVendorContext(ctx, orders)
+	return orders[0], nil
 }
 
 // Advance applies one vendor lifecycle command to one VendorOrder.

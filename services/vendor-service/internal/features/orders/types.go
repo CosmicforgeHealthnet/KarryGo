@@ -469,6 +469,10 @@ type OrderLine struct {
 	// display only. ImageURLs are customer read paths for the same refs.
 	MediaRefs []string `json:"media_refs,omitempty"`
 	ImageURLs []string `json:"image_urls,omitempty"`
+
+	// Options are the choices frozen with the line when the order was cut
+	// (size, extras), for the vendor's kitchen view. Vendor reads only.
+	Options json.RawMessage `json:"options,omitempty"`
 }
 
 // VendorOrder is one vendor/branch allocation with its own independent status,
@@ -548,6 +552,12 @@ type VendorOrder struct {
 	// (rider assigned, at the shop, on the way, delivered). It is populated
 	// only on customer order reads; see customer_views.go.
 	Delivery *CustomerDelivery `json:"delivery,omitempty"`
+
+	// CustomerFirstName and DeliveryArea let the kitchen see who an order is
+	// for and roughly where it goes, without the full address or phone.
+	// Vendor reads only; see vendor_context.go.
+	CustomerFirstName string `json:"customer_first_name,omitempty"`
+	DeliveryArea      string `json:"delivery_area,omitempty"`
 }
 
 // ParentOrder is one customer commerce purchase.
