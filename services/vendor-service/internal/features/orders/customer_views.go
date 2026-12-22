@@ -352,6 +352,8 @@ type CustomerRider struct {
 	FirstName     string `json:"first_name"`
 	ContactMasked string `json:"contact_masked,omitempty"`
 	Vehicle       string `json:"vehicle,omitempty"`
+	// PhotoURL is Dispatch's signed rider photo path, when the rider has one.
+	PhotoURL string `json:"photo_url,omitempty"`
 }
 
 type deliveryFact struct {
@@ -366,6 +368,18 @@ type deliveryRiderPayload struct {
 	FirstName     string `json:"providerFirstName"`
 	ContactMasked string `json:"providerContactMasked"`
 	Vehicle       string `json:"vehicleLabel"`
+	PhotoURL      string `json:"providerPhotoUrl"`
+}
+
+// riderPhotoPath keeps only Dispatch's own signed chat-photo path; anything
+// else in an event payload is dropped rather than shown.
+func riderPhotoPath(link string) string {
+	link = strings.TrimSpace(link)
+	// One unbroken token: no spaces, tabs or line breaks inside.
+	if strings.HasPrefix(link, "/api/v1/dispatch/chat-photos/") && len(strings.Fields(link)) == 1 {
+		return link
+	}
+	return ""
 }
 
 func deliveryRank(status string) int {
@@ -418,12 +432,12 @@ func deriveCustomerDelivery(order VendorOrder, facts []deliveryFact) *CustomerDe
 				view.AssignedAt = at(fact.OccurredAt)
 			}
 			if payload.FirstName != "" {
-				rider = &CustomerRider{FirstName: payload.FirstName, ContactMasked: payload.ContactMasked, Vehicle: payload.Vehicle}
+				rider = &CustomerRider{FirstName: payload.FirstName, ContactMasked: payload.ContactMasked, Vehicle: payload.Vehicle, PhotoURL: riderPhotoPath(payload.PhotoURL)}
 			}
 		case "PROVIDER_REASSIGNED":
 			if payload.FirstName != "" {
 				// A replacement rider has taken over.
-				rider = &CustomerRider{FirstName: payload.FirstName, ContactMasked: payload.ContactMasked, Vehicle: payload.Vehicle}
+				rider = &CustomerRider{FirstName: payload.FirstName, ContactMasked: payload.ContactMasked, Vehicle: payload.Vehicle, PhotoURL: riderPhotoPath(payload.PhotoURL)}
 				advance(DeliveryAssigned)
 			} else if deliveryRank(view.Status) < deliveryRank(DeliveryPickedUp) {
 				// The rider dropped out before pickup: the search starts over.

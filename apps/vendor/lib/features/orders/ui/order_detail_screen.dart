@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:karryam_chat/karryam_chat.dart' show ChatAvatar;
+
 import '../../delivery/ui/vendor_missions_screen.dart';
 import '../../chat/ui/order_chat_section.dart';
 import '../../readiness/ui/order_readiness_screen.dart';
@@ -668,6 +670,20 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     ),
   );
 
+  /// A person on the order: their photo (or initials) and a line.
+  Widget _personRow(String name, String? photo, String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        ChatAvatar(name: name, photoUrl: photo, size: 44),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(text, style: _t(15, w: FontWeight.w600)),
+        ),
+      ],
+    ),
+  );
+
   Widget _infoRow(IconData icon, String text, {String? trailing}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(
@@ -1201,8 +1217,25 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         ..._pickingSection(status),
                       // Who and how.
                       _label(pickup ? 'Pickup' : 'Delivery'),
-                      if (customer.isNotEmpty)
-                        _infoRow(Icons.person_outline_rounded, customer),
+                      // The customer, with Message and Call; sample orders
+                      // show the same row without a real chat behind it.
+                      if (_sample)
+                        OrderChatSection.preview(
+                          name: customer.isEmpty ? 'Customer' : customer,
+                          photoUrl: order['customer_photo_url']?.toString(),
+                          onPreview: () => showVendorToast(
+                            context,
+                            'Sample order. Chat isn’t available.',
+                          ),
+                        )
+                      else if (widget.runtime.chat case final hub?)
+                        OrderChatSection(hub: hub, vendorOrderId: widget.id)
+                      else if (customer.isNotEmpty)
+                        _personRow(
+                          customer,
+                          order['customer_photo_url']?.toString(),
+                          customer,
+                        ),
                       _infoRow(
                         pickup
                             ? Icons.storefront_outlined
@@ -1212,18 +1245,30 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                             : (area.isNotEmpty ? area : 'Delivery'),
                       ),
                       if (!pickup)
-                        _infoRow(
-                          Icons.two_wheeler_outlined,
-                          order['delivery_responsibility'] ==
-                                  'VENDOR_OWN_DELIVERY'
-                              ? 'Your own rider'
-                              : (rider['first_name'] ?? order['rider_name'])
-                                        ?.toString()
-                                        .isNotEmpty ==
-                                    true
-                              ? '${rider['first_name'] ?? order['rider_name']}${(rider['vehicle'] ?? '').toString().isEmpty ? '' : ' · ${rider['vehicle']}'}'
-                              : 'Karryam rider, not assigned yet',
-                        ),
+                        (rider['first_name']?.toString().isNotEmpty == true &&
+                                order['delivery_responsibility'] !=
+                                    'VENDOR_OWN_DELIVERY')
+                            ? _personRow(
+                                rider['first_name'].toString(),
+                                rider['photo_url']?.toString(),
+                                (rider['vehicle'] ?? '').toString().isEmpty
+                                    ? '${rider['first_name']} · your rider'
+                                    : '${rider['first_name']} · ${rider['vehicle']}',
+                              )
+                            : _infoRow(
+                                Icons.two_wheeler_outlined,
+                                order['delivery_responsibility'] ==
+                                        'VENDOR_OWN_DELIVERY'
+                                    ? 'Your own rider'
+                                    : _step(status) >= 3
+                                    ? 'Karryam rider · on the way'
+                                    : const {
+                                        'READY',
+                                        'READY_FOR_PICKUP',
+                                      }.contains(status)
+                                    ? 'Finding a Karryam rider'
+                                    : 'Karryam rider, booked when it’s ready',
+                              ),
                       if (order['cancel_reason_code']?.toString().isNotEmpty ==
                               true ||
                           order['rejection_reason']?.toString().isNotEmpty ==
@@ -1233,14 +1278,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           dashboardLabel(
                             order['rejection_reason'] ??
                                 order['cancel_reason_code'],
-                          ),
-                        ),
-                      if (widget.runtime.chat case final hub? when !_sample)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: OrderChatSection(
-                            hub: hub,
-                            vendorOrderId: widget.id,
                           ),
                         ),
                       // Quiet footer.

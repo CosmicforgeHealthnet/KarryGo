@@ -163,6 +163,7 @@ func New(cfg config.Config, db *pgxpool.Pool, redisClient *redis.Client, authSer
 		if links := ridechat.NewPhotoLinks(cfg.CommunicationSecret, db, opener); links != nil {
 			riderChat.Photos = links
 			ridechat.RegisterPhotos(engine, links)
+			dispatchcommercemission.RiderPhotoLink = links.Link
 		}
 	}
 	profile.StartSubscribers(context.Background(), redisClient, profileRepository)

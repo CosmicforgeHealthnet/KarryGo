@@ -229,6 +229,9 @@ class HomeSample {
         'version': 1,
         'created_at': at.toUtc().toIso8601String(),
         'customer_first_name': people[n % people.length],
+        'customer_photo_url':
+            'https://randomuser.me/api/portraits/${n.isEven ? 'women' : 'men'}/${(n * 7) % 90}.jpg',
+        'delivery_area': 'Lokoja',
         if (n % 6 == 0) 'fulfilment_mode': 'PICKUP',
         'lines': lines,
         ...extra,
@@ -348,10 +351,32 @@ class HomeSample {
           order(now.subtract(m(26)), 'READY', {
             'rider_name': 'Femi',
             'rider_eta_minutes': 3,
+            'delivery_responsibility': 'PLATFORM_LOGISTICS',
+            'delivery': {
+              'status': 'assigned',
+              'rider': {
+                'first_name': 'Femi',
+                'vehicle': 'Red Bajaj Boxer',
+                'photo_url': 'https://randomuser.me/api/portraits/men/75.jpg',
+              },
+            },
           }),
         )
         ..add(order(now.subtract(m(9)), 'ACCEPTED'))
-        ..add(order(now.subtract(m(41)), 'DELIVERING', {'rider_name': 'Musa'}))
+        ..add(
+          order(now.subtract(m(41)), 'DELIVERING', {
+            'rider_name': 'Musa',
+            'delivery_responsibility': 'PLATFORM_LOGISTICS',
+            'delivery': {
+              'status': 'picked_up',
+              'rider': {
+                'first_name': 'Musa',
+                'vehicle': 'Blue TVS Apache',
+                'photo_url': 'https://randomuser.me/api/portraits/men/41.jpg',
+              },
+            },
+          }),
+        )
         // Booked for later.
         ..add(
           order(now.subtract(m(50)), 'PAID', {

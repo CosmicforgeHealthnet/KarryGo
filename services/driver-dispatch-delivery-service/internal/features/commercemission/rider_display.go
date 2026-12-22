@@ -21,6 +21,11 @@ var riderDisplayStates = map[string]bool{
 // masked contact number and the vehicle they ride. It is the most Dispatch
 // shares about a rider with Vendor, and Vendor shows it only while the
 // delivery is active.
+// RiderPhotoLink is set at startup to the chat photo signer, so mission
+// events can carry the rider's signed photo link (the same one chat uses).
+// Nil, or an empty result, leaves the rider on initials.
+var RiderPhotoLink func(ctx context.Context, riderID string) string
+
 func riderDisplayTx(ctx context.Context, tx pgx.Tx, providerID string) (map[string]any, error) {
 	var fullName, phone string
 	err := tx.QueryRow(ctx, `SELECT COALESCE(full_name,''),COALESCE(phone,'') FROM providers WHERE id=$1::uuid`, providerID).Scan(&fullName, &phone)
@@ -46,6 +51,11 @@ func riderDisplayTx(ctx context.Context, tx pgx.Tx, providerID string) (map[stri
 	}
 	if vehicle := vehicleLabel(color, brand, model, plate); vehicle != "" {
 		display["vehicleLabel"] = vehicle
+	}
+	if RiderPhotoLink != nil {
+		if link := RiderPhotoLink(ctx, providerID); link != "" {
+			display["providerPhotoUrl"] = link
+		}
 	}
 	return display, nil
 }

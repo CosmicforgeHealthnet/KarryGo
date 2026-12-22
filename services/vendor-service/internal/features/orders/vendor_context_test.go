@@ -53,3 +53,15 @@ func TestAttachVendorContextWithoutDatabaseIsANoop(t *testing.T) {
 		t.Fatal("no store means no extra fields")
 	}
 }
+
+func TestRiderPhotoPathKeepsOnlyDispatchLinks(t *testing.T) {
+	good := "/api/v1/dispatch/chat-photos/abc?e=1&s=2"
+	if riderPhotoPath(good) != good {
+		t.Fatal("a Dispatch signed link must pass")
+	}
+	for _, bad := range []string{"https://evil.example/x.png", "/api/v1/other", "", "/api/v1/dispatch/chat-photos/a b"} {
+		if riderPhotoPath(bad) != "" {
+			t.Fatalf("%q must be dropped", bad)
+		}
+	}
+}

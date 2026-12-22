@@ -447,7 +447,18 @@ func (s *Service) GetForVendor(
 	}
 	orders := []VendorOrder{order}
 	s.attachVendorContext(ctx, orders)
-	return orders[0], nil
+	order = orders[0]
+	// One order open: worth a lookup for the customer's public photo. A
+	// failed lookup only costs the photo.
+	if s.reviewers != nil && order.CustomerID != "" {
+		if name, photo, lookupErr := s.reviewers.Reviewer(ctx, order.CustomerID); lookupErr == nil {
+			order.CustomerPhotoURL = photo
+			if order.CustomerFirstName == "" {
+				order.CustomerFirstName = name
+			}
+		}
+	}
+	return order, nil
 }
 
 // Advance applies one vendor lifecycle command to one VendorOrder.

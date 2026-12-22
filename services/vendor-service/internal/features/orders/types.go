@@ -558,6 +558,9 @@ type VendorOrder struct {
 	// Vendor reads only; see vendor_context.go.
 	CustomerFirstName string `json:"customer_first_name,omitempty"`
 	DeliveryArea      string `json:"delivery_area,omitempty"`
+	// CustomerPhotoURL is the customer's public profile photo, on the
+	// single-order read only.
+	CustomerPhotoURL string `json:"customer_photo_url,omitempty"`
 }
 
 // ParentOrder is one customer commerce purchase.
