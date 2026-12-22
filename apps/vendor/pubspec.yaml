@@ -29,7 +29,6 @@ flutter:
     - assets/branding/
     - assets/onboarding/
     - assets/catalogue/
-    - assets/empty/
   fonts:
     - family: Inter
       fonts:

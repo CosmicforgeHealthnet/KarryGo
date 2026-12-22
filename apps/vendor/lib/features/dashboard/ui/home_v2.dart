@@ -3365,7 +3365,7 @@ class V2NewOrderCard extends StatelessWidget {
                           children: [
                             Icon(
                               Icons.bolt_rounded,
-                              size: 14,
+                              size: 16,
                               color: l.dark
                                   ? const Color(0xFF06201D)
                                   : Colors.white,
@@ -3981,7 +3981,7 @@ class V2ActiveOrderCard extends StatelessWidget {
                                   pickup
                                       ? Icons.storefront_outlined
                                       : Icons.delivery_dining_outlined,
-                                  size: 15,
+                                  size: 18,
                                   color: l.muted,
                                 ),
                                 const SizedBox(width: 5),
@@ -4016,7 +4016,7 @@ class V2ActiveOrderCard extends StatelessWidget {
                                 : cooking
                                 ? Icons.timer_outlined
                                 : Icons.two_wheeler_outlined,
-                            size: 17,
+                            size: 20,
                             color: late ? l.amber : l.green,
                           ),
                           const SizedBox(width: 6),
@@ -4259,14 +4259,14 @@ class V2OrdersEmpty extends StatelessWidget {
                 Image.asset(image!, width: 176, height: 176)
               else
                 Container(
-                  width: 88,
-                  height: 88,
+                  width: 104,
+                  height: 104,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: l.tint,
                     shape: BoxShape.circle,
                   ),
-                  child: VendorIcon(icon, size: 44, weight: 2),
+                  child: VendorIcon(icon, size: 54, weight: 2),
                 ),
               const SizedBox(height: 20),
               Text(

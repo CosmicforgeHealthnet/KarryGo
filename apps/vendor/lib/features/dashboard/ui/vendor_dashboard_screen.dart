@@ -1539,13 +1539,19 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             }),
             icon: VendorIcon(
               _searching ? VendorSymbol.close : VendorSymbol.search,
+              size: 27,
+              weight: 1.8,
             ),
           ),
           if (!history_)
             IconButton(
               tooltip: 'Order history',
               onPressed: () => setState(() => _filter = 'History'),
-              icon: const VendorIcon(VendorSymbol.history),
+              icon: const VendorIcon(
+                VendorSymbol.history,
+                size: 27,
+                weight: 1.8,
+              ),
             ),
         ],
       ),
@@ -1559,7 +1565,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             hintText: 'Dish, customer or order code',
             prefixIcon: const Padding(
               padding: EdgeInsets.all(12),
-              child: VendorIcon(VendorSymbol.search, size: 20),
+              child: VendorIcon(VendorSymbol.search, size: 22),
             ),
             filled: true,
             fillColor: dark ? const Color(0xFF202124) : Colors.white,
@@ -1636,8 +1642,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                       )
                     : _homeOrders.isEmpty
                     ? V2OrdersEmpty(
-                        icon: VendorSymbol.success,
-                        image: 'assets/empty/all-caught-up.png',
+                        icon: VendorSymbol.bell,
                         title: 'Waiting for your first order',
                         message:
                             'It shows here with a sound the moment a customer orders.',
