@@ -814,16 +814,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           Row(
             children: [
               for (var i = 0; i < labels.length; i++) ...[
+                // Done: a tick. Now: a ring. Next: a quiet dot.
                 Container(
-                  width: i == step ? 14 : 10,
-                  height: i == step ? 14 : 10,
+                  width: i < step ? 18 : (i == step ? 16 : 10),
+                  height: i < step ? 18 : (i == step ? 16 : 10),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: i < step ? _teal : (i == step ? _onTeal : _rule),
                     border: i == step
-                        ? Border.all(color: _teal, width: 3.5)
+                        ? Border.all(color: _teal, width: 4)
                         : null,
                   ),
+                  child: i < step
+                      ? Icon(Icons.check_rounded, size: 13, color: _onTeal)
+                      : null,
                 ),
                 if (i < labels.length - 1)
                   Expanded(
@@ -1172,21 +1177,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         order['vendor_payable_minor'],
                         strong: true,
                       ),
-                      if (shop && !_sample) ...[
-                        _label('Picking'),
-                        if (c.pickingError != null)
-                          Text(
-                            'Picking isn’t available right now.',
-                            style: _t(14, c: _muted),
-                          )
-                        else if (c.picking.isEmpty)
-                          Text(
-                            'Nothing to pick for this order.',
-                            style: _t(14, c: _muted),
-                          )
-                        else
-                          for (final row in c.picking) _picking(row),
-                      ],
+                      if (shop && !_sample && c.picking.isNotEmpty)
+                        ..._pickingSection(status),
                       // Who and how.
                       _label(pickup ? 'Pickup' : 'Delivery'),
                       if (customer.isNotEmpty)
@@ -1339,6 +1331,145 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   bool _can(OrderAction action) =>
       c.can('/api/v1/vendor/commerce/orders/{vendorOrderId}/${action.route}');
+
+  /// Which picking row is open for its extra controls, and whether the
+  /// finished checklist is unfolded.
+  String? _openPick;
+  bool _pickedOpen = false;
+
+  /// Picking as a checklist while staff collect items; once the order has
+  /// moved on, one line that can be opened.
+  List<Widget> _pickingSection(String status) {
+    final working = const {
+      'ACCEPTED',
+      'PREPARING',
+      'PICKING',
+      'PACKING',
+      'SUBSTITUTION_REQUIRED',
+      'AWAITING_CUSTOMER',
+    }.contains(status);
+    int found(JsonObject r) => (r['QuantityFound'] as num?)?.toInt() ?? 0;
+    int wanted(JsonObject r) => (r['OrderedQuantity'] as num?)?.toInt() ?? 0;
+    final rows = c.picking;
+    final done = rows
+        .where((r) => wanted(r) > 0 && found(r) >= wanted(r))
+        .length;
+    final recorded = rows.where((r) => found(r) > 0).length;
+    if (!working) {
+      return [
+        const SizedBox(height: 20),
+        InkWell(
+          onTap: () => setState(() => _pickedOpen = !_pickedOpen),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle_rounded, color: _teal, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    recorded == 0 || done == rows.length
+                        ? 'Items picked'
+                        : '$done of ${rows.length} items recorded as picked',
+                    style: _t(15, w: FontWeight.w600),
+                  ),
+                ),
+                Icon(
+                  _pickedOpen
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  color: _muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_pickedOpen)
+          for (final r in rows)
+            _pickRow(r, found(r), wanted(r), editable: false),
+      ];
+    }
+    return [
+      _label('Picking · $done of ${rows.length} items picked'),
+      for (final r in rows) _pickRow(r, found(r), wanted(r), editable: true),
+    ];
+  }
+
+  Widget _pickRow(
+    JsonObject row,
+    int found,
+    int wanted, {
+    required bool editable,
+  }) {
+    final id = row['OrderLineID']?.toString() ?? '';
+    final line = (c.order!['lines'] as List? ?? [])
+        .map(jsonObject)
+        .where((l) => l['id'] == row['OrderLineID'])
+        .firstOrNull;
+    final name = line?['item_name']?.toString() ?? 'Item';
+    final complete = wanted > 0 && found >= wanted;
+    final short = found > 0 && !complete;
+    final open = editable && _openPick == id;
+    return Column(
+      children: [
+        InkWell(
+          onTap: editable
+              ? () => setState(() => _openPick = open ? null : id)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            child: Row(
+              children: [
+                Icon(
+                  complete
+                      ? Icons.check_box_rounded
+                      : Icons.check_box_outline_blank_rounded,
+                  color: complete ? _teal : _muted,
+                  size: 24,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    '${wanted > 1 ? '$wanted× ' : ''}$name',
+                    style: _t(
+                      15,
+                      w: FontWeight.w600,
+                    ).copyWith(color: complete ? _muted : _ink),
+                  ),
+                ),
+                Text(
+                  complete
+                      ? 'Done'
+                      : short
+                      ? '$found of $wanted'
+                      : 'Pick $wanted',
+                  style: _t(
+                    14,
+                    w: FontWeight.w700,
+                    c: complete ? _green : (short ? _amber : _teal),
+                  ),
+                ),
+                if (editable) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    open
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    color: _muted,
+                    size: 20,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (open) _picking(row),
+        Divider(height: 1, color: _rule),
+      ],
+    );
+  }
+
   Widget _picking(JsonObject row) {
     final line = (c.order!['lines'] as List? ?? [])
         .map(jsonObject)
@@ -1353,11 +1484,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     ].contains(c.order!['status']);
     return _card([
       Text(
-        line?['item_name']?.toString() ?? row['OrderLineID']?.toString() ?? '',
-        style: const TextStyle(fontWeight: FontWeight.w700),
+        'Found ${row['QuantityFound'] ?? 0} of ${row['OrderedQuantity'] ?? 0}',
+        style: const TextStyle(fontWeight: FontWeight.w600),
       ),
-      const SizedBox(height: 8),
-      Text('${row['QuantityFound']} found / ${row['OrderedQuantity']} ordered'),
       if (row['QuantityFound'] is int &&
           row['OrderedQuantity'] is int &&
           (row['OrderedQuantity'] as int) > 0)
@@ -1403,7 +1532,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
-            'Replacement policy: ${dashboardLabel(row['SubstitutionPolicy'])}',
+            'If unavailable: ${dashboardLabel(row['SubstitutionPolicy'])}',
             style: const TextStyle(fontSize: 12),
           ),
         ),
