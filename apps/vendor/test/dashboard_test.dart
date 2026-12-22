@@ -192,7 +192,7 @@ void main() {
     await tab('Home');
 
     await tab('Orders');
-    await tester.tap(find.text('#demo-order-1048'));
+    await tester.tap(find.textContaining('Jollof rice meal').first);
     await flush(tester);
     expect(find.text('Order details'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);

@@ -120,7 +120,23 @@ class HomeSample {
     final now = DateTime.now();
     final day = DateTime(now.year, now.month, now.day);
     var n = 0;
-    JsonObject order(DateTime at, String status) {
+    const people = [
+      'Adaeze',
+      'Tunde',
+      'Bisi',
+      'Chidi',
+      'Amaka',
+      'Femi',
+      'Zainab',
+      'Emeka',
+      'Kemi',
+      'Musa',
+    ];
+    JsonObject order(
+      DateTime at,
+      String status, [
+      Map<String, dynamic> extra = const {},
+    ]) {
       n++;
       final lines = [
         for (var i = 0; i < 1 + rnd.nextInt(3); i++)
@@ -153,7 +169,10 @@ class HomeSample {
         'fulfilment_mode': 'DELIVERY',
         'version': 1,
         'created_at': at.toUtc().toIso8601String(),
+        'customer_first_name': people[n % people.length],
+        if (n % 6 == 0) 'fulfilment_mode': 'PICKUP',
         'lines': lines,
+        ...extra,
       };
     }
 
@@ -178,7 +197,7 @@ class HomeSample {
       final date = day.subtract(Duration(days: d));
       final count = busy ? 18 + rnd.nextInt(10) : 6 + rnd.nextInt(5);
       for (final at in times(date, count, date.add(const Duration(days: 1)))) {
-        out.add(order(at, 'DELIVERED'));
+        out.add(order(at, n % 9 == 4 ? 'CANCELLED' : 'DELIVERED'));
       }
     }
     // Today so far, finished.
@@ -194,11 +213,49 @@ class HomeSample {
         ..add(order(now.subtract(m(6)), 'SENT_TO_VENDOR'))
         ..add(order(now.subtract(m(12)), 'PREPARING'))
         ..add(order(now.subtract(m(19)), 'PREPARING'))
-        ..add(order(now.subtract(m(26)), 'READY'))
+        ..add(
+          order(now.subtract(m(26)), 'READY', {
+            'rider_name': 'Femi',
+            'rider_eta_minutes': 3,
+          }),
+        )
+        ..add(order(now.subtract(m(9)), 'ACCEPTED'))
+        ..add(order(now.subtract(m(41)), 'DELIVERING', {'rider_name': 'Musa'}))
+        // Booked for later.
+        ..add(
+          order(now.subtract(m(50)), 'PAID', {
+            'scheduled_for': now
+                .add(const Duration(hours: 5))
+                .toUtc()
+                .toIso8601String(),
+          }),
+        )
+        ..add(
+          order(now.subtract(m(90)), 'PAID', {
+            'scheduled_for': DateTime(
+              now.year,
+              now.month,
+              now.day + 1,
+              12,
+              30,
+            ).toUtc().toIso8601String(),
+          }),
+        )
         // One left unfinished from yesterday, for checking.
         ..add(order(now.subtract(const Duration(hours: 30)), 'PREPARING'));
     } else {
-      out.add(order(now.subtract(m(15)), 'PREPARING'));
+      out
+        ..add(order(now.subtract(m(15)), 'PREPARING'))
+        ..add(
+          order(now.subtract(m(30)), 'PAID', {
+            'scheduled_for': DateTime(
+              now.year,
+              now.month,
+              now.day + 1,
+              13,
+            ).toUtc().toIso8601String(),
+          }),
+        );
     }
     return out
       ..sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));

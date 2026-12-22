@@ -115,7 +115,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ),
     ),
   );
-  String _filter = 'All';
+  String _filter = 'Active';
   String _catalogueType = 'Food';
   @override
   void initState() {
@@ -437,31 +437,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           children: children,
         ),
       );
-  Widget _heading(String title, String caption) => Padding(
-    padding: const EdgeInsets.only(bottom: 24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 30,
-            height: 1.08,
-            letterSpacing: -1.7,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          caption,
-          style: TextStyle(
-            color: KarryamColors.indigo.forInk(context),
-            height: 1.6,
-          ),
-        ),
-      ],
-    ),
-  );
   Widget _notice(
     String title,
     String text,
@@ -1288,243 +1263,341 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     }
   }
 
-  List<Widget> _orders() {
-    final allowed = switch (_filter) {
-      'Incoming' => DashboardController.incoming,
-      'In progress' => DashboardController.working,
-      'Ready' => DashboardController.ready,
-      'Delivery' => {'HANDED_OVER', 'PICKED_UP', 'DELIVERING', 'DELIVERED'},
-      'Completed' => {'COMPLETED'},
-      'Cancelled' => {'CANCELLED', 'REJECTED'},
-      _ => <String>{},
-    };
-    final orders = _filter == 'Scheduled'
-        ? (c.orders.where(orderWaitingForSlot).toList()..sort(
-            (a, b) => orderScheduledFor(a)!.compareTo(orderScheduledFor(b)!),
-          ))
-        : c.orders
-              .where(
-                (order) =>
-                    (allowed.isEmpty || allowed.contains(order['status'])) &&
-                    (_filter != 'Incoming' || !orderWaitingForSlot(order)),
-              )
-              .toList();
-    return [
-      _heading(
-        'Orders',
-        '${c.branch?['display_name'] ?? 'Selected branch'} / Latest 50 orders',
-      ),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final filter in [
-              'All',
-              'Incoming',
-              'Scheduled',
-              'In progress',
-              'Ready',
-              'Delivery',
-              'Completed',
-              'Cancelled',
-            ])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(filter),
-                  selected: _filter == filter,
-                  showCheckmark: false,
-                  selectedColor: Color(0xFFE0F8F1).forSurface(context),
-                  backgroundColor: Colors.white.forSurface(context),
-                  side: BorderSide(
-                    color:
-                        (_filter == filter
-                                ? KarryamColors.teal.withValues(alpha: .4)
-                                : const Color(0xFFE1E9E4))
-                            .forOutline(context),
-                  ),
-                  labelStyle: TextStyle(
-                    color:
-                        (_filter == filter
-                                ? KarryamColors.tealInk
-                                : KarryamColors.indigo)
-                            .forInk(context),
-                    fontWeight: FontWeight.w700,
-                  ),
-                  onSelected: (_) => setState(() => _filter = filter),
-                ),
-              ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 20),
-      _resource(
-        'orders',
-        orders.isEmpty
-            ? _notice(
-                c.awaitingActivation
-                    ? 'Ordering opens after activation'
-                    : _filter == 'All'
-                    ? 'No orders yet'
-                    : 'No ${_filter.toLowerCase()} orders',
-                c.awaitingActivation
-                    ? 'Your business is not active yet. Prepare your catalogue and track verification while you wait.'
-                    : _filter == 'All'
-                    ? 'Orders for this branch will appear here when they arrive.'
-                    : _filter == 'Scheduled'
-                    ? 'Orders customers booked for later show here. Each one moves to Incoming an hour before its delivery time.'
-                    : 'There are no orders in this view. Check the full queue for other orders.',
-                Icons.receipt_long_outlined,
-                story: _filter == 'All'
-                    ? EmptyStory.orders
-                    : EmptyStory.filtered,
-                action: c.awaitingActivation
-                    ? 'Track verification'
-                    : _filter == 'All'
-                    ? 'Refresh orders'
-                    : 'Show all orders',
-                retry: c.awaitingActivation
-                    ? _setup
-                    : _filter == 'All'
-                    ? _refresh
-                    : () => setState(() => _filter = 'All'),
-              )
-            : Column(children: [for (final order in orders) _order(order)]),
-      ),
-    ];
-  }
+  String _historyFilter = 'All';
+  String _orderSearch = '';
+  bool _searching = false;
 
-  Widget _order(JsonObject order) {
-    final id = order['vendor_order_id']?.toString() ?? '';
-    final short = id.length > 20 ? id.substring(id.length - 8) : id;
-    final color = _orderColor(order['status']);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: Colors.white.forSurface(context),
-        borderRadius: BorderRadius.circular(22),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: () => _orderDetails(id),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
+  List<Widget> _orders() {
+    final view = const {'Scheduled', 'History'}.contains(_filter)
+        ? _filter
+        : 'Active';
+    final q = _orderSearch.trim().toLowerCase();
+    bool hit(JsonObject o) =>
+        q.isEmpty ||
+        [
+          o['vendor_order_id'],
+          o['customer_first_name'],
+          for (final line in (o['lines'] as List? ?? const []))
+            jsonObject(line)['item_name'],
+        ].any((v) => '${v ?? ''}'.toLowerCase().contains(q));
+    final orders = _homeOrders.where(hit).toList();
+    final catalogue = [...c.foodEntries, ...c.shopEntries];
+    const riding = {'PICKED_UP', 'HANDED_OVER', 'DELIVERING'};
+    final fresh = orders
+        .where(
+          (o) =>
+              DashboardController.incoming.contains(o['status']) &&
+              !orderWaitingForSlot(o),
+        )
+        .toList();
+    final scheduled = orders.where(orderWaitingForSlot).toList()
+      ..sort((a, b) => orderScheduledFor(a)!.compareTo(orderScheduledFor(b)!));
+    final live = orders
+        .where(
+          (o) =>
+              !DashboardController.incoming.contains(o['status']) &&
+              !_finished.contains(o['status']),
+        )
+        .toList();
+    final cooking = live
+        .where(
+          (o) =>
+              DashboardController.working.contains(o['status']) && !_overdue(o),
+        )
+        .toList();
+    final ready = live
+        .where(
+          (o) =>
+              DashboardController.ready.contains(o['status']) && !_overdue(o),
+        )
+        .toList();
+    final onRoad = live
+        .where((o) => riding.contains(o['status']) && !_overdue(o))
+        .toList();
+    final stuck = live.where(_overdue).toList();
+    const gone = {'CANCELLED', 'REJECTED', 'FAILED', 'EXPIRED', 'REFUNDED'};
+    final history =
+        orders
+            .where(
+              (o) =>
+                  _finished.contains(o['status']) &&
+                  (_historyFilter == 'All' ||
+                      (_historyFilter == 'Cancelled') ==
+                          gone.contains(o['status'])),
+            )
+            .toList()
+          ..sort(
+            (a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'),
+          );
+    final activeCount =
+        fresh.length +
+        cooking.length +
+        ready.length +
+        onRoad.length +
+        stuck.length;
+    final closed = V2OpenCardState.openFor(c.branchId) == false;
+
+    void open(String id, {String? start}) =>
+        unawaited(_orderDetails(id, start: start));
+    Widget card(JsonObject o) => V2ArriveIn(
+      key: ValueKey('order-${o['vendor_order_id']}'),
+      child: V2ActiveOrderCard(
+        runtime: widget.runtime,
+        order: o,
+        catalogue: catalogue,
+        onOpen: () => open(o['vendor_order_id'].toString()),
+        onStep: (route) => open(o['vendor_order_id'].toString(), start: route),
+      ),
+    );
+
+    // History, one block per day.
+    String dayLabel(DateTime d) {
+      final now = DateTime.now();
+      final days = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).difference(DateTime(d.year, d.month, d.day)).inDays;
+      if (days == 0) return 'Today';
+      if (days == 1) return 'Yesterday';
+      const w = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const m = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      return '${w[d.weekday - 1]} ${d.day} ${m[d.month - 1]}';
+    }
+
+    final byDay = <String, List<JsonObject>>{};
+    for (final o in history) {
+      final at = DateTime.tryParse('${o['created_at']}')?.toLocal();
+      byDay.putIfAbsent(at == null ? 'Earlier' : dayLabel(at), () => []).add(o);
+    }
+
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
+    final muted = dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
+
+    return [
+      // Title, branch and search.
+      Row(
+        children: [
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Color(0xFFE7F8F3).forSurface(context),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        order['domain'] == 'SHOP'
-                            ? Icons.shopping_bag_outlined
-                            : Icons.restaurant_rounded,
-                        color: KarryamColors.tealInk.forInk(context),
-                        size: 21,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '#$short',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${dashboardLabel(order['domain'])} / ${dashboardLabel(order['fulfilment_mode'])}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: KarryamColors.indigo.forInk(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: KarryamColors.tealInk.forInk(context),
-                      size: 21,
-                    ),
-                  ],
+                Text(
+                  'Orders',
+                  style: TextStyle(
+                    fontSize: 28,
+                    height: 1.1,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.8,
+                    color: ink,
+                  ),
                 ),
-                const SizedBox(height: 16),
-                Divider(
-                  height: 1,
-                  color: Color(0xFFEDF1ED).forOutline(context),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (color.withValues(
-                              alpha: .08,
-                            )).forSurface(context),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            orderWaitingForSlot(order)
-                                ? 'Scheduled · ${scheduleTimeLabel(orderScheduledFor(order)!)}'
-                                : dashboardLabel(order['status']),
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: (color).forInk(context),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            'Vendor payable',
-                            style: TextStyle(
-                              fontSize: 9,
-                              color: KarryamColors.indigo.forInk(context),
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            dashboardMoney(
-                              order['vendor_payable_minor'],
-                              order['currency'],
-                            ),
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 4),
+                Text(
+                  c.branch?['display_name']?.toString() ?? 'Selected branch',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13.5, color: muted),
                 ),
               ],
             ),
           ),
+          IconButton(
+            tooltip: _searching ? 'Close search' : 'Search orders',
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) _orderSearch = '';
+            }),
+            icon: Icon(
+              _searching ? Icons.close_rounded : Icons.search_rounded,
+              color: ink,
+            ),
+          ),
+        ],
+      ),
+      if (_searching) ...[
+        const SizedBox(height: 12),
+        TextField(
+          autofocus: true,
+          onChanged: (v) => setState(() => _orderSearch = v),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: 'Search by dish, customer or order code',
+            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            filled: true,
+            fillColor: dark ? const Color(0xFF202124) : Colors.white,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(
+                color: dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8),
+              ),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(
+                color: dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8),
+              ),
+            ),
+          ),
+        ),
+      ],
+      const SizedBox(height: 16),
+      V2OrderViews(
+        value: view,
+        counts: {'Active': activeCount, 'Scheduled': scheduled.length},
+        onChanged: (v) => setState(() => _filter = v),
+      ),
+      _resource(
+        'orders',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (view == 'Active') ...[
+              if (closed)
+                V2OrdersNote(
+                  'You’re closed, so new orders won’t come in.',
+                  action: 'Open',
+                  onAction: () {
+                    _select(0);
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _status.currentState?.openSheet(),
+                    );
+                  },
+                ),
+              if (activeCount == 0)
+                V2OrdersEmpty(
+                  icon: q.isEmpty
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.search_off_rounded,
+                  title: q.isEmpty ? 'You’re all caught up' : 'No matches',
+                  message: q.isEmpty
+                      ? 'New orders will show here the moment they come in.'
+                      : 'No active order matches “$_orderSearch”.',
+                )
+              else ...[
+                if (fresh.isNotEmpty) ...[
+                  V2GroupTitle(
+                    'New',
+                    count: fresh.length,
+                    note: 'Accept to start',
+                  ),
+                  for (final o in fresh)
+                    V2ArriveIn(
+                      key: ValueKey('new-${o['vendor_order_id']}'),
+                      child: V2NewOrderCard(
+                        runtime: widget.runtime,
+                        order: o,
+                        catalogue: catalogue,
+                        onOpen: () => open(o['vendor_order_id'].toString()),
+                        onAccept: () => open(
+                          o['vendor_order_id'].toString(),
+                          start: 'accept',
+                        ),
+                        onDecline: () => open(
+                          o['vendor_order_id'].toString(),
+                          start: 'reject',
+                        ),
+                      ),
+                    ),
+                ],
+                if (ready.isNotEmpty) ...[
+                  V2GroupTitle('Ready', count: ready.length),
+                  for (final o in ready) card(o),
+                ],
+                if (cooking.isNotEmpty) ...[
+                  V2GroupTitle('Preparing', count: cooking.length),
+                  for (final o in cooking) card(o),
+                ],
+                if (onRoad.isNotEmpty) ...[
+                  V2GroupTitle('With rider', count: onRoad.length),
+                  for (final o in onRoad) card(o),
+                ],
+                if (stuck.isNotEmpty) ...[
+                  V2GroupTitle(
+                    'Needs checking',
+                    count: stuck.length,
+                    note: 'Over a day old',
+                  ),
+                  for (final o in stuck) card(o),
+                ],
+              ],
+            ],
+            if (view == 'Scheduled') ...[
+              if (scheduled.isEmpty)
+                V2OrdersEmpty(
+                  icon: Icons.event_available_outlined,
+                  title: q.isEmpty ? 'No scheduled orders' : 'No matches',
+                  message: q.isEmpty
+                      ? 'Orders customers book for later show here. Each one moves to Active an hour before it’s due.'
+                      : 'No scheduled order matches “$_orderSearch”.',
+                )
+              else ...[
+                const SizedBox(height: 6),
+                for (final o in scheduled)
+                  V2ActiveOrderCard(
+                    runtime: widget.runtime,
+                    order: o,
+                    catalogue: catalogue,
+                    scheduled: true,
+                    onOpen: () => open(o['vendor_order_id'].toString()),
+                  ),
+              ],
+            ],
+            if (view == 'History') ...[
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final f in const ['All', 'Delivered', 'Cancelled'])
+                    ChoiceChip(
+                      label: Text(f),
+                      selected: _historyFilter == f,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _historyFilter = f),
+                    ),
+                ],
+              ),
+              if (history.isEmpty)
+                V2OrdersEmpty(
+                  icon: Icons.receipt_long_outlined,
+                  title: q.isNotEmpty
+                      ? 'No matches'
+                      : _historyFilter == 'All'
+                      ? 'No orders yet'
+                      : 'No ${_historyFilter.toLowerCase()} orders',
+                  message: q.isNotEmpty
+                      ? 'No past order matches “$_orderSearch”.'
+                      : 'Finished orders will be listed here by day.',
+                )
+              else
+                for (final day in byDay.entries)
+                  V2HistoryDay(
+                    runtime: widget.runtime,
+                    label: day.key,
+                    orders: day.value,
+                    catalogue: catalogue,
+                    onOpen: open,
+                  ),
+            ],
+          ],
         ),
       ),
-    );
+    ];
   }
 
   Future<void> _activity() => showModalBottomSheet<void>(
@@ -1566,7 +1639,15 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                     )
                   : Column(
                       children: [
-                        for (final order in c.orders.take(10)) _order(order),
+                        for (final order in c.orders.take(10))
+                          V2OrderRow(
+                            runtime: widget.runtime,
+                            order: order,
+                            catalogue: [...c.foodEntries, ...c.shopEntries],
+                            onOpen: () => _orderDetails(
+                              order['vendor_order_id'].toString(),
+                            ),
+                          ),
                       ],
                     ),
             ),
@@ -1829,29 +1910,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     ),
   ];
 }
-
-Color _orderColor(Object? status) =>
-    ['CANCELLED', 'REJECTED', 'SUSPENDED', 'FAILED'].contains(status)
-    ? KarryamColors.error
-    : [
-        'ACTIVE',
-        'COMPLETED',
-        'READY',
-        'READY_FOR_PICKUP',
-        'VERIFIED',
-      ].contains(status)
-    ? KarryamColors.tealInk
-    : [
-        'PREPARING',
-        'PICKING',
-        'PACKING',
-        'AWAITING_CUSTOMER',
-        'SUBSTITUTION_REQUIRED',
-      ].contains(status)
-    ? const Color(0xFF986000)
-    : ['PAID', 'SENT_TO_VENDOR', 'ACCEPTED', 'DELIVERING'].contains(status)
-    ? const Color(0xFF2457A6)
-    : KarryamColors.indigo;
 
 class _LoadingBlock extends StatelessWidget {
   const _LoadingBlock();

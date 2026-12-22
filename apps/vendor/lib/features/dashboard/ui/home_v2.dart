@@ -12,7 +12,9 @@ import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/branch_settings_screen.dart';
 import 'home_sample.dart';
 import '../state/catalogue_entries.dart';
-import 'dashboard_format.dart' show dashboardLabel;
+import '../state/dashboard_controller.dart' show DashboardController;
+import 'dashboard_format.dart'
+    show dashboardLabel, orderScheduledFor, scheduleTimeLabel;
 import 'home_sections.dart' show homeNaira;
 
 /// The home screen's colours, read from the app theme so light and dark
@@ -315,6 +317,15 @@ class V2OpenCardState extends State<V2OpenCard> {
   /// The last status read per branch, so the pill shows it at once when the
   /// screen comes back. Only successful reads are kept.
   static final _known = <String, JsonObject>{};
+
+  /// Whether a branch is taking orders, from the last status read; null
+  /// when it has not been read yet.
+  static bool? openFor(Object? branchId) {
+    final r = _known['$branchId'];
+    if (r == null) return null;
+    return r.isEmpty || r['accepting_new_orders'] == true;
+  }
+
   JsonObject? _record;
   bool _failed = false, _saving = false;
   Timer? _retry;
@@ -3690,5 +3701,636 @@ class V2Rule extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 20),
     child: Divider(height: 1, color: _Look(context).line),
+  );
+}
+
+// ===================== Orders tab =====================
+
+/// Active, Scheduled or History, as one calm segmented switch with counts.
+class V2OrderViews extends StatelessWidget {
+  const V2OrderViews({
+    super.key,
+    required this.value,
+    required this.counts,
+    required this.onChanged,
+  });
+  final String value;
+  final Map<String, int> counts;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: l.dark ? l.scheme.surfaceContainer : const Color(0xFFEDF1F2),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          for (final view in const ['Active', 'Scheduled', 'History'])
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(view),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: value == view ? l.card : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                    boxShadow: value == view && !l.dark
+                        ? const [
+                            BoxShadow(
+                              color: Color(0x14000000),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          view,
+                          style: l.text(
+                            14,
+                            weight: value == view
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: value == view ? l.ink : l.muted,
+                          ),
+                        ),
+                        if ((counts[view] ?? 0) > 0) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: value == view ? l.green : l.line,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              '${counts[view]}',
+                              style: l.text(
+                                11.5,
+                                weight: FontWeight.w700,
+                                color: value == view
+                                    ? (l.dark
+                                          ? const Color(0xFF06201D)
+                                          : Colors.white)
+                                    : l.muted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A small group heading inside a view: "Preparing  3", with an optional
+/// quiet note on the right.
+class V2GroupTitle extends StatelessWidget {
+  const V2GroupTitle(this.title, {super.key, this.count, this.note});
+  final String title;
+  final int? count;
+  final String? note;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 22, bottom: 10),
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: l
+                  .text(16, weight: FontWeight.w700)
+                  .copyWith(letterSpacing: -.2),
+            ),
+          ),
+          if (count != null) ...[
+            const SizedBox(width: 8),
+            Text(
+              '$count',
+              style: l.text(14, weight: FontWeight.w600, color: l.muted),
+            ),
+          ],
+          if (note != null) ...[
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                note!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                style: l.text(13, color: l.muted),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The next step for an order in the kitchen, as (label, action route).
+(String, String)? orderNextStep(JsonObject order) {
+  final shop = order['domain'] == 'SHOP';
+  final own =
+      order['delivery_responsibility'] == 'VENDOR_OWN_DELIVERY' ||
+      order['fulfilment_mode'] == 'PICKUP';
+  return switch (order['status']) {
+    'ACCEPTED' =>
+      shop ? ('Start picking', 'picking') : ('Start cooking', 'preparing'),
+    'PREPARING' => shop ? null : ('Mark ready', 'ready-for-pickup'),
+    'PICKING' => ('Packed', 'pack'),
+    'PACKING' => ('Mark ready', 'ready-for-pickup'),
+    'READY' || 'READY_FOR_PICKUP' => own ? ('Handed over', 'pickup') : null,
+    _ => null,
+  };
+}
+
+/// An accepted order on the Orders tab: the dish, who and when, the amount,
+/// how long it has been going, and the one next step.
+class V2ActiveOrderCard extends StatelessWidget {
+  const V2ActiveOrderCard({
+    super.key,
+    required this.runtime,
+    required this.order,
+    required this.catalogue,
+    required this.onOpen,
+    this.onStep,
+    this.scheduled = false,
+  });
+  final VendorRuntime runtime;
+  final JsonObject order;
+  final List<CatalogueItem> catalogue;
+  final VoidCallback onOpen;
+  final ValueChanged<String>? onStep;
+  final bool scheduled;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final (title, rest) = _dishes(order);
+    final status = order['status']?.toString() ?? '';
+    final customer = order['customer_first_name']?.toString().trim() ?? '';
+    final rider = order['rider_name']?.toString().trim() ?? '';
+    final eta = (order['rider_eta_minutes'] as num?)?.toInt();
+    final pickup = order['fulfilment_mode'] == 'PICKUP';
+    final step = scheduled ? null : orderNextStep(order);
+    final minutes = DateTime.now()
+        .difference(_at(order) ?? DateTime.now())
+        .inMinutes;
+    final cooking = DashboardController.working.contains(status);
+    final late = cooking && minutes > 25;
+    final when = orderScheduledFor(order);
+    // One line on what is happening now.
+    final String? state = scheduled
+        ? (when == null ? null : 'Due ${scheduleTimeLabel(when)}')
+        : cooking
+        ? '${status == 'ACCEPTED' ? 'Accepted' : 'Cooking'} · $minutes min'
+        : DashboardController.ready.contains(status)
+        ? (rider.isNotEmpty
+              ? '$rider arriving${eta == null ? '' : ' · $eta min'}'
+              : pickup
+              ? 'Waiting for the customer'
+              : 'Waiting for a rider')
+        : const {'PICKED_UP', 'HANDED_OVER', 'DELIVERING'}.contains(status)
+        ? (rider.isNotEmpty ? '$rider is delivering' : 'On the way')
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        decoration: l.box(),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _OrderThumb(
+                        runtime: runtime,
+                        order: order,
+                        catalogue: catalogue,
+                        size: 54,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: l.text(
+                                      15.5,
+                                      weight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  homeNaira(order['vendor_payable_minor']),
+                                  style: l.text(15, weight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                            if (rest.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                '+ $rest',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: l.text(13, color: l.muted),
+                              ),
+                            ],
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Icon(
+                                  pickup
+                                      ? Icons.storefront_outlined
+                                      : Icons.delivery_dining_outlined,
+                                  size: 15,
+                                  color: l.muted,
+                                ),
+                                const SizedBox(width: 5),
+                                Expanded(
+                                  child: Text(
+                                    [
+                                      if (customer.isNotEmpty) customer,
+                                      _number(order),
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: l.text(12.5, color: l.muted),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (state != null || step != null) ...[
+                    const SizedBox(height: 12),
+                    Divider(height: 1, color: l.line),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (state != null) ...[
+                          Icon(
+                            scheduled
+                                ? Icons.event_outlined
+                                : cooking
+                                ? Icons.timer_outlined
+                                : Icons.two_wheeler_outlined,
+                            size: 17,
+                            color: late ? l.amber : l.green,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _Ticker(
+                              builder: (context) => Text(
+                                state,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: l.text(
+                                  13.5,
+                                  weight: FontWeight.w600,
+                                  color: late ? l.amber : l.ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ] else
+                          const Spacer(),
+                        if (step != null && onStep != null)
+                          FilledButton(
+                            onPressed: () => onStep!(step.$2),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: l.green,
+                              foregroundColor: l.dark
+                                  ? const Color(0xFF06201D)
+                                  : Colors.white,
+                              minimumSize: const Size(0, 38),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            child: Text(step.$1),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One day of finished orders: the day's takings on top, then compact rows
+/// in a single white card, like a bank statement.
+class V2HistoryDay extends StatelessWidget {
+  const V2HistoryDay({
+    super.key,
+    required this.runtime,
+    required this.label,
+    required this.orders,
+    required this.catalogue,
+    required this.onOpen,
+  });
+  final VendorRuntime runtime;
+  final String label;
+  final List<JsonObject> orders;
+  final List<CatalogueItem> catalogue;
+  final ValueChanged<String> onOpen;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    final sold = orders.where((o) => !_gone.contains(o['status'])).toList();
+    final takings = sold.fold<int>(
+      0,
+      (s, o) => s + ((o['vendor_payable_minor'] as num?)?.toInt() ?? 0),
+    );
+    String clock(DateTime t) {
+      final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+      return '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'am' : 'pm'}';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        V2GroupTitle(
+          label,
+          note: runtime.balancesVisible
+              ? '${homeNaira(takings)} · ${sold.length} order${sold.length == 1 ? '' : 's'}'
+              : '${sold.length} order${sold.length == 1 ? '' : 's'}',
+        ),
+        Container(
+          decoration: l.box(),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                for (var i = 0; i < orders.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: 74,
+                      endIndent: 16,
+                      color: l.line,
+                    ),
+                  InkWell(
+                    onTap: () =>
+                        onOpen(orders[i]['vendor_order_id'].toString()),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: SizedBox.square(
+                              dimension: 46,
+                              child: ColoredBox(
+                                color: l.tint,
+                                child: _photo(
+                                  context,
+                                  runtime,
+                                  orders[i],
+                                  catalogue,
+                                  18,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _dishes(orders[i]).$1,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: l.text(14.5, weight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  [
+                                    if ((orders[i]['customer_first_name'] ?? '')
+                                        .toString()
+                                        .isNotEmpty)
+                                      orders[i]['customer_first_name'],
+                                    if (_at(orders[i]) != null)
+                                      clock(_at(orders[i])!),
+                                    _number(orders[i]),
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: l.text(12.5, color: l.muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                homeNaira(orders[i]['vendor_payable_minor']),
+                                style: l
+                                    .text(14.5, weight: FontWeight.w700)
+                                    .copyWith(
+                                      decoration:
+                                          _gone.contains(orders[i]['status'])
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                      color: _gone.contains(orders[i]['status'])
+                                          ? l.muted
+                                          : null,
+                                    ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _gone.contains(orders[i]['status'])
+                                    ? 'Cancelled'
+                                    : 'Delivered',
+                                style: l.text(
+                                  12,
+                                  weight: FontWeight.w600,
+                                  color: _gone.contains(orders[i]['status'])
+                                      ? l.red
+                                      : l.up,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A calm empty view: a soft icon, a short title and one line.
+class V2OrdersEmpty extends StatelessWidget {
+  const V2OrdersEmpty({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+    this.onAction,
+  });
+  final IconData icon;
+  final String title, message;
+  final String? action;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
+            child: Icon(icon, size: 30, color: l.green),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: l.text(17, weight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: l.text(14, color: l.muted).copyWith(height: 1.45),
+          ),
+          if (action != null && onAction != null) ...[
+            const SizedBox(height: 10),
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(foregroundColor: l.green),
+              child: Text(action!),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A soft note across the top of the Active view.
+class V2OrdersNote extends StatelessWidget {
+  const V2OrdersNote(this.text, {super.key, this.action, this.onAction});
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) {
+    final l = _Look(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: l.amber.withValues(alpha: l.dark ? .16 : .09),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.storefront_outlined, size: 18, color: l.amber),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: l.text(13.5, weight: FontWeight.w500, color: l.ink),
+            ),
+          ),
+          if (action != null && onAction != null)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: l.green,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Text(action!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fades and lifts a new card in once, so arrivals are noticed.
+class V2ArriveIn extends StatelessWidget {
+  const V2ArriveIn({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 320),
+    curve: Curves.easeOutCubic,
+    builder: (context, t, child) => Opacity(
+      opacity: t,
+      child: Transform.translate(offset: Offset(0, (1 - t) * 12), child: child),
+    ),
+    child: child,
   );
 }
