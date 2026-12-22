@@ -671,14 +671,50 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   );
 
   /// A person on the order: their photo (or initials) and a line.
-  Widget _personRow(String name, String? photo, String text) => Padding(
+  /// A person on the order, with their role under the name: a photo (or
+  /// initials), or a soft icon when we don't know who it is yet.
+  Widget _personRow(
+    String title,
+    String role, {
+    String? photo,
+    String? initialsFrom,
+    IconData? icon,
+  }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(
       children: [
-        ChatAvatar(name: name, photoUrl: photo, size: 44),
+        icon != null
+            ? Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: _tint, shape: BoxShape.circle),
+                child: Icon(icon, color: _teal, size: 22),
+              )
+            : ChatAvatar(
+                name: initialsFrom ?? title,
+                photoUrl: photo,
+                size: 44,
+              ),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(text, style: _t(15, w: FontWeight.w600)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _t(15.5, w: FontWeight.w700),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                role,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _t(13, c: _muted),
+              ),
+            ],
+          ),
         ),
       ],
     ),
@@ -1233,41 +1269,51 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       else if (customer.isNotEmpty)
                         _personRow(
                           customer,
-                          order['customer_photo_url']?.toString(),
-                          customer,
+                          'Customer',
+                          photo: order['customer_photo_url']?.toString(),
                         ),
-                      _infoRow(
-                        pickup
-                            ? Icons.storefront_outlined
-                            : Icons.location_on_outlined,
-                        pickup
-                            ? 'The customer collects it'
-                            : (area.isNotEmpty ? area : 'Delivery'),
-                      ),
+                      // Where it goes: only when there is something to say.
+                      if (pickup || area.isNotEmpty)
+                        _infoRow(
+                          pickup
+                              ? Icons.storefront_outlined
+                              : Icons.location_on_outlined,
+                          pickup ? 'The customer collects it' : area,
+                        ),
                       if (!pickup)
-                        (rider['first_name']?.toString().isNotEmpty == true &&
-                                order['delivery_responsibility'] !=
-                                    'VENDOR_OWN_DELIVERY')
+                        order['delivery_responsibility'] ==
+                                'VENDOR_OWN_DELIVERY'
+                            ? _personRow(
+                                'Your own rider',
+                                'Rider',
+                                icon: Icons.delivery_dining_outlined,
+                              )
+                            : rider['first_name']?.toString().isNotEmpty == true
                             ? _personRow(
                                 rider['first_name'].toString(),
-                                rider['photo_url']?.toString(),
                                 (rider['vehicle'] ?? '').toString().isEmpty
-                                    ? '${rider['first_name']} · your rider'
-                                    : '${rider['first_name']} · ${rider['vehicle']}',
+                                    ? 'Rider'
+                                    : 'Rider · ${rider['vehicle']}',
+                                photo: rider['photo_url']?.toString(),
                               )
-                            : _infoRow(
-                                Icons.two_wheeler_outlined,
-                                order['delivery_responsibility'] ==
-                                        'VENDOR_OWN_DELIVERY'
-                                    ? 'Your own rider'
-                                    : _step(status) >= 3
-                                    ? 'Karryam rider · on the way'
+                            : _personRow(
+                                _step(status) >= 3
+                                    ? 'Karryam rider'
                                     : const {
                                         'READY',
                                         'READY_FOR_PICKUP',
                                       }.contains(status)
-                                    ? 'Finding a Karryam rider'
-                                    : 'Karryam rider, booked when it’s ready',
+                                    ? 'Finding a rider'
+                                    : 'Karryam rider',
+                                _step(status) >= 3
+                                    ? 'Rider · on the way to the customer'
+                                    : const {
+                                        'READY',
+                                        'READY_FOR_PICKUP',
+                                      }.contains(status)
+                                    ? 'Rider · we’ll show who’s coming'
+                                    : 'Rider · booked when it’s ready',
+                                icon: Icons.two_wheeler_outlined,
                               ),
                       if (order['cancel_reason_code']?.toString().isNotEmpty ==
                               true ||

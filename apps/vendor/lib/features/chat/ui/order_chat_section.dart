@@ -38,7 +38,7 @@ class OrderChatSection extends StatelessWidget {
       return _ContactRow(
         name: preview,
         photoUrl: previewPhoto,
-        note: 'Chat and calls stay inside Karryam',
+        note: 'Customer',
         onMessage: onPreview!,
         onCall: onPreview,
       );
@@ -56,9 +56,7 @@ class OrderChatSection extends StatelessWidget {
         return _ContactRow(
           name: thread.displayName,
           photoUrl: thread.counterpartPhotoUrl,
-          note: thread.open
-              ? 'Chat and calls stay inside Karryam'
-              : 'Chat history · read-only',
+          note: thread.open ? 'Customer' : 'Customer · chat closed',
           unread: unread,
           onMessage: () => Navigator.push(
             context,
