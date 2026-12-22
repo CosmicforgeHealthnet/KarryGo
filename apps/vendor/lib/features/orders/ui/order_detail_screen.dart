@@ -1471,10 +1471,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Widget _picking(JsonObject row) {
-    final line = (c.order!['lines'] as List? ?? [])
-        .map(jsonObject)
-        .where((l) => l['id'] == row['OrderLineID'])
-        .firstOrNull;
     final mutable = [
       'ACCEPTED',
       'PREPARING',
