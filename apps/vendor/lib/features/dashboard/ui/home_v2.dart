@@ -4231,10 +4231,14 @@ class V2OrdersEmpty extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
+    this.image,
     this.action,
     this.onAction,
   });
   final VendorSymbol icon;
+
+  /// An illustration from assets/empty; the icon is used when absent.
+  final String? image;
   final String title, message;
   final String? action;
   final VoidCallback? onAction;
@@ -4251,25 +4255,28 @@ class V2OrdersEmpty extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 112,
-                height: 112,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: l.tint.withValues(alpha: .5),
-                  shape: BoxShape.circle,
-                ),
-                child: Container(
-                  width: 84,
-                  height: 84,
+              if (image != null)
+                Image.asset(image!, width: 176, height: 176)
+              else
+                Container(
+                  width: 112,
+                  height: 112,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: l.tint,
+                    color: l.tint.withValues(alpha: .5),
                     shape: BoxShape.circle,
                   ),
-                  child: VendorIcon(icon, size: 40),
+                  child: Container(
+                    width: 84,
+                    height: 84,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: l.tint,
+                      shape: BoxShape.circle,
+                    ),
+                    child: VendorIcon(icon, size: 40),
+                  ),
                 ),
-              ),
               const SizedBox(height: 20),
               Text(
                 title,

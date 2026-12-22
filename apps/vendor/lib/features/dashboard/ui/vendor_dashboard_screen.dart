@@ -1594,7 +1594,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           count: fresh.length,
           onTap: () => setState(() => _filter = 'Needs action'),
         ),
-      if (closed && view != 'History')
+      if (closed &&
+          view != 'History' &&
+          !(view == 'Needs action' && fresh.isEmpty))
         V2OrdersNote(
           'You’re closed, so new orders won’t come in.',
           action: 'Open',
@@ -1612,13 +1614,44 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           children: [
             if (view == 'Needs action') ...[
               if (fresh.isEmpty)
-                V2OrdersEmpty(
-                  icon: q.isEmpty ? VendorSymbol.success : VendorSymbol.search,
-                  title: q.isEmpty ? 'You’re all caught up' : 'No matches',
-                  message: q.isEmpty
-                      ? 'New orders show here the moment they arrive, with a sound.'
-                      : 'No new order matches “$_orderSearch”.',
-                )
+                q.isNotEmpty
+                    ? V2OrdersEmpty(
+                        icon: VendorSymbol.search,
+                        title: 'No matches',
+                        message: 'No new order matches “$_orderSearch”.',
+                      )
+                    : closed
+                    ? V2OrdersEmpty(
+                        icon: VendorSymbol.success,
+                        image: 'assets/empty/all-caught-up.png',
+                        title: 'You’re closed',
+                        message:
+                            'Customers can’t order right now. Open when you’re ready.',
+                        action: 'Open now',
+                        onAction: () {
+                          _select(0);
+                          WidgetsBinding.instance.addPostFrameCallback(
+                            (_) => _status.currentState?.openSheet(),
+                          );
+                        },
+                      )
+                    : _homeOrders.isEmpty
+                    ? V2OrdersEmpty(
+                        icon: VendorSymbol.success,
+                        image: 'assets/empty/all-caught-up.png',
+                        title: 'Waiting for your first order',
+                        message:
+                            'It shows here with a sound the moment a customer orders.',
+                        action: 'Check your menu',
+                        onAction: () => _select(2),
+                      )
+                    : const V2OrdersEmpty(
+                        icon: VendorSymbol.success,
+                        image: 'assets/empty/all-caught-up.png',
+                        title: 'You’re all caught up',
+                        message:
+                            'New orders show here with a sound the moment they arrive.',
+                      )
               else ...[
                 const SizedBox(height: 16),
                 for (final o in fresh)
@@ -1645,7 +1678,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               if (activeCount == 0)
                 V2OrdersEmpty(
                   icon: q.isEmpty ? VendorSymbol.cloche : VendorSymbol.search,
-                  title: q.isEmpty ? 'Nothing cooking' : 'No matches',
+                  image: q.isEmpty ? 'assets/empty/nothing-cooking.png' : null,
+                  action: q.isEmpty ? 'View history' : null,
+                  onAction: () => setState(() => _filter = 'History'),
+                  title: q.isEmpty ? 'Nothing cooking right now' : 'No matches',
                   message: q.isEmpty
                       ? 'Orders you accept show here until they’re delivered.'
                       : 'No active order matches “$_orderSearch”.',
@@ -1676,8 +1712,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             if (view == 'Scheduled') ...[
               if (scheduled.isEmpty)
                 V2OrdersEmpty(
-                  icon: VendorSymbol.calendar,
-                  title: q.isEmpty ? 'No scheduled orders' : 'No matches',
+                  icon: q.isEmpty ? VendorSymbol.calendar : VendorSymbol.search,
+                  image: q.isEmpty ? 'assets/empty/no-scheduled.png' : null,
+                  title: q.isEmpty ? 'No orders booked ahead' : 'No matches',
                   message: q.isEmpty
                       ? 'Orders booked for later show here, and move to Needs action an hour before they’re due.'
                       : 'No scheduled order matches “$_orderSearch”.',
@@ -1706,6 +1743,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
               if (history.isEmpty)
                 V2OrdersEmpty(
                   icon: q.isEmpty ? VendorSymbol.receipt : VendorSymbol.search,
+                  image: q.isEmpty ? 'assets/empty/no-history.png' : null,
+                  action: q.isEmpty ? 'Change period' : null,
+                  onAction: _pickRange,
                   title: q.isEmpty ? 'No orders in this period' : 'No matches',
                   message: q.isEmpty
                       ? 'Finished orders are listed here by day.'
