@@ -194,11 +194,13 @@ void main() {
     await tab('Orders');
     await tester.tap(find.textContaining('Jollof rice meal').first);
     await flush(tester);
-    expect(find.text('Order details'), findsOneWidget);
+    // One calm page: the next step and a quiet Decline; Cancel lives in
+    // the menu.
+    expect(find.byType(OrderDetailScreen), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('Cancel order'), findsOneWidget);
-    expect(find.text('Reject order'), findsOneWidget);
-    expect(find.text('More actions'), findsNothing);
+    expect(find.text('Accept order'), findsOneWidget);
+    expect(find.text('Decline'), findsOneWidget);
+    expect(find.text('Cancel order'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Jollof rice meal'),
       180,
@@ -211,7 +213,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Jollof rice meal'), findsOneWidget);
-    Navigator.of(tester.element(find.text('Order details'))).pop();
+    Navigator.of(tester.element(find.byType(OrderDetailScreen))).pop();
     await tester.pumpAndSettle();
     await tab('Menu');
     // Food and shop share one layout: items grouped by category.

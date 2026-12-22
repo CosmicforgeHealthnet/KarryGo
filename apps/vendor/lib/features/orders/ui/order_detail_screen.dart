@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
-import '../../../core/widgets/vendor_widgets.dart';
 import '../../dashboard/ui/dashboard_empty_state.dart';
 import '../../dashboard/ui/dashboard_format.dart';
 import '../state/order_actions.dart';
@@ -22,6 +21,8 @@ import 'order_design.dart';
 import 'order_feedback_dialog.dart';
 import '../../support/ui/order_support_screen.dart';
 import '../../onboarding/ui/setup_design.dart';
+import '../../media/ui/vendor_media_screen.dart';
+import '../../dashboard/ui/home_sample.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   const OrderDetailScreen({
@@ -45,11 +46,21 @@ class OrderDetailScreen extends StatefulWidget {
 
 class _OrderDetailScreenState extends State<OrderDetailScreen> {
   late final c = OrderDetailController(widget.runtime.backend, widget.id);
+
+  /// Sample orders (test builds) are shown from the sample data; nothing
+  /// is sent to the server for them.
+  late final bool _sample = widget.id.startsWith('sample-');
   @override
   void initState() {
     super.initState();
     c.addListener(_update);
-    c.load();
+    if (_sample) {
+      c.order = HomeSample.orders(
+        null,
+      ).where((o) => o['vendor_order_id'] == widget.id).firstOrNull;
+    } else {
+      c.load();
+    }
   }
 
   void _update() {
@@ -197,7 +208,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       JsonObject body = {};
       if (action.destructive ||
           [
-            'accept',
             'pickup',
             'handover',
             'delivered',
@@ -247,12 +257,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         success,
         label,
         ending: action.destructive,
-        milestone: [
-          'accept',
-          'complete',
-          'cancel',
-          'reject',
-        ].contains(action.route),
+        milestone: ['cancel', 'reject'].contains(action.route),
       );
     } finally {
       _presenting = false;
@@ -557,415 +562,770 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       children: children,
     ),
   );
+  // ---- Look ----
+  bool get _dark => Theme.of(context).brightness == Brightness.dark;
+  Color get _ink => _dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
+  Color get _muted => _dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
+  Color get _rule => _dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
+  Color get _teal => _dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
+  Color get _tint => _dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+  Color get _amber => _dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
+  Color get _red => _dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
+  Color get _green => _dark ? const Color(0xFF6DD49A) : const Color(0xFF15803D);
+  Color get _onTeal => _dark ? const Color(0xFF06201D) : Colors.white;
+  TextStyle _t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
+      TextStyle(fontSize: size, fontWeight: w, color: c ?? _ink, height: 1.3);
+
+  String _money(Object? minor) => dashboardMoney(
+    minor,
+    c.order?['currency'] ?? 'NGN',
+  ).replaceFirst('NGN ', '₦').replaceFirst(RegExp(r'\.00$'), '');
+
+  String _when(Object? value) {
+    final at = DateTime.tryParse('${value ?? ''}')?.toLocal();
+    if (at == null) return '';
+    final now = DateTime.now();
+    final days = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime(at.year, at.month, at.day)).inDays;
+    final h = at.hour % 12 == 0 ? 12 : at.hour % 12;
+    final clock =
+        '$h:${at.minute.toString().padLeft(2, '0')} ${at.hour < 12 ? 'am' : 'pm'}';
+    if (days == 0) return 'Today, $clock';
+    if (days == 1) return 'Yesterday, $clock';
+    return '${at.day}/${at.month}/${at.year}, $clock';
+  }
+
+  String _ago(Object? value) {
+    final at = DateTime.tryParse('${value ?? ''}')?.toLocal();
+    if (at == null) return '';
+    final d = DateTime.now().difference(at);
+    if (d.inMinutes < 1) return 'just now';
+    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
+    if (d.inHours < 24) return '${d.inHours}h ago';
+    return '${d.inDays}d ago';
+  }
+
+  /// Where the order is, in the vendor's words, and its colour.
+  (String, Color) _stage(String status) => switch (status) {
+    'CREATED' || 'PAID' || 'SENT_TO_VENDOR' => ('New order', _teal),
+    'ACCEPTED' => ('Accepted', _teal),
+    'PREPARING' => ('Cooking', _teal),
+    'PICKING' => ('Picking', _teal),
+    'PACKING' => ('Packing', _teal),
+    'SUBSTITUTION_REQUIRED' ||
+    'AWAITING_CUSTOMER' => ('Waiting on customer', _amber),
+    'READY' || 'READY_FOR_PICKUP' => ('Ready', _teal),
+    'PICKED_UP' || 'HANDED_OVER' || 'DELIVERING' => ('With rider', _teal),
+    'DELIVERED' || 'COMPLETED' => ('Delivered', _green),
+    'CANCELLED' => ('Cancelled', _red),
+    'REJECTED' => ('Declined', _red),
+    _ => ('In progress', _teal),
+  };
+
+  int _step(String status) => switch (status) {
+    'ACCEPTED' => 0,
+    'PREPARING' || 'PICKING' || 'PACKING' => 1,
+    'SUBSTITUTION_REQUIRED' || 'AWAITING_CUSTOMER' => 1,
+    'READY' || 'READY_FOR_PICKUP' => 2,
+    'PICKED_UP' || 'HANDED_OVER' || 'DELIVERING' => 3,
+    'DELIVERED' || 'COMPLETED' => 4,
+    _ => -1,
+  };
+
+  String _primaryLabel(OrderAction action) => switch (action.route) {
+    'accept' => 'Accept order',
+    'preparing' => 'Start cooking',
+    'picking' => 'Start picking',
+    'pack' => 'Mark packed',
+    'ready' || 'ready-for-pickup' => 'Mark ready',
+    'pickup' || 'handover' => 'Handed over',
+    'delivering' => 'Start delivery',
+    'delivered' => 'Mark delivered',
+    'complete' => 'Complete order',
+    _ => action.label,
+  };
+
+  Future<void> _act(OrderAction action) async {
+    if (_sample) {
+      showVendorToast(context, 'Sample order. Nothing was sent.');
+      return;
+    }
+    await _confirm(action);
+  }
+
+  Widget _label(String text) => Padding(
+    padding: const EdgeInsets.only(top: 28, bottom: 10),
+    child: Text(
+      text,
+      style: _t(13, w: FontWeight.w600, c: _muted).copyWith(letterSpacing: .2),
+    ),
+  );
+
+  Widget _infoRow(IconData icon, String text, {String? trailing}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Icon(icon, size: 20, color: _muted),
+        const SizedBox(width: 12),
+        Expanded(child: Text(text, style: _t(15))),
+        if (trailing != null) Text(trailing, style: _t(14, c: _muted)),
+      ],
+    ),
+  );
+
+  Widget _dishPhoto(JsonObject line, JsonObject order) {
+    final refs = (line['media_refs'] as List? ?? const []).map((e) => '$e');
+    final ref = refs.where((r) => r.isNotEmpty).firstOrNull;
+    final item = line['item_ref']?.toString() ?? '';
+    final asset = line['sample_photo']?.toString();
+    final Widget child = ref != null && item.isNotEmpty
+        ? IgnorePointer(
+            child: MediaPreview(
+              runtime: widget.runtime,
+              targetType: order['domain'] == 'SHOP'
+                  ? 'SHOP_PRODUCT'
+                  : 'FOOD_ITEM',
+              targetRef: item,
+              ref: ref,
+            ),
+          )
+        : asset != null
+        ? Image.asset(asset, fit: BoxFit.cover)
+        : Icon(
+            order['domain'] == 'SHOP'
+                ? Icons.shopping_bag_outlined
+                : Icons.restaurant_rounded,
+            color: _teal,
+            size: 22,
+          );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: 52,
+        height: 52,
+        color: _tint,
+        alignment: Alignment.center,
+        child: SizedBox.expand(
+          child: FittedBox(
+            fit: BoxFit.cover,
+            clipBehavior: Clip.hardEdge,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _optionsText(Object? raw) {
+    final list = raw is List ? raw : const [];
+    return list
+        .whereType<Map>()
+        .map((o) {
+          final name = (o['option_name'] ?? o['name'] ?? '').toString();
+          final q = (o['quantity'] as num?)?.toInt() ?? 1;
+          return q > 1 ? '$q× $name' : name;
+        })
+        .where((s) => s.isNotEmpty)
+        .join(', ');
+  }
+
+  Widget _itemRow(JsonObject line, JsonObject order) {
+    final options = _optionsText(line['options']);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _dishPhoto(line, order),
+          const SizedBox(width: 14),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              '${(line['quantity'] as num?)?.toInt() ?? 1}×',
+              style: _t(15.5, w: FontWeight.w800, c: _teal),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    line['item_name']?.toString() ?? '',
+                    style: _t(15.5, w: FontWeight.w600),
+                  ),
+                  if (options.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(options, style: _t(13.5, c: _muted)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              _money(line['quoted_total_minor']),
+              style: _t(15, c: _muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sumRow(String label, Object? minor, {bool strong = false}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: strong ? _t(15.5, w: FontWeight.w700) : _t(14.5, c: _muted),
+          ),
+        ),
+        Text(
+          _money(minor),
+          style: strong ? _t(15.5, w: FontWeight.w800) : _t(14.5, c: _muted),
+        ),
+      ],
+    ),
+  );
+
+  Widget _track(String status, bool shop) {
+    final step = _step(status);
+    final labels = [
+      'Accepted',
+      shop ? 'Picking' : 'Cooking',
+      'Ready',
+      'Picked up',
+      'Delivered',
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < labels.length; i++) ...[
+                Container(
+                  width: i == step ? 14 : 10,
+                  height: i == step ? 14 : 10,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i < step ? _teal : (i == step ? _onTeal : _rule),
+                    border: i == step
+                        ? Border.all(color: _teal, width: 3.5)
+                        : null,
+                  ),
+                ),
+                if (i < labels.length - 1)
+                  Expanded(
+                    child: Container(
+                      height: 3,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: i < step ? _teal : _rule,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < labels.length; i++)
+                Text(
+                  labels[i],
+                  style: _t(
+                    11.5,
+                    w: i == step ? FontWeight.w700 : FontWeight.w500,
+                    c: i <= step ? _ink : _muted,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The one thing that needs the vendor now, if anything.
+  Widget? _now(JsonObject order) {
+    final status = order['status']?.toString() ?? '';
+    final own = order['delivery_responsibility'] == 'VENDOR_OWN_DELIVERY';
+    final delivery = order['delivery'] is Map
+        ? jsonObject(order['delivery'])
+        : const <String, dynamic>{};
+    final rider = delivery['rider'] is Map
+        ? jsonObject(delivery['rider'])
+        : const <String, dynamic>{};
+    final riderName = (rider['first_name'] ?? order['rider_name'] ?? '')
+        .toString();
+    Widget box(IconData icon, String title, String? note, {Widget? action}) =>
+        Container(
+          margin: const EdgeInsets.only(top: 20),
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          decoration: BoxDecoration(
+            color: _tint.withValues(alpha: _dark ? 1 : .7),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: _teal, size: 24),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: _t(15, w: FontWeight.w700)),
+                    if (note != null) ...[
+                      const SizedBox(height: 2),
+                      Text(note, style: _t(13.5, c: _muted)),
+                    ],
+                  ],
+                ),
+              ),
+              ?action,
+            ],
+          ),
+        );
+    Widget link(String label, VoidCallback? onTap) => TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: _teal,
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+      ),
+      child: Text(label),
+    );
+    if (orderScheduledFor(order) case final at?
+        when orderWaitingForSlot(order)) {
+      final from = scheduleTimeLabel(orderAcceptFrom(order)!);
+      return box(
+        Icons.event_outlined,
+        'Due ${scheduleTimeLabel(at)}',
+        'You can accept it from ${from.substring(from.indexOf(',') + 2)}.',
+      );
+    }
+    if (const {'ACCEPTED', 'PREPARING'}.contains(status)) {
+      return box(
+        Icons.timer_outlined,
+        'Ready time',
+        'Tell the customer and rider when it will be ready.',
+        action: link(
+          'Set',
+          _sample || c.busy
+              ? null
+              : () async {
+                  await Navigator.push(
+                    context,
+                    setupRoute<void>(
+                      OrderReadinessScreen(
+                        runtime: widget.runtime,
+                        order: order,
+                      ),
+                    ),
+                  );
+                  if (mounted) await c.load();
+                },
+        ),
+      );
+    }
+    if (const {'READY', 'READY_FOR_PICKUP'}.contains(status) && !own) {
+      final mission =
+          order['logistics_mission_ref']?.toString().isNotEmpty == true;
+      if (_pickupStatus == 'CONSUMED') {
+        return box(
+          Icons.verified_outlined,
+          'Pickup verified',
+          'The rider has the order.',
+        );
+      }
+      return box(
+        Icons.two_wheeler_outlined,
+        riderName.isEmpty ? 'Waiting for a rider' : '$riderName is coming',
+        mission ? 'Check the rider’s pickup code when they arrive.' : null,
+        action: mission
+            ? link('Verify', c.loading || c.busy || _sample ? null : _handover)
+            : null,
+      );
+    }
+    if (own &&
+        !const {
+          'COMPLETED',
+          'CANCELLED',
+          'REJECTED',
+          'DELIVERED',
+        }.contains(status) &&
+        _step(status) >= 0) {
+      return box(
+        Icons.delivery_dining_outlined,
+        'Your rider delivers this',
+        'Assign them and confirm with the customer’s code.',
+        action: link(
+          'Manage',
+          c.busy || c.loading || _sample
+              ? null
+              : () async {
+                  final mission =
+                      order['effective_logistics_mission_ref'] ??
+                      order['logistics_mission_ref'];
+                  await Navigator.push(
+                    context,
+                    setupRoute<void>(
+                      VendorMissionsScreen(
+                        runtime: widget.runtime,
+                        id: mission is String && mission.isNotEmpty
+                            ? mission
+                            : null,
+                      ),
+                    ),
+                  );
+                  if (mounted) await c.load();
+                },
+        ),
+      );
+    }
+    return null;
+  }
+
+  Future<void> _menu(String choice, JsonObject order) async {
+    switch (choice) {
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: widget.id));
+        if (mounted) showVendorToast(context, 'Order code copied');
+      case 'help':
+        await Navigator.push(
+          context,
+          setupRoute<void>(
+            OrderSupportScreen(runtime: widget.runtime, order: order),
+          ),
+        );
+      default:
+        final action = actions.where((a) => a.route == choice).firstOrNull;
+        if (action != null) await _act(action);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final order = c.order;
-    final destructive = actions.where((a) => a.destructive).toList();
+    final status = order?['status']?.toString() ?? '';
+    final shop = order?['domain'] == 'SHOP';
+    final fresh = const {'CREATED', 'PAID', 'SENT_TO_VENDOR'}.contains(status);
+    final reject = actions.where((a) => a.route == 'reject').firstOrNull;
+    final cancel = actions.where((a) => a.route == 'cancel').firstOrNull;
+    final lines = (order?['lines'] as List? ?? const [])
+        .map(jsonObject)
+        .toList();
+    final count = lines.fold<int>(
+      0,
+      (s, l) => s + ((l['quantity'] as num?)?.toInt() ?? 1),
+    );
+    final customer = (order?['customer_first_name'] ?? '').toString();
+    final area = (order?['delivery_area'] ?? '').toString();
+    final pickup = order?['fulfilment_mode'] == 'PICKUP';
+    final delivery = order?['delivery'] is Map
+        ? jsonObject(order!['delivery'])
+        : const <String, dynamic>{};
+    final rider = delivery['rider'] is Map
+        ? jsonObject(delivery['rider'])
+        : const <String, dynamic>{};
+    final (stageLabel, stageColor) = _stage(status);
+    final now = order == null ? null : _now(order);
+    final canvas = _dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
+    final delivered = (order?['delivery_customer_minor'] as num?)?.toInt() ?? 0;
     return PopScope(
       canPop: !c.busy,
       child: Scaffold(
-        backgroundColor: Color(0xFFF5F7FA).forSurface(context),
+        backgroundColor: canvas,
         appBar: AppBar(
-          backgroundColor: Color(0xFFF5F7FA).forSurface(context),
-          surfaceTintColor: Colors.transparent.forSurface(context),
+          backgroundColor: canvas,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
           leading: IconButton(
             tooltip: 'Back to orders',
             onPressed: c.busy ? null : () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
-          title: const Text(
-            'Order details',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+            icon: Icon(Icons.arrow_back_rounded, color: _ink),
           ),
           actions: [
-            IconButton(
-              tooltip: 'Refresh order',
-              onPressed: c.loading || c.busy ? null : c.load,
-              icon: Icon(
-                Icons.refresh_rounded,
-                color: KarryamColors.tealInk.forInk(context),
+            if (order != null)
+              PopupMenuButton<String>(
+                tooltip: 'More',
+                icon: Icon(Icons.more_horiz_rounded, color: _ink),
+                onSelected: (v) => _menu(v, order),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'copy',
+                    child: Text('Copy order code'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'help',
+                    child: Text('Help with this order'),
+                  ),
+                  if (cancel != null && !fresh)
+                    PopupMenuItem(
+                      value: 'cancel',
+                      enabled: _sample || _can(cancel),
+                      child: Text(
+                        'Cancel order',
+                        style: TextStyle(color: _red),
+                      ),
+                    ),
+                ],
               ),
-            ),
           ],
         ),
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: c.loading && order == null
-              ? const SingleChildScrollView(
-                  padding: EdgeInsets.all(22),
-                  child: PremiumSkeleton(detail: true, rows: 2),
-                )
-              : RefreshIndicator(
-                  color: KarryamColors.tealInk.forInk(context),
-                  onRefresh: c.load,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
-                    children: [
-                      if (c.loading) const ContentRefresh(),
+        body: c.loading && order == null
+            ? const SingleChildScrollView(
+                padding: EdgeInsets.all(22),
+                child: PremiumSkeleton(detail: true, rows: 2),
+              )
+            : RefreshIndicator(
+                color: _teal,
+                onRefresh: _sample ? () async {} : c.load,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+                  children: [
+                    if (c.loading) const ContentRefresh(),
+                    if (c.error != null && order == null)
+                      DashboardEmptyState(
+                        story: c.restricted
+                            ? EmptyStory.restricted
+                            : EmptyStory.unavailable,
+                        title: c.restricted
+                            ? 'You can’t view this order'
+                            : 'Couldn’t load this order',
+                        message: 'Check your connection and try again.',
+                        action: 'Try again',
+                        onAction: c.busy || c.loading ? null : c.load,
+                      ),
+                    if (order != null) ...[
+                      // The status, the amount, who and when.
                       Row(
                         children: [
-                          Expanded(
-                            child: Text(
-                              '#${shortOrderId(widget.id)}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: KarryamColors.indigo.forInk(context),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: stageColor.withValues(
+                                alpha: _dark ? .18 : .1,
                               ),
+                              borderRadius: BorderRadius.circular(99),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Copy order reference',
-                            icon: Icon(
-                              Icons.copy_rounded,
-                              size: 17,
-                              color: KarryamColors.tealInk.forInk(context),
+                            child: Text(
+                              stageLabel,
+                              style: _t(13, w: FontWeight.w700, c: stageColor),
                             ),
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: widget.id));
-                              showVendorToast(
-                                context,
-                                'Order reference copied',
-                              );
-                            },
                           ),
                         ],
                       ),
-                      if (c.error != null)
-                        DashboardEmptyState(
-                          story: c.restricted
-                              ? EmptyStory.restricted
-                              : EmptyStory.unavailable,
-                          title: c.stale
-                              ? 'Refresh this order'
-                              : c.restricted
-                              ? 'Access required'
-                              : 'Order unavailable',
-                          message: c.error!,
-                          action: 'Refresh order',
-                          onAction: c.busy || c.loading ? null : c.load,
+                      const SizedBox(height: 12),
+                      Text(
+                        _money(
+                          order['customer_payable_minor'] ??
+                              order['vendor_payable_minor'],
                         ),
-                      if (order != null) ...[
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(begin: 0, end: 1),
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 420),
-                          curve: Curves.easeOutCubic,
-                          builder: (_, value, child) => Opacity(
-                            opacity: value,
-                            child: Transform.translate(
-                              offset: Offset(0, 14 * (1 - value)),
-                              child: child,
-                            ),
-                          ),
-                          child: OrderHero(order: order),
-                        ),
-                        if (orderScheduledFor(order) case final at?
-                            when orderWaitingForSlot(order))
-                          _ScheduledNote(
-                            at: at,
-                            acceptFrom: orderAcceptFrom(order)!,
-                          ),
-                        OrderSection(
-                          title: 'Items in this order',
-                          icon: order['domain'] == 'SHOP'
-                              ? Icons.shopping_basket_outlined
-                              : Icons.restaurant_rounded,
-                          color:
-                              (order['domain'] == 'SHOP'
-                                      ? const Color(0xFF285EB0)
-                                      : const Color(0xFFB05F29))
-                                  .forInk(context),
-                          child: Column(
-                            children: [
-                              for (final raw in order['lines'] as List? ?? [])
-                                _item(jsonObject(raw), order),
-                            ],
-                          ),
-                        ),
-                        OrderSection(
-                          title: 'Fulfilment',
-                          icon: Icons.route_outlined,
-                          color: Color(0xFF5264A0).forInk(context),
-                          child: Column(
-                            children: [
-                              _detail(
-                                Icons.local_shipping_outlined,
-                                'Fulfilment',
-                                dashboardLabel(order['fulfilment_mode']),
-                              ),
-                              _detail(
-                                Icons.handshake_outlined,
-                                'Delivery responsibility',
-                                dashboardLabel(
-                                  order['delivery_responsibility'],
-                                ),
-                              ),
-                              if (order['created_at'] != null)
-                                _detail(
-                                  Icons.schedule_rounded,
-                                  'Placed',
-                                  _time(order['created_at']),
-                                ),
-                              if (order['cancel_reason_code']
-                                      ?.toString()
-                                      .isNotEmpty ==
-                                  true)
-                                _detail(
-                                  Icons.info_outline,
-                                  'Cancellation reason',
-                                  order['cancel_reason_code'].toString(),
-                                ),
-                              if (order['rejection_reason']
-                                      ?.toString()
-                                      .isNotEmpty ==
-                                  true)
-                                _detail(
-                                  Icons.info_outline,
-                                  'Rejection reason',
-                                  order['rejection_reason'].toString(),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (order['domain'] == 'SHOP')
-                          OrderSection(
-                            title: 'Picking checklist',
-                            icon: Icons.playlist_add_check_rounded,
-                            color: Color(0xFF986013).forInk(context),
-                            child: Column(
-                              children: [
-                                if (c.pickingError != null)
-                                  DashboardEmptyState(
-                                    story: c.pickingRestricted
-                                        ? EmptyStory.restricted
-                                        : EmptyStory.unavailable,
-                                    title: c.pickingRestricted
-                                        ? 'Picking access required'
-                                        : 'Picking unavailable',
-                                    message: c.pickingError!,
-                                    action: 'Refresh picking',
-                                    onAction: c.load,
-                                  )
-                                else if (c.picking.isEmpty)
-                                  const Text(
-                                    'There are no picking items for this order.',
-                                  )
-                                else
-                                  for (final row in c.picking) _picking(row),
-                              ],
-                            ),
-                          ),
-                        if (order['delivery_responsibility'] ==
-                                'VENDOR_OWN_DELIVERY' &&
-                            ![
-                              'COMPLETED',
-                              'CANCELLED',
-                              'REJECTED',
-                              'DELIVERED',
-                            ].contains(order['status']))
-                          OrderSection(
-                            title: 'Your shop handles delivery',
-                            icon: Icons.delivery_dining_outlined,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Use your own delivery person. Assign them in delivery details and verify receipt with the customer?s delivery code.',
-                                ),
-                                const SizedBox(height: 12),
-                                OutlinedButton.icon(
-                                  icon: const Icon(Icons.arrow_forward_rounded),
-                                  label: const Text('Manage delivery'),
-                                  onPressed: c.busy || c.loading
-                                      ? null
-                                      : () async {
-                                          final mission =
-                                              order['effective_logistics_mission_ref'] ??
-                                              order['logistics_mission_ref'];
-                                          await Navigator.push(
-                                            context,
-                                            setupRoute<void>(
-                                              VendorMissionsScreen(
-                                                runtime: widget.runtime,
-                                                id:
-                                                    mission is String &&
-                                                        mission.isNotEmpty
-                                                    ? mission
-                                                    : null,
-                                              ),
-                                            ),
-                                          );
-                                          if (mounted) await c.load();
-                                        },
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (order['delivery_responsibility'] ==
-                                'PLATFORM_LOGISTICS' &&
-                            [
-                              'READY',
-                              'READY_FOR_PICKUP',
-                              'HANDED_OVER',
-                              'PICKED_UP',
-                              'DELIVERING',
-                            ].contains(order['status']))
-                          OrderSection(
-                            title: 'Platform delivery',
-                            icon: Icons.local_shipping_outlined,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'The delivery provider controls collection and delivery progress. Refresh for the latest update.',
-                                ),
-                                if (_pickupStatus == 'CONSUMED')
-                                  const Padding(
-                                    padding: EdgeInsets.only(top: 14),
-                                    child: Text(
-                                      'Pickup verified. The rider has your order.',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  )
-                                else if (const [
-                                      'READY',
-                                      'READY_FOR_PICKUP',
-                                    ].contains(order['status']) &&
-                                    order['logistics_mission_ref']
-                                            ?.toString()
-                                            .isNotEmpty ==
-                                        true)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 14),
-                                    child: OutlinedButton.icon(
-                                      onPressed: c.loading || c.busy
-                                          ? null
-                                          : _handover,
-                                      icon: const Icon(
-                                        Icons.verified_user_outlined,
-                                      ),
-                                      label: const Text(
-                                        "Verify the rider's pickup code",
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        if (['ACCEPTED', 'PREPARING'].contains(order['status']))
-                          OrderSection(
-                            title: 'Food preparation',
-                            icon: Icons.soup_kitchen_outlined,
-                            child: OutlinedButton.icon(
-                              onPressed: c.busy || c.loading || c.stale
-                                  ? null
-                                  : () async {
-                                      await Navigator.push(
-                                        context,
-                                        setupRoute<void>(
-                                          OrderReadinessScreen(
-                                            runtime: widget.runtime,
-                                            order: order,
-                                          ),
-                                        ),
-                                      );
-                                      if (mounted) await c.load();
-                                    },
-                              icon: const Icon(Icons.timelapse_rounded),
-                              label: const Text(
-                                'Set ready time or report a delay',
-                              ),
-                            ),
-                          ),
-                        if (widget.runtime.chat case final hub?)
-                          OrderChatSection(hub: hub, vendorOrderId: widget.id),
-                        OrderSection(
-                          title: 'Order support',
-                          icon: Icons.support_agent_rounded,
-                          child: OutlinedButton.icon(
-                            onPressed: c.busy || c.loading || c.stale
-                                ? null
-                                : () => Navigator.push(
-                                    context,
-                                    setupRoute<void>(
-                                      OrderSupportScreen(
-                                        runtime: widget.runtime,
-                                        order: order,
-                                      ),
-                                    ),
-                                  ),
-                            icon: const Icon(Icons.forum_outlined),
-                            label: const Text('Reports and issues'),
-                          ),
-                        ),
+                        style: _t(
+                          34,
+                          w: FontWeight.w800,
+                        ).copyWith(letterSpacing: -1, height: 1.1),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        [
+                          if (customer.isNotEmpty) customer,
+                          '$count item${count == 1 ? '' : 's'}',
+                          _ago(order['created_at']),
+                        ].where((s) => s.isNotEmpty).join(' · '),
+                        style: _t(14.5, c: _muted),
+                      ),
+                      if (_step(status) >= 0) _track(status, shop),
+                      ?now,
+                      // What was ordered.
+                      _label('Items'),
+                      for (var i = 0; i < lines.length; i++) ...[
+                        if (i > 0) Divider(height: 1, color: _rule),
+                        _itemRow(lines[i], order),
                       ],
+                      const SizedBox(height: 8),
+                      Divider(height: 1, color: _rule),
+                      const SizedBox(height: 8),
+                      _sumRow('Items', order['product_subtotal_minor']),
+                      if (delivered > 0) _sumRow('Delivery', delivered),
+                      _sumRow('Customer paid', order['customer_payable_minor']),
+                      const SizedBox(height: 4),
+                      _sumRow(
+                        'You receive',
+                        order['vendor_payable_minor'],
+                        strong: true,
+                      ),
+                      if (shop && !_sample) ...[
+                        _label('Picking'),
+                        if (c.pickingError != null)
+                          Text(
+                            'Picking isn’t available right now.',
+                            style: _t(14, c: _muted),
+                          )
+                        else if (c.picking.isEmpty)
+                          Text(
+                            'Nothing to pick for this order.',
+                            style: _t(14, c: _muted),
+                          )
+                        else
+                          for (final row in c.picking) _picking(row),
+                      ],
+                      // Who and how.
+                      _label(pickup ? 'Pickup' : 'Delivery'),
+                      if (customer.isNotEmpty)
+                        _infoRow(Icons.person_outline_rounded, customer),
+                      _infoRow(
+                        pickup
+                            ? Icons.storefront_outlined
+                            : Icons.location_on_outlined,
+                        pickup
+                            ? 'The customer collects it'
+                            : (area.isNotEmpty ? area : 'Delivery'),
+                      ),
+                      if (!pickup)
+                        _infoRow(
+                          Icons.two_wheeler_outlined,
+                          order['delivery_responsibility'] ==
+                                  'VENDOR_OWN_DELIVERY'
+                              ? 'Your own rider'
+                              : (rider['first_name'] ?? order['rider_name'])
+                                        ?.toString()
+                                        .isNotEmpty ==
+                                    true
+                              ? '${rider['first_name'] ?? order['rider_name']}${(rider['vehicle'] ?? '').toString().isEmpty ? '' : ' · ${rider['vehicle']}'}'
+                              : 'Karryam rider, not assigned yet',
+                        ),
+                      if (order['cancel_reason_code']?.toString().isNotEmpty ==
+                              true ||
+                          order['rejection_reason']?.toString().isNotEmpty ==
+                              true)
+                        _infoRow(
+                          Icons.info_outline_rounded,
+                          dashboardLabel(
+                            order['rejection_reason'] ??
+                                order['cancel_reason_code'],
+                          ),
+                        ),
+                      if (widget.runtime.chat case final hub? when !_sample)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: OrderChatSection(
+                            hub: hub,
+                            vendorOrderId: widget.id,
+                          ),
+                        ),
+                      // Quiet footer.
+                      const SizedBox(height: 28),
+                      InkWell(
+                        onTap: () => _menu('copy', order),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Text(
+                            'Order #${shortOrderId(widget.id)} · Placed ${_when(order['created_at'])}',
+                            style: _t(13, c: _muted),
+                          ),
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: _sample
+                              ? null
+                              : () => _menu('help', order),
+                          style: TextButton.styleFrom(
+                            foregroundColor: _teal,
+                            padding: EdgeInsets.zero,
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: const Text('Need help with this order?'),
+                        ),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-        ),
-        bottomNavigationBar: order == null || actions.isEmpty
+              ),
+        bottomNavigationBar:
+            order == null || (primary == null && reject == null)
             ? null
             : Container(
                 decoration: BoxDecoration(
-                  color: Colors.white.forSurface(context),
-                  border: Border(
-                    top: BorderSide(
-                      color: Color(0xFFE5EAEE).forOutline(context),
-                    ),
-                  ),
+                  color: _dark ? const Color(0xFF202124) : Colors.white,
+                  border: Border(top: BorderSide(color: _rule)),
                 ),
                 child: SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                    child: Row(
                       children: [
-                        if (primary != null)
-                          PrimaryAction(
-                            label: primary!.label,
-                            busy: c.busy,
-                            onPressed: _can(primary!)
-                                ? () => _confirm(primary!)
-                                : null,
-                          ),
-                        if (destructive.isNotEmpty)
-                          Padding(
-                            padding: EdgeInsets.only(
-                              top: primary == null ? 0 : 6,
+                        if (fresh && reject != null) ...[
+                          TextButton(
+                            onPressed: c.busy || !(_sample || _can(reject))
+                                ? null
+                                : () => _act(reject),
+                            style: TextButton.styleFrom(
+                              foregroundColor: _muted,
+                              minimumSize: const Size(0, 54),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                            child: Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 12,
-                              children: [
-                                for (final action in destructive)
-                                  TextButton.icon(
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: (KarryamColors.error)
-                                          .forInk(context),
-                                    ),
-                                    onPressed: _can(action)
-                                        ? () => _confirm(action)
-                                        : null,
-                                    icon: Icon(
-                                      orderActionIcon(action.route),
-                                      size: 17,
-                                    ),
-                                    label: Text(
-                                      action.label,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12,
+                            child: const Text('Decline'),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        if (primary != null)
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: c.busy || !(_sample || _can(primary!))
+                                  ? null
+                                  : () => _act(primary!),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _teal,
+                                foregroundColor: _onTeal,
+                                minimumSize: const Size.fromHeight(54),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              child: c.busy
+                                  ? SizedBox.square(
+                                      dimension: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.4,
+                                        color: _onTeal,
                                       ),
-                                    ),
-                                  ),
-                              ],
+                                    )
+                                  : Text(_primaryLabel(primary!)),
                             ),
                           ),
                       ],
@@ -979,80 +1339,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   bool _can(OrderAction action) =>
       c.can('/api/v1/vendor/commerce/orders/{vendorOrderId}/${action.route}');
-  Widget _detail(IconData icon, String label, String value) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: KarryamColors.tealInk.forInk(context)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(fontSize: 11)),
-              Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-  Widget _item(JsonObject line, JsonObject order) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: KarryamColors.mint.forSurface(context),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            '${line['quantity'] ?? ''}',
-            style: TextStyle(
-              color: KarryamColors.tealInk.forInk(context),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                line['item_name']?.toString() ?? '',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              if (line['unit_price_minor'] is int)
-                Text(
-                  '${dashboardMoney(line['unit_price_minor'], order['currency'])} each',
-                  style: const TextStyle(fontSize: 11),
-                ),
-              if (line['quoted_total_minor'] is int)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    dashboardMoney(
-                      line['quoted_total_minor'],
-                      order['currency'],
-                    ),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
   Widget _picking(JsonObject row) {
     final line = (c.order!['lines'] as List? ?? [])
         .map(jsonObject)
@@ -1182,13 +1468,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         ),
     ]);
   }
-
-  String _time(Object value) {
-    final time = DateTime.tryParse(value.toString())?.toLocal();
-    return time == null
-        ? value.toString()
-        : '${time.day}/${time.month}/${time.year} ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-  }
 }
 
 /// A short, readable order reference: the last 8 characters of the id,
@@ -1197,55 +1476,4 @@ String shortOrderId(String id) {
   final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
   return (clean.length > 8 ? clean.substring(clean.length - 8) : clean)
       .toUpperCase();
-}
-
-class _ScheduledNote extends StatelessWidget {
-  const _ScheduledNote({required this.at, required this.acceptFrom});
-  final DateTime at, acceptFrom;
-
-  @override
-  Widget build(BuildContext context) {
-    final blue = const Color(0xFF3775C5).forInk(context);
-    final from = scheduleTimeLabel(acceptFrom);
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(
-          0xFF3775C5,
-        ).withValues(alpha: .08).forSurface(context),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.event_available_rounded, color: blue),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Scheduled for ${scheduleTimeLabel(at)}',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Paid. You can accept and start it from ${from.substring(from.indexOf(',') + 2)}. It moves to Incoming then.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    color: KarryamColors.indigo.forInk(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
