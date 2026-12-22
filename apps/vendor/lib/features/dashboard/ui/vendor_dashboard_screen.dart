@@ -1315,7 +1315,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   // Orders already seen, so only real arrivals open the queue.
   Set<String>? _seenNew;
-  bool _queueOpen = false;
 
   void _watchArrivals() {
     if (c.loading) return;
@@ -1323,39 +1322,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final seen = _seenNew;
     _seenNew = {...?seen, ...ids};
     if (seen == null) return;
-    if (ids.difference(seen).isEmpty || _queueOpen) return;
+    if (ids.difference(seen).isEmpty) return;
+    // A new order: a sound and a buzz; the teal bar shows it everywhere.
     HapticFeedback.heavyImpact();
     SystemSound.play(SystemSoundType.alert);
-    unawaited(_openQueue());
-  }
-
-  /// One sheet for all waiting orders: decide, then the next one comes up.
-  Future<void> _openQueue() async {
-    final handled = <String>{};
-    _queueOpen = true;
-    try {
-      while (mounted) {
-        final waiting = _freshOrders
-            .where((o) => !handled.contains('${o['vendor_order_id']}'))
-            .toList();
-        if (waiting.isEmpty || !mounted) break;
-        final pick = await showModalBottomSheet<(String, String)>(
-          context: context,
-          isScrollControlled: true,
-          showDragHandle: true,
-          builder: (_) => V2NewOrderQueue(
-            runtime: widget.runtime,
-            orders: waiting,
-            catalogue: [...c.foodEntries, ...c.shopEntries],
-          ),
-        );
-        if (pick == null || !mounted) break;
-        handled.add(pick.$1);
-        await _orderDetails(pick.$1, start: pick.$2);
-      }
-    } finally {
-      _queueOpen = false;
-    }
   }
 
   Future<void> _pickRange() async {
@@ -1518,34 +1488,48 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             IconButton(
               tooltip: 'Back to orders',
               onPressed: () => setState(() => _filter = 'Needs action'),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               icon: Icon(Icons.arrow_back_rounded, color: ink),
             ),
-            const SizedBox(width: 2),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  history_ ? 'History' : 'Orders',
-                  style: TextStyle(
-                    fontSize: 28,
-                    height: 1.1,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.8,
-                    color: ink,
-                  ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                'Order history',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.3,
+                  color: ink,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  c.branch?['display_name']?.toString() ?? 'Selected branch',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13.5, color: muted),
-                ),
-              ],
+              ),
             ),
-          ),
+          ] else
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Orders',
+                    style: TextStyle(
+                      fontSize: 28,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.8,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    c.branch?['display_name']?.toString() ?? 'Selected branch',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, color: muted),
+                  ),
+                ],
+              ),
+            ),
           IconButton(
             tooltip: _searching ? 'Close search' : 'Search orders',
             onPressed: () => setState(() {
@@ -1603,7 +1587,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ],
       // Waiting orders follow the vendor to every other view.
       if (view != 'Needs action' && fresh.isNotEmpty && q.isEmpty)
-        V2NeedsActionBar(count: fresh.length, onTap: _openQueue),
+        V2NeedsActionBar(
+          count: fresh.length,
+          onTap: () => setState(() => _filter = 'Needs action'),
+        ),
       if (closed && view != 'History')
         V2OrdersNote(
           'You’re closed, so new orders won’t come in.',
@@ -1628,34 +1615,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                       : Icons.search_off_rounded,
                   title: q.isEmpty ? 'You’re all caught up' : 'No matches',
                   message: q.isEmpty
-                      ? 'New orders pop up the moment they arrive, with a sound.'
+                      ? 'New orders show here the moment they arrive, with a sound.'
                       : 'No new order matches “$_orderSearch”.',
                 )
               else ...[
                 const SizedBox(height: 16),
-                if (fresh.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: FilledButton.icon(
-                      onPressed: _openQueue,
-                      icon: const Icon(Icons.bolt_rounded, size: 20),
-                      label: Text('Review ${fresh.length} orders one by one'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: KarryamColors.tealInk.forInk(context),
-                        foregroundColor: dark
-                            ? const Color(0xFF06201D)
-                            : Colors.white,
-                        minimumSize: const Size.fromHeight(50),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
                 for (final o in fresh)
                   V2ArriveIn(
                     key: ValueKey('new-${o['vendor_order_id']}'),

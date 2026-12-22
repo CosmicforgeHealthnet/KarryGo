@@ -4552,323 +4552,7 @@ class _PulseDotState extends State<_PulseDot>
   );
 }
 
-/// New orders, one at a time, oldest first: what was ordered, by whom, for
-/// how much, then Decline or Accept. Swipe to look ahead. Pops with
-/// (order id, 'accept' | 'reject') when a decision is made.
-class V2NewOrderQueue extends StatefulWidget {
-  const V2NewOrderQueue({
-    super.key,
-    required this.runtime,
-    required this.orders,
-    required this.catalogue,
-  });
-  final VendorRuntime runtime;
-  final List<JsonObject> orders;
-  final List<CatalogueItem> catalogue;
-  @override
-  State<V2NewOrderQueue> createState() => _V2NewOrderQueueState();
-}
-
-class _V2NewOrderQueueState extends State<V2NewOrderQueue> {
-  final _pages = PageController();
-  int _index = 0;
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = _Look(context);
-    final orders = widget.orders;
-    final order = orders[_index.clamp(0, orders.length - 1)];
-    final id = order['vendor_order_id'].toString();
-    final height = MediaQuery.sizeOf(context).height;
-    return SafeArea(
-      top: false,
-      child: SizedBox(
-        height: (height * .82).clamp(420, 720),
-        child: Column(
-          children: [
-            // Header: live dot, what this is, where we are in the queue.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 4, 14, 0),
-              child: Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: l.green,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: l.green.withValues(alpha: .35),
-                          blurRadius: 8,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'New order',
-                    style: l
-                        .text(18, weight: FontWeight.w700)
-                        .copyWith(letterSpacing: -.3),
-                  ),
-                  const Spacer(),
-                  if (orders.length > 1)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: l.tint,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Text(
-                        '${_index + 1} of ${orders.length}',
-                        style: l.text(
-                          13,
-                          weight: FontWeight.w700,
-                          color: l.green,
-                        ),
-                      ),
-                    ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
-                    icon: Icon(Icons.close_rounded, color: l.muted),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: PageView.builder(
-                controller: _pages,
-                itemCount: orders.length,
-                onPageChanged: (i) => setState(() => _index = i),
-                itemBuilder: (context, i) => _QueueOrder(
-                  runtime: widget.runtime,
-                  order: orders[i],
-                  catalogue: widget.catalogue,
-                ),
-              ),
-            ),
-            if (orders.length > 1)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < orders.length; i++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        width: i == _index ? 18 : 6,
-                        height: 6,
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        decoration: BoxDecoration(
-                          color: i == _index ? l.green : l.line,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context, (id, 'reject')),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: l.ink,
-                        side: BorderSide(color: l.line, width: 1.2),
-                        minimumSize: const Size(0, 54),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      child: const Text('Decline'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(context, (id, 'accept')),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: l.green,
-                        foregroundColor: l.dark
-                            ? const Color(0xFF06201D)
-                            : Colors.white,
-                        minimumSize: const Size(0, 54),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      child: const Text('Accept order'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One order inside the queue: the amount large, who and how, then each
-/// dish with its photo, quantity and price.
-class _QueueOrder extends StatelessWidget {
-  const _QueueOrder({
-    required this.runtime,
-    required this.order,
-    required this.catalogue,
-  });
-  final VendorRuntime runtime;
-  final JsonObject order;
-  final List<CatalogueItem> catalogue;
-  @override
-  Widget build(BuildContext context) {
-    final l = _Look(context);
-    final lines = (order['lines'] as List? ?? const [])
-        .map(jsonObject)
-        .toList();
-    final customer = order['customer_first_name']?.toString().trim() ?? '';
-    final pickup = order['fulfilment_mode'] == 'PICKUP';
-    final count = lines.fold<int>(
-      0,
-      (s, l) => s + ((l['quantity'] as num?)?.toInt() ?? 1),
-    );
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 14, 22, 8),
-      children: [
-        Text(
-          homeNaira(order['vendor_payable_minor']),
-          style: l
-              .text(34, weight: FontWeight.w800)
-              .copyWith(letterSpacing: -1, height: 1.1),
-        ),
-        const SizedBox(height: 6),
-        _Ticker(
-          builder: (context) => Text(
-            [
-              if (customer.isNotEmpty) customer,
-              '$count item${count == 1 ? '' : 's'}',
-              timeAgo(_at(order)),
-            ].join(' · '),
-            style: l.text(14, color: l.muted),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          children: [
-            _QueueChip(
-              icon: pickup
-                  ? Icons.storefront_outlined
-                  : Icons.delivery_dining_outlined,
-              label: pickup ? 'Customer pickup' : 'Delivery',
-            ),
-            _QueueChip(
-              icon: Icons.tag_rounded,
-              label: _number(order).substring(1),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        Divider(height: 1, color: l.line),
-        for (final line in lines)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: SizedBox.square(
-                    dimension: 52,
-                    child: ColoredBox(
-                      color: l.tint,
-                      child: _photo(
-                        context,
-                        runtime,
-                        {
-                          'domain': order['domain'],
-                          'lines': [line],
-                        },
-                        catalogue,
-                        20,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Text(
-                  '${(line['quantity'] as num?)?.toInt() ?? 1}×',
-                  style: l.text(15, weight: FontWeight.w800, color: l.green),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    line['item_name']?.toString() ?? '',
-                    style: l.text(15, weight: FontWeight.w600),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  homeNaira(line['quoted_total_minor']),
-                  style: l.text(14.5, color: l.muted),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _QueueChip extends StatelessWidget {
-  const _QueueChip({required this.icon, required this.label});
-  final IconData icon;
-  final String label;
-  @override
-  Widget build(BuildContext context) {
-    final l = _Look(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
-      decoration: BoxDecoration(
-        color: l.dark ? l.scheme.surfaceContainer : const Color(0xFFF1F4F5),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: l.muted),
-          const SizedBox(width: 6),
-          Text(label, style: l.text(13, weight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-}
-
-/// History's top: the chosen period and how it went.
+/// History's top: the period on the left, how it went on the right.
 class V2HistorySummary extends StatelessWidget {
   const V2HistorySummary({
     super.key,
@@ -4886,41 +4570,58 @@ class V2HistorySummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
-    return Container(
-      margin: const EdgeInsets.only(top: 16),
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-      decoration: l.box(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          InkWell(
-            onTap: onRange,
-            borderRadius: BorderRadius.circular(8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  range,
-                  style: l.text(14, weight: FontWeight.w600, color: l.muted),
+          Material(
+            color: l.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: l.line, width: 1.2),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onRange,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(range, style: l.text(14, weight: FontWeight.w600)),
+                    const SizedBox(width: 2),
+                    Icon(Icons.expand_more_rounded, size: 18, color: l.ink),
+                  ],
                 ),
-                Icon(Icons.expand_more_rounded, size: 18, color: l.muted),
-              ],
+              ),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            visible ? homeNaira(takings) : '₦ ••••••',
-            style: l
-                .text(28, weight: FontWeight.w800)
-                .copyWith(letterSpacing: -.8),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            [
-              '$orders order${orders == 1 ? '' : 's'}',
-              if (cancelled > 0) '$cancelled cancelled',
-            ].join(' · '),
-            style: l.text(13.5, color: l.muted),
+          const Spacer(),
+          Flexible(
+            flex: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  visible ? homeNaira(takings) : '₦ ••••••',
+                  maxLines: 1,
+                  style: l
+                      .text(18, weight: FontWeight.w800)
+                      .copyWith(letterSpacing: -.4),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  [
+                    '$orders order${orders == 1 ? '' : 's'}',
+                    if (cancelled > 0) '$cancelled cancelled',
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: l.text(12.5, color: l.muted),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -4928,9 +4629,8 @@ class V2HistorySummary extends StatelessWidget {
   }
 }
 
-/// One day of past orders as a statement: the time on the left, the dish
-/// and who ordered it, the amount on the right. Only cancellations are
-/// marked. Long days show five rows and a "Show all".
+/// One day of past orders in one white card: photo, dish, who and when,
+/// the amount. Only cancellations are marked. Long days show five rows.
 class V2HistoryDay2 extends StatelessWidget {
   const V2HistoryDay2({
     super.key,
@@ -4959,18 +4659,28 @@ class V2HistoryDay2 extends StatelessWidget {
     );
     String clock(DateTime t) {
       final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
-      return '$h:${t.minute.toString().padLeft(2, '0')}';
+      return '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'am' : 'pm'}';
     }
 
     final shown = expanded ? orders : orders.take(5).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        V2GroupTitle(
-          label,
-          note: runtime.balancesVisible
-              ? homeNaira(takings)
-              : '${sold.length} order${sold.length == 1 ? '' : 's'}',
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(label, style: l.text(15, weight: FontWeight.w700)),
+              ),
+              Text(
+                runtime.balancesVisible
+                    ? homeNaira(takings)
+                    : '${sold.length} order${sold.length == 1 ? '' : 's'}',
+                style: l.text(13.5, weight: FontWeight.w600, color: l.muted),
+              ),
+            ],
+          ),
         ),
         Container(
           decoration: l.box(),
@@ -4983,119 +4693,96 @@ class V2HistoryDay2 extends StatelessWidget {
                   if (i > 0)
                     Divider(
                       height: 1,
-                      indent: 16,
+                      indent: 72,
                       endIndent: 16,
                       color: l.line,
                     ),
-                  InkWell(
-                    onTap: () => onOpen(shown[i]['vendor_order_id'].toString()),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 46,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _at(shown[i]) == null
-                                      ? ''
-                                      : clock(_at(shown[i])!),
-                                  style: l.text(14, weight: FontWeight.w600),
-                                ),
-                                Text(
-                                  _at(shown[i]) == null
-                                      ? ''
-                                      : (_at(shown[i])!.hour < 12
-                                            ? 'am'
-                                            : 'pm'),
-                                  style: l.text(11.5, color: l.muted),
-                                ),
-                              ],
-                            ),
-                          ),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: SizedBox.square(
-                              dimension: 38,
-                              child: ColoredBox(
-                                color: l.tint,
-                                child: _photo(
-                                  context,
-                                  runtime,
-                                  shown[i],
-                                  catalogue,
-                                  16,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _dishes(shown[i]).$1 +
-                                      ((shown[i]['lines'] as List? ?? const [])
-                                                  .length >
-                                              1
-                                          ? ' +${(shown[i]['lines'] as List).length - 1}'
-                                          : ''),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: l.text(14.5, weight: FontWeight.w600),
-                                ),
-                                const SizedBox(height: 1),
-                                Text(
-                                  [
-                                    if ((shown[i]['customer_first_name'] ?? '')
-                                        .toString()
-                                        .isNotEmpty)
-                                      shown[i]['customer_first_name'],
-                                    _number(shown[i]),
-                                  ].join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: l.text(12.5, color: l.muted),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                homeNaira(shown[i]['vendor_payable_minor']),
-                                style: l
-                                    .text(14.5, weight: FontWeight.w700)
-                                    .copyWith(
-                                      decoration:
-                                          _gone.contains(shown[i]['status'])
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                      color: _gone.contains(shown[i]['status'])
-                                          ? l.muted
-                                          : null,
-                                    ),
-                              ),
-                              if (_gone.contains(shown[i]['status']))
-                                Text(
-                                  'Cancelled',
-                                  style: l.text(
-                                    12,
-                                    weight: FontWeight.w600,
-                                    color: l.red,
+                  () {
+                    final o = shown[i];
+                    final gone = _gone.contains(o['status']);
+                    final more = (o['lines'] as List? ?? const []).length - 1;
+                    final who =
+                        o['customer_first_name']?.toString().trim() ?? '';
+                    final at = _at(o);
+                    return InkWell(
+                      onTap: () => onOpen(o['vendor_order_id'].toString()),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox.square(
+                                dimension: 44,
+                                child: ColoredBox(
+                                  color: l.tint,
+                                  child: _photo(
+                                    context,
+                                    runtime,
+                                    o,
+                                    catalogue,
+                                    18,
                                   ),
                                 ),
-                            ],
-                          ),
-                        ],
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${_dishes(o).$1}${more > 0 ? ' +$more' : ''}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: l.text(15, weight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    [
+                                      if (who.isNotEmpty) who,
+                                      if (at != null) clock(at),
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: l.text(13, color: l.muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  homeNaira(o['vendor_payable_minor']),
+                                  style: l
+                                      .text(15, weight: FontWeight.w700)
+                                      .copyWith(
+                                        decoration: gone
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                        color: gone ? l.muted : null,
+                                      ),
+                                ),
+                                if (gone) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'Cancelled',
+                                    style: l.text(
+                                      12.5,
+                                      weight: FontWeight.w600,
+                                      color: l.red,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  }(),
                 ],
                 if (!expanded && orders.length > 5) ...[
                   Divider(height: 1, color: l.line),
