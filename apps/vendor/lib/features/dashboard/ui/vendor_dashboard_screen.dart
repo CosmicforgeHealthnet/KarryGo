@@ -6,9 +6,11 @@ import '../../../core/ui/premium_loading.dart';
 import '../../settings/state/settings_controller.dart';
 import '../../settings/ui/settings_screen.dart';
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
 import '../../../core/theme/vendor_theme.dart';
@@ -72,7 +74,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   /// The store's brand, for its logo in the header.
   JsonObject? _brand;
-  bool _brandLoaded = false;
   Future<void> _loadBrand() async {
     final brands = SettingsController(
       widget.runtime.backend,
@@ -85,11 +86,59 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           brands.rows.where((b) => b['id'] == branchBrand).firstOrNull ??
           brands.rows.firstOrNull;
       if (mounted) setState(() => _brand = brand);
+      await _refreshLogo();
     } catch (_) {
       // No logo: the header shows the initials.
     } finally {
       brands.dispose();
-      if (mounted) setState(() => _brandLoaded = true);
+    }
+  }
+
+  /// The logo, kept on the phone so it shows at once on every start.
+  Uint8List? _logo;
+
+  Future<File?> _logoFile() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File('${dir.path}/vendor-brand-logo.img');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _restoreLogo() async {
+    try {
+      final file = await _logoFile();
+      if (file == null || !await file.exists()) return;
+      final bytes = await file.readAsBytes();
+      if (mounted && _logo == null) setState(() => _logo = bytes);
+    } catch (_) {
+      // Nothing saved yet: the initials show.
+    }
+  }
+
+  Future<void> _refreshLogo() async {
+    final ref = _logoRef;
+    final brandId = _brand?['id']?.toString();
+    final file = await _logoFile();
+    if (ref == null || brandId == null) {
+      if (mounted) setState(() => _logo = null);
+      try {
+        if (file != null && await file.exists()) await file.delete();
+      } catch (_) {}
+      return;
+    }
+    final bytes = await widget.runtime.backend.client.mediaFile(
+      ref,
+      'BRAND',
+      brandId,
+    );
+    if (!mounted) return;
+    setState(() => _logo = bytes);
+    try {
+      await file?.writeAsBytes(bytes, flush: true);
+    } catch (_) {
+      // Saving is a nicety; the logo still shows this session.
     }
   }
 
@@ -122,6 +171,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreLogo());
     HomeSample.mode.addListener(_sampleChanged);
     HomeSample.tick.addListener(_arrivalTick);
     c.addListener(_arrivalTick);
@@ -260,7 +310,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     if (id != null && mounted) {
       await c.selectBranch(id);
       // Each branch can belong to a different brand: reload its logo.
-      if (mounted) setState(() => _brandLoaded = false);
       unawaited(_loadBrand());
       if (_tab == 2) await c.loadCatalogue();
     }
@@ -560,56 +609,60 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       // 2. Everyday jobs.
       V2ActionRow(_quickActions()),
       const V2Rule(),
-      // 3. Live orders: new ones stand out, the rest are quiet rows.
+      // 3. New requests need a decision now; live orders are under way.
+      if (_new.isNotEmpty) ...[
+        V2Title(
+          'New requests',
+          top: 4,
+          count: _new.length,
+          onViewAll: _new.length > 2 ? () => _ordersTab('Needs action') : null,
+        ),
+        for (final order
+            in (_new.toList()..sort(
+                  (a, b) =>
+                      '${b['created_at']}'.compareTo('${a['created_at']}'),
+                ))
+                .take(2))
+          V2NewOrderCard(
+            runtime: widget.runtime,
+            order: order,
+            catalogue: catalogue,
+            onOpen: () => _orderDetails(order['vendor_order_id'].toString()),
+            onAccept: () => _orderDetails(
+              order['vendor_order_id'].toString(),
+              start: 'accept',
+            ),
+            onDecline: () => _orderDetails(
+              order['vendor_order_id'].toString(),
+              start: 'reject',
+            ),
+          ),
+      ],
       V2Title(
         'Live orders',
-        top: 4,
-        count: _new.length + _working.length,
-        onViewAll: () => _ordersTab('All'),
+        top: _new.isEmpty ? 4 : 28,
+        count: _working.length,
+        onViewAll: _working.length > 2 ? () => _ordersTab('Active') : null,
       ),
       _resource(
         'orders',
-        _new.isEmpty && _working.isEmpty
+        _working.isEmpty
             ? const V2EmptyCard(
                 icon: Icons.room_service_outlined,
-                title: 'No live orders',
-                message: 'New orders will show here as they come in.',
+                title: 'No orders in progress',
+                message: 'Orders you accept show here until they’re delivered.',
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final order in _new.take(3))
-                    V2NewOrderCard(
+                  for (final order in _working.take(2))
+                    V2OrderRow(
                       runtime: widget.runtime,
                       order: order,
                       catalogue: catalogue,
+                      divider: false,
                       onOpen: () =>
                           _orderDetails(order['vendor_order_id'].toString()),
-                      onAccept: () => _orderDetails(
-                        order['vendor_order_id'].toString(),
-                        start: 'accept',
-                      ),
-                      onDecline: () => _orderDetails(
-                        order['vendor_order_id'].toString(),
-                        start: 'reject',
-                      ),
-                    ),
-                  for (final order in _working.take(4))
-                    Padding(
-                      padding: EdgeInsets.zero,
-                      child: V2ListCard(
-                        children: [
-                          V2OrderRow(
-                            runtime: widget.runtime,
-                            order: order,
-                            catalogue: catalogue,
-                            divider: false,
-                            onOpen: () => _orderDetails(
-                              order['vendor_order_id'].toString(),
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                 ],
               ),
@@ -834,11 +887,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                   onTap: _openAccount,
                   customBorder: const CircleBorder(),
                   child: V2BusinessAvatar(
-                    _businessName,
-                    runtime: widget.runtime,
-                    brandId: _brand?['id']?.toString(),
-                    logoRef: _logoRef,
-                    loading: !named || !_brandLoaded,
+                    named ? _businessName : '',
+                    logo: _logo,
                   ),
                 ),
               ),

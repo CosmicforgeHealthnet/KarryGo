@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -217,18 +218,11 @@ class V2Title extends StatelessWidget {
 /// The brand's logo in a circle; the business initials on soft teal when
 /// there is no logo yet.
 class V2BusinessAvatar extends StatelessWidget {
-  const V2BusinessAvatar(
-    this.name, {
-    super.key,
-    this.runtime,
-    this.brandId,
-    this.logoRef,
-    this.loading = false,
-  });
+  const V2BusinessAvatar(this.name, {super.key, this.logo});
   final String name;
-  final VendorRuntime? runtime;
-  final String? brandId, logoRef;
-  final bool loading;
+
+  /// The logo's image, kept on the phone; null shows the initials.
+  final Uint8List? logo;
   @override
   Widget build(BuildContext context) {
     final l = _Look(context);
@@ -237,44 +231,34 @@ class V2BusinessAvatar extends StatelessWidget {
         .where((w) => w.isNotEmpty && RegExp(r'[A-Za-z0-9]').hasMatch(w[0]))
         .toList();
     final initials = words.take(2).map((w) => w[0].toUpperCase()).join();
-    final hasLogo = runtime != null && brandId != null && logoRef != null;
-    if (loading) {
-      return Container(
-        width: 46,
-        height: 46,
-        decoration: BoxDecoration(color: l.line, shape: BoxShape.circle),
-      );
-    }
+    // Never a loading look: initials until the logo is ready, then a soft
+    // fade to the logo.
     return Container(
       width: 46,
       height: 46,
-      alignment: hasLogo ? null : Alignment.center,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: hasLogo ? l.card : l.tint,
-        shape: BoxShape.circle,
-        border: hasLogo ? Border.all(color: l.line) : null,
-      ),
-      child: hasLogo
-          // The logo is a button to Account, not an image to open.
-          ? IgnorePointer(
-              child: SizedBox.expand(
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: MediaPreview(
-                    runtime: runtime!,
-                    targetType: 'BRAND',
-                    targetRef: brandId!,
-                    ref: logoRef!,
-                  ),
+      decoration: BoxDecoration(color: l.tint, shape: BoxShape.circle),
+      child: AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        child: logo != null
+            ? Image.memory(
+                logo!,
+                key: ValueKey(logo!.length),
+                width: 46,
+                height: 46,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              )
+            : Center(
+                key: const ValueKey('initials'),
+                child: Text(
+                  initials,
+                  style: l.text(16, weight: FontWeight.w700, color: l.tealInk),
                 ),
               ),
-            )
-          : Text(
-              initials.isEmpty ? 'K' : initials,
-              style: l.text(16, weight: FontWeight.w700, color: l.tealInk),
-            ),
+      ),
     );
   }
 }
