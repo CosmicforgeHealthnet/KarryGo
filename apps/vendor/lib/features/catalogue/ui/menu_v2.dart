@@ -3104,29 +3104,151 @@ class _ProductScreenState extends State<ProductScreen> {
     }
   }
 
-  Future<void> _counting(bool on) async {
-    if (_sample) return _sampleNote();
+  final Map<ShopSize, Timer> _saves = {};
+
+  @override
+  void dispose() {
+    for (final t in _saves.values) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+
+  /// A tap on − or +: the number changes now and saves a moment after the
+  /// last tap, so a run of taps is one save.
+  void _step(ShopSize size, int delta) {
+    final next = (size.available + delta).clamp(0, 99999);
+    if (next == size.available) return;
+    HapticFeedback.selectionClick();
+    setState(() => size.available = next);
+    if (_sample) return;
+    _saves[size]?.cancel();
+    _saves[size] = Timer(const Duration(milliseconds: 900), () async {
+      try {
+        await shop.setCount(size, size.available);
+        _changed = true;
+      } catch (_) {
+        if (mounted) {
+          showVendorToast(context, 'Stock wasn’t saved. Try again.');
+        }
+        await _load();
+      }
+    });
+  }
+
+  /// Switch between counting stock and a plain on/off switch.
+  Future<void> _mode(bool count) async {
     final sizes = _sizes ?? [];
+    if (sizes.isEmpty || sizes.every((s) => s.tracked == count)) return;
+    List<int>? counts;
+    if (count) {
+      counts = await _askCounts(sizes);
+      if (counts == null || !mounted) return;
+    }
+    if (_sample) {
+      setState(() {
+        for (var i = 0; i < sizes.length; i++) {
+          sizes[i]
+            ..tracked = count
+            ..soldOut = !count && sizes[i].available == 0;
+          if (counts != null) sizes[i].available = counts[i];
+        }
+      });
+      return;
+    }
     setState(() => _busy = true);
     try {
-      await shop.setCounting(sizes, on);
-      _changed = true;
-      if (!mounted) return;
-      setState(() {});
-      if (on) {
-        for (final s in sizes) {
-          if (!mounted) break;
-          await _count(s);
+      await shop.setCounting(sizes, count);
+      if (counts != null) {
+        for (var i = 0; i < sizes.length; i++) {
+          await shop.setCount(sizes[i], counts[i]);
         }
-      } else {
-        showVendorToast(context, 'Stock is no longer counted');
+      }
+      _changed = true;
+      if (mounted) {
+        showVendorToast(
+          context,
+          count ? 'Now counting stock' : 'Switched to on or off',
+        );
       }
     } catch (_) {
-      if (mounted) showVendorToast(context, 'Couldn’t change that. Try again.');
+      if (mounted) {
+        showVendorToast(context, 'Couldn’t change that. Try again.');
+      }
       await _load();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// One sheet: how many of each size there are right now.
+  Future<List<int>?> _askCounts(List<ShopSize> sizes) {
+    final m = _M(context);
+    final fields = [for (final _ in sizes) TextEditingController()];
+    return _sheet<List<int>>(
+      context,
+      (context, setSheet) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: m.tint, shape: BoxShape.circle),
+              child: Icon(Icons.inventory_2_outlined, color: m.teal, size: 26),
+            ),
+            const SizedBox(height: 14),
+            Text('How many do you have?', style: m.t(22, w: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(
+              'We take one off with every order and mark it sold out at 0.',
+              style: m.t(14, c: m.muted).copyWith(height: 1.4),
+            ),
+            const SizedBox(height: 18),
+            for (var i = 0; i < sizes.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        sizes.length == 1 ? 'In stock now' : sizes[i].name,
+                        style: m.t(15, w: FontWeight.w600),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 120,
+                      child: TextField(
+                        controller: fields[i],
+                        autofocus: i == 0,
+                        textAlign: TextAlign.center,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: m.t(18, w: FontWeight.w700),
+                        decoration: _input(m, '0'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: _sheetButton(m, 'Start counting', () {
+                Navigator.pop(context, [
+                  for (final f in fields) int.tryParse(f.text.trim()) ?? 0,
+                ]);
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _edit() async {
@@ -3393,10 +3515,6 @@ class _ProductScreenState extends State<ProductScreen> {
         await _patch({
           'status': action == 'pause' ? 'PAUSED' : 'ACTIVE',
         }, action == 'pause' ? 'Hidden from your shop' : 'Back in your shop');
-      case 'count':
-        await _counting(true);
-      case 'stop':
-        await _counting(false);
       case 'remove':
         final m = _M(context);
         final sure = await showDialog<bool>(
@@ -3453,7 +3571,6 @@ class _ProductScreenState extends State<ProductScreen> {
     final about = '${_product['description'] ?? ''}';
     final brand = '${_product['brand'] ?? ''}';
     final paused = _product['status'] == 'PAUSED';
-    final counted = (sizes ?? []).any((s) => s.tracked);
     final single = (sizes?.length ?? 0) <= 1;
     final firstPrice =
         (sizes?.firstOrNull?.variant['retail_price_minor'] as num?)?.toInt() ??
@@ -3464,11 +3581,6 @@ class _ProductScreenState extends State<ProductScreen> {
             .firstOrNull?['name']
             ?.toString() ??
         widget.entry.section;
-    Color stockColor(ShopSize s) => s.available == 0
-        ? m.red
-        : s.available <= 5
-        ? m.amber
-        : m.ink;
     return Scaffold(
       backgroundColor: m.canvas,
       appBar: AppBar(
@@ -3495,10 +3607,6 @@ class _ProductScreenState extends State<ProductScreen> {
             icon: Icon(Icons.more_horiz_rounded, color: m.ink),
             onSelected: _menu,
             itemBuilder: (_) => [
-              PopupMenuItem(
-                value: counted ? 'stop' : 'count',
-                child: Text(counted ? 'Stop counting stock' : 'Count stock'),
-              ),
               PopupMenuItem(
                 value: paused ? 'resume' : 'pause',
                 child: Text(paused ? 'Show in shop' : 'Hide from shop'),
@@ -3575,115 +3683,16 @@ class _ProductScreenState extends State<ProductScreen> {
                 ],
               ),
             ),
-          // Stock, per size: the daily job.
-          _group(
-            m,
-            counted ? 'Stock' : 'Availability',
-            action: sizes == null ? null : (counted ? null : 'Count stock'),
-            onAction: () => _counting(true),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: m.box(),
-            child: sizes == null
-                ? const Padding(
-                    padding: EdgeInsets.all(18),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                : sizes.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'Not on sale at this branch yet.',
-                      style: m.t(_Type.label, c: m.muted),
-                    ),
-                  )
-                : Column(
-                    children: [
-                      for (var i = 0; i < sizes.length; i++) ...[
-                        if (i > 0) Divider(height: 1, color: m.line),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      single ? 'In stock' : sizes[i].name,
-                                      style: m.t(
-                                        _Type.value,
-                                        w: FontWeight.w600,
-                                      ),
-                                    ),
-                                    if (!sizes[i].tracked)
-                                      Text(
-                                        sizes[i].soldOut
-                                            ? 'Sold out'
-                                            : 'Available',
-                                        style: m.t(
-                                          _Type.note,
-                                          w: FontWeight.w600,
-                                          c: sizes[i].soldOut
-                                              ? m.amber
-                                              : m.muted,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (sizes[i].tracked)
-                                InkWell(
-                                  onTap: _busy ? null : () => _count(sizes[i]),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Container(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      8,
-                                      8,
-                                      8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: stockColor(
-                                        sizes[i],
-                                      ).withValues(alpha: m.dark ? .18 : .08),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          sizes[i].available == 0
-                                              ? 'Out of stock'
-                                              : '${sizes[i].available} left',
-                                          style: m.t(
-                                            _Type.value,
-                                            w: FontWeight.w700,
-                                            c: stockColor(sizes[i]),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Icon(
-                                          Icons.edit_outlined,
-                                          size: 16,
-                                          color: stockColor(sizes[i]),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                )
-                              else
-                                MenuSwitch(
-                                  value: !sizes[i].soldOut,
-                                  onChanged: (v) => _soldOut(sizes[i], v),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+          // Stock: the daily job, the same layout on every product.
+          _group(m, 'Stock'),
+          _StockPanel(
+            sizes: sizes,
+            single: single,
+            busy: _busy,
+            onMode: _mode,
+            onStep: _step,
+            onCount: _count,
+            onSwitch: _soldOut,
           ),
           if (about.isNotEmpty) ...[
             const SizedBox(height: 18),
@@ -3759,6 +3768,266 @@ class _ProductScreenState extends State<ProductScreen> {
                     ),
             ),
           ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// The stock card on a product page. A two-way choice up top says how the
+/// product is tracked; the rows below follow it, so every product reads
+/// the same way.
+class _StockPanel extends StatelessWidget {
+  const _StockPanel({
+    required this.sizes,
+    required this.single,
+    required this.busy,
+    required this.onMode,
+    required this.onStep,
+    required this.onCount,
+    required this.onSwitch,
+  });
+  final List<ShopSize>? sizes;
+  final bool single, busy;
+  final ValueChanged<bool> onMode;
+  final void Function(ShopSize, int) onStep;
+  final ValueChanged<ShopSize> onCount;
+  final void Function(ShopSize, bool available) onSwitch;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _M(context);
+    final sizes = this.sizes;
+    if (sizes == null) {
+      return Container(
+        height: 150,
+        decoration: m.box(),
+        alignment: Alignment.center,
+        child: const CircularProgressIndicator(),
+      );
+    }
+    if (sizes.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(18),
+        decoration: m.box(),
+        child: Text(
+          'Not on sale at this branch yet.',
+          style: m.t(_Type.label, c: m.muted),
+        ),
+      );
+    }
+    final counted = sizes.any((s) => s.tracked);
+    Widget segment(bool count, IconData icon, String label) {
+      final on = counted == count;
+      return Expanded(
+        child: GestureDetector(
+          onTap: busy || on ? null : () => onMode(count),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            height: 42,
+            decoration: BoxDecoration(
+              color: on ? m.card : Colors.transparent,
+              borderRadius: BorderRadius.circular(11),
+              boxShadow: on
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: m.dark ? .3 : .08,
+                        ),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: on ? m.teal : m.muted),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: m.t(
+                        14,
+                        w: FontWeight.w700,
+                        c: on ? m.ink : m.muted,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: m.box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: m.dark
+                    ? const Color(0xFF2A2C30)
+                    : const Color(0xFFF0F3F4),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  segment(true, Icons.pin_outlined, 'Count it'),
+                  segment(false, Icons.toggle_on_outlined, 'On or off'),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: Text(
+                counted
+                    ? 'Goes down with every order. Sells out by itself at 0.'
+                    : 'No count. You switch it off when it runs out.',
+                key: ValueKey(counted),
+                style: m.t(_Type.note, c: m.muted).copyWith(height: 1.35),
+              ),
+            ),
+          ),
+          if (busy)
+            const LinearProgressIndicator(minHeight: 2)
+          else
+            const SizedBox(height: 2),
+          for (var i = 0; i < sizes.length; i++) ...[
+            if (i > 0)
+              Divider(height: 1, indent: 16, endIndent: 16, color: m.line),
+            _line(m, sizes[i]),
+          ],
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+
+  Widget _pill(_M m, String text, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: m.dark ? .2 : .1),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          text,
+          style: m.t(12, w: FontWeight.w700, c: color),
+        ),
+      ],
+    ),
+  );
+
+  Widget _line(_M m, ShopSize s) {
+    final (label, color) = s.tracked
+        ? (s.available == 0
+              ? ('Out of stock', m.red)
+              : s.available <= 5
+              ? ('Running low', m.amber)
+              : ('In stock', m.teal))
+        : (s.soldOut ? ('Sold out', m.amber) : ('In stock', m.teal));
+    Widget round(IconData icon, VoidCallback? onTap) => Material(
+      color: Colors.transparent,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: 38,
+          child: Icon(icon, size: 20, color: onTap == null ? m.line : m.ink),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  single
+                      ? (s.tracked ? 'In stock now' : 'Selling now')
+                      : s.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: m.t(_Type.value, w: FontWeight.w600),
+                ),
+                const SizedBox(height: 5),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _pill(m, label, color),
+                ),
+              ],
+            ),
+          ),
+          if (s.tracked)
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: m.line),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  round(
+                    Icons.remove_rounded,
+                    busy || s.available == 0 ? null : () => onStep(s, -1),
+                  ),
+                  InkWell(
+                    onTap: busy ? null : () => onCount(s),
+                    borderRadius: BorderRadius.circular(8),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 44),
+                      child: Text(
+                        '${s.available}',
+                        textAlign: TextAlign.center,
+                        style: m
+                            .t(
+                              18,
+                              w: FontWeight.w800,
+                              c: color == m.teal ? m.ink : color,
+                            )
+                            .copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                      ),
+                    ),
+                  ),
+                  round(Icons.add_rounded, busy ? null : () => onStep(s, 1)),
+                ],
+              ),
+            )
+          else
+            MenuSwitch(
+              value: !s.soldOut,
+              onChanged: busy ? (_) {} : (v) => onSwitch(s, v),
+            ),
         ],
       ),
     );
