@@ -16,10 +16,9 @@ import '../../orders/ui/order_design.dart' show orderPage;
 import '../../taxonomy/ui/taxonomy_workspace_screen.dart';
 import '../state/advanced_controller.dart';
 import '../state/advanced_vocabulary.dart';
-import 'catalogue_tools_screen.dart';
-import 'item_modifier_screen.dart';
 import 'shop_product_form.dart' show setShopStock;
 
+part 'dish_extras.dart';
 part 'selling_options.dart';
 
 // ===================== Look =====================
@@ -2132,18 +2131,7 @@ class _DishScreenState extends State<DishScreen> {
       final results = await Future.wait([
         kit.item(_id),
         kit.variants(_id),
-        kit
-            ._food(
-              'GET',
-              '/api/v1/vendor/food/items/{itemId}/modifier-groups',
-              params: {'itemId': _id},
-            )
-            .then(
-              (d) => MenuKit._list(d, 'modifier_groups').isEmpty
-                  ? MenuKit._list(d, 'items')
-                  : MenuKit._list(d, 'modifier_groups'),
-            )
-            .catchError((_) => <JsonObject>[]),
+        loadDishExtras(widget.runtime, _id).catchError((_) => <JsonObject>[]),
         if (_menuId != null)
           kit.sections(_menuId!).catchError((_) => <JsonObject>[]),
       ]);
@@ -2487,6 +2475,32 @@ class _DishScreenState extends State<DishScreen> {
     }
   }
 
+  Future<void> _openExtras() async {
+    if (_sample) return _sampleNote();
+    final changed = await orderPage<bool>(
+      context,
+      DishExtrasScreen(
+        runtime: widget.runtime,
+        itemId: _id,
+        name: '${_item['name'] ?? widget.entry.name}',
+      ),
+    );
+    if (changed == true) _changed = true;
+    await _load();
+  }
+
+  Future<void> _preview() async {
+    if (_sample) return _sampleNote();
+    await showDishPricePreview(
+      context,
+      runtime: widget.runtime,
+      itemId: _id,
+      basePrice: (_item['base_price_minor'] as num?)?.toInt() ?? 0,
+      sizes: _sizes,
+      groups: _groups,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = _M(context);
@@ -2508,6 +2522,10 @@ class _DishScreenState extends State<DishScreen> {
       for (final c in (_item['allergen_codes'] as List? ?? const []))
         _codeLabel('$c'),
     ];
+    final blue = m.dark ? const Color(0xFF8AB4F8) : const Color(0xFF2F6DB5);
+    final violet = m.dark ? const Color(0xFFC3B5F0) : const Color(0xFF6B54A8);
+    final green = m.dark ? const Color(0xFF81C995) : const Color(0xFF2E7D4F);
+    final on = _available && !paused;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -2524,7 +2542,7 @@ class _DishScreenState extends State<DishScreen> {
             icon: Icon(Icons.arrow_back_rounded, color: m.ink),
           ),
           actions: [
-            TextButton(
+            TextButton.icon(
               onPressed: _busy ? null : _edit,
               style: TextButton.styleFrom(
                 foregroundColor: m.teal,
@@ -2533,7 +2551,8 @@ class _DishScreenState extends State<DishScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              child: const Text('Edit'),
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('Edit'),
             ),
             PopupMenuButton<String>(
               icon: Icon(Icons.more_horiz_rounded, color: m.ink),
@@ -2567,236 +2586,231 @@ class _DishScreenState extends State<DishScreen> {
             Text(
               '${_item['name'] ?? widget.entry.name}',
               style: m
-                  .t(_Type.title, w: FontWeight.w700)
-                  .copyWith(letterSpacing: -.4),
+                  .t(_Type.title + 2, w: FontWeight.w800)
+                  .copyWith(letterSpacing: -.5, height: 1.15),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Text(
                   menuMoney(price),
-                  style: m.t(_Type.figure, w: FontWeight.w700, c: m.teal),
+                  style: m.t(22, w: FontWeight.w800, c: m.teal),
                 ),
                 const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    _section,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: m.t(_Type.note, c: m.muted),
-                  ),
-                ),
-              ],
-            ),
-            if (paused)
-              Container(
-                margin: const EdgeInsets.only(top: 14),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: m.amber.withValues(alpha: m.dark ? .16 : .09),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.visibility_off_outlined,
-                      size: 18,
-                      color: m.amber,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
+                if (_section.isNotEmpty)
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: m.dark
+                            ? const Color(0xFF2A2C30)
+                            : const Color(0xFFF0F3F4),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
                       child: Text(
-                        'Hidden from your menu',
-                        style: m.t(_Type.label, w: FontWeight.w600),
+                        _section,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: m.t(13, w: FontWeight.w600, c: m.muted),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => _menu('resume'),
-                      child: const Text('Show'),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 16),
-            // Availability: the daily job.
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-              decoration: m.box(),
-              child: Row(
-                children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: _available ? m.teal : m.amber,
-                      shape: BoxShape.circle,
-                    ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _available ? 'Available' : 'Sold out',
-                          style: m.t(
-                            _Type.value + 1,
-                            w: FontWeight.w700,
-                            c: _available ? m.ink : m.amber,
-                          ),
-                        ),
-                        Text(
-                          _available
-                              ? 'Customers can order it'
-                              : 'Hidden from ordering until you switch it on',
-                          style: m.t(_Type.note, c: m.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  MenuSwitch(
-                    value: _available,
-                    onChanged: (v) async {
-                      setState(() => _available = v);
-                      if (_sample) return;
-                      try {
-                        await kit.setAvailable(_id, v);
-                        _changed = true;
-                      } catch (_) {
-                        if (!mounted) return;
-                        setState(() => _available = !v);
-                        showVendorToast(
-                          this.context,
-                          'Couldn’t update. Try again.',
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
+              ],
             ),
             if (about.isNotEmpty) ...[
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               Text(
                 about,
                 style: m.t(_Type.value, c: m.muted).copyWith(height: 1.5),
               ),
             ],
-            // Sizes.
-            _group(m, 'Sizes', action: 'Add size', onAction: () => _size()),
-            _card(m, [
-              if (_sizes.isEmpty)
-                _row(m, 'One size', menuMoney(price))
-              else
-                for (var i = 0; i < _sizes.length; i++) ...[
-                  if (i > 0) Divider(height: 1, color: m.line),
-                  _row(
-                    m,
-                    '${_sizes[i]['name']}',
-                    menuMoney(
-                      (_sizes[i]['price_override_minor'] as num?)?.toInt() ??
-                          price,
+            const SizedBox(height: 18),
+            // Taking orders: the daily switch. The card only changes colour
+            // when it is the exception (sold out or hidden).
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+              decoration: on
+                  ? m.box()
+                  : BoxDecoration(
+                      color: m.amber.withValues(alpha: m.dark ? .16 : .08),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: m.amber.withValues(alpha: .35)),
                     ),
-                    onTap: () => _size(_sizes[i]),
-                  ),
-                ],
-            ]),
-            // Extras.
-            _group(
-              m,
-              'Extras',
-              action: 'Manage',
-              onAction: _sample
-                  ? _sampleNote
-                  : () async {
-                      await orderPage<void>(
-                        context,
-                        ItemModifierScreen(
-                          runtime: widget.runtime,
-                          item: _item,
-                          currency: 'NGN',
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          paused
+                              ? 'Hidden from your menu'
+                              : on
+                              ? 'Taking orders'
+                              : 'Sold out',
+                          style: m.t(
+                            16,
+                            w: FontWeight.w700,
+                            c: on ? m.ink : m.amber,
+                          ),
                         ),
-                      );
-                      _changed = true;
-                      await _load();
-                    },
-            ),
-            _card(m, [
-              if (_groups.isEmpty)
-                _row(m, 'None yet', 'Add a side or a drink')
-              else
-                for (var i = 0; i < _groups.length; i++) ...[
-                  if (i > 0) Divider(height: 1, color: m.line),
-                  _row(
-                    m,
-                    '${_groups[i]['name'] ?? _groups[i]['modifier_group_name'] ?? 'Extras'}',
-                    (_groups[i]['max_select'] as num?) == null
-                        ? 'Optional'
-                        : 'Pick up to ${_groups[i]['max_select']}',
+                        const SizedBox(height: 2),
+                        Text(
+                          paused
+                              ? 'Customers can’t see it'
+                              : on
+                              ? 'Switch off when it runs out'
+                              : 'Customers see it but can’t order',
+                          style: m.t(_Type.note, c: m.muted),
+                        ),
+                      ],
+                    ),
                   ),
+                  if (paused)
+                    TextButton(
+                      onPressed: () => _menu('resume'),
+                      child: const Text('Show'),
+                    )
+                  else
+                    MenuSwitch(
+                      value: _available,
+                      onChanged: (v) async {
+                        setState(() => _available = v);
+                        if (_sample) return;
+                        try {
+                          await kit.setAvailable(_id, v);
+                          _changed = true;
+                        } catch (_) {
+                          if (!mounted) return;
+                          setState(() => _available = !v);
+                          showVendorToast(
+                            this.context,
+                            'Couldn’t update. Try again.',
+                          );
+                        }
+                      },
+                    ),
                 ],
-            ]),
-            // Dietary.
-            _group(m, 'Dietary', action: 'Edit', onAction: _edit),
+              ),
+            ),
+            _OptionCard(
+              icon: Icons.straighten_rounded,
+              color: m.teal,
+              title: 'Sizes',
+              about: 'Let customers pick a size, like Regular or Large.',
+              addLabel: 'Add a size',
+              onAdd: () => _size(),
+              children: [
+                for (final s in _sizes)
+                  _recordRow(
+                    m,
+                    title: '${s['name']}',
+                    value: menuMoney(
+                      (s['price_override_minor'] as num?)?.toInt() ?? price,
+                    ),
+                    onTap: () => _size(s),
+                  ),
+              ],
+            ),
+            _OptionCard(
+              icon: Icons.add_circle_outline_rounded,
+              color: green,
+              title: 'Extras',
+              about: 'Sides and add-ons customers can choose.',
+              addLabel: _groups.isEmpty ? 'Add extras' : 'Manage extras',
+              onAdd: _openExtras,
+              children: [
+                for (final g in _groups)
+                  _recordRow(
+                    m,
+                    title: '${g['name']}',
+                    note: [
+                      _ruleText(g),
+                      for (final x in (g['modifiers'] as List? ?? const []))
+                        '${jsonObject(x)['name']}',
+                    ].join(' · '),
+                    onTap: _openExtras,
+                  ),
+              ],
+            ),
+            _OptionCard(
+              icon: Icons.eco_outlined,
+              color: violet,
+              title: 'Dietary & allergens',
+              about: 'Help customers with diets and allergies choose safely.',
+              addLabel: dietary.isEmpty && allergens.isEmpty
+                  ? 'Add dietary info'
+                  : 'Edit',
+              onAdd: _edit,
+              children: [
+                if (dietary.isNotEmpty)
+                  _recordRow(
+                    m,
+                    title: 'Suits',
+                    note: dietary.join(' · '),
+                    onTap: _edit,
+                  ),
+                if (allergens.isNotEmpty)
+                  _recordRow(
+                    m,
+                    title: 'Contains',
+                    note: allergens.join(' · '),
+                    tag: _tag(m, 'Allergens'),
+                    onTap: _edit,
+                  ),
+              ],
+            ),
+            _OptionCard(
+              icon: Icons.delivery_dining_outlined,
+              color: blue,
+              title: 'Kitchen & delivery',
+              about: 'How long it takes and how riders should carry it.',
+              onAdd: () {},
+              children: [
+                _recordRow(
+                  m,
+                  title: 'Prep time',
+                  value: _profiles?.prepText ?? (_sample ? '10–20 min' : '…'),
+                  onTap: () async {
+                    final p = _profiles ?? DishProfiles(widget.runtime, _id);
+                    if (await showPrepSheet(context, p)) {
+                      if (mounted) {
+                        showVendorToast(this.context, 'Prep time saved');
+                      }
+                      await _loadProfiles();
+                    }
+                  },
+                ),
+                _recordRow(
+                  m,
+                  title: 'Delivery',
+                  value:
+                      _profiles?.deliveryText ??
+                      (_sample ? 'Hot · Small bag' : '…'),
+                  onTap: () async {
+                    final p = _profiles ?? DishProfiles(widget.runtime, _id);
+                    if (await showDeliverySheet(context, p)) {
+                      if (mounted) {
+                        showVendorToast(this.context, 'Delivery saved');
+                      }
+                      await _loadProfiles();
+                    }
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             _card(m, [
-              _row(
-                m,
-                'Suits',
-                dietary.isEmpty ? 'Not set' : dietary.join(', '),
-              ),
-              Divider(height: 1, color: m.line),
-              _row(
-                m,
-                'Contains',
-                allergens.isEmpty ? 'Not set' : allergens.join(', '),
-                valueColor: allergens.isEmpty ? null : m.amber,
-              ),
-            ]),
-            // Expert tools, together at the foot.
-            _group(m, 'More'),
-            _card(m, [
-              _row(
-                m,
-                'Prep time',
-                _profiles?.prepText ?? (_sample ? '10\u201320 min' : '\u2026'),
-                onTap: () async {
-                  final p = _profiles ?? DishProfiles(widget.runtime, _id);
-                  if (await showPrepSheet(context, p)) {
-                    showVendorToast(this.context, 'Prep time saved');
-                    await _loadProfiles();
-                  }
-                },
-              ),
-              Divider(height: 1, color: m.line),
-              _row(
-                m,
-                'Delivery',
-                _profiles?.deliveryText ??
-                    (_sample ? 'Hot \u00b7 Small bag' : '\u2026'),
-                onTap: () async {
-                  final p = _profiles ?? DishProfiles(widget.runtime, _id);
-                  if (await showDeliverySheet(context, p)) {
-                    showVendorToast(this.context, 'Delivery saved');
-                    await _loadProfiles();
-                  }
-                },
-              ),
-              Divider(height: 1, color: m.line),
               _tool(
                 m,
-                Icons.calculate_outlined,
+                Icons.receipt_long_outlined,
                 'Price preview',
-                'See the price with sizes and extras',
-                () => _sample
-                    ? _sampleNote()
-                    : orderPage<void>(
-                        context,
-                        CataloguePriceScreen(
-                          runtime: widget.runtime,
-                          record: _item,
-                          food: true,
-                        ),
-                      ),
+                'See exactly what customers pay',
+                _preview,
               ),
               if (_tags) ...[
                 Divider(height: 1, color: m.line),
@@ -2805,17 +2819,15 @@ class _DishScreenState extends State<DishScreen> {
                   Icons.sell_outlined,
                   'Tags',
                   'Help customers find it in search',
-                  () => _sample
-                      ? _sampleNote()
-                      : orderPage<void>(
-                          context,
-                          TaxonomyWorkspaceScreen(
-                            runtime: widget.runtime,
-                            sourceType: 'FOOD_ITEM',
-                            sourceRef: _id,
-                            name: widget.entry.name,
-                          ),
-                        ),
+                  () => orderPage<void>(
+                    context,
+                    TaxonomyWorkspaceScreen(
+                      runtime: widget.runtime,
+                      sourceType: 'FOOD_ITEM',
+                      sourceRef: _id,
+                      name: widget.entry.name,
+                    ),
+                  ),
                 ),
               ],
             ]),
