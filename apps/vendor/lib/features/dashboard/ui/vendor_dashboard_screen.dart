@@ -30,7 +30,6 @@ import 'dashboard_empty_state.dart';
 import 'dashboard_format.dart';
 export 'dashboard_format.dart';
 import '../../catalogue/ui/catalogue_screen.dart';
-import '../../catalogue/ui/advanced_screen.dart';
 import '../../catalogue/ui/catalogue_tools_screen.dart'
     show CatalogueLookupScreen;
 import '../state/catalogue_entries.dart';
@@ -1973,10 +1972,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             ? () => _catalogueWorkspace(CatalogueKind.groups)
             : null,
         tools: [
-          if (isFood && !HomeSample.on && c.menus.isNotEmpty) ...[
+          if (isFood && !HomeSample.on && c.menus.isNotEmpty)
             ('Reorder categories', _reorderSections),
+          if (isFood && (HomeSample.on || c.menus.isNotEmpty))
             ('Opening hours', _openingHours),
-          ],
           if (!isFood && !HomeSample.on)
             (
               'Find by barcode',
@@ -2018,16 +2017,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     }
   }
 
-  Future<void> _openingHours() async {
-    final hub = AdvancedCatalogueHub(
+  Future<void> _openingHours() => orderPage<void>(
+    context,
+    OpeningHoursScreen(
       runtime: widget.runtime,
-      kind: CatalogueKind.menus,
-      record: _activeMenu,
-      currency: c.business['currency']?.toString() ?? 'NGN',
-      branchId: c.branchId,
-    );
-    await orderPage<void>(context, hub);
-  }
+      menuId: HomeSample.on ? 'sample' : '${_activeMenu['id']}',
+    ),
+  );
 
   Future<void> _addDish() async {
     final added = await showAddDishSheet(

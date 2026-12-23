@@ -226,13 +226,13 @@ void main() {
     await flush(tester);
     // The product page is longer than a small phone, so scroll to the tools.
     await tester.scrollUntilVisible(
-      find.text('Barcode, pack & measures'),
+      find.text('Selling options'),
       220,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Barcode, pack & measures'), findsOneWidget);
+    expect(find.text('Selling options'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Barcode, pack & measures'))).pop();
+    Navigator.of(tester.element(find.text('Selling options'))).pop();
     await flush(tester);
     expect(tester.takeException(), isNull);
     await tab('Earnings');

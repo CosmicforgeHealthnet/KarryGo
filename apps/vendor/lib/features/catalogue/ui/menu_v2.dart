@@ -14,11 +14,13 @@ import '../../media/ui/vendor_media_screen.dart';
 import '../../onboarding/data/document_upload_client.dart';
 import '../../orders/ui/order_design.dart' show orderPage;
 import '../../taxonomy/ui/taxonomy_workspace_screen.dart';
-import '../state/catalogue_resource.dart';
-import 'advanced_screen.dart';
+import '../state/advanced_controller.dart';
+import '../state/advanced_vocabulary.dart';
 import 'catalogue_tools_screen.dart';
 import 'item_modifier_screen.dart';
 import 'shop_product_form.dart' show setShopStock;
+
+part 'selling_options.dart';
 
 // ===================== Look =====================
 
@@ -2079,11 +2081,21 @@ class _DishScreenState extends State<DishScreen> {
   bool get _sample => widget.entry.id.startsWith('sample');
   String get _id => widget.entry.id;
   String? get _menuId => widget.entry.parameters['menuId'];
+  DishProfiles? _profiles;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    if (!_sample) unawaited(_loadProfiles());
+  }
+
+  Future<void> _loadProfiles() async {
+    final p = DishProfiles(widget.runtime, _id);
+    try {
+      await p.load();
+      if (mounted) setState(() => _profiles = p);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -2715,23 +2727,31 @@ class _DishScreenState extends State<DishScreen> {
             // Expert tools, together at the foot.
             _group(m, 'More'),
             _card(m, [
-              _tool(
+              _row(
                 m,
-                Icons.timer_outlined,
-                'Prep time & availability rules',
-                'How long it takes, when it can be ordered',
-                () => _sample
-                    ? _sampleNote()
-                    : orderPage<void>(
-                        context,
-                        AdvancedCatalogueHub(
-                          runtime: widget.runtime,
-                          kind: CatalogueKind.items,
-                          record: _item,
-                          currency: 'NGN',
-                          branchId: widget.runtime.backend.scope.branchId,
-                        ),
-                      ),
+                'Prep time',
+                _profiles?.prepText ?? (_sample ? '10\u201320 min' : '\u2026'),
+                onTap: () async {
+                  final p = _profiles ?? DishProfiles(widget.runtime, _id);
+                  if (await showPrepSheet(context, p)) {
+                    showVendorToast(this.context, 'Prep time saved');
+                    await _loadProfiles();
+                  }
+                },
+              ),
+              Divider(height: 1, color: m.line),
+              _row(
+                m,
+                'Delivery',
+                _profiles?.deliveryText ??
+                    (_sample ? 'Hot \u00b7 Small bag' : '\u2026'),
+                onTap: () async {
+                  final p = _profiles ?? DishProfiles(widget.runtime, _id);
+                  if (await showDeliverySheet(context, p)) {
+                    showVendorToast(this.context, 'Delivery saved');
+                    await _loadProfiles();
+                  }
+                },
               ),
               Divider(height: 1, color: m.line),
               _tool(
@@ -3868,21 +3888,22 @@ class _ProductScreenState extends State<ProductScreen> {
             _card(m, [
               _tool(
                 m,
-                Icons.qr_code_2_rounded,
-                'Barcode, pack & measures',
-                'Barcodes, NAFDAC, packaging, units and price breaks',
-                () => _sample
-                    ? _sampleNote()
-                    : orderPage<void>(
-                        context,
-                        AdvancedCatalogueHub(
-                          runtime: widget.runtime,
-                          kind: CatalogueKind.products,
-                          record: _product,
-                          currency: 'NGN',
-                          branchId: widget.branchId,
-                        ),
-                      ),
+                Icons.tune_rounded,
+                'Selling options',
+                'Ways to buy, barcodes, packs and price breaks',
+                () async {
+                  await orderPage<void>(
+                    context,
+                    SellingOptionsScreen(
+                      runtime: widget.runtime,
+                      product: _product,
+                      branchId: widget.branchId,
+                      sizes: _sizes ?? const [],
+                      sample: _sample,
+                    ),
+                  );
+                  if (!_sample) await _load();
+                },
               ),
               Divider(height: 1, color: m.line),
               _tool(
