@@ -12,6 +12,8 @@ import 'package:vendor/core/theme/vendor_theme.dart';
 import 'package:vendor/features/auth/data/vendor_session_store.dart';
 import 'package:vendor/features/catalogue/state/catalogue_tools_controller.dart';
 import 'package:vendor/features/catalogue/ui/catalogue_tools_screen.dart';
+import 'package:vendor/features/catalogue/ui/menu_v2.dart'
+    show BarcodeLookupScreen;
 import 'dashboard_test.dart' show dashboardRuntime, flush;
 
 void main() {
@@ -424,6 +426,7 @@ void main() {
       addTearDown(tester.view.resetViewInsets);
       final r = (await tester.runAsync(() => dashboardRuntime()))!;
       addTearDown(r.dispose);
+      String? opened;
       await tester.pumpWidget(
         MaterialApp(
           theme: vendorTheme(),
@@ -433,39 +436,42 @@ void main() {
             ).copyWith(textScaler: const TextScaler.linear(1.4)),
             child: child!,
           ),
-          home: CatalogueLookupScreen(runtime: r, currency: 'NGN'),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () async => opened = await Navigator.push<String>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BarcodeLookupScreen(runtime: r),
+                    ),
+                  ),
+                  child: const Text('Open lookup'),
+                ),
+              ),
+            ),
+          ),
         ),
       );
+      await tester.tap(find.text('Open lookup'));
       await tester.pumpAndSettle();
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       tester.view.viewInsets = const FakeViewPadding();
       await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'DEMO-PACK-01');
       await tester.runAsync(() async {
-        await tester.tap(find.text('Find product'));
-        await Future<void>.delayed(const Duration(milliseconds: 40));
+        await tester.tap(find.byIcon(Icons.search_rounded));
+        await Future<void>.delayed(const Duration(milliseconds: 60));
       });
       await flush(tester);
-      await tester.scrollUntilVisible(
-        find.text('Open product'),
-        220,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
       expect(find.text('Everyday grocery pack'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Open product'));
-        await Future<void>.delayed(const Duration(milliseconds: 40));
-      });
-      await flush(tester);
-      await tester.scrollUntilVisible(
-        find.text('Selling settings'),
-        220,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Selling settings'), findsOneWidget);
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(opened, isNotNull);
+      expect(find.byType(BarcodeLookupScreen), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

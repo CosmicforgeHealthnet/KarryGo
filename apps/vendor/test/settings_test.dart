@@ -450,20 +450,23 @@ void main() {
         ),
       );
       await flush(tester);
-      await tester.tap(find.byTooltip('Add Monday interval'));
+      // Tap a day, set its times in the sheet, then save the week.
+      await tester.tap(find.text('Monday'));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
-      await tester.ensureVisible(find.text('Save interval'));
+      await tester.tap(find.text('Set opening times'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save interval'));
+      expect(find.text('Closed all day'), findsOneWidget);
+      await tester.ensureVisible(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(find.text('09:00 - 18:00'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(' AM – '), findsOneWidget);
       await tester.runAsync(() async {
         await tester.tap(find.text('Save hours'));
         await Future<void>.delayed(const Duration(milliseconds: 60));
       });
       await flush(tester);
-      expect(find.text('Operating hours saved'), findsOneWidget);
+      expect(find.text('Opening hours saved'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(tester.takeException(), isNull);
       final hours = await tester.runAsync(

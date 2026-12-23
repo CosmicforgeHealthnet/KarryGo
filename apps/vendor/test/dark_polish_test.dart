@@ -36,16 +36,27 @@ void main() {
         await fixture.flush(tester);
       }
 
+      // No bright surface on a dark screen, tab after tab.
+      void staysDark(String where) {
+        final surfaces = tester
+            .widgetList<Material>(find.byType(Material))
+            .where(
+              (m) =>
+                  m.type != MaterialType.button &&
+                  m.color != null &&
+                  m.color!.a > .9,
+            );
+        expect(
+          surfaces.where((m) => m.color!.computeLuminance() > .5),
+          isEmpty,
+          reason: where,
+        );
+      }
+
       await tab('Orders');
-      final selected = tester
-          .widgetList<ChoiceChip>(find.byType(ChoiceChip))
-          .firstWhere((chip) => chip.selected);
-      expect(selected.selectedColor!.computeLuminance(), lessThan(.15));
-      await tab('Finance');
-      final surfaces = tester
-          .widgetList<Material>(find.byType(Material))
-          .where((m) => m.color != null && m.color!.a > .9);
-      expect(surfaces.where((m) => m.color!.computeLuminance() > .5), isEmpty);
+      staysDark('Orders');
+      await tab('Earnings');
+      staysDark('Earnings');
       final context = tester.element(find.byType(VendorTabBar));
       showVendorToast(context, 'Changes saved');
       await tester.pump(const Duration(milliseconds: 150));

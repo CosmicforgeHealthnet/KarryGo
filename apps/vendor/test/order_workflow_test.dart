@@ -122,17 +122,20 @@ void main() {
         'ready-for-pickup',
         'pickup',
         'delivering',
-        'delivered',
-        'complete',
       ]) {
         expect(
           await c.submit(action, {}, version: c.order!['version'] as int),
           isTrue,
-          reason: action,
+          reason: "$action: ${c.error ?? c.feedback ?? ''}",
         );
       }
-      expect(c.order!['status'], 'COMPLETED');
-      expect(availableOrderActions(c.order!), isEmpty);
+      // An order the shop delivers itself is closed from its delivery, with
+      // proof of delivery, never by a bare "Delivered" tap on the order.
+      expect(c.order!['status'], 'DELIVERING');
+      expect(
+        availableOrderActions(c.order!).map((a) => a.route),
+        isNot(contains('delivered')),
+      );
     },
   );
   test(
@@ -298,22 +301,21 @@ void main() {
       ),
     );
     await flush(tester);
-    await tester.tap(find.text('Accept order'));
-    await tester.pumpAndSettle();
-    expect(find.byType(OrderFormSheet), findsOneWidget);
+    // Accepting is one tap: no form, a short confirmation, and the next
+    // step takes its place. Cancelling lives in the order's menu.
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(FilledButton, 'Accept order').last);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await tester.tap(find.text('Accept order'));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
     });
     await flush(tester);
-    expect(find.byType(OrderFeedbackDialog), findsOneWidget);
+    expect(find.byType(OrderFormSheet), findsNothing);
     expect(find.text('Order accepted'), findsOneWidget);
-    await tester.tap(find.text('Continue'));
+    expect(find.text('Accept order'), findsNothing);
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
     await tester.pumpAndSettle();
     expect(find.text('Cancel order'), findsOneWidget);
-    expect(find.text('More actions'), findsNothing);
-    expect(find.text('Accepted'), findsOneWidget);
-    expect(find.text('Start preparing'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     expect(changed, isTrue);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
@@ -338,6 +340,21 @@ void main() {
         ),
       );
       await flush(tester);
+      // The item's options open from its row in the picking checklist.
+      await tester.scrollUntilVisible(
+        find.textContaining(RegExp(r'^(Pick \d+|\d+ of \d+)$')),
+        220,
+        scrollable: find
+            .descendant(
+              of: find.byType(OrderDetailScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(
+        find.textContaining(RegExp(r'^(Pick \d+|\d+ of \d+)$')).first,
+      );
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Suggest replacement'),
         220,
@@ -371,7 +388,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(OrderSubstitutionScreen), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Awaiting Customer'),
+        find.text('Waiting on customer'),
         -240,
         scrollable: find
             .descendant(
@@ -381,7 +398,7 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Awaiting Customer'), findsOneWidget);
+      expect(find.text('Waiting on customer'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -413,9 +430,9 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Cancel order'), findsOneWidget);
+    expect(find.text('Accept order'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    final context = tester.element(find.text('Order details'));
+    final context = tester.element(find.byType(OrderDetailScreen));
     showOrderFeedback(
       context,
       title: 'Refresh before continuing',

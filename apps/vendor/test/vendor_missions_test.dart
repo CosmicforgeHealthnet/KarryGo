@@ -72,8 +72,8 @@ void main() {
       await flush(tester);
       await tester.tap(find.text('View delivery').first);
       await flush(tester);
-      expect(find.text('Delivery details'), findsOneWidget);
-      expect(find.text('Delivery stops'), findsOneWidget);
+      expect(find.text('Delivery'), findsOneWidget);
+      expect(find.text('Route'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

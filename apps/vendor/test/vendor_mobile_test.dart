@@ -351,7 +351,7 @@ void main() {
     tester.view.resetViewInsets();
     await tester.tap(find.byKey(const Key('verify-code')));
     await tester.pumpAndSettle();
-    expect(find.text('Choose your\nvendor account.'), findsOneWidget);
+    expect(find.text('Choose a business.'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     runtime.dispose();

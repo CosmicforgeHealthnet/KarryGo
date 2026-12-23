@@ -901,16 +901,28 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ],
           ),
           const SizedBox(height: 8),
+          // Each label gets an equal share and shrinks to fit, so the five
+          // never spill off a small phone or with large text.
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               for (var i = 0; i < labels.length; i++)
-                Text(
-                  labels[i],
-                  style: _t(
-                    11.5,
-                    w: i == step ? FontWeight.w700 : FontWeight.w500,
-                    c: i <= step ? _ink : _muted,
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: i == 0
+                        ? Alignment.centerLeft
+                        : i == labels.length - 1
+                        ? Alignment.centerRight
+                        : Alignment.center,
+                    child: Text(
+                      labels[i],
+                      maxLines: 1,
+                      style: _t(
+                        11.5,
+                        w: i == step ? FontWeight.w700 : FontWeight.w500,
+                        c: i <= step ? _ink : _muted,
+                      ),
+                    ),
                   ),
                 ),
             ],

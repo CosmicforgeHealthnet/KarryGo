@@ -276,7 +276,7 @@ void main() {
       ),
     );
     await flush(tester);
-    expect(find.text('Reserved & used redemptions'), findsOneWidget);
+    expect(find.text('Times customers have used this offer'), findsOneWidget);
     expect(tester.takeException(), isNull);
     final c = PromotionsWorkspaceController(runtime, id: 'mock-promotion-0');
     await tester.runAsync(c.load);
