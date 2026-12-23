@@ -22,6 +22,8 @@ import 'home_sample.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'vendor_tab_bar.dart';
 import 'vendor_icons.dart';
+import '../../catalogue/ui/menu_v2.dart';
+import '../../../core/ui/vendor_toast.dart';
 import '../../orders/ui/order_detail_screen.dart';
 import '../../orders/ui/order_design.dart';
 import 'dashboard_empty_state.dart';
@@ -30,7 +32,6 @@ export 'dashboard_format.dart';
 import '../../catalogue/ui/catalogue_screen.dart';
 import '../../catalogue/ui/shop_product_form.dart';
 import '../state/catalogue_entries.dart';
-import 'catalogue_overview.dart';
 import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
 import '../../finance/state/withdrawal_attempt_store.dart';
@@ -1890,7 +1891,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         : 'Shop';
     final isFood = type == 'Food';
     final key = isFood ? 'menus' : 'products';
-    final currency = c.business['currency']?.toString() ?? 'NGN';
     if (c.errors['capabilities'] != null) {
       return [
         _notice(
@@ -1929,76 +1929,63 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         ),
       ];
     }
-    final entries = isFood ? c.foodEntries : c.shopEntries;
-    (String, EntryTone) statusOf(CatalogueItem e) => isFood
-        ? (e.status, e.tone)
-        : shopStockStatus(c.stock[e.id], c.untracked[e.id]);
-    int count(EntryTone tone) =>
-        entries.where((e) => statusOf(e).$2 == tone).length;
+    final entries = isFood
+        ? (HomeSample.on ? HomeSample.menu() : c.foodEntries)
+        : c.shopEntries;
     return [
-      CatalogueOverview(
+      MenuListView(
         key: ValueKey(type),
         runtime: widget.runtime,
-        title: isFood ? 'Menu' : 'Products',
-        searchHint: isFood ? 'Search your menu' : 'Search products',
-        currency: currency,
+        food: isFood,
         entries: entries,
-        statusOf: statusOf,
-        summaries: [
-          CatalogueSummary('Items', entries.length, null),
-          if (!isFood)
-            CatalogueSummary(
-              'Running low',
-              count(EntryTone.low),
-              EntryTone.low,
-            ),
-          CatalogueSummary(
-            isFood ? 'Unavailable' : 'Sold out',
-            count(EntryTone.out),
-            EntryTone.out,
-          ),
-        ],
-        actions: isFood
-            ? [
-                CatalogueMenuAction(
-                  'Menus & categories',
-                  Icons.menu_book_rounded,
-                  () => _catalogueWorkspace(CatalogueKind.menus),
-                ),
-                CatalogueMenuAction(
-                  'Extras & add-ons',
-                  Icons.tune_rounded,
-                  () => _catalogueWorkspace(CatalogueKind.groups),
-                ),
-              ]
-            : [
-                CatalogueMenuAction(
-                  'Categories',
-                  Icons.category_outlined,
-                  () => _catalogueWorkspace(CatalogueKind.categories),
-                ),
-                if (c.branchId != null)
-                  CatalogueMenuAction(
-                    'Branch prices',
-                    Icons.storefront_rounded,
-                    () => _catalogueWorkspace(CatalogueKind.listings),
-                  ),
-              ],
-        onAdd: _quickOpening
-            ? null
-            : isFood
-            ? () => _quickAdd(foodOnly: true)
-            : c.branchId == null
-            ? null
-            : _addShopProduct,
-        onOpen: _openEntry,
-        emptyTitle: isFood ? 'Your menu is empty' : 'No products yet',
-        emptyMessage: isFood
-            ? 'Tap Add to put your first dish on the menu.'
-            : 'Tap Add to put your first item on sale.',
         typeSwitch: food && c.shop ? _catalogueTypeSwitch() : null,
+        onAdd: isFood
+            ? (c.branchId == null ? null : _addDish)
+            : (_quickOpening || c.branchId == null ? null : _addShopProduct),
+        onOpen: isFood ? _openDish : _openEntry,
+        onToggle: isFood
+            ? (entry, on) async {
+                if (HomeSample.on) return true;
+                try {
+                  await MenuKit(widget.runtime).setAvailable(entry.id, on);
+                  unawaited(c.loadCatalogue());
+                  return true;
+                } catch (_) {
+                  return false;
+                }
+              }
+            : null,
+        onStock: isFood
+            ? null
+            : (entry, delta) => c.changeStock(entry.id, delta),
+        onCategories: () => _catalogueWorkspace(
+          isFood ? CatalogueKind.menus : CatalogueKind.categories,
+        ),
+        onExtras: isFood
+            ? () => _catalogueWorkspace(CatalogueKind.groups)
+            : null,
       ),
     ];
+  }
+
+  Future<void> _addDish() async {
+    final added = await showAddDishSheet(
+      context,
+      runtime: widget.runtime,
+      branchId: c.branchId!,
+      menus: c.menus,
+    );
+    if (!mounted || !added) return;
+    showVendorToast(context, 'Added to your menu');
+    await c.loadCatalogue();
+  }
+
+  Future<void> _openDish(CatalogueItem entry) async {
+    final changed = await orderPage<bool>(
+      context,
+      DishScreen(runtime: widget.runtime, entry: entry),
+    );
+    if (mounted && changed == true) await c.loadCatalogue();
   }
 
   Widget _catalogueTypeSwitch() => SizedBox(

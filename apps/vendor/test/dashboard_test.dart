@@ -1,7 +1,6 @@
 import 'package:vendor/features/dashboard/ui/vendor_tab_bar.dart';
-import 'package:vendor/features/catalogue/ui/catalogue_editor.dart';
+import 'package:vendor/features/catalogue/ui/menu_v2.dart';
 import 'package:vendor/features/dashboard/ui/home_v2.dart';
-import 'package:vendor/features/catalogue/ui/catalogue_screen.dart';
 import 'support/mock_vendor_runtime.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,23 +65,17 @@ void main() {
       ),
     );
     await flush(tester);
-    // The Menu screen's header Add pill opens the one-form food editor.
+    // The Menu tab's Add opens one sheet: photo, name, price, category.
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await flush(tester);
-    expect(find.byType(CatalogueEditor), findsOneWidget);
-    expect(find.byType(CatalogueScreen), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Add food'), findsOneWidget);
-    expect(find.text('Make it yours.'), findsNothing);
-    await tester.enterText(find.byType(TextFormField).at(0), 'Test lunch');
-    await tester.enterText(find.byType(TextFormField).at(2), '100');
+    expect(find.text('New dish'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'Test lunch');
+    await tester.enterText(find.byType(TextField).at(1), '1000');
     await flush(tester);
-    final save = find.widgetWithText(FilledButton, 'Add food');
-    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
-    await tester.ensureVisible(save);
-    await tester.tap(save);
+    await tester.tap(find.text('Add to menu'));
     await flush(tester);
-    expect(find.byType(CatalogueEditor), findsNothing);
-    expect(find.text('Food added to your menu'), findsOneWidget);
+    expect(find.text('New dish'), findsNothing);
+    expect(find.text('Added to your menu'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
   });
@@ -218,14 +211,14 @@ void main() {
     await tab('Menu');
     // Food and shop share one layout: items grouped by category.
     expect(find.text('Menu'), findsWidgets);
-    expect(find.text('MAIN MEALS'), findsOneWidget);
+    expect(find.text('Main meals'), findsOneWidget);
     await tester.ensureVisible(find.text('Smoky jollof rice'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Smoky jollof rice'));
     await flush(tester);
-    expect(find.byType(CatalogueDetailScreen), findsOneWidget);
+    expect(find.byType(DishScreen), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.byType(CatalogueDetailScreen))).pop();
+    Navigator.of(tester.element(find.byType(DishScreen))).pop();
     await flush(tester);
     await tester.tap(find.text('Shop'));
     await tester.pumpAndSettle();

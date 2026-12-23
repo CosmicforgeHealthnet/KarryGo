@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../app/vendor_runtime.dart';
 import '../../../core/contracts/vendor_contract.dart';
+import '../state/catalogue_entries.dart';
 
 /// Sample data for the home screen, for checking its states in test builds.
 /// Only the home screen reads it; every other tab stays live.
@@ -43,6 +44,58 @@ class HomeSample {
   }
 
   static bool get on => !kReleaseMode && mode.value != null;
+
+  /// A sample menu: categories, photos and a couple of dishes sold out.
+  static List<CatalogueItem> menu() {
+    if (mode.value == null || mode.value == HomeSampleKind.newStore) {
+      return const [];
+    }
+    const meal = 'assets/onboarding/menu-banner-meal.png';
+    const dishes = [
+      ('Smoky jollof rice', 'Main meals', 0, 450000, meal, true),
+      ('Jollof & plantain', 'Main meals', 0, 500000, meal, true),
+      (
+        'Chicken burger',
+        'Main meals',
+        0,
+        520000,
+        'assets/catalogue/burger.jpg',
+        true,
+      ),
+      (
+        'Pepperoni pizza',
+        'Main meals',
+        0,
+        680000,
+        'assets/catalogue/pizza.jpg',
+        false,
+      ),
+      ('Garden salad', 'Sides', 1, 380000, 'assets/catalogue/salad.jpg', true),
+      ('Fried plantain', 'Sides', 1, 150000, null, true),
+      ('Chapman', 'Drinks', 2, 150000, null, false),
+      ('Zobo', 'Drinks', 2, 100000, null, true),
+    ];
+    return [
+      for (var i = 0; i < dishes.length; i++)
+        CatalogueItem(
+          id: 'sample-dish-$i',
+          name: dishes[i].$1,
+          section: dishes[i].$2,
+          sectionOrder: dishes[i].$3,
+          status: dishes[i].$6 ? 'Available' : 'Unavailable',
+          tone: dishes[i].$6 ? EntryTone.good : EntryTone.out,
+          priceMinor: dishes[i].$4,
+          food: true,
+          row: {
+            'id': 'sample-dish-$i',
+            'name': dishes[i].$1,
+            'base_price_minor': dishes[i].$4,
+            'description': '',
+            'sample_photo': ?dishes[i].$5,
+          },
+        ),
+    ];
+  }
 
   static final Map<String, List<JsonObject>> _cache = {};
 
