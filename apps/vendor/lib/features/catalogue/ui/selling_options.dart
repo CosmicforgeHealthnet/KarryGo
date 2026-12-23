@@ -383,16 +383,11 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
     final price = TextEditingController(
       text: _minorText((unit?['price_minor'] as num?)?.toInt()),
     );
-    final trade = TextEditingController(
-      text: _minorText((unit?['wholesale_price_minor'] as num?)?.toInt()),
-    );
-    final minimum = TextEditingController(
-      text: '${unit?['minimum_order_quantity'] ?? ''}',
-    );
+    final least = (unit?['minimum_order_quantity'] as num?)?.toInt() ?? 1;
+    final minimum = TextEditingController(text: least > 1 ? '$least' : '');
     final maximum = TextEditingController(
       text: '${unit?['maximum_order_quantity'] ?? ''}',
     );
-    var weighed = unit?['actual_measurement_required'] == true;
     String? variant =
         unit?['variant_ref']?.toString() ??
         _variants.firstOrNull?['id']?.toString();
@@ -413,8 +408,25 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
             .where((x) => x['code'] == 'PIECE')
             .firstOrNull?['id']
             ?.toString();
-    var allMeasures = false, more = false, saving = false;
+    var allMeasures = false, saving = false;
+    var limits = least > 1 || unit?['maximum_order_quantity'] != null;
     String? error;
+    Widget numberField(String label, TextEditingController c, String hint) =>
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _fieldLabel(m, label),
+              TextField(
+                controller: c,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                style: m.t(16, w: FontWeight.w600),
+                decoration: _input(m, hint).copyWith(fillColor: m.card),
+              ),
+            ],
+          ),
+        );
     await _sheet<void>(context, (context, setSheet) {
       final shownMeasures = allMeasures ? common : common.take(10).toList();
       return SizedBox(
@@ -438,12 +450,14 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                     controller: name,
                     autofocus: unit == null,
                     textCapitalization: TextCapitalization.sentences,
+                    style: m.t(16, w: FontWeight.w600),
                     decoration: _input(m, 'e.g. 1 paint bucket'),
                   ),
                   _fieldLabel(m, 'Price'),
                   TextField(
                     controller: price,
                     keyboardType: TextInputType.number,
+                    style: m.t(16, w: FontWeight.w600),
                     decoration: _input(m, '0', prefix: '₦ '),
                   ),
                   if (unit == null && _variants.length > 1) ...[
@@ -456,7 +470,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                     ),
                   ],
                   if (unit == null) ...[
-                    _fieldLabel(m, 'Measured in'),
+                    _fieldLabel(m, 'Sold by the'),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -493,95 +507,73 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                         [
                           if (_variants.length > 1)
                             _variantName(unit['variant_ref']),
-                          'Measured in ${_measureName(unit['measure_ref']).toLowerCase()}',
+                          'Sold by the ${_measureName(unit['measure_ref']).toLowerCase()}',
                         ].join(' · '),
                         style: m.t(_Type.note, c: m.muted),
                       ),
                     ),
-                  const SizedBox(height: 10),
-                  TextButton.icon(
-                    onPressed: () => setSheet(() => more = !more),
-                    style: TextButton.styleFrom(
-                      foregroundColor: m.teal,
-                      padding: EdgeInsets.zero,
-                      alignment: Alignment.centerLeft,
+                  const SizedBox(height: 18),
+                  // Order limits: folded until wanted, a soft card when open.
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    decoration: BoxDecoration(
+                      color: limits
+                          ? m.tint.withValues(alpha: m.dark ? .5 : .55)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: limits ? Colors.transparent : m.line,
+                      ),
                     ),
-                    icon: Icon(
-                      more
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        InkWell(
+                          onTap: () => setSheet(() => limits = !limits),
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.tune_rounded,
+                                  size: 20,
+                                  color: m.teal,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Order limits',
+                                    style: m.t(15, w: FontWeight.w700),
+                                  ),
+                                ),
+                                Icon(
+                                  limits
+                                      ? Icons.expand_less_rounded
+                                      : Icons.expand_more_rounded,
+                                  color: m.muted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (limits) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Stop orders that are too small or too big, like a promo of up to 2 per customer.',
+                            style: m.t(13, c: m.muted).copyWith(height: 1.4),
+                          ),
+                          Row(
+                            children: [
+                              numberField('At least', minimum, '1'),
+                              const SizedBox(width: 12),
+                              numberField('At most', maximum, 'No limit'),
+                            ],
+                          ),
+                        ],
+                      ],
                     ),
-                    label: const Text('Wholesale and order limits'),
                   ),
-                  if (more) ...[
-                    _fieldLabel(m, 'Wholesale price'),
-                    TextField(
-                      controller: trade,
-                      keyboardType: TextInputType.number,
-                      decoration: _input(m, 'For bulk buyers', prefix: '₦ '),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _fieldLabel(m, 'Fewest per order'),
-                              TextField(
-                                controller: minimum,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                decoration: _input(m, '1'),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _fieldLabel(m, 'Most per order'),
-                              TextField(
-                                controller: maximum,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                decoration: _input(m, 'No limit'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Weighed when packed',
-                                style: m.t(15, w: FontWeight.w600),
-                              ),
-                              Text(
-                                'Staff confirm the real amount before it leaves',
-                                style: m.t(13, c: m.muted),
-                              ),
-                            ],
-                          ),
-                        ),
-                        MenuSwitch(
-                          value: weighed,
-                          onChanged: (v) => setSheet(() => weighed = v),
-                        ),
-                      ],
-                    ),
-                  ],
                   if (error != null) ...[
                     const SizedBox(height: 14),
                     Text(error!, style: m.t(14, c: m.red)),
@@ -605,16 +597,22 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                       }
                       if (unit == null &&
                           (variant == null || measure == null)) {
-                        setSheet(() => error = 'Choose what it’s measured in.');
+                        setSheet(() => error = 'Choose what it’s sold by.');
+                        return;
+                      }
+                      final min = int.tryParse(minimum.text.trim());
+                      final max = int.tryParse(maximum.text.trim());
+                      if (max != null && max < (min ?? 1)) {
+                        setSheet(
+                          () =>
+                              error = '“At most” must be at least ${min ?? 1}.',
+                        );
                         return;
                       }
                       setSheet(() {
                         saving = true;
                         error = null;
                       });
-                      final tradeMinor = parseNaira(trade.text);
-                      final min = int.tryParse(minimum.text.trim());
-                      final max = int.tryParse(maximum.text.trim());
                       final ok = await _run(
                         () async {
                           if (unit == null) {
@@ -631,13 +629,10 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                                 'measurement_mode': switch (family) {
                                   'LOCAL_CONTAINER' => 'LOCAL_CONTAINER',
                                   'PACKAGE' => 'PACKAGE_COUNT',
-                                  _ => weighed ? 'VARIABLE_WEIGHT' : 'FIXED',
+                                  _ => 'FIXED',
                                 },
                                 'price_minor': minor,
-                                'wholesale_price_minor': ?tradeMinor,
-                                'wholesale_enabled': tradeMinor != null,
                                 'retail_enabled': true,
-                                'measurement_required': weighed,
                                 'minimum_order_qty': ?min,
                                 'maximum_order_qty': ?max,
                               },
@@ -654,10 +649,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                               body: {
                                 'display_name': name.text.trim(),
                                 'price_minor': minor,
-                                'wholesale_price_minor': tradeMinor,
-                                'wholesale_enabled': tradeMinor != null,
-                                'measurement_required': weighed,
-                                'minimum_order_qty': ?min,
+                                'minimum_order_qty': min ?? 1,
                                 'maximum_order_qty': max,
                                 'expected_version': unit['version'],
                               },
@@ -1179,12 +1171,48 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
     final each = TextEditingController(
       text: _minorText((tier?['unit_price_minor'] as num?)?.toInt()),
     );
-    var wholesale = tier?['wholesale_only'] == true;
     var saving = false;
     String? error;
-    await _sheet<void>(
-      context,
-      (context, setSheet) => SafeArea(
+    int? baseFor(String? id) =>
+        (widget.sizes
+                    .where((s) => s.listingId == id)
+                    .firstOrNull
+                    ?.variant['retail_price_minor']
+                as num?)
+            ?.toInt();
+    Widget numberField(
+      String label,
+      TextEditingController c,
+      String hint,
+      StateSetter setSheet, {
+      bool autofocus = false,
+    }) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(m, label),
+          TextField(
+            controller: c,
+            autofocus: autofocus,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setSheet(() {}),
+            style: m.t(16, w: FontWeight.w600),
+            decoration: _input(m, hint),
+          ),
+        ],
+      ),
+    );
+    await _sheet<void>(context, (context, setSheet) {
+      final min = int.tryParse(from.text.trim());
+      final price = parseNaira(each.text);
+      final base = baseFor(listing);
+      final preview = min != null && price != null
+          ? base != null && price < base
+                ? 'Buying $min pays ${menuMoney(price)} each instead of ${menuMoney(base)}. They save ${menuMoney((base - price) * min)}.'
+                : 'Buying $min pays ${menuMoney(price)} each.'
+          : null;
+      return SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
@@ -1196,7 +1224,9 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                 m,
                 Icons.local_offer_outlined,
                 tier == null ? 'New price break' : 'Price break',
-                'A lower price when customers buy more, at this branch.',
+                tier == null
+                    ? 'Customers pay less for each one when they buy more. They see it on the product.'
+                    : null,
               ),
               if (tier == null) ...[
                 if (widget.sizes.length > 1) ...[
@@ -1210,69 +1240,68 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                 ],
                 Row(
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _fieldLabel(m, 'When they buy'),
-                          TextField(
-                            controller: from,
-                            autofocus: true,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: _input(m, 'e.g. 10'),
-                          ),
-                        ],
-                      ),
+                    numberField(
+                      'From',
+                      from,
+                      'e.g. 12',
+                      setSheet,
+                      autofocus: true,
                     ),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _fieldLabel(m, 'Up to'),
-                          TextField(
-                            controller: upTo,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: _input(m, 'Or more'),
-                          ),
-                        ],
-                      ),
-                    ),
+                    numberField('Up to', upTo, 'Or more', setSheet),
                   ],
                 ),
                 _fieldLabel(m, 'Price for each'),
                 TextField(
                   controller: each,
                   keyboardType: TextInputType.number,
-                  decoration: _input(m, '0', prefix: '₦ '),
+                  onChanged: (_) => setSheet(() {}),
+                  style: m.t(16, w: FontWeight.w600),
+                  decoration: _input(
+                    m,
+                    base == null ? '0' : _minorText(base),
+                    prefix: '₦ ',
+                  ),
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Only for wholesale buyers',
-                        style: m.t(15, w: FontWeight.w600),
-                      ),
-                    ),
-                    MenuSwitch(
-                      value: wholesale,
-                      onChanged: (v) => setSheet(() => wholesale = v),
-                    ),
-                  ],
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  child: preview == null
+                      ? const SizedBox(width: double.infinity)
+                      : Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(top: 14),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: m.tint.withValues(alpha: m.dark ? .5 : .6),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.visibility_outlined,
+                                size: 18,
+                                color: m.teal,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  preview,
+                                  style: m
+                                      .t(13.5, w: FontWeight.w600)
+                                      .copyWith(height: 1.4),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                 ),
               ] else
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 18),
                   child: Text(
                     '${_breakRange(tier)}: ${menuMoney((tier['unit_price_minor'] as num?)?.toInt())} each',
-                    style: m.t(18, w: FontWeight.w700),
+                    style: m.t(20, w: FontWeight.w800),
                   ),
                 ),
               if (error != null) ...[
@@ -1282,17 +1311,23 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
               const SizedBox(height: 18),
               if (tier == null)
                 _sheetButton(m, 'Add price break', () async {
-                  final min = int.tryParse(from.text.trim());
                   final max = int.tryParse(upTo.text.trim());
-                  final price = parseNaira(each.text);
                   if (min == null || min < 2 || price == null) {
                     setSheet(
-                      () => error = 'Add how many and the price for each.',
+                      () => error =
+                          'Add from how many (2 or more) and the price for each.',
+                    );
+                    return;
+                  }
+                  if (base != null && price >= base) {
+                    setSheet(
+                      () => error =
+                          'The price must be lower than ${menuMoney(base)}.',
                     );
                     return;
                   }
                   if (max != null && max < min) {
-                    setSheet(() => error = '“Up to” must be more than $min.');
+                    setSheet(() => error = '“Up to” must be $min or more.');
                     return;
                   }
                   setSheet(() {
@@ -1308,7 +1343,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                         'min_quantity': min,
                         'max_quantity': ?max,
                         'unit_price_minor': price,
-                        'wholesale_only': wholesale,
+                        'wholesale_only': false,
                       },
                     ),
                     'Price break added',
@@ -1343,8 +1378,8 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
             ],
           ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   String _breakRange(JsonObject b) => b['max_quantity'] == null
@@ -1427,8 +1462,13 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                           title: '${_units[i]['display_name']}',
                           note: [
                             if (multi) _variantName(_units[i]['variant_ref']),
-                            if (_units[i]['wholesale_price_minor'] != null)
-                              'Wholesale ${menuMoney((_units[i]['wholesale_price_minor'] as num).toInt())}',
+                            if (((_units[i]['minimum_order_quantity']
+                                        as num?) ??
+                                    1) >
+                                1)
+                              'At least ${_units[i]['minimum_order_quantity']}',
+                            if (_units[i]['maximum_order_quantity'] != null)
+                              'Up to ${_units[i]['maximum_order_quantity']}',
                           ].join(' · '),
                           value: menuMoney(
                             (_units[i]['price_minor'] as num?)?.toInt(),

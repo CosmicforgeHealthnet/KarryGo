@@ -419,6 +419,14 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
     super.dispose();
   }
 
+  /// The most this customer can add: the shop's limit and what is left.
+  int _maxFor(ShopSellUnit unit) {
+    var max = _item.onlyLeft ?? 100000;
+    final limit = unit.maximumOrderQuantity;
+    if (limit != null && limit < max) max = limit;
+    return max < unit.minimumOrderQuantity ? unit.minimumOrderQuantity : max;
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.scope.controller;
@@ -505,6 +513,38 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                             fontSize: 14,
                             color: colors.onSurfaceVariant,
                           ),
+                        ),
+                      ],
+                      if (unit != null &&
+                          !measured &&
+                          unit.priceBreaks.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        _PriceBreaks(
+                          unit: unit,
+                          quantity: _quantity,
+                          max: _maxFor(unit),
+                          onPick: (q) => setState(() => _quantity = q),
+                        ),
+                      ],
+                      if (unit?.maximumOrderQuantity != null) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 16,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Up to ${unit!.maximumOrderQuantity} per order',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                       if (_item.handlingFlags.isNotEmpty) ...[
@@ -606,7 +646,7 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                             step: unit.orderMultiple < 1
                                 ? 1
                                 : unit.orderMultiple,
-                            max: _item.onlyLeft ?? 100000,
+                            max: _maxFor(unit),
                             onChanged: (v) => setState(() => _quantity = v),
                           ),
                           const SizedBox(width: 14),
@@ -614,7 +654,7 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                         Expanded(
                           child: FigmaPrimaryButton(
                             label: _item.canBuy
-                                ? 'Add${unit?.retailPriceMinor == null || measured ? '' : '  ${money(unit!.retailPriceMinor! * _quantity)}'}'
+                                ? 'Add${unit?.unitPriceFor(_quantity) == null || measured ? '' : '  ${money(unit!.unitPriceFor(_quantity)! * _quantity)}'}'
                                 : 'Unavailable',
                             isLoading: busy,
                             onPressed: _ready && !busy ? _add : null,
@@ -728,6 +768,132 @@ class _ReplacementRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Buy more, pay less": each band as a row, the one the basket reaches
+/// highlighted, and a nudge toward the next one. Tap a row to jump to it.
+class _PriceBreaks extends StatelessWidget {
+  const _PriceBreaks({
+    required this.unit,
+    required this.quantity,
+    required this.max,
+    required this.onPick,
+  });
+  final ShopSellUnit unit;
+  final int quantity, max;
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final active = unit.breakFor(quantity);
+    final next = unit.priceBreaks
+        .where((b) => b.minQuantity > quantity && b.minQuantity <= max)
+        .firstOrNull;
+    final base = unit.retailPriceMinor;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: dark ? .12 : .06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.primary.withValues(alpha: .18)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.sell_outlined, size: 18, color: colors.primary),
+              const SizedBox(width: 8),
+              Text(
+                'Buy more, pay less',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: colors.onSurface,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final b in unit.priceBreaks)
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: b.minQuantity <= max ? () => onPick(b.minQuantity) : null,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: identical(b, active)
+                      ? colors.primary
+                      : colors.surface.withValues(alpha: dark ? .4 : .9),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        b.maxQuantity == null
+                            ? 'Buy ${b.minQuantity} or more'
+                            : 'Buy ${b.minQuantity}\u2013${b.maxQuantity}',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: identical(b, active)
+                              ? colors.onPrimary
+                              : colors.onSurface,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${money(b.unitPriceMinor)} each',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: identical(b, active)
+                            ? colors.onPrimary
+                            : colors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (next != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+              child: Text(
+                base == null
+                    ? 'Add ${next.minQuantity - quantity} more to pay ${money(next.unitPriceMinor)} each'
+                    : 'Add ${next.minQuantity - quantity} more and save ${money(base - next.unitPriceMinor)} on each',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            )
+          else if (active != null && base != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+              child: Text(
+                'You save ${money((base - active.unitPriceMinor) * quantity)}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primary,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

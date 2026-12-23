@@ -50,6 +50,18 @@ type DiscoverySellUnit struct {
 	WholesalePriceMinor  *int64 `json:"wholesale_price_minor,omitempty"`
 	MinimumOrderQuantity int64  `json:"minimum_order_quantity"`
 	OrderMultiple        int64  `json:"order_multiple"`
+	// MaximumOrderQuantity is the most one order may hold, when limited.
+	MaximumOrderQuantity *int64 `json:"maximum_order_quantity,omitempty"`
+	// PriceBreaks are the retail "buy more, pay less each" bands, lowest
+	// quantity first.
+	PriceBreaks []DiscoveryPriceBreak `json:"price_breaks"`
+}
+
+// DiscoveryPriceBreak is one retail quantity band a customer can reach.
+type DiscoveryPriceBreak struct {
+	MinQuantity    int64  `json:"min_quantity"`
+	MaxQuantity    *int64 `json:"max_quantity,omitempty"`
+	UnitPriceMinor int64  `json:"unit_price_minor"`
 }
 
 type DiscoveryFreshOption struct {
@@ -568,7 +580,11 @@ func (s *Service) DiscoverCatalogue(ctx context.Context, actor Actor, scope Scop
 			su.retail_enabled AND l.retail_enabled,su.wholesale_enabled AND l.wholesale_enabled,
 			COALESCE(lu.price_override_minor,su.price_minor,l.retail_price_override_minor,v.retail_price_minor),
 			COALESCE(lu.wholesale_price_override_minor,su.wholesale_price_minor,l.wholesale_price_override_minor,v.wholesale_price_minor),
-			GREATEST(su.minimum_order_quantity,l.minimum_order_quantity),GREATEST(su.order_multiple,l.order_multiple)
+			GREATEST(su.minimum_order_quantity,l.minimum_order_quantity),GREATEST(su.order_multiple,l.order_multiple),
+			CASE WHEN su.maximum_order_quantity IS NULL THEN l.maximum_order_quantity
+			     WHEN l.maximum_order_quantity IS NULL THEN su.maximum_order_quantity
+			     ELSE LEAST(su.maximum_order_quantity,l.maximum_order_quantity) END,
+			l.id
 			FROM shop_listing_sell_units lu JOIN shop_sell_units su ON su.id=lu.sell_unit_id AND su.business_id=lu.business_id
 			JOIN shop_branch_listings l ON l.id=lu.listing_id AND l.business_id=lu.business_id
 			JOIN shop_variants v ON v.id=l.variant_id AND v.business_id=l.business_id
@@ -577,19 +593,39 @@ func (s *Service) DiscoverCatalogue(ctx context.Context, actor Actor, scope Scop
 		if queryErr != nil {
 			return nil, false, 0, 0, queryErr
 		}
+		type unitAt struct {
+			item, unit int
+			listing    string
+		}
+		var placed []unitAt
+		listingIDs := []string{}
 		for unitRows.Next() {
-			var variant string
-			var unit DiscoverySellUnit
-			if queryErr = unitRows.Scan(&variant, &unit.ID, &unit.DisplayName, &unit.MeasureRef, &unit.MeasurementMode, &unit.RetailEnabled, &unit.WholesaleEnabled, &unit.RetailPriceMinor, &unit.WholesalePriceMinor, &unit.MinimumOrderQuantity, &unit.OrderMultiple); queryErr != nil {
+			var variant, listingID string
+			unit := DiscoverySellUnit{PriceBreaks: []DiscoveryPriceBreak{}}
+			if queryErr = unitRows.Scan(&variant, &unit.ID, &unit.DisplayName, &unit.MeasureRef, &unit.MeasurementMode, &unit.RetailEnabled, &unit.WholesaleEnabled, &unit.RetailPriceMinor, &unit.WholesalePriceMinor, &unit.MinimumOrderQuantity, &unit.OrderMultiple, &unit.MaximumOrderQuantity, &listingID); queryErr != nil {
 				unitRows.Close()
 				return nil, false, 0, 0, queryErr
 			}
 			i := index[variant]
 			items[i].SellUnits = append(items[i].SellUnits, unit)
+			placed = append(placed, unitAt{i, len(items[i].SellUnits) - 1, listingID})
+			listingIDs = append(listingIDs, listingID)
 		}
 		unitRows.Close()
 		if queryErr = unitRows.Err(); queryErr != nil {
 			return nil, false, 0, 0, queryErr
+		}
+		if len(placed) > 0 {
+			if queryErr = s.attachPriceBreaks(ctx, tx, actor.VendorID, listingIDs, func(visit func(listing, sellUnit string, add func(DiscoveryPriceBreak))) {
+				for _, p := range placed {
+					unit := &items[p.item].SellUnits[p.unit]
+					visit(p.listing, unit.ID, func(b DiscoveryPriceBreak) {
+						unit.PriceBreaks = append(unit.PriceBreaks, b)
+					})
+				}
+			}); queryErr != nil {
+				return nil, false, 0, 0, queryErr
+			}
 		}
 		handlingRows, queryErr := tx.Query(ctx, `SELECT variant_id,handling_flag FROM shop_variant_handling_flags WHERE business_id=$1 AND variant_id=ANY($2) ORDER BY variant_id,handling_flag`, actor.VendorID, variantIDs)
 		if queryErr != nil {

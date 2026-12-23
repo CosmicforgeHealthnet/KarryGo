@@ -1334,7 +1334,7 @@ func (s *Service) ResolvePrice(ctx context.Context, actor Actor, scope Scope, li
 	}
 
 	if wholesale {
-		band, bandErr := s.matchQuantityBreak(ctx, actor.VendorID, listing.ID, resolved.SellUnitRef, quantity)
+		band, bandErr := s.matchQuantityBreak(ctx, actor.VendorID, listing.ID, resolved.SellUnitRef, quantity, false)
 		if bandErr != nil {
 			return ResolvedPrice{}, bandErr
 		}
@@ -1371,6 +1371,18 @@ func (s *Service) ResolvePrice(ctx context.Context, actor Actor, scope Scope, li
 			resolved.UnitPriceMinor = variant.RetailPriceMinor
 			resolved.Source = SourceVariantBase
 		}
+		// A retail price break ("12 or more: 350 each") applies to every
+		// customer buying enough; it only ever lowers the price.
+		band, bandErr := s.matchQuantityBreak(ctx, actor.VendorID, listing.ID, resolved.SellUnitRef, quantity, true)
+		if bandErr != nil {
+			return ResolvedPrice{}, bandErr
+		}
+		if band != nil && (resolved.UnitPriceMinor == nil || band.UnitPriceMinor < *resolved.UnitPriceMinor) {
+			price := band.UnitPriceMinor
+			resolved.UnitPriceMinor = &price
+			resolved.Source = SourceQuantityBreak
+			resolved.QuantityBreakID = band.ID
+		}
 	}
 
 	if resolved.UnitPriceMinor == nil {
@@ -1394,13 +1406,15 @@ func (s *Service) ResolvePrice(ctx context.Context, actor Actor, scope Scope, li
 	return resolved, nil
 }
 
-// matchQuantityBreak finds the band covering a quantity. Bands never overlap,
-// so at most one can match and the boundary behaviour is unambiguous.
-func (s *Service) matchQuantityBreak(ctx context.Context, businessID, listingID, sellUnitID string, quantity int64) (*QuantityBreak, error) {
+// matchQuantityBreak finds the band covering a quantity. Bands for one sell
+// unit never overlap. A band set for the sell unit wins over one set for the
+// whole listing; retail looks only at bands that are not wholesale-only.
+func (s *Service) matchQuantityBreak(ctx context.Context, businessID, listingID, sellUnitID string, quantity int64, retail bool) (*QuantityBreak, error) {
 	band, err := scanBreak(s.db.QueryRow(ctx, `SELECT `+breakCols+` FROM shop_quantity_breaks
-		WHERE business_id=$1 AND listing_id=$2 AND sell_unit_key=$3 AND status='ACTIVE'
+		WHERE business_id=$1 AND listing_id=$2 AND sell_unit_key IN ($3,'') AND status='ACTIVE'
 		  AND min_quantity <= $4 AND (max_quantity IS NULL OR max_quantity >= $4)
-		ORDER BY min_quantity DESC LIMIT 1`, businessID, listingID, sellUnitID, quantity))
+		  AND (NOT $5 OR NOT wholesale_only)
+		ORDER BY (sell_unit_key=$3) DESC, min_quantity DESC LIMIT 1`, businessID, listingID, sellUnitID, quantity, retail))
 	if err != nil {
 		if strings.Contains(err.Error(), "no rows") {
 			return nil, nil

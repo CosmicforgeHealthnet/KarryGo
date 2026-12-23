@@ -383,6 +383,26 @@ func TestSection12ACommercialDomainAndIsolation(t *testing.T) {
 	if first.Version != 1 {
 		t.Fatalf("initial quantity break version=%d", first.Version)
 	}
+	// A retail price break reaches every customer who buys enough; the
+	// wholesale-only bands above never do.
+	if _, err = f.service.CreateQuantityBreak(ctx, f.actorA, scope, listing.ID, CreateQuantityBreakInput{SellUnitID: halfPaint.ID, MinQuantity: 10, UnitPriceMinor: 200000, WholesaleOnly: boolp(false)}); err != nil {
+		t.Fatal(err)
+	}
+	retailBand, err := f.service.ResolvePrice(ctx, f.actorA, scope, listing.ID, halfPaint.ID, 10, false)
+	if err != nil || retailBand.UnitPriceMinor == nil || *retailBand.UnitPriceMinor != 200000 || retailBand.Source != SourceQuantityBreak {
+		t.Fatalf("retail price break not applied at 10: %+v err=%v", retailBand, err)
+	}
+	if total := retailBand.TotalPriceMinor; total == nil || *total != 2000000 {
+		t.Fatalf("retail price break total=%v want 2000000", total)
+	}
+	belowBand, err := f.service.ResolvePrice(ctx, f.actorA, scope, listing.ID, halfPaint.ID, 5, false)
+	if err != nil || belowBand.Source == SourceQuantityBreak {
+		t.Fatalf("retail price break applied below its quantity: %+v err=%v", belowBand, err)
+	}
+	wholesaleBand, err := f.service.ResolvePrice(ctx, f.actorA, scope, listing.ID, kg.ID, 10, false)
+	if err != nil || wholesaleBand.Source == SourceQuantityBreak {
+		t.Fatalf("wholesale-only band reached a retail customer: %+v err=%v", wholesaleBand, err)
+	}
 	updatedRice, err := f.service.UpdateProduct(ctx, f.actorA, scope, rice.ID, UpdateProductInput{Description: stringPtrOrNil("A versioned product"), ExpectedVersion: rice.Version})
 	if err != nil {
 		t.Fatal(err)

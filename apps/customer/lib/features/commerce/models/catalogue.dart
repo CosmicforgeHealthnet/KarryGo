@@ -265,6 +265,8 @@ class ShopSellUnit {
     required this.retailPriceMinor,
     required this.minimumOrderQuantity,
     required this.orderMultiple,
+    this.maximumOrderQuantity,
+    this.priceBreaks = const [],
   });
 
   factory ShopSellUnit.fromJson(Map<String, dynamic> json) => ShopSellUnit(
@@ -276,6 +278,11 @@ class ShopSellUnit {
     retailPriceMinor: readOptionalInt(json, 'retail_price_minor'),
     minimumOrderQuantity: readOptionalInt(json, 'minimum_order_quantity') ?? 1,
     orderMultiple: readOptionalInt(json, 'order_multiple') ?? 1,
+    maximumOrderQuantity: readOptionalInt(json, 'maximum_order_quantity'),
+    priceBreaks: readMaps(
+      json,
+      'price_breaks',
+    ).map(ShopPriceBreak.fromJson).toList(),
   );
 
   final String id;
@@ -287,9 +294,50 @@ class ShopSellUnit {
   final int minimumOrderQuantity;
   final int orderMultiple;
 
+  /// The most one order may hold, when the shop sets a limit.
+  final int? maximumOrderQuantity;
+
+  /// "Buy more, pay less each" bands, lowest quantity first.
+  final List<ShopPriceBreak> priceBreaks;
+
+  /// The band a quantity reaches, if any.
+  ShopPriceBreak? breakFor(int quantity) {
+    ShopPriceBreak? best;
+    for (final b in priceBreaks) {
+      if (quantity >= b.minQuantity &&
+          (b.maxQuantity == null || quantity <= b.maxQuantity!) &&
+          (retailPriceMinor == null || b.unitPriceMinor < retailPriceMinor!)) {
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /// What one costs at this quantity: the band price once reached.
+  int? unitPriceFor(int quantity) =>
+      breakFor(quantity)?.unitPriceMinor ?? retailPriceMinor;
+
   /// Weighed or measured goods are priced on the measured amount, so the
   /// customer states how much they expect.
   bool get isMeasured => measurementMode.startsWith('VARIABLE_');
+}
+
+class ShopPriceBreak {
+  const ShopPriceBreak({
+    required this.minQuantity,
+    required this.unitPriceMinor,
+    this.maxQuantity,
+  });
+
+  factory ShopPriceBreak.fromJson(Map<String, dynamic> json) => ShopPriceBreak(
+    minQuantity: readOptionalInt(json, 'min_quantity') ?? 1,
+    maxQuantity: readOptionalInt(json, 'max_quantity'),
+    unitPriceMinor: readOptionalInt(json, 'unit_price_minor') ?? 0,
+  );
+
+  final int minQuantity;
+  final int? maxQuantity;
+  final int unitPriceMinor;
 }
 
 class ShopItem {
