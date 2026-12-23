@@ -2072,7 +2072,6 @@ Widget _group(_M m, String title, {String? action, VoidCallback? onAction}) =>
       ),
     );
 
-
 /// A tool row at the foot of a page: an icon in a soft circle, a title and
 /// one line saying what it is for.
 Widget _tool(
@@ -3723,14 +3722,14 @@ class _ProductScreenState extends State<ProductScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              (_sizes?.length ?? 0) > 1 ? 'Edit size' : 'Price',
-              style: m.t(22, w: FontWeight.w700),
+            _sheetTitle(m, Icons.straighten_rounded, 'Edit size'),
+            _fieldLabel(m, 'Size'),
+            TextField(
+              controller: name,
+              textCapitalization: TextCapitalization.sentences,
+              style: m.t(16, w: FontWeight.w600),
+              decoration: _input(m, 'e.g. 50cl'),
             ),
-            if ((_sizes?.length ?? 0) > 1) ...[
-              _fieldLabel(m, 'Name'),
-              TextField(controller: name, decoration: _input(m, 'e.g. 50cl')),
-            ],
             _fieldLabel(m, 'Price'),
             TextField(
               controller: price,

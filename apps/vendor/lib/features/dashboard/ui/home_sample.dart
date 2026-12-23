@@ -111,11 +111,15 @@ class HomeSample {
     };
     final products = [
       (
-        'Coca-Cola 50cl',
+        'Coca-Cola',
         'Drinks',
         0,
         'Coca-Cola',
-        [size('50cl', 40000, count: 24)],
+        [
+          size('35cl', 30000, count: 18),
+          size('50cl', 40000, count: 24),
+          size('1 litre', 70000, count: 8),
+        ],
       ),
       (
         'Bottled water',
