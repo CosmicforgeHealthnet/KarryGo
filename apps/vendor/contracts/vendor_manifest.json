@@ -47969,6 +47969,10 @@
             "type": "string",
             "nullable": true
           },
+          "section_id": {
+            "type": "string",
+            "nullable": true
+          },
           "expected_version": {
             "type": "integer"
           }
