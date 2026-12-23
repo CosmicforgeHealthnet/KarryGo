@@ -288,9 +288,12 @@ class DashboardController extends ChangeNotifier {
       ]);
       if (_disposed || generation != _generation) return;
       final listings = rows(results[0].data, 'items');
+      // Only counted sizes read from stock records: a size switched to on
+      // or off keeps its old record, which no longer means anything.
       final productOf = {
         for (final l in listings)
-          l['id'].toString(): l['product_ref'].toString(),
+          if (l['stock_tracking'] != 'UNTRACKED')
+            l['id'].toString(): l['product_ref'].toString(),
       };
       untracked = {};
       for (final l in listings.where(
