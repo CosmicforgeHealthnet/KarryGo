@@ -77,10 +77,159 @@ class _CallScreenState extends State<CallScreen> {
     }
   }
 
+  /// The call in the app's [ChatSkin]: the photo in two rings, name and
+  /// status, and three round buttons near the bottom.
+  Widget _skinned(ChatSkin s) {
+    final safe = MediaQuery.paddingOf(context);
+    final name = c.peerName.isEmpty ? 'Karryam call' : c.peerName;
+    final role = s.callRole;
+    // The design shows a running call as a two-digit clock (00:34).
+    var clock = _status;
+    if (c.phase == CallPhase.connected) {
+      final secs = DateTime.now()
+          .difference(c.connectedAt ?? DateTime.now())
+          .inSeconds;
+      String two(int n) => n.toString().padLeft(2, '0');
+      clock = secs >= 3600
+          ? '${secs ~/ 3600}:${two(secs % 3600 ~/ 60)}:${two(secs % 60)}'
+          : '${two(secs ~/ 60)}:${two(secs % 60)}';
+    }
+    final status = role == null || c.phase == CallPhase.ended
+        ? clock
+        : '$role · $clock';
+    final live = c.phase != CallPhase.ended;
+    Widget ring(double size, double width, double alpha, Widget child) =>
+        Container(
+          width: s.px(size),
+          height: s.px(size),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: s.accent.withValues(alpha: alpha),
+              width: s.px(width),
+            ),
+          ),
+          child: child,
+        );
+    final actions = c.phase == CallPhase.incoming
+        ? [
+            _SkinButton(
+              skin: s,
+              glyph: ChatGlyph.hangUp,
+              label: 'Decline',
+              background: s.danger,
+              foreground: Colors.white,
+              onTap: c.decline,
+            ),
+            _SkinButton(
+              skin: s,
+              glyph: ChatGlyph.call,
+              label: 'Answer',
+              background: s.accent,
+              foreground: s.onAccent,
+              onTap: c.accept,
+            ),
+          ]
+        : [
+            _SkinButton(
+              skin: s,
+              glyph: c.muted ? ChatGlyph.micOff : ChatGlyph.mic,
+              label: c.muted ? 'Unmute' : 'Mute',
+              background: c.muted ? s.ink : s.raised,
+              foreground: c.muted ? s.canvas : s.ink,
+              bordered: !c.muted,
+              onTap: live ? c.toggleMute : null,
+            ),
+            _SkinButton(
+              skin: s,
+              glyph: ChatGlyph.hangUp,
+              label: 'End',
+              background: s.danger,
+              foreground: Colors.white,
+              glyphSize: 34,
+              onTap: live
+                  ? () {
+                      HapticFeedback.mediumImpact();
+                      c.hangUp();
+                    }
+                  : null,
+            ),
+            _SkinButton(
+              skin: s,
+              glyph: ChatGlyph.speaker,
+              label: 'Speaker',
+              background: c.speaker ? s.ink : s.raised,
+              foreground: c.speaker ? s.canvas : s.ink,
+              bordered: !c.speaker,
+              onTap: live ? c.toggleSpeaker : null,
+            ),
+          ];
+    return Scaffold(
+      backgroundColor: s.canvas,
+      body: Column(
+        children: [
+          // The board places the rings 250 design pixels down, status bar
+          // (64) included.
+          SizedBox(height: safe.top + s.px(186)),
+          ring(
+            300,
+            1.5,
+            .18,
+            ring(240, 2, .4, s.avatar(context, name, s.px(180), true)),
+          ),
+          SizedBox(height: s.px(28)),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: s.px(28)),
+            child: Text(
+              name,
+              textAlign: TextAlign.center,
+              style: s.text(
+                34,
+                weight: FontWeight.w700,
+                height: 1.15,
+                letterSpacing: -.4,
+              ),
+            ),
+          ),
+          SizedBox(height: s.px(8)),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: Text(
+              status,
+              key: ValueKey(status.isEmpty ? c.phase : c.phase.index),
+              style: s
+                  .text(20, color: s.muted)
+                  .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+          const Spacer(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < actions.length; i++) ...[
+                if (i > 0) SizedBox(width: s.px(40)),
+                actions[i],
+              ],
+            ],
+          ),
+          SizedBox(height: safe.bottom + s.px(150)),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ringing =
         c.phase == CallPhase.outgoing || c.phase == CallPhase.incoming;
+    final skin = ChatSkinScope.maybeOf(context);
+    if (skin != null) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: PopScope(canPop: !c.busy, child: _skinned(skin)),
+      );
+    }
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: PopScope(
@@ -435,4 +584,68 @@ class _IncomingCallListenerState extends State<IncomingCallListener> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// A round call button with its label, in the app's [ChatSkin].
+class _SkinButton extends StatelessWidget {
+  const _SkinButton({
+    required this.skin,
+    required this.glyph,
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onTap,
+    this.bordered = false,
+    this.glyphSize = 32,
+  });
+
+  final ChatSkin skin;
+  final ChatGlyph glyph;
+  final String label;
+  final Color background;
+  final Color foreground;
+  final VoidCallback? onTap;
+  final bool bordered;
+  final double glyphSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = skin;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedOpacity(
+          duration: const Duration(milliseconds: 200),
+          opacity: onTap == null ? 0.4 : 1,
+          child: Semantics(
+            button: true,
+            label: label,
+            child: Material(
+              color: background,
+              shape: CircleBorder(
+                side: bordered ? BorderSide(color: s.border) : BorderSide.none,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: SizedBox.square(
+                  dimension: s.px(84),
+                  child: Center(
+                    child: s.icon(glyph, s.px(glyphSize), foreground),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: s.px(12)),
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: s.text(18, weight: FontWeight.w400, color: s.muted),
+          ),
+        ),
+      ],
+    );
+  }
 }
