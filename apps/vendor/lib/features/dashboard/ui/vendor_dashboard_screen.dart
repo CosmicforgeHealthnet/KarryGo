@@ -1943,8 +1943,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
             ? (c.branchId == null ? null : _addDish)
             : (_quickOpening || c.branchId == null ? null : _addShopProduct),
         onOpen: isFood ? _openDish : _openProduct,
-        onToggle: isFood
-            ? (entry, on) async {
+        isCounted: (entry) => c.stock.containsKey(entry.id),
+        onToggle: !isFood
+            ? (entry, on) async =>
+                  (await c.setProductSoldOut(entry.id, !on)) == null
+            : (entry, on) async {
                 if (HomeSample.on) return true;
                 try {
                   await MenuKit(widget.runtime).setAvailable(entry.id, on);
@@ -1953,8 +1956,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 } catch (_) {
                   return false;
                 }
-              }
-            : null,
+              },
         onStockTap: isFood ? null : _stockFor,
         onCategories: () => _catalogueWorkspace(
           isFood ? CatalogueKind.menus : CatalogueKind.categories,
@@ -1999,6 +2001,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         runtime: widget.runtime,
         entry: entry,
         stock: c.stock[entry.id]?.available,
+        soldOut: c.untracked[entry.id] ?? false,
+        onSetSoldOut: (soldOut) => c.setProductSoldOut(entry.id, soldOut),
         onSetStock: (quantity) => c.changeStock(
           entry.id,
           quantity - (c.stock[entry.id]?.available ?? 0),

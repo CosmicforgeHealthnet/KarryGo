@@ -408,6 +408,7 @@ class MenuListView extends StatefulWidget {
     required this.onOpen,
     this.onToggle,
     this.onStockTap,
+    this.isCounted,
     this.onCategories,
     this.onExtras,
     this.typeSwitch,
@@ -419,6 +420,9 @@ class MenuListView extends StatefulWidget {
   final ValueChanged<CatalogueItem> onOpen;
   final Future<bool> Function(CatalogueItem, bool available)? onToggle;
   final ValueChanged<CatalogueItem>? onStockTap;
+
+  /// Whether a shop product's stock is counted; uncounted ones get a switch.
+  final bool Function(CatalogueItem)? isCounted;
   final VoidCallback? onCategories, onExtras;
   final Widget? typeSwitch;
   @override
@@ -692,6 +696,7 @@ class _MenuListViewState extends State<MenuListView> {
 
   Widget _row(BuildContext context, _M m, CatalogueItem e) {
     final available = _available(e);
+    final counted = !widget.food && (widget.isCounted?.call(e) ?? false);
     final sample = e.row['sample_photo']?.toString();
     Widget photo;
     if (sample != null) {
@@ -766,7 +771,7 @@ class _MenuListViewState extends State<MenuListView> {
                   Row(
                     children: [
                       Text(menuMoney(e.priceMinor), style: m.t(14, c: m.muted)),
-                      if (widget.food && !available) ...[
+                      if (!counted && !available) ...[
                         Text(' · ', style: m.t(14, c: m.muted)),
                         Text(
                           'Sold out',
@@ -778,7 +783,7 @@ class _MenuListViewState extends State<MenuListView> {
                 ],
               ),
             ),
-            if (widget.food)
+            if (!counted)
               _busy.contains(e.id)
                   ? const Padding(
                       padding: EdgeInsets.all(14),
@@ -1630,9 +1635,9 @@ class _DishScreenState extends State<DishScreen> {
               child: Text(label, style: m.t(14, c: m.muted)),
             ),
             Expanded(
-              child: Text(value, style: m.t(15.5, w: FontWeight.w600)),
+              child: Text(value, style: m.t(_Type.value, w: FontWeight.w500)),
             ),
-            Icon(Icons.edit_outlined, size: 18, color: m.muted),
+            Icon(Icons.chevron_right_rounded, size: 20, color: m.muted),
           ],
         ),
       ),
@@ -1754,10 +1759,12 @@ class _DishScreenState extends State<DishScreen> {
             const SizedBox(height: 8),
             Text(
               (_item['name'] ?? widget.entry.name).toString(),
-              style: m.t(24, w: FontWeight.w700).copyWith(letterSpacing: -.4),
+              style: m
+                  .t(_Type.title, w: FontWeight.w700)
+                  .copyWith(letterSpacing: -.4),
             ),
             const SizedBox(height: 4),
-            Text(widget.entry.section, style: m.t(14, c: m.muted)),
+            Text(widget.entry.section, style: m.t(_Type.note, c: m.muted)),
             const SizedBox(height: 18),
             // Availability.
             Container(
@@ -1772,7 +1779,7 @@ class _DishScreenState extends State<DishScreen> {
                         Text(
                           _available ? 'Available' : 'Sold out',
                           style: m.t(
-                            16,
+                            _Type.figure,
                             w: FontWeight.w700,
                             c: _available ? m.ink : m.amber,
                           ),
@@ -1860,7 +1867,7 @@ class _DishScreenState extends State<DishScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            Text('Sizes', style: m.t(16, w: FontWeight.w700)),
+            Text('Sizes', style: m.t(_Type.section, w: FontWeight.w600)),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -1958,7 +1965,7 @@ class _DishScreenState extends State<DishScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            Text('Extras', style: m.t(16, w: FontWeight.w700)),
+            Text('Extras', style: m.t(_Type.section, w: FontWeight.w600)),
             const SizedBox(height: 8),
             Material(
               color: m.card,
@@ -2151,8 +2158,15 @@ class _StockSheetState extends State<_StockSheet> {
 
 // ===================== Product page =====================
 
-/// One calm page for a shop product: a big photo, its stock up front, its
-/// sizes and prices, then the details, each edited in place.
+/// The page type scale, shared by the dish and product pages.
+abstract final class _Type {
+  static const title = 24.0, figure = 20.0, section = 16.0, value = 15.0;
+  static const label = 14.0, note = 13.0;
+}
+
+/// One calm page for a shop product, laid out like a dish: the photo, the
+/// name, what customers can buy right now, then the details. Sizes appear
+/// only when there is more than one.
 class ProductScreen extends StatefulWidget {
   const ProductScreen({
     super.key,
@@ -2160,11 +2174,19 @@ class ProductScreen extends StatefulWidget {
     required this.entry,
     this.stock,
     this.onSetStock,
+    this.soldOut,
+    this.onSetSoldOut,
   });
   final VendorRuntime runtime;
   final CatalogueItem entry;
+
+  /// Counted products: how many are left, and how to change it.
   final int? stock;
   final Future<String?> Function(int quantity)? onSetStock;
+
+  /// Products whose stock is not counted: sold out or not, and the switch.
+  final bool? soldOut;
+  final Future<String?> Function(bool soldOut)? onSetSoldOut;
   @override
   State<ProductScreen> createState() => _ProductScreenState();
 }
@@ -2173,6 +2195,7 @@ class _ProductScreenState extends State<ProductScreen> {
   late JsonObject _product = widget.entry.row;
   List<JsonObject> _sizes = [];
   late int? _stock = widget.stock;
+  late bool _soldOut = widget.soldOut ?? false;
   bool _changed = false, _busy = false;
 
   Future<JsonObject> _shop(
@@ -2247,7 +2270,7 @@ class _ProductScreenState extends State<ProductScreen> {
     final now = (size['retail_price_minor'] as num?)?.toInt();
     final v = await _askText(
       context,
-      'Price for ${size['name']}',
+      _sizes.length > 1 ? 'Price for ${size['name']}' : 'Price',
       '0',
       initial: now == null ? '' : (now / 100).toStringAsFixed(0),
       money: true,
@@ -2331,6 +2354,25 @@ class _ProductScreenState extends State<ProductScreen> {
     }
   }
 
+  Future<void> _setAvailable(bool available) async {
+    if (widget.onSetSoldOut == null) return;
+    setState(() => _soldOut = !available);
+    final error = await widget.onSetSoldOut!(!available);
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _soldOut = available);
+      showVendorToast(context, error);
+    } else {
+      _changed = true;
+      showVendorToast(
+        context,
+        available
+            ? '${widget.entry.name} is on sale again'
+            : '${widget.entry.name} is sold out',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = _M(context);
@@ -2341,7 +2383,13 @@ class _ProductScreenState extends State<ProductScreen> {
     final ref = refs.firstOrNull ?? widget.entry.mediaRef;
     final about = (_product['description'] ?? '').toString();
     final brand = (_product['brand'] ?? '').toString();
-    final (stockLabel, tone) = (widget.entry.status, widget.entry.tone);
+    final single = _sizes.length <= 1;
+    final price = single
+        ? ((_sizes.firstOrNull?['retail_price_minor'] as num?)?.toInt() ??
+              widget.entry.priceMinor)
+        : null;
+    final counted = _stock != null;
+
     Widget row(String label, String value, VoidCallback? onTap) => InkWell(
       onTap: _busy ? null : onTap,
       child: Padding(
@@ -2349,23 +2397,25 @@ class _ProductScreenState extends State<ProductScreen> {
         child: Row(
           children: [
             SizedBox(
-              width: 96,
-              child: Text(label, style: m.t(14, c: m.muted)),
+              width: 104,
+              child: Text(label, style: m.t(_Type.label, c: m.muted)),
             ),
             Expanded(
-              child: Text(value, style: m.t(15.5, w: FontWeight.w600)),
+              child: Text(value, style: m.t(_Type.value, w: FontWeight.w500)),
             ),
             if (onTap != null)
-              Icon(Icons.edit_outlined, size: 18, color: m.muted),
+              Icon(Icons.chevron_right_rounded, size: 20, color: m.muted),
           ],
         ),
       ),
     );
+
     return Scaffold(
       backgroundColor: m.canvas,
       appBar: AppBar(
         backgroundColor: m.canvas,
         surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context, _changed),
           icon: Icon(Icons.arrow_back_rounded, color: m.ink),
@@ -2374,7 +2424,7 @@ class _ProductScreenState extends State<ProductScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
         children: [
-          // A big photo: the product, not a thumbnail on the side.
+          // 1. The photo, full width.
           GestureDetector(
             onTap: _photo,
             child: ClipRRect(
@@ -2403,139 +2453,117 @@ class _ProductScreenState extends State<ProductScreen> {
                           Icon(
                             Icons.add_a_photo_outlined,
                             color: m.teal,
-                            size: 32,
+                            size: 30,
                           ),
                           const SizedBox(height: 8),
                           Text(
                             'Add a photo',
-                            style: m.t(15, w: FontWeight.w700),
+                            style: m.t(_Type.value, w: FontWeight.w600),
                           ),
                           Text(
                             'Products with a photo sell more',
-                            style: m.t(13, c: m.muted),
+                            style: m.t(_Type.note, c: m.muted),
                           ),
                         ],
                       ),
               ),
             ),
+          ),
+          const SizedBox(height: 18),
+          // 2. Name, category and brand.
+          Text(
+            (_product['name'] ?? widget.entry.name).toString(),
+            style: m
+                .t(_Type.title, w: FontWeight.w700)
+                .copyWith(letterSpacing: -.4),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [widget.entry.section, if (brand.isNotEmpty) brand].join(' · '),
+            style: m.t(_Type.note, c: m.muted),
           ),
           if (ref != null)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
                 onPressed: _photo,
-                style: TextButton.styleFrom(foregroundColor: m.teal),
+                style: TextButton.styleFrom(
+                  foregroundColor: m.teal,
+                  padding: EdgeInsets.zero,
+                  textStyle: TextStyle(
+                    fontSize: _Type.label,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 child: Text(
                   refs.length > 1 ? 'Photos (${refs.length})' : 'Change photo',
                 ),
               ),
             ),
-          const SizedBox(height: 8),
-          Text(
-            (_product['name'] ?? widget.entry.name).toString(),
-            style: m.t(24, w: FontWeight.w700).copyWith(letterSpacing: -.4),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            [widget.entry.section, if (brand.isNotEmpty) brand].join(' · '),
-            style: m.t(14, c: m.muted),
-          ),
-          const SizedBox(height: 18),
-          // Stock, the shop's everyday job.
-          Material(
-            color: m.card,
-            borderRadius: BorderRadius.circular(20),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: _stock == null ? null : _editStock,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('In stock', style: m.t(13.5, c: m.muted)),
-                          const SizedBox(height: 2),
-                          Text(
-                            _stock == null
-                                ? stockLabel
-                                : _stock == 0
-                                ? 'Out of stock'
-                                : '$_stock left',
-                            style: m.t(
-                              22,
-                              w: FontWeight.w800,
-                              c: (_stock ?? 1) == 0 || tone == EntryTone.out
-                                  ? m.red
-                                  : (_stock ?? 99) <= 5 || tone == EntryTone.low
-                                  ? m.amber
-                                  : m.ink,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_stock != null)
-                      Text(
-                        'Update',
-                        style: m.t(15, w: FontWeight.w700, c: m.teal),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text('Sizes & prices', style: m.t(16, w: FontWeight.w700)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
+          // 3. What customers can buy right now.
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
             decoration: m.box(),
-            child: Column(
+            child: Row(
               children: [
-                if (_sizes.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    child: Text(
-                      menuMoney(widget.entry.priceMinor),
-                      style: m.t(15.5, w: FontWeight.w600),
-                    ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        counted
+                            ? (_stock == 0 ? 'Out of stock' : '$_stock left')
+                            : (_soldOut ? 'Sold out' : 'Available'),
+                        style: m.t(
+                          _Type.figure,
+                          w: FontWeight.w700,
+                          c: counted
+                              ? (_stock == 0
+                                    ? m.red
+                                    : _stock! <= 5
+                                    ? m.amber
+                                    : m.ink)
+                              : (_soldOut ? m.amber : m.ink),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        counted
+                            ? 'Your stock at this branch'
+                            : _soldOut
+                            ? 'Customers can’t buy it until you switch it on'
+                            : 'Customers can buy it',
+                        style: m.t(_Type.note, c: m.muted),
+                      ),
+                    ],
                   ),
-                for (var i = 0; i < _sizes.length; i++) ...[
-                  if (i > 0) Divider(height: 1, color: m.line),
-                  InkWell(
-                    onTap: _busy ? null : () => _price(_sizes[i]),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _sizes[i]['name'].toString(),
-                              style: m.t(15, w: FontWeight.w600),
-                            ),
-                          ),
-                          Text(
-                            menuMoney(
-                              (_sizes[i]['retail_price_minor'] as num?)
-                                  ?.toInt(),
-                            ),
-                            style: m.t(15, w: FontWeight.w700),
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(Icons.edit_outlined, size: 18, color: m.muted),
-                        ],
+                ),
+                if (counted)
+                  TextButton(
+                    onPressed: widget.onSetStock == null ? null : _editStock,
+                    style: TextButton.styleFrom(
+                      foregroundColor: m.teal,
+                      textStyle: TextStyle(
+                        fontSize: _Type.value,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                    child: const Text('Update'),
+                  )
+                else
+                  MenuSwitch(
+                    value: !_soldOut,
+                    onChanged: widget.onSetSoldOut == null
+                        ? null
+                        : _setAvailable,
                   ),
-                ],
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          Text('Details', style: m.t(16, w: FontWeight.w700)),
+          // 4. Details, each edited in place.
+          const SizedBox(height: 26),
+          Text('Details', style: m.t(_Type.section, w: FontWeight.w600)),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -2553,6 +2581,14 @@ class _ProductScreenState extends State<ProductScreen> {
                     await _patch({'name': v.trim()}, 'Name saved');
                   }
                 }),
+                if (single) ...[
+                  Divider(height: 1, color: m.line),
+                  row(
+                    'Price',
+                    menuMoney(price),
+                    _sizes.isEmpty ? null : () => _price(_sizes.first),
+                  ),
+                ],
                 Divider(height: 1, color: m.line),
                 row(
                   'Description',
@@ -2584,6 +2620,30 @@ class _ProductScreenState extends State<ProductScreen> {
               ],
             ),
           ),
+          // 5. Sizes, only when there is a choice.
+          if (!single) ...[
+            const SizedBox(height: 26),
+            Text('Sizes', style: m.t(_Type.section, w: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: m.box(),
+              child: Column(
+                children: [
+                  for (var i = 0; i < _sizes.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: m.line),
+                    row(
+                      _sizes[i]['name'].toString(),
+                      menuMoney(
+                        (_sizes[i]['retail_price_minor'] as num?)?.toInt(),
+                      ),
+                      () => _price(_sizes[i]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

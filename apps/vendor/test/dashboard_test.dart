@@ -226,13 +226,13 @@ void main() {
     await flush(tester);
     // Product details are longer than a small phone, so scroll to the link.
     await tester.scrollUntilVisible(
-      find.text('Sizes & prices'),
+      find.text('Details'),
       220,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Sizes & prices'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Sizes & prices'))).pop();
+    Navigator.of(tester.element(find.text('Details'))).pop();
     await flush(tester);
     expect(tester.takeException(), isNull);
     await tab('Earnings');

@@ -5,6 +5,7 @@ import '../../../core/contracts/vendor_contract.dart';
 import '../../catalogue/ui/shop_product_form.dart';
 import 'catalogue_entries.dart';
 import '../../../core/network/vendor_response.dart';
+import '../../../core/network/vendor_command.dart';
 
 class DashboardController extends ChangeNotifier {
   DashboardController(this.app);
@@ -339,6 +340,48 @@ class DashboardController extends ChangeNotifier {
   }
 
   /// Add or remove units from a single-size product's stock.
+  /// Marks a product whose stock is not counted as sold out, or back on
+  /// sale, at this branch. Returns an error message, or null when done.
+  Future<String?> setProductSoldOut(String productId, bool soldOut) async {
+    final before = untracked[productId];
+    untracked[productId] = soldOut;
+    _notify();
+    try {
+      final data = (await app.shopCatalogueApi.request(
+        'GET',
+        '/api/v1/vendor/shop/branches/{branchId}/listings',
+        pathParameters: {'branchId': branchId!},
+        query: {'limit': '100'},
+      )).data;
+      final listings = rows(data, 'items').where(
+        (l) =>
+            l['product_ref'].toString() == productId &&
+            l['stock_tracking'] == 'UNTRACKED',
+      );
+      for (final l in listings) {
+        await app.shopCatalogueApi.request(
+          'PATCH',
+          '/api/v1/vendor/shop/listings/{listingId}',
+          pathParameters: {'listingId': l['id'].toString()},
+          body: VendorPayload({
+            'sold_out': soldOut,
+            'expected_version': l['version'],
+          }),
+          command: VendorCommand.create(),
+        );
+      }
+      return null;
+    } catch (e) {
+      if (before == null) {
+        untracked.remove(productId);
+      } else {
+        untracked[productId] = before;
+      }
+      _notify();
+      return 'Couldn’t update. Check your connection and try again.';
+    }
+  }
+
   Future<String?> changeStock(String productId, int delta) async {
     final entry = stock[productId];
     if (entry == null || entry.basisId == null) return null;
