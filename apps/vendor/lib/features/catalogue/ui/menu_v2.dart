@@ -4654,6 +4654,341 @@ class _AddProductState extends State<_AddProduct> {
   }
 }
 
+// ===================== Add: new or from other branches =====================
+
+/// The first step of adding to a shop with other branches: make something
+/// new, or bring in what the business already sells elsewhere.
+Future<String?> showAddChoice(BuildContext context, {required int elsewhere}) {
+  final m = _M(context);
+  Widget option(
+    BuildContext context,
+    String value,
+    IconData icon,
+    String title,
+    String note,
+  ) => Material(
+    color: m.card,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => Navigator.pop(context, value),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: m.line),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: m.tint,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: m.teal, size: 24),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: m.t(16, w: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(
+                    note,
+                    style: m.t(13.5, c: m.muted).copyWith(height: 1.3),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: m.muted),
+          ],
+        ),
+      ),
+    ),
+  );
+  return showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (context) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Add a product', style: m.t(22, w: FontWeight.w700)),
+            const SizedBox(height: 16),
+            option(
+              context,
+              'new',
+              Icons.add_rounded,
+              'New product',
+              'Something you haven’t sold before',
+            ),
+            const SizedBox(height: 10),
+            option(
+              context,
+              'existing',
+              Icons.storefront_outlined,
+              'From your other branches',
+              elsewhere == 1
+                  ? '1 product you sell at another branch'
+                  : '$elsewhere products you sell at other branches',
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Pick products the business sells at other branches and put them on
+/// sale here in one go.
+Future<int> showBringInSheet(
+  BuildContext context, {
+  required VendorRuntime runtime,
+  required String branchId,
+  required List<CatalogueItem> items,
+}) async =>
+    await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (_) =>
+          _BringIn(runtime: runtime, branchId: branchId, items: items),
+    ) ??
+    0;
+
+class _BringIn extends StatefulWidget {
+  const _BringIn({
+    required this.runtime,
+    required this.branchId,
+    required this.items,
+  });
+  final VendorRuntime runtime;
+  final String branchId;
+  final List<CatalogueItem> items;
+  @override
+  State<_BringIn> createState() => _BringInState();
+}
+
+class _BringInState extends State<_BringIn> {
+  final _picked = <String>{};
+  String _query = '';
+  bool _saving = false;
+  int _done = 0;
+
+  Future<void> _save() async {
+    if (HomeSample.on) {
+      showVendorToast(context, 'Sample shop. Nothing was saved.');
+      Navigator.pop(context, 0);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _done = 0;
+    });
+    final shop = ShopKit(widget.runtime, widget.branchId);
+    var ok = 0;
+    for (final id in _picked.toList()) {
+      try {
+        await shop.sellHere(id);
+        ok++;
+        _picked.remove(id);
+      } catch (_) {}
+      if (mounted) setState(() => _done++);
+    }
+    if (!mounted) return;
+    if (_picked.isEmpty) {
+      Navigator.pop(context, ok);
+    } else {
+      setState(() => _saving = false);
+      showVendorToast(
+        context,
+        ok == 0
+            ? 'Couldn’t add them. Try again.'
+            : '$ok added. ${_picked.length} didn’t go through, try again.',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _M(context);
+    final q = _query.trim().toLowerCase();
+    final shown = widget.items
+        .where((e) => q.isEmpty || e.name.toLowerCase().contains(q))
+        .toList();
+    final total = _picked.length + (_saving ? _done : 0);
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .88,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Text(
+              'From your other branches',
+              style: m.t(22, w: FontWeight.w700),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+            child: Text(
+              'Pick what this branch sells too. Name, photos and prices come '
+              'with it.',
+              style: m.t(14, c: m.muted).copyWith(height: 1.35),
+            ),
+          ),
+          if (widget.items.length > 6)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: TextField(
+                onChanged: (v) => setState(() => _query = v),
+                decoration: _input(m, 'Search products').copyWith(
+                  prefixIcon: Icon(Icons.search_rounded, color: m.muted),
+                ),
+              ),
+            ),
+          Expanded(
+            child: shown.isEmpty
+                ? Center(
+                    child: Text(
+                      'Nothing matches “$_query”',
+                      style: m.t(14, c: m.muted),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    itemCount: shown.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (context, i) {
+                      final e = shown[i];
+                      final on = _picked.contains(e.id);
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        decoration: BoxDecoration(
+                          color: on
+                              ? m.tint.withValues(alpha: m.dark ? .7 : .55)
+                              : m.card,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: on ? m.teal : m.line,
+                            width: on ? 1.5 : 1,
+                          ),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: _saving
+                              ? null
+                              : () => setState(
+                                  () => on
+                                      ? _picked.remove(e.id)
+                                      : _picked.add(e.id),
+                                ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Row(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: SizedBox.square(
+                                    dimension: 52,
+                                    child: ColoredBox(
+                                      color: m.tint,
+                                      child: e.mediaRef == null
+                                          ? Icon(
+                                              Icons.shopping_bag_outlined,
+                                              color: m.teal,
+                                            )
+                                          : IgnorePointer(
+                                              child: MediaPreview(
+                                                runtime: widget.runtime,
+                                                targetType: e.mediaTarget,
+                                                targetRef: e.id,
+                                                ref: e.mediaRef!,
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        e.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: m.t(15, w: FontWeight.w600),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        menuMoney(e.priceMinor),
+                                        style: m.t(13.5, c: m.muted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  width: 26,
+                                  height: 26,
+                                  decoration: BoxDecoration(
+                                    color: on ? m.teal : Colors.transparent,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: on ? m.teal : m.line,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: on
+                                      ? Icon(
+                                          Icons.check_rounded,
+                                          size: 16,
+                                          color: m.onTeal,
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: _sheetButton(
+                m,
+                _saving
+                    ? 'Adding $_done of $total…'
+                    : _picked.isEmpty
+                    ? 'Pick products'
+                    : 'Sell ${_picked.length == 1 ? 'it' : 'these ${_picked.length}'} here',
+                _picked.isEmpty ? null : _save,
+                busy: false,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ===================== Reorder =====================
 
 /// Drag to set the order customers see: categories, or the dishes in one.

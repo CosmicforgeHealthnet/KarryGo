@@ -1934,7 +1934,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     }
     final entries = isFood
         ? (HomeSample.on ? HomeSample.menu() : c.foodEntries)
-        : (HomeSample.on ? HomeSample.shop() : c.shopEntries);
+        : _shopHere;
     return [
       MenuListView(
         key: ValueKey(type),
@@ -2118,7 +2118,35 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     if (mounted) await c.loadCatalogue();
   }
 
+  /// All shop products, live or sample.
+  List<CatalogueItem> get _shopAll =>
+      HomeSample.on ? HomeSample.shop() : c.shopEntries;
+
+  /// What this branch sells; the rest is sold only at other branches.
+  List<CatalogueItem> get _shopHere =>
+      _shopAll.where((e) => e.section != notSoldHere).toList();
+
   Future<void> _addShopProduct() async {
+    final elsewhere = _shopAll.where((e) => e.section == notSoldHere).toList();
+    if (elsewhere.isNotEmpty) {
+      final choice = await showAddChoice(context, elsewhere: elsewhere.length);
+      if (!mounted || choice == null) return;
+      if (choice == 'existing') {
+        final added = await showBringInSheet(
+          context,
+          runtime: widget.runtime,
+          branchId: c.branchId ?? 'sample',
+          items: elsewhere,
+        );
+        if (!mounted || added == 0) return;
+        showVendorToast(
+          context,
+          added == 1 ? 'Now on sale here' : '$added products now on sale here',
+        );
+        await c.loadCatalogue();
+        return;
+      }
+    }
     final added = await showAddProductSheet(
       context,
       runtime: widget.runtime,

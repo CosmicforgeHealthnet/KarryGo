@@ -147,7 +147,28 @@ class HomeSample {
         [size('Tin 400g', 300000, count: 9), size('Sachet', 25000)],
       ),
     ];
+    const elsewhere = [
+      ('Fanta 50cl', 40000),
+      ('Pringles original', 250000),
+      ('Dettol soap', 90000),
+    ];
     return [
+      for (var i = 0; i < elsewhere.length; i++)
+        CatalogueItem(
+          id: 'sample-elsewhere-$i',
+          name: elsewhere[i].$1,
+          section: notSoldHere,
+          sectionOrder: 1 << 30,
+          status: 'Not sold here',
+          tone: EntryTone.neutral,
+          priceMinor: elsewhere[i].$2,
+          food: false,
+          row: {
+            'id': 'sample-elsewhere-$i',
+            'name': elsewhere[i].$1,
+            'sample_sizes': const [],
+          },
+        ),
       for (var i = 0; i < products.length; i++)
         () {
           final (name, section, order, brand, sizes) = products[i];
