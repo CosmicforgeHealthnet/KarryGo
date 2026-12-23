@@ -786,7 +786,13 @@ class _MenuListViewState extends State<MenuListView> {
                   Row(
                     children: [
                       Text(menuMoney(e.priceMinor), style: m.t(14, c: m.muted)),
-                      if (!counted && !available) ...[
+                      if (e.tone == EntryTone.neutral) ...[
+                        Text(' · ', style: m.t(14, c: m.muted)),
+                        Text(
+                          'Tap to sell it here',
+                          style: m.t(13.5, w: FontWeight.w600, c: m.teal),
+                        ),
+                      ] else if (!counted && !available) ...[
                         Text(' · ', style: m.t(14, c: m.muted)),
                         Text(
                           'Sold out',
@@ -798,7 +804,9 @@ class _MenuListViewState extends State<MenuListView> {
                 ],
               ),
             ),
-            if (!counted)
+            if (e.tone == EntryTone.neutral)
+              Icon(Icons.chevron_right_rounded, color: m.muted)
+            else if (!counted)
               _busy.contains(e.id)
                   ? const Padding(
                       padding: EdgeInsets.all(14),
@@ -2880,6 +2888,58 @@ class ShopKit {
     return '${all.firstWhere((m) => m['code'] == 'PIECE' && m['status'] == 'ACTIVE', orElse: () => all.firstWhere((m) => m['measurement_family'] == 'COUNT' && m['status'] == 'ACTIVE'))['id']}';
   }
 
+  /// List every size of a product at this branch, reusing its sell units.
+  Future<void> sellHere(String productId) async {
+    final results = await Future.wait([
+      _rows(
+        '/api/v1/vendor/shop/products/{productId}/variants',
+        params: {'productId': productId},
+      ),
+      _rows(
+        '/api/v1/vendor/shop/products/{productId}/sell-units',
+        params: {'productId': productId},
+      ),
+    ]);
+    final model = await _sellingModel(this);
+    String? measure;
+    for (final v in results[0].where((v) => v['status'] != 'ARCHIVED')) {
+      final units = [
+        for (final u in results[1])
+          if (u['variant_ref'] == v['id'] && u['status'] != 'ARCHIVED')
+            '${u['id']}',
+      ];
+      if (units.isEmpty) {
+        measure ??= await pieceMeasure();
+        final unit = await _shop(
+          'POST',
+          '/api/v1/vendor/shop/products/{productId}/sell-units',
+          params: {'productId': productId},
+          body: {
+            'variant_id': v['id'],
+            'measure_id': measure,
+            'display_name': '${v['name']}',
+            'measurement_mode': 'FIXED',
+            'price_minor': v['retail_price_minor'],
+          },
+        );
+        units.add('${unit['id']}');
+      }
+      await _shop(
+        'POST',
+        '/api/v1/vendor/shop/branches/{branchId}/listings',
+        params: {'branchId': branchId},
+        body: {
+          'variant_id': v['id'],
+          'operating_model': model,
+          'retail_enabled': true,
+          'auto_hide_unavailable': false,
+          'stock_tracking': 'UNTRACKED',
+          'sell_unit_ids': units,
+        },
+      );
+    }
+  }
+
   Future<void> setSoldOut(ShopSize size, bool soldOut) async {
     await _patchListing(size, {'sold_out': soldOut});
     size.soldOut = soldOut;
@@ -3136,6 +3196,25 @@ class _ProductScreenState extends State<ProductScreen> {
     });
   }
 
+  /// Put a product the business sells elsewhere on sale at this branch:
+  /// every size, not counted, so it can be ordered straight away.
+  Future<void> _sellHere() async {
+    if (_sample) return _sampleNote();
+    setState(() => _busy = true);
+    try {
+      await shop.sellHere(_id);
+      _changed = true;
+      await _load();
+      if (mounted) showVendorToast(context, 'Now on sale at this branch');
+    } catch (_) {
+      if (mounted) {
+        showVendorToast(context, 'Couldn\u2019t put it on sale. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// Switch between counting stock and a plain on/off switch.
   Future<void> _mode(bool count) async {
     final sizes = _sizes ?? [];
@@ -3258,7 +3337,8 @@ class _ProductScreenState extends State<ProductScreen> {
       text: '${_product['description'] ?? ''}',
     );
     final brand = TextEditingController(text: '${_product['brand'] ?? ''}');
-    String? category = _product['category_id']?.toString();
+    String? category = (_product['category_ref'] ?? _product['category_id'])
+        ?.toString();
     var saving = false;
     await _sheet<void>(
       context,
@@ -3577,7 +3657,11 @@ class _ProductScreenState extends State<ProductScreen> {
         widget.entry.priceMinor;
     final category =
         _categories
-            .where((c) => '${c['id']}' == '${_product['category_id']}')
+            .where(
+              (c) =>
+                  '${c['id']}' ==
+                  '${_product['category_ref'] ?? _product['category_id']}',
+            )
             .firstOrNull?['name']
             ?.toString() ??
         widget.entry.section;
@@ -3693,6 +3777,7 @@ class _ProductScreenState extends State<ProductScreen> {
             onStep: _step,
             onCount: _count,
             onSwitch: _soldOut,
+            onSellHere: _sellHere,
           ),
           if (about.isNotEmpty) ...[
             const SizedBox(height: 18),
@@ -3786,7 +3871,9 @@ class _StockPanel extends StatelessWidget {
     required this.onStep,
     required this.onCount,
     required this.onSwitch,
+    required this.onSellHere,
   });
+  final VoidCallback onSellHere;
   final List<ShopSize>? sizes;
   final bool single, busy;
   final ValueChanged<bool> onMode;
@@ -3810,9 +3897,44 @@ class _StockPanel extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(18),
         decoration: m.box(),
-        child: Text(
-          'Not on sale at this branch yet.',
-          style: m.t(_Type.label, c: m.muted),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: m.tint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.storefront_outlined, color: m.teal),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Not sold at this branch',
+                        style: m.t(_Type.value, w: FontWeight.w700),
+                      ),
+                      Text(
+                        'Customers here can\u2019t see it yet.',
+                        style: m.t(_Type.note, c: m.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: _sheetButton(m, 'Sell it here', onSellHere, busy: busy),
+            ),
+          ],
         ),
       );
     }

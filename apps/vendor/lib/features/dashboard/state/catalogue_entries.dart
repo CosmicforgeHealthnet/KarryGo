@@ -50,8 +50,11 @@ List<JsonObject> _rows(Object? data, String key) {
   (final c?, _) => ('${c.available} left', EntryTone.good),
   (null, true) => ('Sold out', EntryTone.out),
   (null, false) => ('Always available', EntryTone.good),
-  _ => ('Not on sale yet', EntryTone.neutral),
+  _ => ('Not sold here', EntryTone.neutral),
 };
+
+/// The list group for products sold only at the business's other branches.
+const notSoldHere = 'Not sold at this branch';
 
 /// Shop products, grouped by category, with their lowest price and stock.
 Future<List<CatalogueItem>> loadShopEntries(
@@ -98,12 +101,17 @@ Future<List<CatalogueItem>> loadShopEntries(
     final (status, tone) = shopStockStatus(count, notCounted);
     final category = p['category_ref']?.toString() ?? '';
     final media = (p['media_refs'] as List? ?? []);
+    // Products are the business's; a product with no listing here is sold
+    // only at another branch, so it goes in its own group at the end.
+    final elsewhere = count == null && notCounted == null;
     entries.add(
       CatalogueItem(
         id: id,
         name: p['name']?.toString() ?? '',
-        section: categoryName[category] ?? 'Other',
-        sectionOrder: categoryOrder[category] ?? 1 << 20,
+        section: elsewhere ? notSoldHere : (categoryName[category] ?? 'Other'),
+        sectionOrder: elsewhere
+            ? 1 << 30
+            : (categoryOrder[category] ?? 1 << 20),
         priceMinor: prices.isEmpty
             ? null
             : prices.reduce((a, b) => a < b ? a : b),
