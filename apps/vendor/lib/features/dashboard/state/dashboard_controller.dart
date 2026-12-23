@@ -243,6 +243,7 @@ class DashboardController extends ChangeNotifier {
           products: products,
           stock: stock,
           untracked: untracked,
+          sizeStock: sizeStock,
         ).then((v) => shopEntries = v).catchError((_) => shopEntries = []),
       if (food && errors['menus'] == null)
         loadFoodEntries(
@@ -261,6 +262,9 @@ class DashboardController extends ChangeNotifier {
   /// Stock at this branch for each product: units available, and the stock
   /// record to adjust when the product has a single size.
   Map<String, ({int available, int onHand, String? basisId})> stock = {};
+
+  /// Counted stock per size: product id to variant id to how many left.
+  Map<String, Map<String, int>> sizeStock = {};
 
   /// Products whose stock is not counted, and whether each is sold out.
   Map<String, bool> untracked = {};
@@ -295,6 +299,11 @@ class DashboardController extends ChangeNotifier {
           if (l['stock_tracking'] != 'UNTRACKED')
             l['id'].toString(): l['product_ref'].toString(),
       };
+      final variantOf = {
+        for (final l in listings)
+          l['id'].toString(): l['variant_ref'].toString(),
+      };
+      sizeStock = {};
       untracked = {};
       for (final l in listings.where(
         (l) => l['stock_tracking'] == 'UNTRACKED',
@@ -318,6 +327,11 @@ class DashboardController extends ChangeNotifier {
         final product = productOf[b['listing_ref']];
         final basis = b['stock_basis_ref']?.toString();
         if (product == null || basis == null) continue;
+        final variant = variantOf[b['listing_ref']];
+        if (variant != null) {
+          (sizeStock[product] ??= {})[variant] =
+              (live[basis]?['available'] as num?)?.toInt() ?? 0;
+        }
         (grouped[product] ??= []).add({
           'stock_basis_ref': basis,
           ...?live[basis],

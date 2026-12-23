@@ -106,6 +106,23 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
     _debounce = Timer(const Duration(milliseconds: 400), _load);
   }
 
+  /// One tile per product: its first size that can be bought, or else its
+  /// first size. The other sizes are chosen in the product sheet.
+  List<ShopItem> get _products {
+    final seen = <String, int>{};
+    final out = <ShopItem>[];
+    for (final item in _items) {
+      final at = seen[item.productRef];
+      if (at == null) {
+        seen[item.productRef] = out.length;
+        out.add(item);
+      } else if (!out[at].canBuy && item.canBuy) {
+        out[at] = item;
+      }
+    }
+    return out;
+  }
+
   /// Every variant of the tapped product, so the sheet can offer them all.
   List<ShopItem> _variantsOf(ShopItem item) => _items
       .where((other) => other.productRef == item.productRef)
@@ -278,7 +295,7 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
                       return GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
-                        itemCount: _items.length,
+                        itemCount: _products.length,
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: columns,
                           mainAxisExtent: scale > 1.4 ? 260 + scale * 100 : 292,
@@ -286,8 +303,9 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
                           mainAxisSpacing: 24,
                         ),
                         itemBuilder: (context, index) {
-                          final item = _items[index];
+                          final item = _products[index];
                           return _ShopItemTile(
+                            sizes: _variantsOf(item),
                             item: item,
                             enabled: store.canOrder && item.canBuy,
                             onTap: () => _openItem(item),
@@ -313,10 +331,12 @@ class _ShopStoreScreenState extends State<ShopStoreScreen> {
 class _ShopItemTile extends StatelessWidget {
   const _ShopItemTile({
     required this.item,
+    required this.sizes,
     required this.enabled,
     required this.onTap,
   });
   final ShopItem item;
+  final List<ShopItem> sizes;
   final bool enabled;
   final VoidCallback onTap;
   @override
@@ -325,21 +345,35 @@ class _ShopItemTile extends StatelessWidget {
     images: item.mediaRefs,
     description: [
       item.brand,
-      item.variantName,
-    ].where((p) => p.isNotEmpty).join(' / '),
-    price: item.startingPriceMinor == null
-        ? 'Choose a pack size'
-        : 'From ${money(item.startingPriceMinor!)}',
+      if (sizes.length > 1) '${sizes.length} sizes' else item.variantName,
+    ].where((p) => p.isNotEmpty).join(' \u00b7 '),
+    price: _price,
     enabled: enabled,
     onTap: onTap,
-    status: switch (item.stockState) {
-      'UNAVAILABLE' => 'Out of stock',
-      'PREORDER' => 'Pre-order',
-      'BACKORDER' => 'Back-order',
-      _ when item.onlyLeft != null => 'Only ${item.onlyLeft} left',
-      _ => null,
-    },
+    status: sizes.every((s) => s.stockState == 'UNAVAILABLE')
+        ? 'Out of stock'
+        : switch (item.stockState) {
+            'PREORDER' => 'Pre-order',
+            'BACKORDER' => 'Back-order',
+            _ when sizes.length == 1 && item.onlyLeft != null =>
+              'Only ${item.onlyLeft} left',
+            _ => null,
+          },
   );
+
+  /// One size: its price. Several: the cheapest, as "From".
+  String get _price {
+    final prices = [
+      for (final s in sizes)
+        if (s.startingPriceMinor != null) s.startingPriceMinor!,
+    ];
+    if (prices.isEmpty) return 'Choose a size';
+    final low = prices.reduce((a, b) => a < b ? a : b);
+    final measured = sizes.any((s) => s.sellUnits.any((u) => u.isMeasured));
+    return prices.length > 1 || item.sellUnits.length > 1 || measured
+        ? 'From ${money(low)}'
+        : money(low);
+  }
 }
 
 const _substitutionChoices = {
@@ -562,7 +596,7 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                         ),
                       ],
                       if (widget.variants.length > 1) ...[
-                        const CommerceSectionTitle('Variant'),
+                        const CommerceSectionTitle('Size'),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -570,9 +604,15 @@ class _ShopProductSheetState extends State<ShopProductSheet> {
                             for (final variant in widget.variants)
                               ChoiceChip(
                                 label: Text(
-                                  variant.variantName.isNotEmpty
-                                      ? variant.variantName
-                                      : 'Standard',
+                                  [
+                                    variant.variantName.isNotEmpty
+                                        ? variant.variantName
+                                        : 'Standard',
+                                    if (!variant.canBuy)
+                                      'Sold out'
+                                    else if (variant.startingPriceMinor != null)
+                                      money(variant.startingPriceMinor!),
+                                  ].join(' \u00b7 '),
                                 ),
                                 selected:
                                     variant.listingRef == _item.listingRef &&

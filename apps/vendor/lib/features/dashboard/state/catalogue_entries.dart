@@ -62,6 +62,7 @@ Future<List<CatalogueItem>> loadShopEntries(
   required List<JsonObject> products,
   required Map<String, ({int available, int onHand, String? basisId})> stock,
   required Map<String, bool> untracked,
+  Map<String, Map<String, int>> sizeStock = const {},
 }) async {
   final api = app.shopCatalogueApi;
   final results = await Future.wait([
@@ -90,15 +91,38 @@ Future<List<CatalogueItem>> loadShopEntries(
   for (var i = 0; i < products.length; i++) {
     final p = products[i];
     if (p['status'] == 'ARCHIVED') continue;
-    final prices = _rows(results[i + 1].data, 'items')
-        .where((v) => v['status'] != 'ARCHIVED')
+    final variants = _rows(
+      results[i + 1].data,
+      'items',
+    ).where((v) => v['status'] != 'ARCHIVED').toList();
+    final prices = variants
         .map((v) => (v['retail_price_minor'] as num?)?.toInt())
         .whereType<int>()
         .toList();
     final id = p['id'].toString();
     final count = stock[id];
     final notCounted = untracked[id];
-    final (status, tone) = shopStockStatus(count, notCounted);
+    var (status, tone) = shopStockStatus(count, notCounted);
+    // With several sizes, the total hides a size that is low or gone:
+    // name the worst one and colour the row by it.
+    String? sizeNote;
+    final perSize = sizeStock[id] ?? const {};
+    if (variants.length > 1 && perSize.isNotEmpty) {
+      final worst = perSize.entries.reduce(
+        (a, b) => a.value <= b.value ? a : b,
+      );
+      if (worst.value <= 5) {
+        final name =
+            variants
+                .where((v) => '${v['id']}' == worst.key)
+                .firstOrNull?['name'] ??
+            'One size';
+        sizeNote = worst.value == 0
+            ? '$name sold out'
+            : '$name: ${worst.value} left';
+        if (tone == EntryTone.good) tone = EntryTone.low;
+      }
+    }
     final category = p['category_ref']?.toString() ?? '';
     final media = (p['media_refs'] as List? ?? []);
     // Products are the business's; a product with no listing here is sold
@@ -118,7 +142,7 @@ Future<List<CatalogueItem>> loadShopEntries(
         mediaRef: media.isEmpty ? null : media.first.toString(),
         status: status,
         tone: tone,
-        row: p,
+        row: {...p, 'size_count': variants.length, 'size_note': ?sizeNote},
         food: false,
       ),
     );

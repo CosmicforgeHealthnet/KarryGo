@@ -787,7 +787,29 @@ class _MenuListViewState extends State<MenuListView> {
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      Text(menuMoney(e.priceMinor), style: m.t(14, c: m.muted)),
+                      Text(
+                        ((e.row['size_count'] as num?) ?? 1) > 1
+                            ? 'From ${menuMoney(e.priceMinor)}'
+                            : menuMoney(e.priceMinor),
+                        style: m.t(14, c: m.muted),
+                      ),
+                      if (e.row['size_note'] != null) ...[
+                        Text(' \u00b7 ', style: m.t(14, c: m.muted)),
+                        Flexible(
+                          child: Text(
+                            '${e.row['size_note']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: m.t(13.5, w: FontWeight.w600, c: m.amber),
+                          ),
+                        ),
+                      ] else if (((e.row['size_count'] as num?) ?? 1) > 1) ...[
+                        Text(' \u00b7 ', style: m.t(14, c: m.muted)),
+                        Text(
+                          '${e.row['size_count']} sizes',
+                          style: m.t(14, c: m.muted),
+                        ),
+                      ],
                       if (e.tone == EntryTone.neutral) ...[
                         Text(' · ', style: m.t(14, c: m.muted)),
                         Text(
