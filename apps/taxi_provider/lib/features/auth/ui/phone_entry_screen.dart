@@ -1,8 +1,10 @@
-import '../../../core/motion/karryam_motion.dart';
-import '../../../core/theme/karryam_theme.dart';
-import '../../../core/widgets/karryam_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import '../../../core/motion/karryam_motion.dart';
+import '../../../core/theme/karryam_theme.dart';
+import '../../../core/widgets/karryam_icons.dart';
+import '../../../core/widgets/karryam_kit.dart';
 
 import '../state/provider_auth_controller.dart';
 
@@ -74,155 +76,193 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
   @override
   Widget build(BuildContext context) {
     final state = widget.controller.state;
-
-    return KarryamBackdrop(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.all(24),
+    final tokens = KarryamDesignTokens.of(context);
+    final safe = MediaQuery.paddingOf(context);
+    final useEmail = state.useEmail;
+    final toggle = Row(
+      children: [
+        KarryamIcon(
+          useEmail ? KarryamIcons.phone : KarryamIcons.mail,
+          size: 20.kp,
+          color: tokens.textSecondary,
+        ),
+        SizedBox(width: 12.kp),
+        Flexible(
+          child: Text(
+            !kPhoneSignInEnabled
+                ? 'Phone sign-in coming soon'
+                : useEmail
+                ? 'Use phone number instead'
+                : 'Use email address instead',
+            style: KarryamType.size(
+              17,
+              color: kPhoneSignInEnabled
+                  ? tokens.accentText
+                  : tokens.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      // The car stays pinned to the screen; the form scrolls above the keyboard.
+      resizeToAvoidBottomInset: false,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // The car sits under the form and fades out at every edge.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: safe.bottom + 40.kp,
+            height: 300.kp,
+            child: IgnorePointer(
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (bounds) => const LinearGradient(
+                  colors: [
+                    Color(0x00000000),
+                    Color(0xFF000000),
+                    Color(0xFF000000),
+                    Color(0x00000000),
+                  ],
+                  stops: [0, .12, .88, 1],
+                ).createShader(bounds),
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (bounds) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x00000000),
+                      Color(0xFF000000),
+                      Color(0xFF000000),
+                      Color(0x00000000),
+                    ],
+                    stops: [0, .3, .8, 1],
+                  ).createShader(bounds),
+                  child: Image.asset(
+                    'assets/vehicles/toyota-front.png',
+                    fit: BoxFit.cover,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              28.kp,
+              safe.top + 32.kp,
+              28.kp,
+              safe.bottom + MediaQuery.viewInsetsOf(context).bottom + 24.kp,
+            ),
             child: KarryamReveal(
               offset: const Offset(0, 32),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(height: 40),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: .85, end: 1),
-                    duration: KarryamMotion.of(context, KarryamMotion.emphasis),
-                    curve: KarryamMotion.pop,
-                    builder: (context, scale, child) =>
-                        Transform.scale(scale: scale, child: child),
-                    child: Container(
-                      height: 150,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: KarryamColors.ink,
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      child: Image.asset(
-                        'assets/branding/karryam-logo.png',
-                        width: 205,
-                      ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Image.asset(
+                      'assets/branding/karryam-logo.png',
+                      width: 190.kp,
+                      semanticLabel: 'Karryam',
                     ),
                   ),
-                  SizedBox(height: 24),
-                  KarryamScreenHeader(
-                    eyebrow: 'Drive with Karryam',
-                    title: 'Good to have you here.',
-                    subtitle: state.useEmail
+                  SizedBox(height: 40.kp),
+                  Text(
+                    'Drive with Karryam',
+                    style: KarryamType.size(
+                      19,
+                      weight: FontWeight.w600,
+                      color: tokens.accent,
+                    ),
+                  ),
+                  SizedBox(height: 10.kp),
+                  Text(
+                    'Good to have\nyou here.',
+                    style: KarryamType.h1(
+                      tokens.textPrimary,
+                    ).copyWith(fontSize: 38.kp),
+                  ),
+                  SizedBox(height: 12.kp),
+                  Text(
+                    useEmail
                         ? 'Sign in with the email address on your driver account.'
                         : 'Sign in with the phone number on your driver account.',
+                    style: KarryamType.size(
+                      19,
+                      color: tokens.textSecondary,
+                    ).copyWith(height: 1.5),
                   ),
-                  SizedBox(height: 28),
-                  TextField(
-                    key: ValueKey(state.useEmail),
-                    controller: state.useEmail ? _emailCtrl : _phoneCtrl,
-                    keyboardType: state.useEmail
-                        ? TextInputType.emailAddress
-                        : TextInputType.phone,
-                    autocorrect: false,
-                    inputFormatters: state.useEmail
-                        ? const []
-                        : [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9+]'),
-                            ),
-                          ],
-                    onSubmitted: (_) => _submit(),
-                    decoration: InputDecoration(
-                      hintText: state.useEmail
-                          ? 'you@example.com'
-                          : '+234 809 999 0001',
-                      filled: true,
-                      fillColor: KarryamColors.of(context).card,
-                      prefixIcon: Icon(
-                        state.useEmail
-                            ? Icons.mail_rounded
-                            : Icons.phone_rounded,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: KarryamColors.of(context).border,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: KarryamColors.of(context).border,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: (state.isLoading || !kPhoneSignInEnabled)
-                          ? null
-                          : () =>
-                                widget.controller.setUseEmail(!state.useEmail),
-                      child: Text(
-                        !kPhoneSignInEnabled
-                            ? 'Phone sign-in coming soon'
-                            : state.useEmail
-                            ? 'Use phone number instead'
-                            : 'Use email address instead',
-                        style: kPhoneSignInEnabled
-                            ? null
-                            : TextStyle(
-                                color: KarryamColors.of(context).textMuted,
+                  SizedBox(height: 26.kp),
+                  KarryamFieldBox(
+                    label: useEmail ? 'Email address' : 'Phone number',
+                    icon: useEmail ? KarryamIcons.mail : KarryamIcons.phone,
+                    active: true,
+                    child: TextField(
+                      key: ValueKey(useEmail),
+                      controller: useEmail ? _emailCtrl : _phoneCtrl,
+                      keyboardType: useEmail
+                          ? TextInputType.emailAddress
+                          : TextInputType.phone,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.go,
+                      inputFormatters: useEmail
+                          ? const []
+                          : [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[0-9+]'),
                               ),
+                            ],
+                      onSubmitted: (_) => _submit(),
+                      cursorColor: tokens.accent,
+                      style: KarryamType.size(
+                        21,
+                        weight: FontWeight.w500,
+                        color: tokens.textPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: false,
+                        contentPadding: EdgeInsets.zero,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        hintText: useEmail
+                            ? 'you@example.com'
+                            : '+234 809 999 0001',
+                        hintStyle: KarryamType.size(
+                          21,
+                          weight: FontWeight.w500,
+                          color: tokens.textSecondary.withValues(alpha: .6),
+                        ),
                       ),
                     ),
                   ),
+                  SizedBox(height: 18.kp),
+                  if (kPhoneSignInEnabled)
+                    InkWell(
+                      onTap: state.isLoading
+                          ? null
+                          : () => widget.controller.setUseEmail(!useEmail),
+                      child: toggle,
+                    )
+                  else
+                    toggle,
                   if (state.error != null) ...[
-                    SizedBox(height: 14),
-                    _ErrorBanner(message: state.error!),
+                    SizedBox(height: 18.kp),
+                    KarryamNotice(state.error!),
                   ],
-                  SizedBox(height: 28),
-                  KarryamButton(
-                    label: 'Continue',
+                  SizedBox(height: 24.kp),
+                  KarryamAction(
+                    'Continue',
                     busy: state.isLoading,
                     onPressed: state.isLoading ? null : _submit,
                   ),
                 ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: KarryamColors.of(context).dangerSoft,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.error_outline_rounded,
-            size: 18,
-            color: KarryamColors.of(context).danger,
-          ),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: KarryamColors.of(context).danger,
-                fontSize: 12.5,
               ),
             ),
           ),

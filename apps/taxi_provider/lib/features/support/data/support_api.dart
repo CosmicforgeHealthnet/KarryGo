@@ -8,6 +8,7 @@ class SupportCase {
     required this.description,
     required this.status,
     required this.unread,
+    this.reference = '',
     this.createdAt,
   });
   final String id;
@@ -15,6 +16,9 @@ class SupportCase {
   final String description;
   final String status;
   final int unread;
+
+  /// The trip this report is about (booking reference), when there is one.
+  final String reference;
   final DateTime? createdAt;
 
   bool get isOpen => status != 'resolved' && status != 'closed';
@@ -25,6 +29,7 @@ class SupportCase {
     description: (j['description'] as String?) ?? '',
     status: (j['status'] as String?) ?? '',
     unread: (j['unread_count'] as num?)?.toInt() ?? 0,
+    reference: (j['booking_reference'] as String?) ?? '',
     createdAt: DateTime.tryParse((j['created_at'] as String?) ?? '')?.toLocal(),
   );
 }

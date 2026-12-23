@@ -1,109 +1,131 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
+import '../motion/karryam_motion.dart';
 import '../theme/karryam_theme.dart';
+import 'karryam_icons.dart';
+import 'karryam_kit.dart';
+import 'nav_art.dart';
 
-/// The pill behind the current tab: clear glass with a bright rim, light
-/// caught along the top and a hint of the accent pooled at the bottom. Drawn
-/// rather than blurred, so it costs next to nothing over the map.
+/// The touch target stays still while the selected icon lifts and fills.
 class KarryamNavGlass extends StatelessWidget {
-  const KarryamNavGlass({super.key});
+  const KarryamNavGlass({
+    super.key,
+    required this.art,
+    required this.selected,
+    required this.label,
+    required this.onTap,
+    this.photoUrl,
+  });
+
+  final KarryamNavArt art;
+
+  /// Shown instead of the icon when set; the icon returns if it fails.
+  final String? photoUrl;
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+
+  /// The photo filling the circle, inset so a selected tab keeps its teal
+  /// ring; null when there is no photo.
+  Widget? _photo(Widget icon) {
+    final url = photoUrl?.trim();
+    if (url == null || url.isEmpty) return null;
+    final size = (selected ? 76 - 10 : 66 - 6).kp;
+    return ClipOval(
+      key: ValueKey('photo$selected'),
+      child: Image.network(
+        url,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => icon,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
-    final dark = tokens.dark;
-    Color white(double alpha) => Colors.white.withValues(alpha: alpha);
-    return CustomPaint(
-      painter: _GlassPainter(
-        body: [
-          white(dark ? .26 : .95),
-          white(dark ? .10 : .62),
-          tokens.accent.withValues(alpha: .25),
-        ],
-        rim: [
-          white(dark ? .75 : 1),
-          white(dark ? .12 : .5),
-          tokens.accent.withValues(alpha: .7),
-        ],
-        glint: white(dark ? .11 : .8),
-        shadow: Colors.black.withValues(alpha: dark ? .35 : .16),
+    final duration = KarryamMotion.of(context, KarryamMotion.standard);
+    final icon = KarryamIcon(
+      art.icon,
+      key: ValueKey(selected),
+      size: (selected ? 30 : 27).kp,
+      strokeWidth: 2.1,
+      color: selected ? tokens.onAccent : tokens.textPrimary,
+    );
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: KarryamPressable(
+          child: AnimatedContainer(
+            duration: duration,
+            curve: KarryamMotion.enter,
+            height: (selected ? 76 : 66).kp,
+            width: (selected ? 76 : 66).kp,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: selected ? tokens.accent : null,
+              gradient: selected
+                  ? null
+                  : LinearGradient(
+                      colors: [
+                        Color.alphaBlend(
+                          tokens.glassFillStrong,
+                          tokens.mapOverlay,
+                        ),
+                        Color.alphaBlend(
+                          tokens.glassFillStrong,
+                          tokens.mapOverlay,
+                        ),
+                      ],
+                    ),
+              border: selected ? null : Border.all(color: tokens.glassBorder),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: tokens.accent.withValues(alpha: .28),
+                        blurRadius: 20.kp,
+                        offset: Offset(0, 8.kp),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: Center(
+                  child: AnimatedSwitcher(
+                    duration: duration,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween(begin: .6, end: 1.0).animate(
+                          CurvedAnimation(
+                            parent: animation,
+                            curve: KarryamMotion.pop,
+                          ),
+                        ),
+                        child: child,
+                      ),
+                    ),
+                    child: _photo(icon) ?? icon,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
-}
-
-class _GlassPainter extends CustomPainter {
-  const _GlassPainter({
-    required this.body,
-    required this.rim,
-    required this.glint,
-    required this.shadow,
-  });
-
-  /// Top, middle and bottom.
-  final List<Color> body;
-  final List<Color> rim;
-  final Color glint;
-  final Color shadow;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final pill = RRect.fromRectAndRadius(
-      rect,
-      Radius.circular(size.height / 2),
-    );
-    // Only outside the pill: a shadow drawn under it would show through.
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(rect.inflate(30))
-          ..addRRect(pill),
-      )
-      ..drawRRect(
-        pill.shift(const Offset(0, 4)),
-        Paint()
-          ..color = shadow
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
-      )
-      ..restore();
-    Shader down(List<Color> colors) => LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: const [0, .55, 1],
-      colors: colors,
-    ).createShader(rect);
-    canvas.drawRRect(pill, Paint()..shader = down(body));
-    // Light along the upper half, as on a curved surface.
-    final top = Rect.fromLTWH(
-      size.height * .28,
-      2.5,
-      math.max(0, size.width - size.height * .56),
-      size.height * .36,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(top, Radius.circular(top.height / 2)),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [glint, glint.withValues(alpha: 0)],
-        ).createShader(top),
-    );
-    canvas.drawRRect(
-      pill.deflate(.6),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..shader = down(rim),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_GlassPainter old) =>
-      old.glint != glint || old.shadow != shadow || old.body[2] != body[2];
 }

@@ -145,33 +145,21 @@ class TaxiMarkerIcon {
   }
 }
 
-/// The "You're here" tag that floats upright above the driver's cab.
-class YouAreHereLabel {
-  YouAreHereLabel._();
+/// A teal stop marker with an optional address bubble. The caller keeps
+/// this for one trip so passenger addresses never enter a global cache.
+class StopMarker {
+  StopMarker._();
 
-  static final _cache =
-      <String, Future<({BitmapDescriptor icon, Size size})>>{};
-
-  /// Bitmap plus its logical size (the map needs the size to sit it above
-  /// the cab).
-  static Future<({BitmapDescriptor icon, Size size})> load({
-    required double devicePixelRatio,
+  static Future<({BitmapDescriptor icon, Offset anchor})> draw({
+    required double dpr,
+    required String address,
+    required Color accent,
     required Color background,
     required Color foreground,
-  }) {
-    final key =
-        '$devicePixelRatio|${background.toARGB32()}|${foreground.toARGB32()}';
-    return _cache[key] ??= _draw(devicePixelRatio, background, foreground);
-  }
-
-  static Future<({BitmapDescriptor icon, Size size})> _draw(
-    double dpr,
-    Color background,
-    Color foreground,
-  ) async {
+  }) async {
     final text = TextPainter(
       text: TextSpan(
-        text: 'You’re here',
+        text: address,
         style: TextStyle(
           color: foreground,
           fontSize: 12,
@@ -180,10 +168,15 @@ class YouAreHereLabel {
         ),
       ),
       textDirection: TextDirection.ltr,
-    )..layout();
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: 170);
     const padH = 10.0, padV = 5.0, pointer = 6.0, shadow = 4.0;
     final pill = Size(text.width + padH * 2, text.height + padV * 2);
-    final size = Size(pill.width + shadow * 2, pill.height + pointer + shadow);
+    final size = address.isEmpty
+        ? const Size.square(28)
+        : Size(pill.width + shadow * 2, pill.height + pointer + shadow + 28);
+    final center = Offset(size.width / 2, size.height - 14);
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..scale(dpr);
@@ -196,14 +189,20 @@ class YouAreHereLabel {
       ..lineTo(rect.center.dx, rect.bottom + pointer)
       ..lineTo(rect.center.dx + pointer, rect.bottom - 1)
       ..close();
-    canvas.drawPath(
-      path.shift(const Offset(0, 1.5)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: .3)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-    );
-    canvas.drawPath(path, Paint()..color = background);
-    text.paint(canvas, Offset(rect.left + padH, rect.top + padV));
+    if (address.isNotEmpty) {
+      canvas.drawPath(path, Paint()..color = background);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..color = foreground,
+      );
+      text.paint(canvas, Offset(rect.left + padH, rect.top + padV));
+    }
+    text.dispose();
+    canvas.drawCircle(center, 12, Paint()..color = accent);
+    canvas.drawCircle(center, 5, Paint()..color = Colors.white);
 
     final image = await recorder.endRecording().toImage(
       (size.width * dpr).ceil(),
@@ -216,7 +215,7 @@ class YouAreHereLabel {
         bytes!.buffer.asUint8List(),
         imagePixelRatio: dpr,
       ),
-      size: size,
+      anchor: Offset(.5, center.dy / size.height),
     );
   }
 }

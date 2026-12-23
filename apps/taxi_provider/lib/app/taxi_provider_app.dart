@@ -1,5 +1,6 @@
 import '../features/chat/taxi_chat_backend.dart';
 import 'package:karryam_chat/karryam_chat.dart';
+import '../core/widgets/taxi_chat_skin.dart';
 import '../core/theme/appearance_controller.dart';
 import '../core/theme/karryam_theme.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
@@ -14,6 +15,7 @@ import '../features/auth/data/provider_auth_api.dart';
 import '../features/auth/data/provider_session_store.dart';
 import '../features/auth/state/provider_auth_controller.dart';
 import '../features/auth/ui/otp_screen.dart';
+import '../features/auth/ui/splash_screen.dart';
 import '../features/auth/ui/phone_entry_screen.dart';
 import '../features/home/data/provider_api.dart';
 import '../features/home/state/provider_home_controller.dart';
@@ -182,14 +184,19 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
           darkTheme: karryamTheme(Brightness.dark),
           themeMode: _appearance.mode,
           // Above the navigator, so trip screens find chat.
-          builder: (context, child) =>
-              ChatHubScope(hub: _chat, child: child ?? const SizedBox()),
+          builder: (context, child) => ChatHubScope(
+            hub: _chat,
+            child: ChatSkinScope(
+              skin: taxiChatSkin(context),
+              child: child ?? const SizedBox(),
+            ),
+          ),
           home: AnimatedBuilder(
             animation: _auth,
             builder: (context, _) {
               final state = _auth.state;
               return switch (state.status) {
-                ProviderAuthStatus.checking => _Splash(),
+                ProviderAuthStatus.checking => const KarryamSplash(),
                 ProviderAuthStatus.phoneEntry => PhoneEntryScreen(
                   controller: _auth,
                 ),
@@ -203,6 +210,7 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
                 ProviderAuthStatus.authenticated => IncomingCallListener(
                   hub: _chat,
                   child: ProviderHomeScreen(
+                    key: ValueKey(state.provider?.id),
                     controller: _home,
                     authController: _auth,
                     api: _api,
@@ -215,18 +223,6 @@ class _TaxiProviderAppState extends State<TaxiProviderApp> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Splash extends StatelessWidget {
-  const _Splash();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Center(child: CircularProgressIndicator()),
     );
   }
 }

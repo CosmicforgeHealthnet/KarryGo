@@ -4,7 +4,10 @@ import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/karryam_theme.dart';
+import '../../../core/widgets/karryam_icons.dart';
+import '../../../core/widgets/karryam_kit.dart';
 import '../../../core/widgets/karryam_ui.dart';
+import '../../../core/widgets/trip_action_sheet.dart';
 import '../data/support_api.dart';
 
 /// Emergency options during a trip: call 112, or alert Karryam support with
@@ -14,10 +17,9 @@ Future<void> showSosSheet(
   required SupportApi api,
   required String tripId,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: KarryamColors.of(context).card,
-    builder: (sheetContext) => _SosSheet(api: api, tripId: tripId),
+  return showTripActionSheet<void>(
+    context,
+    (_) => _SosSheet(api: api, tripId: tripId),
   );
 }
 
@@ -33,9 +35,16 @@ class _SosSheet extends StatefulWidget {
 class _SosSheetState extends State<_SosSheet> {
   bool _sending = false;
   bool _sent = false;
+  bool _callFailed = false;
+  bool _sharedLocation = false;
 
   Future<void> _call() async {
-    await launchUrl(Uri(scheme: 'tel', path: '112'));
+    final opened = await launchUrl(
+      Uri(scheme: 'tel', path: '112'),
+    ).catchError((_) => false);
+    if (!opened && mounted) {
+      setState(() => _callFailed = true);
+    }
   }
 
   Future<void> _alert() async {
@@ -61,7 +70,12 @@ class _SosSheetState extends State<_SosSheet> {
         lat: lat,
         lng: lng,
       );
-      if (mounted) setState(() => _sent = true);
+      if (mounted) {
+        setState(() {
+          _sent = true;
+          _sharedLocation = lat != null && lng != null;
+        });
+      }
     } on ApiException catch (e) {
       if (mounted) showApiError(context, e);
     } finally {
@@ -71,49 +85,39 @@ class _SosSheetState extends State<_SosSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KarryamColors.of(context);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Icon(Icons.sos_rounded, size: 40, color: colors.danger),
-            const SizedBox(height: 8),
-            const Text(
-              'Are you in danger?',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 16),
-            KarryamButton(
-              label: 'Call emergency services (112)',
-              danger: true,
-              onPressed: _call,
-            ),
-            const SizedBox(height: 10),
-            if (_sent)
-              KarryamPanel(
-                child: Text(
-                  'Karryam support has your alert and location. Stay on the line with 112 if you can.',
-                  style: TextStyle(color: colors.text),
-                ),
-              )
-            else
-              OutlinedButton(
-                onPressed: _sending ? null : _alert,
-                child: Text(
-                  _sending ? 'Sending alert…' : 'Alert Karryam support',
-                ),
+    final tokens = KarryamDesignTokens.of(context);
+    return TripActionSheet(
+      icon: KarryamIcons.shieldalert,
+      iconColor: tokens.danger,
+      iconSize: 40,
+      haloSize: 100,
+      title: 'Are you in danger?',
+      action: 'Call emergency services (112)',
+      actionIcon: KarryamIcons.phone,
+      onAction: _call,
+      description: _callFailed
+          ? 'Could not open the phone app. Dial 112 directly.'
+          : 'Your trip details and location are shared when you call.',
+      secondary: _sent
+          ? KarryamCard(
+              radius: 24,
+              padding: EdgeInsets.all(18.kp),
+              child: Text(
+                _sharedLocation
+                    ? 'Karryam support has your alert and location.'
+                    : 'Karryam support has your alert. Your location was unavailable.',
+                textAlign: TextAlign.center,
+                style: KarryamType.size(17, color: tokens.textPrimary),
               ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
+            )
+          : KarryamAction(
+              _sending ? 'Sending alert…' : 'Alert Karryam support',
+              kind: KarryamButtonKind.soft,
+              icon: KarryamIcons.headset,
+              busy: _sending,
+              onPressed: _sending ? null : _alert,
             ),
-          ],
-        ),
-      ),
+      showClose: true,
     );
   }
 }

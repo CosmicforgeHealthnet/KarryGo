@@ -1,12 +1,18 @@
-import 'package:karryam_chat/karryam_chat.dart';
-import '../../fuel/fuel_prompt.dart';
-import '../../referrals/ui/referral_screen.dart';
-import '../../../core/theme/appearance_controller.dart';
-import '../../../core/widgets/karryam_ui.dart';
-import '../../../core/theme/karryam_theme.dart';
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:karryam_chat/karryam_chat.dart';
+
+import '../../../core/theme/appearance_controller.dart';
+import '../../../core/theme/karryam_theme.dart';
+import '../../../core/widgets/karryam_icons.dart';
+import '../../../core/widgets/karryam_kit.dart';
+import 'vehicle_art.dart';
+import 'vehicle_detail_screen.dart';
+import '../../../core/widgets/karryam_ui.dart' show humanize;
+import '../../../core/widgets/trip_action_sheet.dart';
+import '../../fuel/fuel_prompt.dart';
+import '../../referrals/ui/referral_screen.dart';
 
 import '../../../app/driver_services.dart';
 import '../../auth/data/provider_auth_api.dart';
@@ -138,25 +144,14 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
     }
   }
 
-  Future<ImageSource?> _pickPhotoSource() => showModalBottomSheet<ImageSource>(
-    context: context,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take a photo'),
-            onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Choose from gallery'),
-            onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
-          ),
-        ],
-      ),
-    ),
+  Future<ImageSource?> _pickPhotoSource() => showKarryamChoice<ImageSource>(
+    context,
+    title: 'Profile photo',
+    options: const [ImageSource.camera, ImageSource.gallery],
+    label: (s) =>
+        s == ImageSource.camera ? 'Take a photo' : 'Choose from gallery',
+    icon: (s) =>
+        s == ImageSource.camera ? KarryamIcons.camera : KarryamIcons.image,
   );
 
   void _notify(String message) => ScaffoldMessenger.of(
@@ -164,24 +159,20 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
   ).showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _confirmLogout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Sign out?'),
-        content: Text('You will stop receiving trips until you sign in again.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(
-              'Sign out',
-              style: TextStyle(color: KarryamColors.of(context).danger),
-            ),
-          ),
-        ],
+    final confirmed = await showTripActionSheet<bool>(
+      context,
+      (sheetContext) => TripActionSheet(
+        icon: KarryamIcons.logout,
+        iconColor: KarryamDesignTokens.of(sheetContext).danger,
+        title: 'Sign out?',
+        description: 'You will stop receiving trips until you sign in again.',
+        action: 'Sign out',
+        onAction: () => Navigator.of(sheetContext).pop(true),
+        secondary: KarryamAction(
+          'Cancel',
+          kind: KarryamButtonKind.soft,
+          onPressed: () => Navigator.of(sheetContext).pop(false),
+        ),
       ),
     );
     if (confirmed == true) {
@@ -195,254 +186,280 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = widget.authController.state.provider;
-    final colors = KarryamColors.of(context);
+    final tokens = KarryamDesignTokens.of(context);
+    final safe = MediaQuery.paddingOf(context);
+    final homeError = widget.homeController.state.error;
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _loadVehicles,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-            children: [
-              if (provider != null) ...[
-                _DriverPass(
-                  provider: provider,
-                  onEditPhoto: _changePhoto,
-                  savingPhoto: _savingPhoto,
-                ),
-                _section('Your account'),
-                _panel(
-                  Column(
-                    children: [
-                      _menu(
-                        Icons.verified_user_outlined,
-                        'Verification',
-                        driverCleared(provider)
-                            ? 'Cleared to drive'
-                            : 'See what is still being checked',
-                        () => _open(
-                          VerificationScreen(
-                            auth: widget.authController,
-                            onUpdateDetails: _openEditDetails,
-                          ),
-                        ),
-                      ),
-                      _menu(
-                        Icons.account_balance_wallet_outlined,
-                        'Wallet',
-                        'Balance, bank accounts and withdrawals',
-                        () => _open(WalletScreen(api: widget.services.wallet)),
-                      ),
-                      _menu(
-                        Icons.local_gas_station_outlined,
-                        'Report fuel price',
-                        'What you paid per litre today',
-                        () => showFuelPriceSheet(
-                          context,
-                          report: widget.homeController.reportFuelPrice,
-                        ),
-                      ),
-                      _menu(
-                        Icons.card_giftcard_rounded,
-                        'Refer & earn',
-                        'Your code, referrals and rewards',
-                        () => _open(
-                          ReferralScreen(
-                            api: widget.services.referrals,
-                            wallet: widget.services.wallet,
-                          ),
-                        ),
-                      ),
-                      _menu(
-                        Icons.badge_outlined,
-                        'Details and documents',
-                        'Licence, ID, safety contacts and photo',
-                        _openEditDetails,
-                      ),
-                      _menu(
-                        Icons.notifications_none_rounded,
-                        'Notifications',
-                        'Past ride offers and updates',
-                        () => _open(
-                          NotificationsScreen(taxi: widget.services.taxi),
-                        ),
-                      ),
-                      _menu(
-                        Icons.support_agent_outlined,
-                        'Help and support',
-                        'Questions, chat and reporting a problem',
-                        () => _open(HelpScreen(api: widget.services.support)),
-                      ),
-                    ],
-                  ),
-                ),
-                _section('Personal details'),
-                _panel(
-                  Column(
-                    children: [
-                      _detail(
-                        Icons.person_outline,
-                        'Full name',
-                        provider.fullName,
-                      ),
-                      _detail(
-                        Icons.phone_outlined,
-                        'Registered phone',
-                        provider.phone,
-                      ),
-                      _detail(
-                        Icons.alternate_email,
-                        'Email address',
-                        provider.email.isEmpty
-                            ? 'Not provided'
-                            : provider.email,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              _section('Your vehicles'),
-              if (_loadingVehicles)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_vehicleError != null)
-                _panel(
-                  Column(
-                    children: [
-                      Text(_vehicleError!),
-                      TextButton(
-                        onPressed: _loadVehicles,
-                        child: const Text('Try again'),
-                      ),
-                    ],
-                  ),
-                )
-              else ...[
-                if (_vehicles.isEmpty)
-                  _panel(
-                    const Text(
-                      'No vehicle registered yet. You need an active vehicle before you can go online.',
-                    ),
-                  ),
-                for (final vehicle in _vehicles)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: _VehiclePass(vehicle: vehicle),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final added = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            AddVehicleScreen(api: widget.services.onboarding),
-                      ),
-                    );
-                    if (added == true) _loadVehicles();
-                  },
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add a car'),
-                ),
-              ],
-              _section('App settings'),
-              const AppearanceSetting(),
-              _section('How you work'),
-              _panel(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Parcel deliveries',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        provider?.acceptsParcels == true
-                            ? 'Open to parcel requests'
-                            : 'Passenger rides only',
-                      ),
-                      value: provider?.acceptsParcels ?? false,
-                      onChanged: _savingPreference ? null : _setParcels,
-                    ),
-                    const Text(
-                      'Choose whether to receive package delivery requests alongside passenger rides.',
-                      style: TextStyle(fontSize: 13, height: 1.5),
-                    ),
-                    if (widget.homeController.state.error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(
-                          widget.homeController.state.error!,
-                          style: TextStyle(color: colors.danger),
-                        ),
-                      ),
-                    const Divider(height: 28),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.verified_user_outlined,
-                          size: 18,
-                          color: colors.primarySoft,
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            'Pickup and handover codes protect each delivery.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+      backgroundColor: tokens.canvas,
+      body: RefreshIndicator(
+        color: tokens.accent,
+        onRefresh: _loadVehicles,
+        child: ListView(
+          // The bottom inset already includes the floating navigation.
+          padding: EdgeInsets.fromLTRB(
+            28.kp,
+            safe.top + 28.kp,
+            28.kp,
+            safe.bottom + 24.kp,
+          ),
+          children: [
+            if (provider != null) ...[
+              _DriverPass(
+                provider: provider,
+                onEditPhoto: _changePhoto,
+                savingPhoto: _savingPhoto,
               ),
-              if (provider != null) ...[
-                _section('Account standing'),
-                _panel(
-                  Column(
-                    children: [
-                      _detail(
-                        Icons.shield_outlined,
-                        'Account status',
-                        _status(provider.accountStatus),
-                      ),
-                      _detail(
-                        Icons.fact_check_outlined,
-                        'Onboarding',
-                        _status(provider.onboardingStatus),
-                      ),
-                    ],
+              _section('Your account', top: 26),
+              KarryamListRows(rowPadding: 13, [
+                KarryamRowData(
+                  icon: KarryamIcons.shieldcheck,
+                  title: 'Verification',
+                  subtitle: driverCleared(provider)
+                      ? 'Cleared to drive'
+                      : 'Still being checked',
+                  subtitleColor: driverCleared(provider)
+                      ? tokens.accentText
+                      : tokens.warning,
+                  onTap: () => _open(
+                    VerificationScreen(
+                      auth: widget.authController,
+                      onUpdateDetails: _openEditDetails,
+                    ),
                   ),
                 ),
-              ],
-              const SizedBox(height: 24),
-              OutlinedButton(
-                onPressed: _confirmLogout,
-                child: Text('Sign out', style: TextStyle(color: colors.danger)),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: KarryamColors.ink,
-                  borderRadius: BorderRadius.circular(18),
+                KarryamRowData(
+                  icon: KarryamIcons.wallet,
+                  title: 'Wallet',
+                  onTap: () => _open(WalletScreen(api: widget.services.wallet)),
                 ),
-                child: Column(
+                KarryamRowData(
+                  icon: KarryamIcons.fuel,
+                  title: 'Report fuel price',
+                  onTap: () => showFuelPriceSheet(
+                    context,
+                    report: widget.homeController.reportFuelPrice,
+                  ),
+                ),
+                KarryamRowData(
+                  icon: KarryamIcons.gift,
+                  title: 'Refer & earn',
+                  onTap: () => _open(
+                    ReferralScreen(
+                      api: widget.services.referrals,
+                      wallet: widget.services.wallet,
+                    ),
+                  ),
+                ),
+                KarryamRowData(
+                  icon: KarryamIcons.file,
+                  title: 'Details and documents',
+                  onTap: _openEditDetails,
+                ),
+                KarryamRowData(
+                  icon: KarryamIcons.bell,
+                  title: 'Notifications',
+                  onTap: () =>
+                      _open(NotificationsScreen(taxi: widget.services.taxi)),
+                ),
+                KarryamRowData(
+                  icon: KarryamIcons.help,
+                  title: 'Help and support',
+                  onTap: () => _open(HelpScreen(api: widget.services.support)),
+                ),
+              ]),
+              _section('Personal details'),
+              KarryamListRows(rowPadding: 14, [
+                KarryamRowData(
+                  icon: KarryamIcons.user,
+                  title: provider.fullName,
+                  onTap: _openEditDetails,
+                ),
+                KarryamRowData(
+                  icon: KarryamIcons.mail,
+                  title: provider.email.isEmpty
+                      ? 'No email address'
+                      : provider.email,
+                  titleColor: provider.email.isEmpty
+                      ? tokens.textSecondary
+                      : null,
+                  onTap: _openEditDetails,
+                ),
+                KarryamRowData(
+                  icon: KarryamIcons.phone,
+                  title: provider.phone.isEmpty
+                      ? 'No phone number'
+                      : _maskPhone(provider.phone),
+                  titleColor: provider.phone.isEmpty
+                      ? tokens.textSecondary
+                      : null,
+                  onTap: _openEditDetails,
+                ),
+              ]),
+            ],
+            _section('Your vehicles'),
+            if (_loadingVehicles)
+              Padding(
+                padding: EdgeInsets.all(24.kp),
+                child: Center(
+                  child: CircularProgressIndicator(color: tokens.accent),
+                ),
+              )
+            else if (_vehicleError != null) ...[
+              KarryamNotice(_vehicleError!),
+              SizedBox(height: 10.kp),
+              KarryamAction(
+                'Try again',
+                kind: KarryamButtonKind.soft,
+                height: 56,
+                onPressed: _loadVehicles,
+              ),
+            ] else ...[
+              if (_vehicles.isEmpty)
+                KarryamCard(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 20.kp,
+                    vertical: 18.kp,
+                  ),
+                  child: Text(
+                    'No car registered yet. You need an active car before you can go online.',
+                    style: KarryamType.size(
+                      16,
+                      color: tokens.textSecondary,
+                    ).copyWith(height: 1.45),
+                  ),
+                ),
+              for (var i = 0; i < _vehicles.length; i++) ...[
+                if (i > 0) SizedBox(height: 10.kp),
+                _VehiclePass(
+                  vehicle: _vehicles[i],
+                  onTap: () => _openVehicle(_vehicles[i]),
+                ),
+              ],
+              SizedBox(height: 10.kp),
+              KarryamCard(
+                onTap: () async {
+                  final added = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          AddVehicleScreen(api: widget.services.onboarding),
+                    ),
+                  );
+                  if (added == true) _loadVehicles();
+                },
+                padding: EdgeInsets.symmetric(
+                  horizontal: 20.kp,
+                  vertical: 16.kp,
+                ),
+                child: Row(
                   children: [
-                    Image.asset('assets/branding/karryam-logo.png', width: 116),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Movement intelligence.\nA brighter tomorrow.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFFB5B5B5), fontSize: 12),
+                    Container(
+                      width: 30.kp,
+                      height: 30.kp,
+                      decoration: BoxDecoration(
+                        color: tokens.accent,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: KarryamIcon(
+                        KarryamIcons.plus,
+                        size: 18.kp,
+                        color: tokens.onAccent,
+                        strokeWidth: 3,
+                      ),
+                    ),
+                    SizedBox(width: 14.kp),
+                    Text(
+                      'Add a car',
+                      style: KarryamType.size(
+                        19,
+                        weight: FontWeight.w500,
+                        color: tokens.textPrimary,
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
-          ),
+            SizedBox(height: 12.kp),
+            KarryamCard(
+              padding: EdgeInsets.symmetric(horizontal: 20.kp, vertical: 16.kp),
+              child: Row(
+                children: [
+                  KarryamIcon(
+                    KarryamIcons.box,
+                    size: 26.kp,
+                    color: tokens.textSecondary,
+                  ),
+                  SizedBox(width: 14.kp),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Parcel deliveries',
+                          style: KarryamType.size(
+                            19,
+                            weight: FontWeight.w500,
+                            color: tokens.textPrimary,
+                          ),
+                        ),
+                        SizedBox(height: 2.kp),
+                        Text(
+                          provider?.acceptsParcels == true
+                              ? 'Open to parcel requests'
+                              : 'Passenger rides only',
+                          style: KarryamType.size(
+                            15,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 12.kp),
+                  Semantics(
+                    toggled: provider?.acceptsParcels ?? false,
+                    label: 'Parcel deliveries',
+                    child: KarryamToggle(
+                      value: provider?.acceptsParcels ?? false,
+                      onChanged: (v) {
+                        if (!_savingPreference) _setParcels(v);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _section('Appearance'),
+            const AppearanceSetting(),
+            if (homeError != null) ...[
+              SizedBox(height: 10.kp),
+              KarryamNotice(homeError),
+            ],
+            SizedBox(height: 12.kp),
+            KarryamCard(
+              onTap: _confirmLogout,
+              padding: EdgeInsets.symmetric(horizontal: 20.kp, vertical: 18.kp),
+              child: Row(
+                children: [
+                  KarryamIcon(
+                    KarryamIcons.logout,
+                    size: 24.kp,
+                    color: tokens.danger,
+                  ),
+                  SizedBox(width: 14.kp),
+                  Text(
+                    'Sign out',
+                    style: KarryamType.size(
+                      19,
+                      weight: FontWeight.w500,
+                      color: tokens.danger,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -462,6 +479,21 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
   void _open(Widget screen) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
+  Future<void> _openVehicle(ProviderVehicle vehicle) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VehicleDetailScreen(
+          vehicle: vehicle,
+          api: widget.services.onboarding,
+          onContactSupport: () =>
+              _open(HelpScreen(api: widget.services.support)),
+        ),
+      ),
+    );
+    // The photo may have changed.
+    if (mounted) _loadVehicles();
+  }
+
   void _openEditDetails() => _open(
     OnboardingScreen(
       api: widget.services.onboarding,
@@ -470,78 +502,29 @@ class _ProviderProfileScreenState extends State<ProviderProfileScreen> {
     ),
   );
 
-  Widget _menu(
-    IconData icon,
-    String title,
-    String subtitle,
-    VoidCallback onTap,
-  ) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(icon),
-    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right_rounded),
-    onTap: onTap,
-  );
-
-  Widget _section(String text) => Padding(
-    padding: const EdgeInsets.only(top: 28, bottom: 14),
+  Widget _section(String text, {double top = 24}) => Padding(
+    padding: EdgeInsets.only(top: top.kp, bottom: 12.kp),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-    ),
-  );
-  Widget _panel(Widget child) =>
-      KarryamPanel(padding: const EdgeInsets.all(18), child: child);
-  Widget _detail(IconData icon, String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    child: Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: KarryamDesignTokens.of(context).glassFillStrong,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, size: 20),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: KarryamColors.of(context).textMuted,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(value, style: const TextStyle(fontWeight: FontWeight.w500)),
-            ],
-          ),
-        ),
-      ],
+      style: KarryamType.h3(
+        KarryamDesignTokens.of(context).textPrimary,
+      ).copyWith(fontSize: 22.kp),
     ),
   );
 }
 
-String _status(String value) {
-  if (value.trim().isEmpty) return 'Not available';
-  return value
-      .replaceAll('_', ' ')
-      .split(' ')
-      .map(
-        (word) => word.isEmpty
-            ? ''
-            : word[0].toUpperCase() + word.substring(1).toLowerCase(),
-      )
-      .join(' ');
+/// "+2348031230142" -> "+234 80 •••• 0142": enough to recognise, not to read
+/// over a shoulder.
+String _maskPhone(String phone) {
+  final digits = phone.replaceAll(RegExp(r'\D'), '');
+  if (phone.startsWith('+234') && digits.length == 13) {
+    return '+234 ${digits.substring(3, 5)} •••• ${digits.substring(9)}';
+  }
+  return phone;
 }
 
-/// Centred driver header: photo, name, rating and trips, then the account
-/// facts that decide whether they can drive today.
+/// Centred driver header: photo, name, rating and trips, then what they
+/// drive and whether the account is active.
 class _DriverPass extends StatelessWidget {
   const _DriverPass({
     required this.provider,
@@ -555,9 +538,8 @@ class _DriverPass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
-    final text = Theme.of(context).textTheme;
     final rated = provider.rating > 0;
-    final secondary = text.bodyMedium?.copyWith(color: tokens.textSecondary);
+    final active = provider.isActive;
     return Column(
       children: [
         Semantics(
@@ -567,171 +549,115 @@ class _DriverPass extends StatelessWidget {
               : 'Add a profile photo',
           child: GestureDetector(
             onTap: savingPhoto ? null : onEditPhoto,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 112,
-                  height: 112,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: tokens.glassGradient,
-                    border: Border.all(color: tokens.glassBorder),
+            child: SizedBox.square(
+              dimension: 124.kp,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  KarryamAvatar(
+                    size: 124,
+                    ring: true,
+                    photoUrl: provider.profilePhotoUrl,
+                    initial: provider.initial,
                   ),
-                  child: ClipOval(
-                    child: provider.profilePhotoUrl?.isNotEmpty == true
-                        ? Image.network(
-                            provider.profilePhotoUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => _initial(tokens),
-                          )
-                        : _initial(tokens),
-                  ),
-                ),
-                // Covers the avatar while the upload is in flight, so a
-                // second tap cannot start a competing upload and the driver
-                // can see the photo has not been saved yet.
-                if (savingPhoto)
-                  Positioned.fill(
-                    child: ClipOval(
-                      child: ColoredBox(
-                        color: Colors.black.withValues(alpha: .55),
-                        child: const Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+                  // Covers the avatar while the upload is in flight, so a
+                  // second tap cannot start a competing upload.
+                  if (savingPhoto)
+                    Positioned.fill(
+                      child: ClipOval(
+                        child: ColoredBox(
+                          color: Colors.black.withValues(alpha: .55),
+                          child: Center(
+                            child: SizedBox.square(
+                              dimension: 24.kp,
+                              child: const CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  )
-                else
-                  // The camera badge is the only affordance saying the avatar
-                  // is editable; without it the tap target is invisible.
-                  Positioned(
-                    right: 2,
-                    bottom: 2,
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: tokens.accent,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: tokens.canvas, width: 3),
+                    )
+                  else
+                    // The badge is what says the avatar can be changed.
+                    Positioned(
+                      right: -4.kp,
+                      bottom: -2.kp,
+                      child: Container(
+                        width: 42.kp,
+                        height: 42.kp,
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceRaised,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: tokens.canvas, width: 2),
+                        ),
+                        alignment: Alignment.center,
+                        child: KarryamIcon(
+                          KarryamIcons.camera,
+                          size: 20.kp,
+                          color: tokens.textPrimary,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.photo_camera_outlined,
-                        size: 14,
-                        color: tokens.onAccent,
-                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-        SizedBox(height: tokens.space16),
+        SizedBox(height: 18.kp),
         Text(
           provider.fullName,
           textAlign: TextAlign.center,
-          style: text.headlineSmall,
+          style: KarryamType.h2(tokens.textPrimary),
         ),
-        SizedBox(height: tokens.space4),
+        SizedBox(height: 6.kp),
+        Text.rich(
+          TextSpan(
+            children: [
+              if (rated) ...[
+                TextSpan(
+                  text: '★ ',
+                  style: TextStyle(color: tokens.warning),
+                ),
+                TextSpan(text: provider.rating.toStringAsFixed(2)),
+              ] else
+                const TextSpan(text: 'No ratings yet'),
+              TextSpan(
+                text:
+                    ' · ${_groupThousands(provider.totalTrips)} '
+                    '${provider.totalTrips == 1 ? 'trip' : 'trips'}',
+              ),
+            ],
+          ),
+          textAlign: TextAlign.center,
+          style: KarryamType.size(18, color: tokens.textSecondary),
+        ),
+        SizedBox(height: 14.kp),
         Wrap(
           alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
+          spacing: 10.kp,
+          runSpacing: 8.kp,
           children: [
-            if (rated)
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '★ ',
-                      style: TextStyle(color: tokens.warning),
-                    ),
-                    TextSpan(text: provider.rating.toStringAsFixed(2)),
-                  ],
-                ),
-                style: secondary,
-              )
-            else
-              Text('No ratings yet', style: secondary),
-            Text('•', style: secondary),
-            Text(
-              '${_groupThousands(provider.totalTrips)} '
-              '${provider.totalTrips == 1 ? 'trip' : 'trips'}',
-              style: secondary,
-            ),
-          ],
-        ),
-        SizedBox(height: tokens.space20),
-        Row(
-          children: [
-            Expanded(
-              child: _fact(
-                tokens,
-                text,
-                provider.acceptsParcels ? 'Rides & parcels' : 'Rides',
-                'Service',
+            KarryamTag(
+              provider.acceptsParcels ? 'Rides & parcels' : 'Rides',
+              kind: KarryamChipKind.neutral,
+              leading: KarryamIcon(
+                KarryamIcons.car,
+                size: 18.kp,
+                color: tokens.textPrimary,
               ),
             ),
-            SizedBox(width: tokens.space8),
-            Expanded(
-              child: _fact(
-                tokens,
-                text,
-                _status(provider.accountStatus),
-                'Account',
-              ),
+            KarryamTag(
+              active ? 'Active' : humanize(provider.accountStatus),
+              kind: active ? KarryamChipKind.mint : KarryamChipKind.red,
+              leading: KarryamDot(active ? tokens.accent : tokens.danger),
             ),
           ],
         ),
       ],
     );
   }
-
-  Widget _fact(
-    KarryamDesignTokens tokens,
-    TextTheme text,
-    String value,
-    String label,
-  ) => KarryamGlass(
-    padding: EdgeInsets.all(tokens.space16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: text.bodySmall?.copyWith(color: tokens.textSecondary),
-        ),
-        SizedBox(height: tokens.space4),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: text.titleMedium?.copyWith(fontWeight: FontWeight.w500),
-        ),
-      ],
-    ),
-  );
-
-  Widget _initial(KarryamDesignTokens tokens) => Container(
-    color: tokens.accentSurface,
-    alignment: Alignment.center,
-    child: Text(
-      provider.initial,
-      style: TextStyle(
-        color: tokens.accentText,
-        fontSize: 36,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
-  );
 }
 
 /// "1240" -> "1,240".
@@ -745,110 +671,117 @@ String _groupThousands(int value) {
   return out.toString();
 }
 
-/// Vehicle card: make and model with the plate as a badge, class and colour
-/// underneath, and the registration details on demand.
+/// Vehicle card: make and model with the plate as a badge, then colour,
+/// class and status, with the car drawn into the corner.
 class _VehiclePass extends StatelessWidget {
-  const _VehiclePass({required this.vehicle});
+  const _VehiclePass({required this.vehicle, this.onTap});
   final ProviderVehicle vehicle;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
-    final text = Theme.of(context).textTheme;
     final name = [
       vehicle.make,
       vehicle.model,
     ].where((p) => p.trim().isNotEmpty).join(' ');
     final facts = [
-      humanize(vehicle.vehicleClass),
       if (vehicle.color.isNotEmpty) vehicle.color,
-      '${vehicle.seats} seats',
+      humanize(vehicle.vehicleClass),
+      humanize(vehicle.status),
     ];
-    return KarryamGlass(
-      padding: EdgeInsets.fromLTRB(
-        tokens.space20,
-        tokens.space20,
-        tokens.space20,
-        tokens.space4,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
+    // At least the board's 104 px, taller when large text needs it.
+    return KarryamCard(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: 104.kp),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -30.kp,
+              bottom: -6.kp,
+              width: 180.kp,
+              height: 72.kp,
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (bounds) => RadialGradient(
+                  center: const Alignment(.1, .1),
+                  radius: .7,
+                  colors: const [Color(0xFF000000), Color(0x00000000)],
+                  stops: const [.6, 1],
+                  transform: _StretchX(bounds.width / bounds.height),
+                ).createShader(bounds),
+                child: VehicleArt(photoUrl: vehicle.displayPhotoUrl),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(20.kp, 18.kp, 20.kp, 18.kp),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
                           name.isEmpty ? humanize(vehicle.vehicleClass) : name,
-                          style: text.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w500,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: KarryamType.size(
+                            20,
+                            weight: FontWeight.w600,
+                            color: tokens.textPrimary,
                           ),
                         ),
-                        if (vehicle.plateNumber.isNotEmpty)
-                          KarryamPlateBadge(vehicle.plateNumber),
-                      ],
-                    ),
-                    SizedBox(height: tokens.space8),
-                    Text(
-                      facts.join('  •  '),
-                      style: text.bodyMedium?.copyWith(
-                        color: tokens.textSecondary,
                       ),
-                    ),
-                  ],
-                ),
+                      if (vehicle.plateNumber.isNotEmpty) ...[
+                        SizedBox(width: 10.kp),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8.kp,
+                            vertical: 4.kp,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.accent,
+                            borderRadius: BorderRadius.circular(7.kp),
+                          ),
+                          child: Text(
+                            vehicle.plateNumber,
+                            style: KarryamType.size(
+                              13,
+                              weight: FontWeight.w600,
+                              color: tokens.onAccent,
+                            ).copyWith(letterSpacing: .6.kp),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  SizedBox(height: 8.kp),
+                  Text(
+                    facts.join(' · '),
+                    style: KarryamType.size(16, color: tokens.textSecondary),
+                  ),
+                ],
               ),
-              SizedBox(width: tokens.space12),
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: tokens.accentSurface,
-                  borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                ),
-                child: Icon(
-                  Icons.directions_car_filled_rounded,
-                  color: tokens.accentText,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: tokens.space12),
-          KarryamChip(
-            _status(vehicle.status),
-            tone: vehicle.status == 'active'
-                ? KarryamTone.good
-                : KarryamTone.neutral,
-          ),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text('Vehicle registration', style: text.bodyMedium),
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Vehicle class'),
-                  subtitle: Text(vehicle.vehicleClass),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Status'),
-                  subtitle: Text(_status(vehicle.status)),
-                ),
-              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+}
+
+/// Widens a radial gradient into an ellipse that follows its box.
+class _StretchX extends GradientTransform {
+  const _StretchX(this.factor);
+  final double factor;
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    final c = bounds.center;
+    return Matrix4.identity()
+      ..translateByDouble(c.dx, c.dy, 0, 1)
+      ..scaleByDouble(factor, 1, 1, 1)
+      ..translateByDouble(-c.dx, -c.dy, 0, 1);
   }
 }

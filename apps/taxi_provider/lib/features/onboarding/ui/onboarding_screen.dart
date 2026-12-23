@@ -1,13 +1,17 @@
+import 'dart:io';
+
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/karryam_theme.dart';
-import '../../../core/widgets/karryam_ui.dart';
+import '../../../core/widgets/karryam_icons.dart';
+import '../../../core/widgets/karryam_kit.dart';
+import '../../../core/widgets/taxi_side_art.dart';
 import '../../auth/models/provider_auth_models.dart';
 import '../../auth/state/provider_auth_controller.dart';
 import '../data/onboarding_api.dart';
+import 'car_photos_fields.dart';
 import 'photo_field.dart';
 
 /// New-driver setup: about you, licence and ID, your car, safety contacts and
@@ -58,6 +62,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _model = TextEditingController();
   final _color = TextEditingController();
   final _year = TextEditingController();
+  CarPhotos _carPhotos = const CarPhotos();
   // Safety
   late final _gName = TextEditingController(text: _p?.guarantorName);
   late final _gPhone = TextEditingController(text: _p?.guarantorPhone);
@@ -90,6 +95,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _licence,
       _expiry,
       _plate,
+      _make,
+      _model,
+      _color,
+      _year,
       _gName,
       _gPhone,
       _eName,
@@ -169,6 +178,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             need(
               _regPhoto != null || (_p?.vehicleRegUrl ?? '').isNotEmpty,
               'Add a photo of the vehicle registration.',
+            ) ??
+            need(
+              CarPhotosFields.complete(_carPhotos),
+              'Add photos of the front, back and side of your car.',
             ),
       'Safety contacts' =>
         need(
@@ -286,7 +299,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
       if (!widget.editing && _class != null) {
         setState(() => _progress = 'Adding your car…');
-        await widget.api.addVehicle(
+        final car = await widget.api.addVehicle(
           vehicleClass: _class!.value,
           plateNumber: t(_plate).toUpperCase(),
           seats: _class!.maxPassengers,
@@ -295,6 +308,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           color: t(_color),
           year: int.tryParse(t(_year)),
         );
+        // A retry finds the same car again (same plate), so failing here
+        // and trying again never adds it twice.
+        if (!car.hasPhotos) {
+          await widget.api.setVehiclePhotos(
+            car.id,
+            front: _carPhotos.front,
+            back: _carPhotos.back,
+            side: _carPhotos.side,
+            onProgress: (p) {
+              if (mounted) setState(() => _progress = p);
+            },
+          );
+        }
       }
       // Replacing the session's driver ends onboarding: the app moves on to
       // the home screen by itself.
@@ -315,129 +341,220 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  /// "2029-05-14" -> "14 May 2029"; anything else is shown as typed.
+  static String _expiryLabel(String raw) {
+    final d = DateTime.tryParse(raw);
+    if (d == null) return raw;
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
+  }
+
+  Future<void> _choose(
+    String title,
+    List<String> options,
+    TextEditingController target,
+  ) async {
+    final picked = await showKarryamChoice<String>(
+      context,
+      title: title,
+      options: options,
+      label: (o) => o,
+      selected: target.text.trim(),
+    );
+    if (picked != null) target.text = picked;
+  }
+
+  Future<void> _chooseClass() async {
+    final picked = await showKarryamChoice<VehicleClassOption>(
+      context,
+      title: 'Vehicle class',
+      options: _classes,
+      label: (c) => '${c.label} · up to ${c.maxPassengers} passengers',
+      selected: _class,
+    );
+    if (picked != null) setState(() => _class = picked);
+  }
+
+  Future<void> _pick(ValueChanged<XFile> onPicked) async {
+    final picked = await pickDocumentPhoto(context);
+    if (picked != null) setState(() => onPicked(picked));
+  }
+
+  void _back() {
+    if (_saving) return;
+    if (_step > 0) {
+      setState(() => _step--);
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = KarryamColors.of(context);
+    final tokens = KarryamDesignTokens.of(context);
+    final safe = MediaQuery.paddingOf(context);
     final missing = _missing;
     final last = _step == _titles.length - 1;
+    final showBack = widget.editing || _step > 0;
+    final note = _error ?? (_saving ? _progress : missing);
     return PopScope(
       canPop: _step == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_saving) setState(() => _step--);
       },
-      child: KarryamBackdrop(
-        child: Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            surfaceTintColor: Colors.transparent,
-            automaticallyImplyLeading: widget.editing || _step > 0,
-            leading: _step > 0
-                ? IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: _saving ? null : () => setState(() => _step--),
-                  )
-                : null,
-            title: Text(
-              widget.editing ? 'Update your details' : 'Set up your account',
+      child: Scaffold(
+        backgroundColor: tokens.canvas,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  28.kp,
+                  safe.top + 20.kp,
+                  28.kp,
+                  24.kp,
+                ),
+                children: [
+                  KarryamHeader(
+                    widget.editing
+                        ? 'Update your details'
+                        : 'Set up your account',
+                    back: showBack,
+                    center: !showBack,
+                    onBack: _back,
+                  ),
+                  SizedBox(height: 18.kp),
+                  KarryamStepBars(done: _step + 1, total: _titles.length),
+                  ..._stepTitle(tokens),
+                  ..._fields(tokens),
+                ],
+              ),
             ),
-            actions: [
-              if (!widget.editing && _step == 0)
-                TextButton(
-                  onPressed: widget.auth.logout,
-                  child: const Text('Sign out'),
-                ),
-            ],
-          ),
-          body: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < _titles.length; i++)
-                        Expanded(
-                          child: Container(
-                            height: 4,
-                            margin: const EdgeInsets.symmetric(horizontal: 2),
-                            decoration: BoxDecoration(
-                              color: i <= _step
-                                  ? colors.primary
-                                  : colors.border,
-                              borderRadius: BorderRadius.circular(2),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                28.kp,
+                4.kp,
+                28.kp,
+                safe.bottom + (!widget.editing && _step == 0 ? 8 : 40).kp,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (note != null) ...[
+                    _error != null
+                        ? KarryamNotice(note)
+                        : Text(
+                            note,
+                            textAlign: TextAlign.center,
+                            style: KarryamType.size(
+                              15,
+                              color: tokens.textSecondary,
                             ),
                           ),
-                        ),
-                    ],
+                    SizedBox(height: 12.kp),
+                  ],
+                  KarryamAction(
+                    last ? (widget.editing ? 'Save' : 'Finish') : 'Continue',
+                    busy: _saving,
+                    onPressed: missing == null && !_saving ? _next : null,
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-                  child: Text(
-                    'Step ${_step + 1} of ${_titles.length}',
-                    style: TextStyle(color: colors.textMuted, fontSize: 12),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Text(
-                    _current,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
+                  // A driver who signed in with the wrong account can leave.
+                  if (!widget.editing && _step == 0)
+                    KarryamAction(
+                      'Sign out',
+                      kind: KarryamButtonKind.text,
+                      height: 56,
+                      fontSize: 18,
+                      onPressed: _saving ? null : widget.auth.logout,
                     ),
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                    children: _fields(),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  child: Column(
-                    children: [
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            _error!,
-                            style: TextStyle(color: colors.danger),
-                          ),
-                        )
-                      else if (_saving)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            _progress,
-                            style: TextStyle(color: colors.textMuted),
-                          ),
-                        )
-                      else if (missing != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            missing,
-                            style: TextStyle(
-                              color: colors.textMuted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      KarryamButton(
-                        label: last
-                            ? (widget.editing ? 'Save' : 'Finish')
-                            : 'Continue',
-                        busy: _saving,
-                        onPressed: missing == null ? _next : null,
-                      ),
-                    ],
-                  ),
-                ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The step's heading. The first three steps carry an icon tile.
+  List<Widget> _stepTitle(KarryamDesignTokens tokens) {
+    final icon = switch (_current) {
+      'About you' => KarryamIcons.user,
+      'Licence and ID' => KarryamIcons.idcard,
+      'Your car' => KarryamIcons.car,
+      _ => null,
+    };
+    final count = Text(
+      'Step ${_step + 1} of ${_titles.length}',
+      style: KarryamType.size(16, color: tokens.textSecondary),
+    );
+    final title = Text(_current, style: KarryamType.h2(tokens.textPrimary));
+    if (icon == null) {
+      return [SizedBox(height: 22.kp), count, SizedBox(height: 2.kp), title];
+    }
+    return [
+      SizedBox(height: 26.kp),
+      Row(
+        children: [
+          Container(
+            width: 60.kp,
+            height: 60.kp,
+            decoration: BoxDecoration(
+              color: tokens.accent.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(18.kp),
+              border: Border.all(color: tokens.accent.withValues(alpha: .3)),
+            ),
+            alignment: Alignment.center,
+            child: KarryamIcon(icon, size: 30.kp, color: tokens.accent),
+          ),
+          SizedBox(width: 16.kp),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                count,
+                SizedBox(height: 2.kp),
+                title,
               ],
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  Widget _gap([double px = 12]) => SizedBox(height: px.kp);
+
+  Widget _picker({
+    required String label,
+    required String value,
+    required String hint,
+    required VoidCallback onTap,
+  }) {
+    final tokens = KarryamDesignTokens.of(context);
+    return Semantics(
+      button: true,
+      label: '$label, ${value.isEmpty ? 'not chosen' : value}',
+      child: ExcludeSemantics(
+        child: KarryamFieldBox(
+          label: label,
+          chevron: true,
+          onTap: onTap,
+          child: Text(
+            value.isEmpty ? hint : value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KarryamType.size(
+              21,
+              weight: FontWeight.w500,
+              color: value.isEmpty
+                  ? tokens.textSecondary.withValues(alpha: .6)
+                  : tokens.textPrimary,
             ),
           ),
         ),
@@ -445,201 +562,534 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  List<Widget> _fields() {
-    final colors = KarryamColors.of(context);
+  List<Widget> _fields(KarryamDesignTokens tokens) {
     switch (_current) {
       case 'About you':
         return [
-          KarryamField(
+          _gap(24),
+          KarryamTextInput(
             controller: _first,
             label: 'First name',
             textCapitalization: TextCapitalization.words,
           ),
-          KarryamField(
+          _gap(),
+          KarryamTextInput(
             controller: _last,
             label: 'Last name',
             textCapitalization: TextCapitalization.words,
           ),
-          KarryamField(
+          _gap(),
+          KarryamTextInput(
             controller: _phone,
             label: 'Phone number',
             hint: '0803 123 4567',
             keyboardType: TextInputType.phone,
           ),
-          KarryamField(
+          _gap(),
+          KarryamTextInput(
             controller: _email,
             label: 'Email address',
             keyboardType: TextInputType.emailAddress,
           ),
-          KarryamField(
-            controller: _state,
-            label: 'State',
-            hint: 'Lagos',
-            textCapitalization: TextCapitalization.words,
-          ),
-          KarryamField(
-            controller: _city,
-            label: 'City',
-            hint: 'Ikeja',
-            textCapitalization: TextCapitalization.words,
+          _gap(),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _picker(
+                  label: 'State',
+                  value: _state.text.trim(),
+                  hint: 'Lagos',
+                  onTap: () => _choose('State', kNigerianStates, _state),
+                ),
+              ),
+              SizedBox(width: 12.kp),
+              Expanded(
+                child: KarryamTextInput(
+                  controller: _city,
+                  label: 'City',
+                  hint: 'Ikeja',
+                  textCapitalization: TextCapitalization.words,
+                ),
+              ),
+            ],
           ),
         ];
       case 'Licence and ID':
+        final licenceOnFile = (_p?.driverLicenseUrl ?? '').isNotEmpty;
+        final idOnFile = (_p?.govIdUrl ?? '').isNotEmpty;
+        KarryamRowData doc(
+          KarryamIconData icon,
+          String title,
+          XFile? file,
+          bool onFile,
+          ValueChanged<XFile> set,
+        ) {
+          final done = file != null || onFile;
+          return KarryamRowData(
+            icon: icon,
+            title: title,
+            subtitle: photoStatus(file, onFile),
+            subtitleColor: file != null ? tokens.accentText : null,
+            trailing: done ? const KarryamCheckBadge() : null,
+            onTap: () => _pick(set),
+          );
+        }
+
         return [
-          KarryamField(
+          _gap(24),
+          KarryamTextInput(
             controller: _licence,
             label: 'Driver licence number',
             textCapitalization: TextCapitalization.characters,
           ),
-          KarryamField(
-            controller: _expiry,
-            label: 'Licence expiry date',
-            readOnly: true,
-            onTap: _pickExpiry,
-            suffix: const Icon(Icons.calendar_today_outlined),
+          _gap(),
+          Semantics(
+            button: true,
+            label: 'Licence expiry date, ${_expiryLabel(_expiry.text)}',
+            child: ExcludeSemantics(
+              child: KarryamFieldBox(
+                label: 'Licence expiry date',
+                onTap: _pickExpiry,
+                trailing: KarryamIcon(
+                  KarryamIcons.calendar,
+                  size: 24.kp,
+                  color: tokens.textSecondary,
+                ),
+                child: Text(
+                  _expiry.text.isEmpty
+                      ? 'Choose a date'
+                      : _expiryLabel(_expiry.text),
+                  style: KarryamType.size(
+                    21,
+                    weight: FontWeight.w500,
+                    color: _expiry.text.isEmpty
+                        ? tokens.textSecondary.withValues(alpha: .6)
+                        : tokens.textPrimary,
+                  ),
+                ),
+              ),
+            ),
           ),
-          PhotoField(
-            label: 'Driver licence',
-            file: _licencePhoto,
-            alreadyOnFile: (_p?.driverLicenseUrl ?? '').isNotEmpty,
-            onPicked: (f) => setState(() => _licencePhoto = f),
-          ),
-          PhotoField(
-            label: 'Government ID (NIN slip, passport or voter card)',
-            file: _idPhoto,
-            alreadyOnFile: (_p?.govIdUrl ?? '').isNotEmpty,
-            onPicked: (f) => setState(() => _idPhoto = f),
+          _gap(22),
+          KarryamListRows(rowPadding: 20, [
+            doc(
+              KarryamIcons.idcard,
+              'Driver licence',
+              _licencePhoto,
+              licenceOnFile,
+              (f) => _licencePhoto = f,
+            ),
+            doc(
+              KarryamIcons.camera,
+              'Government ID',
+              _idPhoto,
+              idOnFile,
+              (f) => _idPhoto = f,
+            ),
+          ]),
+          _gap(10),
+          Text(
+            'NIN slip, international passport or voter card.',
+            style: KarryamType.size(15, color: tokens.textSecondary),
           ),
         ];
       case 'Your car':
         return [
-          DropdownButtonFormField<VehicleClassOption>(
-            initialValue: _class,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: 'Vehicle class',
-              filled: true,
-              fillColor: colors.card,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+          _gap(6),
+          SizedBox(
+            height: 150.kp,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              // An ellipse 60% of the box each way, solid to 70% of it.
+              shaderCallback: (bounds) => RadialGradient(
+                radius: .6,
+                colors: const [Color(0xFF000000), Color(0x00000000)],
+                stops: const [.7, 1],
+                transform: _StretchX(bounds.width / bounds.height),
+              ).createShader(bounds),
+              child: const TaxiSideArt(),
             ),
-            items: [
-              for (final c in _classes)
-                DropdownMenuItem(
-                  value: c,
-                  child: Text(
-                    '${c.label} (up to ${c.maxPassengers} passengers)',
-                  ),
-                ),
-            ],
-            onChanged: (c) => setState(() => _class = c),
           ),
-          const SizedBox(height: 14),
-          KarryamField(
+          _gap(4),
+          _picker(
+            label: 'Vehicle class',
+            value: _class?.label ?? '',
+            hint: _classes.isEmpty ? 'Loading…' : 'Choose',
+            onTap: _classes.isEmpty ? () {} : _chooseClass,
+          ),
+          _gap(10),
+          KarryamTextInput(
             controller: _plate,
             label: 'Plate number',
             hint: 'LND 123 AB',
             textCapitalization: TextCapitalization.characters,
           ),
-          KarryamField(
-            controller: _make,
-            label: 'Make (optional)',
-            hint: 'Toyota',
-            textCapitalization: TextCapitalization.words,
-          ),
-          KarryamField(
-            controller: _model,
-            label: 'Model (optional)',
-            hint: 'Corolla',
-            textCapitalization: TextCapitalization.words,
-          ),
-          KarryamField(
-            controller: _color,
-            label: 'Colour (optional)',
-            textCapitalization: TextCapitalization.words,
-          ),
-          TextField(
-            controller: _year,
-            keyboardType: TextInputType.number,
-            maxLength: 4,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: InputDecoration(
-              labelText: 'Year (optional)',
-              filled: true,
-              fillColor: colors.card,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+          _gap(10),
+          Row(
+            children: [
+              Expanded(
+                child: KarryamTextInput(
+                  controller: _make,
+                  label: 'Make',
+                  hint: 'Toyota',
+                  textCapitalization: TextCapitalization.words,
+                ),
               ),
-            ),
+              SizedBox(width: 10.kp),
+              Expanded(
+                child: KarryamTextInput(
+                  controller: _model,
+                  label: 'Model',
+                  hint: 'Corolla',
+                  textCapitalization: TextCapitalization.words,
+                ),
+              ),
+            ],
           ),
+          _gap(10),
+          Row(
+            children: [
+              Expanded(
+                child: _picker(
+                  label: 'Colour',
+                  value: _color.text.trim(),
+                  hint: 'Silver',
+                  onTap: () => _choose('Colour', kCarColours, _color),
+                ),
+              ),
+              SizedBox(width: 10.kp),
+              Expanded(
+                child: _picker(
+                  label: 'Year',
+                  value: _year.text.trim(),
+                  hint: '2019',
+                  onTap: () => _choose('Year', [
+                    for (var y = DateTime.now().year; y >= 1995; y--) '$y',
+                  ], _year),
+                ),
+              ),
+            ],
+          ),
+          _gap(10),
           PhotoField(
             label: 'Vehicle registration papers',
             file: _regPhoto,
             alreadyOnFile: (_p?.vehicleRegUrl ?? '').isNotEmpty,
             onPicked: (f) => setState(() => _regPhoto = f),
           ),
+          _gap(18),
+          CarPhotosFields(
+            photos: _carPhotos,
+            onChanged: (p) => setState(() => _carPhotos = p),
+          ),
         ];
       case 'Safety contacts':
         return [
-          Text(
-            'Guarantor',
-            style: TextStyle(
-              color: colors.textMuted,
-              fontWeight: FontWeight.w600,
-            ),
+          _gap(18),
+          _SafetyPanel(
+            icon: KarryamIcons.user,
+            title: 'Guarantor',
+            children: [
+              _SubInput(label: 'Full name', controller: _gName),
+              _SubInput(
+                label: 'Phone number',
+                controller: _gPhone,
+                phone: true,
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          KarryamField(
-            controller: _gName,
-            label: 'Full name',
-            textCapitalization: TextCapitalization.words,
-          ),
-          KarryamField(
-            controller: _gPhone,
-            label: 'Phone number',
-            keyboardType: TextInputType.phone,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Emergency contact',
-            style: TextStyle(
-              color: colors.textMuted,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          KarryamField(
-            controller: _eName,
-            label: 'Full name',
-            textCapitalization: TextCapitalization.words,
-          ),
-          KarryamField(
-            controller: _ePhone,
-            label: 'Phone number',
-            keyboardType: TextInputType.phone,
-          ),
-          KarryamField(
-            controller: _eRelation,
-            label: 'Relationship',
-            hint: 'Sister',
-            textCapitalization: TextCapitalization.words,
+          _gap(),
+          _SafetyPanel(
+            icon: KarryamIcons.users,
+            title: 'Emergency contact',
+            children: [
+              _SubInput(label: 'Full name', controller: _eName),
+              _SubInput(
+                label: 'Phone number',
+                controller: _ePhone,
+                phone: true,
+              ),
+              _SubInput(
+                label: 'Relationship',
+                controller: _eRelation,
+                onTap: () =>
+                    _choose('Relationship', kRelationships, _eRelation),
+              ),
+            ],
           ),
         ];
       default:
+        final onFile = _p?.profilePhotoUrl ?? '';
         return [
+          _gap(8),
           Text(
-            'Passengers see your photo when you arrive. Use a clear, recent photo of your face.',
-            style: TextStyle(color: colors.textMuted),
+            'Passengers see your photo when you arrive.',
+            style: KarryamType.size(
+              18,
+              color: tokens.textSecondary,
+            ).copyWith(height: 1.5),
           ),
-          const SizedBox(height: 16),
-          PhotoField(
-            label: 'Profile photo (optional)',
-            file: _profilePhoto,
-            alreadyOnFile: (_p?.profilePhotoUrl ?? '').isNotEmpty,
-            onPicked: (f) => setState(() => _profilePhoto = f),
+          _gap(40),
+          Center(
+            child: Semantics(
+              button: true,
+              label: 'Add a profile photo',
+              child: GestureDetector(
+                onTap: () => _pick((f) => _profilePhoto = f),
+                child: SizedBox.square(
+                  dimension: 270.kp,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      KarryamAvatar(
+                        size: 270,
+                        ring: true,
+                        photoUrl: onFile,
+                        initial: _first.text.trim().isEmpty
+                            ? ''
+                            : _first.text.trim()[0].toUpperCase(),
+                      ),
+                      if (_profilePhoto != null)
+                        Positioned.fill(
+                          child: ClipOval(
+                            child: Image.file(
+                              File(_profilePhoto!.path),
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        // The canvas ring sits outside the 66px badge.
+                        right: 0,
+                        bottom: 4.kp,
+                        child: Container(
+                          width: 78.kp,
+                          height: 78.kp,
+                          decoration: BoxDecoration(
+                            color: tokens.accent,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: tokens.canvas,
+                              width: 6.kp,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: KarryamIcon(
+                            KarryamIcons.camera,
+                            size: 30.kp,
+                            color: tokens.onAccent,
+                            strokeWidth: 2.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _gap(34),
+          Text(
+            'Profile photo (optional)',
+            textAlign: TextAlign.center,
+            style: KarryamType.size(
+              22,
+              weight: FontWeight.w600,
+              color: tokens.textPrimary,
+            ),
+          ),
+          _gap(8),
+          Text(
+            'Use a clear, recent photo of your face.',
+            textAlign: TextAlign.center,
+            style: KarryamType.size(17, color: tokens.textSecondary),
           ),
         ];
     }
   }
 }
+
+/// Widens a radial gradient into an ellipse that follows its box.
+class _StretchX extends GradientTransform {
+  const _StretchX(this.factor);
+  final double factor;
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    final c = bounds.center;
+    return Matrix4.identity()
+      ..translateByDouble(c.dx, c.dy, 0, 1)
+      ..scaleByDouble(factor, 1, 1, 1)
+      ..translateByDouble(-c.dx, -c.dy, 0, 1);
+  }
+}
+
+/// A titled card holding one person's contact fields.
+class _SafetyPanel extends StatelessWidget {
+  const _SafetyPanel({
+    required this.icon,
+    required this.title,
+    required this.children,
+  });
+
+  final KarryamIconData icon;
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    return KarryamCard(
+      padding: EdgeInsets.all(20.kp),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              KarryamIcon(icon, size: 24.kp, color: tokens.accent),
+              SizedBox(width: 12.kp),
+              Text(
+                title,
+                style: KarryamType.size(
+                  21,
+                  weight: FontWeight.w600,
+                  color: tokens.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+/// A compact field inside a [_SafetyPanel]: label above, canvas-coloured box.
+class _SubInput extends StatelessWidget {
+  const _SubInput({
+    required this.label,
+    required this.controller,
+    this.phone = false,
+    this.onTap,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final bool phone;
+
+  /// Makes it a picker instead of a text field.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final style = KarryamType.size(
+      20,
+      weight: FontWeight.w500,
+      color: tokens.textPrimary,
+    );
+    final Widget value = onTap != null
+        ? Text(
+            controller.text.trim().isEmpty ? 'Choose' : controller.text.trim(),
+            style: controller.text.trim().isEmpty
+                ? style.copyWith(
+                    color: tokens.textSecondary.withValues(alpha: .6),
+                  )
+                : style,
+          )
+        : TextField(
+            controller: controller,
+            keyboardType: phone ? TextInputType.phone : TextInputType.name,
+            textCapitalization: phone
+                ? TextCapitalization.none
+                : TextCapitalization.words,
+            cursorColor: tokens.accent,
+            style: style,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: false,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              hintText: phone ? '0803 123 4567' : null,
+              hintStyle: style.copyWith(
+                color: tokens.textSecondary.withValues(alpha: .6),
+              ),
+            ),
+          );
+    final box = Container(
+      constraints: BoxConstraints(minHeight: 58.kp),
+      padding: EdgeInsets.symmetric(horizontal: 16.kp, vertical: 10.kp),
+      decoration: BoxDecoration(
+        color: tokens.canvas,
+        borderRadius: BorderRadius.circular(18.kp),
+        border: Border.all(color: tokens.border),
+      ),
+      child: Row(
+        children: [
+          if (phone) ...[
+            KarryamIcon(
+              KarryamIcons.phone,
+              size: 20.kp,
+              color: tokens.textSecondary,
+            ),
+            SizedBox(width: 12.kp),
+          ],
+          Expanded(child: value),
+          if (onTap != null)
+            KarryamIcon(
+              KarryamIcons.chevd,
+              size: 22.kp,
+              color: tokens.textSecondary,
+            ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: 14.kp, bottom: 6.kp),
+          child: Text(
+            label,
+            style: KarryamType.size(15, color: tokens.textSecondary),
+          ),
+        ),
+        if (onTap == null)
+          box
+        else
+          Semantics(
+            button: true,
+            label: '$label, ${controller.text}',
+            child: GestureDetector(
+              onTap: onTap,
+              behavior: HitTestBehavior.opaque,
+              child: ExcludeSemantics(child: box),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The 36 states and the FCT, for the state picker.
+const kNigerianStates = [
+  'Abia', 'Abuja (FCT)', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', //
+  'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', //
+  'Ekiti', 'Enugu', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', //
+  'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', //
+  'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara',
+];
+
+const kCarColours = [
+  'Black', 'White', 'Silver', 'Grey', 'Blue', 'Red', 'Green', //
+  'Gold', 'Brown', 'Other',
+];
+
+const kRelationships = [
+  'Spouse', 'Parent', 'Brother', 'Sister', 'Child', 'Relative', //
+  'Friend', 'Other',
+];

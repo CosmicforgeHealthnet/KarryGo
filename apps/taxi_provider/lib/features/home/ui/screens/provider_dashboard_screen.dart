@@ -12,21 +12,35 @@ import '../../../../core/location/location_gate.dart';
 import '../../../../core/motion/karryam_motion.dart';
 import '../../../../core/theme/karryam_theme.dart';
 import '../../../../core/widgets/driver_map.dart';
+import '../../../../core/widgets/karryam_icons.dart';
+import '../../../../core/widgets/karryam_kit.dart';
 import '../../../../core/widgets/karryam_ui.dart';
+import '../../../auth/models/provider_auth_models.dart';
 import '../../../auth/state/provider_auth_controller.dart';
+import '../../../earnings/models/earnings_insights.dart';
+import '../../../profile/ui/vehicle_art.dart';
+import '../../../referrals/data/referral_api.dart';
+import '../../../referrals/ui/referral_rank_badge.dart';
 import '../../models/provider_booking.dart';
 import '../../state/provider_home_controller.dart';
-import '../../../earnings/models/earnings_insights.dart';
 import '../widgets/home_today_widgets.dart';
+import '../widgets/offline_home_motion.dart';
 import '../widgets/provider_widgets.dart';
 
-/// The driver's map-first home: go online, then answer offers as they arrive.
+/// The driver's home.
+///
+/// Offline, it is a page: who you are, where you are, today so far, your car
+/// and your last trips. Going online swaps it for the full-screen map, where
+/// offers arrive.
 class ProviderDashboardScreen extends StatelessWidget {
   const ProviderDashboardScreen({
     super.key,
     required this.controller,
     required this.authController,
     this.onOpenNotifications,
+    this.onOpenProfile,
+    this.referralRank = ReferralRankStatus.unranked,
+    this.onOpenReferrals,
     this.todayEarningsKobo,
     this.todayEarningsLoading = false,
     this.onOpenEarnings,
@@ -36,11 +50,18 @@ class ProviderDashboardScreen extends StatelessWidget {
     this.locationIssue = LocationIssue.none,
     this.onFixLocation,
     this.location,
+    this.vehicle,
+    this.recentTrips,
+    this.onOpenTrip,
+    this.onOpenVehicle,
   });
 
   final ProviderHomeController controller;
   final ProviderAuthController authController;
   final VoidCallback? onOpenNotifications;
+  final VoidCallback? onOpenProfile;
+  final ReferralStanding referralRank;
+  final VoidCallback? onOpenReferrals;
   final int? todayEarningsKobo;
   final bool todayEarningsLoading;
   final VoidCallback? onOpenEarnings;
@@ -54,230 +75,1144 @@ class ProviderDashboardScreen extends StatelessWidget {
   final LocationIssue locationIssue;
   final VoidCallback? onFixLocation;
 
-  /// The driver's tracked position, shown as an address chip.
+  /// The driver's tracked position, shown as an address.
   final DriverLocation? location;
+
+  /// The car the driver is using today, if known.
+  final ProviderVehicle? vehicle;
+
+  /// The driver's latest trips, newest first; null while loading.
+  final List<ProviderBooking>? recentTrips;
+  final ValueChanged<ProviderBooking>? onOpenTrip;
+
+  /// Opens the car's details. Falls back to the profile tab when null.
+  final ValueChanged<ProviderVehicle>? onOpenVehicle;
 
   @override
   Widget build(BuildContext context) {
     final state = controller.state;
-    final hasOffers = state.offers.isNotEmpty;
-
+    final mapHome = state.online || state.offers.isNotEmpty;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      // The map runs edge to edge, under the status bar and the floating
-      // navigation; everything else stays clear of both.
-      body: _MapStage(
-        top: location == null ? 72 : 144,
-        map: (padding) => DriverMap(
-          booking: state.offers.firstOrNull,
-          online: state.online,
-          location: location,
-          padding: padding,
-        ),
-        controls: (onCardsHeight) => Stack(
-          children: [
-            Positioned(
-              top: 16,
-              left: 20,
-              right: 20,
-              child: Row(
-                children: [
-                  _HomeAvatar(
-                    photoUrl: authController.state.provider?.profilePhotoUrl,
-                    initial: authController.state.provider?.initial ?? 'D',
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _TodayEarningsPill(
-                      amountKobo: todayEarningsKobo,
-                      loading: todayEarningsLoading,
-                      onTap: onOpenEarnings,
-                    ),
-                  ),
-                  if (ChatHubScope.maybeOf(context) case final chat?)
-                    ListenableBuilder(
-                      listenable: chat,
-                      builder: (_, _) => chat.inbox == null
-                          ? const SizedBox.shrink()
-                          : Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: KarryamGlass(
-                                shape: BoxShape.circle,
-                                floating: true,
-                                child: ChatHeaderButton(hub: chat),
+      body: AnimatedSwitcher(
+        duration: KarryamMotion.of(context, KarryamMotion.emphasis),
+        switchInCurve: KarryamMotion.enter,
+        switchOutCurve: KarryamMotion.exit,
+        transitionBuilder: KarryamMotion.fadeThrough,
+        child: mapHome
+            ? KeyedSubtree(key: const ValueKey('map'), child: _mapHome(context))
+            : KeyedSubtree(
+                key: const ValueKey('page'),
+                child: _OfflineHome(screen: this),
+              ),
+      ),
+    );
+  }
+
+  Widget _mapHome(BuildContext context) {
+    final state = controller.state;
+    final hasOffers = state.offers.isNotEmpty;
+    final tokens = KarryamDesignTokens.of(context);
+    final provider = authController.state.provider;
+    return _MapStage(
+      map: (padding) => DriverMap(
+        booking: state.offers.firstOrNull,
+        online: state.online,
+        location: location,
+        locationUnavailable: locationIssue != LocationIssue.none,
+        padding: padding,
+      ),
+      header: AnimatedSwitcher(
+        duration: KarryamMotion.of(context, KarryamMotion.standard),
+        transitionBuilder: KarryamMotion.fadeThrough,
+        child: hasOffers
+            ? Padding(
+                key: ValueKey(state.offers.first.id),
+                padding: EdgeInsets.only(top: 36.kp, bottom: 16.kp),
+                child: _OfferHeading(booking: state.offers.first),
+              )
+            : Padding(
+                key: const ValueKey('home-head'),
+                padding: EdgeInsets.fromLTRB(24.kp, 20.kp, 24.kp, 8.kp),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        KarryamReveal(
+                          offset: const Offset(-16, 0),
+                          child: Semantics(
+                            button: true,
+                            label: 'Driver profile',
+                            child: GestureDetector(
+                              onTap: onOpenProfile,
+                              child: KarryamAvatar(
+                                photoUrl: provider?.profilePhotoUrl,
+                                initial: provider?.initial ?? 'D',
+                                size: 62,
                               ),
                             ),
+                          ),
+                        ),
+                        SizedBox(width: 14.kp),
+                        // Shrinks on narrow phones instead of pushing the
+                        // chat and bell off the edge.
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: KarryamReveal(
+                                index: 1,
+                                offset: const Offset(0, -20),
+                                child: _TodayPill(
+                                  amountKobo: todayEarningsKobo,
+                                  loading: todayEarningsLoading,
+                                  onTap: onOpenEarnings,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (ChatHubScope.maybeOf(context) case final chat?)
+                          ListenableBuilder(
+                            listenable: chat,
+                            builder: (context, _) => chat.inbox == null
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: EdgeInsets.only(left: 12.kp),
+                                    child: KarryamReveal(
+                                      index: 2,
+                                      offset: const Offset(12, 0),
+                                      child: _ChatCircle(hub: chat),
+                                    ),
+                                  ),
+                          ),
+                        if (onOpenNotifications != null) ...[
+                          SizedBox(width: 12.kp),
+                          KarryamReveal(
+                            index: 3,
+                            offset: const Offset(16, 0),
+                            child: KarryamTopCircle(
+                              icon: KarryamIcons.bell,
+                              tooltip: 'Notifications',
+                              onTap: onOpenNotifications,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  if (onOpenNotifications != null) ...[
-                    const SizedBox(width: 8),
-                    KarryamIconButton(
-                      tooltip: 'Notifications',
-                      icon: Icons.notifications_none_rounded,
-                      onPressed: onOpenNotifications,
+                    SizedBox(height: 20.kp),
+                    KarryamReveal(
+                      index: 2,
+                      offset: const Offset(0, -12),
+                      scale: .86,
+                      child: ReferralRankBadge(
+                        rank: referralRank,
+                        onTap: onOpenReferrals,
+                        overMap: true,
+                      ),
                     ),
                   ],
+                ),
+              ),
+      ),
+      controls: KarryamReveal(
+        index: 2,
+        offset: const Offset(0, 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AnimatedSize(
+              duration: KarryamMotion.of(context, KarryamMotion.standard),
+              curve: KarryamMotion.enter,
+              alignment: Alignment.bottomCenter,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (locationIssue != LocationIssue.none &&
+                      onFixLocation != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(4.kp, 0, 4.kp, 16.kp),
+                      child: _LocationBanner(
+                        issue: locationIssue,
+                        onFix: onFixLocation!,
+                      ),
+                    )
+                  else if (!hasOffers && location != null)
+                    ListenableBuilder(
+                      listenable: location!,
+                      builder: (context, _) => location!.position == null
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                12.kp,
+                                0,
+                                12.kp,
+                                16.kp,
+                              ),
+                              child: _HereRow(location: location!),
+                            ),
+                    ),
+                  if (state.error != null)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 10.kp),
+                      child: KarryamGlassBox(
+                        child: InlineBanner(
+                          message: state.error!,
+                          onDismiss: controller.clearError,
+                        ),
+                      ),
+                    ),
+                  if (state.notice != null)
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 10.kp),
+                      child: KarryamGlassBox(
+                        child: InlineBanner(
+                          message: state.notice!,
+                          isError: false,
+                          onDismiss: controller.clearNotice,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
-            if (location case final loc?)
-              Positioned(
-                top: 80,
-                left: 20,
-                right: 20,
-                child: ListenableBuilder(
-                  listenable: loc,
-                  builder: (context, _) => AnimatedSwitcher(
-                    duration: KarryamMotion.of(context, KarryamMotion.emphasis),
-                    switchInCurve: KarryamMotion.enter,
-                    transitionBuilder: (child, a) => FadeTransition(
-                      opacity: a,
-                      child: SlideTransition(
-                        position: Tween(
-                          begin: const Offset(0, -.4),
-                          end: Offset.zero,
-                        ).animate(a),
-                        child: child,
+            AnimatedSwitcher(
+              duration: KarryamMotion.of(context, KarryamMotion.emphasis),
+              reverseDuration: KarryamMotion.of(
+                context,
+                KarryamMotion.standard,
+              ),
+              switchInCurve: KarryamMotion.enter,
+              switchOutCurve: KarryamMotion.exit,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.bottomCenter,
+                children: [...previous, ?current],
+              ),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, .18),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              ),
+              child: hasOffers
+                  ? _OfferDeck(
+                      key: const ValueKey('offers'),
+                      offers: state.offers,
+                      busy: state.isActionLoading,
+                      onAccept: controller.acceptOffer,
+                      onReject: controller.rejectOffer,
+                    )
+                  : KarryamFloatingSheet(
+                      key: const ValueKey('status'),
+                      padding: EdgeInsets.fromLTRB(24.kp, 16.kp, 24.kp, 20.kp),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _StatusHeader(online: state.online),
+                          SizedBox(height: 18.kp),
+                          _TodayTiles(
+                            insights: todayInsights,
+                            loading: todayEarningsLoading,
+                            onOpenTrips: onOpenTrips,
+                            onOpenEarnings: onOpenEarnings,
+                          ),
+                          SizedBox(height: 16.kp),
+                          _OnlineButton(
+                            online: state.online,
+                            busy: state.isTogglingOnline,
+                            onPressed: () =>
+                                controller.setOnline(!state.online),
+                          ),
+                          // The navigation floats over the bottom of the sheet.
+                          SizedBox(height: 96.kp),
+                        ],
                       ),
                     ),
-                    child: loc.position == null
-                        ? const SizedBox(
-                            key: ValueKey('none'),
-                            width: double.infinity,
-                          )
-                        : _LocationChip(
-                            key: const ValueKey('chip'),
-                            location: loc,
-                          ),
+            ),
+          ],
+        ),
+      ),
+      background: tokens.canvas,
+    );
+  }
+}
+
+/// The offline home page (board 00, middle).
+class _OfflineHome extends StatelessWidget {
+  const _OfflineHome({required this.screen});
+
+  final ProviderDashboardScreen screen;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final state = screen.controller.state;
+    final provider = screen.authController.state.provider;
+    final trips = screen.recentTrips;
+    final page = ListView(
+      padding: EdgeInsets.fromLTRB(
+        28.kp,
+        MediaQuery.paddingOf(context).top + 28.kp,
+        28.kp,
+        MediaQuery.paddingOf(context).bottom + 140.kp,
+      ),
+      children: [
+        KarryamReveal(
+          offset: const Offset(0, -16),
+          child: Row(
+            children: [
+              Semantics(
+                button: true,
+                label: 'Driver profile',
+                child: GestureDetector(
+                  onTap: screen.onOpenProfile,
+                  child: Padding(
+                    padding: EdgeInsets.all(7.kp),
+                    child: KarryamAvatar(
+                      photoUrl: provider?.profilePhotoUrl,
+                      initial: provider?.initial ?? 'D',
+                      size: 104,
+                      ring: true,
+                    ),
                   ),
                 ),
               ),
-            // Fixed floating cards over the map — nothing to drag. The status
-            // card and the offer deck swap with a rise-and-fade.
-            Positioned(
-              top: location == null ? 84 : 150,
-              left: 16,
-              right: 16,
-              bottom: 8,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                // Bottom-anchored; scrolls only if large text makes the
-                // cards taller than the space below the top bar.
-                child: SingleChildScrollView(
-                  reverse: true,
-                  child: _SizeReporter(
-                    onHeight: onCardsHeight,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AnimatedSize(
-                          duration: KarryamMotion.of(
-                            context,
-                            KarryamMotion.standard,
-                          ),
-                          curve: KarryamMotion.enter,
-                          alignment: Alignment.bottomCenter,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (locationIssue != LocationIssue.none &&
-                                  onFixLocation != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: _LocationBanner(
-                                    issue: locationIssue,
-                                    onFix: onFixLocation!,
-                                  ),
-                                ),
-                              if (state.error != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: _FloatingBanner(
-                                    child: InlineBanner(
-                                      message: state.error!,
-                                      onDismiss: controller.clearError,
-                                    ),
-                                  ),
-                                ),
-                              if (state.notice != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: _FloatingBanner(
-                                    child: InlineBanner(
-                                      message: state.notice!,
-                                      isError: false,
-                                      onDismiss: controller.clearNotice,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
+              SizedBox(width: 13.kp),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      provider?.fullName ?? 'Driver',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: KarryamType.h2(tokens.textPrimary),
+                    ),
+                    SizedBox(height: 4.kp),
+                    KarryamRatingText(
+                      [
+                        if ((provider?.rating ?? 0) > 0)
+                          provider!.rating.toStringAsFixed(2),
+                        '${_count(provider?.totalTrips ?? 0)} '
+                            '${provider?.totalTrips == 1 ? 'trip' : 'trips'}',
+                      ].join(' · '),
+                      size: 17,
+                    ),
+                    SizedBox(height: 10.kp),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ReferralRankBadge(
+                          rank: screen.referralRank,
+                          onTap: screen.onOpenReferrals,
+                          compact: true,
                         ),
-                        AnimatedSwitcher(
-                          duration: KarryamMotion.of(
-                            context,
-                            KarryamMotion.emphasis,
-                          ),
-                          reverseDuration: KarryamMotion.of(
-                            context,
-                            KarryamMotion.standard,
-                          ),
-                          switchInCurve: KarryamMotion.enter,
-                          switchOutCurve: KarryamMotion.exit,
-                          layoutBuilder: (current, previous) => Stack(
-                            alignment: Alignment.bottomCenter,
-                            children: [...previous, ?current],
-                          ),
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween(
-                                    begin: const Offset(0, .18),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: ScaleTransition(
-                                    scale: Tween(
-                                      begin: .96,
-                                      end: 1.0,
-                                    ).animate(animation),
-                                    child: child,
-                                  ),
-                                ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 11.kp),
+        KarryamReveal(
+          index: 1,
+          offset: const Offset(0, 20),
+          child: _HereCard(
+            location: screen.location,
+            issue: screen.locationIssue,
+            onFix: screen.onFixLocation,
+          ),
+        ),
+        if (state.error != null) ...[
+          SizedBox(height: 12.kp),
+          InlineBanner(
+            message: state.error!,
+            onDismiss: screen.controller.clearError,
+          ),
+        ],
+        if (state.notice != null) ...[
+          SizedBox(height: 12.kp),
+          InlineBanner(
+            message: state.notice!,
+            isError: false,
+            onDismiss: screen.controller.clearNotice,
+          ),
+        ],
+        SizedBox(height: 18.kp),
+        KarryamReveal(
+          index: 2,
+          offset: const Offset(0, 20),
+          child: GoOnlineShine(
+            enabled: !state.isTogglingOnline,
+            child: _OnlineButton(
+              online: false,
+              busy: state.isTogglingOnline,
+              onPressed: () => screen.controller.setOnline(true),
+            ),
+          ),
+        ),
+        SizedBox(height: 12.kp),
+        KarryamReveal(
+          index: 3,
+          offset: const Offset(0, 20),
+          child: _TodayTiles(
+            insights: screen.todayInsights,
+            loading: screen.todayEarningsLoading,
+            onOpenTrips: screen.onOpenTrips,
+            onOpenEarnings: screen.onOpenEarnings,
+          ),
+        ),
+        if (screen.vehicle case final vehicle?) ...[
+          SizedBox(height: 12.kp),
+          KarryamReveal(
+            index: 4,
+            offset: const Offset(0, 20),
+            child: _VehicleCard(
+              vehicle: vehicle,
+              onTap: screen.onOpenVehicle == null
+                  ? screen.onOpenProfile
+                  : () => screen.onOpenVehicle!(vehicle),
+            ),
+          ),
+        ],
+        SizedBox(height: 26.kp),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Recent trips',
+                style: KarryamType.h3(tokens.textPrimary),
+              ),
+            ),
+            if (screen.onOpenTrips != null)
+              GestureDetector(
+                onTap: screen.onOpenTrips,
+                child: Text(
+                  'See all',
+                  style: KarryamType.size(
+                    17,
+                    weight: FontWeight.w600,
+                    color: tokens.accent,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        SizedBox(height: 14.kp),
+        if (trips == null)
+          Row(
+            children: [
+              for (var i = 0; i < 2; i++) ...[
+                if (i > 0) SizedBox(width: 12.kp),
+                Expanded(
+                  child: KarryamShimmer(
+                    child: KarryamSkeleton(
+                      width: double.infinity,
+                      height: 146.kp,
+                      radius: 30.kp,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          )
+        else if (trips.isEmpty)
+          KarryamCard(
+            padding: EdgeInsets.symmetric(horizontal: 22.kp, vertical: 20.kp),
+            child: Text(
+              'Your finished trips will show here.',
+              style: KarryamType.size(17, color: tokens.textSecondary),
+            ),
+          )
+        else
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < 2; i++) ...[
+                  if (i > 0) SizedBox(width: 12.kp),
+                  Expanded(
+                    child: i < trips.length
+                        ? _RecentTripCard(
+                            trip: trips[i],
+                            onTap: screen.onOpenTrip == null
+                                ? null
+                                : () => screen.onOpenTrip!(trips[i]),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: tokens.dark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: ColoredBox(
+        color: tokens.canvas,
+        child: screen.onRefresh == null
+            ? page
+            : RefreshIndicator(
+                color: tokens.accent,
+                onRefresh: screen.onRefresh!,
+                child: page,
+              ),
+      ),
+    );
+  }
+}
+
+String _count(int n) {
+  final digits = '$n';
+  final out = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+    out.write(digits[i]);
+  }
+  return out.toString();
+}
+
+/// Naira without the trailing ".00".
+String _naira(num kobo) =>
+    formatNaira(kobo.round()).replaceFirst(RegExp(r'\.00$'), '');
+
+/// "Today, 4:15 PM", "Yesterday, 9:02 AM" or "12 Dec, 6:40 PM".
+String _when(DateTime? at) {
+  if (at == null) return '';
+  final local = at.toLocal();
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(local.year, local.month, local.day);
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final date = switch (today.difference(day).inDays) {
+    0 => 'Today',
+    1 => 'Yesterday',
+    _ => '${local.day} ${months[local.month - 1]}',
+  };
+  final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  final minute = local.minute.toString().padLeft(2, '0');
+  return '$date, $hour:$minute ${local.hour < 12 ? 'AM' : 'PM'}';
+}
+
+/// A small map card showing where the driver is (offline home).
+class _HereCard extends StatelessWidget {
+  const _HereCard({required this.location, required this.issue, this.onFix});
+
+  final DriverLocation? location;
+  final LocationIssue issue;
+  final VoidCallback? onFix;
+
+  @override
+  Widget build(BuildContext context) {
+    final lost = issue != LocationIssue.none;
+    return KarryamCard(
+      height: 180,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // A live radar around the cab, placed by the map itself so it
+          // stays centred on the car as it moves and turns.
+          DriverMap(
+            location: location,
+            locationUnavailable: lost,
+            beacon: !lost,
+            beaconOverlay: const ReadyRadar(size: 220, ring: 96),
+            beaconOverlaySize: 220.kp,
+            padding: EdgeInsets.only(bottom: 40.kp),
+          ),
+          // Until the first fix the radar waits where the cab will appear
+          // (70 px down: the card is 180 high with 40 of map padding).
+          if (!lost)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: (70 - 110).kp,
+              child: ListenableBuilder(
+                listenable: location ?? const AlwaysStoppedAnimation(0),
+                builder: (context, _) => location?.position == null
+                    ? const Center(child: ReadyRadar(size: 220, ring: 96))
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          Positioned(
+            left: 12.kp,
+            right: 12.kp,
+            bottom: 12.kp,
+            child: lost && onFix != null
+                ? _LocationBanner(issue: issue, onFix: onFix!, compact: true)
+                : location == null
+                ? const SizedBox.shrink()
+                : _HereRow(location: location!),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The address pill and the recentre button.
+class _HereRow extends StatelessWidget {
+  const _HereRow({required this.location});
+
+  final DriverLocation location;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    return ListenableBuilder(
+      listenable: location,
+      builder: (context, _) {
+        final at = location.position;
+        final address =
+            location.address ??
+            (at == null
+                ? 'Finding your location…'
+                : '${at.latitude.toStringAsFixed(5)}, '
+                      '${at.longitude.toStringAsFixed(5)}');
+        return Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  label: 'Your location: $address',
+                  excludeSemantics: true,
+                  child: KarryamGlassBox(
+                    height: 52,
+                    radius: 26,
+                    padding: EdgeInsets.only(left: 14.kp, right: 20.kp),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        KarryamDot(tokens.accent, size: 14, halo: 5),
+                        SizedBox(width: 12.kp),
+                        Flexible(
+                          child: AnimatedSwitcher(
+                            duration: KarryamMotion.of(
+                              context,
+                              KarryamMotion.standard,
+                            ),
+                            transitionBuilder: KarryamMotion.fadeThrough,
+                            child: Text(
+                              address,
+                              key: ValueKey(address),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: KarryamType.size(
+                                17,
+                                weight: FontWeight.w600,
+                                color: tokens.textPrimary,
                               ),
-                          child: hasOffers
-                              ? _OfferDeck(
-                                  key: const ValueKey('offers'),
-                                  offers: state.offers,
-                                  busy: state.isActionLoading,
-                                  onAccept: controller.acceptOffer,
-                                  onReject: controller.rejectOffer,
-                                )
-                              : _StatusCard(
-                                  key: const ValueKey('status'),
-                                  online: state.online,
-                                  busy: state.isTogglingOnline,
-                                  onToggle: () =>
-                                      controller.setOnline(!state.online),
-                                  firstName:
-                                      authController
-                                          .state
-                                          .provider
-                                          ?.firstName ??
-                                      '',
-                                  rating:
-                                      authController.state.provider?.rating ??
-                                      0,
-                                  insights: todayInsights,
-                                  insightsLoading: todayEarningsLoading,
-                                ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ),
               ),
+            ),
+            SizedBox(width: 10.kp),
+            Tooltip(
+              message: 'Show me on the map',
+              child: KarryamGlassBox(
+                circle: true,
+                width: 52,
+                height: 52,
+                onTap: location.recenter,
+                child: Center(
+                  child: KarryamIcon(
+                    KarryamIcons.locate,
+                    size: 26.kp,
+                    strokeWidth: 2.2,
+                    color: tokens.accent,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Location is off or not allowed: say why it matters and fix it in one tap.
+class _LocationBanner extends StatelessWidget {
+  const _LocationBanner({
+    required this.issue,
+    required this.onFix,
+    this.compact = false,
+  });
+
+  final LocationIssue issue;
+  final VoidCallback onFix;
+
+  /// Tighter, for the map card on the offline home.
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final serviceOff = issue == LocationIssue.serviceOff;
+    return KarryamGlassBox(
+      radius: compact ? 22 : 30,
+      padding: EdgeInsets.symmetric(
+        horizontal: (compact ? 14 : 18).kp,
+        vertical: (compact ? 12 : 16).kp,
+      ),
+      child: Row(
+        children: [
+          KarryamIcon(
+            KarryamIcons.pin,
+            size: 26.kp,
+            color: KarryamColors.yellow,
+          ),
+          SizedBox(width: 14.kp),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  serviceOff ? 'Location is off' : 'Location access needed',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KarryamType.size(
+                    18,
+                    weight: FontWeight.w600,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+                SizedBox(height: 3.kp),
+                Text(
+                  'Turn it on to show your taxi on the map.',
+                  maxLines: compact ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: KarryamType.size(15, color: tokens.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: 10.kp),
+          KarryamPressable(
+            child: Material(
+              color: KarryamColors.yellow,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22.kp),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  KarryamHaptics.tap();
+                  onFix();
+                },
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 18.kp,
+                    vertical: 10.kp,
+                  ),
+                  child: Text(
+                    switch (issue) {
+                      LocationIssue.serviceOff => 'Turn on',
+                      LocationIssue.permissionBlocked => 'Settings',
+                      _ => 'Allow',
+                    },
+                    style: KarryamType.size(
+                      17,
+                      weight: FontWeight.w700,
+                      color: tokens.onAccent,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "You're online / offline" with the power tile.
+class _StatusHeader extends StatelessWidget {
+  const _StatusHeader({required this.online});
+
+  final bool online;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    return AnimatedSwitcher(
+      duration: KarryamMotion.of(context, KarryamMotion.standard),
+      transitionBuilder: KarryamMotion.fadeThrough,
+      layoutBuilder: KarryamMotion.topLayout,
+      child: Row(
+        key: ValueKey(online),
+        children: [
+          KarryamIconTile(
+            size: 60,
+            radius: 18,
+            child: KarryamIcon(
+              KarryamIcons.power,
+              size: 28.kp,
+              strokeWidth: 2.2,
+              color: online ? tokens.accent : tokens.textSecondary,
+            ),
+          ),
+          SizedBox(width: 16.kp),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        online ? 'You’re online' : 'You’re offline',
+                        style: KarryamType.h3(tokens.textPrimary),
+                      ),
+                    ),
+                    if (online) ...[
+                      SizedBox(width: 10.kp),
+                      KarryamTag(
+                        'LIVE',
+                        leading: KarryamPulseDot(color: tokens.accent),
+                      ),
+                    ],
+                  ],
+                ),
+                SizedBox(height: 4.kp),
+                Text(
+                  online
+                      ? 'Looking for requests near you.'
+                      : 'Ready when you are.',
+                  style: KarryamType.size(17, color: tokens.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Go online (filled) or go offline (outlined).
+class _OnlineButton extends StatelessWidget {
+  const _OnlineButton({
+    required this.online,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final bool online;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final label = busy
+        ? (online ? 'Going offline…' : 'Going online…')
+        : (online ? 'Go offline' : 'Go online');
+    return KarryamAction(
+      label,
+      kind: online ? KarryamButtonKind.outline : KarryamButtonKind.primary,
+      icon: KarryamIcons.power,
+      iconColor: online ? tokens.accent : null,
+      busy: busy,
+      onPressed: onPressed,
+    );
+  }
+}
+
+/// Trips, online time and earnings per hour today.
+class _TodayTiles extends StatelessWidget {
+  const _TodayTiles({
+    required this.insights,
+    required this.loading,
+    this.onOpenTrips,
+    this.onOpenEarnings,
+  });
+
+  final EarningsInsights? insights;
+  final bool loading;
+  final VoidCallback? onOpenTrips;
+  final VoidCallback? onOpenEarnings;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = insights;
+    final perHour = data?.earningsPerOnlineHourKobo;
+    return KarryamTiles(loading: loading && data == null, [
+      KarryamTileData(
+        icon: KarryamIcons.car,
+        value: data == null ? '—' : '${data.tripsCompleted}',
+        label: 'Trips',
+        onTap: onOpenTrips,
+      ),
+      KarryamTileData(
+        icon: KarryamIcons.clock,
+        value: data == null ? '—' : formatOnlineTime(data.onlineTimeSeconds),
+        label: 'Online',
+        onTap: onOpenEarnings,
+      ),
+      KarryamTileData(
+        icon: KarryamIcons.bars,
+        value: perHour == null ? '—' : _naira(perHour),
+        label: 'Per hour',
+        onTap: onOpenEarnings,
+      ),
+    ]);
+  }
+}
+
+/// The driver's car with its plate and a photo peeking in from the right.
+class _VehicleCard extends StatelessWidget {
+  const _VehicleCard({required this.vehicle, this.onTap});
+
+  final ProviderVehicle vehicle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final name = [
+      vehicle.make,
+      vehicle.model,
+    ].where((p) => p.trim().isNotEmpty).join(' ');
+    final details = [
+      if (vehicle.color.trim().isNotEmpty) vehicle.color.trim(),
+      if (vehicle.vehicleClass.trim().isNotEmpty)
+        humanize(vehicle.vehicleClass),
+      if (vehicle.seats > 0) '${vehicle.seats} seats',
+    ].join(' · ');
+    return KarryamCard(
+      height: 116,
+      onTap: onTap,
+      child: Stack(
+        children: [
+          Positioned(
+            right: -26.kp,
+            bottom: -4.kp,
+            width: 200.kp,
+            height: 78.kp,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              // CSS: radial-gradient(ellipse 70% 70% at 55% 55%, #000 60%,
+              // transparent 100%).
+              shaderCallback: (rect) => RadialGradient(
+                center: const Alignment(.1, .1),
+                radius: .7,
+                stops: const [.6, 1],
+                colors: const [Colors.black, Colors.transparent],
+                transform: _Stretch(rect.width / rect.height),
+              ).createShader(rect),
+              child: VehicleArt(photoUrl: vehicle.displayPhotoUrl),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 22.kp, vertical: 20.kp),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name.isEmpty ? humanize(vehicle.vehicleClass) : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KarryamType.size(
+                          22,
+                          weight: FontWeight.w600,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (vehicle.plateNumber.trim().isNotEmpty) ...[
+                      SizedBox(width: 12.kp),
+                      KarryamPlate(vehicle.plateNumber),
+                    ],
+                  ],
+                ),
+                SizedBox(height: 10.kp),
+                Text(
+                  details,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KarryamType.size(17, color: tokens.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One of the last two trips.
+class _RecentTripCard extends StatelessWidget {
+  const _RecentTripCard({required this.trip, this.onTap});
+
+  final ProviderBooking trip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final cancelled =
+        trip.status == BookingStatus.cancelled ||
+        trip.status == BookingStatus.unmatched;
+    return KarryamCard(
+      onTap: onTap,
+      padding: EdgeInsets.symmetric(horizontal: 18.kp, vertical: 16.kp),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: KarryamTag(
+                    switch (trip.status) {
+                      BookingStatus.completed => 'Completed',
+                      BookingStatus.cancelled ||
+                      BookingStatus.unmatched => 'Cancelled',
+                      _ => 'In progress',
+                    },
+                    kind: cancelled
+                        ? KarryamChipKind.red
+                        : KarryamChipKind.mint,
+                  ),
+                ),
+              ),
+              KarryamIcon(
+                trip.isParcel ? KarryamIcons.box : KarryamIcons.car,
+                size: 22.kp,
+                color: tokens.textSecondary,
+              ),
+            ],
+          ),
+          SizedBox(height: 22.kp),
+          Text(
+            trip.displayFareKobo > 0 ? _naira(trip.displayFareKobo) : '—',
+            style: KarryamType.size(
+              24,
+              weight: FontWeight.w600,
+              color: tokens.textPrimary,
+            ),
+          ),
+          SizedBox(height: 4.kp),
+          Text(
+            _when(trip.createdAt),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: KarryamType.size(16, color: tokens.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Today's earnings in a frosted pill beside the avatar.
+class _TodayPill extends StatelessWidget {
+  const _TodayPill({
+    required this.amountKobo,
+    required this.loading,
+    required this.onTap,
+  });
+
+  final int? amountKobo;
+  final bool loading;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    return Semantics(
+      button: onTap != null,
+      label: loading
+          ? 'Loading today’s earnings'
+          : 'Today’s earnings ${amountKobo == null ? 'unavailable' : formatNaira(amountKobo!)}',
+      excludeSemantics: true,
+      child: KarryamGlassBox(
+        radius: 20,
+        onTap: onTap,
+        padding: EdgeInsets.symmetric(horizontal: 18.kp, vertical: 8.kp),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Today',
+              style: KarryamType.size(14, color: tokens.textSecondary),
+            ),
+            AnimatedSwitcher(
+              duration: KarryamMotion.of(context, KarryamMotion.standard),
+              transitionBuilder: KarryamMotion.fadeThrough,
+              child: loading
+                  ? Padding(
+                      padding: EdgeInsets.symmetric(vertical: 6.kp),
+                      child: KarryamShimmer(
+                        child: KarryamSkeleton(
+                          width: 90.kp,
+                          height: 16.kp,
+                          radius: 6,
+                        ),
+                      ),
+                    )
+                  : amountKobo == null
+                  ? Text(
+                      '—',
+                      style: KarryamType.size(
+                        23,
+                        weight: FontWeight.w700,
+                        color: tokens.textPrimary,
+                      ),
+                    )
+                  : KarryamCountUp(
+                      value: amountKobo!,
+                      format: _naira,
+                      style: KarryamType.size(
+                        23,
+                        weight: FontWeight.w700,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
             ),
           ],
         ),
@@ -286,25 +1221,43 @@ class ProviderDashboardScreen extends StatelessWidget {
   }
 }
 
-/// A map behind everything with floating controls in the safe area, telling
-/// the map how much of it the controls cover.
+/// The passenger-chat button over the map, with its unread dot.
+class _ChatCircle extends StatelessWidget {
+  const _ChatCircle({required this.hub});
+
+  final ChatHub hub;
+
+  @override
+  Widget build(BuildContext context) => KarryamTopCircle(
+    icon: KarryamIcons.chat,
+    tooltip: 'Messages',
+    badge: hub.unread > 0,
+    onTap: () =>
+        Navigator.push(context, chatRoute<void>(ChatListScreen(hub: hub))),
+  );
+}
+
+/// A map behind everything: a header in the safe area at the top, cards
+/// anchored to the bottom edge. Tells the map how much of it they cover.
 class _MapStage extends StatefulWidget {
   const _MapStage({
-    required this.top,
+    required this.header,
     required this.map,
     required this.controls,
+    required this.background,
   });
 
-  /// Height of the controls along the top, below the status bar.
-  final double top;
+  final Widget header;
   final Widget Function(EdgeInsets covered) map;
-  final Widget Function(ValueChanged<double> onCardsHeight) controls;
+  final Widget controls;
+  final Color background;
 
   @override
   State<_MapStage> createState() => _MapStageState();
 }
 
 class _MapStageState extends State<_MapStage> {
+  double _header = 80;
   double _cards = 0;
   Timer? _settle;
 
@@ -313,7 +1266,11 @@ class _MapStageState extends State<_MapStage> {
   void _onCardsHeight(double height) {
     _settle?.cancel();
     if ((height - _cards).abs() < 1) return;
-    _settle = Timer(Duration(milliseconds: _cards == 0 ? 0 : 350), () {
+    if (_cards == 0 || KarryamMotion.reduced(context)) {
+      setState(() => _cards = height);
+      return;
+    }
+    _settle = Timer(const Duration(milliseconds: 350), () {
       if (mounted) setState(() => _cards = height);
     });
   }
@@ -329,12 +1286,10 @@ class _MapStageState extends State<_MapStage> {
     final tokens = KarryamDesignTokens.of(context);
     final safe = MediaQuery.paddingOf(context);
     final height = MediaQuery.sizeOf(context).height;
-    final top = safe.top + widget.top;
+    final top = safe.top + math.min(_header, height * .42);
+    final edge = 12.kp;
     // Always leave the cab a strip to sit in, however tall the cards get.
-    final bottom = math.max(
-      safe.bottom,
-      math.min(safe.bottom + 8 + _cards, height - top - 120),
-    );
+    final bottom = math.min(edge + _cards, height - top - 120);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value:
           (tokens.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
@@ -342,28 +1297,61 @@ class _MapStageState extends State<_MapStage> {
                 statusBarColor: Colors.transparent,
                 systemNavigationBarColor: Colors.transparent,
               ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          widget.map(EdgeInsets.only(top: top, bottom: bottom)),
-          // Keep the clock and battery, and the navigation icons, readable
-          // over map labels.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: safe.top + 24,
-            child: const _MapFade(begin: Alignment.topCenter),
-          ),
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            height: safe.bottom + 32,
-            child: const _MapFade(begin: Alignment.bottomCenter),
-          ),
-          SafeArea(child: widget.controls(_onCardsHeight)),
-        ],
+      child: ColoredBox(
+        color: widget.background,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.map(EdgeInsets.only(top: top, bottom: math.max(0, bottom))),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: height * .16,
+              child: const _MapFade(begin: Alignment.topCenter),
+            ),
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: height * .22,
+              child: const _MapFade(begin: Alignment.bottomCenter),
+            ),
+            Positioned(
+              top: safe.top,
+              left: 0,
+              right: 0,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: height * .42),
+                child: SingleChildScrollView(
+                  child: _SizeReporter(
+                    onHeight: (h) {
+                      if (mounted && (_header - h).abs() > 1) {
+                        setState(() => _header = h);
+                      }
+                    },
+                    child: widget.header,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: edge,
+              right: edge,
+              bottom: edge,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: height - top - edge),
+                child: SingleChildScrollView(
+                  reverse: true,
+                  child: _SizeReporter(
+                    onHeight: _onCardsHeight,
+                    child: widget.controls,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -433,97 +1421,56 @@ class _RenderSizeReporter extends RenderProxyBox {
   }
 }
 
-/// The floating availability card: status at a glance and one big action.
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({
-    super.key,
-    required this.online,
-    required this.busy,
-    required this.onToggle,
-    this.firstName = '',
-    this.rating = 0,
-    this.insights,
-    this.insightsLoading = false,
-  });
+/// The offer heading floating over the map: title, reference, waiting chip.
+class _OfferHeading extends StatelessWidget {
+  const _OfferHeading({required this.booking});
 
-  final bool online;
-  final bool busy;
-  final VoidCallback onToggle;
-  final String firstName;
-  final double rating;
-  final EarningsInsights? insights;
-  final bool insightsLoading;
+  final ProviderBooking booking;
 
   @override
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
-    final text = Theme.of(context).textTheme;
-    return KarryamGlass(
-      floating: true,
-      radius: BorderRadius.circular(tokens.radiusSheet),
-      padding: EdgeInsets.all(tokens.space20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HomeGreeting(firstName: firstName, rating: rating),
-          SizedBox(height: tokens.space12),
-          AnimatedSwitcher(
-            duration: KarryamMotion.of(context, KarryamMotion.emphasis),
-            transitionBuilder: KarryamMotion.fadeThrough,
-            layoutBuilder: KarryamMotion.topLayout,
-            child: Row(
-              key: ValueKey(online),
-              children: [
-                _RadarDot(online: online, size: 60),
-                SizedBox(width: tokens.space16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              online ? 'You’re online' : 'You’re offline',
-                              style: text.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          if (online) ...[
-                            const SizedBox(width: 8),
-                            const _LivePill(),
-                          ],
-                        ],
-                      ),
-                      SizedBox(height: tokens.space4),
-                      Text(
-                        online
-                            ? 'Looking for requests near you.'
-                            : 'Ready when you are.',
-                        style: text.bodyMedium?.copyWith(
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          booking.isParcel ? 'New delivery' : 'New ride request',
+          textAlign: TextAlign.center,
+          style: KarryamType.h2(tokens.textPrimary).copyWith(fontSize: 30.kp),
+        ),
+        SizedBox(height: 8.kp),
+        Text(
+          '#${booking.shortId}',
+          textAlign: TextAlign.center,
+          style: KarryamType.size(19, color: tokens.textSecondary),
+        ),
+        SizedBox(height: 18.kp),
+        KarryamGlassBox(
+          radius: 11,
+          padding: EdgeInsets.symmetric(horizontal: 16.kp, vertical: 9.kp),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              KarryamPulseDot(color: KarryamColors.yellow, size: 10.kp),
+              SizedBox(width: 8.kp),
+              Text(
+                'Waiting for your answer',
+                style: KarryamType.size(
+                  18,
+                  weight: FontWeight.w600,
+                  color: tokens.textPrimary,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          SizedBox(height: tokens.space16),
-          HomeTodayStats(insights: insights, loading: insightsLoading),
-          SizedBox(height: tokens.space16),
-          _OnlineToggleButton(online: online, busy: busy, onPressed: onToggle),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// The floating offer deck: offers scroll inside a capped card, and the
-/// first offer's accept/decline stay pinned at the bottom.
+/// The offer sheet: offers scroll inside it; the first offer's slide and
+/// decline stay pinned at the bottom.
 class _OfferDeck extends StatelessWidget {
   const _OfferDeck({
     super.key,
@@ -540,14 +1487,12 @@ class _OfferDeck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
     final first = offers.first;
-    return KarryamGlass(
-      floating: true,
-      radius: BorderRadius.circular(tokens.radiusSheet),
+    return KarryamFloatingSheet(
+      padding: EdgeInsets.fromLTRB(16.kp, 12.kp, 16.kp, 22.kp),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * .64,
+          maxHeight: MediaQuery.sizeOf(context).height * .62,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -555,17 +1500,18 @@ class _OfferDeck extends StatelessWidget {
           children: [
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final offer in offers)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: KarryamReveal(
-                          key: ValueKey(offer.id),
-                          offset: const Offset(0, 40),
-                          scale: .96,
+                      KarryamReveal(
+                        key: ValueKey(offer.id),
+                        offset: const Offset(0, 40),
+                        scale: .96,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            bottom: offer == offers.last ? 0 : 24.kp,
+                          ),
                           child: _OfferCard(
                             booking: offer,
                             showActions: offer != first,
@@ -579,214 +1525,15 @@ class _OfferDeck extends StatelessWidget {
                 ),
               ),
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: tokens.border)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                child: _OfferActions(
-                  busy: busy,
-                  onAccept: () => onAccept(first.id),
-                  onReject: () => onReject(first.id),
-                ),
-              ),
+            SizedBox(height: 16.kp),
+            _OfferActions(
+              busy: busy,
+              onAccept: () => onAccept(first.id),
+              onReject: () => onReject(first.id),
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-/// The driver's current address, with a button that brings the map back to
-/// their cab.
-class _LocationChip extends StatelessWidget {
-  const _LocationChip({super.key, required this.location});
-
-  final DriverLocation location;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    final text = Theme.of(context).textTheme;
-    final at = location.position!;
-    final address =
-        location.address ??
-        '${at.latitude.toStringAsFixed(5)}, ${at.longitude.toStringAsFixed(5)}';
-    return Semantics(
-      label: 'Your location: $address',
-      child: KarryamGlass(
-        floating: true,
-        radius: BorderRadius.circular(28),
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-        child: Row(
-          children: [
-            SizedBox.square(
-              dimension: 36,
-              child: KarryamPulseRings(
-                color: tokens.accent,
-                size: 36,
-                active: true,
-                child: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: tokens.accent,
-                  ),
-                  child: Icon(
-                    Icons.local_taxi_rounded,
-                    size: 14,
-                    color: tokens.onAccent,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'YOU’RE HERE',
-                    style: TextStyle(
-                      color: tokens.accentText,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.3,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  AnimatedSwitcher(
-                    duration: KarryamMotion.of(context, KarryamMotion.standard),
-                    transitionBuilder: KarryamMotion.fadeThrough,
-                    layoutBuilder: KarryamMotion.topLayout,
-                    child: Text(
-                      address,
-                      key: ValueKey(address),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            KarryamPressable(
-              child: Material(
-                type: MaterialType.transparency,
-                child: IconButton(
-                  tooltip: 'Show me on the map',
-                  onPressed: () {
-                    KarryamHaptics.tap();
-                    location.recenter();
-                  },
-                  style: IconButton.styleFrom(
-                    backgroundColor: tokens.glassFillStrong,
-                    minimumSize: const Size(36, 36),
-                  ),
-                  icon: Icon(
-                    Icons.my_location_rounded,
-                    size: 18,
-                    color: tokens.accent,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Location is off or not allowed: explain why it matters and fix it in one tap.
-class _LocationBanner extends StatelessWidget {
-  const _LocationBanner({required this.issue, required this.onFix});
-
-  final LocationIssue issue;
-  final VoidCallback onFix;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    final text = Theme.of(context).textTheme;
-    final serviceOff = issue == LocationIssue.serviceOff;
-    return KarryamGlass(
-      floating: true,
-      radius: BorderRadius.circular(tokens.radiusCard),
-      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: tokens.warningSurface,
-            ),
-            child: Icon(
-              Icons.location_off_rounded,
-              size: 20,
-              color: tokens.warning,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  serviceOff ? 'Location is off' : 'Location access needed',
-                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Turn it on to show your taxi on the map.',
-                  style: text.bodySmall?.copyWith(color: tokens.textSecondary),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: () {
-              KarryamHaptics.tap();
-              onFix();
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: tokens.accent,
-              foregroundColor: tokens.onAccent,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              minimumSize: const Size(0, 40),
-              shape: const StadiumBorder(),
-            ),
-            child: Text(serviceOff ? 'Turn on' : 'Allow'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Banners float over the map, so they get their own frosted backing.
-class _FloatingBanner extends StatelessWidget {
-  const _FloatingBanner({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    return KarryamGlass(
-      floating: true,
-      radius: BorderRadius.circular(tokens.radiusAction),
-      child: child,
     );
   }
 }
@@ -811,33 +1558,27 @@ class _OfferCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
-    final text = Theme.of(context).textTheme;
     final pickup = booking.pickup?.address ?? '';
     final dropoff = booking.dropoff?.address ?? '';
     final fare = booking.displayFareKobo > 0
-        ? formatNaira(booking.displayFareKobo)
-        : '--';
+        ? _naira(booking.displayFareKobo)
+        : '—';
     final distance = booking.distanceKm == null
         ? null
         : '${booking.distanceKm!.toStringAsFixed(1)} km';
+    final package = [
+      if (booking.packageDesc.isNotEmpty) booking.packageDesc,
+      if (booking.isFragile) 'Fragile',
+    ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          booking.isParcel ? 'New delivery' : 'New ride request',
-          textAlign: TextAlign.center,
-          style: text.headlineSmall,
-        ),
-        SizedBox(height: tokens.space4),
-        Text(
-          '#${booking.shortId}',
-          textAlign: TextAlign.center,
-          style: text.bodyMedium?.copyWith(color: tokens.textSecondary),
-        ),
-        SizedBox(height: tokens.space12),
-        const Center(child: _WaitingChip()),
-        SizedBox(height: tokens.space16),
-        _OfferPanel(
+        if (showActions) ...[
+          _OfferHeading(booking: booking),
+          SizedBox(height: 16.kp),
+        ],
+        KarryamCard(
+          padding: EdgeInsets.fromLTRB(22.kp, 22.kp, 22.kp, 18.kp),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -849,71 +1590,58 @@ class _OfferCard extends StatelessWidget {
                       pickup.isEmpty ? 'Pickup not recorded' : pickup,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: text.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w500,
+                      style: KarryamType.size(
+                        26,
+                        weight: FontWeight.w600,
+                        color: tokens.textPrimary,
                       ),
                     ),
                   ),
-                  SizedBox(width: tokens.space8),
-                  JobTypeBadge(isParcel: booking.isParcel),
+                  SizedBox(width: 10.kp),
+                  KarryamTag(
+                    booking.isParcel ? 'Parcel' : 'Ride',
+                    kind: KarryamChipKind.neutral,
+                    leading: KarryamIcon(
+                      booking.isParcel ? KarryamIcons.box : KarryamIcons.car,
+                      size: 18.kp,
+                      color: tokens.textPrimary,
+                    ),
+                  ),
                 ],
               ),
-              SizedBox(height: tokens.space4),
+              SizedBox(height: 6.kp),
               Text(
                 booking.isParcel ? 'Collect from' : 'Pickup',
-                style: text.bodyMedium?.copyWith(color: tokens.textSecondary),
+                style: KarryamType.size(17, color: tokens.textSecondary),
               ),
-              if (booking.rideNotes.isNotEmpty ||
-                  (booking.isParcel && booking.packageDesc.isNotEmpty)) ...[
-                SizedBox(height: tokens.space12),
-                Divider(color: tokens.border),
-                SizedBox(height: tokens.space12),
-                if (booking.isParcel && booking.packageDesc.isNotEmpty)
-                  _NoteBubble(
-                    icon: Icons.inventory_2_outlined,
-                    text:
-                        '${booking.packageDesc}'
-                        '${booking.isFragile ? ' · fragile' : ''}',
-                  ),
-                if (booking.isParcel &&
-                    booking.packageDesc.isNotEmpty &&
-                    booking.rideNotes.isNotEmpty)
-                  SizedBox(height: tokens.space8),
-                if (booking.rideNotes.isNotEmpty)
-                  _NoteBubble(
-                    icon: Icons.chat_bubble_outline_rounded,
-                    text: booking.rideNotes,
-                  ),
-              ],
-            ],
-          ),
-        ),
-        SizedBox(height: tokens.space12),
-        _OfferPanel(
-          child: Column(
-            children: [
-              KarryamDetailRow(
-                label: 'Tariff',
-                value: humanize(booking.vehicleClass),
-              ),
-              KarryamDetailRow(
-                label: 'Drop-off',
-                value: dropoff.isEmpty ? 'Not recorded' : dropoff,
-              ),
-              KarryamDetailRow(
-                label: distance == null ? 'Fare' : 'Fare & distance',
-                value: distance == null ? fare : '$fare · $distance',
-              ),
-              if (booking.durationMinutes != null)
-                KarryamDetailRow(
-                  label: 'Trip time',
-                  value: '${booking.durationMinutes} min',
+              if (booking.isParcel && package.isNotEmpty)
+                _NoteBubble(
+                  icon: KarryamIcons.box,
+                  iconColor: tokens.accentText,
+                  text: package,
+                ),
+              if (booking.rideNotes.isNotEmpty)
+                _NoteBubble(
+                  icon: KarryamIcons.chat,
+                  iconColor: tokens.textSecondary,
+                  text: booking.rideNotes,
                 ),
             ],
           ),
         ),
+        SizedBox(height: 12.kp),
+        KarryamDetails([
+          ('Tariff', humanize(booking.vehicleClass)),
+          ('Drop-off', dropoff.isEmpty ? 'Not recorded' : dropoff),
+          (
+            distance == null ? 'Fare' : 'Fare & distance',
+            distance == null ? fare : '$fare · $distance',
+          ),
+          if (booking.durationMinutes != null)
+            ('Trip time', '${booking.durationMinutes} min'),
+        ]),
         if (showActions) ...[
-          SizedBox(height: tokens.space16),
+          SizedBox(height: 16.kp),
           _OfferActions(busy: busy, onAccept: onAccept, onReject: onReject),
         ],
       ],
@@ -945,16 +1673,17 @@ class _OfferActions extends StatelessWidget {
             onConfirmed: onAccept,
           ),
         ),
-        SizedBox(width: tokens.space8),
-        SizedBox.square(
-          dimension: tokens.actionHeight + 8,
-          child: KarryamGlass(
-            radius: BorderRadius.circular(tokens.radiusAction),
-            child: IconButton(
-              tooltip: 'Decline',
-              onPressed: busy ? null : onReject,
-              icon: Icon(Icons.close_rounded, color: tokens.textPrimary),
-            ),
+        SizedBox(width: 10.kp),
+        KarryamIconTile(
+          size: 78,
+          radius: 22,
+          tooltip: 'Decline',
+          onTap: busy ? null : onReject,
+          child: KarryamIcon(
+            KarryamIcons.x,
+            size: 26.kp,
+            strokeWidth: 2.4,
+            color: tokens.textPrimary,
           ),
         ),
       ],
@@ -962,22 +1691,16 @@ class _OfferActions extends StatelessWidget {
   }
 }
 
-class _OfferPanel extends StatelessWidget {
-  const _OfferPanel({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    return KarryamGlass(padding: EdgeInsets.all(tokens.space20), child: child);
-  }
-}
-
+/// A rider's note or the parcel description inside the offer.
 class _NoteBubble extends StatelessWidget {
-  const _NoteBubble({required this.icon, required this.text});
+  const _NoteBubble({
+    required this.icon,
+    required this.iconColor,
+    required this.text,
+  });
 
-  final IconData icon;
+  final KarryamIconData icon;
+  final Color iconColor;
   final String text;
 
   @override
@@ -985,50 +1708,23 @@ class _NoteBubble extends StatelessWidget {
     final tokens = KarryamDesignTokens.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(tokens.space16),
+      margin: EdgeInsets.only(top: 16.kp),
+      padding: EdgeInsets.symmetric(horizontal: 16.kp, vertical: 14.kp),
       decoration: BoxDecoration(
-        color: tokens.glassFill,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.glassBorder),
+        color: tokens.dark
+            ? Colors.white.withValues(alpha: .06)
+            : tokens.glassFillStrong,
+        borderRadius: BorderRadius.circular(16.kp),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: tokens.textSecondary),
-          SizedBox(width: tokens.space8),
+          KarryamIcon(icon, size: 22.kp, color: iconColor),
+          SizedBox(width: 12.kp),
           Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Yellow-dot status pill under the offer heading.
-class _WaitingChip extends StatelessWidget {
-  const _WaitingChip();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: tokens.glassFillStrong,
-        borderRadius: BorderRadius.circular(tokens.radiusChip),
-        border: Border.all(color: tokens.glassBorder),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          KarryamPulseDot(color: tokens.warning),
-          const SizedBox(width: 4),
-          Text(
-            'Waiting for your answer',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: tokens.textPrimary,
-              fontWeight: FontWeight.w500,
+            child: Text(
+              text,
+              style: KarryamType.size(18, color: tokens.textPrimary),
             ),
           ),
         ],
@@ -1037,551 +1733,18 @@ class _WaitingChip extends StatelessWidget {
   }
 }
 
-class _TodayEarningsPill extends StatelessWidget {
-  const _TodayEarningsPill({
-    required this.amountKobo,
-    required this.loading,
-    required this.onTap,
-  });
-
-  final int? amountKobo;
-  final bool loading;
-  final VoidCallback? onTap;
+/// Stretches a radial gradient sideways about its centre, turning the
+/// circle into the ellipse CSS draws for a wide box.
+class _Stretch extends GradientTransform {
+  const _Stretch(this.factor);
+  final double factor;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    return Semantics(
-      button: onTap != null,
-      label: loading
-          ? 'Loading today earnings'
-          : 'Today earnings ${amountKobo == null ? 'unavailable' : formatNaira(amountKobo!)}',
-      child: KarryamGlass(
-        floating: true,
-        radius: BorderRadius.circular(28),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.toll_rounded, size: 20, color: tokens.highlight),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'TODAY',
-                        style: TextStyle(
-                          color: tokens.textSecondary,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1.4,
-                        ),
-                      ),
-                      AnimatedSwitcher(
-                        duration: KarryamMotion.of(
-                          context,
-                          KarryamMotion.standard,
-                        ),
-                        transitionBuilder: KarryamMotion.fadeThrough,
-                        layoutBuilder: KarryamMotion.topLayout,
-                        child: loading
-                            ? const Padding(
-                                key: ValueKey('loading'),
-                                padding: EdgeInsets.only(top: 5),
-                                child: KarryamShimmer(
-                                  child: KarryamSkeleton(
-                                    width: 72,
-                                    height: 14,
-                                    radius: 6,
-                                  ),
-                                ),
-                              )
-                            : amountKobo == null
-                            ? Text(
-                                '—',
-                                key: const ValueKey('none'),
-                                style: TextStyle(
-                                  color: tokens.textPrimary,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              )
-                            : KarryamCountUp(
-                                key: const ValueKey('amount'),
-                                value: amountKobo!,
-                                format: formatNaira,
-                                style: TextStyle(
-                                  color: tokens.textPrimary,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: tokens.textSecondary,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RadarDot extends StatelessWidget {
-  const _RadarDot({required this.online, this.size = 84});
-
-  final bool online;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    // Online, the rings ripple outward like a beacon; offline, two still
-    // hairline rings around a power glyph.
-    return KarryamPulseRings(
-      color: tokens.accent,
-      size: size,
-      active: online,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (!online)
-            for (final ring in [size * .76, size * .52])
-              Container(
-                width: ring,
-                height: ring,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tokens.border),
-                ),
-              ),
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: .4, end: 1),
-            duration: KarryamMotion.of(context, KarryamMotion.emphasis),
-            curve: KarryamMotion.pop,
-            builder: (context, scale, child) =>
-                Transform.scale(scale: scale, child: child),
-            child: Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: online ? tokens.accent : tokens.glassFillStrong,
-                border: online ? null : Border.all(color: tokens.border),
-                boxShadow: online
-                    ? [
-                        BoxShadow(
-                          color: tokens.accent.withValues(alpha: .6),
-                          blurRadius: 16,
-                        ),
-                      ]
-                    : null,
-              ),
-              child: online
-                  ? Center(
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: tokens.onAccent,
-                        ),
-                      ),
-                    )
-                  : Icon(
-                      Icons.power_settings_new_rounded,
-                      size: 15,
-                      color: tokens.textSecondary,
-                    ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The availability switch: a tall pill with a power disc, a two-line label
-/// and an arrow. Offline it is the bright call to action, with a light sheen
-/// sweeping across it now and then; online it turns into a calm glass pill
-/// with a live dot, so it is never tapped by habit.
-class _OnlineToggleButton extends StatefulWidget {
-  const _OnlineToggleButton({
-    required this.online,
-    required this.busy,
-    required this.onPressed,
-  });
-
-  final bool online;
-  final bool busy;
-  final VoidCallback onPressed;
-
-  @override
-  State<_OnlineToggleButton> createState() => _OnlineToggleButtonState();
-}
-
-class _OnlineToggleButtonState extends State<_OnlineToggleButton>
-    with SingleTickerProviderStateMixin {
-  // One short pass drives the sheen and the arrow nudge, then the button
-  // rests completely: a running animation redraws the screen every frame
-  // even while nothing is moving.
-  static const _rest = Duration(milliseconds: 3400);
-  late final _loop = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  );
-  Timer? _next;
-
-  bool get _invite => !widget.online && !widget.busy;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(_OnlineToggleButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _sync();
-  }
-
-  void _sync() {
-    if (_invite && KarryamAmbientClock.runsIn(context)) {
-      _next ??= Timer.periodic(_rest + _loop.duration!, (_) {
-        if (mounted) _loop.forward(from: 0);
-      });
-    } else {
-      _next?.cancel();
-      _next = null;
-      _loop
-        ..stop()
-        ..value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _next?.cancel();
-    _loop.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    final online = widget.online;
-    final busy = widget.busy;
-    final foreground = online ? tokens.textPrimary : tokens.onAccent;
-    final title = busy
-        ? (online ? 'Going offline…' : 'Going online…')
-        : (online ? 'Go offline' : 'Go online');
-    final subtitle = online
-        ? 'Pause new trip requests'
-        : 'Start receiving trip requests';
-
-    final content = Row(
-      children: [
-        // Power disc.
-        AnimatedContainer(
-          duration: KarryamMotion.of(context, KarryamMotion.standard),
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: online
-                ? tokens.glassFillStrong
-                : tokens.onAccent.withValues(alpha: .14),
-            border: Border.all(
-              color: online
-                  ? tokens.glassBorder
-                  : tokens.onAccent.withValues(alpha: .18),
-            ),
-          ),
-          child: AnimatedSwitcher(
-            duration: KarryamMotion.of(context, KarryamMotion.standard),
-            transitionBuilder: (child, a) => ScaleTransition(
-              scale: CurvedAnimation(parent: a, curve: KarryamMotion.pop),
-              child: FadeTransition(opacity: a, child: child),
-            ),
-            child: busy
-                ? SizedBox(
-                    key: const ValueKey('busy'),
-                    width: 48,
-                    height: 48,
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: foreground,
-                      ),
-                    ),
-                  )
-                : Icon(
-                    online
-                        ? Icons.stop_rounded
-                        : Icons.power_settings_new_rounded,
-                    key: ValueKey(online),
-                    size: online ? 22 : 24,
-                    color: online ? tokens.danger : foreground,
-                  ),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: KarryamMotion.of(context, KarryamMotion.standard),
-            transitionBuilder: KarryamMotion.fadeThrough,
-            layoutBuilder: (current, previous) => Stack(
-              alignment: Alignment.centerLeft,
-              children: [...previous, ?current],
-            ),
-            child: Column(
-              key: ValueKey(title),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.2,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground.withValues(alpha: online ? .6 : .72),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        // Arrow chip; offline it nudges forward on each sheen pass.
-        AnimatedBuilder(
-          animation: _loop,
-          builder: (context, child) {
-            final t = _loop.value;
-            final nudge = math.sin(t * math.pi) * 4;
-            return Transform.translate(offset: Offset(nudge, 0), child: child);
-          },
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: online
-                  ? Colors.transparent
-                  : tokens.onAccent.withValues(alpha: .12),
-            ),
-            child: online
-                ? _LiveDot(color: tokens.accent)
-                : Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 20,
-                    color: foreground,
-                  ),
-          ),
-        ),
-      ],
-    );
-
-    final radius = BorderRadius.circular(40);
-    return Semantics(
-      button: true,
-      enabled: !busy,
-      label: busy ? title : '$title. $subtitle',
-      excludeSemantics: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(40),
-          boxShadow: _invite
-              ? [
-                  BoxShadow(
-                    color: tokens.accent.withValues(alpha: .3),
-                    blurRadius: 22,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
-        ),
-        child: KarryamPressable(
-          enabled: !busy,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: busy
-                ? null
-                : () {
-                    KarryamHaptics.confirm();
-                    widget.onPressed();
-                  },
-            child: AnimatedContainer(
-              duration: KarryamMotion.of(context, KarryamMotion.emphasis),
-              curve: KarryamMotion.enter,
-              constraints: const BoxConstraints(minHeight: 68),
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                gradient: online
-                    ? null
-                    : LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color.lerp(tokens.accent, Colors.white, .18)!,
-                          tokens.accent,
-                        ],
-                      ),
-                color: online ? tokens.glassFillStrong : null,
-                border: Border.all(
-                  color: online
-                      ? tokens.glassBorder
-                      : Colors.white.withValues(alpha: .22),
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: AnimatedBuilder(
-                  animation: _loop,
-                  builder: (context, child) {
-                    final t = _loop.value;
-                    if (!_invite || !_loop.isAnimating) return child!;
-                    // A soft highlight band sweeps left to right.
-                    final x = -1.6 + t * 3.2;
-                    return Stack(
-                      children: [
-                        child!,
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment(x - .5, -1),
-                                  end: Alignment(x + .5, 1),
-                                  colors: [
-                                    Colors.white.withValues(alpha: 0),
-                                    Colors.white.withValues(alpha: .28),
-                                    Colors.white.withValues(alpha: 0),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                  // Padded here, inside the clip, so the sheen spans the pill.
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-                    child: content,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Small pulsing dot marking the switch as live.
-class _LiveDot extends StatelessWidget {
-  const _LiveDot({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) =>
-      Center(child: KarryamPulseDot(color: color));
-}
-
-class _LivePill extends StatelessWidget {
-  const _LivePill();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: tokens.accentSurface,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        'LIVE',
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: tokens.accentText,
-          fontSize: 9,
-          letterSpacing: 1,
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeAvatar extends StatelessWidget {
-  const _HomeAvatar({required this.photoUrl, required this.initial});
-
-  final String? photoUrl;
-  final String initial;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    final fallback = Center(
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: tokens.accentText,
-          fontWeight: FontWeight.w800,
-          fontSize: 18,
-        ),
-      ),
-    );
-    return Container(
-      width: 52,
-      height: 52,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: tokens.mapOverlay,
-        border: Border.all(color: tokens.glassBorder),
-      ),
-      child: ClipOval(
-        child: photoUrl?.trim().isNotEmpty == true
-            ? Image.network(
-                photoUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
-              )
-            : fallback,
-      ),
-    );
+  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
+    final cx = bounds.left + bounds.width * .55;
+    return Matrix4.identity()
+      ..translateByDouble(cx, 0, 0, 1)
+      ..scaleByDouble(factor, 1, 1, 1)
+      ..translateByDouble(-cx, 0, 0, 1);
   }
 }

@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../motion/karryam_motion.dart';
 import '../theme/karryam_theme.dart';
+import 'karryam_icons.dart';
+import 'karryam_kit.dart';
 import 'nav_art.dart';
 import 'nav_glass.dart';
 
@@ -68,8 +70,7 @@ class KarryamGlass extends StatelessWidget {
   }
 }
 
-/// The canvas behind glass screens: charcoal with a faint green and yellow
-/// glow, so frosted surfaces have something to catch.
+/// A soft teal glow behind the app’s glass surfaces.
 class KarryamBackdrop extends StatelessWidget {
   const KarryamBackdrop({super.key, required this.child});
 
@@ -88,7 +89,7 @@ class KarryamBackdrop extends StatelessWidget {
             child: _Glow(
               color: tokens.glow,
               size: 360,
-              alpha: tokens.dark ? .16 : .14,
+              alpha: tokens.dark ? .06 : .12,
             ),
           ),
           Positioned(
@@ -97,7 +98,7 @@ class KarryamBackdrop extends StatelessWidget {
             child: _Glow(
               color: tokens.highlight,
               size: 380,
-              alpha: tokens.dark ? .08 : .16,
+              alpha: tokens.dark ? .04 : .09,
             ),
           ),
           Positioned.fill(child: child),
@@ -371,7 +372,7 @@ class KarryamPlaceholder extends StatelessWidget {
       loading = true;
   const KarryamPlaceholder.empty({
     super.key,
-    required IconData this.icon,
+    required KarryamIconData this.icon,
     required String this.message,
   }) : onRetry = null,
        loading = false;
@@ -379,10 +380,10 @@ class KarryamPlaceholder extends StatelessWidget {
     super.key,
     required String this.message,
     required this.onRetry,
-  }) : icon = Icons.cloud_off_rounded,
+  }) : icon = KarryamIcons.alertc,
        loading = false;
 
-  final IconData? icon;
+  final KarryamIconData? icon;
   final String? message;
   final VoidCallback? onRetry;
   final bool loading;
@@ -417,7 +418,7 @@ class KarryamPlaceholder extends StatelessWidget {
                     color: tokens.accentSurface,
                     borderRadius: BorderRadius.circular(tokens.radiusLarge),
                   ),
-                  child: Icon(icon, size: 32, color: tokens.accentText),
+                  child: KarryamIcon(icon!, size: 32, color: tokens.accentText),
                 ),
               ),
               const SizedBox(height: 12),
@@ -913,7 +914,7 @@ class KarryamDetailRow extends StatelessWidget {
   }
 }
 
-/// Licence-plate style badge, in the theme's highlight (warning) colours.
+/// Licence-plate style badge in the brand accent.
 class KarryamPlateBadge extends StatelessWidget {
   const KarryamPlateBadge(this.plate, {super.key});
 
@@ -1120,8 +1121,8 @@ class _KarryamSlideToConfirmState extends State<KarryamSlideToConfirm>
   @override
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
-    final height = tokens.actionHeight + 8;
-    const inset = 4.0;
+    final height = 78.kp;
+    final inset = 7.kp;
     final knob = height - inset * 2;
     // A bright slab in the dark theme, a dark one in daylight: always the
     // highest-contrast object on the sheet.
@@ -1149,7 +1150,7 @@ class _KarryamSlideToConfirmState extends State<KarryamSlideToConfirm>
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: track,
-                  borderRadius: BorderRadius.circular(tokens.radiusAction),
+                  borderRadius: BorderRadius.circular(22.kp),
                 ),
                 child: AnimatedBuilder(
                   animation: _hint,
@@ -1172,17 +1173,15 @@ class _KarryamSlideToConfirmState extends State<KarryamSlideToConfirm>
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: tokens.accent.withValues(
-                                alpha: .18 + .5 * progress,
+                                alpha: .5 * progress,
                               ),
-                              borderRadius: BorderRadius.circular(
-                                tokens.radiusAction,
-                              ),
+                              borderRadius: BorderRadius.circular(22.kp),
                             ),
                           ),
                         ),
                         Positioned.fill(
                           child: Padding(
-                            padding: EdgeInsets.only(left: knob),
+                            padding: EdgeInsets.only(left: 48.kp),
                             child: Center(
                               child: Opacity(
                                 opacity: (1 - progress * 1.4).clamp(0.0, 1.0),
@@ -1204,10 +1203,10 @@ class _KarryamSlideToConfirmState extends State<KarryamSlideToConfirm>
                                     widget.label,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
+                                    style: KarryamType.size(
+                                      21,
+                                      weight: FontWeight.w600,
                                       color: trackText,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),
@@ -1222,16 +1221,7 @@ class _KarryamSlideToConfirmState extends State<KarryamSlideToConfirm>
                             height: knob,
                             decoration: BoxDecoration(
                               color: tokens.accent,
-                              borderRadius: BorderRadius.circular(
-                                tokens.radiusAction - inset,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: tokens.accent.withValues(alpha: .45),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
+                              borderRadius: BorderRadius.circular(16.kp),
                             ),
                             child: AnimatedSwitcher(
                               duration: KarryamMotion.of(
@@ -1252,13 +1242,36 @@ class _KarryamSlideToConfirmState extends State<KarryamSlideToConfirm>
                                         ),
                                       ),
                                     )
-                                  : Icon(
-                                      progress > .85
-                                          ? Icons.check_rounded
-                                          : Icons
-                                                .keyboard_double_arrow_right_rounded,
-                                      key: ValueKey(progress > .85),
-                                      color: tokens.onAccent,
+                                  : progress > .85
+                                  ? Center(
+                                      key: const ValueKey(true),
+                                      child: KarryamIcon(
+                                        KarryamIcons.check,
+                                        size: 26.kp,
+                                        strokeWidth: 2.6,
+                                        color: tokens.onAccent,
+                                      ),
+                                    )
+                                  : Center(
+                                      key: const ValueKey(false),
+                                      child: SizedBox(
+                                        width: 38.kp,
+                                        height: 26.kp,
+                                        child: Stack(
+                                          children: [
+                                            for (final dx in [0.0, 12.0])
+                                              Positioned(
+                                                left: dx.kp,
+                                                child: KarryamIcon(
+                                                  KarryamIcons.chevr,
+                                                  size: 26.kp,
+                                                  strokeWidth: 2.6,
+                                                  color: tokens.onAccent,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
                             ),
                           ),
@@ -1291,16 +1304,17 @@ class _KarryamSlideToConfirmState extends State<KarryamSlideToConfirm>
 
 /// One destination in [KarryamNavBar].
 class KarryamNavItem {
-  const KarryamNavItem({required this.art, required this.label});
+  const KarryamNavItem({required this.art, required this.label, this.photoUrl});
 
   final KarryamNavArt art;
   final String label;
+
+  /// A photo shown in place of the icon (the driver's own, on Profile).
+  final String? photoUrl;
 }
 
-/// Navigation that floats with no bar behind it. One glass pill marks the
-/// current tab: it glides to the tab that is tapped and widens to show its
-/// name, while the others make room and stay as icons.
-class KarryamNavBar extends StatefulWidget {
+/// Four independent circular destinations float over the map.
+class KarryamNavBar extends StatelessWidget {
   const KarryamNavBar({
     super.key,
     required this.selectedIndex,
@@ -1312,227 +1326,35 @@ class KarryamNavBar extends StatefulWidget {
   final ValueChanged<int> onSelected;
   final List<KarryamNavItem> items;
 
-  static const _height = 54.0;
-
-  /// The current tab's share of the width; the others take 1 each.
-  static const _selectedShare = 1.9;
-
-  @override
-  State<KarryamNavBar> createState() => _KarryamNavBarState();
-}
-
-class _KarryamNavBarState extends State<KarryamNavBar>
-    with SingleTickerProviderStateMixin {
-  static const _height = KarryamNavBar._height;
-  static const _selectedShare = KarryamNavBar._selectedShare;
-
-  // One animation moves the pill, the widths and the names together, and a
-  // new tap carries on from wherever it had got to. So the tabs always fill
-  // the dock exactly and a name never shows outside the pill.
-  late final AnimationController _move;
-  late List<double> _fromOpen = _target();
-  late double _fromPill = widget.selectedIndex.toDouble();
-
-  /// How open each tab is, 0 to 1. Always adds up to 1.
-  List<double> _target() => [
-    for (var i = 0; i < widget.items.length; i++)
-      i == widget.selectedIndex ? 1.0 : 0.0,
-  ];
-
-  double get _t => KarryamMotion.enter.transform(_move.value);
-
-  List<double> _open() {
-    final to = _target();
-    final t = _t;
-    return [
-      for (var i = 0; i < to.length; i++)
-        _fromOpen[i] + (to[i] - _fromOpen[i]) * t,
-    ];
-  }
-
-  double _pill() => _fromPill + (widget.selectedIndex - _fromPill) * _t;
-
-  @override
-  void initState() {
-    super.initState();
-    _move = AnimationController(
-      vsync: this,
-      duration: KarryamMotion.emphasis,
-      value: 1,
-    );
-  }
-
-  @override
-  void didUpdateWidget(KarryamNavBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.items.length != widget.items.length) {
-      _fromOpen = _target();
-      _fromPill = widget.selectedIndex.toDouble();
-      _move.value = 1;
-    } else if (oldWidget.selectedIndex != widget.selectedIndex) {
-      final t = _t;
-      _fromOpen = [
-        for (var i = 0; i < _fromOpen.length; i++)
-          _fromOpen[i] +
-              ((i == oldWidget.selectedIndex ? 1 : 0) - _fromOpen[i]) * t,
-      ];
-      _fromPill += (oldWidget.selectedIndex - _fromPill) * t;
-      if (KarryamMotion.reduced(context)) {
-        _move.value = 1;
-      } else {
-        _move.forward(from: 0);
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _move.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    final items = widget.items;
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          tokens.space16,
-          tokens.space8,
-          tokens.space16,
-          tokens.space12,
-        ),
-        child: SizedBox(
-          height: _height,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final slot = box.maxWidth / (items.length - 1 + _selectedShare);
-              return AnimatedBuilder(
-                animation: _move,
-                builder: (context, _) {
-                  final open = _open();
-                  return Stack(
-                    children: [
-                      PositionedDirectional(
-                        start: slot * _pill(),
-                        top: 0,
-                        bottom: 0,
-                        width: slot * _selectedShare,
-                        child: const KarryamNavGlass(),
-                      ),
-                      Row(
-                        children: [
-                          for (final (i, item) in items.indexed)
-                            SizedBox(
-                              width:
-                                  slot * (1 + (_selectedShare - 1) * open[i]),
-                              child: _NavTab(
-                                item: item,
-                                selected: i == widget.selectedIndex,
-                                open: open[i],
-                                onTap: () {
-                                  if (i != widget.selectedIndex) {
-                                    KarryamHaptics.selection();
-                                  }
-                                  widget.onSelected(i);
-                                },
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavTab extends StatelessWidget {
-  const _NavTab({
-    required this.item,
-    required this.selected,
-    required this.open,
-    required this.onTap,
-  });
-
-  final KarryamNavItem item;
-  final bool selected;
-
-  /// How far this tab is open, 0 (icon only) to 1 (icon and name).
-  final double open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = KarryamDesignTokens.of(context);
-    // The name waits until the pill is underneath it.
-    final name = ((open - .82) / .18).clamp(0.0, 1.0);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: item.label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Tooltip(
-        message: item.label,
-        child: KarryamPressable(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: SizedBox.expand(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Set back a little until chosen, when it steps forward.
-                  Opacity(
-                    opacity: .82 + .18 * open,
-                    child: Transform.scale(
-                      scale: .92 + .14 * open,
-                      child: KarryamNavArtIcon(item.art),
-                    ),
-                  ),
-                  if (name > 0)
-                    Flexible(
-                      child: Opacity(
-                        opacity: name,
-                        // Widening with the fade eases the icon aside.
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          widthFactor: name,
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.only(
-                              start: 8,
-                              end: 4,
-                            ),
-                            // Large text shrinks to fit rather than being cut
-                            // off: the row can't grow.
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                item.label,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: tokens.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+      minimum: EdgeInsets.only(bottom: 34.kp),
+      child: SizedBox(
+        height: 76.kp,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) SizedBox(width: 16.kp),
+              KarryamReveal(
+                index: i + 1,
+                offset: const Offset(0, 18),
+                scale: .8,
+                child: KarryamNavGlass(
+                  art: items[i].art,
+                  label: items[i].label,
+                  photoUrl: items[i].photoUrl,
+                  selected: i == selectedIndex,
+                  onTap: () {
+                    if (i != selectedIndex) KarryamHaptics.selection();
+                    onSelected(i);
+                  },
+                ),
               ),
-            ),
-          ),
+            ],
+          ],
         ),
       ),
     );

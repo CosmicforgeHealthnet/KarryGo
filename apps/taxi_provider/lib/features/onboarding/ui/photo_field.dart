@@ -2,9 +2,38 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/karryam_theme.dart';
+import '../../../core/widgets/karryam_icons.dart';
+import '../../../core/widgets/karryam_kit.dart';
 
-/// A tile that takes or chooses one photo. Shows a tick once chosen (or when
-/// a photo is already on file).
+/// Asks whether to take or choose a photo, then picks one. Null when the
+/// driver backs out.
+Future<XFile?> pickDocumentPhoto(BuildContext context) async {
+  final source = await showKarryamChoice<ImageSource>(
+    context,
+    title: 'Add a photo',
+    options: const [ImageSource.camera, ImageSource.gallery],
+    label: (s) =>
+        s == ImageSource.camera ? 'Take a photo' : 'Choose from gallery',
+    icon: (s) =>
+        s == ImageSource.camera ? KarryamIcons.camera : KarryamIcons.image,
+  );
+  if (source == null) return null;
+  // Scaled down so a document photo stays well under the 10 MB limit.
+  return ImagePicker().pickImage(
+    source: source,
+    maxWidth: 1800,
+    imageQuality: 80,
+  );
+}
+
+/// What a document photo row says beneath its title.
+String photoStatus(XFile? file, bool alreadyOnFile) => file != null
+    ? 'Added'
+    : alreadyOnFile
+    ? 'On file. Tap to replace'
+    : 'Take or upload a photo';
+
+/// One document photo as a field: a tick once chosen or already on file.
 class PhotoField extends StatelessWidget {
   const PhotoField({
     super.key,
@@ -12,90 +41,74 @@ class PhotoField extends StatelessWidget {
     required this.file,
     required this.onPicked,
     this.alreadyOnFile = false,
+    this.icon = KarryamIcons.clip,
   });
 
   final String label;
   final XFile? file;
   final ValueChanged<XFile> onPicked;
   final bool alreadyOnFile;
-
-  Future<void> _pick(BuildContext context) async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(c, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(c, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (source == null) return;
-    // Scaled down so a document photo stays well under the 10 MB limit.
-    final picked = await ImagePicker().pickImage(
-      source: source,
-      maxWidth: 1800,
-      imageQuality: 80,
-    );
-    if (picked != null) onPicked(picked);
-  }
+  final KarryamIconData icon;
 
   @override
   Widget build(BuildContext context) {
-    final colors = KarryamColors.of(context);
+    final tokens = KarryamDesignTokens.of(context);
     final done = file != null || alreadyOnFile;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => _pick(context),
+    return Semantics(
+      button: true,
+      label: '$label. ${photoStatus(file, alreadyOnFile)}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () async {
+          final picked = await pickDocumentPhoto(context);
+          if (picked != null) onPicked(picked);
+        },
+        child: ExcludeSemantics(
           child: Container(
-            padding: const EdgeInsets.all(14),
+            constraints: BoxConstraints(minHeight: 68.kp),
+            padding: EdgeInsets.symmetric(horizontal: 20.kp, vertical: 14.kp),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: done ? colors.primary : colors.border),
+              color: tokens.surface,
+              borderRadius: BorderRadius.circular(18.kp),
+              border: Border.all(color: tokens.border),
             ),
             child: Row(
               children: [
-                Icon(
-                  done
-                      ? Icons.check_circle_rounded
-                      : Icons.add_a_photo_outlined,
-                  color: done ? colors.primary : colors.textMuted,
-                ),
-                const SizedBox(width: 12),
+                KarryamIcon(icon, size: 24.kp, color: tokens.textSecondary),
+                SizedBox(width: 12.kp),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         label,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: KarryamType.size(
+                          19,
+                          weight: FontWeight.w500,
+                          color: tokens.textPrimary,
+                        ),
                       ),
-                      Text(
-                        file != null
-                            ? 'Photo ready to upload'
-                            : alreadyOnFile
-                            ? 'On file. Tap to replace'
-                            : 'Tap to add a photo',
-                        style: TextStyle(color: colors.textMuted, fontSize: 12),
-                      ),
+                      if (file == null) ...[
+                        SizedBox(height: 3.kp),
+                        Text(
+                          photoStatus(file, alreadyOnFile),
+                          style: KarryamType.size(
+                            15,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
+                SizedBox(width: 12.kp),
+                done
+                    ? const KarryamCheckBadge(size: 30)
+                    : KarryamIcon(
+                        KarryamIcons.chevr,
+                        size: 22.kp,
+                        color: tokens.textSecondary,
+                      ),
               ],
             ),
           ),

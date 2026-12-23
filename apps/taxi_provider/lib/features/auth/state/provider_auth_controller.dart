@@ -214,6 +214,20 @@ class ProviderAuthController extends ChangeNotifier {
     await _start(() => _api.startAuth(email: trimmed));
   }
 
+  /// Sends a fresh code to the same phone number or email address.
+  Future<void> resendCode() async {
+    if (_state.isLoading) return;
+    final useEmail = _state.useEmail;
+    final email = _state.email;
+    final phone = _state.phone;
+    _emit(_state.copyWith(isLoading: true, clearError: true));
+    await _start(
+      () => useEmail
+          ? _api.startAuth(email: email)
+          : _api.startAuth(phone: phone),
+    );
+  }
+
   Future<void> _start(Future<OtpChallenge> Function() start) async {
     try {
       final challenge = await start();

@@ -12,9 +12,15 @@ import '../../auth/state/provider_auth_controller.dart';
 import '../../earnings/models/earnings_insights.dart';
 import '../../earnings/ui/provider_earnings_screen.dart';
 import '../../notifications/ui/notifications_screen.dart';
+import '../../referrals/data/referral_api.dart';
+import '../../referrals/ui/referral_screen.dart';
 import '../../support/ui/sos_sheet.dart';
+import '../../trips/ui/trip_detail_screen.dart';
 import '../../trips/ui/trips_screen.dart';
+import '../../auth/models/provider_auth_models.dart';
 import '../../profile/ui/provider_profile_screen.dart';
+import '../../profile/ui/vehicle_detail_screen.dart';
+import '../../support/ui/help_screen.dart';
 import '../data/provider_api.dart';
 import '../models/provider_booking.dart';
 import '../state/provider_home_controller.dart';
@@ -68,6 +74,42 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   }
 
   int _tab = 0;
+  ReferralStanding _rank = ReferralRankStatus.loading;
+  bool _loadingRank = false;
+  DateTime? _lastRankCheck;
+
+  Future<void> _loadRank({bool force = false}) async {
+    if (_loadingRank || widget.controller.state.activeBooking != null) return;
+    final last = _lastRankCheck;
+    if (!force &&
+        last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 2)) {
+      return;
+    }
+    _loadingRank = true;
+    try {
+      final rank = await widget.services.referrals.myRank();
+      if (mounted) {
+        _lastRankCheck = DateTime.now();
+        setState(() => _rank = rank);
+      }
+    } finally {
+      _loadingRank = false;
+    }
+  }
+
+  Future<void> _openReferrals() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ReferralScreen(
+          api: widget.services.referrals,
+          wallet: widget.services.wallet,
+        ),
+      ),
+    );
+    if (mounted) _loadRank(force: true);
+  }
+
   final _trips = GlobalKey<TripsScreenState>();
   int? _todayEarningsKobo;
   EarningsInsights? _todayInsights;
@@ -75,12 +117,62 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   final _driverLocation = DriverLocation();
   LocationIssue _locationIssue = LocationIssue.none;
 
-  /// Issues already sent to settings automatically this session. Each is
-  /// opened for the driver once; after that the home banner offers it, so
-  /// coming back without fixing it never bounces them straight out again.
-  final _autoFixed = <LocationIssue>{};
   bool _todayEarningsLoading = true;
   String? _lastActiveBookingId;
+  ProviderVehicle? _vehicle;
+  List<ProviderBooking>? _recentTrips;
+
+  /// The car shown on the offline home: the first active one.
+  Future<void> _loadVehicle() async {
+    final token = widget.authController.state.accessToken;
+    if (token == null) return;
+    try {
+      final vehicles = await widget.authApi.listVehicles(accessToken: token);
+      if (!mounted || vehicles.isEmpty) return;
+      setState(
+        () => _vehicle = vehicles.firstWhere(
+          (v) => v.isActive,
+          orElse: () => vehicles.first,
+        ),
+      );
+    } catch (_) {
+      // The card is decoration; the home works without it.
+    }
+  }
+
+  Future<void> _loadRecentTrips() async {
+    try {
+      final trips = await widget.services.trips.listHistory();
+      if (!mounted) return;
+      setState(() => _recentTrips = trips.take(2).toList());
+    } catch (_) {
+      if (mounted) setState(() => _recentTrips = const []);
+    }
+  }
+
+  void _openTrip(ProviderBooking trip) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => TripDetailScreen(trip: trip, api: widget.services.trips),
+    ),
+  );
+
+  Future<void> _openVehicle(ProviderVehicle vehicle) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (routeContext) => VehicleDetailScreen(
+          vehicle: vehicle,
+          api: widget.services.onboarding,
+          onContactSupport: () => Navigator.of(routeContext).push(
+            MaterialPageRoute(
+              builder: (_) => HelpScreen(api: widget.services.support),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The photo may have changed.
+    if (mounted) _loadVehicle();
+  }
 
   void _openNotifications() => Navigator.of(context).push(
     MaterialPageRoute(
@@ -97,36 +189,31 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     widget.controller.initialize();
     widget.controller.onWentOnline = _promptFuelPrice;
     _loadTodayEarnings();
+    _loadRank();
+    _loadVehicle();
+    _loadRecentTrips();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLocation());
   }
 
-  /// Rechecks location and, the first time each problem is seen, takes the
-  /// driver straight to the screen that fixes it.
-  Future<void> _checkLocation({bool auto = true}) async {
-    var issue = await _locationGate.check();
-    while (mounted && auto && issue != LocationIssue.none) {
-      if (!_autoFixed.add(issue)) break;
+  // Keep Home visible until the driver chooses Allow or Turn on.
+  Future<void> _checkLocation() async {
+    final issue = await _locationGate.check();
+    if (mounted && _locationIssue != issue) {
       setState(() => _locationIssue = issue);
-      await _locationGate.fix(issue);
-      // Settings screens return when the driver comes back (handled on
-      // resume); the permission dialog returns its answer right here.
-      if (issue != LocationIssue.permissionDenied) return;
-      issue = await _locationGate.check();
     }
-    if (mounted) setState(() => _locationIssue = issue);
   }
 
   Future<void> _fixLocation() async {
     await _locationGate.fix(_locationIssue);
-    if (_locationIssue == LocationIssue.permissionDenied) {
-      await _checkLocation(auto: false);
-    }
+    if (mounted) await _checkLocation();
   }
 
   void _observeTripCompletion() {
     final activeId = widget.controller.state.activeBooking?.id;
     if (_lastActiveBookingId != null && activeId == null) {
       _loadTodayEarnings(silent: true);
+      _loadRank();
+      _loadRecentTrips();
     }
     _lastActiveBookingId = activeId;
   }
@@ -164,7 +251,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
   Future<void> _refreshHome() async {
     await Future.wait([
       widget.controller.refreshBookings(),
+      _loadRank(force: true),
       _loadTodayEarnings(silent: true),
+      _loadVehicle(),
+      _loadRecentTrips(),
     ]);
   }
 
@@ -174,6 +264,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       _direction = index > _tab ? 1 : -1;
       _tab = index;
     });
+    if (index == 0) _loadRank();
     if (index == 1) _trips.currentState?.reload();
     if (!KarryamMotion.reduced(context)) _transition.forward(from: 0);
   }
@@ -196,6 +287,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
     // the app is in the background; reconcile as soon as it comes back.
     if (state == AppLifecycleState.resumed) {
       widget.controller.resync();
+      _loadRank();
       _checkLocation();
     }
   }
@@ -237,6 +329,7 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
       ProviderActiveTripScreen(
         controller: widget.controller,
         booking: active,
+        location: _driverLocation,
         onSos: () => showSosSheet(
           context,
           api: widget.services.support,
@@ -271,6 +364,9 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                 controller: widget.controller,
                 authController: widget.authController,
                 onOpenNotifications: _openNotifications,
+                onOpenProfile: () => _selectTab(3),
+                referralRank: _rank,
+                onOpenReferrals: _openReferrals,
                 todayEarningsKobo: _todayEarningsKobo,
                 todayEarningsLoading: _todayEarningsLoading,
                 onOpenEarnings: () => _selectTab(2),
@@ -280,6 +376,10 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
                 locationIssue: _locationIssue,
                 location: _driverLocation,
                 onFixLocation: _fixLocation,
+                vehicle: _vehicle,
+                recentTrips: _recentTrips,
+                onOpenTrip: _openTrip,
+                onOpenVehicle: _openVehicle,
               ),
             ),
             TripsScreen(key: _trips, api: widget.services.trips),
@@ -297,16 +397,28 @@ class _ProviderHomeScreenState extends State<ProviderHomeScreen>
           ],
         ),
       ),
-      bottomNavigationBar: KarryamNavBar(
-        selectedIndex: _tab,
-        onSelected: _selectTab,
-        items: const [
-          KarryamNavItem(art: KarryamNavArt.home, label: 'Home'),
-          KarryamNavItem(art: KarryamNavArt.taxi, label: 'Trips'),
-          KarryamNavItem(art: KarryamNavArt.wallet, label: 'Earnings'),
-          KarryamNavItem(art: KarryamNavArt.driver, label: 'Profile'),
-        ],
-      ),
+      // An offer fills the home screen; the tabs come back once it's answered.
+      bottomNavigationBar:
+          _tab == 0 && widget.controller.state.offers.isNotEmpty
+          ? null
+          : KarryamNavBar(
+              selectedIndex: _tab,
+              onSelected: _selectTab,
+              items: [
+                const KarryamNavItem(art: KarryamNavArt.home, label: 'Home'),
+                const KarryamNavItem(art: KarryamNavArt.taxi, label: 'Trips'),
+                const KarryamNavItem(
+                  art: KarryamNavArt.wallet,
+                  label: 'Earnings',
+                ),
+                KarryamNavItem(
+                  art: KarryamNavArt.driver,
+                  label: 'Profile',
+                  photoUrl:
+                      widget.authController.state.provider?.profilePhotoUrl,
+                ),
+              ],
+            ),
     ),
   );
 }

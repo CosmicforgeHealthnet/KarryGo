@@ -4,9 +4,7 @@ import '../motion/karryam_motion.dart';
 
 /// Semantic production tokens for the taxi-provider app.
 ///
-/// Charcoal, green and yellow with glass surfaces. Screens ask for a
-/// canvas, a glass surface or an accent instead of choosing literal swatches,
-/// so daylight and after-hours modes stay in lockstep.
+/// Charcoal and Aurora Teal, with translucent panels over the map.
 @immutable
 class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
   const KarryamDesignTokens({
@@ -42,14 +40,14 @@ class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
     canvas: Color(0xFFF2F2EF),
     surface: Color(0xFFFFFFFF),
     surfaceRaised: Color(0xFFFFFFFF),
-    primary: Color(0xFF00C2A8),
+    primary: Color(0xFF00A38D),
     onPrimary: Color(0xFF0B1F44),
-    accent: Color(0xFF00C2A8),
+    accent: Color(0xFF00A38D),
     onAccent: Color(0xFF0B1F44),
     textPrimary: Color(0xFF1F1F1F),
     textSecondary: Color(0xFF6B6B6B),
     border: Color(0x14000000),
-    accentSurface: Color(0x2400C2A8),
+    accentSurface: Color(0x2400A38D),
     accentText: Color(0xFF006B5C),
     danger: Color(0xFFD93F3F),
     dangerSurface: Color(0x1FD93F3F),
@@ -62,35 +60,35 @@ class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
     glassBorder: Color(0xB3FFFFFF),
     highlight: Color(0xFFF6C731),
     onHighlight: Color(0xFF1F1F1F),
-    glow: Color(0xFF00C2A8),
+    glow: Color(0xFF00A38D),
   );
 
   factory KarryamDesignTokens.dark() => const KarryamDesignTokens(
     brightness: Brightness.dark,
-    canvas: Color(0xFF262626),
-    surface: Color(0xFF383838),
-    surfaceRaised: Color(0xFF434343),
-    primary: Color(0xFF00C2A8),
+    canvas: Color(0xFF1A1A1A),
+    surface: Color(0xFF262626),
+    surfaceRaised: Color(0xFF303030),
+    primary: Color(0xFF00A38D),
     onPrimary: Color(0xFF0B1F44),
-    accent: Color(0xFF00C2A8),
+    accent: Color(0xFF00A38D),
     onAccent: Color(0xFF0B1F44),
     textPrimary: Color(0xFFFFFFFF),
     textSecondary: Color(0xFFA8A8A8),
     border: Color(0x1FFFFFFF),
-    accentSurface: Color(0x2900C2A8),
+    accentSurface: Color(0x2900A38D),
     accentText: Color(0xFF99E7DC),
     danger: Color(0xFFFF6B6B),
     dangerSurface: Color(0x29FF6B6B),
     warning: Color(0xFFF6C731),
     warningSurface: Color(0x29F6C731),
-    mapOverlay: Color(0xFA333333),
+    mapOverlay: Color(0xFA222222),
     shadow: Color(0x66000000),
     glassFill: Color(0x14FFFFFF),
     glassFillStrong: Color(0x24FFFFFF),
     glassBorder: Color(0x1FFFFFFF),
     highlight: Color(0xFFF6C731),
     onHighlight: Color(0xFF1F1F1F),
-    glow: Color(0xFF00C2A8),
+    glow: Color(0xFF00A38D),
   );
 
   static KarryamDesignTokens of(BuildContext context) =>
@@ -140,10 +138,10 @@ class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
   // actions as wide rounded slabs, chips as small tabs.
   double get radiusChip => 8;
   double get radiusSmall => 14;
-  double get radiusAction => 20;
-  double get radiusCard => 24;
+  double get radiusAction => 17;
+  double get radiusCard => 20;
   double get radiusLarge => 28;
-  double get radiusSheet => 32;
+  double get radiusSheet => 28;
   double get actionHeight => 56;
 
   Duration get motionQuick => const Duration(milliseconds: 220);
@@ -182,7 +180,7 @@ class KarryamDesignTokens extends ThemeExtension<KarryamDesignTokens> {
   }
 
   LinearGradient get brandGradient => const LinearGradient(
-    colors: [Color(0xFF2E2E2E), Color(0xFF434343)],
+    colors: [Color(0xFF1F1F1F), Color(0xFF303030)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -284,14 +282,15 @@ class KarryamColors {
   final KarryamDesignTokens _tokens;
   final bool dark;
 
-  /// Near-black charcoal, for text and marks on light or yellow surfaces.
+  /// Charcoal ink for type on light surfaces.
   static const ink = Color(0xFF1F1F1F);
 
   /// The brand teal (the original Karryam accent): go online, accept, progress.
-  static const teal = Color(0xFF00C2A8);
+  static const teal = Color(0xFF00A38D);
 
-  /// The brand yellow: plates, ratings, "on trip".
-  static const yellow = Color(0xFFF6C731);
+  /// Amber is reserved for time-sensitive warnings.
+  static const yellow = Color(0xFFFFC21A);
+  static const emergency = Color(0xFFD91F38);
   Color get primary => _tokens.primary;
   Color get onPrimary => _tokens.onPrimary;
   Color get surface => _tokens.canvas;
@@ -332,6 +331,12 @@ ThemeData karryamTheme(Brightness brightness) {
             ? KarryamColors.ink
             : Colors.white,
         outline: tokens.border,
+        outlineVariant: tokens.border,
+        onSurfaceVariant: tokens.textSecondary,
+        surfaceContainer: tokens.surface,
+        surfaceContainerHigh: tokens.surfaceRaised,
+        secondaryContainer: tokens.accent,
+        onSecondaryContainer: tokens.onAccent,
       );
 
   const textTheme = TextTheme(
@@ -351,16 +356,16 @@ ThemeData karryamTheme(Brightness brightness) {
     ),
     headlineMedium: TextStyle(
       fontFamily: 'PlusJakartaSans',
-      fontSize: 24,
+      fontSize: 26,
       height: 1.2,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w700,
       letterSpacing: -0.4,
     ),
     headlineSmall: TextStyle(
       fontFamily: 'PlusJakartaSans',
-      fontSize: 22,
+      fontSize: 23,
       height: 1.2,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w700,
       letterSpacing: -0.3,
     ),
     titleLarge: TextStyle(
@@ -390,8 +395,8 @@ ThemeData karryamTheme(Brightness brightness) {
     ),
     labelLarge: TextStyle(
       fontFamily: 'PlusJakartaSans',
-      fontSize: 15,
-      fontWeight: FontWeight.w600,
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
     ),
     labelMedium: TextStyle(
       fontFamily: 'PlusJakartaSans',
@@ -502,7 +507,8 @@ ThemeData karryamTheme(Brightness brightness) {
       modalBackgroundColor: tokens.surface,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      dragHandleColor: tokens.border,
+      dragHandleColor: tokens.textSecondary,
+      dragHandleSize: const Size(44, 5),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(tokens.radiusSheet),

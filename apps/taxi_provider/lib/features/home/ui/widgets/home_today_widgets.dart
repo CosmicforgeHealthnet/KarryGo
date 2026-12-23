@@ -100,10 +100,14 @@ class HomeGreeting extends StatelessWidget {
 class HomeTodayStats extends StatelessWidget {
   const HomeTodayStats({
     super.key,
+    this.onOpenTrips,
+    this.onOpenEarnings,
     required this.insights,
     required this.loading,
   });
 
+  final VoidCallback? onOpenTrips;
+  final VoidCallback? onOpenEarnings;
   final EarningsInsights? insights;
   final bool loading;
 
@@ -114,8 +118,9 @@ class HomeTodayStats extends StatelessWidget {
     final perHour = data?.earningsPerOnlineHourKobo;
     final tiles = [
       _StatTile(
-        icon: Icons.route_rounded,
-        iconColor: tokens.accent,
+        icon: Icons.directions_car_outlined,
+        iconColor: tokens.textPrimary,
+        onTap: onOpenTrips,
         label: 'Trips',
         loading: loading,
         value: data == null
@@ -127,8 +132,9 @@ class HomeTodayStats extends StatelessWidget {
               ),
       ),
       _StatTile(
-        icon: Icons.timer_outlined,
-        iconColor: tokens.highlight,
+        icon: Icons.schedule_rounded,
+        iconColor: tokens.accent,
+        onTap: onOpenEarnings,
         label: 'Online',
         loading: loading,
         value: data == null
@@ -141,8 +147,9 @@ class HomeTodayStats extends StatelessWidget {
               ),
       ),
       _StatTile(
-        icon: Icons.speed_rounded,
-        iconColor: tokens.warning,
+        icon: Icons.bar_chart_rounded,
+        iconColor: tokens.accent,
+        onTap: onOpenEarnings,
         label: 'Per hour',
         loading: loading,
         value: data == null
@@ -179,6 +186,7 @@ class _StatTile extends StatelessWidget {
   const _StatTile({
     required this.icon,
     required this.iconColor,
+    required this.onTap,
     required this.label,
     required this.loading,
     required this.value,
@@ -186,6 +194,7 @@ class _StatTile extends StatelessWidget {
 
   final IconData icon;
   final Color iconColor;
+  final VoidCallback? onTap;
   final String label;
   final bool loading;
   final Widget? value;
@@ -193,53 +202,54 @@ class _StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-      decoration: BoxDecoration(
-        color: tokens.glassFill,
+    return Material(
+      color: tokens.glassFill,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tokens.glassBorder),
+        side: BorderSide(color: tokens.glassBorder),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          child: Column(
             children: [
-              Icon(icon, size: 15, color: iconColor),
-              const SizedBox(width: 5),
-              Flexible(
+              Icon(icon, size: 24, color: iconColor),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: AnimatedSwitcher(
+                  duration: KarryamMotion.of(context, KarryamMotion.standard),
+                  transitionBuilder: KarryamMotion.fadeThrough,
+                  child: loading
+                      ? const KarryamShimmer(
+                          child: KarryamSkeleton(
+                            width: 44,
+                            height: 18,
+                            radius: 6,
+                          ),
+                        )
+                      : value ??
+                            Text(
+                              '—',
+                              style: HomeTodayStats._valueStyle(context),
+                            ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
                 child: Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(
                     context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+                  ).textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          AnimatedSwitcher(
-            duration: KarryamMotion.of(context, KarryamMotion.standard),
-            transitionBuilder: KarryamMotion.fadeThrough,
-            layoutBuilder: KarryamMotion.topLayout,
-            child: loading
-                ? const Padding(
-                    key: ValueKey('loading'),
-                    padding: EdgeInsets.symmetric(vertical: 4),
-                    child: KarryamShimmer(
-                      child: KarryamSkeleton(width: 44, height: 14, radius: 6),
-                    ),
-                  )
-                : KeyedSubtree(
-                    key: const ValueKey('value'),
-                    child:
-                        value ??
-                        Text('—', style: HomeTodayStats._valueStyle(context)),
-                  ),
-          ),
-        ],
+        ),
       ),
     );
   }

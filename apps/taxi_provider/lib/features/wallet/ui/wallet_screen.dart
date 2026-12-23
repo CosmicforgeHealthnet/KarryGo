@@ -1,15 +1,19 @@
 import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart';
 import 'package:flutter/material.dart';
 
-import '../../../core/format/money_format.dart';
-import '../../../core/theme/karryam_theme.dart';
 import '../../../core/motion/karryam_motion.dart';
-import '../../../core/widgets/karryam_ui.dart';
+import '../../../core/theme/karryam_theme.dart';
+import '../../../core/widgets/karryam_icons.dart';
+import '../../../core/widgets/karryam_kit.dart';
+import '../../../core/widgets/karryam_ui.dart'
+    show KarryamPlaceholder, humanize, showApiError;
+import '../../../core/widgets/trip_action_sheet.dart';
+import '../../trips/ui/trips_screen.dart' show tripFare, tripWhen;
 import '../data/wallet_api.dart';
 import 'add_bank_account_screen.dart';
 import 'withdraw_screen.dart';
 
-/// Wallet: balance, payout accounts and withdrawals.
+/// Wallet: balance, payout accounts and recent activity.
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key, required this.api});
   final WalletApi api;
@@ -21,6 +25,11 @@ class WalletScreen extends StatefulWidget {
 class _WalletScreenState extends State<WalletScreen> {
   WalletBalance? _balance;
   List<BankAccount>? _accounts;
+
+  /// Null while loading, or when the history could not be read: the
+  /// balance and accounts are what the screen is for, so a history failure
+  /// hides that section rather than the whole wallet.
+  List<WalletTransaction>? _activity;
   String? _error;
 
   @override
@@ -44,6 +53,12 @@ class _WalletScreenState extends State<WalletScreen> {
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+    try {
+      final activity = await widget.api.transactions();
+      if (mounted) setState(() => _activity = activity);
+    } on ApiException {
+      // Keeps the wallet usable; the section simply stays hidden.
+    }
   }
 
   Future<void> _open(Widget screen) async {
@@ -53,22 +68,38 @@ class _WalletScreenState extends State<WalletScreen> {
     if (changed == true) _load();
   }
 
+  Future<void> _accountActions(BankAccount account) async {
+    final choice = await showKarryamChoice<String>(
+      context,
+      title: account.masked,
+      options: [if (!account.isDefault) 'default', 'remove'],
+      label: (o) => o == 'default' ? 'Make default' : 'Remove account',
+      icon: (o) => o == 'default' ? KarryamIcons.check : KarryamIcons.x,
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'default') {
+      await _makeDefault(account);
+    } else {
+      await _remove(account);
+    }
+  }
+
   Future<void> _remove(BankAccount account) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Remove this account?'),
-        content: Text(account.masked),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Remove'),
-          ),
-        ],
+    final tokens = KarryamDesignTokens.of(context);
+    final ok = await showTripActionSheet<bool>(
+      context,
+      (c) => TripActionSheet(
+        icon: KarryamIcons.bank,
+        iconColor: tokens.danger,
+        title: 'Remove this account?',
+        description: account.masked,
+        action: 'Remove',
+        onAction: () => Navigator.pop(c, true),
+        secondary: KarryamAction(
+          'Cancel',
+          kind: KarryamButtonKind.soft,
+          onPressed: () => Navigator.pop(c, false),
+        ),
       ),
     );
     if (ok != true) return;
@@ -91,147 +122,258 @@ class _WalletScreenState extends State<WalletScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KarryamColors.of(context);
+    final tokens = KarryamDesignTokens.of(context);
+    final safe = MediaQuery.paddingOf(context);
     final balance = _balance;
     final accounts = _accounts;
-    return KarryamPage(
-      title: 'Wallet',
-      subtitle: 'Your earnings and payouts',
-      body: _error != null && balance == null
-          ? KarryamPlaceholder.error(message: _error!, onRetry: _load)
-          : balance == null || accounts == null
-          ? const KarryamPlaceholder.loading()
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  _BalanceCard(
-                    availableKobo: balance.availableKobo,
-                    pendingKobo: balance.pendingKobo,
-                    // Withdrawing needs both money and somewhere to send it.
-                    // Opening the form with no account only to reject it at
-                    // the end wastes the driver's time, so the reason is said
-                    // up front instead.
-                    disabledReason: balance.availableKobo <= 0
-                        ? 'Earnings appear here once a trip is settled.'
-                        : accounts.isEmpty
-                        ? 'Add a payout account to withdraw.'
-                        : null,
-                    onWithdraw: () => _open(
-                      WithdrawScreen(
-                        api: widget.api,
-                        availableKobo: balance.availableKobo,
-                        accounts: accounts,
-                      ),
-                    ),
-                  ),
-                  const KarryamSectionTitle('Payout accounts'),
-                  if (accounts.isEmpty)
-                    KarryamPanel(
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.account_balance_outlined,
-                            color: colors.textMuted,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Add a bank account to withdraw your earnings.',
-                              style: TextStyle(color: colors.textMuted),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  for (final account in accounts)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: KarryamPanel(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: colors.primaryTint,
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                              child: Icon(
-                                Icons.account_balance_outlined,
-                                size: 19,
-                                color: colors.primary,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    account.masked,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Text(
-                                    account.accountName,
-                                    style: TextStyle(
-                                      color: colors.textMuted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (account.isDefault)
-                              const KarryamChip(
-                                'Default',
-                                tone: KarryamTone.good,
-                              ),
-                            PopupMenuButton<String>(
-                              onSelected: (v) => v == 'default'
-                                  ? _makeDefault(account)
-                                  : _remove(account),
-                              itemBuilder: (_) => [
-                                if (!account.isDefault)
-                                  const PopupMenuItem(
-                                    value: 'default',
-                                    child: Text('Make default'),
-                                  ),
-                                const PopupMenuItem(
-                                  value: 'remove',
-                                  child: Text('Remove'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        _open(AddBankAccountScreen(api: widget.api)),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add bank account'),
-                  ),
-                ],
+    final activity = _activity;
+    final Widget body;
+    if (_error != null && balance == null) {
+      body = KarryamPlaceholder.error(message: _error!, onRetry: _load);
+    } else if (balance == null || accounts == null) {
+      body = const KarryamPlaceholder.loading();
+    } else {
+      body = RefreshIndicator(
+        color: tokens.accent,
+        onRefresh: _load,
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            _BalanceCard(
+              availableKobo: balance.availableKobo,
+              pendingKobo: balance.pendingKobo,
+              // Withdrawing needs both money and somewhere to send it, so
+              // the reason is said up front instead of at the end.
+              disabledReason: balance.availableKobo <= 0
+                  ? 'Earnings appear here once a trip is settled.'
+                  : accounts.isEmpty
+                  ? 'Add a payout account to withdraw.'
+                  : null,
+              onWithdraw: () => _open(
+                WithdrawScreen(
+                  api: widget.api,
+                  availableKobo: balance.availableKobo,
+                  accounts: accounts,
+                ),
               ),
             ),
+            _title(context, 'Payout accounts'),
+            if (accounts.isEmpty)
+              Padding(
+                padding: EdgeInsets.only(top: 12.kp),
+                child: KarryamCard(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 20.kp,
+                    vertical: 18.kp,
+                  ),
+                  child: Row(
+                    children: [
+                      KarryamIconTile(
+                        size: 52,
+                        radius: 16,
+                        child: KarryamIcon(
+                          KarryamIcons.bank,
+                          size: 26.kp,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                      SizedBox(width: 16.kp),
+                      Expanded(
+                        child: Text(
+                          'Add a bank account to withdraw your earnings.',
+                          style: KarryamType.size(
+                            17,
+                            color: tokens.textSecondary,
+                          ).copyWith(height: 1.4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            for (final account in accounts)
+              Padding(
+                padding: EdgeInsets.only(top: 12.kp),
+                child: _AccountCard(
+                  account: account,
+                  onMore: () => _accountActions(account),
+                ),
+              ),
+            SizedBox(height: 14.kp),
+            KarryamAction(
+              'Add bank account',
+              kind: KarryamButtonKind.ghost,
+              icon: KarryamIcons.plus,
+              height: 62,
+              onPressed: () => _open(AddBankAccountScreen(api: widget.api)),
+            ),
+            if (activity != null && activity.isNotEmpty) ...[
+              _title(context, 'Recent activity'),
+              SizedBox(height: 12.kp),
+              KarryamListRows([
+                for (final item in activity) _activityRow(tokens, item),
+              ], rowPadding: 14),
+            ],
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      backgroundColor: tokens.canvas,
+      body: Padding(
+        padding: EdgeInsets.fromLTRB(28.kp, safe.top + 20.kp, 28.kp, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const KarryamHeader(
+              'Wallet',
+              subtitle: 'Your earnings and payouts',
+            ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: safe.bottom),
+                child: body,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _title(BuildContext context, String text) => Padding(
+    padding: EdgeInsets.only(top: 28.kp),
+    child: Text(
+      text,
+      style: KarryamType.h3(
+        KarryamDesignTokens.of(context).textPrimary,
+      ).copyWith(fontSize: 22.kp),
+    ),
+  );
+
+  KarryamRowData _activityRow(
+    KarryamDesignTokens tokens,
+    WalletTransaction item,
+  ) {
+    final (
+      KarryamIconData icon,
+      Color? iconColor,
+      String title,
+    ) = switch (item.type) {
+      'job_settlement' || 'managed_work_settlement' => (
+        KarryamIcons.car,
+        tokens.accent,
+        'Trip earnings',
+      ),
+      'withdrawal_reserved' ||
+      'withdrawal_paid' => (KarryamIcons.bank, null, 'Payout to your bank'),
+      'withdrawal_reversed' ||
+      'withdrawal_cancelled' => (KarryamIcons.bank, null, 'Payout returned'),
+      _ => (
+        item.credit ? KarryamIcons.plus : KarryamIcons.bank,
+        null,
+        humanize(item.type),
+      ),
+    };
+    final amount = tripFare(item.amountKobo);
+    return KarryamRowData(
+      icon: icon,
+      iconColor: iconColor,
+      title: title,
+      subtitle: tripWhen(item.createdAt),
+      trailing: Text(
+        item.credit ? '+ $amount' : '− $amount',
+        style: KarryamType.size(
+          19,
+          weight: FontWeight.w600,
+          color: item.credit ? tokens.accentText : tokens.textPrimary,
+        ),
+      ),
     );
   }
 }
 
-/// The wallet's hero card: what the driver has earned, and the one action on
-/// it.
+/// One saved payout account.
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({required this.account, required this.onMore});
+
+  final BankAccount account;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final number = account.accountNumber;
+    final tail = number.length > 4
+        ? number.substring(number.length - 4)
+        : number;
+    return KarryamCard(
+      padding: EdgeInsets.fromLTRB(20.kp, 18.kp, 8.kp, 18.kp),
+      child: Row(
+        children: [
+          KarryamIconTile(
+            size: 52,
+            radius: 16,
+            child: KarryamIcon(
+              KarryamIcons.bank,
+              size: 26.kp,
+              color: tokens.textPrimary,
+            ),
+          ),
+          SizedBox(width: 16.kp),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        account.bankName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: KarryamType.size(
+                          19,
+                          weight: FontWeight.w600,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (account.isDefault) ...[
+                      SizedBox(width: 10.kp),
+                      const KarryamTag('Default'),
+                    ],
+                  ],
+                ),
+                SizedBox(height: 4.kp),
+                Text(
+                  '•••• $tail · ${account.accountName}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: KarryamType.size(16, color: tokens.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Account options',
+            onPressed: onMore,
+            icon: KarryamIcon(
+              KarryamIcons.dots,
+              size: 24.kp,
+              color: tokens.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The wallet's hero card: what the driver can withdraw, and the action.
 ///
-/// It stays on the brand gradient in both themes. That is deliberate rather
-/// than an oversight: it is the one surface on the screen that should read as
-/// a balance rather than as another list row, and inverting it in light mode
-/// would leave the screen with no focal point. Everything around it is themed.
+/// It keeps its charcoal gradient in both themes: it is the one surface on the
+/// screen that should read as a balance rather than another row.
 class _BalanceCard extends StatelessWidget {
   const _BalanceCard({
     required this.availableKobo,
@@ -247,113 +389,131 @@ class _BalanceCard extends StatelessWidget {
   final String? disabledReason;
   final VoidCallback onWithdraw;
 
+  static const _muted = Color(0xFFA8A8A8);
+
   @override
   Widget build(BuildContext context) {
-    const faint = Color(0xFFB5B5B5);
     return Container(
-      padding: const EdgeInsets.all(22),
+      margin: EdgeInsets.only(top: 24.kp),
       decoration: BoxDecoration(
-        gradient: KarryamColors.of(context).radialBlue,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: KarryamColors.ink.withValues(alpha: .22),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(30.kp),
+        border: Border.all(color: const Color(0x1FFFFFFF)),
+        gradient: const LinearGradient(
+          // 150deg, as on the board: raised into surface by 60%.
+          begin: Alignment(-.5, -.87),
+          end: Alignment(.5, .87),
+          colors: [Color(0xFF303030), Color(0xFF262626)],
+          stops: [0, .6],
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 17,
-                color: KarryamColors.teal,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'AVAILABLE TO WITHDRAW',
-                style: TextStyle(
-                  color: faint,
-                  fontSize: 11,
-                  letterSpacing: 1.4,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: KarryamCountUp(
-              value: availableKobo,
-              format: formatNaira,
-              duration: const Duration(milliseconds: 1100),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 36,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
+          Positioned(
+            right: -20.kp,
+            top: -10.kp,
+            child: Opacity(
+              opacity: .25,
+              child: CustomPaint(
+                size: Size(200.kp, 140.kp),
+                painter: const _CurvesPainter(),
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          // Pending is always shown, including at zero. Hiding it meant a
-          // driver whose fare had not settled yet saw no sign the money
-          // existed, which reads as missing earnings rather than as a wait.
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Row(
+          Padding(
+            padding: EdgeInsets.all(24.kp),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.schedule_outlined, size: 15, color: faint),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    pendingKobo > 0
-                        ? '${formatNaira(pendingKobo)} still settling'
-                        : 'Nothing pending',
-                    style: const TextStyle(color: faint, fontSize: 12.5),
+                Text(
+                  'Available to withdraw',
+                  style: KarryamType.size(17, color: _muted),
+                ),
+                SizedBox(height: 6.kp),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: KarryamCountUp(
+                    value: availableKobo,
+                    format: tripFare,
+                    duration: const Duration(milliseconds: 1100),
+                    style: KarryamType.size(
+                      48,
+                      weight: FontWeight.w700,
+                      color: Colors.white,
+                    ).copyWith(letterSpacing: -.5.kp, height: 1.2),
                   ),
                 ),
+                SizedBox(height: 8.kp),
+                // Pending is always shown, including at zero, so a fare that
+                // has not settled yet reads as a wait, not as missing money.
+                Row(
+                  children: [
+                    KarryamIcon(
+                      KarryamIcons.clock,
+                      size: 20.kp,
+                      color: KarryamColors.teal,
+                    ),
+                    SizedBox(width: 8.kp),
+                    Expanded(
+                      child: Text(
+                        pendingKobo > 0
+                            ? '${tripFare(pendingKobo)} still settling'
+                            : 'Nothing pending',
+                        style: KarryamType.size(17, color: _muted),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 20.kp),
+                KarryamAction(
+                  'Withdraw',
+                  height: 62,
+                  onPressed: disabledReason == null ? onWithdraw : null,
+                ),
+                if (disabledReason != null) ...[
+                  SizedBox(height: 10.kp),
+                  Text(
+                    disabledReason!,
+                    style: KarryamType.size(16, color: _muted),
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: disabledReason == null ? onWithdraw : null,
-              icon: const Icon(Icons.arrow_outward, size: 18),
-              label: const Text('Withdraw'),
-              style: FilledButton.styleFrom(
-                backgroundColor: KarryamColors.teal,
-                foregroundColor: KarryamColors.ink,
-                disabledBackgroundColor: Colors.white.withValues(alpha: .14),
-                disabledForegroundColor: faint,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(13),
-                ),
-              ),
-            ),
-          ),
-          if (disabledReason != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              disabledReason!,
-              style: const TextStyle(color: faint, fontSize: 12),
-            ),
-          ],
         ],
       ),
     );
   }
+}
+
+/// The five sweeping mint lines in the balance card's corner.
+class _CurvesPainter extends CustomPainter {
+  const _CurvesPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 200;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2 * s
+      ..color = const Color(0xFF99E7DC);
+    for (var i = 0; i < 5; i++) {
+      final x = 22.0 * i;
+      final path = Path()
+        ..moveTo((20 + x) * s, -10 * s)
+        ..cubicTo(
+          (60 + x) * s,
+          40 * s,
+          (30 + x) * s,
+          90 * s,
+          (110 + x) * s,
+          150 * s,
+        );
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CurvesPainter old) => false;
 }

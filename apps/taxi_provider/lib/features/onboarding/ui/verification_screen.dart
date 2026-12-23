@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/karryam_theme.dart';
-import '../../../core/widgets/karryam_ui.dart';
+import '../../../core/widgets/karryam_icons.dart';
+import '../../../core/widgets/karryam_kit.dart';
+import '../../../core/widgets/karryam_ui.dart' show humanize;
 import '../../auth/models/provider_auth_models.dart';
 import '../../auth/state/provider_auth_controller.dart';
 
@@ -43,120 +45,168 @@ class _VerificationScreenState extends State<VerificationScreen> {
     'under_review',
   ].contains(status);
 
+  static bool _failed(String status) =>
+      status.contains('reject') ||
+      status.contains('fail') ||
+      status.contains('suspend') ||
+      status == 'expired';
+
+  /// The tag for one check: what the board calls Verified, In review and
+  /// Pending, with anything else spelled out.
+  static (String, KarryamChipKind) _tag(String status) {
+    if (_passed(status)) return ('Verified', KarryamChipKind.mint);
+    if (status == 'pending' || status == 'pending_review') {
+      return ('Pending', KarryamChipKind.amber);
+    }
+    if (_waiting(status)) return ('In review', KarryamChipKind.neutral);
+    if (_failed(status)) return (humanize(status), KarryamChipKind.red);
+    return (humanize(status), KarryamChipKind.neutral);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tokens = KarryamDesignTokens.of(context);
+    final safe = MediaQuery.paddingOf(context);
     return AnimatedBuilder(
       animation: widget.auth,
       builder: (context, _) {
         final p = widget.auth.state.provider;
         if (p == null) return const SizedBox.shrink();
-        final checks = <(String, String, String)>[
+        final checks = <(KarryamIconData, String, String)>[
+          (KarryamIcons.idcard, 'Identity', p.identityVerificationStatus),
+          (KarryamIcons.file, 'Documents', p.documentComplianceStatus),
+          (KarryamIcons.car, 'Vehicle', p.vehicleVerificationStatus),
           (
-            'Identity',
-            p.identityVerificationStatus,
-            'Your ID and licence are checked against your details.',
-          ),
-          (
-            'Documents',
-            p.documentComplianceStatus,
-            'Licence, ID and vehicle papers are valid and in date.',
-          ),
-          (
-            'Vehicle',
-            p.vehicleVerificationStatus,
-            'Your car is inspected and approved.',
-          ),
-          (
+            KarryamIcons.shieldcheck,
             'Vehicle status',
             p.vehicleOperationalStatus,
-            'Your car is cleared to take trips.',
           ),
         ];
-        final allPassed = checks.every((c) => _passed(c.$2));
-        return KarryamPage(
-          title: 'Verification',
-          subtitle: allPassed
-              ? 'You are cleared to drive'
-              : 'We review every new driver',
-          body: RefreshIndicator(
-            onRefresh: widget.auth.refreshProfile,
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                KarryamPanel(
-                  child: Text(
-                    allPassed
-                        ? 'All checks passed. Go online from the home screen to start receiving trips.'
-                        : 'Our team checks your documents before you can go online. '
-                              'This usually takes one to two working days. Pull down to refresh.',
+        final allPassed = checks.every((c) => _passed(c.$3));
+        return Scaffold(
+          backgroundColor: tokens.canvas,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  color: tokens.accent,
+                  onRefresh: widget.auth.refreshProfile,
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      28.kp,
+                      safe.top + 20.kp,
+                      28.kp,
+                      24.kp,
+                    ),
+                    children: [
+                      const KarryamHeader('Verification'),
+                      SizedBox(height: 30.kp),
+                      Center(
+                        child: KarryamHalo(
+                          size: 190,
+                          child: KarryamIcon(
+                            allPassed
+                                ? KarryamIcons.shieldcheck
+                                : KarryamIcons.shieldclock,
+                            size: 66.kp,
+                            color: tokens.accent,
+                            strokeWidth: 1.8,
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 26.kp),
+                      Text(
+                        allPassed
+                            ? 'You’re cleared to drive'
+                            : 'We review every new driver',
+                        textAlign: TextAlign.center,
+                        style: KarryamType.h2(tokens.textPrimary),
+                      ),
+                      SizedBox(height: 10.kp),
+                      Text(
+                        allPassed
+                            ? 'All checks passed. Go online from the home screen to start receiving trips.'
+                            : 'Our team checks your documents before you can go online. This usually takes one to two working days.',
+                        textAlign: TextAlign.center,
+                        style: KarryamType.size(
+                          18,
+                          color: tokens.textSecondary,
+                        ).copyWith(height: 1.5),
+                      ),
+                      SizedBox(height: 26.kp),
+                      KarryamCard(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 22.kp,
+                          vertical: 2.kp,
+                        ),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < checks.length; i++)
+                              _row(tokens, checks[i], divider: i > 0),
+                          ],
+                        ),
+                      ),
+                      if (!p.isActive) ...[
+                        SizedBox(height: 14.kp),
+                        KarryamNotice(
+                          'Account ${humanize(p.accountStatus).toLowerCase()}. Contact support to find out why.',
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                for (final (label, status, help) in checks)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: KarryamPanel(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  label,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  help,
-                                  style: TextStyle(
-                                    color: KarryamColors.of(context).textMuted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          KarryamChip(
-                            humanize(status),
-                            tone: _passed(status)
-                                ? KarryamTone.good
-                                : _waiting(status)
-                                ? KarryamTone.warning
-                                : status.contains('reject') ||
-                                      status.contains('fail') ||
-                                      status.contains('suspend') ||
-                                      status == 'expired'
-                                ? KarryamTone.bad
-                                : KarryamTone.neutral,
-                          ),
-                        ],
-                      ),
-                    ),
+              ),
+              if (widget.onUpdateDetails != null)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    28.kp,
+                    4.kp,
+                    28.kp,
+                    safe.bottom + 40.kp,
                   ),
-                if (!p.isActive)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: KarryamChip(
-                      'Account ${humanize(p.accountStatus).toLowerCase()}',
-                      tone: KarryamTone.bad,
-                    ),
-                  ),
-                if (widget.onUpdateDetails != null) ...[
-                  const SizedBox(height: 16),
-                  OutlinedButton(
+                  child: KarryamAction(
+                    'Update details or documents',
+                    kind: KarryamButtonKind.outline,
                     onPressed: widget.onUpdateDetails,
-                    child: const Text('Update details or documents'),
                   ),
-                ],
-              ],
-            ),
+                ),
+            ],
           ),
         );
       },
+    );
+  }
+
+  Widget _row(
+    KarryamDesignTokens tokens,
+    (KarryamIconData, String, String) check, {
+    required bool divider,
+  }) {
+    final (icon, label, status) = check;
+    final (tag, kind) = _tag(status);
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 16.kp),
+      decoration: BoxDecoration(
+        border: divider ? Border(top: BorderSide(color: tokens.border)) : null,
+      ),
+      child: Row(
+        children: [
+          KarryamIcon(icon, size: 24.kp, color: tokens.textSecondary),
+          SizedBox(width: 16.kp),
+          Expanded(
+            child: Text(
+              label,
+              style: KarryamType.size(
+                19,
+                weight: FontWeight.w500,
+                color: tokens.textPrimary,
+              ),
+            ),
+          ),
+          KarryamTag(tag, kind: kind),
+        ],
+      ),
     );
   }
 }

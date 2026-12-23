@@ -110,7 +110,7 @@ void main() {
   });
 
   test('axis steps are round and always cover the tallest bar', () {
-    expect(earningsAxisTicks(1240000), [0, 500000, 1000000, 1500000]);
+    expect(earningsAxisTicks(1240000), [0, 750000, 1500000]);
     for (final max in [0, 1, 29999, 30000, 123456, 999900, 7654321, 90000000]) {
       final ticks = earningsAxisTicks(max);
       expect(ticks.last, greaterThanOrEqualTo(max));
@@ -144,10 +144,7 @@ void main() {
       host(Center(child: EarningsChart(series: series)), scale: 1.5),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.text('Best day: Wed 16 Dec · ₦1,500.00 · 1 trip'),
-      findsOneWidget,
-    );
+    expect(find.text('Best day: Wed 16 Dec · ₦1,500 · 1 trip'), findsOneWidget);
     final plot = tester.getRect(
       find.descendant(
         of: find.byType(EarningsChart),
@@ -159,14 +156,14 @@ void main() {
     final first = Offset(plot.left + 56, plot.center.dy);
     await tester.tapAt(first);
     await tester.pump();
-    expect(find.text('Thu 10 Dec · ₦400.00 · 1 trip'), findsOneWidget);
+    expect(find.text('Thu 10 Dec · ₦400 · 1 trip'), findsOneWidget);
     await tester.tapAt(first);
     await tester.pump();
     expect(find.textContaining('Best day'), findsOneWidget);
     // Sliding to the far end lands on today, never past it.
     await tester.dragFrom(first, Offset(plot.width, 0));
     await tester.pump();
-    expect(find.text('Wed 16 Dec · ₦1,500.00 · 1 trip'), findsOneWidget);
+    expect(find.text('Wed 16 Dec · ₦1,500 · 1 trip'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

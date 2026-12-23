@@ -22,7 +22,7 @@ class _DriverStateArtState extends State<DriverStateArt>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (!KarryamMotion.ambient(context)) {
       _motion.stop();
       _motion.value = .5;
     } else {

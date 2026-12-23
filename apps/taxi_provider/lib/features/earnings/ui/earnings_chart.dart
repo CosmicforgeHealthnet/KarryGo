@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/format/money_format.dart';
 import '../../../core/motion/karryam_motion.dart';
 import '../../../core/theme/karryam_theme.dart';
-import '../../../core/widgets/karryam_ui.dart';
-import '../../home/ui/widgets/home_today_widgets.dart' show formatNairaCompact;
+import '../../../core/widgets/karryam_kit.dart';
 import '../models/earnings_series.dart';
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -20,30 +19,48 @@ String _hour(int hour) {
   return '$h${hour % 24 < 12 ? 'am' : 'pm'}';
 }
 
-/// Even, round axis steps (in kobo) that cover [maxKobo]: 0, 5k, 10k, 15k.
+/// Three axis lines (in kobo): zero, a round half-way step, and the top,
+/// e.g. 0, 2.5k, 5k. The top always covers [maxKobo].
 List<int> earningsAxisTicks(int maxKobo) {
-  final maxNaira = math.max(maxKobo / 100, 300);
-  final rough = maxNaira / 3;
+  final half = math.max(maxKobo / 100, 300) / 2;
   final magnitude = math
-      .pow(10, (math.log(rough) / math.ln10).floor())
+      .pow(10, (math.log(half) / math.ln10).floor())
       .toDouble();
   final step = [
     1,
+    1.5,
     2,
     2.5,
+    3,
+    4,
     5,
+    7.5,
     10,
-  ].map((m) => m * magnitude).firstWhere((s) => s >= rough * .999);
-  final count = (maxNaira / step - .001).ceil();
-  return [for (var i = 0; i <= count; i++) (i * step * 100).round()];
+  ].map((m) => m * magnitude).firstWhere((s) => s >= half * .999);
+  return [0, (step * 100).round(), (step * 200).round()];
 }
+
+/// "₦0", "₦2.5k", "₦15k", "₦1.2m".
+String _axisLabel(int kobo) {
+  final naira = kobo / 100;
+  String trim(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  if (naira >= 1000000) return '₦${trim(naira / 1000000)}m';
+  if (naira >= 1000) return '₦${trim(naira / 1000)}k';
+  return '₦${naira.toStringAsFixed(0)}';
+}
+
+String _naira(int kobo) => formatNaira(kobo).replaceFirst(RegExp(r'\.00$'), '');
 
 /// Earnings over the chosen period as bars. Tap a bar, or slide along them,
 /// to read one hour or day; tap it again to let go.
 class EarningsChart extends StatefulWidget {
-  const EarningsChart({super.key, required this.series});
+  const EarningsChart({super.key, required this.series, this.short = false});
 
   final EarningsSeries series;
+
+  /// A lower plot, used when there are many stats to fit below.
+  final bool short;
 
   @override
   State<EarningsChart> createState() => _EarningsChartState();
@@ -51,9 +68,10 @@ class EarningsChart extends StatefulWidget {
 
 class _EarningsChartState extends State<EarningsChart>
     with SingleTickerProviderStateMixin {
-  static const _axisWidth = 46.0;
-  static const _plotHeight = 150.0;
-  static const _labelHeight = 24.0;
+  static final _axisWidth = 56.kp;
+  static final _labelHeight = 30.kp;
+
+  /// Board pixels: 170 normally, 110 when [EarningsChart.short].
 
   late final _grow = AnimationController(
     vsync: this,
@@ -122,34 +140,43 @@ class _EarningsChartState extends State<EarningsChart>
   @override
   Widget build(BuildContext context) {
     final tokens = KarryamDesignTokens.of(context);
-    final text = Theme.of(context).textTheme;
     final series = widget.series;
     final best = series.best;
     final shown = _selected ?? best;
     final bucket = shown == null ? null : series.buckets[shown];
     final unit = series.hourly ? 'hour' : 'day';
 
-    return KarryamPanel(
+    final plotHeight = (widget.short ? 110 : 170).kp;
+    return KarryamCard(
+      padding: EdgeInsets.fromLTRB(20.kp, 24.kp, 20.kp, 18.kp),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Earnings by $unit', style: text.titleMedium),
-          SizedBox(height: tokens.space4),
+          Text(
+            'Earnings by $unit',
+            style: KarryamType.size(
+              21,
+              weight: FontWeight.w600,
+              color: tokens.textPrimary,
+            ),
+          ),
+          SizedBox(height: 6.kp),
           // One line that always reads out a bar: the best one until the
           // driver picks another.
           Text(
             bucket == null
                 ? 'No completed trips in this period yet.'
                 : '${_selected == null ? 'Best $unit: ' : ''}${_name(bucket)}'
-                      ' · ${formatNaira(bucket.earnedKobo)}'
+                      ' · ${_naira(bucket.earnedKobo)}'
                       ' · ${_trips(bucket.trips)}',
-            style: text.bodySmall?.copyWith(
+            style: KarryamType.size(
+              16,
               color: _selected == null
                   ? tokens.textSecondary
                   : tokens.textPrimary,
             ),
           ),
-          SizedBox(height: tokens.space16),
+          SizedBox(height: 20.kp),
           LayoutBuilder(
             builder: (context, box) => Semantics(
               container: true,
@@ -170,7 +197,7 @@ class _EarningsChartState extends State<EarningsChart>
                 child: AnimatedBuilder(
                   animation: _grow,
                   builder: (context, _) => CustomPaint(
-                    size: Size(box.maxWidth, _plotHeight + _labelHeight),
+                    size: Size(box.maxWidth, plotHeight + _labelHeight),
                     painter: _BarsPainter(
                       values: [for (final b in series.buckets) b.earnedKobo],
                       labels: [
@@ -188,7 +215,7 @@ class _EarningsChartState extends State<EarningsChart>
                       grid: tokens.border,
                       ink: tokens.textSecondary,
                       strongInk: tokens.textPrimary,
-                      style: text.bodySmall ?? const TextStyle(fontSize: 11),
+                      style: KarryamType.size(14),
                       scaler: MediaQuery.textScalerOf(
                         context,
                       ).clamp(maxScaleFactor: 1.15),
@@ -199,11 +226,11 @@ class _EarningsChartState extends State<EarningsChart>
             ),
           ),
           if (!series.complete) ...[
-            SizedBox(height: tokens.space8),
+            SizedBox(height: 8.kp),
             Text(
               'Drawn from your latest ${EarningsSeries.historyLimit} trips, '
               'so earlier days may be missing some.',
-              style: text.bodySmall?.copyWith(color: tokens.textSecondary),
+              style: KarryamType.size(14, color: tokens.textSecondary),
             ),
           ],
         ],
@@ -242,7 +269,6 @@ class _BarsPainter extends CustomPainter {
           text: value,
           style: style.copyWith(
             color: color,
-            fontSize: 11,
             fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
           ),
         ),
@@ -253,65 +279,50 @@ class _BarsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Room for half of the top axis label.
-    const top = 8.0;
+    // As the board: bars stop 12px short of the top line.
     final bottom = size.height - labelHeight;
     final ticks = earningsAxisTicks(values.fold(0, math.max));
-    double y(num kobo) => bottom - (bottom - top) * kobo / ticks.last;
+    final top = ticks.last;
+    double y(num kobo) => bottom - (bottom - 12.kp) * kobo / top;
 
     final line = Paint()
       ..color = grid
-      ..strokeWidth = 1;
+      ..strokeWidth = 1.5.kp;
     for (final tick in ticks) {
       canvas.drawLine(
         Offset(axisWidth, y(tick)),
         Offset(size.width, y(tick)),
         line,
       );
-      final label = _text(formatNairaCompact(tick), ink);
+      final label = _text(_axisLabel(tick), ink);
       label.paint(
         canvas,
-        Offset(axisWidth - 8 - label.width, y(tick) - label.height / 2),
+        Offset(axisWidth - 10.kp - label.width, y(tick) - label.height / 2),
       );
     }
 
     final slot = (size.width - axisWidth) / values.length;
-    final width = math.min(24.0, math.max(2.0, slot - math.max(2, slot * .3)));
+    final width = math.max(4.kp, math.min(30.kp, slot * .62));
+    final radius = Radius.circular(math.min(6.kp, width / 2));
     for (var i = 0; i < values.length; i++) {
       final centre = axisWidth + slot * (i + .5);
-      if (values[i] > 0) {
-        // Bars rise one after another, left to right.
-        final delay = values.length == 1 ? 0.0 : i / (values.length - 1) * .4;
-        final t = Curves.easeOutCubic.transform(
-          ((progress - delay) / .6).clamp(0.0, 1.0),
-        );
-        final height = math.max(2.0, bottom - y(values[i])) * t;
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTWH(centre - width / 2, bottom - height, width, height),
-            topLeft: Radius.circular(math.min(4, width / 2)),
-            topRight: Radius.circular(math.min(4, width / 2)),
-          ),
-          Paint()
-            ..color = selected == null || selected == i
-                ? bar
-                : bar.withValues(alpha: .35),
-        );
-      }
-      if (selected == i) {
-        // Marks the pick even on a day with no bar.
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: Offset(centre, bottom + 3),
-              width: math.max(width, 6),
-              height: 3,
-            ),
-            const Radius.circular(2),
-          ),
-          Paint()..color = strongInk,
-        );
-      }
+      // Bars rise one after another, left to right.
+      final delay = values.length == 1 ? 0.0 : i / (values.length - 1) * .4;
+      final t = Curves.easeOutCubic.transform(
+        ((progress - delay) / .6).clamp(0.0, 1.0),
+      );
+      // Empty slots keep a 3px stub, as on the board.
+      final height = math.max(3.kp, bottom - y(values[i])) * t;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(centre - width / 2, bottom - height, width, height),
+          radius,
+        ),
+        Paint()
+          ..color = selected == null || selected == i
+              ? bar
+              : bar.withValues(alpha: .35),
+      );
       final name = labels[i];
       if (name != null) {
         final label = _text(
@@ -319,11 +330,14 @@ class _BarsPainter extends CustomPainter {
           selected == i ? strongInk : ink,
           strong: selected == i,
         );
-        final x = (centre - label.width / 2).clamp(
-          axisWidth - 8,
-          size.width - label.width,
-        );
-        label.paint(canvas, Offset(x, bottom + 8));
+        // The last of many labels hugs the right edge.
+        final x = i == values.length - 1 && values.length > 7
+            ? size.width - label.width
+            : (centre - label.width / 2).clamp(
+                axisWidth - 10.kp,
+                size.width - label.width,
+              );
+        label.paint(canvas, Offset(x, bottom + 24.kp - label.height * .8));
       }
     }
   }

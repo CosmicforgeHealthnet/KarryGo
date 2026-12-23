@@ -2,6 +2,8 @@ import '../../../../core/theme/karryam_theme.dart';
 import '../../../../core/motion/karryam_motion.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/karryam_icons.dart';
+
 import '../../models/provider_booking.dart';
 
 /// The green/orange dotted route summary shared by the offer card and the
@@ -242,8 +244,8 @@ class InlineBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            isError ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+          KarryamIcon(
+            isError ? KarryamIcons.alertc : KarryamIcons.info,
             size: 18,
             color: fg,
           ),
@@ -254,7 +256,12 @@ class InlineBanner extends StatelessWidget {
           if (onDismiss != null)
             InkWell(
               onTap: onDismiss,
-              child: Icon(Icons.close_rounded, size: 16, color: fg),
+              child: KarryamIcon(
+                KarryamIcons.x,
+                size: 16,
+                color: fg,
+                strokeWidth: 2.4,
+              ),
             ),
         ],
       ),

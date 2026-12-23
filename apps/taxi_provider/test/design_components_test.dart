@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taxi_provider/core/theme/karryam_theme.dart';
+import 'package:taxi_provider/core/widgets/karryam_icons.dart';
 import 'package:taxi_provider/core/widgets/karryam_ui.dart';
 import 'package:taxi_provider/core/widgets/nav_art.dart';
 
@@ -24,10 +25,7 @@ void main() {
           brightness,
         ),
       );
-      await tester.drag(
-        find.byIcon(Icons.keyboard_double_arrow_right_rounded),
-        const Offset(600, 0),
-      );
+      await tester.drag(find.byType(KarryamIcon).first, const Offset(600, 0));
       await tester.pump();
       expect(confirmed, 1);
       expect(tester.takeException(), isNull);
@@ -45,10 +43,7 @@ void main() {
         Brightness.dark,
       ),
     );
-    await tester.drag(
-      find.byIcon(Icons.keyboard_double_arrow_right_rounded),
-      const Offset(60, 0),
-    );
+    await tester.drag(find.byType(KarryamIcon).first, const Offset(60, 0));
     await tester.pump();
     expect(confirmed, 0);
   });
@@ -142,9 +137,23 @@ void main() {
         ),
       ),
     );
-    // Only the current tab is named; every tab keeps a full-size target.
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Trips'), findsNothing);
+    // All tabs are icon-only. The selected tab is still announced.
+    await tester.pumpAndSettle();
+    bool selected(String label) =>
+        tester
+            .widget<Semantics>(
+              find
+                  .ancestor(
+                    of: find.byTooltip(label),
+                    matching: find.byType(Semantics),
+                  )
+                  .first,
+            )
+            .properties
+            .selected ==
+        true;
+    expect(selected('Home'), isTrue);
+    expect(selected('Trips'), isFalse);
     for (final label in labels) {
       final size = tester.getSize(find.byTooltip(label));
       expect(size.width, greaterThanOrEqualTo(48));
@@ -158,7 +167,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(index, 2);
-    expect(find.text('Earnings'), findsOneWidget);
+    expect(selected('Earnings'), isTrue);
     expect(tester.takeException(), isNull);
   });
 }
