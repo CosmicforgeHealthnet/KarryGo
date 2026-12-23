@@ -103,24 +103,20 @@ Future<List<CatalogueItem>> loadShopEntries(
     final count = stock[id];
     final notCounted = untracked[id];
     var (status, tone) = shopStockStatus(count, notCounted);
-    // With several sizes, the total hides a size that is low or gone:
-    // name the worst one and colour the row by it.
-    String? sizeNote;
+    // With several sizes the total hides a size that is low or gone, so
+    // the badge warns instead; the product page has each size's count.
     final perSize = sizeStock[id] ?? const {};
     if (variants.length > 1 && perSize.isNotEmpty) {
-      final worst = perSize.entries.reduce(
-        (a, b) => a.value <= b.value ? a : b,
-      );
-      if (worst.value <= 5) {
-        final name =
-            variants
-                .where((v) => '${v['id']}' == worst.key)
-                .firstOrNull?['name'] ??
-            'One size';
-        sizeNote = worst.value == 0
-            ? '$name sold out'
-            : '$name: ${worst.value} left';
-        if (tone == EntryTone.good) tone = EntryTone.low;
+      final out = perSize.values.where((n) => n <= 0).length;
+      if (out == perSize.length) {
+        (status, tone) = ('Out of stock', EntryTone.out);
+      } else if (out > 0) {
+        (status, tone) = (
+          out == 1 ? '1 size out' : '$out sizes out',
+          EntryTone.low,
+        );
+      } else if (perSize.values.any((n) => n <= 5)) {
+        (status, tone) = ('Low stock', EntryTone.low);
       }
     }
     final category = p['category_ref']?.toString() ?? '';
@@ -142,7 +138,7 @@ Future<List<CatalogueItem>> loadShopEntries(
         mediaRef: media.isEmpty ? null : media.first.toString(),
         status: status,
         tone: tone,
-        row: {...p, 'size_count': variants.length, 'size_note': ?sizeNote},
+        row: {...p, 'size_count': variants.length},
         food: false,
       ),
     );
