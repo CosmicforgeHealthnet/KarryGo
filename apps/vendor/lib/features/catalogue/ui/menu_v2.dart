@@ -2717,9 +2717,6 @@ class _DishScreenState extends State<DishScreen> {
       for (final c in (_item['allergen_codes'] as List? ?? const []))
         _codeLabel('$c'),
     ];
-    final blue = m.dark ? const Color(0xFF8AB4F8) : const Color(0xFF2F6DB5);
-    final violet = m.dark ? const Color(0xFFC3B5F0) : const Color(0xFF6B54A8);
-    final green = m.dark ? const Color(0xFF81C995) : const Color(0xFF2E7D4F);
     final on = _available && !paused;
     return PopScope(
       canPop: false,
@@ -2913,7 +2910,7 @@ class _DishScreenState extends State<DishScreen> {
             ),
             _OptionCard(
               icon: Icons.add_circle_outline_rounded,
-              color: green,
+              color: m.teal,
               title: 'Extras',
               about: 'Sides and add-ons customers can choose.',
               addLabel: _groups.isEmpty ? 'Add extras' : 'Manage extras',
@@ -2934,7 +2931,7 @@ class _DishScreenState extends State<DishScreen> {
             ),
             _OptionCard(
               icon: Icons.eco_outlined,
-              color: violet,
+              color: m.teal,
               title: 'Dietary & allergens',
               about: 'Help customers with diets and allergies choose safely.',
               addLabel: dietary.isEmpty && allergens.isEmpty
@@ -2961,7 +2958,7 @@ class _DishScreenState extends State<DishScreen> {
             ),
             _OptionCard(
               icon: Icons.delivery_dining_outlined,
-              color: blue,
+              color: m.teal,
               title: 'Kitchen & delivery',
               about: 'How long it takes and how riders should carry it.',
               onAdd: () {},

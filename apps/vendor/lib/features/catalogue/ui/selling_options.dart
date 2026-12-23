@@ -1435,9 +1435,6 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
       if (widget.sample)
         for (final b in _breaks['sample'] ?? const <JsonObject>[]) (null, b),
     ];
-    final blue = m.dark ? const Color(0xFF8AB4F8) : const Color(0xFF2F6DB5);
-    final violet = m.dark ? const Color(0xFFC3B5F0) : const Color(0xFF6B54A8);
-    final green = m.dark ? const Color(0xFF81C995) : const Color(0xFF2E7D4F);
     final media = [
       for (final r in (widget.product['media_refs'] as List? ?? const [])) '$r',
     ];
@@ -1581,7 +1578,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                   ),
                   _OptionCard(
                     icon: Icons.local_offer_outlined,
-                    color: m.amber,
+                    color: m.teal,
                     title: 'Price breaks',
                     about: widget.sizes.isEmpty && !widget.sample
                         ? 'Put it on sale at this branch first.'
@@ -1610,7 +1607,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                   if (_freshProduct)
                     _OptionCard(
                       icon: Icons.eco_outlined,
-                      color: green,
+                      color: m.teal,
                       title: 'Customer choices',
                       about:
                           'Things customers pick, like “Cleaned or uncleaned”.',
@@ -1627,7 +1624,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                                 '${jsonObject(o)['display_name']}',
                             ].join(' · '),
                             tag: f['selection_required'] == true
-                                ? _tag(m, 'Must choose', color: green)
+                                ? _tag(m, 'Must choose', color: m.teal)
                                 : null,
                             onTap: () => _freshSheet(f),
                           ),
@@ -1636,7 +1633,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                   if (multi || _packs.isNotEmpty)
                     _OptionCard(
                       icon: Icons.inventory_2_outlined,
-                      color: violet,
+                      color: m.teal,
                       title: 'Packs',
                       about:
                           'How your sizes fit together, like “1 carton holds 12 packs”.',
@@ -1655,7 +1652,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                     ),
                   _OptionCard(
                     icon: Icons.qr_code_2_rounded,
-                    color: blue,
+                    color: m.teal,
                     title: 'Barcodes',
                     about:
                         'For your staff only, to find it fast. Customers don’t see it.',

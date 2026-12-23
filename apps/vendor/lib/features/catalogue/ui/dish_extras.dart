@@ -576,7 +576,7 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
   Widget build(BuildContext context) {
     final m = _M(context);
     final groups = _groups;
-    final green = m.dark ? const Color(0xFF81C995) : const Color(0xFF2E7D4F);
+    final accent = m.teal;
     final options = [
       for (final g in groups ?? const <JsonObject>[])
         ...(g['modifiers'] as List? ?? const []),
@@ -619,8 +619,8 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          green.withValues(alpha: m.dark ? .22 : .12),
-                          green.withValues(alpha: m.dark ? .08 : .04),
+                          accent.withValues(alpha: m.dark ? .22 : .12),
+                          accent.withValues(alpha: m.dark ? .08 : .04),
                         ],
                       ),
                       borderRadius: BorderRadius.circular(22),
@@ -636,7 +636,7 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
                           ),
                           child: Icon(
                             Icons.add_circle_outline_rounded,
-                            color: green,
+                            color: accent,
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -675,13 +675,13 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
                         width: 104,
                         height: 104,
                         decoration: BoxDecoration(
-                          color: green.withValues(alpha: m.dark ? .2 : .1),
+                          color: accent.withValues(alpha: m.dark ? .2 : .1),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           Icons.restaurant_menu_rounded,
                           size: 48,
-                          color: green,
+                          color: accent,
                         ),
                       ),
                     ),
@@ -700,16 +700,16 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
                     const SizedBox(height: 22),
                     _sheetButton(m, 'Add extras', _add),
                   ],
-                  for (final g in groups) _groupCard(m, g, green),
+                  for (final g in groups) _groupCard(m, g, accent),
                 ],
               ),
       ),
     );
   }
 
-  Widget _groupCard(_M m, JsonObject g, Color green) {
+  Widget _groupCard(_M m, JsonObject g, Color accent) {
     final required = ((g['min_select'] as num?) ?? 0) > 0;
-    final tone = required ? m.amber : green;
+    final tone = required ? m.teal : m.muted;
     final mods = [
       for (final x in (g['modifiers'] as List? ?? const [])) jsonObject(x),
     ];
