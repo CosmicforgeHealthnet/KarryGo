@@ -97,6 +97,99 @@ class HomeSample {
     ];
   }
 
+  /// Sample shop products, one in each state the product page handles:
+  /// counted, running low, out of stock, not counted, sold out, sizes.
+  static List<CatalogueItem> shop() {
+    if (mode.value == null || mode.value == HomeSampleKind.newStore) {
+      return const [];
+    }
+    JsonObject size(String name, int price, {int? count, bool out = false}) => {
+      'name': name,
+      'price': price,
+      'count': ?count,
+      'sold_out': out,
+    };
+    final products = [
+      (
+        'Coca-Cola 50cl',
+        'Drinks',
+        0,
+        'Coca-Cola',
+        [size('50cl', 40000, count: 24)],
+      ),
+      (
+        'Bottled water',
+        'Drinks',
+        0,
+        'Eva',
+        [size('75cl', 25000, count: 3), size('1.5 litre', 45000, count: 18)],
+      ),
+      ('Malt drink', 'Drinks', 0, 'Maltina', [size('33cl', 50000, count: 0)]),
+      (
+        'Indomie noodles',
+        'Groceries',
+        1,
+        'Indomie',
+        [size('Carton of 40', 850000)],
+      ),
+      (
+        'Golden Penny spaghetti',
+        'Groceries',
+        1,
+        'Golden Penny',
+        [size('500g', 120000, out: true)],
+      ),
+      (
+        'Peak milk',
+        'Groceries',
+        1,
+        'Peak',
+        [size('Tin 400g', 300000, count: 9), size('Sachet', 25000)],
+      ),
+    ];
+    return [
+      for (var i = 0; i < products.length; i++)
+        () {
+          final (name, section, order, brand, sizes) = products[i];
+          final counted = sizes.where((s) => s['count'] != null).toList();
+          final total = counted.fold<int>(0, (n, s) => n + (s['count'] as int));
+          final allOut = sizes.every((s) => s['sold_out'] == true);
+          final (status, tone) = counted.isNotEmpty
+              ? (
+                  total == 0 ? 'Out of stock' : '$total left',
+                  total == 0
+                      ? EntryTone.out
+                      : total <= 5
+                      ? EntryTone.low
+                      : EntryTone.good,
+                )
+              : allOut
+              ? ('Sold out', EntryTone.out)
+              : ('Available', EntryTone.good);
+          return CatalogueItem(
+            id: 'sample-product-$i',
+            name: name,
+            section: section,
+            sectionOrder: order,
+            status: status,
+            tone: tone,
+            priceMinor: sizes
+                .map((s) => s['price'] as int)
+                .reduce((a, b) => a < b ? a : b),
+            food: false,
+            row: {
+              'id': 'sample-product-$i',
+              'name': name,
+              'brand': brand,
+              'status': 'ACTIVE',
+              'sample_sizes': sizes,
+              'sample_counted': counted.isNotEmpty,
+            },
+          );
+        }(),
+    ];
+  }
+
   static final Map<String, List<JsonObject>> _cache = {};
 
   /// Orders added by "Simulate", newest first; bumps [tick] when they land.

@@ -527,7 +527,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   );
   Widget _resource(String key, Widget content) {
     if (c.loading) return const _LoadingBlock();
-    if (c.errors[key] != null) {
+    if (c.errors[key] != null && !HomeSample.on) {
       return _notice(
         c.restricted.contains(key)
             ? 'Access required'
@@ -1885,8 +1885,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   }
 
   List<Widget> _catalogue() {
-    final food = c.food;
-    final type = food && c.shop
+    final food = c.food || HomeSample.on;
+    final both = (c.food && c.shop) || HomeSample.on;
+    final type = both
         ? _catalogueType
         : food
         ? 'Food'
@@ -1933,21 +1934,26 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     }
     final entries = isFood
         ? (HomeSample.on ? HomeSample.menu() : c.foodEntries)
-        : c.shopEntries;
+        : (HomeSample.on ? HomeSample.shop() : c.shopEntries);
     return [
       MenuListView(
         key: ValueKey(type),
         runtime: widget.runtime,
         food: isFood,
         entries: entries,
-        typeSwitch: food && c.shop ? _catalogueTypeSwitch() : null,
+        typeSwitch: both ? _catalogueTypeSwitch() : null,
         onAdd: isFood
             ? (c.branchId == null ? null : _addDish)
-            : (_quickOpening || c.branchId == null ? null : _addShopProduct),
+            : (_quickOpening || (c.branchId == null && !HomeSample.on)
+                  ? null
+                  : _addShopProduct),
         onOpen: isFood ? _openDish : _openProduct,
-        isCounted: (entry) => c.stock.containsKey(entry.id),
+        isCounted: (entry) =>
+            entry.row['sample_counted'] == true ||
+            c.stock.containsKey(entry.id),
         onToggle: !isFood
             ? (entry, on) async =>
+                  HomeSample.on ||
                   (await c.setProductSoldOut(entry.id, !on)) == null
             : (entry, on) async {
                 if (HomeSample.on) return true;
@@ -2037,7 +2043,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
 
   Future<void> _stockFor(CatalogueItem entry) async {
     final current = c.stock[entry.id]?.available;
-    if (current == null) return _openProduct(entry);
+    if (current == null || HomeSample.on) return _openProduct(entry);
     final next = await showStockCountSheet(
       context,
       name: entry.name,
@@ -2116,7 +2122,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     final added = await showAddProductSheet(
       context,
       runtime: widget.runtime,
-      branchId: c.branchId!,
+      branchId: c.branchId ?? 'sample',
     );
     if (!mounted || !added) return;
     showVendorToast(context, 'Added to your shop');
