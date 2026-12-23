@@ -1942,7 +1942,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         onAdd: isFood
             ? (c.branchId == null ? null : _addDish)
             : (_quickOpening || c.branchId == null ? null : _addShopProduct),
-        onOpen: isFood ? _openDish : _openEntry,
+        onOpen: isFood ? _openDish : _openProduct,
         onToggle: isFood
             ? (entry, on) async {
                 if (HomeSample.on) return true;
@@ -1955,9 +1955,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 }
               }
             : null,
-        onStock: isFood
-            ? null
-            : (entry, delta) => c.changeStock(entry.id, delta),
+        onStockTap: isFood ? null : _stockFor,
         onCategories: () => _catalogueWorkspace(
           isFood ? CatalogueKind.menus : CatalogueKind.categories,
         ),
@@ -1978,6 +1976,36 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     if (!mounted || !added) return;
     showVendorToast(context, 'Added to your menu');
     await c.loadCatalogue();
+  }
+
+  Future<void> _stockFor(CatalogueItem entry) async {
+    final current = c.stock[entry.id]?.available;
+    if (current == null) return _openProduct(entry);
+    final next = await showStockCountSheet(
+      context,
+      name: entry.name,
+      current: current,
+    );
+    if (next == null || next == current || !mounted) return;
+    final error = await c.changeStock(entry.id, next - current);
+    if (!mounted) return;
+    showVendorToast(context, error ?? 'Stock saved');
+  }
+
+  Future<void> _openProduct(CatalogueItem entry) async {
+    final changed = await orderPage<bool>(
+      context,
+      ProductScreen(
+        runtime: widget.runtime,
+        entry: entry,
+        stock: c.stock[entry.id]?.available,
+        onSetStock: (quantity) => c.changeStock(
+          entry.id,
+          quantity - (c.stock[entry.id]?.available ?? 0),
+        ),
+      ),
+    );
+    if (mounted && changed == true) await c.loadCatalogue();
   }
 
   Future<void> _openDish(CatalogueItem entry) async {
@@ -2009,23 +2037,6 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
           setState(() => _catalogueType = values.single),
     ),
   );
-
-  Future<void> _openEntry(CatalogueItem entry) async {
-    await orderPage<void>(
-      context,
-      CatalogueDetailScreen(
-        runtime: widget.runtime,
-        resource: CatalogueResource(
-          entry.food ? CatalogueKind.items : CatalogueKind.products,
-          parameters: entry.parameters,
-          branchId: c.branchId,
-        ),
-        row: entry.row,
-        currency: c.business['currency']?.toString() ?? 'NGN',
-      ),
-    );
-    if (mounted) await c.loadCatalogue();
-  }
 
   Future<void> _catalogueWorkspace(CatalogueKind kind) async {
     await orderPage<void>(

@@ -407,7 +407,7 @@ class MenuListView extends StatefulWidget {
     required this.onAdd,
     required this.onOpen,
     this.onToggle,
-    this.onStock,
+    this.onStockTap,
     this.onCategories,
     this.onExtras,
     this.typeSwitch,
@@ -418,7 +418,7 @@ class MenuListView extends StatefulWidget {
   final VoidCallback? onAdd;
   final ValueChanged<CatalogueItem> onOpen;
   final Future<bool> Function(CatalogueItem, bool available)? onToggle;
-  final Future<String?> Function(CatalogueItem, int delta)? onStock;
+  final ValueChanged<CatalogueItem>? onStockTap;
   final VoidCallback? onCategories, onExtras;
   final Widget? typeSwitch;
   @override
@@ -527,17 +527,20 @@ class _MenuListViewState extends State<MenuListView> {
               ),
             if (widget.onAdd != null) ...[
               const SizedBox(width: 4),
-              FilledButton.icon(
-                onPressed: widget.onAdd,
-                style: FilledButton.styleFrom(
-                  backgroundColor: m.teal,
-                  foregroundColor: m.onTeal,
-                  minimumSize: const Size(0, 40),
-                  padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
-                  shape: const StadiumBorder(),
+              Tooltip(
+                message: widget.food ? 'Add a dish' : 'Add a product',
+                child: Material(
+                  color: m.teal,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: widget.onAdd,
+                    child: SizedBox.square(
+                      dimension: 42,
+                      child: Icon(Icons.add_rounded, color: m.onTeal, size: 24),
+                    ),
+                  ),
                 ),
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Add'),
               ),
             ],
           ],
@@ -770,25 +773,6 @@ class _MenuListViewState extends State<MenuListView> {
                           style: m.t(13.5, w: FontWeight.w600, c: m.amber),
                         ),
                       ],
-                      if (!widget.food) ...[
-                        Text(' · ', style: m.t(14, c: m.muted)),
-                        Flexible(
-                          child: Text(
-                            stockText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: m.t(
-                              13.5,
-                              w: FontWeight.w600,
-                              c: switch (stockTone) {
-                                EntryTone.out => m.red,
-                                EntryTone.low => m.amber,
-                                _ => m.muted,
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ],
@@ -803,62 +787,50 @@ class _MenuListViewState extends State<MenuListView> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     )
-                  : Switch(
+                  : MenuSwitch(
                       value: available,
-                      activeThumbColor: m.onTeal,
-                      activeTrackColor: m.teal,
                       onChanged: (v) => _toggle(e, v),
                     )
-            else if (widget.onStock != null && e.row['stock_counted'] != false)
-              _Stepper(onChange: (d) => widget.onStock!(e, d)),
+            else
+              InkWell(
+                onTap: widget.onStockTap == null
+                    ? null
+                    : () => widget.onStockTap!(e),
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 2, 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 104),
+                        child: Text(
+                          stockText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: m.t(
+                            14,
+                            w: FontWeight.w700,
+                            c: switch (stockTone) {
+                              EntryTone.out => m.red,
+                              EntryTone.low => m.amber,
+                              _ => m.ink,
+                            },
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: m.muted,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _Stepper extends StatefulWidget {
-  const _Stepper({required this.onChange});
-  final Future<String?> Function(int delta) onChange;
-  @override
-  State<_Stepper> createState() => _StepperState();
-}
-
-class _StepperState extends State<_Stepper> {
-  bool _busy = false;
-  Future<void> _go(int d) async {
-    if (_busy) return;
-    HapticFeedback.selectionClick();
-    setState(() => _busy = true);
-    final error = await widget.onChange(d);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (error != null) showVendorToast(context, error);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final m = _M(context);
-    Widget b(IconData icon, int d) => Material(
-      color: m.tint,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: _busy ? null : () => _go(d),
-        child: SizedBox.square(
-          dimension: 34,
-          child: Icon(icon, size: 18, color: m.teal),
-        ),
-      ),
-    );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        b(Icons.remove_rounded, -1),
-        const SizedBox(width: 8),
-        b(Icons.add_rounded, 1),
-      ],
     );
   }
 }
@@ -1814,10 +1786,8 @@ class _DishScreenState extends State<DishScreen> {
                       ],
                     ),
                   ),
-                  Switch(
+                  MenuSwitch(
                     value: _available,
-                    activeThumbColor: m.onTeal,
-                    activeTrackColor: m.teal,
                     onChanged: (v) async {
                       setState(() => _available = v);
                       if (_sample) return;
@@ -2027,6 +1997,594 @@ class _DishScreenState extends State<DishScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ===================== Shared controls =====================
+
+/// A switch with a calm off state: grey track, white thumb, no outline.
+class MenuSwitch extends StatelessWidget {
+  const MenuSwitch({super.key, required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final m = _M(context);
+    return Switch(
+      value: value,
+      onChanged: onChanged,
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? m.onTeal
+            : (m.dark ? const Color(0xFFBABDC3) : Colors.white),
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? m.teal
+            : (m.dark ? const Color(0xFF43464D) : const Color(0xFFD5DADD)),
+      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      thumbIcon: const WidgetStatePropertyAll(null),
+    );
+  }
+}
+
+/// "How many do you have?": the exact number, with quick steps, saved once.
+Future<int?> showStockCountSheet(
+  BuildContext context, {
+  required String name,
+  required int current,
+}) => showModalBottomSheet<int>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  useSafeArea: true,
+  builder: (_) => _StockSheet(name: name, current: current),
+);
+
+class _StockSheet extends StatefulWidget {
+  const _StockSheet({required this.name, required this.current});
+  final String name;
+  final int current;
+  @override
+  State<_StockSheet> createState() => _StockSheetState();
+}
+
+class _StockSheetState extends State<_StockSheet> {
+  late int _count = widget.current;
+  late final _text = TextEditingController(text: '${widget.current}');
+
+  void _set(int value) {
+    setState(() => _count = value < 0 ? 0 : value);
+    _text.text = '$_count';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _M(context);
+    Widget step(String label, int delta) => Expanded(
+      child: OutlinedButton(
+        onPressed: () => _set(_count + delta),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: m.ink,
+          side: BorderSide(color: m.line),
+          minimumSize: const Size(0, 46),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: Text(label, style: m.t(15, w: FontWeight.w700)),
+      ),
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Stock',
+            style: m.t(13.5, w: FontWeight.w600, c: m.muted),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'How many ${widget.name} do you have?',
+            style: m.t(19, w: FontWeight.w700),
+          ),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _text,
+            autofocus: true,
+            textAlign: TextAlign.center,
+            keyboardType: TextInputType.number,
+            style: m.t(34, w: FontWeight.w800),
+            onChanged: (v) => _count = int.tryParse(v) ?? _count,
+            decoration: const InputDecoration(border: InputBorder.none),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              step('−1', -1),
+              const SizedBox(width: 8),
+              step('+1', 1),
+              const SizedBox(width: 8),
+              step('+6', 6),
+              const SizedBox(width: 8),
+              step('+12', 12),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () => _set(0),
+            style: TextButton.styleFrom(foregroundColor: m.red),
+            child: const Text('Mark out of stock'),
+          ),
+          const SizedBox(height: 6),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _count),
+            style: FilledButton.styleFrom(
+              backgroundColor: m.teal,
+              foregroundColor: m.onTeal,
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===================== Product page =====================
+
+/// One calm page for a shop product: a big photo, its stock up front, its
+/// sizes and prices, then the details, each edited in place.
+class ProductScreen extends StatefulWidget {
+  const ProductScreen({
+    super.key,
+    required this.runtime,
+    required this.entry,
+    this.stock,
+    this.onSetStock,
+  });
+  final VendorRuntime runtime;
+  final CatalogueItem entry;
+  final int? stock;
+  final Future<String?> Function(int quantity)? onSetStock;
+  @override
+  State<ProductScreen> createState() => _ProductScreenState();
+}
+
+class _ProductScreenState extends State<ProductScreen> {
+  late JsonObject _product = widget.entry.row;
+  List<JsonObject> _sizes = [];
+  late int? _stock = widget.stock;
+  bool _changed = false, _busy = false;
+
+  Future<JsonObject> _shop(
+    String method,
+    String path, {
+    Map<String, String> params = const {},
+    JsonObject? body,
+  }) async => (await widget.runtime.backend.shopCatalogueApi.request(
+    method,
+    path,
+    pathParameters: params,
+    body: body == null ? null : VendorPayload(body),
+    command: method == 'GET' ? null : VendorCommand.create(),
+  )).object;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final id = {'productId': widget.entry.id};
+      final product = await _shop(
+        'GET',
+        '/api/v1/vendor/shop/products/{productId}',
+        params: id,
+      );
+      final variants = MenuKit._list(
+        await _shop(
+          'GET',
+          '/api/v1/vendor/shop/products/{productId}/variants',
+          params: id,
+        ),
+        'items',
+      ).where((v) => v['status'] != 'ARCHIVED').toList();
+      if (mounted) {
+        setState(() {
+          _product = product;
+          _sizes = variants;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _patch(JsonObject fields, String done) async {
+    setState(() => _busy = true);
+    try {
+      final now = await _shop(
+        'GET',
+        '/api/v1/vendor/shop/products/{productId}',
+        params: {'productId': widget.entry.id},
+      );
+      await _shop(
+        'PATCH',
+        '/api/v1/vendor/shop/products/{productId}',
+        params: {'productId': widget.entry.id},
+        body: {...fields, 'expected_version': now['version']},
+      );
+      _changed = true;
+      await _load();
+      if (mounted) showVendorToast(context, done);
+    } catch (_) {
+      if (mounted) showVendorToast(context, 'Couldn’t save. Try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _price(JsonObject size) async {
+    final now = (size['retail_price_minor'] as num?)?.toInt();
+    final v = await _askText(
+      context,
+      'Price for ${size['name']}',
+      '0',
+      initial: now == null ? '' : (now / 100).toStringAsFixed(0),
+      money: true,
+    );
+    final minor = v == null ? null : parseNaira(v);
+    if (minor == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _shop(
+        'PATCH',
+        '/api/v1/vendor/shop/products/{productId}/variants/{variantId}',
+        params: {
+          'productId': widget.entry.id,
+          'variantId': size['id'].toString(),
+        },
+        body: {
+          'retail_price_minor': minor,
+          'expected_version': size['version'],
+        },
+      );
+      _changed = true;
+      await _load();
+      if (mounted) showVendorToast(context, 'Price saved');
+    } catch (_) {
+      if (mounted) showVendorToast(context, 'Couldn’t save. Try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _photo() async {
+    final refs = (_product['media_refs'] as List? ?? const [])
+        .map((r) => {'media_ref': r.toString()})
+        .toList();
+    await vendorMedia(
+      context,
+      runtime: widget.runtime,
+      targetType: 'SHOP_PRODUCT',
+      targetRef: widget.entry.id,
+      entries: refs,
+      save: (entries) async {
+        final now = await _shop(
+          'GET',
+          '/api/v1/vendor/shop/products/{productId}',
+          params: {'productId': widget.entry.id},
+        );
+        return MediaSave(
+          widget.runtime.backend.shopCatalogueApi,
+          'PATCH',
+          '/api/v1/vendor/shop/products/{productId}',
+          {'productId': widget.entry.id},
+          {
+            'expected_version': now['version'],
+            'media_refs': [for (final e in entries) e['media_ref']],
+          },
+        );
+      },
+    );
+    _changed = true;
+    await _load();
+  }
+
+  Future<void> _editStock() async {
+    if (widget.onSetStock == null || _stock == null) return;
+    final next = await showStockCountSheet(
+      context,
+      name: widget.entry.name,
+      current: _stock!,
+    );
+    if (next == null || next == _stock || !mounted) return;
+    final before = _stock;
+    setState(() => _stock = next);
+    final error = await widget.onSetStock!(next);
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _stock = before);
+      showVendorToast(context, error);
+    } else {
+      _changed = true;
+      showVendorToast(context, 'Stock saved');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _M(context);
+    final refs = (_product['media_refs'] as List? ?? const [])
+        .map((r) => r.toString())
+        .where((r) => r.isNotEmpty)
+        .toList();
+    final ref = refs.firstOrNull ?? widget.entry.mediaRef;
+    final about = (_product['description'] ?? '').toString();
+    final brand = (_product['brand'] ?? '').toString();
+    final (stockLabel, tone) = (widget.entry.status, widget.entry.tone);
+    Widget row(String label, String value, VoidCallback? onTap) => InkWell(
+      onTap: _busy ? null : onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 96,
+              child: Text(label, style: m.t(14, c: m.muted)),
+            ),
+            Expanded(
+              child: Text(value, style: m.t(15.5, w: FontWeight.w600)),
+            ),
+            if (onTap != null)
+              Icon(Icons.edit_outlined, size: 18, color: m.muted),
+          ],
+        ),
+      ),
+    );
+    return Scaffold(
+      backgroundColor: m.canvas,
+      appBar: AppBar(
+        backgroundColor: m.canvas,
+        surfaceTintColor: Colors.transparent,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context, _changed),
+          icon: Icon(Icons.arrow_back_rounded, color: m.ink),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+        children: [
+          // A big photo: the product, not a thumbnail on the side.
+          GestureDetector(
+            onTap: _photo,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                height: 240,
+                color: m.tint,
+                child: ref != null
+                    ? IgnorePointer(
+                        child: SizedBox.expand(
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            clipBehavior: Clip.hardEdge,
+                            child: MediaPreview(
+                              runtime: widget.runtime,
+                              targetType: 'SHOP_PRODUCT',
+                              targetRef: widget.entry.id,
+                              ref: ref,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.add_a_photo_outlined,
+                            color: m.teal,
+                            size: 32,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Add a photo',
+                            style: m.t(15, w: FontWeight.w700),
+                          ),
+                          Text(
+                            'Products with a photo sell more',
+                            style: m.t(13, c: m.muted),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+          if (ref != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _photo,
+                style: TextButton.styleFrom(foregroundColor: m.teal),
+                child: Text(
+                  refs.length > 1 ? 'Photos (${refs.length})' : 'Change photo',
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            (_product['name'] ?? widget.entry.name).toString(),
+            style: m.t(24, w: FontWeight.w700).copyWith(letterSpacing: -.4),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [widget.entry.section, if (brand.isNotEmpty) brand].join(' · '),
+            style: m.t(14, c: m.muted),
+          ),
+          const SizedBox(height: 18),
+          // Stock, the shop's everyday job.
+          Material(
+            color: m.card,
+            borderRadius: BorderRadius.circular(20),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: _stock == null ? null : _editStock,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('In stock', style: m.t(13.5, c: m.muted)),
+                          const SizedBox(height: 2),
+                          Text(
+                            _stock == null
+                                ? stockLabel
+                                : _stock == 0
+                                ? 'Out of stock'
+                                : '$_stock left',
+                            style: m.t(
+                              22,
+                              w: FontWeight.w800,
+                              c: (_stock ?? 1) == 0 || tone == EntryTone.out
+                                  ? m.red
+                                  : (_stock ?? 99) <= 5 || tone == EntryTone.low
+                                  ? m.amber
+                                  : m.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_stock != null)
+                      Text(
+                        'Update',
+                        style: m.t(15, w: FontWeight.w700, c: m.teal),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text('Sizes & prices', style: m.t(16, w: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            decoration: m.box(),
+            child: Column(
+              children: [
+                if (_sizes.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Text(
+                      menuMoney(widget.entry.priceMinor),
+                      style: m.t(15.5, w: FontWeight.w600),
+                    ),
+                  ),
+                for (var i = 0; i < _sizes.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: m.line),
+                  InkWell(
+                    onTap: _busy ? null : () => _price(_sizes[i]),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _sizes[i]['name'].toString(),
+                              style: m.t(15, w: FontWeight.w600),
+                            ),
+                          ),
+                          Text(
+                            menuMoney(
+                              (_sizes[i]['retail_price_minor'] as num?)
+                                  ?.toInt(),
+                            ),
+                            style: m.t(15, w: FontWeight.w700),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(Icons.edit_outlined, size: 18, color: m.muted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text('Details', style: m.t(16, w: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: m.box(),
+            child: Column(
+              children: [
+                row('Name', (_product['name'] ?? '').toString(), () async {
+                  final v = await _askText(
+                    context,
+                    'Product name',
+                    'Product name',
+                    initial: (_product['name'] ?? '').toString(),
+                  );
+                  if (v != null && v.trim().length >= 2) {
+                    await _patch({'name': v.trim()}, 'Name saved');
+                  }
+                }),
+                Divider(height: 1, color: m.line),
+                row(
+                  'Description',
+                  about.isEmpty ? 'Add a short description' : about,
+                  () async {
+                    final v = await _askText(
+                      context,
+                      'Description',
+                      'What is it?',
+                      initial: about,
+                    );
+                    if (v != null) {
+                      await _patch({'description': v.trim()}, 'Saved');
+                    }
+                  },
+                ),
+                Divider(height: 1, color: m.line),
+                row('Brand', brand.isEmpty ? 'Add the brand' : brand, () async {
+                  final v = await _askText(
+                    context,
+                    'Brand',
+                    'e.g. Golden Penny',
+                    initial: brand,
+                  );
+                  if (v != null) {
+                    await _patch({'brand': v.trim()}, 'Saved');
+                  }
+                }),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

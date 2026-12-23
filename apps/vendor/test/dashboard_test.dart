@@ -66,7 +66,7 @@ void main() {
     );
     await flush(tester);
     // The Menu tab's Add opens one sheet: photo, name, price, category.
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.tap(find.byTooltip('Add a dish'));
     await flush(tester);
     expect(find.text('New dish'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), 'Test lunch');
