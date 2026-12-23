@@ -2072,43 +2072,6 @@ Widget _group(_M m, String title, {String? action, VoidCallback? onAction}) =>
       ),
     );
 
-/// A row inside a page card: a label, a value and a quiet chevron.
-Widget _row(
-  _M m,
-  String label,
-  String value, {
-  VoidCallback? onTap,
-  Widget? trailing,
-  Color? valueColor,
-}) => InkWell(
-  onTap: onTap,
-  child: Padding(
-    padding: const EdgeInsets.symmetric(vertical: 14),
-    child: Row(
-      children: [
-        Expanded(
-          flex: 2,
-          child: Text(label, style: m.t(_Type.label, c: m.muted)),
-        ),
-        Expanded(
-          flex: 3,
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: m.t(_Type.value, w: FontWeight.w500, c: valueColor),
-          ),
-        ),
-        const SizedBox(width: 6),
-        trailing ??
-            (onTap == null
-                ? const SizedBox(width: 20)
-                : Icon(Icons.chevron_right_rounded, size: 20, color: m.muted)),
-      ],
-    ),
-  ),
-);
 
 /// A tool row at the foot of a page: an icon in a soft circle, a title and
 /// one line saying what it is for.
@@ -3747,13 +3710,9 @@ class _ProductScreenState extends State<ProductScreen> {
     if (_sample) return _sampleNote();
     final m = _M(context);
     final retail = (size.variant['retail_price_minor'] as num?)?.toInt();
-    final wholesale = (size.variant['wholesale_price_minor'] as num?)?.toInt();
     final name = TextEditingController(text: size.name);
     final price = TextEditingController(
       text: retail == null ? '' : (retail / 100).toStringAsFixed(0),
-    );
-    final trade = TextEditingController(
-      text: wholesale == null ? '' : (wholesale / 100).toStringAsFixed(0),
     );
     var saving = false;
     await _sheet<void>(
@@ -3778,12 +3737,6 @@ class _ProductScreenState extends State<ProductScreen> {
               keyboardType: TextInputType.number,
               decoration: _input(m, '0', prefix: '₦ '),
             ),
-            _fieldLabel(m, 'Wholesale price (optional)'),
-            TextField(
-              controller: trade,
-              keyboardType: TextInputType.number,
-              decoration: _input(m, 'For bulk buyers', prefix: '₦ '),
-            ),
             const SizedBox(height: 20),
             _sheetButton(m, 'Save', () async {
               final minor = parseNaira(price.text);
@@ -3800,7 +3753,6 @@ class _ProductScreenState extends State<ProductScreen> {
                   body: {
                     if (name.text.trim().isNotEmpty) 'name': name.text.trim(),
                     'retail_price_minor': minor,
-                    'wholesale_price_minor': parseNaira(trade.text),
                     'expected_version': size.variant['version'],
                   },
                 );
@@ -4110,34 +4062,29 @@ class _ProductScreenState extends State<ProductScreen> {
                 style: m.t(_Type.value, c: m.muted).copyWith(height: 1.5),
               ),
             ],
-            // Sizes and prices.
-            _group(
-              m,
-              single ? 'Price' : 'Sizes & prices',
-              action: 'Add size',
-              onAction: _addSize,
-            ),
-            _card(m, [
-              if (sizes == null || sizes.isEmpty)
-                _row(m, 'Price', menuMoney(firstPrice))
-              else
-                for (var i = 0; i < sizes.length; i++) ...[
-                  if (i > 0) Divider(height: 1, color: m.line),
-                  _row(
+            // Sizes: each bottle, pack or weight sold, with its price.
+            _OptionCard(
+              icon: Icons.straighten_rounded,
+              color: m.teal,
+              title: 'Sizes & prices',
+              about: single
+                  ? 'Sell it in more than one size? Like 35cl, 50cl and 1 litre.'
+                  : 'Each size has its own price and its own stock.',
+              addLabel: sizes == null ? null : 'Add a size',
+              onAdd: _addSize,
+              children: [
+                for (final s in sizes ?? const <ShopSize>[])
+                  _recordRow(
                     m,
-                    single ? 'Price' : sizes[i].name,
-                    [
-                      menuMoney(
-                        (sizes[i].variant['retail_price_minor'] as num?)
-                            ?.toInt(),
-                      ),
-                      if (sizes[i].variant['wholesale_price_minor'] != null)
-                        'Wholesale ${menuMoney((sizes[i].variant['wholesale_price_minor'] as num).toInt())}',
-                    ].join('  ·  '),
-                    onTap: () => _sizePrices(sizes[i]),
+                    title: s.name,
+                    value: menuMoney(
+                      (s.variant['retail_price_minor'] as num?)?.toInt(),
+                    ),
+                    onTap: () => _sizePrices(s),
                   ),
-                ],
-            ]),
+              ],
+            ),
+            const SizedBox(height: 6),
             // Expert tools, together.
             _group(m, 'More'),
             _card(m, [
@@ -4607,18 +4554,27 @@ class _AddProduct extends StatefulWidget {
   State<_AddProduct> createState() => _AddProductState();
 }
 
+/// One size being added: its name, price and, when counted, how many.
+class _NewSize {
+  final name = TextEditingController();
+  final price = TextEditingController();
+  final stock = TextEditingController();
+}
+
 class _AddProductState extends State<_AddProduct> {
   late final shop = ShopKit(widget.runtime, widget.branchId);
   final _name = TextEditingController();
-  final _price = TextEditingController();
-  final _stock = TextEditingController(text: '10');
   final _brand = TextEditingController();
+  final List<_NewSize> _sizes = [_NewSize()];
   (Uint8List, String, String)? _photo;
   List<JsonObject> _categories = [];
   String? _category;
   bool _count = true, _loading = true, _saving = false, _more = false;
   String? _error;
   String? _productId;
+
+  /// Sizes already created, so a retry after a failure doesn't repeat them.
+  final Set<_NewSize> _made = {};
 
   @override
   void initState() {
@@ -4690,15 +4646,33 @@ class _AddProductState extends State<_AddProduct> {
 
   Future<void> _save() async {
     final name = _name.text.trim();
-    final price = parseNaira(_price.text);
-    if (name.length < 2 || price == null || price <= 0 || _category == null) {
-      setState(
-        () => _error = name.length < 2
-            ? 'Give the product a name.'
-            : price == null || price <= 0
-            ? 'Add a price.'
-            : 'Choose a category.',
-      );
+    final several = _sizes.length > 1;
+    String? problem;
+    if (name.length < 2) {
+      problem = 'Give the product a name.';
+    } else if (_category == null) {
+      problem = 'Choose a category.';
+    } else {
+      final names = <String>{};
+      for (final s in _sizes) {
+        final price = parseNaira(s.price.text);
+        final label = s.name.text.trim();
+        if (price == null || price <= 0) {
+          problem = several ? 'Add a price for every size.' : 'Add a price.';
+          break;
+        }
+        if (several && label.isEmpty) {
+          problem = 'Name every size, like 50cl or 1 litre.';
+          break;
+        }
+        if (!names.add(label.toLowerCase())) {
+          problem = 'Two sizes have the same name.';
+          break;
+        }
+      }
+    }
+    if (problem != null) {
+      setState(() => _error = problem);
       return;
     }
     if (HomeSample.on) {
@@ -4721,18 +4695,23 @@ class _AddProductState extends State<_AddProduct> {
             'operating_models': [model],
             if (_brand.text.trim().isNotEmpty) 'brand': _brand.text.trim(),
           }))['id']}';
-      final size = await addShopSize(
-        widget.runtime,
-        branchId: widget.branchId,
-        productId: _productId!,
-        name: 'Regular',
-        priceMinor: price,
-        counted: _count,
-        model: model,
-        measure: measure,
-      );
-      final stock = int.tryParse(_stock.text.trim()) ?? 0;
-      if (_count && stock > 0) await shop.setCount(size, stock);
+      for (final s in _sizes) {
+        if (_made.contains(s)) continue;
+        final label = s.name.text.trim();
+        final size = await addShopSize(
+          widget.runtime,
+          branchId: widget.branchId,
+          productId: _productId!,
+          name: label.isEmpty ? 'Regular' : label,
+          priceMinor: parseNaira(s.price.text)!,
+          counted: _count,
+          model: model,
+          measure: measure,
+        );
+        _made.add(s);
+        final stock = int.tryParse(s.stock.text.trim()) ?? 0;
+        if (_count && stock > 0) await shop.setCount(size, stock);
+      }
       if (_photo != null) {
         try {
           final ref = await MenuKit(
@@ -4770,14 +4749,83 @@ class _AddProductState extends State<_AddProduct> {
         );
       }
       if (mounted) Navigator.pop(context, true);
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'Couldn’t add the product. Try again.';
+          _error = _errorText(e, 'Couldn’t add the product. Try again.');
         });
       }
     }
+  }
+
+  Widget _sizeCard(_M m, int i) {
+    final s = _sizes[i];
+    final several = _sizes.length > 1;
+    TextField field(
+      TextEditingController c,
+      String hint, {
+      String? prefix,
+      bool number = false,
+    }) => TextField(
+      controller: c,
+      keyboardType: number ? TextInputType.number : TextInputType.text,
+      inputFormatters: number && prefix == null
+          ? [FilteringTextInputFormatter.digitsOnly]
+          : null,
+      textCapitalization: TextCapitalization.sentences,
+      style: m.t(16, w: FontWeight.w600),
+      decoration: _input(m, hint, prefix: prefix).copyWith(fillColor: m.card),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: m.dark ? const Color(0xFF202225) : const Color(0xFFF4F6F7),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                several ? 'Size ${i + 1}' : 'Size and price',
+                style: m.t(13.5, w: FontWeight.w700, c: m.muted),
+              ),
+              const Spacer(),
+              if (several)
+                InkWell(
+                  onTap: () => setState(() => _sizes.removeAt(i)),
+                  borderRadius: BorderRadius.circular(99),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(Icons.close_rounded, size: 20, color: m.muted),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: field(s.name, several ? 'e.g. 50cl' : 'Size (optional)'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 4,
+                child: field(s.price, 'Price', prefix: '₦ ', number: true),
+              ),
+            ],
+          ),
+          if (_count) ...[
+            const SizedBox(height: 10),
+            field(s.stock, 'How many do you have?', number: true),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -4786,7 +4834,7 @@ class _AddProductState extends State<_AddProduct> {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .88,
+        height: MediaQuery.sizeOf(context).height * .9,
         child: Column(
           children: [
             Expanded(
@@ -4806,7 +4854,7 @@ class _AddProductState extends State<_AddProduct> {
                           },
                           borderRadius: BorderRadius.circular(18),
                           child: Container(
-                            height: 160,
+                            height: 150,
                             clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
                               color: m.tint.withValues(alpha: .6),
@@ -4835,17 +4883,19 @@ class _AddProductState extends State<_AddProduct> {
                                   ),
                           ),
                         ),
-                        _fieldLabel(m, 'Name'),
+                        _fieldLabel(m, 'Product name'),
                         TextField(
                           controller: _name,
                           textCapitalization: TextCapitalization.sentences,
-                          decoration: _input(m, 'e.g. Coca-Cola 50cl'),
+                          style: m.t(16, w: FontWeight.w600),
+                          decoration: _input(m, 'e.g. Coca-Cola'),
                         ),
-                        _fieldLabel(m, 'Price'),
-                        TextField(
-                          controller: _price,
-                          keyboardType: TextInputType.number,
-                          decoration: _input(m, '0', prefix: '₦ '),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'Just the name. Sizes like 50cl go below.',
+                            style: m.t(12.5, c: m.muted),
+                          ),
                         ),
                         _fieldLabel(m, 'Category'),
                         Wrap(
@@ -4882,61 +4932,78 @@ class _AddProductState extends State<_AddProduct> {
                           ],
                         ),
                         const SizedBox(height: 18),
+                        // Count stock decides whether each size asks how many.
                         Container(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
                           decoration: BoxDecoration(
                             color: m.tint.withValues(alpha: .5),
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          child: Column(
+                          child: Row(
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Count stock',
-                                          style: m.t(15, w: FontWeight.w700),
-                                        ),
-                                        Text(
-                                          _count
-                                              ? 'It sells out by itself at zero'
-                                              : 'You switch it off when it runs out',
-                                          style: m.t(13, c: m.muted),
-                                        ),
-                                      ],
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Count stock',
+                                      style: m.t(15, w: FontWeight.w700),
                                     ),
-                                  ),
-                                  MenuSwitch(
-                                    value: _count,
-                                    onChanged: (v) =>
-                                        setState(() => _count = v),
-                                  ),
-                                ],
-                              ),
-                              if (_count)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    0,
-                                    10,
-                                    8,
-                                    4,
-                                  ),
-                                  child: TextField(
-                                    controller: _stock,
-                                    keyboardType: TextInputType.number,
-                                    decoration: _input(
-                                      m,
-                                      'How many do you have?',
-                                    ).copyWith(fillColor: m.card),
-                                  ),
+                                    Text(
+                                      _count
+                                          ? 'It sells out by itself at zero'
+                                          : 'You switch it off when it runs out',
+                                      style: m.t(13, c: m.muted),
+                                    ),
+                                  ],
                                 ),
+                              ),
+                              MenuSwitch(
+                                value: _count,
+                                onChanged: (v) => setState(() => _count = v),
+                              ),
                             ],
                           ),
                         ),
+                        _fieldLabel(
+                          m,
+                          _sizes.length > 1 ? 'Sizes and prices' : 'Price',
+                        ),
+                        for (var i = 0; i < _sizes.length; i++) _sizeCard(m, i),
+                        Material(
+                          color: m.tint.withValues(alpha: m.dark ? .4 : .5),
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => setState(() => _sizes.add(_NewSize())),
+                            child: SizedBox(
+                              height: 50,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.add_rounded, color: m.teal),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Add another size',
+                                    style: m.t(
+                                      15,
+                                      w: FontWeight.w700,
+                                      c: m.teal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_sizes.length == 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Sell it in more than one size? Like 35cl, 50cl and 1 litre.',
+                              style: m.t(12.5, c: m.muted),
+                            ),
+                          ),
                         const SizedBox(height: 8),
                         TextButton.icon(
                           onPressed: () => setState(() => _more = !_more),
@@ -4955,7 +5022,8 @@ class _AddProductState extends State<_AddProduct> {
                           TextField(
                             controller: _brand,
                             textCapitalization: TextCapitalization.words,
-                            decoration: _input(m, 'e.g. Golden Penny'),
+                            style: m.t(16, w: FontWeight.w600),
+                            decoration: _input(m, 'e.g. Coca-Cola'),
                           ),
                         if (_error != null) ...[
                           const SizedBox(height: 14),
