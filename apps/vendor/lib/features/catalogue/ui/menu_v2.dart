@@ -1698,6 +1698,25 @@ class _StockSheetState extends State<_StockSheet> {
 
 // ===================== Page parts =====================
 
+final Map<String, bool> _tagLists = {};
+
+/// Whether the platform has published a tag list for food or shop. Tags
+/// can't be added until it has, so the link stays hidden until then.
+Future<bool> tagsPublished(VendorRuntime runtime, String namespace) async {
+  final known = _tagLists[namespace];
+  if (known != null) return known;
+  try {
+    await runtime.backend.taxonomyApi.request(
+      'GET',
+      '/api/v1/vendor/taxonomy/namespaces/{namespaceCode}/published-version',
+      pathParameters: {'namespaceCode': namespace},
+    );
+    return _tagLists[namespace] = true;
+  } catch (_) {
+    return _tagLists[namespace] = false;
+  }
+}
+
 /// The page type scale, shared by the dish and product pages.
 abstract final class _Type {
   static const title = 24.0, figure = 20.0, section = 16.0, value = 15.0;
@@ -2072,6 +2091,8 @@ class DishScreen extends StatefulWidget {
 }
 
 class _DishScreenState extends State<DishScreen> {
+  /// Tags show once the platform has published a tag list.
+  bool _tags = false;
   late final kit = MenuKit(widget.runtime);
   late JsonObject _item = widget.entry.row;
   late bool _available = widget.entry.tone != EntryTone.out;
@@ -2086,6 +2107,13 @@ class _DishScreenState extends State<DishScreen> {
   @override
   void initState() {
     super.initState();
+    if (!_sample) {
+      unawaited(
+        tagsPublished(widget.runtime, 'FOOD').then((on) {
+          if (mounted && on) setState(() => _tags = true);
+        }),
+      );
+    }
     unawaited(_load());
     if (!_sample) unawaited(_loadProfiles());
   }
@@ -2770,24 +2798,26 @@ class _DishScreenState extends State<DishScreen> {
                         ),
                       ),
               ),
-              Divider(height: 1, color: m.line),
-              _tool(
-                m,
-                Icons.sell_outlined,
-                'Tags',
-                'Help customers find it in search',
-                () => _sample
-                    ? _sampleNote()
-                    : orderPage<void>(
-                        context,
-                        TaxonomyWorkspaceScreen(
-                          runtime: widget.runtime,
-                          sourceType: 'FOOD_ITEM',
-                          sourceRef: _id,
-                          name: widget.entry.name,
+              if (_tags) ...[
+                Divider(height: 1, color: m.line),
+                _tool(
+                  m,
+                  Icons.sell_outlined,
+                  'Tags',
+                  'Help customers find it in search',
+                  () => _sample
+                      ? _sampleNote()
+                      : orderPage<void>(
+                          context,
+                          TaxonomyWorkspaceScreen(
+                            runtime: widget.runtime,
+                            sourceType: 'FOOD_ITEM',
+                            sourceRef: _id,
+                            name: widget.entry.name,
+                          ),
                         ),
-                      ),
-              ),
+                ),
+              ],
             ]),
           ],
         ),
@@ -3039,6 +3069,8 @@ class ProductScreen extends StatefulWidget {
 }
 
 class _ProductScreenState extends State<ProductScreen> {
+  /// Tags show once the platform has published a tag list.
+  bool _tags = false;
   late final shop = ShopKit(widget.runtime, widget.branchId);
   late JsonObject _product = widget.entry.row;
   List<ShopSize>? _sizes;
@@ -3050,6 +3082,13 @@ class _ProductScreenState extends State<ProductScreen> {
   @override
   void initState() {
     super.initState();
+    if (!_sample) {
+      unawaited(
+        tagsPublished(widget.runtime, 'SHOP').then((on) {
+          if (mounted && on) setState(() => _tags = true);
+        }),
+      );
+    }
     if (_sample) {
       _sizes = [
         for (final s in (widget.entry.row['sample_sizes'] as List? ?? const []))
@@ -3905,24 +3944,26 @@ class _ProductScreenState extends State<ProductScreen> {
                   if (!_sample) await _load();
                 },
               ),
-              Divider(height: 1, color: m.line),
-              _tool(
-                m,
-                Icons.sell_outlined,
-                'Tags',
-                'Help customers find it in search',
-                () => _sample
-                    ? _sampleNote()
-                    : orderPage<void>(
-                        context,
-                        TaxonomyWorkspaceScreen(
-                          runtime: widget.runtime,
-                          sourceType: 'SHOP_PRODUCT',
-                          sourceRef: _id,
-                          name: widget.entry.name,
+              if (_tags) ...[
+                Divider(height: 1, color: m.line),
+                _tool(
+                  m,
+                  Icons.sell_outlined,
+                  'Tags',
+                  'Help customers find it in search',
+                  () => _sample
+                      ? _sampleNote()
+                      : orderPage<void>(
+                          context,
+                          TaxonomyWorkspaceScreen(
+                            runtime: widget.runtime,
+                            sourceType: 'SHOP_PRODUCT',
+                            sourceRef: _id,
+                            name: widget.entry.name,
+                          ),
                         ),
-                      ),
-              ),
+                ),
+              ],
             ]),
           ],
         ),

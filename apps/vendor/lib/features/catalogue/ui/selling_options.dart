@@ -391,17 +391,26 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
     String? variant =
         unit?['variant_ref']?.toString() ??
         _variants.firstOrNull?['id']?.toString();
-    final common = _measures
-        .where(
-          (x) => {
-            'COUNT',
-            'LOCAL_CONTAINER',
-            'PACKAGE',
-            'MASS',
-            'VOLUME',
-          }.contains(x['measurement_family']),
-        )
-        .toList();
+    final common =
+        _measures
+            .where(
+              (x) => {
+                'COUNT',
+                'LOCAL_CONTAINER',
+                'PACKAGE',
+                'MASS',
+                'VOLUME',
+              }.contains(x['measurement_family']),
+            )
+            .toList()
+          ..sort((a, b) {
+            int rank(JsonObject x) => x['code'] == 'PIECE'
+                ? 0
+                : x['scope'] != 'PLATFORM'
+                ? 1
+                : 2;
+            return rank(a).compareTo(rank(b));
+          });
     String? measure =
         unit?['measure_ref']?.toString() ??
         common
@@ -428,7 +437,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
           ),
         );
     await _sheet<void>(context, (context, setSheet) {
-      final shownMeasures = allMeasures ? common : common.take(10).toList();
+      final shownMeasures = allMeasures ? common : common.take(8).toList();
       return SizedBox(
         height: MediaQuery.sizeOf(context).height * .86,
         child: Column(
@@ -471,6 +480,13 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                   ],
                   if (unit == null) ...[
                     _fieldLabel(m, 'Sold by the'),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'How it’s counted. Most products are sold by the piece.',
+                        style: m.t(13, c: m.muted),
+                      ),
+                    ),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -493,11 +509,29 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                             onSelected: (_) =>
                                 setSheet(() => measure = '${x['id']}'),
                           ),
-                        if (!allMeasures && common.length > 10)
+                        if (!allMeasures && common.length > 8)
                           ActionChip(
-                            label: Text('More (${common.length - 10})'),
+                            label: Text('More (${common.length - 8})'),
                             onPressed: () => setSheet(() => allMeasures = true),
                           ),
+                        ActionChip(
+                          avatar: Icon(
+                            Icons.add_rounded,
+                            size: 18,
+                            color: m.teal,
+                          ),
+                          label: const Text('New'),
+                          onPressed: () async {
+                            final made = await showNewMeasureSheet(
+                              context,
+                              widget.runtime,
+                            );
+                            if (made == null || made['id'] == null) return;
+                            _measures = [..._measures, made];
+                            common.insert(0, made);
+                            setSheet(() => measure = '${made['id']}');
+                          },
+                        ),
                       ],
                     ),
                   ] else
@@ -1401,6 +1435,15 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
       if (widget.sample)
         for (final b in _breaks['sample'] ?? const <JsonObject>[]) (null, b),
     ];
+    final blue = m.dark ? const Color(0xFF8AB4F8) : const Color(0xFF2F6DB5);
+    final violet = m.dark ? const Color(0xFFC3B5F0) : const Color(0xFF6B54A8);
+    final green = m.dark ? const Color(0xFF81C995) : const Color(0xFF2E7D4F);
+    final media = [
+      for (final r in (widget.product['media_refs'] as List? ?? const [])) '$r',
+    ];
+    final price =
+        (widget.sizes.firstOrNull?.variant['retail_price_minor'] as num?)
+            ?.toInt();
     return Scaffold(
       backgroundColor: m.canvas,
       appBar: AppBar(
@@ -1435,204 +1478,208 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
           : RefreshIndicator(
               onRefresh: widget.sample ? () async {} : _load,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
                 children: [
-                  Text(
-                    '${widget.product['name'] ?? ''}',
-                    style: m.t(_Type.note, c: m.muted),
+                  // The product, so it is clear what these options are for.
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          m.tint,
+                          m.tint.withValues(alpha: m.dark ? .35 : .45),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            width: 60,
+                            height: 60,
+                            color: m.card,
+                            child: media.isEmpty || widget.sample
+                                ? Icon(
+                                    Icons.shopping_bag_outlined,
+                                    color: m.teal,
+                                    size: 26,
+                                  )
+                                : IgnorePointer(
+                                    child: FittedBox(
+                                      fit: BoxFit.cover,
+                                      clipBehavior: Clip.hardEdge,
+                                      child: MediaPreview(
+                                        runtime: widget.runtime,
+                                        targetType: 'SHOP_PRODUCT',
+                                        targetRef: _id,
+                                        ref: media.first,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${widget.product['name'] ?? ''}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: m.t(17, w: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'How customers can buy it',
+                                style: m.t(13.5, c: m.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (price != null)
+                          Text(
+                            menuMoney(price),
+                            style: m.t(16, w: FontWeight.w800, c: m.teal),
+                          ),
+                      ],
+                    ),
                   ),
-                  // Ways to buy.
-                  _group(
-                    m,
-                    'Ways to buy',
-                    action: 'Add',
-                    onAction: () => _unitSheet(),
-                  ),
-                  _card(m, [
-                    if (_units.isEmpty)
-                      _emptyLine(
-                        m,
-                        'Sell it in portions with their own price, like “1 cup”, “1 paint bucket” or “Half bag”.',
-                      )
-                    else
-                      for (var i = 0; i < _units.length; i++) ...[
-                        if (i > 0) Divider(height: 1, color: m.line),
+                  _OptionCard(
+                    icon: Icons.shopping_basket_outlined,
+                    color: m.teal,
+                    title: 'Ways to buy',
+                    about:
+                        'The choices customers pick from, each with its own price.',
+                    addLabel: 'Add a way to buy',
+                    onAdd: () => _unitSheet(),
+                    children: [
+                      for (final u in _units)
                         _recordRow(
                           m,
-                          title: '${_units[i]['display_name']}',
+                          title: '${u['display_name']}',
                           note: [
-                            if (multi) _variantName(_units[i]['variant_ref']),
-                            if (((_units[i]['minimum_order_quantity']
-                                        as num?) ??
-                                    1) >
+                            'Sold by the ${_measureName(u['measure_ref']).toLowerCase()}',
+                            if (multi) _variantName(u['variant_ref']),
+                            if (((u['minimum_order_quantity'] as num?) ?? 1) >
                                 1)
-                              'At least ${_units[i]['minimum_order_quantity']}',
-                            if (_units[i]['maximum_order_quantity'] != null)
-                              'Up to ${_units[i]['maximum_order_quantity']}',
+                              'At least ${u['minimum_order_quantity']}',
+                            if (u['maximum_order_quantity'] != null)
+                              'Up to ${u['maximum_order_quantity']}',
                           ].join(' · '),
-                          value: menuMoney(
-                            (_units[i]['price_minor'] as num?)?.toInt(),
-                          ),
-                          tag: _units[i]['status'] == 'PAUSED'
+                          value: menuMoney((u['price_minor'] as num?)?.toInt()),
+                          tag: u['status'] == 'PAUSED'
                               ? _tag(m, 'Paused')
                               : null,
-                          onTap: () => _unitSheet(_units[i]),
+                          onTap: () => _unitSheet(u),
                         ),
-                      ],
-                  ]),
-                  // Fresh choices, for fresh food only.
-                  if (_freshProduct) ...[
-                    _group(
-                      m,
-                      'Customer choices',
-                      action: 'Add',
-                      onAction: () => _freshSheet(),
-                    ),
-                    _card(m, [
-                      if (_fresh.isEmpty)
-                        _emptyLine(
+                    ],
+                  ),
+                  _OptionCard(
+                    icon: Icons.local_offer_outlined,
+                    color: m.amber,
+                    title: 'Price breaks',
+                    about: widget.sizes.isEmpty && !widget.sample
+                        ? 'Put it on sale at this branch first.'
+                        : 'A lower price for bigger orders, like “12 or more: ₦350 each”.',
+                    addLabel: widget.sizes.isEmpty && !widget.sample
+                        ? null
+                        : 'Add a price break',
+                    onAdd: () => _breakSheet(),
+                    children: [
+                      for (final (size, b) in allBreaks)
+                        _recordRow(
                           m,
-                          'Let customers pick, like “Cleaned or uncleaned” or “Ripe or unripe”.',
-                        )
-                      else
-                        for (var i = 0; i < _fresh.length; i++) ...[
-                          if (i > 0) Divider(height: 1, color: m.line),
+                          title: _breakRange(b),
+                          note: widget.sizes.length > 1 && size != null
+                              ? size.name
+                              : null,
+                          value:
+                              '${menuMoney((b['unit_price_minor'] as num?)?.toInt())} each',
+                          tag: b['wholesale_only'] == true
+                              ? _tag(m, 'Wholesale', color: m.muted)
+                              : null,
+                          onTap: () => _breakSheet(b, size?.listingId),
+                        ),
+                    ],
+                  ),
+                  if (_freshProduct)
+                    _OptionCard(
+                      icon: Icons.eco_outlined,
+                      color: green,
+                      title: 'Customer choices',
+                      about:
+                          'Things customers pick, like “Cleaned or uncleaned”.',
+                      addLabel: 'Add a choice',
+                      onAdd: () => _freshSheet(),
+                      children: [
+                        for (final f in _fresh)
                           _recordRow(
                             m,
-                            title: _words(_fresh[i]['attribute_type']),
+                            title: _words(f['attribute_type']),
                             note: [
                               for (final o
-                                  in (_fresh[i]['options'] as List? ??
-                                      const []))
+                                  in (f['options'] as List? ?? const []))
                                 '${jsonObject(o)['display_name']}',
                             ].join(' · '),
-                            tag: _fresh[i]['selection_required'] == true
-                                ? _tag(m, 'Must choose', color: m.teal)
+                            tag: f['selection_required'] == true
+                                ? _tag(m, 'Must choose', color: green)
                                 : null,
-                            onTap: () => _freshSheet(_fresh[i]),
+                            onTap: () => _freshSheet(f),
                           ),
-                        ],
-                    ]),
-                  ],
-                  // Packs, once there is more than one size.
-                  if (multi || _packs.isNotEmpty) ...[
-                    _group(
-                      m,
-                      'Packs',
-                      action: multi ? 'Add' : null,
-                      onAction: () => _packSheet(),
+                      ],
                     ),
-                    _card(m, [
-                      if (_packs.isEmpty)
-                        _emptyLine(
-                          m,
-                          'Say how your sizes fit together, like “1 carton holds 12 packs”.',
-                        )
-                      else
-                        for (var i = 0; i < _packs.length; i++) ...[
-                          if (i > 0) Divider(height: 1, color: m.line),
+                  if (multi || _packs.isNotEmpty)
+                    _OptionCard(
+                      icon: Icons.inventory_2_outlined,
+                      color: violet,
+                      title: 'Packs',
+                      about:
+                          'How your sizes fit together, like “1 carton holds 12 packs”.',
+                      addLabel: multi ? 'Add a pack' : null,
+                      onAdd: () => _packSheet(),
+                      children: [
+                        for (final p in _packs)
                           _recordRow(
                             m,
                             title:
-                                '1 ${_variantName(_packs[i]['parent_variant_ref'])} holds ${_packs[i]['units_per_parent']}',
-                            note: _variantName(_packs[i]['child_variant_ref']),
-                            onTap: () => _packSheet(_packs[i]),
+                                '1 ${_variantName(p['parent_variant_ref'])} holds ${p['units_per_parent']}',
+                            note: _variantName(p['child_variant_ref']),
+                            onTap: () => _packSheet(p),
                           ),
-                        ],
-                    ]),
-                  ],
-                  // Barcodes.
-                  _group(
-                    m,
-                    'Barcodes',
-                    action: 'Add',
-                    onAction: () => _codeSheet(),
-                  ),
-                  _card(m, [
-                    if (allCodes.isEmpty)
-                      _emptyLine(
-                        m,
-                        'Add the number under the barcode so staff can find it fast.',
-                      )
-                    else
-                      for (var i = 0; i < allCodes.length; i++) ...[
-                        if (i > 0) Divider(height: 1, color: m.line),
+                      ],
+                    ),
+                  _OptionCard(
+                    icon: Icons.qr_code_2_rounded,
+                    color: blue,
+                    title: 'Barcodes',
+                    about:
+                        'For your staff only, to find it fast. Customers don’t see it.',
+                    addLabel: 'Add a barcode',
+                    onAdd: () => _codeSheet(),
+                    children: [
+                      for (final (variantId, code) in allCodes)
                         _recordRow(
                           m,
-                          title: '${allCodes[i].$2['identifier_value']}',
+                          title: '${code['identifier_value']}',
                           note: [
                             _codeTypes
                                     .where(
-                                      (t) =>
-                                          t.$1 ==
-                                          allCodes[i].$2['identifier_type'],
+                                      (t) => t.$1 == code['identifier_type'],
                                     )
                                     .firstOrNull
                                     ?.$2 ??
-                                _words(allCodes[i].$2['identifier_type']),
-                            if (multi) _variantName(allCodes[i].$1),
+                                _words(code['identifier_type']),
+                            if (multi) _variantName(variantId),
                           ].join(' · '),
-                          onTap: () =>
-                              _codeSheet(allCodes[i].$2, allCodes[i].$1),
+                          onTap: () => _codeSheet(code, variantId),
                         ),
-                      ],
-                  ]),
-                  // Price breaks at this branch.
-                  _group(
-                    m,
-                    'Price breaks',
-                    action: widget.sizes.isEmpty && !widget.sample
-                        ? null
-                        : 'Add',
-                    onAction: () => _breakSheet(),
+                    ],
                   ),
-                  _card(m, [
-                    if (allBreaks.isEmpty)
-                      _emptyLine(
-                        m,
-                        widget.sizes.isEmpty && !widget.sample
-                            ? 'Put it on sale at this branch first.'
-                            : 'A lower price for bigger orders, like “10 or more: ₦350 each”.',
-                      )
-                    else
-                      for (var i = 0; i < allBreaks.length; i++) ...[
-                        if (i > 0) Divider(height: 1, color: m.line),
-                        _recordRow(
-                          m,
-                          title: _breakRange(allBreaks[i].$2),
-                          note: [
-                            if (widget.sizes.length > 1 &&
-                                allBreaks[i].$1 != null)
-                              allBreaks[i].$1!.name,
-                          ].join(),
-                          value:
-                              '${menuMoney((allBreaks[i].$2['unit_price_minor'] as num?)?.toInt())} each',
-                          tag: allBreaks[i].$2['wholesale_only'] == true
-                              ? _tag(m, 'Wholesale', color: m.teal)
-                              : null,
-                          onTap: () => _breakSheet(
-                            allBreaks[i].$2,
-                            allBreaks[i].$1?.listingId,
-                          ),
-                        ),
-                      ],
-                  ]),
-                  const SizedBox(height: 22),
-                  _card(m, [
-                    _tool(
-                      m,
-                      Icons.straighten_rounded,
-                      'Measures',
-                      'Your own measures, like mudu or derica',
-                      () => orderPage<void>(
-                        context,
-                        MeasuresScreen(
-                          runtime: widget.runtime,
-                          sample: widget.sample,
-                        ),
-                      ).then((_) => widget.sample ? null : _load()),
-                    ),
-                  ]),
                 ],
               ),
             ),
@@ -1640,244 +1687,260 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
   }
 }
 
-// ===================== Shop: measures =====================
-
-/// The measures a shop sells in: its own first, then the standard ones.
-class MeasuresScreen extends StatefulWidget {
-  const MeasuresScreen({super.key, required this.runtime, this.sample = false});
-  final VendorRuntime runtime;
-  final bool sample;
-  @override
-  State<MeasuresScreen> createState() => _MeasuresScreenState();
-}
-
-class _MeasuresScreenState extends State<MeasuresScreen> {
-  late final shop = ShopKit(widget.runtime, '');
-  List<JsonObject>? _rows;
-
-  static const _kinds = [
-    ('LOCAL_CONTAINER', 'Market measure', 'Mudu, derica, paint bucket'),
-    ('COUNT', 'Count', 'Pieces, tubers, heads'),
-    ('MASS', 'Weight', 'Grams and kilos'),
-    ('VOLUME', 'Liquid', 'Millilitres and litres'),
-    ('PACKAGE', 'Pack', 'Cartons, crates, bags'),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.sample) {
-      _rows = [
-        {
-          'id': 'm1',
-          'display_name': 'Mudu',
-          'measurement_family': 'LOCAL_CONTAINER',
-          'scope': 'BUSINESS',
-        },
-        {
-          'id': 'm2',
-          'display_name': 'Piece',
-          'measurement_family': 'COUNT',
-          'scope': 'PLATFORM',
-        },
-        {
-          'id': 'm3',
-          'display_name': 'Kilogram',
-          'measurement_family': 'MASS',
-          'scope': 'PLATFORM',
-        },
-      ];
-    } else {
-      unawaited(_load());
-    }
-  }
-
-  Future<void> _load() async {
-    try {
-      final rows = await shop._rows(
-        '/api/v1/vendor/shop/measurements',
-        query: {'limit': '100'},
-      );
-      if (mounted) {
-        setState(
-          () => _rows = rows.where((x) => x['status'] == 'ACTIVE').toList(),
-        );
-      }
-    } catch (_) {
-      if (mounted) setState(() => _rows = []);
-    }
-  }
-
-  String _kind(Object? family) =>
-      _kinds.where((k) => k.$1 == family).firstOrNull?.$2 ?? _words(family);
-
-  Future<void> _add() async {
-    if (widget.sample) {
-      showVendorToast(context, 'Sample shop. Nothing was saved.');
-      return;
-    }
-    final m = _M(context);
-    final name = TextEditingController();
-    final amount = TextEditingController();
-    var kind = 'LOCAL_CONTAINER';
-    var saving = false;
-    String? error;
-    await _sheet<void>(context, (context, setSheet) {
-      final exact = {'MASS', 'VOLUME', 'COUNT'}.contains(kind);
-      return SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _sheetTitle(m, Icons.straighten_rounded, 'New measure'),
-              _fieldLabel(m, 'Name'),
-              TextField(
-                controller: name,
-                autofocus: true,
-                textCapitalization: TextCapitalization.words,
-                decoration: _input(m, 'e.g. Mudu'),
-              ),
-              _fieldLabel(m, 'Kind'),
-              _choiceChips(
-                m,
-                [for (final k in _kinds) (k.$1, k.$2)],
-                kind,
-                (v) => setSheet(() => kind = v),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  _kinds.firstWhere((k) => k.$1 == kind).$3,
-                  style: m.t(13, c: m.muted),
-                ),
-              ),
-              if (exact) ...[
-                _fieldLabel(m, switch (kind) {
-                  'MASS' => 'How many grams',
-                  'VOLUME' => 'How many millilitres',
-                  _ => 'How many pieces',
-                }),
-                TextField(
-                  controller: amount,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: _input(m, kind == 'COUNT' ? '1' : '1000'),
-                ),
-              ],
-              if (error != null) ...[
-                const SizedBox(height: 12),
-                Text(error!, style: m.t(14, c: m.red)),
-              ],
-              const SizedBox(height: 18),
-              _sheetButton(m, 'Add measure', () async {
-                final label = name.text.trim();
-                final base = int.tryParse(amount.text.trim());
-                if (label.length < 2 || (exact && base == null)) {
-                  setSheet(
-                    () => error = exact
-                        ? 'Add a name and the amount.'
-                        : 'Add a name.',
-                  );
-                  return;
-                }
-                setSheet(() {
-                  saving = true;
-                  error = null;
-                });
-                try {
-                  await shop._shop(
-                    'POST',
-                    '/api/v1/vendor/shop/measurements',
-                    body: {
-                      'code': label.toUpperCase().replaceAll(
-                        RegExp(r'[^A-Z0-9]+'),
-                        '_',
-                      ),
-                      'family': kind,
-                      'display_name': label,
-                      'base_quantity': ?(exact ? base : null),
-                    },
-                  );
-                  await _load();
-                  if (context.mounted) Navigator.pop(context);
-                } catch (e) {
-                  setSheet(() {
-                    saving = false;
-                    error = _errorText(e, 'Couldn’t add it. Try again.');
-                  });
-                }
-              }, busy: saving),
-            ],
-          ),
-        ),
-      );
-    });
-  }
+/// One group of selling options: a coloured icon, a title, one line on
+/// what it is for, its records, and a soft add tile at the foot.
+class _OptionCard extends StatelessWidget {
+  const _OptionCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.about,
+    required this.children,
+    required this.onAdd,
+    this.addLabel,
+  });
+  final IconData icon;
+  final Color color;
+  final String title, about;
+  final String? addLabel;
+  final List<Widget> children;
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
     final m = _M(context);
-    final rows = _rows;
-    final own = (rows ?? []).where((x) => x['scope'] != 'PLATFORM').toList();
-    final standard = (rows ?? [])
-        .where((x) => x['scope'] == 'PLATFORM')
-        .toList();
-    Widget list(List<JsonObject> items) => _card(m, [
-      for (var i = 0; i < items.length; i++) ...[
-        if (i > 0) Divider(height: 1, color: m.line),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          child: Row(
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      decoration: m.box(),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  '${items[i]['display_name']}',
-                  style: m.t(_Type.value, w: FontWeight.w600),
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: m.dark ? .2 : .11),
+                  borderRadius: BorderRadius.circular(13),
                 ),
+                child: Icon(icon, color: color, size: 22),
               ),
-              Text(
-                _kind(items[i]['measurement_family']),
-                style: m.t(_Type.note, c: m.muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: m.t(16, w: FontWeight.w700),
+                          ),
+                        ),
+                        if (children.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: m.dark ? .2 : .11),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              '${children.length}',
+                              style: m.t(12, w: FontWeight.w800, c: color),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      about,
+                      style: m.t(13.5, c: m.muted).copyWith(height: 1.35),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-        ),
-      ],
-    ]);
-    return Scaffold(
-      backgroundColor: m.canvas,
-      appBar: AppBar(
-        backgroundColor: m.canvas,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        title: Text('Measures', style: m.t(18, w: FontWeight.w700)),
-      ),
-      body: rows == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-              children: [
-                _group(m, 'Yours', action: 'Add', onAction: _add),
-                if (own.isEmpty)
-                  _card(m, [
-                    _emptyLine(
-                      m,
-                      'Add the measures your market uses, like mudu, derica or a paint bucket.',
-                    ),
-                  ])
-                else
-                  list(own),
-                if (standard.isNotEmpty) ...[
-                  _group(m, 'Standard'),
-                  list(standard),
-                ],
-              ],
+          if (children.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            for (var i = 0; i < children.length; i++) ...[
+              Divider(height: 1, color: m.line),
+              children[i],
+            ],
+          ],
+          if (addLabel != null) ...[
+            const SizedBox(height: 10),
+            Material(
+              color: color.withValues(alpha: m.dark ? .14 : .07),
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                onTap: onAdd,
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add_rounded, size: 20, color: color),
+                      const SizedBox(width: 6),
+                      Text(
+                        addLabel!,
+                        style: m.t(14.5, w: FontWeight.w700, c: color),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
+          ],
+        ],
+      ),
     );
   }
+}
+
+/// A new measure, from the "Sold by" chips: a name and its kind.
+Future<JsonObject?> showNewMeasureSheet(
+  BuildContext context,
+  VendorRuntime runtime,
+) async {
+  const kinds = [
+    (
+      'LOCAL_CONTAINER',
+      'Market measure',
+      'Like a mudu, derica or paint bucket',
+    ),
+    ('COUNT', 'Count', 'Like tubers, heads or bunches'),
+    ('PACKAGE', 'Pack', 'Like a carton, crate or bag'),
+    ('MASS', 'Weight', 'An exact weight in grams'),
+    ('VOLUME', 'Liquid', 'An exact amount in millilitres'),
+  ];
+  final m = _M(context);
+  final shop = ShopKit(runtime, '');
+  final name = TextEditingController();
+  final amount = TextEditingController();
+  var kind = 'LOCAL_CONTAINER';
+  var saving = false;
+  String? error;
+  return _sheet<JsonObject>(context, (context, setSheet) {
+    final exact = {'MASS', 'VOLUME'}.contains(kind);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _sheetTitle(
+              m,
+              Icons.straighten_rounded,
+              'New measure',
+              'A unit your market sells in that isn’t in the list.',
+            ),
+            _fieldLabel(m, 'Name'),
+            TextField(
+              controller: name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              style: m.t(16, w: FontWeight.w600),
+              decoration: _input(m, 'e.g. Mudu'),
+            ),
+            _fieldLabel(m, 'Kind'),
+            _choiceChips(
+              m,
+              [for (final k in kinds) (k.$1, k.$2)],
+              kind,
+              (v) => setSheet(() => kind = v),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                kinds.firstWhere((k) => k.$1 == kind).$3,
+                style: m.t(13, c: m.muted),
+              ),
+            ),
+            if (exact) ...[
+              _fieldLabel(
+                m,
+                kind == 'MASS' ? 'How many grams' : 'How many millilitres',
+              ),
+              TextField(
+                controller: amount,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                style: m.t(16, w: FontWeight.w600),
+                decoration: _input(m, '1000'),
+              ),
+            ],
+            if (error != null) ...[
+              const SizedBox(height: 12),
+              Text(error!, style: m.t(14, c: m.red)),
+            ],
+            const SizedBox(height: 18),
+            _sheetButton(m, 'Add measure', () async {
+              final label = name.text.trim();
+              final base = int.tryParse(amount.text.trim());
+              if (label.length < 2 || (exact && base == null)) {
+                setSheet(
+                  () => error = exact
+                      ? 'Add a name and the amount.'
+                      : 'Add a name.',
+                );
+                return;
+              }
+              if (HomeSample.on) {
+                showVendorToast(context, 'Sample shop. Nothing was saved.');
+                Navigator.pop(context);
+                return;
+              }
+              setSheet(() {
+                saving = true;
+                error = null;
+              });
+              try {
+                final made = await shop._shop(
+                  'POST',
+                  '/api/v1/vendor/shop/measurements',
+                  body: {
+                    'code': label.toUpperCase().replaceAll(
+                      RegExp(r'[^A-Z0-9]+'),
+                      '_',
+                    ),
+                    'family': kind,
+                    'display_name': label,
+                    'base_quantity': ?(exact
+                        ? base
+                        : (kind == 'COUNT' ? 1 : null)),
+                  },
+                );
+                if (context.mounted) {
+                  Navigator.pop(
+                    context,
+                    jsonObject(made['measurement'] ?? made),
+                  );
+                }
+              } catch (e) {
+                setSheet(() {
+                  saving = false;
+                  error = _errorText(e, 'Couldn’t add it. Try again.');
+                });
+              }
+            }, busy: saving),
+          ],
+        ),
+      ),
+    );
+  });
 }
 
 // ===================== Food: prep time and delivery =====================
