@@ -483,6 +483,7 @@ type updateItemRequest struct {
 	DietaryCodes    *[]string `json:"dietary_codes,omitempty"`
 	AllergenCodes   *[]string `json:"allergen_codes,omitempty"`
 	Status          *string   `json:"status,omitempty"`
+	SectionID       *string   `json:"section_id,omitempty"`
 	ExpectedVersion int64     `json:"expected_version"`
 }
 
@@ -506,7 +507,7 @@ func (h *Handler) UpdateItem(c *gin.Context) {
 		item, err := h.service.UpdateItem(c, actor, scope, c.Param("itemId"), UpdateItemInput{
 			Name: req.Name, Description: req.Description, BasePriceMinor: req.BasePriceMinor,
 			DietaryCodes: req.DietaryCodes, AllergenCodes: req.AllergenCodes, Status: req.Status,
-			ExpectedVersion: req.ExpectedVersion})
+			SectionID: req.SectionID, ExpectedVersion: req.ExpectedVersion})
 		if err != nil {
 			return nil, err
 		}

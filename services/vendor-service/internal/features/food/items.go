@@ -265,12 +265,15 @@ func (s *Service) lockedItem(ctx context.Context, tx pgx.Tx, actor Actor, scope 
 // are absent: moving an item is a different operation with different ordering
 // consequences and is not part of Section 9A.
 type UpdateItemInput struct {
-	Name            *string
-	Description     *string
-	BasePriceMinor  *int64
-	DietaryCodes    *[]string
-	AllergenCodes   *[]string
-	Status          *string
+	Name           *string
+	Description    *string
+	BasePriceMinor *int64
+	DietaryCodes   *[]string
+	AllergenCodes  *[]string
+	Status         *string
+	// SectionID moves the item to another section of the same menu, placed
+	// last there.
+	SectionID       *string
 	ExpectedVersion int64
 }
 
@@ -368,6 +371,20 @@ func (s *Service) UpdateItem(ctx context.Context, actor Actor, scope Scope, item
 			}
 		}
 
+		// Moving to another section of the same menu: it goes last there,
+		// and both sections close their gaps.
+		sectionID, moved := item.SectionID, false
+		if in.SectionID != nil && strings.TrimSpace(*in.SectionID) != item.SectionID {
+			target, sectionErr := loadSection(ctx, tx, actor.VendorID, item.MenuID, strings.TrimSpace(*in.SectionID), true)
+			if sectionErr != nil {
+				return sectionErr
+			}
+			if target.Status == ChildArchived {
+				return errArchived("Menu section")
+			}
+			sectionID, moved = target.ID, true
+		}
+
 		dietaryJSON, _ := json.Marshal(fields.dietary)
 		allergenJSON, _ := json.Marshal(fields.allergens)
 		updated, err = scanItem(tx.QueryRow(ctx, `
@@ -378,6 +395,25 @@ func (s *Service) UpdateItem(ctx context.Context, actor Actor, scope Scope, item
 			dietaryJSON, allergenJSON, status))
 		if err != nil {
 			return mapDB(err, "Food item", CodeItemNotFound)
+		}
+		if moved {
+			position, posErr := nextPosition(ctx, tx, itemsOrdering, sectionID)
+			if posErr != nil {
+				return posErr
+			}
+			updated, err = scanItem(tx.QueryRow(ctx, `
+				UPDATE food_items SET section_id=$3, position=$4
+				WHERE business_id=$1 AND id=$2 RETURNING `+itemCols,
+				actor.VendorID, item.ID, sectionID, position))
+			if err != nil {
+				return mapDB(err, "Food item", CodeItemNotFound)
+			}
+			if err = resequence(ctx, tx, itemsOrdering, item.SectionID); err != nil {
+				return err
+			}
+			if err = resequence(ctx, tx, itemsOrdering, sectionID); err != nil {
+				return err
+			}
 		}
 
 		catalogue, err := scopeOfItem(ctx, tx, updated)
