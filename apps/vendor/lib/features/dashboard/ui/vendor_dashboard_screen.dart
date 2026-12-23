@@ -30,8 +30,6 @@ import 'dashboard_empty_state.dart';
 import 'dashboard_format.dart';
 export 'dashboard_format.dart';
 import '../../catalogue/ui/catalogue_screen.dart';
-import '../../catalogue/ui/catalogue_tools_screen.dart'
-    show CatalogueLookupScreen;
 import '../state/catalogue_entries.dart';
 import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
@@ -1965,28 +1963,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
                 }
               },
         onStockTap: isFood ? null : _stockFor,
-        onCategories: () => _catalogueWorkspace(
-          isFood ? CatalogueKind.menus : CatalogueKind.categories,
-        ),
-        onExtras: isFood
-            ? () => _catalogueWorkspace(CatalogueKind.groups)
+        onCategories: HomeSample.on || !isFood || c.menus.isNotEmpty
+            ? () => _categories(isFood, entries)
             : null,
+        onExtras: isFood ? _extrasLibrary : null,
         tools: [
-          if (isFood && !HomeSample.on && c.menus.isNotEmpty)
-            ('Reorder categories', _reorderSections),
           if (isFood && (HomeSample.on || c.menus.isNotEmpty))
             ('Opening hours', _openingHours),
-          if (!isFood && !HomeSample.on)
-            (
-              'Find by barcode',
-              () => orderPage<void>(
-                context,
-                CatalogueLookupScreen(
-                  runtime: widget.runtime,
-                  currency: c.business['currency']?.toString() ?? 'NGN',
-                ),
-              ),
-            ),
+          if (!isFood && !HomeSample.on) ('Find by barcode', _findByBarcode),
         ],
       ),
     ];
@@ -1996,25 +1980,47 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       c.menus.where((m) => m['status'] == 'ACTIVE').firstOrNull ??
       c.menus.first;
 
-  Future<void> _reorderSections() async {
-    final kit = MenuKit(widget.runtime);
-    final menuId = '${_activeMenu['id']}';
-    try {
-      final sections = await kit.sections(menuId);
-      if (!mounted) return;
-      final saved = await showReorderSheet(
-        context,
-        title: 'Reorder categories',
-        items: [for (final s in sections) ('${s['id']}', '${s['name']}')],
-        onSave: (ids) => kit.reorderSections(menuId, ids),
-      );
-      if (saved && mounted) {
-        showVendorToast(context, 'Order saved');
-        await c.loadCatalogue();
-      }
-    } catch (_) {
-      if (mounted) showVendorToast(context, 'Couldn’t open categories.');
+  Future<void> _categories(bool food, List<CatalogueItem> entries) async {
+    final counts = <String, int>{};
+    for (final e in entries) {
+      counts[e.section] = (counts[e.section] ?? 0) + 1;
     }
+    final changed = await orderPage<bool>(
+      context,
+      CategoriesScreen(
+        runtime: widget.runtime,
+        food: food,
+        menuId: food && !HomeSample.on ? '${_activeMenu['id']}' : null,
+        counts: counts,
+      ),
+    );
+    if (changed == true && mounted) await c.loadCatalogue();
+  }
+
+  Future<void> _extrasLibrary() async {
+    if (HomeSample.on) {
+      showVendorToast(context, 'Sample menu. Extras live on each dish.');
+      return;
+    }
+    final changed = await orderPage<bool>(
+      context,
+      DishExtrasScreen(runtime: widget.runtime, name: 'All your extras'),
+    );
+    if (changed == true && mounted) await c.loadCatalogue();
+  }
+
+  Future<void> _findByBarcode() async {
+    final id = await orderPage<String>(
+      context,
+      BarcodeLookupScreen(runtime: widget.runtime),
+    );
+    if (id == null || !mounted) return;
+    final entry = c.shopEntries.where((e) => e.id == id).firstOrNull;
+    if (entry == null) {
+      showVendorToast(context, 'That product isn’t sold at this branch.');
+      return;
+    }
+    await _openProduct(entry);
   }
 
   Future<void> _openingHours() => orderPage<void>(

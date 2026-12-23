@@ -14,6 +14,30 @@ String _ruleText(JsonObject g) {
   return 'Required · pick $min to $max';
 }
 
+/// Every extras group, each with its live options.
+Future<List<JsonObject>> loadAllExtras(VendorRuntime runtime) async {
+  final groups = await MenuKit(runtime).extrasGroups();
+  final api = runtime.backend.foodCatalogueApi;
+  return Future.wait([
+    for (final g in groups)
+      api
+          .request(
+            'GET',
+            '/api/v1/vendor/food/modifier-groups/{groupId}/modifiers',
+            pathParameters: {'groupId': '${g['id']}'},
+          )
+          .then(
+            (r) => <String, dynamic>{
+              ...g,
+              'modifiers': MenuKit._list(
+                r.data,
+                'modifiers',
+              ).where((x) => x['status'] != 'ARCHIVED').toList(),
+            },
+          ),
+  ]);
+}
+
 /// The extras on a dish, each group with its live options.
 Future<List<JsonObject>> loadDishExtras(
   VendorRuntime runtime,
@@ -51,11 +75,14 @@ class DishExtrasScreen extends StatefulWidget {
   const DishExtrasScreen({
     super.key,
     required this.runtime,
-    required this.itemId,
+    this.itemId,
     required this.name,
   });
   final VendorRuntime runtime;
-  final String itemId, name;
+
+  /// The dish these extras are on; null shows every extras group.
+  final String? itemId;
+  final String name;
   @override
   State<DishExtrasScreen> createState() => _DishExtrasScreenState();
 }
@@ -74,7 +101,9 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
 
   Future<void> _load() async {
     try {
-      final groups = await loadDishExtras(widget.runtime, widget.itemId);
+      final groups = widget.itemId == null
+          ? await loadAllExtras(widget.runtime)
+          : await loadDishExtras(widget.runtime, widget.itemId!);
       if (mounted) {
         setState(() {
           _groups = groups;
@@ -370,26 +399,49 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
                         });
                       }
                     }, busy: saving),
-                    _removeButton(m, 'Remove from this dish', () async {
-                      try {
-                        await widget.runtime.backend.foodCatalogueApi.request(
-                          'DELETE',
-                          '/api/v1/vendor/food/items/{itemId}/modifier-groups/{groupId}',
-                          pathParameters: {
-                            'itemId': widget.itemId,
-                            'groupId': gid,
-                          },
-                          command: VendorCommand.create(),
-                        );
-                        _changed = true;
-                        await _load();
-                        if (context.mounted) Navigator.pop(context);
-                      } catch (e) {
-                        setSheet(
-                          () => error = _errorText(e, 'Couldn’t remove it.'),
-                        );
-                      }
-                    }),
+                    _removeButton(
+                      m,
+                      widget.itemId == null
+                          ? 'Delete these extras'
+                          : 'Remove from this dish',
+                      () async {
+                        try {
+                          if (widget.itemId == null) {
+                            final g = await _fresh(
+                              '/api/v1/vendor/food/modifier-groups/{groupId}',
+                              {'groupId': gid},
+                            );
+                            await kit._food(
+                              'POST',
+                              '/api/v1/vendor/food/modifier-groups/{groupId}/archive',
+                              params: {'groupId': gid},
+                              body: {'expected_version': g['version']},
+                            );
+                          } else {
+                            await widget.runtime.backend.foodCatalogueApi
+                                .request(
+                                  'DELETE',
+                                  '/api/v1/vendor/food/items/{itemId}/modifier-groups/{groupId}',
+                                  pathParameters: {
+                                    'itemId': widget.itemId!,
+                                    'groupId': gid,
+                                  },
+                                  command: VendorCommand.create(),
+                                );
+                          }
+                          _changed = true;
+                          await _load();
+                          if (context.mounted) Navigator.pop(context);
+                        } catch (e) {
+                          setSheet(
+                            () => error = _errorText(
+                              e,
+                              'Couldn\u2019t remove it.',
+                            ),
+                          );
+                        }
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -419,7 +471,7 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
     };
     final others = all.where((g) => !have.contains('${g['id']}')).toList();
     var choice = 'new';
-    if (others.isNotEmpty) {
+    if (others.isNotEmpty && widget.itemId != null) {
       final picked = await _sheet<String>(
         context,
         (context, setSheet) => SizedBox(
@@ -556,11 +608,17 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
         return;
       }
     }
+    if (widget.itemId == null) {
+      _changed = true;
+      await _load();
+      if (mounted) showVendorToast(context, 'Extras saved');
+      return;
+    }
     try {
       await widget.runtime.backend.foodCatalogueApi.request(
         'PUT',
         '/api/v1/vendor/food/items/{itemId}/modifier-groups/{groupId}',
-        pathParameters: {'itemId': widget.itemId, 'groupId': groupId},
+        pathParameters: {'itemId': widget.itemId!, 'groupId': groupId},
         command: VendorCommand.create(),
       );
       _changed = true;
@@ -654,6 +712,8 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
                               Text(
                                 groups.isEmpty
                                     ? 'Sides, drinks and toppings customers add'
+                                    : widget.itemId == null
+                                    ? '${groups.length} extras \u00b7 add them to any dish'
                                     : '${groups.length} ${groups.length == 1 ? 'question' : 'questions'} · $options options',
                                 style: m.t(13.5, c: m.muted),
                               ),

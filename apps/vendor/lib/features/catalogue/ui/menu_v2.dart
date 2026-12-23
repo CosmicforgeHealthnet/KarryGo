@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.dart'
+    show ApiException;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +22,7 @@ import '../state/advanced_vocabulary.dart';
 import 'shop_product_form.dart' show setShopStock;
 
 part 'dish_extras.dart';
+part 'menu_tools.dart';
 part 'selling_options.dart';
 
 // ===================== Look =====================
@@ -2294,33 +2298,35 @@ class _DishScreenState extends State<DishScreen> {
 
   Future<void> _photos() async {
     if (_sample) return _sampleNote();
-    final media = (_item['media'] as List? ?? const [])
-        .map(jsonObject)
-        .toList();
-    await vendorMedia(
+    final refs = [
+      for (final e in (_item['media'] as List? ?? const []))
+        '${jsonObject(e)['media_ref']}',
+    ].where((r) => r.isNotEmpty && r != 'null').toList();
+    final changed = await orderPage<bool>(
       context,
-      runtime: widget.runtime,
-      targetType: 'FOOD_ITEM',
-      targetRef: _id,
-      entries: media,
-      save: (entries) async {
-        final fresh = await kit.item(_id);
-        return MediaSave(
-          widget.runtime.backend.foodCatalogueApi,
-          'PUT',
-          '/api/v1/vendor/food/items/{itemId}/media',
-          {'itemId': _id},
-          {
-            'expected_version': fresh['version'],
-            'media': [
-              for (var i = 0; i < entries.length; i++)
-                {'media_ref': entries[i]['media_ref'], 'is_primary': i == 0},
-            ],
-          },
-        );
-      },
+      PhotosScreen(
+        runtime: widget.runtime,
+        targetType: 'FOOD_ITEM',
+        targetRef: _id,
+        refs: refs,
+        save: (next) async {
+          final fresh = await kit.item(_id);
+          await kit._food(
+            'PUT',
+            '/api/v1/vendor/food/items/{itemId}/media',
+            params: {'itemId': _id},
+            body: {
+              'expected_version': fresh['version'],
+              'media': [
+                for (var i = 0; i < next.length; i++)
+                  {'media_ref': next[i], 'is_primary': i == 0},
+              ],
+            },
+          );
+        },
+      ),
     );
-    _changed = true;
+    if (changed == true) _changed = true;
     await _load();
   }
 
@@ -2611,26 +2617,14 @@ class _DishScreenState extends State<DishScreen> {
           'status': action == 'pause' ? 'PAUSED' : 'ACTIVE',
         }, action == 'pause' ? 'Hidden from your menu' : 'Back on your menu');
       case 'remove':
-        final m = _M(context);
-        final sure = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('Remove ${widget.entry.name}?'),
-            content: const Text('It comes off your menu. Past orders keep it.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Keep'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: m.red),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Remove'),
-              ),
-            ],
-          ),
+        final sure = await showConfirmSheet(
+          context,
+          title: 'Remove ${widget.entry.name}?',
+          message:
+              'It comes off your menu straight away. Past orders still show it.',
+          action: 'Remove',
         );
-        if (sure != true || !mounted) return;
+        if (!sure || !mounted) return;
         try {
           await kit.removeDish(_id);
           if (mounted) {
@@ -3344,35 +3338,31 @@ class _ProductScreenState extends State<ProductScreen> {
 
   Future<void> _photos() async {
     if (_sample) return _sampleNote();
-    final refs = [
-      for (final r in (_product['media_refs'] as List? ?? const []))
-        {'media_ref': '$r'},
-    ];
-    await vendorMedia(
+    final changed = await orderPage<bool>(
       context,
-      runtime: widget.runtime,
-      targetType: 'SHOP_PRODUCT',
-      targetRef: _id,
-      entries: refs,
-      save: (entries) async {
-        final now = await shop._shop(
-          'GET',
-          '/api/v1/vendor/shop/products/{productId}',
-          params: {'productId': _id},
-        );
-        return MediaSave(
-          widget.runtime.backend.shopCatalogueApi,
-          'PATCH',
-          '/api/v1/vendor/shop/products/{productId}',
-          {'productId': _id},
-          {
-            'expected_version': now['version'],
-            'media_refs': [for (final e in entries) e['media_ref']],
-          },
-        );
-      },
+      PhotosScreen(
+        runtime: widget.runtime,
+        targetType: 'SHOP_PRODUCT',
+        targetRef: _id,
+        refs: [
+          for (final r in (_product['media_refs'] as List? ?? const [])) '$r',
+        ],
+        save: (next) async {
+          final now = await shop._shop(
+            'GET',
+            '/api/v1/vendor/shop/products/{productId}',
+            params: {'productId': _id},
+          );
+          await shop._shop(
+            'PATCH',
+            '/api/v1/vendor/shop/products/{productId}',
+            params: {'productId': _id},
+            body: {'media_refs': next, 'expected_version': now['version']},
+          );
+        },
+      ),
     );
-    _changed = true;
+    if (changed == true) _changed = true;
     await _load();
   }
 
@@ -3862,26 +3852,14 @@ class _ProductScreenState extends State<ProductScreen> {
           'status': action == 'pause' ? 'PAUSED' : 'ACTIVE',
         }, action == 'pause' ? 'Hidden from your shop' : 'Back in your shop');
       case 'remove':
-        final m = _M(context);
-        final sure = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('Remove ${widget.entry.name}?'),
-            content: const Text('It comes off your shop. Past orders keep it.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Keep'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: m.red),
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Remove'),
-              ),
-            ],
-          ),
+        final sure = await showConfirmSheet(
+          context,
+          title: 'Remove ${widget.entry.name}?',
+          message:
+              'It comes off your shop straight away. Past orders still show it.',
+          action: 'Remove',
         );
-        if (sure != true || !mounted) return;
+        if (!sure || !mounted) return;
         try {
           final now = await shop._shop(
             'GET',
@@ -5383,84 +5361,4 @@ class _BringInState extends State<_BringIn> {
       ),
     );
   }
-}
-
-// ===================== Reorder =====================
-
-/// Drag to set the order customers see: categories, or the dishes in one.
-Future<bool> showReorderSheet(
-  BuildContext context, {
-  required String title,
-  required List<(String, String)> items,
-  required Future<void> Function(List<String> ids) onSave,
-}) async {
-  final m = _M(context);
-  final order = [...items];
-  var saving = false;
-  final saved = await _sheet<bool>(
-    context,
-    (context, setSheet) => SizedBox(
-      height: MediaQuery.sizeOf(context).height * .75,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(title, style: m.t(22, w: FontWeight.w700)),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Drag to change the order customers see.',
-                style: m.t(14, c: m.muted),
-              ),
-            ),
-          ),
-          Expanded(
-            child: ReorderableListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              onReorder: (from, to) => setSheet(() {
-                if (to > from) to--;
-                order.insert(to, order.removeAt(from));
-              }),
-              children: [
-                for (final (id, name) in order)
-                  ListTile(
-                    key: ValueKey(id),
-                    leading: Icon(Icons.drag_indicator_rounded, color: m.muted),
-                    title: Text(name, style: m.t(15, w: FontWeight.w600)),
-                  ),
-              ],
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: _sheetButton(m, 'Save order', () async {
-                setSheet(() => saving = true);
-                try {
-                  await onSave([for (final (id, _) in order) id]);
-                  if (context.mounted) Navigator.pop(context, true);
-                } catch (_) {
-                  setSheet(() => saving = false);
-                  if (context.mounted) {
-                    showVendorToast(context, 'Couldn’t save the order.');
-                  }
-                }
-              }, busy: saving),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-  return saved == true;
 }
