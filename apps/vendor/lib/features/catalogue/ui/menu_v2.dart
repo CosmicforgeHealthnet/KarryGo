@@ -2468,295 +2468,309 @@ class _DishScreenState extends State<DishScreen> {
       for (final c in (_item['allergen_codes'] as List? ?? const []))
         _codeLabel('$c'),
     ];
-    return Scaffold(
-      backgroundColor: m.canvas,
-      appBar: AppBar(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: Scaffold(
         backgroundColor: m.canvas,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.pop(context, _changed),
-          icon: Icon(Icons.arrow_back_rounded, color: m.ink),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : _edit,
-            style: TextButton.styleFrom(
-              foregroundColor: m.teal,
-              textStyle: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            child: const Text('Edit'),
+        appBar: AppBar(
+          backgroundColor: m.canvas,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            onPressed: () => Navigator.pop(context, _changed),
+            icon: Icon(Icons.arrow_back_rounded, color: m.ink),
           ),
-          PopupMenuButton<String>(
-            icon: Icon(Icons.more_horiz_rounded, color: m.ink),
-            onSelected: _menu,
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: paused ? 'resume' : 'pause',
-                child: Text(paused ? 'Show on menu' : 'Hide from menu'),
-              ),
-              PopupMenuItem(
-                value: 'remove',
-                child: Text('Remove dish', style: TextStyle(color: m.red)),
-              ),
-            ],
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-        children: [
-          _PhotoHeader(
-            runtime: widget.runtime,
-            targetType: 'FOOD_ITEM',
-            targetRef: _id,
-            refs: refs,
-            sample: widget.entry.row['sample_photo']?.toString(),
-            onManage: _photos,
-            hint: 'Dishes with a photo sell more',
-          ),
-          const SizedBox(height: 18),
-          Text(
-            '${_item['name'] ?? widget.entry.name}',
-            style: m
-                .t(_Type.title, w: FontWeight.w700)
-                .copyWith(letterSpacing: -.4),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Text(
-                menuMoney(price),
-                style: m.t(_Type.figure, w: FontWeight.w700, c: m.teal),
-              ),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  _section,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: m.t(_Type.note, c: m.muted),
+          actions: [
+            TextButton(
+              onPressed: _busy ? null : _edit,
+              style: TextButton.styleFrom(
+                foregroundColor: m.teal,
+                textStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
-          ),
-          if (paused)
-            Container(
-              margin: const EdgeInsets.only(top: 14),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: m.amber.withValues(alpha: m.dark ? .16 : .09),
-                borderRadius: BorderRadius.circular(14),
+              child: const Text('Edit'),
+            ),
+            PopupMenuButton<String>(
+              icon: Icon(Icons.more_horiz_rounded, color: m.ink),
+              onSelected: _menu,
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: paused ? 'resume' : 'pause',
+                  child: Text(paused ? 'Show on menu' : 'Hide from menu'),
+                ),
+                PopupMenuItem(
+                  value: 'remove',
+                  child: Text('Remove dish', style: TextStyle(color: m.red)),
+                ),
+              ],
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+          children: [
+            _PhotoHeader(
+              runtime: widget.runtime,
+              targetType: 'FOOD_ITEM',
+              targetRef: _id,
+              refs: refs,
+              sample: widget.entry.row['sample_photo']?.toString(),
+              onManage: _photos,
+              hint: 'Dishes with a photo sell more',
+            ),
+            const SizedBox(height: 18),
+            Text(
+              '${_item['name'] ?? widget.entry.name}',
+              style: m
+                  .t(_Type.title, w: FontWeight.w700)
+                  .copyWith(letterSpacing: -.4),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Text(
+                  menuMoney(price),
+                  style: m.t(_Type.figure, w: FontWeight.w700, c: m.teal),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    _section,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: m.t(_Type.note, c: m.muted),
+                  ),
+                ),
+              ],
+            ),
+            if (paused)
+              Container(
+                margin: const EdgeInsets.only(top: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: m.amber.withValues(alpha: m.dark ? .16 : .09),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.visibility_off_outlined,
+                      size: 18,
+                      color: m.amber,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Hidden from your menu',
+                        style: m.t(_Type.label, w: FontWeight.w600),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _menu('resume'),
+                      child: const Text('Show'),
+                    ),
+                  ],
+                ),
               ),
+            const SizedBox(height: 16),
+            // Availability: the daily job.
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+              decoration: m.box(),
               child: Row(
                 children: [
-                  Icon(Icons.visibility_off_outlined, size: 18, color: m.amber),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Hidden from your menu',
-                      style: m.t(_Type.label, w: FontWeight.w600),
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: _available ? m.teal : m.amber,
+                      shape: BoxShape.circle,
                     ),
                   ),
-                  TextButton(
-                    onPressed: () => _menu('resume'),
-                    child: const Text('Show'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _available ? 'Available' : 'Sold out',
+                          style: m.t(
+                            _Type.value + 1,
+                            w: FontWeight.w700,
+                            c: _available ? m.ink : m.amber,
+                          ),
+                        ),
+                        Text(
+                          _available
+                              ? 'Customers can order it'
+                              : 'Hidden from ordering until you switch it on',
+                          style: m.t(_Type.note, c: m.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  MenuSwitch(
+                    value: _available,
+                    onChanged: (v) async {
+                      setState(() => _available = v);
+                      if (_sample) return;
+                      try {
+                        await kit.setAvailable(_id, v);
+                        _changed = true;
+                      } catch (_) {
+                        if (!mounted) return;
+                        setState(() => _available = !v);
+                        showVendorToast(
+                          this.context,
+                          'Couldn’t update. Try again.',
+                        );
+                      }
+                    },
                   ),
                 ],
               ),
             ),
-          const SizedBox(height: 16),
-          // Availability: the daily job.
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-            decoration: m.box(),
-            child: Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: _available ? m.teal : m.amber,
-                    shape: BoxShape.circle,
+            if (about.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Text(
+                about,
+                style: m.t(_Type.value, c: m.muted).copyWith(height: 1.5),
+              ),
+            ],
+            // Sizes.
+            _group(m, 'Sizes', action: 'Add size', onAction: () => _size()),
+            _card(m, [
+              if (_sizes.isEmpty)
+                _row(m, 'One size', menuMoney(price))
+              else
+                for (var i = 0; i < _sizes.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: m.line),
+                  _row(
+                    m,
+                    '${_sizes[i]['name']}',
+                    menuMoney(
+                      (_sizes[i]['price_override_minor'] as num?)?.toInt() ??
+                          price,
+                    ),
+                    onTap: () => _size(_sizes[i]),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _available ? 'Available' : 'Sold out',
-                        style: m.t(
-                          _Type.value + 1,
-                          w: FontWeight.w700,
-                          c: _available ? m.ink : m.amber,
+                ],
+            ]),
+            // Extras.
+            _group(
+              m,
+              'Extras',
+              action: 'Manage',
+              onAction: _sample
+                  ? _sampleNote
+                  : () async {
+                      await orderPage<void>(
+                        context,
+                        ItemModifierScreen(
+                          runtime: widget.runtime,
+                          item: _item,
+                          currency: 'NGN',
+                        ),
+                      );
+                      _changed = true;
+                      await _load();
+                    },
+            ),
+            _card(m, [
+              if (_groups.isEmpty)
+                _row(m, 'None yet', 'Add a side or a drink')
+              else
+                for (var i = 0; i < _groups.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: m.line),
+                  _row(
+                    m,
+                    '${_groups[i]['name'] ?? _groups[i]['modifier_group_name'] ?? 'Extras'}',
+                    (_groups[i]['max_select'] as num?) == null
+                        ? 'Optional'
+                        : 'Pick up to ${_groups[i]['max_select']}',
+                  ),
+                ],
+            ]),
+            // Dietary.
+            _group(m, 'Dietary', action: 'Edit', onAction: _edit),
+            _card(m, [
+              _row(
+                m,
+                'Suits',
+                dietary.isEmpty ? 'Not set' : dietary.join(', '),
+              ),
+              Divider(height: 1, color: m.line),
+              _row(
+                m,
+                'Contains',
+                allergens.isEmpty ? 'Not set' : allergens.join(', '),
+                valueColor: allergens.isEmpty ? null : m.amber,
+              ),
+            ]),
+            // Expert tools, together at the foot.
+            _group(m, 'More'),
+            _card(m, [
+              _tool(
+                m,
+                Icons.timer_outlined,
+                'Prep time & availability rules',
+                'How long it takes, when it can be ordered',
+                () => _sample
+                    ? _sampleNote()
+                    : orderPage<void>(
+                        context,
+                        AdvancedCatalogueHub(
+                          runtime: widget.runtime,
+                          kind: CatalogueKind.items,
+                          record: _item,
+                          currency: 'NGN',
+                          branchId: widget.runtime.backend.scope.branchId,
                         ),
                       ),
-                      Text(
-                        _available
-                            ? 'Customers can order it'
-                            : 'Hidden from ordering until you switch it on',
-                        style: m.t(_Type.note, c: m.muted),
+              ),
+              Divider(height: 1, color: m.line),
+              _tool(
+                m,
+                Icons.calculate_outlined,
+                'Price preview',
+                'See the price with sizes and extras',
+                () => _sample
+                    ? _sampleNote()
+                    : orderPage<void>(
+                        context,
+                        CataloguePriceScreen(
+                          runtime: widget.runtime,
+                          record: _item,
+                          food: true,
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-                MenuSwitch(
-                  value: _available,
-                  onChanged: (v) async {
-                    setState(() => _available = v);
-                    if (_sample) return;
-                    try {
-                      await kit.setAvailable(_id, v);
-                      _changed = true;
-                    } catch (_) {
-                      if (!mounted) return;
-                      setState(() => _available = !v);
-                      showVendorToast(
-                        this.context,
-                        'Couldn’t update. Try again.',
-                      );
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-          if (about.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            Text(
-              about,
-              style: m.t(_Type.value, c: m.muted).copyWith(height: 1.5),
-            ),
+              ),
+              Divider(height: 1, color: m.line),
+              _tool(
+                m,
+                Icons.sell_outlined,
+                'Tags',
+                'Help customers find it in search',
+                () => _sample
+                    ? _sampleNote()
+                    : orderPage<void>(
+                        context,
+                        TaxonomyWorkspaceScreen(
+                          runtime: widget.runtime,
+                          sourceType: 'FOOD_ITEM',
+                          sourceRef: _id,
+                          name: widget.entry.name,
+                        ),
+                      ),
+              ),
+            ]),
           ],
-          // Sizes.
-          _group(m, 'Sizes', action: 'Add size', onAction: () => _size()),
-          _card(m, [
-            if (_sizes.isEmpty)
-              _row(m, 'One size', menuMoney(price))
-            else
-              for (var i = 0; i < _sizes.length; i++) ...[
-                if (i > 0) Divider(height: 1, color: m.line),
-                _row(
-                  m,
-                  '${_sizes[i]['name']}',
-                  menuMoney(
-                    (_sizes[i]['price_override_minor'] as num?)?.toInt() ??
-                        price,
-                  ),
-                  onTap: () => _size(_sizes[i]),
-                ),
-              ],
-          ]),
-          // Extras.
-          _group(
-            m,
-            'Extras',
-            action: 'Manage',
-            onAction: _sample
-                ? _sampleNote
-                : () async {
-                    await orderPage<void>(
-                      context,
-                      ItemModifierScreen(
-                        runtime: widget.runtime,
-                        item: _item,
-                        currency: 'NGN',
-                      ),
-                    );
-                    _changed = true;
-                    await _load();
-                  },
-          ),
-          _card(m, [
-            if (_groups.isEmpty)
-              _row(m, 'None yet', 'Add a side or a drink')
-            else
-              for (var i = 0; i < _groups.length; i++) ...[
-                if (i > 0) Divider(height: 1, color: m.line),
-                _row(
-                  m,
-                  '${_groups[i]['name'] ?? _groups[i]['modifier_group_name'] ?? 'Extras'}',
-                  (_groups[i]['max_select'] as num?) == null
-                      ? 'Optional'
-                      : 'Pick up to ${_groups[i]['max_select']}',
-                ),
-              ],
-          ]),
-          // Dietary.
-          _group(m, 'Dietary', action: 'Edit', onAction: _edit),
-          _card(m, [
-            _row(m, 'Suits', dietary.isEmpty ? 'Not set' : dietary.join(', ')),
-            Divider(height: 1, color: m.line),
-            _row(
-              m,
-              'Contains',
-              allergens.isEmpty ? 'Not set' : allergens.join(', '),
-              valueColor: allergens.isEmpty ? null : m.amber,
-            ),
-          ]),
-          // Expert tools, together at the foot.
-          _group(m, 'More'),
-          _card(m, [
-            _tool(
-              m,
-              Icons.timer_outlined,
-              'Prep time & availability rules',
-              'How long it takes, when it can be ordered',
-              () => _sample
-                  ? _sampleNote()
-                  : orderPage<void>(
-                      context,
-                      AdvancedCatalogueHub(
-                        runtime: widget.runtime,
-                        kind: CatalogueKind.items,
-                        record: _item,
-                        currency: 'NGN',
-                        branchId: widget.runtime.backend.scope.branchId,
-                      ),
-                    ),
-            ),
-            Divider(height: 1, color: m.line),
-            _tool(
-              m,
-              Icons.calculate_outlined,
-              'Price preview',
-              'See the price with sizes and extras',
-              () => _sample
-                  ? _sampleNote()
-                  : orderPage<void>(
-                      context,
-                      CataloguePriceScreen(
-                        runtime: widget.runtime,
-                        record: _item,
-                        food: true,
-                      ),
-                    ),
-            ),
-            Divider(height: 1, color: m.line),
-            _tool(
-              m,
-              Icons.sell_outlined,
-              'Tags',
-              'Help customers find it in search',
-              () => _sample
-                  ? _sampleNote()
-                  : orderPage<void>(
-                      context,
-                      TaxonomyWorkspaceScreen(
-                        runtime: widget.runtime,
-                        sourceType: 'FOOD_ITEM',
-                        sourceRef: _id,
-                        name: widget.entry.name,
-                      ),
-                    ),
-            ),
-          ]),
-        ],
+        ),
       ),
     );
   }
@@ -3165,6 +3179,7 @@ class _ProductScreenState extends State<ProductScreen> {
   }
 
   final Map<ShopSize, Timer> _saves = {};
+  bool _leaving = false;
 
   @override
   void dispose() {
@@ -3172,6 +3187,30 @@ class _ProductScreenState extends State<ProductScreen> {
       t.cancel();
     }
     super.dispose();
+  }
+
+  /// Leave the page: save any count still waiting, then tell the list.
+  Future<void> _leave() async {
+    if (_leaving) return;
+    _leaving = true;
+    final waiting = [
+      for (final e in _saves.entries)
+        if (e.value.isActive) e.key,
+    ];
+    for (final t in _saves.values) {
+      t.cancel();
+    }
+    if (waiting.isNotEmpty) setState(() => _busy = true);
+    for (final size in waiting) {
+      try {
+        await shop.setCount(size, size.available);
+      } catch (_) {
+        if (mounted) {
+          showVendorToast(context, 'Stock wasn\u2019t saved. Try again.');
+        }
+      }
+    }
+    if (mounted) Navigator.pop(context, _changed);
   }
 
   /// A tap on − or +: the number changes now and saves a moment after the
@@ -3182,6 +3221,7 @@ class _ProductScreenState extends State<ProductScreen> {
     HapticFeedback.selectionClick();
     setState(() => size.available = next);
     if (_sample) return;
+    _changed = true;
     _saves[size]?.cancel();
     _saves[size] = Timer(const Duration(milliseconds: 900), () async {
       try {
@@ -3665,195 +3705,206 @@ class _ProductScreenState extends State<ProductScreen> {
             .firstOrNull?['name']
             ?.toString() ??
         widget.entry.section;
-    return Scaffold(
-      backgroundColor: m.canvas,
-      appBar: AppBar(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
         backgroundColor: m.canvas,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.pop(context, _changed),
-          icon: Icon(Icons.arrow_back_rounded, color: m.ink),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : _edit,
-            style: TextButton.styleFrom(
-              foregroundColor: m.teal,
-              textStyle: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            child: const Text('Edit'),
+        appBar: AppBar(
+          backgroundColor: m.canvas,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            onPressed: _leave,
+            icon: Icon(Icons.arrow_back_rounded, color: m.ink),
           ),
-          PopupMenuButton<String>(
-            icon: Icon(Icons.more_horiz_rounded, color: m.ink),
-            onSelected: _menu,
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: paused ? 'resume' : 'pause',
-                child: Text(paused ? 'Show in shop' : 'Hide from shop'),
-              ),
-              PopupMenuItem(
-                value: 'remove',
-                child: Text('Remove product', style: TextStyle(color: m.red)),
-              ),
-            ],
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-        children: [
-          _PhotoHeader(
-            runtime: widget.runtime,
-            targetType: 'SHOP_PRODUCT',
-            targetRef: _id,
-            refs: refs,
-            sample: widget.entry.row['sample_photo']?.toString(),
-            onManage: _photos,
-            hint: 'Products with a photo sell more',
-          ),
-          const SizedBox(height: 18),
-          Text(
-            '${_product['name'] ?? widget.entry.name}',
-            style: m
-                .t(_Type.title, w: FontWeight.w700)
-                .copyWith(letterSpacing: -.4),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Text(
-                single
-                    ? menuMoney(firstPrice)
-                    : 'From ${menuMoney(widget.entry.priceMinor)}',
-                style: m.t(_Type.figure, w: FontWeight.w700, c: m.teal),
-              ),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  [category, if (brand.isNotEmpty) brand].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: m.t(_Type.note, c: m.muted),
+          actions: [
+            TextButton(
+              onPressed: _busy ? null : _edit,
+              style: TextButton.styleFrom(
+                foregroundColor: m.teal,
+                textStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
-          ),
-          if (paused)
-            Container(
-              margin: const EdgeInsets.only(top: 14),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: m.amber.withValues(alpha: m.dark ? .16 : .09),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.visibility_off_outlined, size: 18, color: m.amber),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Hidden from your shop',
-                      style: m.t(_Type.label, w: FontWeight.w600),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => _menu('resume'),
-                    child: const Text('Show'),
-                  ),
-                ],
-              ),
+              child: const Text('Edit'),
             ),
-          // Stock: the daily job, the same layout on every product.
-          _group(m, 'Stock'),
-          _StockPanel(
-            sizes: sizes,
-            single: single,
-            busy: _busy,
-            onMode: _mode,
-            onStep: _step,
-            onCount: _count,
-            onSwitch: _soldOut,
-            onSellHere: _sellHere,
-          ),
-          if (about.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            Text(
-              about,
-              style: m.t(_Type.value, c: m.muted).copyWith(height: 1.5),
-            ),
-          ],
-          // Sizes and prices.
-          _group(
-            m,
-            single ? 'Price' : 'Sizes & prices',
-            action: 'Add size',
-            onAction: _addSize,
-          ),
-          _card(m, [
-            if (sizes == null || sizes.isEmpty)
-              _row(m, 'Price', menuMoney(firstPrice))
-            else
-              for (var i = 0; i < sizes.length; i++) ...[
-                if (i > 0) Divider(height: 1, color: m.line),
-                _row(
-                  m,
-                  single ? 'Price' : sizes[i].name,
-                  [
-                    menuMoney(
-                      (sizes[i].variant['retail_price_minor'] as num?)?.toInt(),
-                    ),
-                    if (sizes[i].variant['wholesale_price_minor'] != null)
-                      'Wholesale ${menuMoney((sizes[i].variant['wholesale_price_minor'] as num).toInt())}',
-                  ].join('  ·  '),
-                  onTap: () => _sizePrices(sizes[i]),
+            PopupMenuButton<String>(
+              icon: Icon(Icons.more_horiz_rounded, color: m.ink),
+              onSelected: _menu,
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: paused ? 'resume' : 'pause',
+                  child: Text(paused ? 'Show in shop' : 'Hide from shop'),
+                ),
+                PopupMenuItem(
+                  value: 'remove',
+                  child: Text('Remove product', style: TextStyle(color: m.red)),
                 ),
               ],
-          ]),
-          // Expert tools, together.
-          _group(m, 'More'),
-          _card(m, [
-            _tool(
-              m,
-              Icons.qr_code_2_rounded,
-              'Barcode, pack & measures',
-              'Barcodes, NAFDAC, packaging, units and price breaks',
-              () => _sample
-                  ? _sampleNote()
-                  : orderPage<void>(
-                      context,
-                      AdvancedCatalogueHub(
-                        runtime: widget.runtime,
-                        kind: CatalogueKind.products,
-                        record: _product,
-                        currency: 'NGN',
-                        branchId: widget.branchId,
+            ),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+          children: [
+            _PhotoHeader(
+              runtime: widget.runtime,
+              targetType: 'SHOP_PRODUCT',
+              targetRef: _id,
+              refs: refs,
+              sample: widget.entry.row['sample_photo']?.toString(),
+              onManage: _photos,
+              hint: 'Products with a photo sell more',
+            ),
+            const SizedBox(height: 18),
+            Text(
+              '${_product['name'] ?? widget.entry.name}',
+              style: m
+                  .t(_Type.title, w: FontWeight.w700)
+                  .copyWith(letterSpacing: -.4),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Text(
+                  single
+                      ? menuMoney(firstPrice)
+                      : 'From ${menuMoney(widget.entry.priceMinor)}',
+                  style: m.t(_Type.figure, w: FontWeight.w700, c: m.teal),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    [category, if (brand.isNotEmpty) brand].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: m.t(_Type.note, c: m.muted),
+                  ),
+                ),
+              ],
+            ),
+            if (paused)
+              Container(
+                margin: const EdgeInsets.only(top: 14),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: m.amber.withValues(alpha: m.dark ? .16 : .09),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.visibility_off_outlined,
+                      size: 18,
+                      color: m.amber,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Hidden from your shop',
+                        style: m.t(_Type.label, w: FontWeight.w600),
                       ),
                     ),
-            ),
-            Divider(height: 1, color: m.line),
-            _tool(
-              m,
-              Icons.sell_outlined,
-              'Tags',
-              'Help customers find it in search',
-              () => _sample
-                  ? _sampleNote()
-                  : orderPage<void>(
-                      context,
-                      TaxonomyWorkspaceScreen(
-                        runtime: widget.runtime,
-                        sourceType: 'SHOP_PRODUCT',
-                        sourceRef: _id,
-                        name: widget.entry.name,
-                      ),
+                    TextButton(
+                      onPressed: () => _menu('resume'),
+                      child: const Text('Show'),
                     ),
+                  ],
+                ),
+              ),
+            // Stock: the daily job, the same layout on every product.
+            _group(m, 'Stock'),
+            _StockPanel(
+              sizes: sizes,
+              single: single,
+              busy: _busy,
+              onMode: _mode,
+              onStep: _step,
+              onCount: _count,
+              onSwitch: _soldOut,
+              onSellHere: _sellHere,
             ),
-          ]),
-        ],
+            if (about.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Text(
+                about,
+                style: m.t(_Type.value, c: m.muted).copyWith(height: 1.5),
+              ),
+            ],
+            // Sizes and prices.
+            _group(
+              m,
+              single ? 'Price' : 'Sizes & prices',
+              action: 'Add size',
+              onAction: _addSize,
+            ),
+            _card(m, [
+              if (sizes == null || sizes.isEmpty)
+                _row(m, 'Price', menuMoney(firstPrice))
+              else
+                for (var i = 0; i < sizes.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: m.line),
+                  _row(
+                    m,
+                    single ? 'Price' : sizes[i].name,
+                    [
+                      menuMoney(
+                        (sizes[i].variant['retail_price_minor'] as num?)
+                            ?.toInt(),
+                      ),
+                      if (sizes[i].variant['wholesale_price_minor'] != null)
+                        'Wholesale ${menuMoney((sizes[i].variant['wholesale_price_minor'] as num).toInt())}',
+                    ].join('  ·  '),
+                    onTap: () => _sizePrices(sizes[i]),
+                  ),
+                ],
+            ]),
+            // Expert tools, together.
+            _group(m, 'More'),
+            _card(m, [
+              _tool(
+                m,
+                Icons.qr_code_2_rounded,
+                'Barcode, pack & measures',
+                'Barcodes, NAFDAC, packaging, units and price breaks',
+                () => _sample
+                    ? _sampleNote()
+                    : orderPage<void>(
+                        context,
+                        AdvancedCatalogueHub(
+                          runtime: widget.runtime,
+                          kind: CatalogueKind.products,
+                          record: _product,
+                          currency: 'NGN',
+                          branchId: widget.branchId,
+                        ),
+                      ),
+              ),
+              Divider(height: 1, color: m.line),
+              _tool(
+                m,
+                Icons.sell_outlined,
+                'Tags',
+                'Help customers find it in search',
+                () => _sample
+                    ? _sampleNote()
+                    : orderPage<void>(
+                        context,
+                        TaxonomyWorkspaceScreen(
+                          runtime: widget.runtime,
+                          sourceType: 'SHOP_PRODUCT',
+                          sourceRef: _id,
+                          name: widget.entry.name,
+                        ),
+                      ),
+              ),
+            ]),
+          ],
+        ),
       ),
     );
   }
