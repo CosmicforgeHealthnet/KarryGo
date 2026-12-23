@@ -30,7 +30,9 @@ import 'dashboard_empty_state.dart';
 import 'dashboard_format.dart';
 export 'dashboard_format.dart';
 import '../../catalogue/ui/catalogue_screen.dart';
-import '../../catalogue/ui/shop_product_form.dart';
+import '../../catalogue/ui/advanced_screen.dart';
+import '../../catalogue/ui/catalogue_tools_screen.dart'
+    show CatalogueLookupScreen;
 import '../state/catalogue_entries.dart';
 import '../../catalogue/state/catalogue_resource.dart';
 import '../../finance/state/finance_workspace_controller.dart';
@@ -1964,8 +1966,61 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
         onExtras: isFood
             ? () => _catalogueWorkspace(CatalogueKind.groups)
             : null,
+        tools: [
+          if (isFood && !HomeSample.on && c.menus.isNotEmpty) ...[
+            ('Reorder categories', _reorderSections),
+            ('Opening hours', _openingHours),
+          ],
+          if (!isFood && !HomeSample.on)
+            (
+              'Find by barcode',
+              () => orderPage<void>(
+                context,
+                CatalogueLookupScreen(
+                  runtime: widget.runtime,
+                  currency: c.business['currency']?.toString() ?? 'NGN',
+                ),
+              ),
+            ),
+        ],
       ),
     ];
+  }
+
+  JsonObject get _activeMenu =>
+      c.menus.where((m) => m['status'] == 'ACTIVE').firstOrNull ??
+      c.menus.first;
+
+  Future<void> _reorderSections() async {
+    final kit = MenuKit(widget.runtime);
+    final menuId = '${_activeMenu['id']}';
+    try {
+      final sections = await kit.sections(menuId);
+      if (!mounted) return;
+      final saved = await showReorderSheet(
+        context,
+        title: 'Reorder categories',
+        items: [for (final s in sections) ('${s['id']}', '${s['name']}')],
+        onSave: (ids) => kit.reorderSections(menuId, ids),
+      );
+      if (saved && mounted) {
+        showVendorToast(context, 'Order saved');
+        await c.loadCatalogue();
+      }
+    } catch (_) {
+      if (mounted) showVendorToast(context, 'Couldn’t open categories.');
+    }
+  }
+
+  Future<void> _openingHours() async {
+    final hub = AdvancedCatalogueHub(
+      runtime: widget.runtime,
+      kind: CatalogueKind.menus,
+      record: _activeMenu,
+      currency: c.business['currency']?.toString() ?? 'NGN',
+      branchId: c.branchId,
+    );
+    await orderPage<void>(context, hub);
   }
 
   Future<void> _addDish() async {
@@ -2000,13 +2055,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
       ProductScreen(
         runtime: widget.runtime,
         entry: entry,
-        stock: c.stock[entry.id]?.available,
-        soldOut: c.untracked[entry.id] ?? false,
-        onSetSoldOut: (soldOut) => c.setProductSoldOut(entry.id, soldOut),
-        onSetStock: (quantity) => c.changeStock(
-          entry.id,
-          quantity - (c.stock[entry.id]?.available ?? 0),
-        ),
+        branchId: c.branchId ?? '',
       ),
     );
     if (mounted && changed == true) await c.loadCatalogue();
@@ -2064,43 +2113,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
   }
 
   Future<void> _addShopProduct() async {
-    final id = await openShopProductForm(
+    final added = await showAddProductSheet(
       context,
       runtime: widget.runtime,
       branchId: c.branchId!,
-      currency: c.business['currency']?.toString() ?? 'NGN',
     );
-    if (!mounted || id == null) return;
+    if (!mounted || !added) return;
+    showVendorToast(context, 'Added to your shop');
     await c.loadCatalogue();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Product added. Customers can now buy it.'),
-        duration: const Duration(seconds: 5),
-        persist: false,
-        showCloseIcon: true,
-        action: SnackBarAction(
-          label: 'Add photo',
-          onPressed: () {
-            final row = c.products.where((p) => p['id'] == id).firstOrNull;
-            if (row == null) return;
-            orderPage<void>(
-              context,
-              CatalogueDetailScreen(
-                runtime: widget.runtime,
-                resource: CatalogueResource(
-                  CatalogueKind.products,
-                  branchId: c.branchId,
-                ),
-                row: row,
-                currency: c.business['currency']?.toString() ?? 'NGN',
-                openPhotos: true,
-              ),
-            );
-          },
-        ),
-      ),
-    );
   }
 
   List<Widget> _more() => [

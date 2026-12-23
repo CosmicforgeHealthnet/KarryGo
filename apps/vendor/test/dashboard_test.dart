@@ -224,15 +224,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Everyday grocery pack'));
     await flush(tester);
-    // Product details are longer than a small phone, so scroll to the link.
+    // The product page is longer than a small phone, so scroll to the tools.
     await tester.scrollUntilVisible(
-      find.text('Details'),
+      find.text('Barcode, pack & measures'),
       220,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Details'), findsOneWidget);
+    expect(find.text('Barcode, pack & measures'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    Navigator.of(tester.element(find.text('Details'))).pop();
+    Navigator.of(tester.element(find.text('Barcode, pack & measures'))).pop();
     await flush(tester);
     expect(tester.takeException(), isNull);
     await tab('Earnings');

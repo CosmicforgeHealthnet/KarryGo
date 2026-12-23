@@ -13,7 +13,12 @@ import '../../dashboard/ui/home_sample.dart';
 import '../../media/ui/vendor_media_screen.dart';
 import '../../onboarding/data/document_upload_client.dart';
 import '../../orders/ui/order_design.dart' show orderPage;
+import '../../taxonomy/ui/taxonomy_workspace_screen.dart';
+import '../state/catalogue_resource.dart';
+import 'advanced_screen.dart';
+import 'catalogue_tools_screen.dart';
 import 'item_modifier_screen.dart';
+import 'shop_product_form.dart' show setShopStock;
 
 // ===================== Look =====================
 
@@ -411,6 +416,7 @@ class MenuListView extends StatefulWidget {
     this.isCounted,
     this.onCategories,
     this.onExtras,
+    this.tools = const [],
     this.typeSwitch,
   });
   final VendorRuntime runtime;
@@ -424,6 +430,9 @@ class MenuListView extends StatefulWidget {
   /// Whether a shop product's stock is counted; uncounted ones get a switch.
   final bool Function(CatalogueItem)? isCounted;
   final VoidCallback? onCategories, onExtras;
+
+  /// More list tools for the ⋯ menu: a label and what it opens.
+  final List<(String, VoidCallback)> tools;
   final Widget? typeSwitch;
   @override
   State<MenuListView> createState() => _MenuListViewState();
@@ -512,18 +521,24 @@ class _MenuListViewState extends State<MenuListView> {
                 color: m.ink,
               ),
             ),
-            if (widget.onCategories != null || widget.onExtras != null)
+            if (widget.onCategories != null ||
+                widget.onExtras != null ||
+                widget.tools.isNotEmpty)
               PopupMenuButton<String>(
                 tooltip: 'More',
                 icon: Icon(Icons.more_horiz_rounded, color: m.ink),
-                onSelected: (v) => v == 'categories'
-                    ? widget.onCategories?.call()
-                    : widget.onExtras?.call(),
+                onSelected: (v) => switch (v) {
+                  'categories' => widget.onCategories?.call(),
+                  'extras' => widget.onExtras?.call(),
+                  _ => widget.tools[int.parse(v)].$2(),
+                },
                 itemBuilder: (_) => [
+                  for (var i = 0; i < widget.tools.length; i++)
+                    PopupMenuItem(value: '$i', child: Text(widget.tools[i].$1)),
                   if (widget.onCategories != null)
                     const PopupMenuItem(
                       value: 'categories',
-                      child: Text('Categories'),
+                      child: Text('Categories & removed items'),
                     ),
                   if (widget.onExtras != null)
                     const PopupMenuItem(value: 'extras', child: Text('Extras')),
@@ -1524,491 +1539,6 @@ Future<String?> _askText(
   );
 }
 
-// ===================== Dish page =====================
-
-/// One calm page for a dish: its photo, name, price and availability, then
-/// sizes, extras and description, each edited in place.
-class DishScreen extends StatefulWidget {
-  const DishScreen({super.key, required this.runtime, required this.entry});
-  final VendorRuntime runtime;
-  final CatalogueItem entry;
-  @override
-  State<DishScreen> createState() => _DishScreenState();
-}
-
-class _DishScreenState extends State<DishScreen> {
-  late final kit = MenuKit(widget.runtime);
-  late JsonObject _item = widget.entry.row;
-  late bool _available = widget.entry.tone != EntryTone.out;
-  List<JsonObject> _sizes = [];
-  bool _changed = false, _busy = false;
-  bool get _sample => HomeSample.on || widget.entry.id.startsWith('sample');
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    if (_sample) return;
-    try {
-      final fresh = await kit.item(widget.entry.id);
-      final sizes = await kit.variants(widget.entry.id);
-      if (mounted) {
-        setState(() {
-          _item = fresh;
-          _sizes = sizes;
-        });
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _change(JsonObject fields, String done) async {
-    if (_sample) {
-      showVendorToast(context, 'Sample menu. Nothing was saved.');
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      await kit.updateDish(widget.entry.id, fields);
-      _changed = true;
-      await _load();
-      if (mounted) showVendorToast(context, done);
-    } catch (_) {
-      if (mounted) showVendorToast(context, 'Couldn’t save. Try again.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _photo() async {
-    if (_sample) {
-      showVendorToast(context, 'Sample menu. Nothing was saved.');
-      return;
-    }
-    final media = (_item['media'] as List? ?? const [])
-        .map(jsonObject)
-        .toList();
-    await vendorMedia(
-      context,
-      runtime: widget.runtime,
-      targetType: 'FOOD_ITEM',
-      targetRef: widget.entry.id,
-      entries: media,
-      save: (entries) async {
-        final fresh = await kit.item(widget.entry.id);
-        return MediaSave(
-          widget.runtime.backend.foodCatalogueApi,
-          'PUT',
-          '/api/v1/vendor/food/items/{itemId}/media',
-          {'itemId': widget.entry.id},
-          {
-            'expected_version': fresh['version'],
-            'media': [
-              for (var i = 0; i < entries.length; i++)
-                {'media_ref': entries[i]['media_ref'], 'is_primary': i == 0},
-            ],
-          },
-        );
-      },
-    );
-    _changed = true;
-    await _load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final m = _M(context);
-    final price = (_item['base_price_minor'] as num?)?.toInt();
-    final about = (_item['description'] ?? '').toString();
-    final sample = widget.entry.row['sample_photo']?.toString();
-    final ref = widget.entry.mediaRef;
-    Widget row(String label, String value, VoidCallback onTap) => InkWell(
-      onTap: _busy ? null : onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 96,
-              child: Text(label, style: m.t(14, c: m.muted)),
-            ),
-            Expanded(
-              child: Text(value, style: m.t(_Type.value, w: FontWeight.w500)),
-            ),
-            Icon(Icons.chevron_right_rounded, size: 20, color: m.muted),
-          ],
-        ),
-      ),
-    );
-    return PopScope(
-      onPopInvokedWithResult: (_, _) {},
-      child: Scaffold(
-        backgroundColor: m.canvas,
-        appBar: AppBar(
-          backgroundColor: m.canvas,
-          surfaceTintColor: Colors.transparent,
-          leading: IconButton(
-            onPressed: () => Navigator.pop(context, _changed),
-            icon: Icon(Icons.arrow_back_rounded, color: m.ink),
-          ),
-          actions: [
-            PopupMenuButton<String>(
-              icon: Icon(Icons.more_horiz_rounded, color: m.ink),
-              onSelected: (v) async {
-                if (v != 'remove') return;
-                final sure = await showDialog<bool>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: Text('Remove ${widget.entry.name}?'),
-                    content: const Text(
-                      'It comes off your menu. Past orders keep it.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Keep'),
-                      ),
-                      FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: m.red),
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Remove'),
-                      ),
-                    ],
-                  ),
-                );
-                if (sure != true || !context.mounted) return;
-                if (_sample) {
-                  showVendorToast(context, 'Sample menu. Nothing was saved.');
-                  return;
-                }
-                try {
-                  await kit.removeDish(widget.entry.id);
-                  if (context.mounted) {
-                    showVendorToast(context, '${widget.entry.name} removed');
-                    Navigator.pop(context, true);
-                  }
-                } catch (_) {
-                  if (context.mounted) {
-                    showVendorToast(context, 'Couldn’t remove it. Try again.');
-                  }
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'remove',
-                  child: Text(
-                    'Remove from menu',
-                    style: TextStyle(color: m.red),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-          children: [
-            // Photo.
-            GestureDetector(
-              onTap: _photo,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  height: 220,
-                  color: m.tint,
-                  child: sample != null
-                      ? Image.asset(sample, fit: BoxFit.cover)
-                      : ref != null
-                      ? IgnorePointer(
-                          child: MediaPreview(
-                            runtime: widget.runtime,
-                            targetType: 'FOOD_ITEM',
-                            targetRef: widget.entry.id,
-                            ref: ref,
-                          ),
-                        )
-                      : Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.add_a_photo_outlined,
-                              color: m.teal,
-                              size: 32,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Add a photo',
-                              style: m.t(15, w: FontWeight.w700),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-            if (sample != null || ref != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: _photo,
-                  style: TextButton.styleFrom(foregroundColor: m.teal),
-                  child: const Text('Change photo'),
-                ),
-              ),
-            const SizedBox(height: 8),
-            Text(
-              (_item['name'] ?? widget.entry.name).toString(),
-              style: m
-                  .t(_Type.title, w: FontWeight.w700)
-                  .copyWith(letterSpacing: -.4),
-            ),
-            const SizedBox(height: 4),
-            Text(widget.entry.section, style: m.t(_Type.note, c: m.muted)),
-            const SizedBox(height: 18),
-            // Availability.
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-              decoration: m.box(),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _available ? 'Available' : 'Sold out',
-                          style: m.t(
-                            _Type.figure,
-                            w: FontWeight.w700,
-                            c: _available ? m.ink : m.amber,
-                          ),
-                        ),
-                        Text(
-                          _available
-                              ? 'Customers can order it'
-                              : 'Hidden from ordering until you switch it on',
-                          style: m.t(13, c: m.muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  MenuSwitch(
-                    value: _available,
-                    onChanged: (v) async {
-                      setState(() => _available = v);
-                      if (_sample) return;
-                      try {
-                        await kit.setAvailable(widget.entry.id, v);
-                        _changed = true;
-                      } catch (_) {
-                        if (!mounted) return;
-                        setState(() => _available = !v);
-                        showVendorToast(
-                          this.context,
-                          'Couldn’t update. Try again.',
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: m.box(),
-              child: Column(
-                children: [
-                  row('Name', (_item['name'] ?? '').toString(), () async {
-                    final v = await _askText(
-                      context,
-                      'Dish name',
-                      'Dish name',
-                      initial: (_item['name'] ?? '').toString(),
-                    );
-                    if (v != null && v.trim().length >= 2) {
-                      await _change({'name': v.trim()}, 'Name saved');
-                    }
-                  }),
-                  Divider(height: 1, color: m.line),
-                  row('Price', menuMoney(price), () async {
-                    final v = await _askText(
-                      context,
-                      'Price',
-                      '0',
-                      initial: price == null
-                          ? ''
-                          : (price / 100).toStringAsFixed(0),
-                      money: true,
-                    );
-                    final minor = v == null ? null : parseNaira(v);
-                    if (minor != null) {
-                      await _change({'base_price_minor': minor}, 'Price saved');
-                    }
-                  }),
-                  Divider(height: 1, color: m.line),
-                  row(
-                    'Description',
-                    about.isEmpty ? 'Add a short description' : about,
-                    () async {
-                      final v = await _askText(
-                        context,
-                        'Description',
-                        'What makes it good?',
-                        initial: about,
-                      );
-                      if (v != null) {
-                        await _change({'description': v.trim()}, 'Saved');
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text('Sizes', style: m.t(_Type.section, w: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              decoration: m.box(),
-              child: Column(
-                children: [
-                  if (_sizes.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'One size, at ${menuMoney(price)}',
-                              style: m.t(14.5, c: m.muted),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  for (final s in _sizes)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              s['name'].toString(),
-                              style: m.t(15, w: FontWeight.w600),
-                            ),
-                          ),
-                          Text(
-                            menuMoney(
-                              (s['price_override_minor'] as num?)?.toInt() ??
-                                  price,
-                            ),
-                            style: m.t(15, c: m.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () async {
-                        final name = await _askText(
-                          context,
-                          'New size',
-                          'e.g. Large',
-                        );
-                        if (name == null || name.trim().isEmpty || !mounted) {
-                          return;
-                        }
-                        final p = await _askText(
-                          this.context,
-                          'Price for ${name.trim()}',
-                          '0',
-                          money: true,
-                        );
-                        if (_sample) {
-                          if (mounted) {
-                            showVendorToast(
-                              this.context,
-                              'Sample menu. Nothing was saved.',
-                            );
-                          }
-                          return;
-                        }
-                        try {
-                          await kit.addSize(
-                            widget.entry.id,
-                            name.trim(),
-                            p == null ? null : parseNaira(p),
-                          );
-                          _changed = true;
-                          await _load();
-                        } catch (_) {
-                          if (mounted) {
-                            showVendorToast(
-                              this.context,
-                              'Couldn’t add that size.',
-                            );
-                          }
-                        }
-                      },
-                      style: TextButton.styleFrom(
-                        foregroundColor: m.teal,
-                        padding: EdgeInsets.zero,
-                      ),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Add a size'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text('Extras', style: m.t(_Type.section, w: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Material(
-              color: m.card,
-              borderRadius: BorderRadius.circular(20),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                title: Text(
-                  'Sides, drinks and add-ons',
-                  style: m.t(15, w: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  'Choices customers can add to this dish',
-                  style: m.t(13, c: m.muted),
-                ),
-                trailing: Icon(Icons.chevron_right_rounded, color: m.muted),
-                onTap: _sample
-                    ? () => showVendorToast(
-                        context,
-                        'Sample menu. Nothing was saved.',
-                      )
-                    : () async {
-                        await orderPage<void>(
-                          context,
-                          ItemModifierScreen(
-                            runtime: widget.runtime,
-                            item: _item,
-                            currency: 'NGN',
-                          ),
-                        );
-                        _changed = true;
-                      },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 // ===================== Shared controls =====================
 
 /// A switch with a calm off state: grey track, white thumb, no outline.
@@ -2156,7 +1686,7 @@ class _StockSheetState extends State<_StockSheet> {
   }
 }
 
-// ===================== Product page =====================
+// ===================== Page parts =====================
 
 /// The page type scale, shared by the dish and product pages.
 abstract final class _Type {
@@ -2164,52 +1694,383 @@ abstract final class _Type {
   static const label = 14.0, note = 13.0;
 }
 
-/// One calm page for a shop product, laid out like a dish: the photo, the
-/// name, what customers can buy right now, then the details. Sizes appear
-/// only when there is more than one.
-class ProductScreen extends StatefulWidget {
-  const ProductScreen({
-    super.key,
-    required this.runtime,
-    required this.entry,
-    this.stock,
-    this.onSetStock,
-    this.soldOut,
-    this.onSetSoldOut,
-  });
-  final VendorRuntime runtime;
-  final CatalogueItem entry;
+const _dietary = [
+  ('VEGETARIAN', 'Vegetarian'),
+  ('VEGAN', 'Vegan'),
+  ('HALAL', 'Halal'),
+  ('GLUTEN_FREE', 'Gluten free'),
+  ('DAIRY_FREE', 'Dairy free'),
+  ('SPICY', 'Spicy'),
+];
+const _allergens = [
+  ('PEANUTS', 'Peanuts'),
+  ('TREE_NUTS', 'Tree nuts'),
+  ('MILK', 'Milk'),
+  ('EGGS', 'Eggs'),
+  ('FISH', 'Fish'),
+  ('SHELLFISH', 'Shellfish'),
+  ('SOY', 'Soy'),
+  ('WHEAT', 'Wheat'),
+  ('SESAME', 'Sesame'),
+];
 
-  /// Counted products: how many are left, and how to change it.
-  final int? stock;
-  final Future<String?> Function(int quantity)? onSetStock;
-
-  /// Products whose stock is not counted: sold out or not, and the switch.
-  final bool? soldOut;
-  final Future<String?> Function(bool soldOut)? onSetSoldOut;
-  @override
-  State<ProductScreen> createState() => _ProductScreenState();
+String _codeLabel(String code) {
+  for (final (c, l) in [..._dietary, ..._allergens]) {
+    if (c == code) return l;
+  }
+  final t = code.replaceAll('_', ' ').toLowerCase();
+  return t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
 }
 
-class _ProductScreenState extends State<ProductScreen> {
-  late JsonObject _product = widget.entry.row;
-  List<JsonObject> _sizes = [];
-  late int? _stock = widget.stock;
-  late bool _soldOut = widget.soldOut ?? false;
-  bool _changed = false, _busy = false;
+/// The photos at the top of a page: swipe between them, tap to manage.
+class _PhotoHeader extends StatefulWidget {
+  const _PhotoHeader({
+    required this.runtime,
+    required this.targetType,
+    required this.targetRef,
+    required this.refs,
+    required this.onManage,
+    this.sample,
+    this.hint = 'They sell more with a photo',
+  });
+  final VendorRuntime runtime;
+  final String targetType, targetRef, hint;
+  final List<String> refs;
+  final String? sample;
+  final VoidCallback onManage;
+  @override
+  State<_PhotoHeader> createState() => _PhotoHeaderState();
+}
 
-  Future<JsonObject> _shop(
-    String method,
-    String path, {
-    Map<String, String> params = const {},
-    JsonObject? body,
-  }) async => (await widget.runtime.backend.shopCatalogueApi.request(
-    method,
-    path,
-    pathParameters: params,
-    body: body == null ? null : VendorPayload(body),
-    command: method == 'GET' ? null : VendorCommand.create(),
-  )).object;
+class _PhotoHeaderState extends State<_PhotoHeader> {
+  int _page = 0;
+  @override
+  Widget build(BuildContext context) {
+    final m = _M(context);
+    final count = widget.sample != null ? 1 : widget.refs.length;
+    Widget photo(int i) => widget.sample != null
+        ? Image.asset(widget.sample!, fit: BoxFit.cover)
+        : IgnorePointer(
+            child: SizedBox.expand(
+              child: FittedBox(
+                fit: BoxFit.cover,
+                clipBehavior: Clip.hardEdge,
+                child: MediaPreview(
+                  runtime: widget.runtime,
+                  targetType: widget.targetType,
+                  targetRef: widget.targetRef,
+                  ref: widget.refs[i],
+                ),
+              ),
+            ),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GestureDetector(
+          onTap: widget.onManage,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Container(
+              height: 250,
+              color: m.tint,
+              child: count == 0
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: m.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.add_a_photo_outlined,
+                            color: m.teal,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Add a photo',
+                          style: m.t(_Type.value, w: FontWeight.w700),
+                        ),
+                        Text(widget.hint, style: m.t(_Type.note, c: m.muted)),
+                      ],
+                    )
+                  : Stack(
+                      children: [
+                        PageView.builder(
+                          itemCount: count,
+                          onPageChanged: (i) => setState(() => _page = i),
+                          itemBuilder: (_, i) => photo(i),
+                        ),
+                        Positioned(
+                          right: 12,
+                          bottom: 12,
+                          child: Material(
+                            color: Colors.black.withValues(alpha: .45),
+                            borderRadius: BorderRadius.circular(99),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(99),
+                              onTap: widget.onManage,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  10,
+                                  6,
+                                  12,
+                                  6,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.photo_library_outlined,
+                                      size: 16,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      count > 1
+                                          ? '${_page + 1} / $count'
+                                          : 'Photos',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A titled group on a page, with an optional action on the right.
+Widget _group(_M m, String title, {String? action, VoidCallback? onAction}) =>
+    Padding(
+      padding: const EdgeInsets.fromLTRB(2, 26, 2, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title, style: m.t(_Type.section, w: FontWeight.w600)),
+          ),
+          if (action != null)
+            InkWell(
+              onTap: onAction,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Text(
+                  action,
+                  style: m.t(_Type.label, w: FontWeight.w600, c: m.teal),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+/// A row inside a page card: a label, a value and a quiet chevron.
+Widget _row(
+  _M m,
+  String label,
+  String value, {
+  VoidCallback? onTap,
+  Widget? trailing,
+  Color? valueColor,
+}) => InkWell(
+  onTap: onTap,
+  child: Padding(
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    child: Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: Text(label, style: m.t(_Type.label, c: m.muted)),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: m.t(_Type.value, w: FontWeight.w500, c: valueColor),
+          ),
+        ),
+        const SizedBox(width: 6),
+        trailing ??
+            (onTap == null
+                ? const SizedBox(width: 20)
+                : Icon(Icons.chevron_right_rounded, size: 20, color: m.muted)),
+      ],
+    ),
+  ),
+);
+
+/// A tool row at the foot of a page: an icon in a soft circle, a title and
+/// one line saying what it is for.
+Widget _tool(
+  _M m,
+  IconData icon,
+  String title,
+  String note,
+  VoidCallback onTap,
+) => InkWell(
+  onTap: onTap,
+  child: Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(color: m.tint, shape: BoxShape.circle),
+          child: Icon(icon, size: 20, color: m.teal),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: m.t(_Type.value, w: FontWeight.w600)),
+              Text(note, style: m.t(_Type.note, c: m.muted)),
+            ],
+          ),
+        ),
+        Icon(Icons.chevron_right_rounded, size: 20, color: m.muted),
+      ],
+    ),
+  ),
+);
+
+Widget _card(_M m, List<Widget> children) => Container(
+  padding: const EdgeInsets.symmetric(horizontal: 16),
+  decoration: m.box(),
+  child: Column(children: children),
+);
+
+InputDecoration _input(_M m, String hint, {String? prefix}) => InputDecoration(
+  hintText: hint,
+  prefixText: prefix,
+  filled: true,
+  fillColor: m.dark ? const Color(0xFF282A2D) : const Color(0xFFF4F6F7),
+  border: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide.none,
+  ),
+  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+);
+
+Widget _fieldLabel(_M m, String text) => Padding(
+  padding: const EdgeInsets.only(top: 18, bottom: 8),
+  child: Text(
+    text,
+    style: m.t(13.5, w: FontWeight.w600, c: m.muted),
+  ),
+);
+
+Widget _sheetButton(
+  _M m,
+  String label,
+  VoidCallback? onPressed, {
+  bool busy = false,
+  Color? color,
+}) => FilledButton(
+  onPressed: busy ? null : onPressed,
+  style: FilledButton.styleFrom(
+    backgroundColor: color ?? m.teal,
+    foregroundColor: m.onTeal,
+    minimumSize: const Size.fromHeight(54),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+  ),
+  child: busy
+      ? SizedBox.square(
+          dimension: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.4, color: m.onTeal),
+        )
+      : Text(label),
+);
+
+/// A bottom sheet page with a title, scrolling content and one button.
+Future<T?> _sheet<T>(
+  BuildContext context,
+  Widget Function(BuildContext, StateSetter) builder,
+) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  useSafeArea: true,
+  builder: (context) => StatefulBuilder(
+    builder: (context, setState) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: builder(context, setState),
+    ),
+  ),
+);
+
+Widget _chips(
+  _M m,
+  List<(String, String)> options,
+  Set<String> selected,
+  void Function(String code, bool on) onChanged,
+) => Wrap(
+  spacing: 8,
+  runSpacing: 8,
+  children: [
+    for (final (code, label) in options)
+      FilterChip(
+        label: Text(label),
+        selected: selected.contains(code),
+        showCheckmark: false,
+        selectedColor: m.teal,
+        backgroundColor: m.card,
+        side: BorderSide(color: selected.contains(code) ? m.teal : m.line),
+        labelStyle: m.t(
+          14,
+          w: FontWeight.w600,
+          c: selected.contains(code) ? m.onTeal : m.ink,
+        ),
+        onSelected: (on) => onChanged(code, on),
+      ),
+  ],
+);
+
+// ===================== Dish page =====================
+
+/// One page for a dish: photos, name and availability up top; details,
+/// sizes, extras and dietary information below; expert tools at the foot.
+class DishScreen extends StatefulWidget {
+  const DishScreen({super.key, required this.runtime, required this.entry});
+  final VendorRuntime runtime;
+  final CatalogueItem entry;
+  @override
+  State<DishScreen> createState() => _DishScreenState();
+}
+
+class _DishScreenState extends State<DishScreen> {
+  late final kit = MenuKit(widget.runtime);
+  late JsonObject _item = widget.entry.row;
+  late bool _available = widget.entry.tone != EntryTone.out;
+  late String _section = widget.entry.section;
+  List<JsonObject> _sizes = [], _groups = [], _sections = [];
+  bool _changed = false, _busy = false;
+  bool get _sample => widget.entry.id.startsWith('sample');
+  String get _id => widget.entry.id;
+  String? get _menuId => widget.entry.parameters['menuId'];
 
   @override
   void initState() {
@@ -2218,110 +2079,981 @@ class _ProductScreenState extends State<ProductScreen> {
   }
 
   Future<void> _load() async {
+    if (_sample) return;
     try {
-      final id = {'productId': widget.entry.id};
-      final product = await _shop(
-        'GET',
-        '/api/v1/vendor/shop/products/{productId}',
-        params: id,
-      );
-      final variants = MenuKit._list(
-        await _shop(
-          'GET',
-          '/api/v1/vendor/shop/products/{productId}/variants',
-          params: id,
-        ),
-        'items',
-      ).where((v) => v['status'] != 'ARCHIVED').toList();
-      if (mounted) {
-        setState(() {
-          _product = product;
-          _sizes = variants;
-        });
-      }
+      final results = await Future.wait([
+        kit.item(_id),
+        kit.variants(_id),
+        kit
+            ._food(
+              'GET',
+              '/api/v1/vendor/food/items/{itemId}/modifier-groups',
+              params: {'itemId': _id},
+            )
+            .then(
+              (d) => MenuKit._list(d, 'modifier_groups').isEmpty
+                  ? MenuKit._list(d, 'items')
+                  : MenuKit._list(d, 'modifier_groups'),
+            )
+            .catchError((_) => <JsonObject>[]),
+        if (_menuId != null)
+          kit.sections(_menuId!).catchError((_) => <JsonObject>[]),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _item = results[0] as JsonObject;
+        _sizes = results[1] as List<JsonObject>;
+        _groups = results[2] as List<JsonObject>;
+        if (results.length > 3) _sections = results[3] as List<JsonObject>;
+      });
     } catch (_) {}
   }
 
-  Future<void> _patch(JsonObject fields, String done) async {
+  void _sampleNote() =>
+      showVendorToast(context, 'Sample menu. Nothing was saved.');
+
+  Future<bool> _save(JsonObject fields, String done) async {
+    if (_sample) {
+      _sampleNote();
+      return false;
+    }
     setState(() => _busy = true);
     try {
-      final now = await _shop(
+      await kit.updateDish(_id, fields);
+      _changed = true;
+      await _load();
+      if (mounted) showVendorToast(context, done);
+      return true;
+    } catch (_) {
+      if (mounted) showVendorToast(context, 'Couldn’t save. Try again.');
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _photos() async {
+    if (_sample) return _sampleNote();
+    final media = (_item['media'] as List? ?? const [])
+        .map(jsonObject)
+        .toList();
+    await vendorMedia(
+      context,
+      runtime: widget.runtime,
+      targetType: 'FOOD_ITEM',
+      targetRef: _id,
+      entries: media,
+      save: (entries) async {
+        final fresh = await kit.item(_id);
+        return MediaSave(
+          widget.runtime.backend.foodCatalogueApi,
+          'PUT',
+          '/api/v1/vendor/food/items/{itemId}/media',
+          {'itemId': _id},
+          {
+            'expected_version': fresh['version'],
+            'media': [
+              for (var i = 0; i < entries.length; i++)
+                {'media_ref': entries[i]['media_ref'], 'is_primary': i == 0},
+            ],
+          },
+        );
+      },
+    );
+    _changed = true;
+    await _load();
+  }
+
+  /// Everything about the dish in one sheet: one Save.
+  Future<void> _edit() async {
+    final m = _M(context);
+    final name = TextEditingController(text: '${_item['name'] ?? ''}');
+    final price = TextEditingController(
+      text: ((_item['base_price_minor'] as num?)?.toInt() ?? 0) == 0
+          ? ''
+          : (((_item['base_price_minor'] as num).toInt()) / 100)
+                .toStringAsFixed(0),
+    );
+    final about = TextEditingController(text: '${_item['description'] ?? ''}');
+    final dietary = {
+      for (final c in (_item['dietary_codes'] as List? ?? const [])) '$c',
+    };
+    final allergens = {
+      for (final c in (_item['allergen_codes'] as List? ?? const [])) '$c',
+    };
+    String? section = _sections
+        .where((s) => s['name'] == _section)
+        .firstOrNull?['id']
+        ?.toString();
+    final startSection = section;
+    var saving = false;
+    await _sheet<void>(
+      context,
+      (context, setSheet) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * .86,
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                children: [
+                  Text('Edit dish', style: m.t(22, w: FontWeight.w700)),
+                  _fieldLabel(m, 'Name'),
+                  TextField(
+                    controller: name,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: _input(m, 'Dish name'),
+                  ),
+                  _fieldLabel(m, 'Price'),
+                  TextField(
+                    controller: price,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: _input(m, '0', prefix: '₦ '),
+                  ),
+                  _fieldLabel(m, 'Description'),
+                  TextField(
+                    controller: about,
+                    maxLines: 3,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: _input(m, 'What makes it good?'),
+                  ),
+                  if (_sections.length > 1) ...[
+                    _fieldLabel(m, 'Category'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final s in _sections)
+                          ChoiceChip(
+                            label: Text('${s['name']}'),
+                            selected: section == '${s['id']}',
+                            showCheckmark: false,
+                            selectedColor: m.teal,
+                            backgroundColor: m.card,
+                            side: BorderSide(
+                              color: section == '${s['id']}' ? m.teal : m.line,
+                            ),
+                            labelStyle: m.t(
+                              14,
+                              w: FontWeight.w600,
+                              c: section == '${s['id']}' ? m.onTeal : m.ink,
+                            ),
+                            onSelected: (_) =>
+                                setSheet(() => section = '${s['id']}'),
+                          ),
+                      ],
+                    ),
+                  ],
+                  _fieldLabel(m, 'Dietary'),
+                  _chips(
+                    m,
+                    _dietary,
+                    dietary,
+                    (c, on) =>
+                        setSheet(() => on ? dietary.add(c) : dietary.remove(c)),
+                  ),
+                  _fieldLabel(m, 'Contains (allergens)'),
+                  _chips(
+                    m,
+                    _allergens,
+                    allergens,
+                    (c, on) => setSheet(
+                      () => on ? allergens.add(c) : allergens.remove(c),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: _sheetButton(m, 'Save', () async {
+                  final minor = parseNaira(price.text);
+                  if (name.text.trim().length < 2 || minor == null) {
+                    showVendorToast(context, 'Add a name and a price.');
+                    return;
+                  }
+                  setSheet(() => saving = true);
+                  final ok = await _save({
+                    'name': name.text.trim(),
+                    'base_price_minor': minor,
+                    'description': about.text.trim(),
+                    'dietary_codes': dietary.toList(),
+                    'allergen_codes': allergens.toList(),
+                    if (section != null && section != startSection)
+                      'section_id': section,
+                  }, 'Dish saved');
+                  if (!context.mounted) return;
+                  if (ok) {
+                    if (section != startSection) {
+                      _section =
+                          '${_sections.firstWhere((s) => '${s['id']}' == section)['name']}';
+                    }
+                    Navigator.pop(context);
+                  } else {
+                    setSheet(() => saving = false);
+                  }
+                }, busy: saving),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _size([JsonObject? size]) async {
+    if (_sample) return _sampleNote();
+    final m = _M(context);
+    final name = TextEditingController(text: '${size?['name'] ?? ''}');
+    final current = (size?['price_override_minor'] as num?)?.toInt();
+    final price = TextEditingController(
+      text: current == null ? '' : (current / 100).toStringAsFixed(0),
+    );
+    var saving = false;
+    await _sheet<void>(
+      context,
+      (context, setSheet) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              size == null ? 'New size' : 'Edit size',
+              style: m.t(22, w: FontWeight.w700),
+            ),
+            _fieldLabel(m, 'Name'),
+            TextField(
+              controller: name,
+              autofocus: size == null,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: _input(m, 'e.g. Large'),
+            ),
+            _fieldLabel(m, 'Price'),
+            TextField(
+              controller: price,
+              keyboardType: TextInputType.number,
+              decoration: _input(m, 'Same as the dish', prefix: '₦ '),
+            ),
+            const SizedBox(height: 20),
+            _sheetButton(m, 'Save', () async {
+              if (name.text.trim().isEmpty) return;
+              setSheet(() => saving = true);
+              try {
+                final minor = parseNaira(price.text);
+                if (size == null) {
+                  await kit.addSize(_id, name.text.trim(), minor);
+                } else {
+                  await kit._food(
+                    'PATCH',
+                    '/api/v1/vendor/food/items/{itemId}/variants/{variantId}',
+                    params: {'itemId': _id, 'variantId': '${size['id']}'},
+                    body: {
+                      'name': name.text.trim(),
+                      if (minor != null) 'price_override_minor': minor,
+                      if (minor == null) 'clear_price_override': true,
+                      'expected_version': size['version'],
+                    },
+                  );
+                }
+                _changed = true;
+                await _load();
+                if (context.mounted) Navigator.pop(context);
+              } catch (_) {
+                setSheet(() => saving = false);
+                if (context.mounted) {
+                  showVendorToast(context, 'Couldn’t save. Try again.');
+                }
+              }
+            }, busy: saving),
+            if (size != null)
+              TextButton(
+                onPressed: () async {
+                  try {
+                    await kit._food(
+                      'POST',
+                      '/api/v1/vendor/food/items/{itemId}/variants/{variantId}/archive',
+                      params: {'itemId': _id, 'variantId': '${size['id']}'},
+                      body: {'expected_version': size['version']},
+                    );
+                    _changed = true;
+                    await _load();
+                    if (context.mounted) Navigator.pop(context);
+                  } catch (_) {
+                    if (context.mounted) {
+                      showVendorToast(context, 'Couldn’t remove it.');
+                    }
+                  }
+                },
+                style: TextButton.styleFrom(foregroundColor: m.red),
+                child: const Text('Remove this size'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _menu(String action) async {
+    if (_sample) return _sampleNote();
+    switch (action) {
+      case 'pause':
+      case 'resume':
+        await _save({
+          'status': action == 'pause' ? 'PAUSED' : 'ACTIVE',
+        }, action == 'pause' ? 'Hidden from your menu' : 'Back on your menu');
+      case 'remove':
+        final m = _M(context);
+        final sure = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('Remove ${widget.entry.name}?'),
+            content: const Text('It comes off your menu. Past orders keep it.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Keep'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: m.red),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Remove'),
+              ),
+            ],
+          ),
+        );
+        if (sure != true || !mounted) return;
+        try {
+          await kit.removeDish(_id);
+          if (mounted) {
+            showVendorToast(context, '${widget.entry.name} removed');
+            Navigator.pop(context, true);
+          }
+        } catch (_) {
+          if (mounted) showVendorToast(context, 'Couldn’t remove it.');
+        }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _M(context);
+    final price = (_item['base_price_minor'] as num?)?.toInt();
+    final about = '${_item['description'] ?? ''}';
+    final paused = _item['status'] == 'PAUSED';
+    final refs = [
+      for (final e in (_item['media'] as List? ?? const []))
+        '${jsonObject(e)['media_ref']}',
+    ].where((r) => r.isNotEmpty && r != 'null').toList();
+    if (refs.isEmpty && widget.entry.mediaRef != null) {
+      refs.add(widget.entry.mediaRef!);
+    }
+    final dietary = [
+      for (final c in (_item['dietary_codes'] as List? ?? const []))
+        _codeLabel('$c'),
+    ];
+    final allergens = [
+      for (final c in (_item['allergen_codes'] as List? ?? const []))
+        _codeLabel('$c'),
+    ];
+    return Scaffold(
+      backgroundColor: m.canvas,
+      appBar: AppBar(
+        backgroundColor: m.canvas,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context, _changed),
+          icon: Icon(Icons.arrow_back_rounded, color: m.ink),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : _edit,
+            style: TextButton.styleFrom(
+              foregroundColor: m.teal,
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: const Text('Edit'),
+          ),
+          PopupMenuButton<String>(
+            icon: Icon(Icons.more_horiz_rounded, color: m.ink),
+            onSelected: _menu,
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: paused ? 'resume' : 'pause',
+                child: Text(paused ? 'Show on menu' : 'Hide from menu'),
+              ),
+              PopupMenuItem(
+                value: 'remove',
+                child: Text('Remove dish', style: TextStyle(color: m.red)),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+        children: [
+          _PhotoHeader(
+            runtime: widget.runtime,
+            targetType: 'FOOD_ITEM',
+            targetRef: _id,
+            refs: refs,
+            sample: widget.entry.row['sample_photo']?.toString(),
+            onManage: _photos,
+            hint: 'Dishes with a photo sell more',
+          ),
+          const SizedBox(height: 18),
+          Text(
+            '${_item['name'] ?? widget.entry.name}',
+            style: m
+                .t(_Type.title, w: FontWeight.w700)
+                .copyWith(letterSpacing: -.4),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(
+                menuMoney(price),
+                style: m.t(_Type.figure, w: FontWeight.w700, c: m.teal),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  _section,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: m.t(_Type.note, c: m.muted),
+                ),
+              ),
+            ],
+          ),
+          if (paused)
+            Container(
+              margin: const EdgeInsets.only(top: 14),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: m.amber.withValues(alpha: m.dark ? .16 : .09),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.visibility_off_outlined, size: 18, color: m.amber),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Hidden from your menu',
+                      style: m.t(_Type.label, w: FontWeight.w600),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _menu('resume'),
+                    child: const Text('Show'),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+          // Availability: the daily job.
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+            decoration: m.box(),
+            child: Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: _available ? m.teal : m.amber,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _available ? 'Available' : 'Sold out',
+                        style: m.t(
+                          _Type.value + 1,
+                          w: FontWeight.w700,
+                          c: _available ? m.ink : m.amber,
+                        ),
+                      ),
+                      Text(
+                        _available
+                            ? 'Customers can order it'
+                            : 'Hidden from ordering until you switch it on',
+                        style: m.t(_Type.note, c: m.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                MenuSwitch(
+                  value: _available,
+                  onChanged: (v) async {
+                    setState(() => _available = v);
+                    if (_sample) return;
+                    try {
+                      await kit.setAvailable(_id, v);
+                      _changed = true;
+                    } catch (_) {
+                      if (!mounted) return;
+                      setState(() => _available = !v);
+                      showVendorToast(
+                        this.context,
+                        'Couldn’t update. Try again.',
+                      );
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          if (about.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Text(
+              about,
+              style: m.t(_Type.value, c: m.muted).copyWith(height: 1.5),
+            ),
+          ],
+          // Sizes.
+          _group(m, 'Sizes', action: 'Add size', onAction: () => _size()),
+          _card(m, [
+            if (_sizes.isEmpty)
+              _row(m, 'One size', menuMoney(price))
+            else
+              for (var i = 0; i < _sizes.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: m.line),
+                _row(
+                  m,
+                  '${_sizes[i]['name']}',
+                  menuMoney(
+                    (_sizes[i]['price_override_minor'] as num?)?.toInt() ??
+                        price,
+                  ),
+                  onTap: () => _size(_sizes[i]),
+                ),
+              ],
+          ]),
+          // Extras.
+          _group(
+            m,
+            'Extras',
+            action: 'Manage',
+            onAction: _sample
+                ? _sampleNote
+                : () async {
+                    await orderPage<void>(
+                      context,
+                      ItemModifierScreen(
+                        runtime: widget.runtime,
+                        item: _item,
+                        currency: 'NGN',
+                      ),
+                    );
+                    _changed = true;
+                    await _load();
+                  },
+          ),
+          _card(m, [
+            if (_groups.isEmpty)
+              _row(m, 'None yet', 'Add a side or a drink')
+            else
+              for (var i = 0; i < _groups.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: m.line),
+                _row(
+                  m,
+                  '${_groups[i]['name'] ?? _groups[i]['modifier_group_name'] ?? 'Extras'}',
+                  (_groups[i]['max_select'] as num?) == null
+                      ? 'Optional'
+                      : 'Pick up to ${_groups[i]['max_select']}',
+                ),
+              ],
+          ]),
+          // Dietary.
+          _group(m, 'Dietary', action: 'Edit', onAction: _edit),
+          _card(m, [
+            _row(m, 'Suits', dietary.isEmpty ? 'Not set' : dietary.join(', ')),
+            Divider(height: 1, color: m.line),
+            _row(
+              m,
+              'Contains',
+              allergens.isEmpty ? 'Not set' : allergens.join(', '),
+              valueColor: allergens.isEmpty ? null : m.amber,
+            ),
+          ]),
+          // Expert tools, together at the foot.
+          _group(m, 'More'),
+          _card(m, [
+            _tool(
+              m,
+              Icons.timer_outlined,
+              'Prep time & availability rules',
+              'How long it takes, when it can be ordered',
+              () => _sample
+                  ? _sampleNote()
+                  : orderPage<void>(
+                      context,
+                      AdvancedCatalogueHub(
+                        runtime: widget.runtime,
+                        kind: CatalogueKind.items,
+                        record: _item,
+                        currency: 'NGN',
+                        branchId: widget.runtime.backend.scope.branchId,
+                      ),
+                    ),
+            ),
+            Divider(height: 1, color: m.line),
+            _tool(
+              m,
+              Icons.calculate_outlined,
+              'Price preview',
+              'See the price with sizes and extras',
+              () => _sample
+                  ? _sampleNote()
+                  : orderPage<void>(
+                      context,
+                      CataloguePriceScreen(
+                        runtime: widget.runtime,
+                        record: _item,
+                        food: true,
+                      ),
+                    ),
+            ),
+            Divider(height: 1, color: m.line),
+            _tool(
+              m,
+              Icons.sell_outlined,
+              'Tags',
+              'Help customers find it in search',
+              () => _sample
+                  ? _sampleNote()
+                  : orderPage<void>(
+                      context,
+                      TaxonomyWorkspaceScreen(
+                        runtime: widget.runtime,
+                        sourceType: 'FOOD_ITEM',
+                        sourceRef: _id,
+                        name: widget.entry.name,
+                      ),
+                    ),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+// ===================== Shop stock =====================
+
+/// One size of a shop product at this branch: its listing and its stock.
+class ShopSize {
+  ShopSize({
+    required this.variant,
+    required this.name,
+    required this.listingId,
+    required this.listingVersion,
+    required this.tracked,
+    required this.soldOut,
+    this.basisId,
+    this.available = 0,
+  });
+  final JsonObject variant;
+  final String name, listingId;
+  int listingVersion;
+  bool tracked, soldOut;
+  String? basisId;
+  int available;
+}
+
+/// Shop calls: sizes with stock, counting on and off, counts, sold out.
+class ShopKit {
+  ShopKit(this.runtime, this.branchId);
+  final VendorRuntime runtime;
+  final String branchId;
+
+  Future<JsonObject> _shop(
+    String method,
+    String path, {
+    Map<String, String> params = const {},
+    Map<String, String> query = const {},
+    JsonObject? body,
+  }) async => (await runtime.backend.shopCatalogueApi.request(
+    method,
+    path,
+    pathParameters: params,
+    query: query,
+    body: body == null ? null : VendorPayload(body),
+    command: method == 'GET' ? null : VendorCommand.create(),
+  )).object;
+
+  Future<List<JsonObject>> _rows(
+    String path, {
+    Map<String, String> params = const {},
+    Map<String, String> query = const {},
+  }) async {
+    final data = (await runtime.backend.shopCatalogueApi.request(
+      'GET',
+      path,
+      pathParameters: params,
+      query: query,
+    )).data;
+    return MenuKit._list(data, 'items');
+  }
+
+  Future<List<ShopSize>> sizes(String productId) async {
+    final results = await Future.wait([
+      _rows(
+        '/api/v1/vendor/shop/products/{productId}/variants',
+        params: {'productId': productId},
+      ),
+      _rows(
+        '/api/v1/vendor/shop/branches/{branchId}/listings',
+        params: {'branchId': branchId},
+        query: {'product_id': productId, 'limit': '50'},
+      ),
+      _rows(
+        '/api/v1/vendor/shop/branches/{branchId}/inventory/balances',
+        params: {'branchId': branchId},
+      ),
+      runtime.backend.inventoryApi
+          .request(
+            'GET',
+            '/api/v1/vendor/inventory/branches/{branchId}/balances',
+            pathParameters: {'branchId': branchId},
+          )
+          .then((r) => MenuKit._list(r.data, 'items')),
+    ]);
+    final variants = {
+      for (final v in results[0])
+        if (v['status'] != 'ARCHIVED') '${v['id']}': v,
+    };
+    final basisOf = {
+      for (final b in results[2])
+        '${b['listing_ref']}': b['stock_basis_ref']?.toString(),
+    };
+    final live = {for (final b in results[3]) '${b['inventory_item_id']}': b};
+    return [
+      for (final l in results[1])
+        if (variants.containsKey(l['variant_ref']) && l['status'] != 'ARCHIVED')
+          ShopSize(
+            variant: variants[l['variant_ref']]!,
+            name: '${variants[l['variant_ref']]!['name']}',
+            listingId: '${l['id']}',
+            listingVersion: (l['version'] as num?)?.toInt() ?? 0,
+            tracked: l['stock_tracking'] != 'UNTRACKED',
+            soldOut: l['sold_out'] == true,
+            basisId: basisOf['${l['id']}'],
+            available:
+                (live[basisOf['${l['id']}']]?['available'] as num?)?.toInt() ??
+                0,
+          ),
+    ];
+  }
+
+  Future<void> _patchListing(ShopSize size, JsonObject changes) async {
+    final saved = await _shop(
+      'PATCH',
+      '/api/v1/vendor/shop/listings/{listingId}',
+      params: {'listingId': size.listingId},
+      body: {...changes, 'expected_version': size.listingVersion},
+    );
+    size.listingVersion =
+        (saved['version'] as num?)?.toInt() ?? size.listingVersion + 1;
+  }
+
+  Future<String> pieceMeasure() async {
+    final all = await _rows(
+      '/api/v1/vendor/shop/measurements',
+      query: {'limit': '100'},
+    );
+    return '${all.firstWhere((m) => m['code'] == 'PIECE' && m['status'] == 'ACTIVE', orElse: () => all.firstWhere((m) => m['measurement_family'] == 'COUNT' && m['status'] == 'ACTIVE'))['id']}';
+  }
+
+  Future<void> setSoldOut(ShopSize size, bool soldOut) async {
+    await _patchListing(size, {'sold_out': soldOut});
+    size.soldOut = soldOut;
+  }
+
+  /// Count stock for these sizes, or stop counting.
+  Future<void> setCounting(List<ShopSize> sizes, bool counting) async {
+    String? measure;
+    for (final size in sizes.where((s) => s.tracked != counting)) {
+      if (counting && size.basisId == null) {
+        measure ??= await pieceMeasure();
+        final basis = await _shop(
+          'PUT',
+          '/api/v1/vendor/shop/branches/{branchId}/inventory/stock-bases',
+          params: {'branchId': branchId},
+          body: {
+            'listing_id': size.listingId,
+            'measure_id': measure,
+            'consumption_mode': 'SAME_UNIT',
+            'allocation_policy': 'FIFO',
+          },
+        );
+        size.basisId = '${basis['id']}';
+      }
+      await _patchListing(size, {
+        'stock_tracking': counting ? 'TRACKED' : 'UNTRACKED',
+        'sold_out': false,
+      });
+      size
+        ..tracked = counting
+        ..soldOut = false;
+    }
+  }
+
+  Future<void> setCount(ShopSize size, int quantity) async {
+    if (size.basisId == null) return;
+    await setShopStock(
+      runtime.backend.inventoryApi,
+      branchId: branchId,
+      itemId: size.basisId!,
+      quantity: quantity,
+    );
+    size.available = quantity;
+  }
+}
+
+// ===================== Product page =====================
+
+/// One page for a shop product: photos, name and price up top; stock for
+/// each size; sizes and prices; details; expert tools at the foot.
+class ProductScreen extends StatefulWidget {
+  const ProductScreen({
+    super.key,
+    required this.runtime,
+    required this.entry,
+    required this.branchId,
+  });
+  final VendorRuntime runtime;
+  final CatalogueItem entry;
+  final String branchId;
+  @override
+  State<ProductScreen> createState() => _ProductScreenState();
+}
+
+class _ProductScreenState extends State<ProductScreen> {
+  late final shop = ShopKit(widget.runtime, widget.branchId);
+  late JsonObject _product = widget.entry.row;
+  List<ShopSize>? _sizes;
+  List<JsonObject> _categories = [];
+  bool _changed = false, _busy = false;
+  bool get _sample => widget.entry.id.startsWith('sample');
+  String get _id => widget.entry.id;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_sample) {
+      _sizes = [
+        for (final s in (widget.entry.row['sample_sizes'] as List? ?? const []))
+          ShopSize(
+            variant: {'retail_price_minor': jsonObject(s)['price']},
+            name: '${jsonObject(s)['name']}',
+            listingId: 'sample',
+            listingVersion: 1,
+            tracked: jsonObject(s)['count'] != null,
+            soldOut: jsonObject(s)['sold_out'] == true,
+            available: (jsonObject(s)['count'] as num?)?.toInt() ?? 0,
+          ),
+      ];
+    } else {
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final results = await Future.wait([
+        shop._shop(
+          'GET',
+          '/api/v1/vendor/shop/products/{productId}',
+          params: {'productId': _id},
+        ),
+        shop.sizes(_id),
+        shop._rows('/api/v1/vendor/shop/categories', query: {'limit': '100'}),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _product = results[0] as JsonObject;
+        _sizes = results[1] as List<ShopSize>;
+        _categories = (results[2] as List<JsonObject>)
+            .where((c) => c['status'] != 'ARCHIVED')
+            .toList();
+      });
+    } catch (_) {
+      if (mounted) setState(() => _sizes ??= []);
+    }
+  }
+
+  void _sampleNote() =>
+      showVendorToast(context, 'Sample product. Nothing was saved.');
+
+  Future<bool> _patch(JsonObject fields, String done) async {
+    if (_sample) {
+      _sampleNote();
+      return false;
+    }
+    setState(() => _busy = true);
+    try {
+      final now = await shop._shop(
         'GET',
         '/api/v1/vendor/shop/products/{productId}',
-        params: {'productId': widget.entry.id},
+        params: {'productId': _id},
       );
-      await _shop(
+      await shop._shop(
         'PATCH',
         '/api/v1/vendor/shop/products/{productId}',
-        params: {'productId': widget.entry.id},
+        params: {'productId': _id},
         body: {...fields, 'expected_version': now['version']},
       );
       _changed = true;
       await _load();
       if (mounted) showVendorToast(context, done);
+      return true;
     } catch (_) {
       if (mounted) showVendorToast(context, 'Couldn’t save. Try again.');
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _price(JsonObject size) async {
-    final now = (size['retail_price_minor'] as num?)?.toInt();
-    final v = await _askText(
-      context,
-      _sizes.length > 1 ? 'Price for ${size['name']}' : 'Price',
-      '0',
-      initial: now == null ? '' : (now / 100).toStringAsFixed(0),
-      money: true,
-    );
-    final minor = v == null ? null : parseNaira(v);
-    if (minor == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await _shop(
-        'PATCH',
-        '/api/v1/vendor/shop/products/{productId}/variants/{variantId}',
-        params: {
-          'productId': widget.entry.id,
-          'variantId': size['id'].toString(),
-        },
-        body: {
-          'retail_price_minor': minor,
-          'expected_version': size['version'],
-        },
-      );
-      _changed = true;
-      await _load();
-      if (mounted) showVendorToast(context, 'Price saved');
-    } catch (_) {
-      if (mounted) showVendorToast(context, 'Couldn’t save. Try again.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _photo() async {
-    final refs = (_product['media_refs'] as List? ?? const [])
-        .map((r) => {'media_ref': r.toString()})
-        .toList();
+  Future<void> _photos() async {
+    if (_sample) return _sampleNote();
+    final refs = [
+      for (final r in (_product['media_refs'] as List? ?? const []))
+        {'media_ref': '$r'},
+    ];
     await vendorMedia(
       context,
       runtime: widget.runtime,
       targetType: 'SHOP_PRODUCT',
-      targetRef: widget.entry.id,
+      targetRef: _id,
       entries: refs,
       save: (entries) async {
-        final now = await _shop(
+        final now = await shop._shop(
           'GET',
           '/api/v1/vendor/shop/products/{productId}',
-          params: {'productId': widget.entry.id},
+          params: {'productId': _id},
         );
         return MediaSave(
           widget.runtime.backend.shopCatalogueApi,
           'PATCH',
           '/api/v1/vendor/shop/products/{productId}',
-          {'productId': widget.entry.id},
+          {'productId': _id},
           {
             'expected_version': now['version'],
             'media_refs': [for (final e in entries) e['media_ref']],
@@ -2333,83 +3065,410 @@ class _ProductScreenState extends State<ProductScreen> {
     await _load();
   }
 
-  Future<void> _editStock() async {
-    if (widget.onSetStock == null || _stock == null) return;
+  Future<void> _count(ShopSize size) async {
     final next = await showStockCountSheet(
       context,
-      name: widget.entry.name,
-      current: _stock!,
+      name: _sizes!.length > 1
+          ? '${widget.entry.name} (${size.name})'
+          : widget.entry.name,
+      current: size.available,
     );
-    if (next == null || next == _stock || !mounted) return;
-    final before = _stock;
-    setState(() => _stock = next);
-    final error = await widget.onSetStock!(next);
-    if (!mounted) return;
-    if (error != null) {
-      setState(() => _stock = before);
-      showVendorToast(context, error);
-    } else {
+    if (next == null || next == size.available || !mounted) return;
+    if (_sample) return _sampleNote();
+    final before = size.available;
+    setState(() => size.available = next);
+    try {
+      await shop.setCount(size, next);
       _changed = true;
-      showVendorToast(context, 'Stock saved');
+      if (mounted) showVendorToast(context, 'Stock saved');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => size.available = before);
+      showVendorToast(context, 'Stock wasn’t saved. Try again.');
     }
   }
 
-  Future<void> _setAvailable(bool available) async {
-    if (widget.onSetSoldOut == null) return;
-    setState(() => _soldOut = !available);
-    final error = await widget.onSetSoldOut!(!available);
-    if (!mounted) return;
-    if (error != null) {
-      setState(() => _soldOut = available);
-      showVendorToast(context, error);
-    } else {
+  Future<void> _soldOut(ShopSize size, bool available) async {
+    if (_sample) {
+      setState(() => size.soldOut = !available);
+      return;
+    }
+    setState(() => size.soldOut = !available);
+    try {
+      await shop.setSoldOut(size, !available);
       _changed = true;
-      showVendorToast(
-        context,
-        available
-            ? '${widget.entry.name} is on sale again'
-            : '${widget.entry.name} is sold out',
-      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => size.soldOut = available);
+      showVendorToast(context, 'Couldn’t update. Try again.');
+    }
+  }
+
+  Future<void> _counting(bool on) async {
+    if (_sample) return _sampleNote();
+    final sizes = _sizes ?? [];
+    setState(() => _busy = true);
+    try {
+      await shop.setCounting(sizes, on);
+      _changed = true;
+      if (!mounted) return;
+      setState(() {});
+      if (on) {
+        for (final s in sizes) {
+          if (!mounted) break;
+          await _count(s);
+        }
+      } else {
+        showVendorToast(context, 'Stock is no longer counted');
+      }
+    } catch (_) {
+      if (mounted) showVendorToast(context, 'Couldn’t change that. Try again.');
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _edit() async {
+    final m = _M(context);
+    final name = TextEditingController(text: '${_product['name'] ?? ''}');
+    final about = TextEditingController(
+      text: '${_product['description'] ?? ''}',
+    );
+    final brand = TextEditingController(text: '${_product['brand'] ?? ''}');
+    String? category = _product['category_id']?.toString();
+    var saving = false;
+    await _sheet<void>(
+      context,
+      (context, setSheet) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * .8,
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                children: [
+                  Text('Edit product', style: m.t(22, w: FontWeight.w700)),
+                  _fieldLabel(m, 'Name'),
+                  TextField(
+                    controller: name,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: _input(m, 'Product name'),
+                  ),
+                  _fieldLabel(m, 'Brand'),
+                  TextField(
+                    controller: brand,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: _input(m, 'e.g. Golden Penny'),
+                  ),
+                  _fieldLabel(m, 'Description'),
+                  TextField(
+                    controller: about,
+                    maxLines: 3,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: _input(m, 'What is it?'),
+                  ),
+                  if (_categories.isNotEmpty) ...[
+                    _fieldLabel(m, 'Category'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final c in _categories)
+                          ChoiceChip(
+                            label: Text('${c['name']}'),
+                            selected: category == '${c['id']}',
+                            showCheckmark: false,
+                            selectedColor: m.teal,
+                            backgroundColor: m.card,
+                            side: BorderSide(
+                              color: category == '${c['id']}' ? m.teal : m.line,
+                            ),
+                            labelStyle: m.t(
+                              14,
+                              w: FontWeight.w600,
+                              c: category == '${c['id']}' ? m.onTeal : m.ink,
+                            ),
+                            onSelected: (_) =>
+                                setSheet(() => category = '${c['id']}'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: _sheetButton(m, 'Save', () async {
+                  if (name.text.trim().length < 2) return;
+                  setSheet(() => saving = true);
+                  final ok = await _patch({
+                    'name': name.text.trim(),
+                    'brand': brand.text.trim(),
+                    'description': about.text.trim(),
+                    'category_id': ?category,
+                  }, 'Product saved');
+                  if (!context.mounted) return;
+                  if (ok) {
+                    Navigator.pop(context);
+                  } else {
+                    setSheet(() => saving = false);
+                  }
+                }, busy: saving),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sizePrices(ShopSize size) async {
+    if (_sample) return _sampleNote();
+    final m = _M(context);
+    final retail = (size.variant['retail_price_minor'] as num?)?.toInt();
+    final wholesale = (size.variant['wholesale_price_minor'] as num?)?.toInt();
+    final name = TextEditingController(text: size.name);
+    final price = TextEditingController(
+      text: retail == null ? '' : (retail / 100).toStringAsFixed(0),
+    );
+    final trade = TextEditingController(
+      text: wholesale == null ? '' : (wholesale / 100).toStringAsFixed(0),
+    );
+    var saving = false;
+    await _sheet<void>(
+      context,
+      (context, setSheet) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              (_sizes?.length ?? 0) > 1 ? 'Edit size' : 'Price',
+              style: m.t(22, w: FontWeight.w700),
+            ),
+            if ((_sizes?.length ?? 0) > 1) ...[
+              _fieldLabel(m, 'Name'),
+              TextField(controller: name, decoration: _input(m, 'e.g. 50cl')),
+            ],
+            _fieldLabel(m, 'Price'),
+            TextField(
+              controller: price,
+              keyboardType: TextInputType.number,
+              decoration: _input(m, '0', prefix: '₦ '),
+            ),
+            _fieldLabel(m, 'Wholesale price (optional)'),
+            TextField(
+              controller: trade,
+              keyboardType: TextInputType.number,
+              decoration: _input(m, 'For bulk buyers', prefix: '₦ '),
+            ),
+            const SizedBox(height: 20),
+            _sheetButton(m, 'Save', () async {
+              final minor = parseNaira(price.text);
+              if (minor == null) return;
+              setSheet(() => saving = true);
+              try {
+                await shop._shop(
+                  'PATCH',
+                  '/api/v1/vendor/shop/products/{productId}/variants/{variantId}',
+                  params: {
+                    'productId': _id,
+                    'variantId': '${size.variant['id']}',
+                  },
+                  body: {
+                    if (name.text.trim().isNotEmpty) 'name': name.text.trim(),
+                    'retail_price_minor': minor,
+                    'wholesale_price_minor': parseNaira(trade.text),
+                    'expected_version': size.variant['version'],
+                  },
+                );
+                _changed = true;
+                await _load();
+                if (context.mounted) Navigator.pop(context);
+              } catch (_) {
+                setSheet(() => saving = false);
+                if (context.mounted) {
+                  showVendorToast(context, 'Couldn’t save. Try again.');
+                }
+              }
+            }, busy: saving),
+            if ((_sizes?.length ?? 0) > 1)
+              TextButton(
+                onPressed: () async {
+                  try {
+                    await shop._shop(
+                      'POST',
+                      '/api/v1/vendor/shop/products/{productId}/variants/{variantId}/archive',
+                      params: {
+                        'productId': _id,
+                        'variantId': '${size.variant['id']}',
+                      },
+                      body: {'expected_version': size.variant['version']},
+                    );
+                    _changed = true;
+                    await _load();
+                    if (context.mounted) Navigator.pop(context);
+                  } catch (_) {
+                    if (context.mounted) {
+                      showVendorToast(context, 'Couldn’t remove it.');
+                    }
+                  }
+                },
+                style: TextButton.styleFrom(foregroundColor: m.red),
+                child: const Text('Remove this size'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addSize() async {
+    if (_sample) return _sampleNote();
+    final m = _M(context);
+    final name = TextEditingController();
+    final price = TextEditingController();
+    var saving = false;
+    await _sheet<void>(
+      context,
+      (context, setSheet) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('New size', style: m.t(22, w: FontWeight.w700)),
+            _fieldLabel(m, 'Name'),
+            TextField(
+              controller: name,
+              autofocus: true,
+              decoration: _input(m, 'e.g. 1 litre'),
+            ),
+            _fieldLabel(m, 'Price'),
+            TextField(
+              controller: price,
+              keyboardType: TextInputType.number,
+              decoration: _input(m, '0', prefix: '₦ '),
+            ),
+            const SizedBox(height: 20),
+            _sheetButton(m, 'Add size', () async {
+              final minor = parseNaira(price.text);
+              if (name.text.trim().isEmpty || minor == null) return;
+              setSheet(() => saving = true);
+              try {
+                await addShopSize(
+                  widget.runtime,
+                  branchId: widget.branchId,
+                  productId: _id,
+                  name: name.text.trim(),
+                  priceMinor: minor,
+                  counted: (_sizes ?? []).any((s) => s.tracked),
+                );
+                _changed = true;
+                await _load();
+                if (context.mounted) Navigator.pop(context);
+              } catch (_) {
+                setSheet(() => saving = false);
+                if (context.mounted) {
+                  showVendorToast(context, 'Couldn’t add that size.');
+                }
+              }
+            }, busy: saving),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _menu(String action) async {
+    if (_sample) return _sampleNote();
+    switch (action) {
+      case 'pause':
+      case 'resume':
+        await _patch({
+          'status': action == 'pause' ? 'PAUSED' : 'ACTIVE',
+        }, action == 'pause' ? 'Hidden from your shop' : 'Back in your shop');
+      case 'count':
+        await _counting(true);
+      case 'stop':
+        await _counting(false);
+      case 'remove':
+        final m = _M(context);
+        final sure = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('Remove ${widget.entry.name}?'),
+            content: const Text('It comes off your shop. Past orders keep it.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Keep'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: m.red),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Remove'),
+              ),
+            ],
+          ),
+        );
+        if (sure != true || !mounted) return;
+        try {
+          final now = await shop._shop(
+            'GET',
+            '/api/v1/vendor/shop/products/{productId}',
+            params: {'productId': _id},
+          );
+          await shop._shop(
+            'POST',
+            '/api/v1/vendor/shop/products/{productId}/archive',
+            params: {'productId': _id},
+            body: {'expected_version': now['version']},
+          );
+          if (mounted) {
+            showVendorToast(context, '${widget.entry.name} removed');
+            Navigator.pop(context, true);
+          }
+        } catch (_) {
+          if (mounted) showVendorToast(context, 'Couldn’t remove it.');
+        }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final m = _M(context);
-    final refs = (_product['media_refs'] as List? ?? const [])
-        .map((r) => r.toString())
-        .where((r) => r.isNotEmpty)
-        .toList();
-    final ref = refs.firstOrNull ?? widget.entry.mediaRef;
-    final about = (_product['description'] ?? '').toString();
-    final brand = (_product['brand'] ?? '').toString();
-    final single = _sizes.length <= 1;
-    final price = single
-        ? ((_sizes.firstOrNull?['retail_price_minor'] as num?)?.toInt() ??
-              widget.entry.priceMinor)
-        : null;
-    final counted = _stock != null;
-
-    Widget row(String label, String value, VoidCallback? onTap) => InkWell(
-      onTap: _busy ? null : onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 104,
-              child: Text(label, style: m.t(_Type.label, c: m.muted)),
-            ),
-            Expanded(
-              child: Text(value, style: m.t(_Type.value, w: FontWeight.w500)),
-            ),
-            if (onTap != null)
-              Icon(Icons.chevron_right_rounded, size: 20, color: m.muted),
-          ],
-        ),
-      ),
-    );
-
+    final sizes = _sizes;
+    final refs = [
+      for (final r in (_product['media_refs'] as List? ?? const [])) '$r',
+    ].where((r) => r.isNotEmpty).toList();
+    if (refs.isEmpty && widget.entry.mediaRef != null) {
+      refs.add(widget.entry.mediaRef!);
+    }
+    final about = '${_product['description'] ?? ''}';
+    final brand = '${_product['brand'] ?? ''}';
+    final paused = _product['status'] == 'PAUSED';
+    final counted = (sizes ?? []).any((s) => s.tracked);
+    final single = (sizes?.length ?? 0) <= 1;
+    final firstPrice =
+        (sizes?.firstOrNull?.variant['retail_price_minor'] as num?)?.toInt() ??
+        widget.entry.priceMinor;
+    final category =
+        _categories
+            .where((c) => '${c['id']}' == '${_product['category_id']}')
+            .firstOrNull?['name']
+            ?.toString() ??
+        widget.entry.section;
+    Color stockColor(ShopSize s) => s.available == 0
+        ? m.red
+        : s.available <= 5
+        ? m.amber
+        : m.ink;
     return Scaffold(
       backgroundColor: m.canvas,
       appBar: AppBar(
@@ -2420,232 +3479,866 @@ class _ProductScreenState extends State<ProductScreen> {
           onPressed: () => Navigator.pop(context, _changed),
           icon: Icon(Icons.arrow_back_rounded, color: m.ink),
         ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-        children: [
-          // 1. The photo, full width.
-          GestureDetector(
-            onTap: _photo,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                height: 240,
-                color: m.tint,
-                child: ref != null
-                    ? IgnorePointer(
-                        child: SizedBox.expand(
-                          child: FittedBox(
-                            fit: BoxFit.cover,
-                            clipBehavior: Clip.hardEdge,
-                            child: MediaPreview(
-                              runtime: widget.runtime,
-                              targetType: 'SHOP_PRODUCT',
-                              targetRef: widget.entry.id,
-                              ref: ref,
-                            ),
-                          ),
-                        ),
-                      )
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.add_a_photo_outlined,
-                            color: m.teal,
-                            size: 30,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Add a photo',
-                            style: m.t(_Type.value, w: FontWeight.w600),
-                          ),
-                          Text(
-                            'Products with a photo sell more',
-                            style: m.t(_Type.note, c: m.muted),
-                          ),
-                        ],
-                      ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : _edit,
+            style: TextButton.styleFrom(
+              foregroundColor: m.teal,
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
               ),
             ),
+            child: const Text('Edit'),
+          ),
+          PopupMenuButton<String>(
+            icon: Icon(Icons.more_horiz_rounded, color: m.ink),
+            onSelected: _menu,
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: counted ? 'stop' : 'count',
+                child: Text(counted ? 'Stop counting stock' : 'Count stock'),
+              ),
+              PopupMenuItem(
+                value: paused ? 'resume' : 'pause',
+                child: Text(paused ? 'Show in shop' : 'Hide from shop'),
+              ),
+              PopupMenuItem(
+                value: 'remove',
+                child: Text('Remove product', style: TextStyle(color: m.red)),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+        children: [
+          _PhotoHeader(
+            runtime: widget.runtime,
+            targetType: 'SHOP_PRODUCT',
+            targetRef: _id,
+            refs: refs,
+            sample: widget.entry.row['sample_photo']?.toString(),
+            onManage: _photos,
+            hint: 'Products with a photo sell more',
           ),
           const SizedBox(height: 18),
-          // 2. Name, category and brand.
           Text(
-            (_product['name'] ?? widget.entry.name).toString(),
+            '${_product['name'] ?? widget.entry.name}',
             style: m
                 .t(_Type.title, w: FontWeight.w700)
                 .copyWith(letterSpacing: -.4),
           ),
-          const SizedBox(height: 4),
-          Text(
-            [widget.entry.section, if (brand.isNotEmpty) brand].join(' · '),
-            style: m.t(_Type.note, c: m.muted),
-          ),
-          if (ref != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: _photo,
-                style: TextButton.styleFrom(
-                  foregroundColor: m.teal,
-                  padding: EdgeInsets.zero,
-                  textStyle: TextStyle(
-                    fontSize: _Type.label,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(
+                single
+                    ? menuMoney(firstPrice)
+                    : 'From ${menuMoney(widget.entry.priceMinor)}',
+                style: m.t(_Type.figure, w: FontWeight.w700, c: m.teal),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
                 child: Text(
-                  refs.length > 1 ? 'Photos (${refs.length})' : 'Change photo',
+                  [category, if (brand.isNotEmpty) brand].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: m.t(_Type.note, c: m.muted),
                 ),
               ),
+            ],
+          ),
+          if (paused)
+            Container(
+              margin: const EdgeInsets.only(top: 14),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: m.amber.withValues(alpha: m.dark ? .16 : .09),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.visibility_off_outlined, size: 18, color: m.amber),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Hidden from your shop',
+                      style: m.t(_Type.label, w: FontWeight.w600),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _menu('resume'),
+                    child: const Text('Show'),
+                  ),
+                ],
+              ),
             ),
-          const SizedBox(height: 14),
-          // 3. What customers can buy right now.
+          // Stock, per size: the daily job.
+          _group(
+            m,
+            counted ? 'Stock' : 'Availability',
+            action: sizes == null ? null : (counted ? null : 'Count stock'),
+            onAction: () => _counting(true),
+          ),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             decoration: m.box(),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: sizes == null
+                ? const Padding(
+                    padding: EdgeInsets.all(18),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                : sizes.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      'Not on sale at this branch yet.',
+                      style: m.t(_Type.label, c: m.muted),
+                    ),
+                  )
+                : Column(
                     children: [
-                      Text(
-                        counted
-                            ? (_stock == 0 ? 'Out of stock' : '$_stock left')
-                            : (_soldOut ? 'Sold out' : 'Available'),
-                        style: m.t(
-                          _Type.figure,
-                          w: FontWeight.w700,
-                          c: counted
-                              ? (_stock == 0
-                                    ? m.red
-                                    : _stock! <= 5
-                                    ? m.amber
-                                    : m.ink)
-                              : (_soldOut ? m.amber : m.ink),
+                      for (var i = 0; i < sizes.length; i++) ...[
+                        if (i > 0) Divider(height: 1, color: m.line),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      single ? 'In stock' : sizes[i].name,
+                                      style: m.t(
+                                        _Type.value,
+                                        w: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if (!sizes[i].tracked)
+                                      Text(
+                                        sizes[i].soldOut
+                                            ? 'Sold out'
+                                            : 'Available',
+                                        style: m.t(
+                                          _Type.note,
+                                          w: FontWeight.w600,
+                                          c: sizes[i].soldOut
+                                              ? m.amber
+                                              : m.muted,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (sizes[i].tracked)
+                                InkWell(
+                                  onTap: _busy ? null : () => _count(sizes[i]),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      8,
+                                      8,
+                                      8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: stockColor(
+                                        sizes[i],
+                                      ).withValues(alpha: m.dark ? .18 : .08),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          sizes[i].available == 0
+                                              ? 'Out of stock'
+                                              : '${sizes[i].available} left',
+                                          style: m.t(
+                                            _Type.value,
+                                            w: FontWeight.w700,
+                                            c: stockColor(sizes[i]),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          Icons.edit_outlined,
+                                          size: 16,
+                                          color: stockColor(sizes[i]),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              else
+                                MenuSwitch(
+                                  value: !sizes[i].soldOut,
+                                  onChanged: (v) => _soldOut(sizes[i], v),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        counted
-                            ? 'Your stock at this branch'
-                            : _soldOut
-                            ? 'Customers can’t buy it until you switch it on'
-                            : 'Customers can buy it',
-                        style: m.t(_Type.note, c: m.muted),
-                      ),
+                      ],
                     ],
                   ),
-                ),
-                if (counted)
-                  TextButton(
-                    onPressed: widget.onSetStock == null ? null : _editStock,
-                    style: TextButton.styleFrom(
-                      foregroundColor: m.teal,
-                      textStyle: TextStyle(
-                        fontSize: _Type.value,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    child: const Text('Update'),
-                  )
-                else
-                  MenuSwitch(
-                    value: !_soldOut,
-                    onChanged: widget.onSetSoldOut == null
-                        ? null
-                        : _setAvailable,
-                  ),
-              ],
-            ),
           ),
-          // 4. Details, each edited in place.
-          const SizedBox(height: 26),
-          Text('Details', style: m.t(_Type.section, w: FontWeight.w600)),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: m.box(),
-            child: Column(
-              children: [
-                row('Name', (_product['name'] ?? '').toString(), () async {
-                  final v = await _askText(
-                    context,
-                    'Product name',
-                    'Product name',
-                    initial: (_product['name'] ?? '').toString(),
-                  );
-                  if (v != null && v.trim().length >= 2) {
-                    await _patch({'name': v.trim()}, 'Name saved');
-                  }
-                }),
-                if (single) ...[
-                  Divider(height: 1, color: m.line),
-                  row(
-                    'Price',
-                    menuMoney(price),
-                    _sizes.isEmpty ? null : () => _price(_sizes.first),
-                  ),
-                ],
-                Divider(height: 1, color: m.line),
-                row(
-                  'Description',
-                  about.isEmpty ? 'Add a short description' : about,
-                  () async {
-                    final v = await _askText(
-                      context,
-                      'Description',
-                      'What is it?',
-                      initial: about,
-                    );
-                    if (v != null) {
-                      await _patch({'description': v.trim()}, 'Saved');
-                    }
-                  },
-                ),
-                Divider(height: 1, color: m.line),
-                row('Brand', brand.isEmpty ? 'Add the brand' : brand, () async {
-                  final v = await _askText(
-                    context,
-                    'Brand',
-                    'e.g. Golden Penny',
-                    initial: brand,
-                  );
-                  if (v != null) {
-                    await _patch({'brand': v.trim()}, 'Saved');
-                  }
-                }),
-              ],
-            ),
-          ),
-          // 5. Sizes, only when there is a choice.
-          if (!single) ...[
-            const SizedBox(height: 26),
-            Text('Sizes', style: m.t(_Type.section, w: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: m.box(),
-              child: Column(
-                children: [
-                  for (var i = 0; i < _sizes.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: m.line),
-                    row(
-                      _sizes[i]['name'].toString(),
-                      menuMoney(
-                        (_sizes[i]['retail_price_minor'] as num?)?.toInt(),
-                      ),
-                      () => _price(_sizes[i]),
-                    ),
-                  ],
-                ],
-              ),
+          if (about.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Text(
+              about,
+              style: m.t(_Type.value, c: m.muted).copyWith(height: 1.5),
             ),
           ],
+          // Sizes and prices.
+          _group(
+            m,
+            single ? 'Price' : 'Sizes & prices',
+            action: 'Add size',
+            onAction: _addSize,
+          ),
+          _card(m, [
+            if (sizes == null || sizes.isEmpty)
+              _row(m, 'Price', menuMoney(firstPrice))
+            else
+              for (var i = 0; i < sizes.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: m.line),
+                _row(
+                  m,
+                  single ? 'Price' : sizes[i].name,
+                  [
+                    menuMoney(
+                      (sizes[i].variant['retail_price_minor'] as num?)?.toInt(),
+                    ),
+                    if (sizes[i].variant['wholesale_price_minor'] != null)
+                      'Wholesale ${menuMoney((sizes[i].variant['wholesale_price_minor'] as num).toInt())}',
+                  ].join('  ·  '),
+                  onTap: () => _sizePrices(sizes[i]),
+                ),
+              ],
+          ]),
+          // Expert tools, together.
+          _group(m, 'More'),
+          _card(m, [
+            _tool(
+              m,
+              Icons.qr_code_2_rounded,
+              'Barcode, pack & measures',
+              'Barcodes, NAFDAC, packaging, units and price breaks',
+              () => _sample
+                  ? _sampleNote()
+                  : orderPage<void>(
+                      context,
+                      AdvancedCatalogueHub(
+                        runtime: widget.runtime,
+                        kind: CatalogueKind.products,
+                        record: _product,
+                        currency: 'NGN',
+                        branchId: widget.branchId,
+                      ),
+                    ),
+            ),
+            Divider(height: 1, color: m.line),
+            _tool(
+              m,
+              Icons.sell_outlined,
+              'Tags',
+              'Help customers find it in search',
+              () => _sample
+                  ? _sampleNote()
+                  : orderPage<void>(
+                      context,
+                      TaxonomyWorkspaceScreen(
+                        runtime: widget.runtime,
+                        sourceType: 'SHOP_PRODUCT',
+                        sourceRef: _id,
+                        name: widget.entry.name,
+                      ),
+                    ),
+            ),
+          ]),
         ],
       ),
     );
   }
+}
+
+// ===================== Add a product =====================
+
+/// The branch's selling model, set up once when a shop has none.
+Future<String> _sellingModel(ShopKit shop) async {
+  final config = await shop._shop(
+    'GET',
+    '/api/v1/vendor/shop/branches/{branchId}/operating-models',
+    params: {'branchId': shop.branchId},
+  );
+  final models = [
+    for (final m in (config['models'] as List? ?? const [])) '$m',
+  ];
+  if (config['primary_model'] != null) return '${config['primary_model']}';
+  if (models.isNotEmpty) return models.first;
+  final eligible = [
+    for (final m in (config['eligible_models'] as List? ?? const [])) '$m',
+  ];
+  final model = eligible.isEmpty ? 'RETAIL' : eligible.first;
+  await shop._shop(
+    'PUT',
+    '/api/v1/vendor/shop/branches/{branchId}/operating-models',
+    params: {'branchId': shop.branchId},
+    body: {
+      'models': [model],
+      'primary_model': model,
+      'expected_version': (config['version'] as num?)?.toInt() ?? 0,
+    },
+  );
+  return model;
+}
+
+/// A size of a product, on sale at this branch: the variant, its sell
+/// unit, the branch listing and, when counted, its stock record.
+Future<ShopSize> addShopSize(
+  VendorRuntime runtime, {
+  required String branchId,
+  required String productId,
+  required String name,
+  required int priceMinor,
+  required bool counted,
+  String? model,
+  String? measure,
+}) async {
+  final shop = ShopKit(runtime, branchId);
+  model ??= await _sellingModel(shop);
+  measure ??= await shop.pieceMeasure();
+  final variant = await shop._shop(
+    'POST',
+    '/api/v1/vendor/shop/products/{productId}/variants',
+    params: {'productId': productId},
+    body: {
+      'name': name,
+      'package_level': 'EACH',
+      'pack_quantity': 1,
+      'retail_price_minor': priceMinor,
+    },
+  );
+  final unit = await shop._shop(
+    'POST',
+    '/api/v1/vendor/shop/products/{productId}/sell-units',
+    params: {'productId': productId},
+    body: {
+      'variant_id': variant['id'],
+      'measure_id': measure,
+      'display_name': name,
+      'measurement_mode': 'FIXED',
+      'price_minor': priceMinor,
+    },
+  );
+  final listing = await shop._shop(
+    'POST',
+    '/api/v1/vendor/shop/branches/{branchId}/listings',
+    params: {'branchId': branchId},
+    body: {
+      'variant_id': variant['id'],
+      'operating_model': model,
+      'retail_enabled': true,
+      'auto_hide_unavailable': false,
+      'stock_tracking': counted ? 'TRACKED' : 'UNTRACKED',
+      'sell_unit_ids': [unit['id']],
+    },
+  );
+  String? basis;
+  if (counted) {
+    basis =
+        '${(await shop._shop('PUT', '/api/v1/vendor/shop/branches/{branchId}/inventory/stock-bases', params: {'branchId': branchId}, body: {'listing_id': listing['id'], 'measure_id': measure, 'consumption_mode': 'SAME_UNIT', 'allocation_policy': 'FIFO'}))['id']}';
+  }
+  return ShopSize(
+    variant: variant,
+    name: name,
+    listingId: '${listing['id']}',
+    listingVersion: (listing['version'] as num?)?.toInt() ?? 1,
+    tracked: counted,
+    soldOut: false,
+    basisId: basis,
+  );
+}
+
+/// One sheet for a new product: photo, name, price, category, and whether
+/// to count stock, with how many there are now.
+Future<bool> showAddProductSheet(
+  BuildContext context, {
+  required VendorRuntime runtime,
+  required String branchId,
+}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (_) => _AddProduct(runtime: runtime, branchId: branchId),
+    ) ??
+    false;
+
+class _AddProduct extends StatefulWidget {
+  const _AddProduct({required this.runtime, required this.branchId});
+  final VendorRuntime runtime;
+  final String branchId;
+  @override
+  State<_AddProduct> createState() => _AddProductState();
+}
+
+class _AddProductState extends State<_AddProduct> {
+  late final shop = ShopKit(widget.runtime, widget.branchId);
+  final _name = TextEditingController();
+  final _price = TextEditingController();
+  final _stock = TextEditingController(text: '10');
+  final _brand = TextEditingController();
+  (Uint8List, String, String)? _photo;
+  List<JsonObject> _categories = [];
+  String? _category;
+  bool _count = true, _loading = true, _saving = false, _more = false;
+  String? _error;
+  String? _productId;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    if (HomeSample.on) {
+      setState(() {
+        _categories = [
+          {'id': 'c1', 'name': 'Drinks'},
+          {'id': 'c2', 'name': 'Groceries'},
+        ];
+        _category = 'c1';
+        _loading = false;
+      });
+      return;
+    }
+    try {
+      final rows = await shop._rows(
+        '/api/v1/vendor/shop/categories',
+        query: {'limit': '100'},
+      );
+      if (!mounted) return;
+      setState(() {
+        _categories = rows.where((c) => c['status'] != 'ARCHIVED').toList();
+        _category = _categories.firstOrNull?['id']?.toString();
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Couldn’t open your shop. Check your connection.';
+        });
+      }
+    }
+  }
+
+  Future<void> _newCategory() async {
+    final name = await _askText(context, 'New category', 'e.g. Drinks');
+    if (name == null || name.trim().length < 2) return;
+    if (HomeSample.on) {
+      setState(() {
+        _categories = [
+          ..._categories,
+          {'id': 'c${_categories.length + 1}', 'name': name.trim()},
+        ];
+        _category = 'c${_categories.length}';
+      });
+      return;
+    }
+    try {
+      final made = await shop._shop(
+        'POST',
+        '/api/v1/vendor/shop/categories',
+        body: {'name': name.trim()},
+      );
+      if (!mounted) return;
+      setState(() {
+        _categories = [..._categories, made];
+        _category = '${made['id']}';
+      });
+    } catch (_) {
+      if (mounted) showVendorToast(context, 'Couldn’t add that category.');
+    }
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    final price = parseNaira(_price.text);
+    if (name.length < 2 || price == null || price <= 0 || _category == null) {
+      setState(
+        () => _error = name.length < 2
+            ? 'Give the product a name.'
+            : price == null || price <= 0
+            ? 'Add a price.'
+            : 'Choose a category.',
+      );
+      return;
+    }
+    if (HomeSample.on) {
+      showVendorToast(context, 'Sample shop. Nothing was saved.');
+      Navigator.pop(context, false);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final model = await _sellingModel(shop);
+      final measure = await shop.pieceMeasure();
+      _productId ??=
+          '${(await shop._shop('POST', '/api/v1/vendor/shop/products', body: {
+            'name': name,
+            'category_id': _category,
+            'product_class': 'PACKAGED',
+            'operating_models': [model],
+            if (_brand.text.trim().isNotEmpty) 'brand': _brand.text.trim(),
+          }))['id']}';
+      final size = await addShopSize(
+        widget.runtime,
+        branchId: widget.branchId,
+        productId: _productId!,
+        name: 'Regular',
+        priceMinor: price,
+        counted: _count,
+        model: model,
+        measure: measure,
+      );
+      final stock = int.tryParse(_stock.text.trim()) ?? 0;
+      if (_count && stock > 0) await shop.setCount(size, stock);
+      if (_photo != null) {
+        try {
+          final ref = await MenuKit(
+            widget.runtime,
+          ).uploadPhoto('SHOP_PRODUCT', _productId!, _photo!);
+          final now = await shop._shop(
+            'GET',
+            '/api/v1/vendor/shop/products/{productId}',
+            params: {'productId': _productId!},
+          );
+          await shop._shop(
+            'PATCH',
+            '/api/v1/vendor/shop/products/{productId}',
+            params: {'productId': _productId!},
+            body: {
+              'media_refs': [ref],
+              'expected_version': now['version'],
+            },
+          );
+        } catch (_) {
+          // The product is saved; the photo can be added from its page.
+        }
+      }
+      final now = await shop._shop(
+        'GET',
+        '/api/v1/vendor/shop/products/{productId}',
+        params: {'productId': _productId!},
+      );
+      if (now['status'] != 'ACTIVE') {
+        await shop._shop(
+          'PATCH',
+          '/api/v1/vendor/shop/products/{productId}',
+          params: {'productId': _productId!},
+          body: {'status': 'ACTIVE', 'expected_version': now['version']},
+        );
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Couldn’t add the product. Try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _M(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .88,
+        child: Column(
+          children: [
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                      children: [
+                        Text('New product', style: m.t(22, w: FontWeight.w700)),
+                        const SizedBox(height: 16),
+                        InkWell(
+                          onTap: () async {
+                            final p = await pickMenuPhoto();
+                            if (p != null && mounted) {
+                              setState(() => _photo = p);
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            height: 160,
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: m.tint.withValues(alpha: .6),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: _photo != null
+                                ? Image.memory(_photo!.$1, fit: BoxFit.cover)
+                                : Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.add_a_photo_outlined,
+                                        color: m.teal,
+                                        size: 30,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'Add a photo',
+                                        style: m.t(15, w: FontWeight.w700),
+                                      ),
+                                      Text(
+                                        'Products with a photo sell more',
+                                        style: m.t(13, c: m.muted),
+                                      ),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                        _fieldLabel(m, 'Name'),
+                        TextField(
+                          controller: _name,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: _input(m, 'e.g. Coca-Cola 50cl'),
+                        ),
+                        _fieldLabel(m, 'Price'),
+                        TextField(
+                          controller: _price,
+                          keyboardType: TextInputType.number,
+                          decoration: _input(m, '0', prefix: '₦ '),
+                        ),
+                        _fieldLabel(m, 'Category'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final c in _categories)
+                              ChoiceChip(
+                                label: Text('${c['name']}'),
+                                selected: _category == '${c['id']}',
+                                showCheckmark: false,
+                                selectedColor: m.teal,
+                                backgroundColor: m.card,
+                                side: BorderSide(
+                                  color: _category == '${c['id']}'
+                                      ? m.teal
+                                      : m.line,
+                                ),
+                                labelStyle: m.t(
+                                  14,
+                                  w: FontWeight.w600,
+                                  c: _category == '${c['id']}'
+                                      ? m.onTeal
+                                      : m.ink,
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => _category = '${c['id']}'),
+                              ),
+                            ActionChip(
+                              avatar: Icon(Icons.add_rounded, color: m.teal),
+                              label: const Text('New'),
+                              onPressed: _newCategory,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                          decoration: BoxDecoration(
+                            color: m.tint.withValues(alpha: .5),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Count stock',
+                                          style: m.t(15, w: FontWeight.w700),
+                                        ),
+                                        Text(
+                                          _count
+                                              ? 'It sells out by itself at zero'
+                                              : 'You switch it off when it runs out',
+                                          style: m.t(13, c: m.muted),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  MenuSwitch(
+                                    value: _count,
+                                    onChanged: (v) =>
+                                        setState(() => _count = v),
+                                  ),
+                                ],
+                              ),
+                              if (_count)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    0,
+                                    10,
+                                    8,
+                                    4,
+                                  ),
+                                  child: TextField(
+                                    controller: _stock,
+                                    keyboardType: TextInputType.number,
+                                    decoration: _input(
+                                      m,
+                                      'How many do you have?',
+                                    ).copyWith(fillColor: m.card),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: () => setState(() => _more = !_more),
+                          style: TextButton.styleFrom(
+                            foregroundColor: m.teal,
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: Icon(
+                            _more
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                          ),
+                          label: const Text('Brand'),
+                        ),
+                        if (_more)
+                          TextField(
+                            controller: _brand,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: _input(m, 'e.g. Golden Penny'),
+                          ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 14),
+                          Text(_error!, style: m.t(14, c: m.red)),
+                        ],
+                      ],
+                    ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: _sheetButton(
+                  m,
+                  'Add to shop',
+                  _loading ? null : _save,
+                  busy: _saving,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ===================== Reorder =====================
+
+/// Drag to set the order customers see: categories, or the dishes in one.
+Future<bool> showReorderSheet(
+  BuildContext context, {
+  required String title,
+  required List<(String, String)> items,
+  required Future<void> Function(List<String> ids) onSave,
+}) async {
+  final m = _M(context);
+  final order = [...items];
+  var saving = false;
+  final saved = await _sheet<bool>(
+    context,
+    (context, setSheet) => SizedBox(
+      height: MediaQuery.sizeOf(context).height * .75,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(title, style: m.t(22, w: FontWeight.w700)),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Drag to change the order customers see.',
+                style: m.t(14, c: m.muted),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ReorderableListView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              onReorder: (from, to) => setSheet(() {
+                if (to > from) to--;
+                order.insert(to, order.removeAt(from));
+              }),
+              children: [
+                for (final (id, name) in order)
+                  ListTile(
+                    key: ValueKey(id),
+                    leading: Icon(Icons.drag_indicator_rounded, color: m.muted),
+                    title: Text(name, style: m.t(15, w: FontWeight.w600)),
+                  ),
+              ],
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: _sheetButton(m, 'Save order', () async {
+                setSheet(() => saving = true);
+                try {
+                  await onSave([for (final (id, _) in order) id]);
+                  if (context.mounted) Navigator.pop(context, true);
+                } catch (_) {
+                  setSheet(() => saving = false);
+                  if (context.mounted) {
+                    showVendorToast(context, 'Couldn’t save the order.');
+                  }
+                }
+              }, busy: saving),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  return saved == true;
 }
