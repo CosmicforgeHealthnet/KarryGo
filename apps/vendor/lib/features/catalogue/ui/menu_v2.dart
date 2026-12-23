@@ -317,15 +317,16 @@ class MenuKit {
   Future<String> addExtras(
     String name,
     int maxPick,
-    List<(String, int)> options,
-  ) async {
+    List<(String, int)> options, {
+    bool required = false,
+  }) async {
     final group = await _food(
       'POST',
       '/api/v1/vendor/food/modifier-groups',
       body: {
         'name': name,
         'description': '',
-        'min_select': 0,
+        'min_select': required ? 1 : 0,
         'max_select': maxPick,
       },
     );
@@ -1051,16 +1052,22 @@ class _AddDishState extends State<_AddDish> {
   }
 
   Future<void> _newExtras() async {
-    final made = await showModalBottomSheet<(String, int, List<(String, int)>)>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (_) => const _ExtrasForm(),
-    );
+    final made =
+        await showModalBottomSheet<(String, int, List<(String, int)>, bool)>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          useSafeArea: true,
+          builder: (_) => const _ExtrasForm(),
+        );
     if (made == null || HomeSample.on) return;
     try {
-      final id = await kit.addExtras(made.$1, made.$2, made.$3);
+      final id = await kit.addExtras(
+        made.$1,
+        made.$2,
+        made.$3,
+        required: made.$4,
+      );
       if (!mounted) return;
       setState(() {
         _groups = [
@@ -1385,123 +1392,266 @@ class _ExtrasForm extends StatefulWidget {
 class _ExtrasFormState extends State<_ExtrasForm> {
   final _name = TextEditingController();
   int _pick = 1;
-  final List<(TextEditingController, TextEditingController)> _options = [
+  bool _required = false;
+  String? _error;
+  List<(TextEditingController, TextEditingController)> _options = [
     (TextEditingController(), TextEditingController()),
     (TextEditingController(), TextEditingController()),
   ];
 
+  /// Ready-made starting points: the question, its options, the rule.
+  static const _starters = [
+    (
+      'Side',
+      Icons.rice_bowl_outlined,
+      'Pick a side',
+      [('Plantain', 50000), ('Coleslaw', 30000), ('Salad', 40000)],
+      false,
+      1,
+    ),
+    (
+      'Drink',
+      Icons.local_drink_outlined,
+      'Add a drink',
+      [('Coke', 50000), ('Fanta', 50000), ('Water', 20000)],
+      false,
+      1,
+    ),
+    (
+      'Protein',
+      Icons.set_meal_outlined,
+      'Choose your protein',
+      [('Chicken', 150000), ('Beef', 120000), ('Fish', 180000)],
+      true,
+      1,
+    ),
+    (
+      'Spice',
+      Icons.local_fire_department_outlined,
+      'How spicy?',
+      [('Mild', 0), ('Medium', 0), ('Hot', 0)],
+      true,
+      1,
+    ),
+    (
+      'Toppings',
+      Icons.add_circle_outline_rounded,
+      'Add toppings',
+      [('Extra cheese', 30000), ('Egg', 20000), ('Extra sauce', 15000)],
+      false,
+      3,
+    ),
+  ];
+
+  void _start(int i) {
+    final (_, _, question, options, required, pick) = _starters[i];
+    setState(() {
+      _name.text = question;
+      _required = required;
+      _pick = pick;
+      _options = [
+        for (final (n, p) in options)
+          (
+            TextEditingController(text: n),
+            TextEditingController(text: p == 0 ? '' : '${p ~/ 100}'),
+          ),
+      ];
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = _M(context);
-    InputDecoration field(String hint, {String? prefix}) => InputDecoration(
-      hintText: hint,
-      prefixText: prefix,
-      filled: true,
-      fillColor: m.dark ? const Color(0xFF282A2D) : const Color(0xFFF4F6F7),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-    );
+    final filled = _options.where((o) => o.$1.text.trim().isNotEmpty).length;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .9,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('New extras', style: m.t(20, w: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(
-              'A choice customers make, like a side or a drink.',
-              style: m.t(14, c: m.muted),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _name,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: field('e.g. Choose a side'),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text('Customers can pick up to', style: m.t(14.5)),
-                const Spacer(),
-                IconButton(
-                  onPressed: _pick > 1 ? () => setState(() => _pick--) : null,
-                  icon: const Icon(Icons.remove_circle_outline_rounded),
-                ),
-                Text('$_pick', style: m.t(16, w: FontWeight.w700)),
-                IconButton(
-                  onPressed: () => setState(() => _pick++),
-                  icon: Icon(Icons.add_circle_outline_rounded, color: m.teal),
-                ),
-              ],
-            ),
-            for (final (n, p) in _options)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: n,
-                        textCapitalization: TextCapitalization.sentences,
-                        decoration: field('e.g. Plantain'),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                children: [
+                  _sheetTitle(
+                    m,
+                    Icons.add_circle_outline_rounded,
+                    'New extras',
+                    'A question customers answer on the dish, like “Pick a side” with Plantain or Coleslaw.',
+                  ),
+                  _fieldLabel(m, 'Start from'),
+                  SizedBox(
+                    height: 44,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _starters.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) => ActionChip(
+                        avatar: Icon(_starters[i].$2, size: 18, color: m.teal),
+                        label: Text(_starters[i].$1),
+                        labelStyle: m.t(14, w: FontWeight.w600),
+                        backgroundColor: m.card,
+                        side: BorderSide(color: m.line),
+                        onPressed: () => _start(i),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: p,
-                        keyboardType: TextInputType.number,
-                        decoration: field('Extra', prefix: '+₦ '),
+                  ),
+                  _fieldLabel(m, 'Question customers see'),
+                  TextField(
+                    controller: _name,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: m.t(16, w: FontWeight.w600),
+                    decoration: _input(m, 'e.g. Pick a side'),
+                  ),
+                  _fieldLabel(m, 'Options and their extra cost'),
+                  for (var i = 0; i < _options.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: TextField(
+                              controller: _options[i].$1,
+                              textCapitalization: TextCapitalization.sentences,
+                              onChanged: (_) => setState(() {}),
+                              style: m.t(15.5, w: FontWeight.w600),
+                              decoration: _input(m, 'e.g. Plantain'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: _options[i].$2,
+                              keyboardType: TextInputType.number,
+                              style: m.t(15.5, w: FontWeight.w600),
+                              decoration: _input(m, 'Free', prefix: '+₦ '),
+                            ),
+                          ),
+                          if (_options.length > 1)
+                            IconButton(
+                              onPressed: () =>
+                                  setState(() => _options.removeAt(i)),
+                              icon: Icon(Icons.close_rounded, color: m.muted),
+                            ),
+                        ],
                       ),
                     ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(
+                        () => _options.add((
+                          TextEditingController(),
+                          TextEditingController(),
+                        )),
+                      ),
+                      style: TextButton.styleFrom(foregroundColor: m.teal),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Add option'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                    decoration: BoxDecoration(
+                      color: m.tint.withValues(alpha: m.dark ? .5 : .55),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Customers must choose',
+                                    style: m.t(15, w: FontWeight.w700),
+                                  ),
+                                  Text(
+                                    _required
+                                        ? 'They can’t order without it'
+                                        : 'They can skip it',
+                                    style: m.t(13, c: m.muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            MenuSwitch(
+                              value: _required,
+                              onChanged: (v) => setState(() => _required = v),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Most they can pick',
+                                style: m.t(15, w: FontWeight.w700),
+                              ),
+                            ),
+                            IconButton.filledTonal(
+                              onPressed: _pick > 1
+                                  ? () => setState(() => _pick--)
+                                  : null,
+                              icon: const Icon(Icons.remove_rounded),
+                            ),
+                            SizedBox(
+                              width: 36,
+                              child: Text(
+                                '$_pick',
+                                textAlign: TextAlign.center,
+                                style: m.t(18, w: FontWeight.w800),
+                              ),
+                            ),
+                            IconButton.filledTonal(
+                              onPressed: _pick < (filled < 1 ? 1 : filled)
+                                  ? () => setState(() => _pick++)
+                                  : null,
+                              icon: const Icon(Icons.add_rounded),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_error!, style: m.t(14, c: m.red)),
                   ],
-                ),
+                ],
               ),
-            TextButton.icon(
-              onPressed: () => setState(
-                () => _options.add((
-                  TextEditingController(),
-                  TextEditingController(),
-                )),
-              ),
-              style: TextButton.styleFrom(foregroundColor: m.teal),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add an option'),
             ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: () {
-                final options = [
-                  for (final (n, p) in _options)
-                    if (n.text.trim().isNotEmpty)
-                      (n.text.trim(), parseNaira(p.text) ?? 0),
-                ];
-                if (_name.text.trim().length < 2 || options.isEmpty) return;
-                Navigator.pop(context, (
-                  _name.text.trim(),
-                  _pick.clamp(1, options.length),
-                  options,
-                ));
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: m.teal,
-                foregroundColor: m.onTeal,
-                minimumSize: const Size.fromHeight(50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: _sheetButton(m, 'Save extras', () {
+                  final options = [
+                    for (final (n, p) in _options)
+                      if (n.text.trim().isNotEmpty)
+                        (n.text.trim(), parseNaira(p.text) ?? 0),
+                  ];
+                  if (_name.text.trim().length < 2 || options.isEmpty) {
+                    setState(
+                      () =>
+                          _error = 'Add the question and at least one option.',
+                    );
+                    return;
+                  }
+                  Navigator.pop(context, (
+                    _name.text.trim(),
+                    _pick.clamp(1, options.length),
+                    options,
+                    _required,
+                  ));
+                }),
               ),
-              child: const Text('Save extras'),
             ),
           ],
         ),
@@ -2358,22 +2508,66 @@ class _DishScreenState extends State<DishScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
+            _sheetTitle(
+              m,
+              Icons.straighten_rounded,
               size == null ? 'New size' : 'Edit size',
-              style: m.t(22, w: FontWeight.w700),
+              size == null ? 'Pick one or type your own.' : null,
             ),
+            if (size == null) ...[
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in const [
+                    'Small',
+                    'Regular',
+                    'Medium',
+                    'Large',
+                    'Extra large',
+                    'Half portion',
+                    'Full portion',
+                    'Family size',
+                  ])
+                    if (!_sizes.any((x) => x['name'] == s))
+                      ChoiceChip(
+                        label: Text(s),
+                        selected: name.text == s,
+                        showCheckmark: false,
+                        selectedColor: m.teal,
+                        backgroundColor: m.card,
+                        side: BorderSide(
+                          color: name.text == s ? m.teal : m.line,
+                        ),
+                        labelStyle: m.t(
+                          14,
+                          w: FontWeight.w600,
+                          c: name.text == s ? m.onTeal : m.ink,
+                        ),
+                        onSelected: (_) => setSheet(() => name.text = s),
+                      ),
+                ],
+              ),
+            ],
             _fieldLabel(m, 'Name'),
             TextField(
               controller: name,
-              autofocus: size == null,
               textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) => setSheet(() {}),
+              style: m.t(16, w: FontWeight.w600),
               decoration: _input(m, 'e.g. Large'),
             ),
-            _fieldLabel(m, 'Price'),
+            _fieldLabel(m, 'Price for this size'),
             TextField(
               controller: price,
               keyboardType: TextInputType.number,
-              decoration: _input(m, 'Same as the dish', prefix: '₦ '),
+              style: m.t(16, w: FontWeight.w600),
+              decoration: _input(
+                m,
+                'Same as the dish (${menuMoney((_item['base_price_minor'] as num?)?.toInt())})',
+                prefix: '₦ ',
+              ),
             ),
             const SizedBox(height: 20),
             _sheetButton(m, 'Save', () async {
@@ -2495,6 +2689,7 @@ class _DishScreenState extends State<DishScreen> {
       context,
       runtime: widget.runtime,
       itemId: _id,
+      name: '${_item['name'] ?? widget.entry.name}',
       basePrice: (_item['base_price_minor'] as num?)?.toInt() ?? 0,
       sizes: _sizes,
       groups: _groups,

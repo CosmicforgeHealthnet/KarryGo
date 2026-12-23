@@ -400,15 +400,17 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
     });
   }
 
-  /// Add extras: reuse a group from another dish, or make a new one.
+  /// Add extras. With nothing to reuse, go straight to making new ones;
+  /// otherwise offer the groups from other dishes first.
   Future<void> _add() async {
     final m = _M(context);
     List<JsonObject> all;
     try {
       all = await kit.extrasGroups();
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showVendorToast(context, _errorText(e, 'Couldn’t load your extras.'));
+      }
       return;
     }
     if (!mounted) return;
@@ -416,103 +418,120 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
       for (final g in _groups ?? const <JsonObject>[]) '${g['id']}',
     };
     final others = all.where((g) => !have.contains('${g['id']}')).toList();
-    final choice = await _sheet<String>(context, (context, setSheet) {
-      return SizedBox(
-        height: MediaQuery.sizeOf(context).height * (others.isEmpty ? .4 : .75),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          children: [
-            _sheetTitle(m, Icons.add_circle_outline_rounded, 'Add extras'),
-            const SizedBox(height: 16),
-            Material(
-              color: m.teal,
-              borderRadius: BorderRadius.circular(16),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => Navigator.pop(context, 'new'),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Icon(Icons.add_rounded, color: m.onTeal),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'New extras',
-                              style: m.t(16, w: FontWeight.w700, c: m.onTeal),
-                            ),
-                            Text(
-                              'Like “Choose a side” or “Add a drink”',
-                              style: m.t(
-                                13,
-                                c: m.onTeal.withValues(alpha: .85),
+    var choice = 'new';
+    if (others.isNotEmpty) {
+      final picked = await _sheet<String>(
+        context,
+        (context, setSheet) => SizedBox(
+          height: MediaQuery.sizeOf(context).height * .75,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  children: [
+                    _sheetTitle(
+                      m,
+                      Icons.add_circle_outline_rounded,
+                      'Add extras',
+                      'Use extras you already made for another dish, or make new ones.',
+                    ),
+                    const SizedBox(height: 14),
+                    for (final g in others)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Material(
+                          color: m.card,
+                          borderRadius: BorderRadius.circular(18),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => Navigator.pop(context, '${g['id']}'),
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: m.line),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (others.isNotEmpty) ...[
-              _fieldLabel(m, 'Or use extras from your other dishes'),
-              for (final g in others)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Material(
-                    color: m.card,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => Navigator.pop(context, '${g['id']}'),
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: m.line),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              child: Row(
                                 children: [
-                                  Text(
-                                    '${g['name']}',
-                                    style: m.t(15, w: FontWeight.w700),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${g['name']}',
+                                          style: m.t(15.5, w: FontWeight.w700),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _ruleText(g),
+                                          style: m.t(13, c: m.muted),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  Text(
-                                    _ruleText(g),
-                                    style: m.t(13, c: m.muted),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: m.tint,
+                                      borderRadius: BorderRadius.circular(99),
+                                    ),
+                                    child: Text(
+                                      'Use',
+                                      style: m.t(
+                                        13.5,
+                                        w: FontWeight.w700,
+                                        c: m.teal,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                            Icon(
-                              Icons.add_circle_outline_rounded,
-                              color: m.teal,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
+                  ],
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(context, 'new'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: m.teal,
+                      minimumSize: const Size.fromHeight(54),
+                      side: BorderSide(color: m.teal, width: 1.5),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Make new extras'),
                   ),
                 ),
+              ),
             ],
-          ],
+          ),
         ),
       );
-    });
-    if (choice == null || !mounted) return;
-    String? groupId = choice;
+      if (picked == null || !mounted) return;
+      choice = picked;
+    }
+    String groupId = choice;
     if (choice == 'new') {
       final made =
-          await showModalBottomSheet<(String, int, List<(String, int)>)>(
+          await showModalBottomSheet<(String, int, List<(String, int)>, bool)>(
             context: context,
             isScrollControlled: true,
             showDragHandle: true,
@@ -521,13 +540,19 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
           );
       if (made == null) return;
       try {
-        groupId = await kit.addExtras(made.$1, made.$2, made.$3);
+        groupId = await kit.addExtras(
+          made.$1,
+          made.$2,
+          made.$3,
+          required: made.$4,
+        );
       } catch (e) {
-        if (mounted)
+        if (mounted) {
           showVendorToast(
             context,
             _errorText(e, 'Couldn’t save those extras.'),
           );
+        }
         return;
       }
     }
@@ -552,6 +577,10 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
     final m = _M(context);
     final groups = _groups;
     final green = m.dark ? const Color(0xFF81C995) : const Color(0xFF2E7D4F);
+    final options = [
+      for (final g in groups ?? const <JsonObject>[])
+        ...(g['modifiers'] as List? ?? const []),
+    ].length;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -569,152 +598,218 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
           ),
           title: Text('Extras', style: m.t(18, w: FontWeight.w700)),
         ),
-        bottomNavigationBar: groups == null
+        bottomNavigationBar: groups == null || groups.isEmpty
             ? null
             : SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                  child: _sheetButton(m, 'Add extras', _add),
+                  child: _sheetButton(m, 'Add more extras', _add),
                 ),
               ),
         body: groups == null
             ? const Center(child: CircularProgressIndicator())
             : ListView(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
                 children: [
-                  Text(widget.name, style: m.t(_Type.note, c: m.muted)),
+                  // What this page is for, in one glance.
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          green.withValues(alpha: m.dark ? .22 : .12),
+                          green.withValues(alpha: m.dark ? .08 : .04),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: m.card,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.add_circle_outline_rounded,
+                            color: green,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: m.t(16.5, w: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                groups.isEmpty
+                                    ? 'Sides, drinks and toppings customers add'
+                                    : '${groups.length} ${groups.length == 1 ? 'question' : 'questions'} · $options options',
+                                style: m.t(13.5, c: m.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: Text(_error!, style: m.t(14, c: m.red)),
                     ),
-                  if (groups.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 40),
+                  if (groups.isEmpty) ...[
+                    const SizedBox(height: 36),
+                    Center(
+                      child: Container(
+                        width: 104,
+                        height: 104,
+                        decoration: BoxDecoration(
+                          color: green.withValues(alpha: m.dark ? .2 : .1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.restaurant_menu_rounded,
+                          size: 48,
+                          color: green,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'No extras yet',
+                      textAlign: TextAlign.center,
+                      style: m.t(19, w: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Let customers add a side, a drink or toppings.\nOrders with extras are bigger.',
+                      textAlign: TextAlign.center,
+                      style: m.t(14.5, c: m.muted).copyWith(height: 1.45),
+                    ),
+                    const SizedBox(height: 22),
+                    _sheetButton(m, 'Add extras', _add),
+                  ],
+                  for (final g in groups) _groupCard(m, g, green),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _groupCard(_M m, JsonObject g, Color green) {
+    final required = ((g['min_select'] as num?) ?? 0) > 0;
+    final tone = required ? m.amber : green;
+    final mods = [
+      for (final x in (g['modifiers'] as List? ?? const [])) jsonObject(x),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      decoration: m.box(),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _editGroup(g),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 96,
-                            height: 96,
-                            decoration: BoxDecoration(
-                              color: green.withValues(alpha: m.dark ? .2 : .1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.add_circle_outline_rounded,
-                              size: 44,
-                              color: green,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
                           Text(
-                            'No extras yet',
-                            style: m.t(18, w: FontWeight.w700),
+                            '${g['name']}',
+                            style: m.t(17, w: FontWeight.w800),
                           ),
                           const SizedBox(height: 6),
-                          Text(
-                            'Add sides, drinks or toppings.\nCustomers who add extras spend more.',
-                            textAlign: TextAlign.center,
-                            style: m.t(14, c: m.muted).copyWith(height: 1.45),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tone.withValues(alpha: m.dark ? .2 : .1),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              _ruleText(g),
+                              style: m.t(12, w: FontWeight.w700, c: tone),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  for (final g in groups)
                     Container(
-                      margin: const EdgeInsets.only(top: 16),
-                      decoration: m.box(),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () => _editGroup(g),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${g['name']}',
-                                      style: m.t(16.5, w: FontWeight.w700),
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.edit_outlined,
-                                    size: 18,
-                                    color: m.muted,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color:
-                                        (((g['min_select'] as num?) ?? 0) > 0
-                                                ? m.amber
-                                                : green)
-                                            .withValues(
-                                              alpha: m.dark ? .2 : .1,
-                                            ),
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
-                                  child: Text(
-                                    _ruleText(g),
-                                    style: m.t(
-                                      12,
-                                      w: FontWeight.w700,
-                                      c: ((g['min_select'] as num?) ?? 0) > 0
-                                          ? m.amber
-                                          : green,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              for (final x
-                                  in (g['modifiers'] as List? ?? const []))
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          '${jsonObject(x)['name']}',
-                                          style: m.t(15),
-                                        ),
-                                      ),
-                                      Text(
-                                        ((jsonObject(x)['price_delta_minor']
-                                                        as num?) ??
-                                                    0) ==
-                                                0
-                                            ? 'Free'
-                                            : '+${menuMoney((jsonObject(x)['price_delta_minor'] as num).toInt())}',
-                                        style: m.t(
-                                          15,
-                                          w: FontWeight.w600,
-                                          c: m.muted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: m.dark
+                            ? const Color(0xFF2A2C30)
+                            : const Color(0xFFF0F3F4),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.edit_outlined, size: 18, color: m.ink),
+                    ),
+                  ],
+                ),
+              ),
+              for (var i = 0; i < mods.length; i++) ...[
+                Divider(height: 1, indent: 16, endIndent: 16, color: m.line),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${mods[i]['name']}',
+                          style: m.t(15, w: FontWeight.w500),
                         ),
                       ),
-                    ),
-                ],
-              ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: m.dark
+                              ? const Color(0xFF2A2C30)
+                              : const Color(0xFFF4F6F7),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          ((mods[i]['price_delta_minor'] as num?) ?? 0) == 0
+                              ? 'Free'
+                              : '+${menuMoney((mods[i]['price_delta_minor'] as num).toInt())}',
+                          style: m.t(13.5, w: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -722,12 +817,13 @@ class _DishExtrasScreenState extends State<DishExtrasScreen> {
 
 // ===================== Price preview =====================
 
-/// Tap a size and extras and see what a customer pays: worked out on the
-/// phone straight away, then confirmed by the server.
+/// Tap a size and extras and see what a customer pays, as a receipt:
+/// worked out on the phone straight away, then confirmed by the server.
 Future<void> showDishPricePreview(
   BuildContext context, {
   required VendorRuntime runtime,
   required String itemId,
+  required String name,
   required int basePrice,
   required List<JsonObject> sizes,
   required List<JsonObject> groups,
@@ -738,19 +834,19 @@ Future<void> showDishPricePreview(
   int? server;
   var checking = false;
   Timer? wait;
-  int local() {
-    final s = sizes.where((x) => '${x['id']}' == size).firstOrNull;
-    var total = (s?['price_override_minor'] as num?)?.toInt() ?? basePrice;
-    for (final g in groups) {
-      for (final x in (g['modifiers'] as List? ?? const [])) {
-        if (picked.contains('${jsonObject(x)['id']}')) {
-          total += (jsonObject(x)['price_delta_minor'] as num?)?.toInt() ?? 0;
-        }
-      }
-    }
-    return total;
-  }
-
+  JsonObject? sizeRow() => sizes.where((x) => '${x['id']}' == size).firstOrNull;
+  int sizePrice() =>
+      (sizeRow()?['price_override_minor'] as num?)?.toInt() ?? basePrice;
+  List<(String, int)> lines() => [
+    for (final g in groups)
+      for (final x in (g['modifiers'] as List? ?? const []))
+        if (picked.contains('${jsonObject(x)['id']}'))
+          (
+            '${jsonObject(x)['name']}',
+            (jsonObject(x)['price_delta_minor'] as num?)?.toInt() ?? 0,
+          ),
+  ];
+  int local() => sizePrice() + lines().fold(0, (t, l) => t + l.$2);
   String? missing() {
     for (final g in groups) {
       final min = (g['min_select'] as num?)?.toInt() ?? 0;
@@ -758,7 +854,7 @@ Future<void> showDishPricePreview(
         for (final x in (g['modifiers'] as List? ?? const []))
           if (picked.contains('${jsonObject(x)['id']}')) x,
       ].length;
-      if (count < min) return 'Pick ${min - count} from “${g['name']}”';
+      if (count < min) return 'Pick from “${g['name']}”';
     }
     return null;
   }
@@ -769,6 +865,7 @@ Future<void> showDishPricePreview(
       server = null;
       if (missing() != null) return;
       wait = Timer(const Duration(milliseconds: 350), () async {
+        if (!context.mounted) return;
         setSheet(() => checking = true);
         try {
           final r = await runtime.backend.foodCatalogueApi.request(
@@ -796,124 +893,213 @@ Future<void> showDishPricePreview(
     if (server == null && !checking && wait == null) check();
     final need = missing();
     final total = server ?? local();
+    Widget receiptLine(String label, String value, {bool strong = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: m.t(
+                    strong ? 15 : 14.5,
+                    w: strong ? FontWeight.w700 : FontWeight.w500,
+                    c: strong ? m.ink : m.muted,
+                  ),
+                ),
+              ),
+              Text(
+                value,
+                style: m.t(
+                  strong ? 15 : 14.5,
+                  w: FontWeight.w600,
+                  c: strong ? m.ink : m.muted,
+                ),
+              ),
+            ],
+          ),
+        );
     return SizedBox(
-      height: MediaQuery.sizeOf(context).height * .86,
+      height: MediaQuery.sizeOf(context).height * .9,
       child: Column(
         children: [
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
               children: [
-                _sheetTitle(
-                  m,
-                  Icons.receipt_long_outlined,
-                  'Price preview',
-                  'Pick what a customer would, and see what they pay.',
+                Text('Price preview', style: m.t(22, w: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(
+                  'Choose like a customer would.',
+                  style: m.t(14, c: m.muted),
                 ),
                 if (sizes.isNotEmpty) ...[
                   _fieldLabel(m, 'Size'),
-                  _choiceChips(
-                    m,
-                    [for (final s in sizes) ('${s['id']}', '${s['name']}')],
-                    size,
-                    (v) => setSheet(() {
-                      size = v;
-                      check();
-                    }),
+                  GridView.count(
+                    crossAxisCount: sizes.length == 1 ? 1 : 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: sizes.length == 1 ? 5 : 2.4,
+                    children: [
+                      for (final s in sizes)
+                        () {
+                          final on = size == '${s['id']}';
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => setSheet(() {
+                              size = '${s['id']}';
+                              check();
+                            }),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: on
+                                    ? m.tint.withValues(
+                                        alpha: m.dark ? .6 : .75,
+                                      )
+                                    : m.card,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: on ? m.teal : m.line,
+                                  width: on ? 1.6 : 1,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${s['name']}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: m.t(15, w: FontWeight.w700),
+                                  ),
+                                  Text(
+                                    menuMoney(
+                                      (s['price_override_minor'] as num?)
+                                              ?.toInt() ??
+                                          basePrice,
+                                    ),
+                                    style: m.t(
+                                      13.5,
+                                      w: FontWeight.w600,
+                                      c: on ? m.teal : m.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }(),
+                    ],
                   ),
                 ],
-                for (final g in groups) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 20, bottom: 8),
-                    child: Row(
+                for (final g in groups)
+                  Container(
+                    margin: const EdgeInsets.only(top: 16),
+                    decoration: m.box(),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '${g['name']}',
-                            style: m.t(15, w: FontWeight.w700),
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${g['name']}',
+                                style: m.t(15.5, w: FontWeight.w700),
+                              ),
+                            ),
+                            Text(
+                              _ruleText(g),
+                              style: m.t(12.5, w: FontWeight.w600, c: m.muted),
+                            ),
+                          ],
                         ),
-                        Text(
-                          _ruleText(g),
-                          style: m.t(12.5, w: FontWeight.w600, c: m.muted),
-                        ),
+                        const SizedBox(height: 4),
+                        for (final x in (g['modifiers'] as List? ?? const []))
+                          () {
+                            final id = '${jsonObject(x)['id']}';
+                            final on = picked.contains(id);
+                            final single =
+                                ((g['max_select'] as num?)?.toInt() ?? 1) == 1;
+                            final delta =
+                                (jsonObject(x)['price_delta_minor'] as num?)
+                                    ?.toInt() ??
+                                0;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setSheet(() {
+                                final max =
+                                    (g['max_select'] as num?)?.toInt() ?? 1;
+                                final inGroup = [
+                                  for (final y
+                                      in (g['modifiers'] as List? ?? const []))
+                                    '${jsonObject(y)['id']}',
+                                ];
+                                if (on) {
+                                  picked.remove(id);
+                                } else {
+                                  if (max == 1) picked.removeAll(inGroup);
+                                  if (picked.where(inGroup.contains).length <
+                                      max) {
+                                    picked.add(id);
+                                  }
+                                }
+                                check();
+                              }),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      single
+                                          ? (on
+                                                ? Icons.radio_button_checked
+                                                : Icons.radio_button_off)
+                                          : (on
+                                                ? Icons.check_box_rounded
+                                                : Icons
+                                                      .check_box_outline_blank_rounded),
+                                      color: on ? m.teal : m.muted,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        '${jsonObject(x)['name']}',
+                                        style: m.t(
+                                          15,
+                                          w: on
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      delta == 0
+                                          ? 'Free'
+                                          : '+${menuMoney(delta)}',
+                                      style: m.t(
+                                        14.5,
+                                        w: FontWeight.w600,
+                                        c: on ? m.teal : m.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }(),
                       ],
                     ),
                   ),
-                  for (final x in (g['modifiers'] as List? ?? const []))
-                    () {
-                      final id = '${jsonObject(x)['id']}';
-                      final on = picked.contains(id);
-                      final delta =
-                          (jsonObject(x)['price_delta_minor'] as num?)
-                              ?.toInt() ??
-                          0;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => setSheet(() {
-                            final max = (g['max_select'] as num?)?.toInt() ?? 1;
-                            final inGroup = [
-                              for (final y
-                                  in (g['modifiers'] as List? ?? const []))
-                                '${jsonObject(y)['id']}',
-                            ];
-                            if (on) {
-                              picked.remove(id);
-                            } else {
-                              if (max == 1) picked.removeAll(inGroup);
-                              if (picked.where(inGroup.contains).length < max)
-                                picked.add(id);
-                            }
-                            check();
-                          }),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 13,
-                            ),
-                            decoration: BoxDecoration(
-                              color: on
-                                  ? m.tint.withValues(alpha: m.dark ? .6 : .7)
-                                  : m.card,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: on ? m.teal : m.line,
-                                width: on ? 1.5 : 1,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  on
-                                      ? Icons.check_circle_rounded
-                                      : Icons.circle_outlined,
-                                  color: on ? m.teal : m.line,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    '${jsonObject(x)['name']}',
-                                    style: m.t(15, w: FontWeight.w600),
-                                  ),
-                                ),
-                                Text(
-                                  delta == 0 ? 'Free' : '+${menuMoney(delta)}',
-                                  style: m.t(
-                                    14.5,
-                                    w: FontWeight.w600,
-                                    c: m.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }(),
-                ],
                 if (groups.isEmpty && sizes.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 18),
@@ -925,52 +1111,94 @@ Future<void> showDishPricePreview(
               ],
             ),
           ),
+          // The receipt.
           SafeArea(
             top: false,
             child: Container(
               margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
               decoration: BoxDecoration(
-                color: need != null
-                    ? m.amber.withValues(alpha: m.dark ? .18 : .1)
-                    : m.teal,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          need ?? 'Customer pays',
-                          style: m.t(
-                            13.5,
-                            w: FontWeight.w600,
-                            c: need != null
-                                ? m.amber
-                                : m.onTeal.withValues(alpha: .85),
-                          ),
-                        ),
-                        if (need == null)
-                          Text(
-                            checking
-                                ? 'Checking…'
-                                : server != null
-                                ? 'Confirmed by Karryam'
-                                : 'Worked out on your phone',
-                            style: m.t(12, c: m.onTeal.withValues(alpha: .75)),
-                          ),
-                      ],
-                    ),
+                color: m.card,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: m.line),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: m.dark ? .3 : .06),
+                    blurRadius: 18,
+                    offset: const Offset(0, -4),
                   ),
-                  Text(
-                    menuMoney(total),
-                    style: m.t(
-                      26,
-                      w: FontWeight.w800,
-                      c: need != null ? m.amber : m.onTeal,
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  receiptLine(
+                    sizeRow() == null ? name : '$name (${sizeRow()!['name']})',
+                    menuMoney(sizePrice()),
+                    strong: true,
+                  ),
+                  for (final (label, delta) in lines())
+                    receiptLine(
+                      label,
+                      delta == 0 ? 'Free' : '+${menuMoney(delta)}',
                     ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1, color: m.line),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              need ?? 'Customer pays',
+                              style: m.t(
+                                15,
+                                w: FontWeight.w700,
+                                c: need != null ? m.amber : m.ink,
+                              ),
+                            ),
+                            if (need == null)
+                              Row(
+                                children: [
+                                  Icon(
+                                    server != null
+                                        ? Icons.verified_rounded
+                                        : Icons.schedule_rounded,
+                                    size: 14,
+                                    color: server != null ? m.teal : m.muted,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    checking
+                                        ? 'Checking…'
+                                        : server != null
+                                        ? 'Confirmed'
+                                        : 'Estimate',
+                                    style: m.t(
+                                      12.5,
+                                      w: FontWeight.w600,
+                                      c: server != null ? m.teal : m.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        menuMoney(total),
+                        style: m
+                            .t(
+                              28,
+                              w: FontWeight.w800,
+                              c: need != null ? m.muted : m.teal,
+                            )
+                            .copyWith(letterSpacing: -.5),
+                      ),
+                    ],
                   ),
                 ],
               ),
