@@ -32,9 +32,10 @@ class _Look {
   Color get muted => dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
   Color get card => dark ? scheme.surface : Colors.white;
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
-  Color get green => dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
+  Color get green => dark ? const Color(0xFF00BFAE) : const Color(0xFF007D73);
+  Color get fill => const Color(0xFF00BFAE);
   Color get tealInk => green;
-  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+  Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get up => dark ? const Color(0xFF6DD49A) : const Color(0xFF15803D);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
@@ -809,8 +810,9 @@ class _V2StatsState extends State<V2Stats> {
         ? ((sales - yesterdaySoFar) / yesterdaySoFar * 100).round()
         : null;
     final everSold = widget.orders.any((o) => !_gone.contains(o['status']));
-    const white = Colors.white;
-    final soft = white.withValues(alpha: .80);
+    // Customer aqua with navy writing, as in the customer app.
+    const white = Color(0xFF092339);
+    final soft = white.withValues(alpha: .78);
 
     // Three honest states: a day with sales, a quiet day so far, and a
     // brand-new store.
@@ -858,8 +860,8 @@ class _V2StatsState extends State<V2Stats> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: l.dark
-                ? const [Color(0xFF0F5B53), Color(0xFF0A3B36)]
-                : const [Color(0xFF0B9383), Color(0xFF06645A)],
+                ? const [Color(0xFF00BFAE), Color(0xFF00A898)]
+                : const [Color(0xFF14C8B7), Color(0xFF00B3A3)],
           ),
         ),
         child: CustomPaint(
@@ -968,8 +970,8 @@ class _CardFact extends StatelessWidget {
         icon,
         size: 16,
         color: star
-            ? const Color(0xFFFFD166)
-            : Colors.white.withValues(alpha: .80),
+            ? const Color(0xFF8A5300)
+            : const Color(0xFF092339).withValues(alpha: .78),
       ),
       const SizedBox(width: 5),
       Text(
@@ -977,7 +979,7 @@ class _CardFact extends StatelessWidget {
         style: TextStyle(
           fontSize: 13.5,
           fontWeight: FontWeight.w500,
-          color: Colors.white.withValues(alpha: .88),
+          color: const Color(0xFF092339).withValues(alpha: .85),
         ),
       ),
     ],
@@ -1040,20 +1042,20 @@ class _SalesLine extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: .28),
-            Colors.white.withValues(alpha: 0),
+            const Color(0xFF092339).withValues(alpha: .16),
+            const Color(0xFF092339).withValues(alpha: 0),
           ],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = Colors.white.withValues(alpha: .9)
+        ..color = const Color(0xFF092339).withValues(alpha: .85)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeCap = StrokeCap.round,
     );
-    canvas.drawCircle(pts.last, 3.5, Paint()..color = Colors.white);
+    canvas.drawCircle(pts.last, 3.5, Paint()..color = const Color(0xFF092339));
   }
 
   @override
@@ -1231,7 +1233,7 @@ class V2TopSellers extends StatelessWidget {
                           height: 22,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: i == 0 ? l.green : l.card,
+                            color: i == 0 ? l.fill : l.card,
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: i == 0 ? l.card : l.line,
@@ -1243,11 +1245,7 @@ class V2TopSellers extends StatelessWidget {
                             style: l.text(
                               11,
                               weight: FontWeight.w800,
-                              color: i == 0
-                                  ? (l.dark
-                                        ? const Color(0xFF06201D)
-                                        : Colors.white)
-                                  : l.ink,
+                              color: i == 0 ? const Color(0xFF092339) : l.ink,
                             ),
                           ),
                         ),
@@ -1716,10 +1714,8 @@ class V2NewOrder extends StatelessWidget {
                     FilledButton(
                       onPressed: onAccept,
                       style: FilledButton.styleFrom(
-                        backgroundColor: l.green,
-                        foregroundColor: l.dark
-                            ? const Color(0xFF073A22)
-                            : Colors.white,
+                        backgroundColor: l.fill,
+                        foregroundColor: const Color(0xFF092339),
                         minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 22),
                         textStyle: const TextStyle(
@@ -3247,7 +3243,7 @@ class _OrderThumb extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: l.green,
+                  color: l.fill,
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(color: l.card, width: 2),
                 ),
@@ -3256,7 +3252,7 @@ class _OrderThumb extends StatelessWidget {
                   style: l.text(
                     11.5,
                     weight: FontWeight.w700,
-                    color: l.dark ? const Color(0xFF06201D) : Colors.white,
+                    color: const Color(0xFF092339),
                   ),
                 ),
               ),
@@ -3341,7 +3337,7 @@ class V2NewOrderCard extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
                         decoration: BoxDecoration(
-                          color: l.green,
+                          color: l.fill,
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Row(
@@ -3350,9 +3346,7 @@ class V2NewOrderCard extends StatelessWidget {
                             Icon(
                               Icons.bolt_rounded,
                               size: 16,
-                              color: l.dark
-                                  ? const Color(0xFF06201D)
-                                  : Colors.white,
+                              color: const Color(0xFF092339),
                             ),
                             const SizedBox(width: 3),
                             Text(
@@ -3360,9 +3354,7 @@ class V2NewOrderCard extends StatelessWidget {
                               style: l.text(
                                 12.5,
                                 weight: FontWeight.w700,
-                                color: l.dark
-                                    ? const Color(0xFF06201D)
-                                    : Colors.white,
+                                color: const Color(0xFF092339),
                               ),
                             ),
                           ],
@@ -3452,10 +3444,8 @@ class V2NewOrderCard extends StatelessWidget {
                         child: FilledButton(
                           onPressed: onAccept,
                           style: FilledButton.styleFrom(
-                            backgroundColor: l.green,
-                            foregroundColor: l.dark
-                                ? const Color(0xFF06201D)
-                                : Colors.white,
+                            backgroundColor: l.fill,
+                            foregroundColor: const Color(0xFF092339),
                             minimumSize: const Size(0, 44),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -3767,9 +3757,7 @@ class V2OrderViews extends StatelessWidget {
                                 11.5,
                                 weight: FontWeight.w700,
                                 color: value == view
-                                    ? (l.dark
-                                          ? const Color(0xFF06201D)
-                                          : Colors.white)
+                                    ? const Color(0xFF092339)
                                     : l.muted,
                               ),
                             ),
@@ -4024,10 +4012,8 @@ class V2ActiveOrderCard extends StatelessWidget {
                           FilledButton(
                             onPressed: () => onStep!(step.$2),
                             style: FilledButton.styleFrom(
-                              backgroundColor: l.green,
-                              foregroundColor: l.dark
-                                  ? const Color(0xFF06201D)
-                                  : Colors.white,
+                              backgroundColor: l.fill,
+                              foregroundColor: const Color(0xFF092339),
                               minimumSize: const Size(0, 38),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 18,
@@ -4409,9 +4395,7 @@ class V2OrderTabs extends StatelessWidget {
                                   11.5,
                                   weight: FontWeight.w700,
                                   color: tab == 'Needs action'
-                                      ? (l.dark
-                                            ? const Color(0xFF06201D)
-                                            : Colors.white)
+                                      ? const Color(0xFF092339)
                                       : (value == tab ? l.green : l.muted),
                                 ),
                               ),

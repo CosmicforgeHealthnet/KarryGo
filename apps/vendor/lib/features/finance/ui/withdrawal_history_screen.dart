@@ -20,8 +20,9 @@ class _H {
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
   Color get card => dark ? const Color(0xFF202124) : Colors.white;
   Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
-  Color get teal => dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
-  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+  Color get teal => dark ? const Color(0xFF00BFAE) : const Color(0xFF007D73);
+  Color get fill => const Color(0xFF00BFAE);
+  Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
   TextStyle t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>

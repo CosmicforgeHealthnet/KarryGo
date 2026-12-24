@@ -65,7 +65,7 @@ extension VendorAdaptiveColor on Color {
       return KarryamColors.darkMuted.withValues(alpha: a);
     }
     if (_tealInks.contains(rgb)) {
-      return const Color(0xFF45D7C4).withValues(alpha: a);
+      return const Color(0xFF00BFAE).withValues(alpha: a);
     }
     if (rgb == 0xB42318) return const Color(0xFFFF8A80).withValues(alpha: a);
     final hsl = HSLColor.fromColor(this);
@@ -91,7 +91,7 @@ ThemeData vendorTheme({Brightness brightness = Brightness.light}) {
   final ink = dark ? KarryamColors.darkText : KarryamColors.navy;
   final muted = dark ? KarryamColors.darkMuted : KarryamColors.indigo;
   final outline = dark ? KarryamColors.darkBorder : KarryamColors.border;
-  final accentInk = dark ? const Color(0xFF45D7C4) : KarryamColors.tealInk;
+  final accentInk = dark ? const Color(0xFF00BFAE) : KarryamColors.tealInk;
   final error = dark ? const Color(0xFFFF8A80) : KarryamColors.error;
   final scheme =
       ColorScheme.fromSeed(
@@ -232,7 +232,7 @@ ThemeData vendorTheme({Brightness brightness = Brightness.light}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: dark ? const Color(0xFF45D7C4) : KarryamColors.teal,
+        backgroundColor: dark ? const Color(0xFF00BFAE) : KarryamColors.teal,
         foregroundColor: KarryamColors.navy,
         minimumSize: const Size.fromHeight(52),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),

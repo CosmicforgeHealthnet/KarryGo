@@ -339,7 +339,12 @@ class _WithdrawalRequestScreenState extends State<WithdrawalRequestScreen> {
         bottomNavigationBar: SafeArea(
           child: Padding(
             // Rides above the keyboard so Continue is always reachable.
-            padding: EdgeInsets.fromLTRB(20, 8, 20, 12 + MediaQuery.viewInsetsOf(context).bottom),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              8,
+              20,
+              12 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
             child: _W(context).button(
               _verify ? 'Withdraw' : 'Continue',
               _verify
@@ -752,10 +757,11 @@ class _W {
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
   Color get card => dark ? const Color(0xFF202124) : Colors.white;
   Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
-  Color get teal => dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
-  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+  Color get teal => dark ? const Color(0xFF00BFAE) : const Color(0xFF007D73);
+  Color get fill => const Color(0xFF00BFAE);
+  Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
-  Color get onTeal => dark ? const Color(0xFF06201D) : Colors.white;
+  Color get onTeal => const Color(0xFF092339);
   Color get soft => dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4);
   TextStyle t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
       TextStyle(fontSize: size, fontWeight: w, color: c ?? ink, height: 1.25);
@@ -784,7 +790,7 @@ class _W {
   }) => FilledButton(
     onPressed: busy ? null : onPressed,
     style: FilledButton.styleFrom(
-      backgroundColor: teal,
+      backgroundColor: fill,
       foregroundColor: onTeal,
       disabledBackgroundColor: soft,
       minimumSize: const Size.fromHeight(54),

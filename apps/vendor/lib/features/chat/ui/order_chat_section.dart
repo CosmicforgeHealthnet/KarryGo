@@ -105,8 +105,8 @@ class _ContactRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = ChatPalette.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final teal = dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
-    final tint = dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+    final teal = dark ? const Color(0xFF00BFAE) : const Color(0xFF007D73);
+    final tint = dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
     Widget round(
       IconData icon,
       String tip,

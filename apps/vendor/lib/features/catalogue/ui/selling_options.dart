@@ -118,7 +118,7 @@ Widget _choiceChips(
         label: Text(label),
         selected: selected == code,
         showCheckmark: false,
-        selectedColor: m.teal,
+        selectedColor: m.fill,
         backgroundColor: m.card,
         side: BorderSide(color: selected == code ? m.teal : m.line),
         labelStyle: m.t(
@@ -496,7 +496,7 @@ class _SellingOptionsScreenState extends State<SellingOptionsScreen> {
                             label: Text('${x['display_name']}'),
                             selected: measure == '${x['id']}',
                             showCheckmark: false,
-                            selectedColor: m.teal,
+                            selectedColor: m.fill,
                             backgroundColor: m.card,
                             side: BorderSide(
                               color: measure == '${x['id']}' ? m.teal : m.line,
@@ -2073,7 +2073,7 @@ Future<bool> showPrepSheet(BuildContext context, DishProfiles p) async {
                     label: Text('$a–$b min'),
                     selected: min == a && max == b,
                     showCheckmark: false,
-                    selectedColor: m.teal,
+                    selectedColor: m.fill,
                     backgroundColor: m.card,
                     side: BorderSide(
                       color: min == a && max == b ? m.teal : m.line,
@@ -2469,7 +2469,7 @@ class _OpeningHoursScreenState extends State<OpeningHoursScreen> {
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: days.contains(d) ? m.teal : m.card,
+                              color: days.contains(d) ? m.fill : m.card,
                               border: Border.all(
                                 color: days.contains(d) ? m.teal : m.line,
                               ),

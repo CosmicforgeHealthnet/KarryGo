@@ -36,11 +36,12 @@ class _M {
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
   Color get card => dark ? const Color(0xFF202124) : Colors.white;
   Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
-  Color get teal => dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
-  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+  Color get teal => dark ? const Color(0xFF00BFAE) : const Color(0xFF007D73);
+  Color get fill => const Color(0xFF00BFAE);
+  Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
-  Color get onTeal => dark ? const Color(0xFF06201D) : Colors.white;
+  Color get onTeal => const Color(0xFF092339);
   TextStyle t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
       TextStyle(fontSize: size, fontWeight: w, color: c ?? ink, height: 1.3);
   BoxDecoration box() => BoxDecoration(
@@ -555,7 +556,7 @@ class _MenuListViewState extends State<MenuListView> {
               Tooltip(
                 message: widget.food ? 'Add a dish' : 'Add a product',
                 child: Material(
-                  color: m.teal,
+                  color: m.fill,
                   shape: const CircleBorder(),
                   child: InkWell(
                     customBorder: const CircleBorder(),
@@ -633,7 +634,7 @@ class _MenuListViewState extends State<MenuListView> {
                       selected: _category == s,
                       showCheckmark: false,
                       onSelected: (_) => setState(() => _category = s),
-                      selectedColor: m.teal,
+                      selectedColor: m.fill,
                       labelStyle: m.t(
                         14,
                         w: FontWeight.w600,
@@ -920,7 +921,7 @@ class _MenuEmpty extends StatelessWidget {
             FilledButton.icon(
               onPressed: onAdd,
               style: FilledButton.styleFrom(
-                backgroundColor: m.teal,
+                backgroundColor: m.fill,
                 foregroundColor: m.onTeal,
                 minimumSize: const Size(220, 50),
                 shape: RoundedRectangleBorder(
@@ -1240,7 +1241,7 @@ class _AddDishState extends State<_AddDish> {
                                 label: Text(s['name'].toString()),
                                 selected: _section == s['id'].toString(),
                                 showCheckmark: false,
-                                selectedColor: m.teal,
+                                selectedColor: m.fill,
                                 labelStyle: m.t(
                                   14,
                                   w: FontWeight.w600,
@@ -1368,7 +1369,7 @@ class _AddDishState extends State<_AddDish> {
                 child: FilledButton(
                   onPressed: _saving || _loading ? null : _save,
                   style: FilledButton.styleFrom(
-                    backgroundColor: m.teal,
+                    backgroundColor: m.fill,
                     foregroundColor: m.onTeal,
                     minimumSize: const Size.fromHeight(54),
                     shape: RoundedRectangleBorder(
@@ -1734,7 +1735,7 @@ class MenuSwitch extends StatelessWidget {
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected)
-            ? m.teal
+            ? m.fill
             : (m.dark ? const Color(0xFF43464D) : const Color(0xFFD5DADD)),
       ),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -1842,7 +1843,7 @@ class _StockSheetState extends State<_StockSheet> {
           FilledButton(
             onPressed: () => Navigator.pop(context, _count),
             style: FilledButton.styleFrom(
-              backgroundColor: m.teal,
+              backgroundColor: m.fill,
               foregroundColor: m.onTeal,
               minimumSize: const Size.fromHeight(52),
               shape: RoundedRectangleBorder(
@@ -2147,7 +2148,7 @@ Widget _sheetButton(
 }) => FilledButton(
   onPressed: busy ? null : onPressed,
   style: FilledButton.styleFrom(
-    backgroundColor: color ?? m.teal,
+    backgroundColor: color ?? m.fill,
     foregroundColor: m.onTeal,
     minimumSize: const Size.fromHeight(54),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -2192,7 +2193,7 @@ Widget _chips(
         label: Text(label),
         selected: selected.contains(code),
         showCheckmark: false,
-        selectedColor: m.teal,
+        selectedColor: m.fill,
         backgroundColor: m.card,
         side: BorderSide(color: selected.contains(code) ? m.teal : m.line),
         labelStyle: m.t(
@@ -2396,7 +2397,7 @@ class _DishScreenState extends State<DishScreen> {
                             label: Text('${s['name']}'),
                             selected: section == '${s['id']}',
                             showCheckmark: false,
-                            selectedColor: m.teal,
+                            selectedColor: m.fill,
                             backgroundColor: m.card,
                             side: BorderSide(
                               color: section == '${s['id']}' ? m.teal : m.line,
@@ -2515,7 +2516,7 @@ class _DishScreenState extends State<DishScreen> {
                         label: Text(s),
                         selected: name.text == s,
                         showCheckmark: false,
-                        selectedColor: m.teal,
+                        selectedColor: m.fill,
                         backgroundColor: m.card,
                         side: BorderSide(
                           color: name.text == s ? m.teal : m.line,
@@ -3648,7 +3649,7 @@ class _ProductScreenState extends State<ProductScreen> {
                             label: Text('${c['name']}'),
                             selected: category == '${c['id']}',
                             showCheckmark: false,
-                            selectedColor: m.teal,
+                            selectedColor: m.fill,
                             backgroundColor: m.card,
                             side: BorderSide(
                               color: category == '${c['id']}' ? m.teal : m.line,
@@ -4884,7 +4885,7 @@ class _AddProductState extends State<_AddProduct> {
                                 label: Text('${c['name']}'),
                                 selected: _category == '${c['id']}',
                                 showCheckmark: false,
-                                selectedColor: m.teal,
+                                selectedColor: m.fill,
                                 backgroundColor: m.card,
                                 side: BorderSide(
                                   color: _category == '${c['id']}'
@@ -5317,7 +5318,7 @@ class _BringInState extends State<_BringIn> {
                                   width: 26,
                                   height: 26,
                                   decoration: BoxDecoration(
-                                    color: on ? m.teal : Colors.transparent,
+                                    color: on ? m.fill : Colors.transparent,
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color: on ? m.teal : m.line,

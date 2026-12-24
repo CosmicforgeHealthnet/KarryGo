@@ -578,12 +578,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Color get _ink => _dark ? const Color(0xFFF2F2F3) : const Color(0xFF092339);
   Color get _muted => _dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
   Color get _rule => _dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
-  Color get _teal => _dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
-  Color get _tint => _dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+  Color get _teal => _dark ? const Color(0xFF00BFAE) : const Color(0xFF007D73);
+  Color get _fill => const Color(0xFF00BFAE);
+  Color get _tint => _dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get _amber => _dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get _red => _dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
   Color get _green => _dark ? const Color(0xFF6DD49A) : const Color(0xFF15803D);
-  Color get _onTeal => _dark ? const Color(0xFF06201D) : Colors.white;
+  Color get _onTeal => const Color(0xFF092339);
   TextStyle _t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
       TextStyle(fontSize: size, fontWeight: w, color: c ?? _ink, height: 1.3);
 
@@ -882,9 +883,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: i < step ? _teal : (i == step ? _onTeal : _rule),
+                    color: i < step ? _fill : (i == step ? _onTeal : _rule),
                     border: i == step
-                        ? Border.all(color: _teal, width: 4)
+                        ? Border.all(color: _fill, width: 4)
                         : null,
                   ),
                   child: i < step
@@ -1464,7 +1465,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   ? null
                                   : () => _act(primary!),
                               style: FilledButton.styleFrom(
-                                backgroundColor: _teal,
+                                backgroundColor: _fill,
                                 foregroundColor: _onTeal,
                                 minimumSize: const Size.fromHeight(54),
                                 shape: RoundedRectangleBorder(
@@ -1627,7 +1628,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       width: 26,
       height: 26,
       decoration: BoxDecoration(
-        color: complete ? _teal : Colors.transparent,
+        color: complete ? _fill : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: complete ? _teal : (short ? _amber : _muted),

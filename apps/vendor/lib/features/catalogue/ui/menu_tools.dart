@@ -725,7 +725,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: m.teal,
+                                  color: m.fill,
                                   borderRadius: BorderRadius.circular(99),
                                 ),
                                 child: Text(

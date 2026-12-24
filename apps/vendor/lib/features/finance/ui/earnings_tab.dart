@@ -30,8 +30,9 @@ class _E {
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
   Color get card => dark ? const Color(0xFF202124) : Colors.white;
   Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
-  Color get teal => dark ? const Color(0xFF45D7C4) : const Color(0xFF00808A);
-  Color get tint => dark ? const Color(0xFF173430) : const Color(0xFFE2F2F3);
+  Color get teal => dark ? const Color(0xFF00BFAE) : const Color(0xFF007D73);
+  Color get fill => const Color(0xFF00BFAE);
+  Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
   Color get soft => dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4);
   TextStyle t(double size, {FontWeight w = FontWeight.w400, Color? c}) =>
@@ -325,9 +326,10 @@ class _EarningsTabState extends State<EarningsTab> {
   // ----- Balance -----
 
   Widget _balance(_E m) {
-    const white = Colors.white;
-    final soft = Colors.white.withValues(alpha: .85);
-    final brand = m.dark ? const Color(0xFF0E6B62) : const Color(0xFF00808A);
+    // Customer aqua with navy writing, as in the customer app.
+    const white = Color(0xFF092339);
+    final soft = white.withValues(alpha: .78);
+    final brand = m.fill;
     final loading =
         !_sample &&
         !c.fresh.contains('summary') &&
@@ -409,7 +411,7 @@ class _EarningsTabState extends State<EarningsTab> {
                             style: OutlinedButton.styleFrom(
                               foregroundColor: white,
                               side: BorderSide(
-                                color: Colors.white.withValues(alpha: .6),
+                                color: white.withValues(alpha: .45),
                               ),
                               shape: const StadiumBorder(),
                               minimumSize: const Size(0, 36),
@@ -531,7 +533,7 @@ class _EarningsTabState extends State<EarningsTab> {
   }
 
   Widget _actions(_E m) {
-    final brand = m.dark ? const Color(0xFF0E6B62) : const Color(0xFF00808A);
+    final brand = m.fill;
     Widget action(IconData icon, String label, VoidCallback onTap) => Expanded(
       child: InkWell(
         onTap: onTap,
@@ -545,7 +547,7 @@ class _EarningsTabState extends State<EarningsTab> {
                 width: 50,
                 height: 50,
                 decoration: BoxDecoration(color: brand, shape: BoxShape.circle),
-                child: Icon(icon, color: Colors.white, size: 24),
+                child: Icon(icon, color: const Color(0xFF092339), size: 24),
               ),
               const SizedBox(height: 8),
               Text(
@@ -642,11 +644,8 @@ class _EarningsTabState extends State<EarningsTab> {
           child: Container(
             width: 46,
             height: 46,
-            decoration: BoxDecoration(
-              color: m.dark ? const Color(0xFF0E6B62) : const Color(0xFF00808A),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: Colors.white, size: 22),
+            decoration: BoxDecoration(color: m.fill, shape: BoxShape.circle),
+            child: Icon(icon, color: const Color(0xFF092339), size: 22),
           ),
         ),
         const SizedBox(height: 14),
