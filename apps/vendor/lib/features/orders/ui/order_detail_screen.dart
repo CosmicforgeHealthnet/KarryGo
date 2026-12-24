@@ -33,10 +33,15 @@ class OrderDetailScreen extends StatefulWidget {
     required this.id,
     required this.onChanged,
     this.startAction,
+    this.earning,
   });
   final VendorRuntime runtime;
   final String id;
   final VoidCallback onChanged;
+
+  /// The order's money from Earnings (Karryam fee, refunds), when opened
+  /// from there, shown above what the vendor receives.
+  final JsonObject? earning;
 
   /// An action to begin as soon as the order loads ("accept" or "reject"),
   /// when the vendor chose it from the home screen. Its usual confirmation
@@ -1255,6 +1260,19 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       _sumRow('Items', order['product_subtotal_minor']),
                       if (delivered > 0) _sumRow('Delivery', delivered),
                       _sumRow('Customer paid', order['customer_payable_minor']),
+                      if (((widget.earning?['commission_minor'] as num?) ?? 0) >
+                          0)
+                        _sumRow(
+                          'Karryam fee',
+                          -((widget.earning!['commission_minor'] as num)
+                              .toInt()),
+                        ),
+                      if (((widget.earning?['refunded_minor'] as num?) ?? 0) >
+                          0)
+                        _sumRow(
+                          'Refunded',
+                          -((widget.earning!['refunded_minor'] as num).toInt()),
+                        ),
                       const SizedBox(height: 4),
                       _sumRow(
                         'You receive',
