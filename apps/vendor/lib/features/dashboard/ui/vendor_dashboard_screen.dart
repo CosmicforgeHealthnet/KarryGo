@@ -1248,6 +1248,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen>
     );
   }
 
+  // Old setup flow, kept until the shop path moves to Add product.
+  // ignore: unused_element
+  Future<void> _quickAdd({bool? foodOnly}) async {
     if (_quickOpening) return;
     setState(() => _quickOpening = true);
     try {
