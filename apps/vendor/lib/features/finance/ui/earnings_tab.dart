@@ -104,6 +104,11 @@ String _time(DateTime? d) {
 
 int _n(Object? v) => (v as num?)?.toInt() ?? 0;
 
+/// A long reference, kept to one line: its start and its end.
+String _shortRef(String ref) => ref.length <= 18
+    ? ref
+    : '${ref.substring(0, 8)}\u2026${ref.substring(ref.length - 8)}';
+
 /// The vendor order behind a wallet movement, from its reference.
 String? _orderOf(JsonObject tx) {
   final ref = '${tx['reference'] ?? ''}';
@@ -163,8 +168,6 @@ class _Sample {
   ];
 }
 
-enum _Period { today, week, month }
-
 class EarningsTab extends StatefulWidget {
   const EarningsTab({
     super.key,
@@ -180,8 +183,6 @@ class EarningsTab extends StatefulWidget {
 }
 
 class _EarningsTabState extends State<EarningsTab> {
-  _Period _period = _Period.week;
-  int? _bar;
   FinanceWorkspaceController get c => widget.controller;
   bool get _sample => HomeSample.on;
   bool get _show => widget.runtime.balancesVisible;
@@ -303,12 +304,10 @@ class _EarningsTabState extends State<EarningsTab> {
             if (!_sample && (c.unknown || c.journalBlocked)) _recovery(m),
             const SizedBox(height: 16),
             _balance(m),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             _actions(m),
             const SizedBox(height: 28),
             _transactionsSection(m),
-            const SizedBox(height: 28),
-            _statement(m),
             const SizedBox(height: 28),
             _orders(m),
           ],
@@ -321,97 +320,176 @@ class _EarningsTabState extends State<EarningsTab> {
 
   Widget _balance(_E m) {
     const white = Colors.white;
-    final soft = Colors.white.withValues(alpha: .82);
+    final soft = Colors.white.withValues(alpha: .85);
     final loading =
         !_sample &&
         !c.fresh.contains('summary') &&
         c.loading.contains('summary');
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: m.dark
-                ? const [Color(0xFF0F5B53), Color(0xFF0A3B36)]
-                : const [Color(0xFF0B9383), Color(0xFF06645A)],
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Available balance',
-                      style: m.t(14, w: FontWeight.w500, c: soft),
+    final now = DateTime.now();
+    final today = _between(
+      DateTime(now.year, now.month, now.day),
+      DateTime(now.year, now.month, now.day + 1),
+    );
+    final latest = _transactions.firstOrNull;
+    final noBank =
+        !_sample && !c.loading.contains('banks') && c.activeBanks.isEmpty;
+    return Container(
+      decoration: BoxDecoration(
+        color: m.tint,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(18, 14, 14, 18),
+            decoration: BoxDecoration(
+              color: m.dark ? const Color(0xFF0E6B62) : const Color(0xFF00808A),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.verified_user_rounded,
+                      size: 18,
+                      color: white,
                     ),
-                  ),
-                  IconButton(
-                    tooltip: _show ? 'Hide amounts' : 'Show amounts',
-                    onPressed: widget.runtime.toggleBalances,
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      _show
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      size: 19,
-                      color: soft,
-                    ),
-                  ),
-                ],
-              ),
-              loading
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: SizedBox.square(
-                        dimension: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.4,
-                          color: white,
-                        ),
-                      ),
-                    )
-                  : FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
+                    const SizedBox(width: 6),
+                    Expanded(
                       child: Text(
-                        _money(_available),
-                        style: const TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.9,
-                          color: white,
-                          height: 1.1,
+                        'Available balance',
+                        style: m.t(14, w: FontWeight.w600, c: white),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: _show ? 'Hide amounts' : 'Show amounts',
+                      onPressed: widget.runtime.toggleBalances,
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        _show
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 18,
+                        color: soft,
+                      ),
+                    ),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: OutlinedButton.icon(
+                          onPressed: noBank ? _bank : _withdraw,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: white,
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: .55),
+                            ),
+                            shape: const StadiumBorder(),
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          icon: Icon(
+                            noBank
+                                ? Icons.add_rounded
+                                : Icons.north_east_rounded,
+                            size: 17,
+                          ),
+                          label: Text(noBank ? 'Add bank' : 'Withdraw'),
                         ),
                       ),
                     ),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: _pendingSheet,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                InkWell(
+                  onTap: _history,
+                  borderRadius: BorderRadius.circular(8),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
-                        child: Text(
-                          'Pending ${_money(_pending)} · arrives as orders complete',
-                          style: m.t(13, c: soft),
-                        ),
+                      loading
+                          ? const SizedBox.square(
+                              dimension: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: white,
+                              ),
+                            )
+                          : Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  _money(_available),
+                                  style: const TextStyle(
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -.8,
+                                    color: white,
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ),
+                            ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: white,
+                        size: 26,
                       ),
-                      Icon(Icons.chevron_right_rounded, size: 18, color: soft),
                     ],
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                Text(
+                  'Earned today ${_money(_sum(today, 'earned_minor'))}',
+                  style: m.t(14, w: FontWeight.w500, c: soft),
+                ),
+              ],
+            ),
           ),
-        ),
+          InkWell(
+            onTap: _history,
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(22),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 20,
+                    color: m.teal,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      latest == null
+                          ? 'No transactions yet'
+                          : '${_Tx(latest, c).title}  ${_show ? '${_Tx(latest, c).credit ? '+' : '\u2212'}${naira(_Tx(latest, c).amount)}' : '\u20a6\u2022\u2022\u2022\u2022'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: m.t(14, w: FontWeight.w500),
+                    ),
+                  ),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Transactions', style: m.t(14, c: m.muted)),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, size: 20, color: m.muted),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -422,37 +500,43 @@ class _EarningsTabState extends State<EarningsTab> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
             children: [
               Container(
                 width: 52,
                 height: 52,
                 decoration: BoxDecoration(
-                  color: m.tint,
+                  color: m.dark
+                      ? const Color(0xFF0E6B62)
+                      : const Color(0xFF00808A),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, color: m.teal, size: 24),
+                child: Icon(icon, color: Colors.white, size: 25),
               ),
               const SizedBox(height: 8),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: m.t(13, w: FontWeight.w600),
+                style: m.t(14, w: FontWeight.w500),
               ),
             ],
           ),
         ),
       ),
     );
-    return Row(
-      children: [
-        action(Icons.north_east_rounded, 'Withdraw', _withdraw),
-        action(Icons.receipt_long_outlined, 'History', _history),
-        action(Icons.account_balance_outlined, 'Bank', _bank),
-        action(Icons.insights_rounded, 'Insights', _insights),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+      decoration: m.box(),
+      child: Row(
+        children: [
+          action(Icons.receipt_long_rounded, 'History', _history),
+          action(Icons.hourglass_bottom_rounded, 'Pending', _pendingSheet),
+          action(Icons.account_balance_rounded, 'Bank', _bank),
+          action(Icons.insights_rounded, 'Insights', _insights),
+        ],
+      ),
     );
   }
 
@@ -513,33 +597,40 @@ class _EarningsTabState extends State<EarningsTab> {
   );
 
   Widget _empty(_E m, IconData icon, String title, String note) => Container(
-    padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+    padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
     decoration: m.box(),
     child: Column(
       children: [
         Container(
-          width: 48,
-          height: 48,
+          width: 76,
+          height: 76,
+          alignment: Alignment.center,
           decoration: BoxDecoration(color: m.tint, shape: BoxShape.circle),
-          child: Icon(icon, color: m.teal, size: 22),
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: m.dark ? const Color(0xFF0E6B62) : const Color(0xFF00808A),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: Colors.white, size: 22),
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Text(
           title,
           textAlign: TextAlign.center,
           style: m.t(16, w: FontWeight.w700),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         Text(
           note,
           textAlign: TextAlign.center,
-          style: m.t(13, c: m.muted),
+          style: m.t(13, c: m.muted).copyWith(height: 1.45),
         ),
       ],
     ),
   );
-
-  // ----- Transactions -----
 
   Widget _transactionsSection(_E m) {
     final rows = _transactions;
@@ -559,7 +650,7 @@ class _EarningsTabState extends State<EarningsTab> {
             m,
             Icons.receipt_long_outlined,
             'No transactions yet',
-            'Money paid into your balance and your withdrawals show here.',
+            'When an order is complete, its money lands in your balance and shows here.',
           )
         else
           Container(
@@ -583,230 +674,6 @@ class _EarningsTabState extends State<EarningsTab> {
   }
 
   // ----- Statement -----
-
-  Future<void> _pickPeriod() async {
-    final m = _E(context);
-    final picked = await showModalBottomSheet<_Period>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (p, label) in const [
-              (_Period.today, 'Today'),
-              (_Period.week, 'This week'),
-              (_Period.month, 'This month'),
-            ])
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                title: Text(label, style: m.t(16, w: FontWeight.w600)),
-                trailing: _period == p
-                    ? Icon(Icons.check_rounded, color: m.teal)
-                    : null,
-                onTap: () => Navigator.pop(context, p),
-              ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (picked != null && mounted) {
-      setState(() {
-        _period = picked;
-        _bar = null;
-      });
-    }
-  }
-
-  Widget _statement(_E m) {
-    final now = DateTime.now();
-    final tomorrow = DateTime(now.year, now.month, now.day + 1);
-    final span = switch (_period) {
-      _Period.today => 1,
-      _Period.week => 7,
-      _Period.month => 30,
-    };
-    final rows = _between(tomorrow.subtract(Duration(days: span)), tomorrow);
-    final earned = _sum(rows, 'earned_minor');
-    final sales = _sum(rows, 'sales_minor');
-    final fees = _sum(rows, 'commission_minor');
-    final refunds = _sum(rows, 'refunded_minor');
-    final buckets = <(String, DateTime, DateTime)>[
-      if (_period == _Period.week)
-        for (var i = 6; i >= 0; i--)
-          (
-            _days[tomorrow.subtract(Duration(days: i + 1)).weekday - 1]
-                .substring(0, 1),
-            tomorrow.subtract(Duration(days: i + 1)),
-            tomorrow.subtract(Duration(days: i)),
-          ),
-      if (_period == _Period.month)
-        for (var i = 4; i >= 0; i--)
-          (
-            '${tomorrow.subtract(Duration(days: (i + 1) * 6)).day} ${_months[tomorrow.subtract(Duration(days: (i + 1) * 6)).month - 1]}',
-            tomorrow.subtract(Duration(days: (i + 1) * 6)),
-            tomorrow.subtract(Duration(days: i * 6)),
-          ),
-    ];
-    final values = [
-      for (final b in buckets) _sum(_between(b.$2, b.$3), 'earned_minor'),
-    ];
-    final top = values.fold(0, math.max);
-    final sel = _bar != null && _bar! < values.length ? _bar : null;
-    final title = switch (_period) {
-      _Period.today => 'Today',
-      _Period.week => 'This week',
-      _Period.month => 'This month',
-    };
-    Widget line(String label, int value, {bool minus = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(label, style: m.t(15, c: m.muted)),
-          ),
-          Text(
-            '${minus && _show ? '−' : ''}${_money(value)}',
-            style: m.t(15, w: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _section(
-          m,
-          title,
-          trailing: InkWell(
-            onTap: _pickPeriod,
-            borderRadius: BorderRadius.circular(99),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-              decoration: BoxDecoration(
-                color: m.soft,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Change', style: m.t(13, w: FontWeight.w600)),
-                  Icon(Icons.expand_more_rounded, size: 18, color: m.muted),
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (rows.isEmpty)
-          _empty(m, Icons.bar_chart_rounded, switch (_period) {
-            _Period.today => 'No sales yet today',
-            _Period.week => 'No sales this week yet',
-            _Period.month => 'No sales this month yet',
-          }, 'Orders you complete add up here.')
-        else
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-            decoration: m.box(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  sel == null
-                      ? 'You earned'
-                      : (_period == _Period.week
-                            ? _dayLabel(buckets[sel].$2)
-                            : '6 days from ${buckets[sel].$1}'),
-                  style: m.t(14, w: FontWeight.w500, c: m.muted),
-                ),
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _money(sel == null ? earned : values[sel]),
-                    style: m
-                        .t(28, w: FontWeight.w700)
-                        .copyWith(letterSpacing: -.6),
-                  ),
-                ),
-                if (buckets.isNotEmpty && top > 0) ...[
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 120,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        for (var i = 0; i < buckets.length; i++)
-                          Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () =>
-                                  setState(() => _bar = _bar == i ? null : i),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 220,
-                                      ),
-                                      height: values[i] == 0
-                                          ? 4
-                                          : math
-                                                .max(10, 86 * values[i] / top)
-                                                .toDouble(),
-                                      decoration: BoxDecoration(
-                                        color: values[i] == 0
-                                            ? m.line
-                                            : (sel == null || sel == i
-                                                  ? m.teal
-                                                  : m.teal.withValues(
-                                                      alpha: .3,
-                                                    )),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      buckets[i].$1,
-                                      maxLines: 1,
-                                      style: m.t(
-                                        12,
-                                        w: sel == i
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        c: sel == i ? m.ink : m.muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                Divider(height: 1, color: m.line),
-                const SizedBox(height: 8),
-                line(
-                  '${rows.length} ${rows.length == 1 ? 'order' : 'orders'} · Sales',
-                  sales,
-                ),
-                if (fees > 0) line('Karryam fee', fees, minus: true),
-                if (refunds > 0) line('Refunds', refunds, minus: true),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
 
   // ----- Orders -----
 
@@ -1163,7 +1030,7 @@ class TransactionDetailScreen extends StatelessWidget {
                 Divider(height: 1, color: m.line),
                 fact(
                   'Reference',
-                  '${row['reference'] ?? ''}',
+                  _shortRef('${row['reference'] ?? ''}'),
                   trailing: IconButton(
                     tooltip: 'Copy reference',
                     visualDensity: VisualDensity.compact,
@@ -1180,6 +1047,57 @@ class TransactionDetailScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (tx.order != null)
+            if (controller.earnings
+                    .where((e) => e['vendor_order_id'] == tx.order)
+                    .firstOrNull
+                case final e?) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 8,
+                ),
+                decoration: m.box(),
+                child: Column(
+                  children: [
+                    for (final (label, key, minus) in const [
+                      ('Order total', 'sales_minor', false),
+                      ('Karryam fee', 'commission_minor', true),
+                      ('Refunded', 'refunded_minor', true),
+                      ('You got', 'earned_minor', false),
+                    ])
+                      if (_n(e[key]) > 0 || key == 'earned_minor')
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  style: key == 'earned_minor'
+                                      ? m.t(15, w: FontWeight.w700)
+                                      : m.t(15, c: m.muted),
+                                ),
+                              ),
+                              Text(
+                                show
+                                    ? '${minus ? '\u2212' : ''}${naira(_n(e[key]))}'
+                                    : '\u20a6\u2022\u2022\u2022\u2022',
+                                style: m.t(
+                                  15,
+                                  w: key == 'earned_minor'
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ],
           const SizedBox(height: 16),
           if (tx.order != null)
             OutlinedButton(
@@ -1419,14 +1337,31 @@ class _OrdersScreen extends StatelessWidget {
 
 /// How the business is doing, from the last 30 days of orders. Best
 /// sellers and busy hours come with the analytics endpoint.
-class InsightsScreen extends StatelessWidget {
+class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key, required this.earnings, required this.show});
   final List<JsonObject> earnings;
   final bool show;
+  @override
+  State<InsightsScreen> createState() => _InsightsScreenState();
+}
+
+class _InsightsScreenState extends State<InsightsScreen> {
+  int _days = 7;
 
   @override
   Widget build(BuildContext context) {
     final m = _E(context);
+    final show = widget.show;
+    final now = DateTime.now();
+    final from = DateTime(
+      now.year,
+      now.month,
+      now.day + 1,
+    ).subtract(Duration(days: _days));
+    final earnings = [
+      for (final e in widget.earnings)
+        if (_when(e['created_at']) case final d? when !d.isBefore(from)) e,
+    ];
     String money(int v) => show ? naira(v) : '₦••••';
     final orders = earnings.length;
     final sales = earnings.fold(0, (t, e) => t + _n(e['sales_minor']));
@@ -1473,7 +1408,7 @@ class InsightsScreen extends StatelessWidget {
     return _page(
       context,
       'Insights',
-      orders == 0
+      widget.earnings.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
@@ -1539,7 +1474,15 @@ class InsightsScreen extends StatelessWidget {
                               SizedBox(
                                 width: 44,
                                 child: Text(
-                                  _days[i],
+                                  const [
+                                    "Mon",
+                                    "Tue",
+                                    "Wed",
+                                    "Thu",
+                                    "Fri",
+                                    "Sat",
+                                    "Sun",
+                                  ][i],
                                   style: m.t(14, w: FontWeight.w600),
                                 ),
                               ),
