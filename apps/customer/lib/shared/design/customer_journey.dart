@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'customer_icons.dart';
 
 const journeyInk = Color(0xFF092339),
-    journeyTeal = Color(0xFF00BFAE),
-    journeyPaper = Color(0xFFF7FAF8),
+    journeyTeal = Color(0xFF00A3A3),
+    journeyPaper = Color(0xFFF7FAFA),
     journeyMuted = Color(0xFF5B706C);
 const journeyTitle = TextStyle(
   fontFamily: 'Inter',
@@ -113,7 +113,7 @@ class JourneyPage extends StatelessWidget {
                                 context,
                                 i < step
                                     ? journeyTeal
-                                    : const Color(0xFFDCE6E0),
+                                    : const Color(0xFFDCE6E6),
                                 role: CustomerColorRole.surface,
                               ),
                               borderRadius: BorderRadius.circular(4),
@@ -148,7 +148,7 @@ class JourneyPage extends StatelessWidget {
                 top: BorderSide(
                   color: customerColor(
                     context,
-                    Color(0xFFE1E9E3),
+                    Color(0xFFE1E9E9),
                     role: CustomerColorRole.border,
                   ),
                 ),
@@ -203,7 +203,7 @@ class JourneyButton extends StatelessWidget {
       ),
       disabledBackgroundColor: customerColor(
         context,
-        const Color(0xFFDCE8E0),
+        const Color(0xFFDCE8E8),
         role: CustomerColorRole.surface,
       ),
       disabledForegroundColor: customerColor(
@@ -263,7 +263,7 @@ class JourneyCard extends StatelessWidget {
           border: Border.all(
             color: customerColor(
               context,
-              const Color(0xFFE0E9E2),
+              const Color(0xFFE0E9E9),
               role: CustomerColorRole.border,
             ),
           ),
@@ -401,7 +401,7 @@ class JourneyField extends StatelessWidget {
               borderSide: BorderSide(
                 color: customerColor(
                   context,
-                  Color(0xFFDBE5DE),
+                  Color(0xFFDBE5E5),
                   role: CustomerColorRole.border,
                 ),
               ),
@@ -411,7 +411,7 @@ class JourneyField extends StatelessWidget {
               borderSide: BorderSide(
                 color: customerColor(
                   context,
-                  Color(0xFFDBE5DE),
+                  Color(0xFFDBE5E5),
                   role: CustomerColorRole.border,
                 ),
               ),
@@ -469,16 +469,16 @@ class JourneyNoticePalette {
         text: Color(0xFFDCE8F9),
       ),
       (JourneyTone.success, false) => const JourneyNoticePalette(
-        background: Color(0xFFEAF6EF),
-        border: Color(0xFFBFE3CD),
-        accent: Color(0xFF1B7A4C),
-        text: Color(0xFF14532F),
+        background: Color(0xFFEAF6F6),
+        border: Color(0xFFBFE3E3),
+        accent: Color(0xFF009595),
+        text: Color(0xFF009595),
       ),
       (JourneyTone.success, true) => const JourneyNoticePalette(
-        background: Color(0xFF132C21),
-        border: Color(0xFF24503B),
-        accent: Color(0xFF7FD3A6),
-        text: Color(0xFFD6F1E2),
+        background: Color(0xFF132C2C),
+        border: Color(0xFF245050),
+        accent: Color(0xFF7FD3D3),
+        text: Color(0xFFD6F1F1),
       ),
       (JourneyTone.warning, false) => const JourneyNoticePalette(
         background: Color(0xFFFFF6E5),
@@ -620,7 +620,7 @@ class JourneyRoute extends StatelessWidget {
                 height: 19,
                 color: customerColor(
                   context,
-                  const Color(0xFFC5DCD1),
+                  const Color(0xFFC5DCDC),
                   role: CustomerColorRole.surface,
                 ),
               ),
@@ -723,14 +723,14 @@ class JourneyChoice extends StatelessWidget {
         decoration: BoxDecoration(
           color: customerColor(
             context,
-            selected ? const Color(0xFFE3F3EA) : Colors.white,
+            selected ? const Color(0xFFE3F3F3) : Colors.white,
             role: CustomerColorRole.surface,
           ),
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
             color: customerColor(
               context,
-              selected ? const Color(0xFF54BFA3) : const Color(0xFFDCE6DE),
+              selected ? const Color(0xFF54BFBF) : const Color(0xFFDCE6E6),
               role: CustomerColorRole.border,
             ),
             width: selected ? 1.6 : 1,
@@ -796,7 +796,7 @@ class JourneyChoice extends StatelessWidget {
                           border: Border.all(
                             color: customerColor(
                               context,
-                              selected ? journeyInk : const Color(0xFFBCCFC4),
+                              selected ? journeyInk : const Color(0xFFBCCFCF),
                               role: CustomerColorRole.border,
                             ),
                           ),
@@ -854,14 +854,14 @@ class _VehiclePainter extends CustomPainter {
           const Rect.fromLTWH(9, 12, 100, 62),
           const Radius.circular(5),
         ),
-        p..color = const Color(0xFFE0EEE7),
+        p..color = const Color(0xFFE0EEEE),
       );
       c.drawRRect(
         RRect.fromRectAndRadius(
           const Rect.fromLTWH(109, 35, 57, 40),
           const Radius.circular(9),
         ),
-        p..color = const Color(0xFF167C68),
+        p..color = const Color(0xFF009595),
       );
       c.drawRRect(
         RRect.fromRectAndRadius(
@@ -882,7 +882,7 @@ class _VehiclePainter extends CustomPainter {
         ..lineTo(170, 77)
         ..lineTo(11, 77)
         ..close();
-      c.drawPath(body, p..color = const Color(0xFFD8E9E2));
+      c.drawPath(body, p..color = const Color(0xFFD8E9E9));
       final glass = Path()
         ..moveTo(47, 47)
         ..lineTo(68, 24)
@@ -899,7 +899,7 @@ class _VehiclePainter extends CustomPainter {
       c.drawPath(g2, p..color = const Color(0xFF315B60));
       c.drawRect(
         const Rect.fromLTWH(11, 65, 158, 10),
-        p..color = const Color(0xFF8BB5A5),
+        p..color = const Color(0xFF8BB5B5),
       );
       c.drawRRect(
         RRect.fromRectAndRadius(
@@ -911,7 +911,7 @@ class _VehiclePainter extends CustomPainter {
     }
     for (final x in [39.0, 141.0]) {
       c.drawCircle(Offset(x, 76), 15, p..color = journeyInk);
-      c.drawCircle(Offset(x, 76), 8, p..color = const Color(0xFFC6D5D0));
+      c.drawCircle(Offset(x, 76), 8, p..color = const Color(0xFFC6D5D5));
       c.drawCircle(Offset(x, 76), 3, p..color = journeyInk);
     }
   }
@@ -1090,7 +1090,7 @@ void showJourneyToast(
       behavior: SnackBarBehavior.floating,
       backgroundColor: customerColor(
         context,
-        error ? const Color(0xFFFBEFEC) : const Color(0xFFEDF5F1),
+        error ? const Color(0xFFFBEFEC) : const Color(0xFFEDF5F5),
         role: CustomerColorRole.surface,
       ),
       elevation: 0,
@@ -1102,12 +1102,12 @@ void showJourneyToast(
             error ? CustomerSymbol.alert : CustomerSymbol.check,
             color: customerColor(
               context,
-              error ? const Color(0xFF9D352F) : const Color(0xFF357463),
+              error ? const Color(0xFF9D352F) : const Color(0xFF357474),
               role: CustomerColorRole.foreground,
             ),
             accent: customerColor(
               context,
-              error ? const Color(0xFF9D352F) : const Color(0xFF357463),
+              error ? const Color(0xFF9D352F) : const Color(0xFF357474),
               role: CustomerColorRole.foreground,
             ),
           ),

@@ -4,20 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class CustomerFigmaColors {
-  static const primary = Color(0xFF00BFAE);
-  static const primarySoft = Color(0xFFC4DCD5);
-  static const primaryPale = Color(0xFFE7F4EF);
+  static const primary = Color(0xFF00A3A3);
+  static const primarySoft = Color(0xFFC4DCDC);
+  static const primaryPale = Color(0xFFE7F4F4);
   static const darkGreen = Color(0xFF092339);
-  static const darkGreenAlt = Color(0xFF007D73);
+  static const darkGreenAlt = Color(0xFF009595);
   static const text = Color(0xFF092339);
   static const muted = Color(0xFF586B76);
-  static const surface = Color(0xFFF8FAF8);
+  static const surface = Color(0xFFF8FAFA);
   static const field = Color(0xFFFEFEFE);
   static const fieldMuted = Color(0xFFF5F6F8);
   static const border = Color(0xFFE3E4E8);
-  static const primaryTint = Color(0xFFE5F3ED);
-  static const success = Color(0xFF1F9D55);
-  static const successSoft = Color(0xFFE7F5EC);
+  static const primaryTint = Color(0xFFE5F3F3);
+  static const success = Color(0xFF00A3A3);
+  static const successSoft = Color(0xFFE7F5F5);
 
   const CustomerFigmaColors._();
 }
@@ -98,7 +98,7 @@ class FigmaPrimaryButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: customerColor(
             context,
-            const Color(0xFF00BFAE),
+            const Color(0xFF00A3A3),
             role: CustomerColorRole.surface,
           ),
           foregroundColor: customerColor(
@@ -168,7 +168,7 @@ class FigmaSecondaryButton extends StatelessWidget {
           ),
           foregroundColor: customerColor(
             context,
-            dark ? Colors.white : const Color(0xFF006E64),
+            dark ? Colors.white : const Color(0xFF009595),
             role: CustomerColorRole.foreground,
           ),
           textStyle: const TextStyle(

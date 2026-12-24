@@ -25,7 +25,7 @@ class WalletStepHeader extends StatelessWidget {
             decoration: BoxDecoration(
               color: customerColor(
                 context,
-                const Color(0xFFE8F2EC),
+                const Color(0xFFE8F2F2),
                 role: CustomerColorRole.surface,
               ),
               borderRadius: BorderRadius.circular(17),
@@ -60,7 +60,7 @@ class WalletStepHeader extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: customerColor(
                             context,
-                            i < step ? journeyTeal : const Color(0xFFDCE6DF),
+                            i < step ? journeyTeal : const Color(0xFFDCE6E6),
                             role: CustomerColorRole.surface,
                           ),
                           borderRadius: BorderRadius.circular(4),

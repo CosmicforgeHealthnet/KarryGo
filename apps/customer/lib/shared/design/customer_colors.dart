@@ -22,7 +22,7 @@ Color customerColor(
   // Brand panels keep a recognisable teal fill; neutral cards remain charcoal.
   // The existing foreground mapping supplies light, readable text on this fill.
   if (role == CustomerColorRole.brandSurface) {
-    return const Color(0xFF123C38).withValues(alpha: color.a);
+    return const Color(0xFF123C3C).withValues(alpha: color.a);
   }
   if (role == CustomerColorRole.shadow) {
     return Colors.black.withValues(alpha: color.a * .5);
@@ -44,7 +44,7 @@ Color customerColor(
         return Theme.of(context).colorScheme.error.withValues(alpha: color.a);
       }
       if (hsl.hue > 115 && hsl.hue < 175) {
-        return const Color(0xFF91D6B0).withValues(alpha: color.a);
+        return const Color(0xFF91D6D6).withValues(alpha: color.a);
       }
       if (hsl.hue >= 25 && hsl.hue < 65) {
         return const Color(0xFFF1CF8C).withValues(alpha: color.a);
@@ -62,11 +62,11 @@ Color customerColor(
     }
     return const Color(0xFF43464D).withValues(alpha: color.a);
   }
-  if (const {0xFFF8FAF8, 0xFFF7FAF8, 0xFFFAFAF6}.contains(color.toARGB32())) {
+  if (const {0xFFF8FAFA, 0xFFF7FAFA, 0xFFFAFAF6}.contains(color.toARGB32())) {
     return const Color(0xFF141517);
   }
   if (hsl.hue >= 170 && hsl.hue <= 195 && hsl.saturation > .22) {
-    return (hsl.lightness > .65 ? const Color(0xFF123C38) : color).withValues(
+    return (hsl.lightness > .65 ? const Color(0xFF123C3C) : color).withValues(
       alpha: color.a,
     );
   }
@@ -79,7 +79,7 @@ Color customerColor(
       return const Color(0xFF352D1E).withValues(alpha: color.a);
     }
     if (hsl.hue > 115 && hsl.hue < 175) {
-      return const Color(0xFF173B31).withValues(alpha: color.a);
+      return const Color(0xFF173B3B).withValues(alpha: color.a);
     }
   }
   if (luminance > .82) {

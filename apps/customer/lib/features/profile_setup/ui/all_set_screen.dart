@@ -157,14 +157,14 @@ class _SavedArtwork extends CustomPainter {
       ..quadraticBezierTo(-73, -65, -70, -65)
       ..close();
     canvas.drawShadow(ticket, setupInk.withValues(alpha: .12), 12, true);
-    canvas.drawPath(ticket, Paint()..color = const Color(0xFFE0EEE5));
+    canvas.drawPath(ticket, Paint()..color = const Color(0xFFE0EEEE));
     canvas.drawPath(
       Path()
         ..moveTo(51, -65)
         ..lineTo(51, -44)
         ..lineTo(73, -43)
         ..close(),
-      Paint()..color = const Color(0xFFA6D8C7),
+      Paint()..color = const Color(0xFFA6D8D8),
     );
     final check = Path()
       ..moveTo(-29, 1)

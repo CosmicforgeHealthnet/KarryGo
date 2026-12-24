@@ -231,7 +231,7 @@ class MockRouteMap extends StatelessWidget {
   Widget build(BuildContext context) => ColoredBox(
     color: Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFF1c1e22)
-        : const Color(0xFFEBF0E9),
+        : const Color(0xFFE9F0F0),
     child: CustomPaint(
       painter: _RoutePainter(
         dark: Theme.of(context).brightness == Brightness.dark,
@@ -271,7 +271,7 @@ class _RoutePainter extends CustomPainter {
     canvas.drawPath(
       route,
       p
-        ..color = const Color(0xFF00BFAE)
+        ..color = const Color(0xFF00A3A3)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 6,
     );

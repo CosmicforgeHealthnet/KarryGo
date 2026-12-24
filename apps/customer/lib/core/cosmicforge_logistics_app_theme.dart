@@ -11,7 +11,7 @@ ThemeData buildCosmicforgeLogisticsAppTheme() {
   return base.copyWith(
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: const Color(0xFFEDF5F1),
+      backgroundColor: const Color(0xFFEDF5F5),
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       contentTextStyle: const TextStyle(
@@ -20,10 +20,10 @@ ThemeData buildCosmicforgeLogisticsAppTheme() {
         height: 1.45,
         color: Color(0xFF092339),
       ),
-      actionTextColor: const Color(0xFF276E5C),
+      actionTextColor: const Color(0xFF276E6E),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: const Color(0xFFF8FAF8),
+      backgroundColor: const Color(0xFFF8FAFA),
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       titleTextStyle: const TextStyle(
@@ -39,9 +39,9 @@ ThemeData buildCosmicforgeLogisticsAppTheme() {
         color: Color(0xFF5B706C),
       ),
     ),
-    scaffoldBackgroundColor: const Color(0xFFF8FAF8),
+    scaffoldBackgroundColor: const Color(0xFFF8FAFA),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Color(0xFFF8FAF8),
+      backgroundColor: Color(0xFFF8FAFA),
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       shape: RoundedRectangleBorder(
@@ -49,7 +49,7 @@ ThemeData buildCosmicforgeLogisticsAppTheme() {
       ),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFFF8FAF8),
+      backgroundColor: Color(0xFFF8FAFA),
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       iconTheme: IconThemeData(color: Color(0xFF092339)),
@@ -62,8 +62,8 @@ ThemeData buildCosmicforgeLogisticsAppTheme() {
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFF00BFAE),
-        foregroundColor: const Color(0xFF092339),
+        backgroundColor: const Color(0xFF00A3A3),
+        foregroundColor: Colors.white,
         textStyle: const TextStyle(
           fontFamily: 'Inter',
           fontSize: 15,
@@ -81,13 +81,13 @@ ThemeData buildCosmicforgeLogisticsAppTheme() {
           fontSize: 14,
           fontWeight: FontWeight.w700,
         ),
-        side: const BorderSide(color: Color(0xFFCEDDD6)),
+        side: const BorderSide(color: Color(0xFFCEDDDD)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: const Color(0xFF007D73),
+        foregroundColor: const Color(0xFF009595),
         textStyle: const TextStyle(
           fontFamily: 'Inter',
           fontSize: 14,
@@ -112,8 +112,8 @@ ThemeData buildCosmicforgeLogisticsAppTheme() {
       ),
     ),
     colorScheme: base.colorScheme.copyWith(
-      primary: const Color(0xFF00BFAE),
-      onPrimary: const Color(0xFF092339),
+      primary: const Color(0xFF00A3A3),
+      onPrimary: Colors.white,
     ),
   );
 }
@@ -121,11 +121,11 @@ ThemeData buildCosmicforgeLogisticsAppTheme() {
 ThemeData buildCustomerDarkTheme() {
   final scheme =
       ColorScheme.fromSeed(
-        seedColor: const Color(0xFF00BFAE),
+        seedColor: const Color(0xFF00A3A3),
         brightness: Brightness.dark,
       ).copyWith(
-        primary: const Color(0xFF45D7C4),
-        onPrimary: const Color(0xFF092339),
+        primary: const Color(0xFF00A3A3),
+        onPrimary: Colors.white,
         surface: const Color(0xFF202124),
         onSurface: const Color(0xFFF2F2F3),
         onSurfaceVariant: const Color(0xFFBABDC3),

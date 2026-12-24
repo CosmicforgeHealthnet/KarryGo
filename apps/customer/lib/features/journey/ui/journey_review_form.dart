@@ -103,7 +103,7 @@ class _JourneyReviewFormState extends State<JourneyReviewForm> {
                             context,
                             widget.rating >= star
                                 ? const Color(0xFFE8B654)
-                                : const Color(0xFFECF1EE),
+                                : const Color(0xFFECF1F1),
                             role: CustomerColorRole.foreground,
                           ),
                         ),

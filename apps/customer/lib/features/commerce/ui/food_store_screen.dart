@@ -245,7 +245,7 @@ class _FoodStoreScreenState extends State<FoodStoreScreen> {
                         borderSide: BorderSide(
                           color: customerColor(
                             context,
-                            Color(0xFFDEE6DB),
+                            Color(0xFFDBE6E6),
                             role: CustomerColorRole.border,
                           ),
                         ),
@@ -263,7 +263,7 @@ class _FoodStoreScreenState extends State<FoodStoreScreen> {
                             child: ChoiceChip(
                               selectedColor: customerColor(
                                 context,
-                                const Color(0xFFE4F1E8),
+                                const Color(0xFFE4F1F1),
                                 role: CustomerColorRole.surface,
                               ),
                               checkmarkColor: customerColor(
@@ -292,7 +292,7 @@ class _FoodStoreScreenState extends State<FoodStoreScreen> {
                               child: ChoiceChip(
                                 selectedColor: customerColor(
                                   context,
-                                  const Color(0xFFE4F1E8),
+                                  const Color(0xFFE4F1F1),
                                   role: CustomerColorRole.surface,
                                 ),
                                 checkmarkColor: customerColor(
@@ -329,7 +329,7 @@ class _FoodStoreScreenState extends State<FoodStoreScreen> {
                           ChoiceChip(
                             selectedColor: customerColor(
                               context,
-                              const Color(0xFFE4F1E8),
+                              const Color(0xFFE4F1F1),
                               role: CustomerColorRole.surface,
                             ),
                             checkmarkColor: customerColor(

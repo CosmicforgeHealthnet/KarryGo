@@ -122,7 +122,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         Container(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
           decoration: BoxDecoration(
-            color: customerColor(context, const Color(0xFFE8EFEB), role: CustomerColorRole.surface),
+            color: customerColor(context, const Color(0xFFE8EFEF), role: CustomerColorRole.surface),
             borderRadius: BorderRadius.circular(22),
           ),
           child: Row(
@@ -201,7 +201,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                         : _focus.hasFocus &&
                                               i == _code.text.length.clamp(0, 5)
                                         ? setupTeal
-                                        : const Color(0xFFDAE4DF),
+                                        : const Color(0xFFDAE4E4),
                                     role: CustomerColorRole.border,
                                   ),
                                   width:
@@ -390,7 +390,7 @@ class _CodeEnvelope extends CustomPainter {
     canvas.drawCircle(
       Offset(size.width - 6, size.height - 7),
       9,
-      Paint()..color = const Color(0xFFBFE8DC),
+      Paint()..color = const Color(0xFFBFE8E8),
     );
     canvas.drawPath(
       Path()

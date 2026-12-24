@@ -270,7 +270,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 decoration: BoxDecoration(
                   color: customerColor(
                     context,
-                    const Color(0xFFEAF3F1),
+                    const Color(0xFFEAF3F3),
                     role: CustomerColorRole.surface,
                   ),
                   shape: BoxShape.circle,

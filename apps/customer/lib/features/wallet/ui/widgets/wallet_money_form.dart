@@ -2,7 +2,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/wallet_models.dart';
 
-/// Amount entry shared by funding and withdrawals. Uses the native keyboard.
+/// Adds thousands commas to a raw amount like "50000.5" -> "50,000.5".
+String formatAmountInput(String raw) {
+  final clean = raw.replaceAll(',', '');
+  if (clean.isEmpty) return '';
+  final dot = clean.indexOf('.');
+  final whole = dot == -1 ? clean : clean.substring(0, dot);
+  final rest = dot == -1 ? '' : clean.substring(dot);
+  final grouped = whole.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return '$grouped$rest';
+}
+
+/// Keeps digits and one dot (two decimals at most) and shows commas.
+class _AmountFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var raw = newValue.text.replaceAll(',', '');
+    if (!RegExp(r'^\d{0,9}(\.\d{0,2})?$').hasMatch(raw)) return oldValue;
+    if (raw.startsWith('.')) raw = '0$raw';
+    raw = raw.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    final text = formatAmountInput(raw);
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}
+
+/// Amount entry shared by funding and withdrawals: a large centred number
+/// with the naira sign beside it and commas as you type. [onChanged] gets the
+/// plain number (no commas).
 class WalletMoneyField extends StatelessWidget {
   const WalletMoneyField({
     super.key,
@@ -10,68 +45,90 @@ class WalletMoneyField extends StatelessWidget {
     required this.onChanged,
     this.enabled = true,
     this.caption,
+    this.error,
   });
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
   final bool enabled;
   final String? caption;
+
+  /// Shown in red in place of the caption.
+  final String? error;
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    const size = 36.0;
+    TextStyle big(Color color) => TextStyle(
+      fontFamily: 'Inter',
+      fontSize: size,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -.9,
+      color: color,
+    );
+    final empty = controller.text.isEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           'Amount',
-          style: TextStyle(fontSize: 15, color: scheme.onSurfaceVariant),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: scheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 8),
-        TextField(
-          controller: controller,
-          enabled: enabled,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textInputAction: TextInputAction.done,
-          inputFormatters: [
-            TextInputFormatter.withFunction(
-              (oldValue, newValue) =>
-                  RegExp(r'^\d{0,9}(\.\d{0,2})?$').hasMatch(newValue.text)
-                  ? newValue
-                  : oldValue,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              '₦',
+              style: big(empty ? scheme.onSurfaceVariant : scheme.onSurface),
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: IntrinsicWidth(
+                child: TextField(
+                  controller: controller,
+                  enabled: enabled,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  textInputAction: TextInputAction.done,
+                  inputFormatters: [_AmountFormatter()],
+                  onChanged: (v) => onChanged(v.replaceAll(',', '')),
+                  cursorColor: scheme.primary,
+                  style: big(scheme.onSurface),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    filled: false,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    hintText: '0',
+                    hintStyle: big(scheme.onSurfaceVariant),
+                  ),
+                ),
+              ),
             ),
           ],
-          onChanged: onChanged,
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 40,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -1.5,
-            color: scheme.onSurface,
-          ),
-          decoration: InputDecoration(
-            hintText: '0.00',
-            prefixText: '\u20a6 ',
-            prefixStyle: TextStyle(
-              fontSize: 30,
-              color: scheme.onSurfaceVariant,
-            ),
-            filled: false,
-            contentPadding: const EdgeInsets.symmetric(vertical: 14),
-            border: UnderlineInputBorder(
-              borderSide: BorderSide(color: scheme.outlineVariant),
-            ),
-            enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: scheme.outlineVariant),
-            ),
-            focusedBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: scheme.primary, width: 2),
-            ),
-          ),
         ),
-        if (caption != null) ...[
-          const SizedBox(height: 12),
+        if (error != null || caption != null) ...[
+          const SizedBox(height: 10),
           Text(
-            caption!,
-            style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
+            error ?? caption!,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              color: error != null ? scheme.error : scheme.onSurfaceVariant,
+            ),
           ),
         ],
       ],
@@ -91,6 +148,7 @@ class WalletPresets extends StatelessWidget {
   final bool enabled;
   @override
   Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
     spacing: 8,
     runSpacing: 8,
     children: [

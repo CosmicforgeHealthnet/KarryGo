@@ -33,12 +33,12 @@ class DeliveryTrackingCard extends StatelessWidget {
         .join()
         .toUpperCase();
     final fallback = Container(
-      color: const Color(0xFFE3F2ED),
+      color: const Color(0xFFE3F2F2),
       alignment: Alignment.center,
       child: Text(
         initials.isEmpty ? 'R' : initials,
         style: const TextStyle(
-          color: Color(0xFF007F78),
+          color: Color(0xFF009595),
           fontWeight: FontWeight.w700,
           fontSize: 18,
         ),
@@ -54,7 +54,7 @@ class DeliveryTrackingCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFE4ECE8)),
+        border: Border.all(color: const Color(0xFFE4ECEC)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -109,14 +109,14 @@ class DeliveryTrackingCard extends StatelessWidget {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE3F2ED),
+                    color: const Color(0xFFE3F2F2),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     minutes < 1 ? 'Arriving' : '${minutes + 1} min',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF007F78),
+                      color: Color(0xFF009595),
                     ),
                   ),
                 ),
@@ -138,7 +138,7 @@ class DeliveryTrackingCard extends StatelessWidget {
             'DROP-OFF',
             dropoff,
             inDelivery,
-            const Color(0xFF007F78),
+            const Color(0xFF009595),
             Icons.location_on_outlined,
           ),
           if (fareKobo > 0) ...[

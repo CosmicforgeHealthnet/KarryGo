@@ -6,7 +6,7 @@ import '../../../app/app_routes.dart';
 import '../state/customer_auth_controller.dart';
 
 const _ink = Color(0xFF092339);
-const _accent = Color(0xFF00BFAE);
+const _accent = Color(0xFF00A3A3);
 
 class PhoneEntryScreen extends StatefulWidget {
   const PhoneEntryScreen({
@@ -226,7 +226,7 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
                                               children: const [
                                                 Expanded(
                                                   child: ColoredBox(
-                                                    color: Color(0xFF008751),
+                                                    color: Color(0xFF009595),
                                                     child: SizedBox.expand(),
                                                   ),
                                                 ),
@@ -238,7 +238,7 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
                                                 ),
                                                 Expanded(
                                                   child: ColoredBox(
-                                                    color: Color(0xFF008751),
+                                                    color: Color(0xFF009595),
                                                     child: SizedBox.expand(),
                                                   ),
                                                 ),
@@ -395,7 +395,7 @@ class _SignInMethodSwitch extends StatelessWidget {
         : const Duration(milliseconds: 220);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: dark ? scheme.surfaceContainerHighest : const Color(0xFFEAF0EE),
+        color: dark ? scheme.surfaceContainerHighest : const Color(0xFFEAF0F0),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Padding(
@@ -414,7 +414,7 @@ class _SignInMethodSwitch extends StatelessWidget {
                   heightFactor: 1,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: dark ? const Color(0xFF123C38) : Colors.white,
+                      color: dark ? const Color(0xFF123C3C) : Colors.white,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: scheme.primary.withValues(
@@ -452,7 +452,7 @@ class _SignInMethodSwitch extends StatelessWidget {
                           foregroundColor: selected == type
                               ? (dark
                                     ? scheme.onSurface
-                                    : const Color(0xFF00685F))
+                                    : const Color(0xFF009595))
                               : scheme.onSurfaceVariant,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),

@@ -215,7 +215,7 @@ class _DisputeTypeTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: customerColor(
                   context,
-                  selected ? const Color(0xFFE7F3EC) : Colors.white,
+                  selected ? const Color(0xFFE7F3F3) : Colors.white,
                   role: CustomerColorRole.surface,
                 ),
                 borderRadius: BorderRadius.circular(9),
@@ -223,7 +223,7 @@ class _DisputeTypeTile extends StatelessWidget {
                   color: customerColor(
                     context,
                     selected
-                        ? const Color(0xFF91BCA6)
+                        ? const Color(0xFF91BCBC)
                         : const Color(0xFFDCE5DF),
                     role: CustomerColorRole.border,
                   ),
@@ -236,7 +236,7 @@ class _DisputeTypeTile extends StatelessWidget {
                         size: 18,
                         color: customerColor(
                           context,
-                          Color(0xFF397660),
+                          Color(0xFF397676),
                           role: CustomerColorRole.foreground,
                         ),
                       ),

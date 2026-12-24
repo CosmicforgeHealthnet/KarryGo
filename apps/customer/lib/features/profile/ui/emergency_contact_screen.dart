@@ -155,7 +155,7 @@ class _EmergencyContactScreenState extends State<EmergencyContactScreen> {
                         decoration: BoxDecoration(
                           color: customerColor(
                             context,
-                            const Color(0xFFEDF4EF),
+                            const Color(0xFFEDF4F4),
                             role: CustomerColorRole.surface,
                           ),
                           borderRadius: BorderRadius.circular(15),

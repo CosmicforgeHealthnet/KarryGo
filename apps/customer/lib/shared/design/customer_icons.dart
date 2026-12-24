@@ -45,7 +45,7 @@ class CustomerIcon extends StatelessWidget {
     super.key,
     this.size = 24,
     this.color,
-    this.accent = const Color(0xFF00BFAE),
+    this.accent = const Color(0xFF00A3A3),
   });
   final CustomerSymbol symbol;
   final double size;
@@ -148,7 +148,7 @@ PreferredSizeWidget customerAppBar(
 }) => AppBar(
   backgroundColor: customerColor(
     context,
-    const Color(0xFFF8FAF8),
+    const Color(0xFFF8FAFA),
     role: CustomerColorRole.surface,
   ),
   surfaceTintColor: customerColor(
@@ -183,7 +183,7 @@ class CustomerOutcomeArt extends StatelessWidget {
   final bool error;
   @override
   Widget build(BuildContext context) {
-    final color = error ? const Color(0xFFB74D44) : const Color(0xFF167C63);
+    final color = error ? const Color(0xFFB74D44) : const Color(0xFF009595);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: .92, end: 1),
       duration: Duration(

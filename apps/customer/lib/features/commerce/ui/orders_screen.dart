@@ -65,7 +65,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       selected: _filter == entry.$1,
                       selectedColor: customerColor(
                         context,
-                        const Color(0xFFE7F2E9),
+                        const Color(0xFFE7F2F2),
                         role: CustomerColorRole.surface,
                       ),
                       checkmarkColor: customerColor(

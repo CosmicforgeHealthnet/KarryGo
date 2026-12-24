@@ -8,8 +8,8 @@ import '../../auth/state/customer_auth_controller.dart';
 import 'customer_permission_artwork.dart';
 
 const _navy = Color(0xFF092339);
-const _teal = Color(0xFF00BFAE);
-const _paper = Color(0xFFF8FAF8);
+const _teal = Color(0xFF00A3A3);
+const _paper = Color(0xFFF8FAFA);
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
@@ -59,7 +59,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// The intro's own colours: the same in light and dark mode, like the
   /// photos they sit on.
   static const _panel = Color(0xFF13223F);
-  static const _brightTeal = Color(0xFF00D1BC);
+  static const _brightTeal = Color(0xFF00A3A3);
 
   Duration _motion(int ms) =>
       Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : ms);

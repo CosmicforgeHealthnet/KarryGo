@@ -20,7 +20,7 @@ class _WalletBalanceCardState extends State<WalletBalanceCard> {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? scheme.onSurface : const Color(0xFF092339);
-    final muted = dark ? const Color(0xFFC4D9D6) : const Color(0xFF315C59);
+    final muted = dark ? const Color(0xFFC4D9D9) : const Color(0xFF315C5C);
     final showReserved =
         (widget.wallet?.escrowKobo ?? 0) > 0 ||
         (widget.wallet?.pendingKobo ?? 0) > 0;
@@ -31,8 +31,8 @@ class _WalletBalanceCardState extends State<WalletBalanceCard> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: dark
-              ? const [Color(0xFF164D46), Color(0xFF123C38)]
-              : const [Color(0xFFB4EAE0), Color(0xFFD9F3E9)],
+              ? const [Color(0xFF164D4D), Color(0xFF123C3C)]
+              : const [Color(0xFFB4EAEA), Color(0xFFD9F3F3)],
         ),
         borderRadius: BorderRadius.circular(26),
       ),

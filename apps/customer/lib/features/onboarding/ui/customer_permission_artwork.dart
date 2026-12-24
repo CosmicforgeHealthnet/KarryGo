@@ -101,7 +101,7 @@ class _PermissionScene extends CustomPainter {
         ..lineTo(40, 86)
         ..lineTo(-49, 63)
         ..close(),
-      Paint()..color = const Color(0xFFE7EEE8),
+      Paint()..color = const Color(0xFFE7EEEE),
     );
     c.drawPath(
       Path()
@@ -122,7 +122,7 @@ class _PermissionScene extends CustomPainter {
       const Rect.fromLTWH(-65, 33, 23, 23),
       const Rect.fromLTWH(92, -10, 35, 26),
     ]) {
-      panel(c, r, const Color(0xFFC7D5C2), radius: 5);
+      panel(c, r, const Color(0xFFC2D5D5), radius: 5);
     }
     c.restore();
     line(

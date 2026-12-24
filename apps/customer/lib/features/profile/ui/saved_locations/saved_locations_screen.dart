@@ -184,7 +184,7 @@ class _SavedLocationsScreenState extends State<SavedLocationsScreen> {
                         decoration: BoxDecoration(
                           color: customerColor(
                             context,
-                            const Color(0xFFE4F5EE),
+                            const Color(0xFFE4F5F5),
                             role: CustomerColorRole.surface,
                           ),
                           borderRadius: BorderRadius.circular(18),

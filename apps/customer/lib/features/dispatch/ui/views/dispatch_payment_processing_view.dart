@@ -45,7 +45,7 @@ class DispatchPaymentProcessingView extends StatelessWidget {
                   ),
                   backgroundColor: customerColor(
                     context,
-                    Color(0xFFE0EAE5),
+                    Color(0xFFE0EAEA),
                     role: CustomerColorRole.surface,
                   ),
                 ),

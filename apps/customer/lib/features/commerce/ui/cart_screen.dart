@@ -272,7 +272,7 @@ class _CartScreenState extends State<CartScreen> {
               fontWeight: FontWeight.w600,
               color: customerColor(
                 context,
-                const Color(0xFF006E64),
+                const Color(0xFF009595),
                 role: CustomerColorRole.foreground,
               ),
             ),

@@ -4,8 +4,8 @@ import 'package:cosmicforge_logistics_api_core/cosmicforge_logistics_api_core.da
 import 'package:flutter/services.dart';
 
 const setupInk = Color(0xFF092339);
-const setupTeal = Color(0xFF00BFAE);
-const setupPaper = Color(0xFFF8FAF8);
+const setupTeal = Color(0xFF00A3A3);
+const setupPaper = Color(0xFFF8FAFA);
 
 class AccountSetupScaffold extends StatelessWidget {
   const AccountSetupScaffold({

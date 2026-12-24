@@ -366,7 +366,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
     Polyline(
       polylineId: PolylineId('$id-outline'),
       points: points,
-      color: grey ? const Color(0xFFD5DCD8) : const Color(0xFF0A4F2E),
+      color: grey ? const Color(0xFFD5DCD8) : const Color(0xFF0A4F4F),
       width: grey ? 7 : 9,
       zIndex: grey ? 0 : 3,
       jointType: JointType.round,
@@ -376,7 +376,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
     Polyline(
       polylineId: PolylineId(id),
       points: points,
-      color: grey ? const Color(0xFFB7C2BD) : const Color(0xFF1E9E5A),
+      color: grey ? const Color(0xFFB7C2BD) : const Color(0xFF00A3A3),
       width: grey ? 4 : 6,
       zIndex: grey ? 1 : 4,
       jointType: JointType.round,
@@ -428,7 +428,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
         Polyline(
           polylineId: const PolylineId('route-whole'),
           points: [for (final p in _route) p.toGoogleMaps()],
-          color: const Color(0xFFA9DDC2),
+          color: const Color(0xFFA9DDDD),
           width: 6,
           zIndex: 2,
           jointType: JointType.round,
@@ -460,7 +460,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
         Polyline(
           polylineId: const PolylineId('guide'),
           points: [from.toGoogleMaps(), next.toGoogleMaps()],
-          color: const Color(0xFF1E9E5A),
+          color: const Color(0xFF00A3A3),
           width: 4,
           patterns: [PatternItem.dash(18), PatternItem.gap(10)],
           zIndex: 3,
@@ -477,7 +477,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
         points: [pickup.toGoogleMaps(), dropoff.toGoogleMaps()],
         color: customerColor(
           context,
-          const Color(0xFF1E9E5A),
+          const Color(0xFF00A3A3),
           role: CustomerColorRole.surface,
         ),
         width: 4,
@@ -592,7 +592,7 @@ class _HaulingMapWidgetState extends State<HaulingMapWidget> {
             const Icon(
               Icons.check_circle_rounded,
               size: 16,
-              color: Color(0xFF1E9E5A),
+              color: Color(0xFF00A3A3),
             ),
             const SizedBox(width: 6),
             Text(

@@ -187,7 +187,7 @@ class CustomerHomeContent extends StatelessWidget {
                                                         Icons.location_on,
                                                         size: 16,
                                                         color: Color(
-                                                          0xFF1E9E5A,
+                                                          0xFF00A3A3,
                                                         ),
                                                       ),
                                                       const SizedBox(width: 3),
@@ -405,11 +405,11 @@ class CustomerHomeContent extends StatelessWidget {
                                     Brightness.dark;
                                 // Colours sampled from the approved reference.
                                 final tile = dark
-                                    ? const Color(0xFF15281F)
-                                    : const Color(0xFFEBF4EF);
+                                    ? const Color(0xFF152828)
+                                    : const Color(0xFFEBF4F4);
                                 final ink = dark
-                                    ? const Color(0xFF4CC38A)
-                                    : const Color(0xFF037A3D);
+                                    ? const Color(0xFF4CC3C3)
+                                    : const Color(0xFF009595);
                                 final label = dark
                                     ? Theme.of(context).colorScheme.onSurface
                                     : const Color(0xFF0B0D0C);
@@ -611,7 +611,7 @@ class _HomePromo extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final invite = asset.contains('invite');
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final foreground = dark ? colors.onSurface : const Color(0xFF082B24);
+    final foreground = dark ? colors.onSurface : const Color(0xFF082B2B);
     return Material(
       borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
@@ -626,7 +626,7 @@ class _HomePromo extends StatelessWidget {
                   ? [colors.surfaceContainerHigh, colors.surfaceContainer]
                   : invite
                   ? [const Color(0xFFFFF5E5), const Color(0xFFF4E5CD)]
-                  : [const Color(0xFFE1F2E9), const Color(0xFFBEDFD0)],
+                  : [const Color(0xFFE1F2F2), const Color(0xFFBEDFDF)],
             ),
           ),
           padding: const EdgeInsets.all(20),
@@ -667,7 +667,7 @@ class _HomePromo extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             color: dark
                                 ? colors.primary
-                                : const Color(0xFF006B39),
+                                : const Color(0xFF009595),
                           ),
                         ),
                       ),
@@ -675,7 +675,7 @@ class _HomePromo extends StatelessWidget {
                       Icon(
                         Icons.arrow_forward_rounded,
                         size: 16,
-                        color: dark ? colors.primary : const Color(0xFF006B39),
+                        color: dark ? colors.primary : const Color(0xFF009595),
                       ),
                     ],
                   ),
@@ -904,7 +904,7 @@ class _HomeCampaignCarouselState extends State<_HomeCampaignCarousel> {
                                 FilledButton(
                                   style: FilledButton.styleFrom(
                                     backgroundColor: Colors.white,
-                                    foregroundColor: const Color(0xFF10201C),
+                                    foregroundColor: const Color(0xFF102020),
                                     minimumSize: const Size(0, 44),
                                     shape: const StadiumBorder(),
                                     elevation: 0,
@@ -984,7 +984,7 @@ class _CampaignBackdropPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF13664F), Color(0xFF0B5642), Color(0xFF074536)],
+          colors: [Color(0xFF009595), Color(0xFF0B5656), Color(0xFF074545)],
           stops: [0, .5, 1],
         ).createShader(bounds),
     );
@@ -1011,17 +1011,17 @@ class _HomeTheme extends StatelessWidget {
   Widget build(BuildContext context) {
     final base = Theme.of(context);
     final dark = base.brightness == Brightness.dark;
-    final primary = dark ? const Color(0xFF78D6A1) : const Color(0xFF00783E);
-    final onPrimary = dark ? const Color(0xFF073A22) : Colors.white;
+    final primary = dark ? const Color(0xFF78D6D6) : const Color(0xFF009595);
+    final onPrimary = dark ? const Color(0xFF073A3A) : Colors.white;
     final scheme = base.colorScheme.copyWith(
       primary: primary,
       onPrimary: onPrimary,
       primaryContainer: dark
-          ? const Color(0xFF173D2D)
-          : const Color(0xFFE3F1E8),
+          ? const Color(0xFF173D3D)
+          : const Color(0xFFE3F1F1),
       onPrimaryContainer: dark
-          ? const Color(0xFFC7EFD6)
-          : const Color(0xFF123E2A),
+          ? const Color(0xFFC7EFEF)
+          : const Color(0xFF123E3E),
       surface: dark ? base.colorScheme.surface : Colors.white,
       surfaceContainerLow: dark
           ? base.colorScheme.surfaceContainerLow

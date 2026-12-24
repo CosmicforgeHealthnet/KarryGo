@@ -18,8 +18,8 @@ class WalletStatusChip extends StatelessWidget {
         const Color(0xFF8C651D),
       ),
       WalletTxnStatus.success => (
-        const Color(0xFFEDF5EF),
-        const Color(0xFF397660),
+        const Color(0xFFEDF5F5),
+        const Color(0xFF397676),
       ),
       WalletTxnStatus.failed => (
         const Color(0xFFF7E4E4),

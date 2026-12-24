@@ -38,7 +38,7 @@ Future<BitmapDescriptor> _stopPin({
 }) async {
   const size = Size(30, 30);
   const c = Offset(15, 15);
-  const brand = Color(0xFF007F78);
+  const brand = Color(0xFF009595);
   const ink = Color(0xFF102D39);
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..scale(scale);

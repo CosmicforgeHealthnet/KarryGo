@@ -114,7 +114,7 @@ class CustomerProfileTab extends StatelessWidget {
                   side: BorderSide(
                     color: customerColor(
                       context,
-                      Color(0xFFD6E2D9),
+                      Color(0xFFD6E2E2),
                       role: CustomerColorRole.border,
                     ),
                   ),
@@ -349,7 +349,7 @@ class CustomerProfileAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: customerColor(
           context,
-          const Color(0xFFEAF3ED),
+          const Color(0xFFEAF3F3),
           role: CustomerColorRole.surface,
         ),
         borderRadius: BorderRadius.circular(borderRadius),
@@ -416,7 +416,7 @@ class CustomerProfileMenuItem extends StatelessWidget {
                   color: customerColor(context, switch (icon) {
                     CustomerSymbol.pin => const Color(0xFFEDF3F8),
                     CustomerSymbol.shield => const Color(0xFFF5F0E7),
-                    _ => const Color(0xFFEDF5EF),
+                    _ => const Color(0xFFEDF5F5),
                   }, role: CustomerColorRole.surface),
                   borderRadius: BorderRadius.circular(15),
                 ),

@@ -18,7 +18,7 @@ class WalletTransactionTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final accent = customerColor(
       context,
-      txn.isCredit ? const Color(0xFF28735E) : journeyInk,
+      txn.isCredit ? const Color(0xFF287373) : journeyInk,
       role: CustomerColorRole.foreground,
     );
     return Material(

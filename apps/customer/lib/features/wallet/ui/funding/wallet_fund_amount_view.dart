@@ -21,7 +21,9 @@ class _WalletFundAmountViewState extends State<WalletFundAmountView> {
     super.initState();
     final amount = widget.controller.amountKobo;
     _amount = TextEditingController(
-      text: amount == 0 ? '' : (amount / 100).toStringAsFixed(2),
+      text: amount == 0
+          ? ''
+          : formatAmountInput((amount / 100).toStringAsFixed(2)),
     );
   }
 
@@ -31,7 +33,7 @@ class _WalletFundAmountViewState extends State<WalletFundAmountView> {
     if (!_seeded && CustomerMockScope.maybeOf(context) != null) {
       _seeded = true;
       if (widget.controller.amountKobo == 0) {
-        _amount.text = '5000';
+        _amount.text = '5,000';
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) widget.controller.setAmountNaira(5000);
         });
@@ -105,7 +107,7 @@ class _WalletFundAmountViewState extends State<WalletFundAmountView> {
               amountKobo: c.amountKobo,
               enabled: !busy,
               onSelected: (amount) {
-                _amount.text = '$amount';
+                _amount.text = formatAmountInput('$amount');
                 c.setAmountNaira(amount);
               },
             ),

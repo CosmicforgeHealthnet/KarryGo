@@ -9,7 +9,7 @@ import '../../models/storefront.dart';
 import '../../models/catalogue.dart';
 import '../widgets/commerce_widgets.dart';
 
-const foodPaper = Color(0xFFFAFAF6), foodGreen = Color(0xFF236451);
+const foodPaper = Color(0xFFFAFAF6), foodGreen = Color(0xFF236464);
 
 class FoodSymbol extends StatelessWidget {
   const FoodSymbol(this.kind, {super.key, this.size = 25, this.color});
@@ -373,7 +373,7 @@ class FoodOption extends StatelessWidget {
       child: Material(
         color: customerColor(
           context,
-          selected ? const Color(0xFFEEF6EF) : Colors.white,
+          selected ? const Color(0xFFEEF6F6) : Colors.white,
           role: CustomerColorRole.surface,
         ),
         borderRadius: BorderRadius.circular(17),
@@ -386,7 +386,7 @@ class FoodOption extends StatelessWidget {
               border: Border.all(
                 color: customerColor(
                   context,
-                  selected ? const Color(0xFF8AB6A1) : const Color(0xFFE4E9E0),
+                  selected ? const Color(0xFF8AB6B6) : const Color(0xFFE0E9E9),
                   role: CustomerColorRole.border,
                 ),
               ),
@@ -485,7 +485,7 @@ class FoodMessage extends StatelessWidget {
           decoration: BoxDecoration(
             color: customerColor(
               context,
-              error ? const Color(0xFFFBEFEA) : const Color(0xFFEEF3E9),
+              error ? const Color(0xFFFBEFEA) : const Color(0xFFE9F3F3),
               role: CustomerColorRole.surface,
             ),
             borderRadius: BorderRadius.circular(24),

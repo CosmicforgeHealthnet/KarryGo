@@ -139,8 +139,8 @@ class _NewBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final teal = Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF5FD6C4)
-        : const Color(0xFF00806F);
+        ? const Color(0xFF5FD6D6)
+        : const Color(0xFF009595);
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 3, 8, 3),
       decoration: BoxDecoration(

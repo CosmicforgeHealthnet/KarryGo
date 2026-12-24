@@ -83,7 +83,7 @@ class _ProfileDetailsScreenState extends State<ProfileDetailsScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 18),
             decoration: BoxDecoration(
-              color: customerColor(context, const Color(0xFFEAF0EC), role: CustomerColorRole.surface),
+              color: customerColor(context, const Color(0xFFEAF0F0), role: CustomerColorRole.surface),
               borderRadius: BorderRadius.circular(20),
             ),
             child: SetupSummary(

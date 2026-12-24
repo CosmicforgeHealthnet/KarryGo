@@ -6,11 +6,11 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 /// Which vehicle is delivering, so the map shows the right one.
 enum TrackingVehicle { car, bike, truck }
 
-const _green = Color(0xFF0E7A44);
-const _greenDark = Color(0xFF0A5C33);
-const _glass = Color(0xFFCFEFDD);
+const _green = Color(0xFF009595);
+const _greenDark = Color(0xFF009595);
+const _glass = Color(0xFFCFEFEF);
 const _ink = Color(0xFF111418);
-const _stopGreen = Color(0xFF1E9E5A);
+const _stopGreen = Color(0xFF00A3A3);
 
 /// Drawn at 3x and shown at logical size, so markers stay sharp.
 const _scale = 3.0;
@@ -69,7 +69,7 @@ Future<TrackingMarker> trackingVehicleMarker(TrackingVehicle kind) async {
       centre,
       18.5,
       Paint()
-        ..color = const Color(0xFFDCE8E1)
+        ..color = const Color(0xFFDCE8E8)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1,
     );
@@ -235,7 +235,7 @@ Future<TrackingMarker> trackingVehicleMarker(TrackingVehicle kind) async {
           ),
           Paint()..color = _glass,
         );
-        canvas.drawRRect(box, Paint()..color = const Color(0xFFF4F7F5));
+        canvas.drawRRect(box, Paint()..color = const Color(0xFFF4F7F7));
         canvas.drawRRect(
           box,
           Paint()

@@ -270,7 +270,7 @@ class _EmptyState extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: customerColor(
                     context,
-                    const Color(0xFFEAF3ED),
+                    const Color(0xFFEAF3F3),
                     role: CustomerColorRole.surface,
                   ),
                   borderRadius: BorderRadius.circular(32),
@@ -369,7 +369,7 @@ class _MessageBubble extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: customerColor(
                     context,
-                    isOwn ? const Color(0xFFE5F2EB) : Colors.white,
+                    isOwn ? const Color(0xFFE5F2F2) : Colors.white,
                     role: CustomerColorRole.surface,
                   ),
                   borderRadius: BorderRadius.only(
@@ -431,7 +431,7 @@ class _AgentAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: customerColor(
           context,
-          Color(0xFFE7EFE9),
+          Color(0xFFE7EFEF),
           role: CustomerColorRole.surface,
         ),
         shape: BoxShape.circle,

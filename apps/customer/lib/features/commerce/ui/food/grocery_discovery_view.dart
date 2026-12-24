@@ -118,7 +118,7 @@ class _GroceryDiscoveryViewState extends State<GroceryDiscoveryView> {
                   border: Border.all(
                     color: customerColor(
                       context,
-                      const Color(0xFFD9E3D8),
+                      const Color(0xFFD8E3E3),
                       role: CustomerColorRole.border,
                     ),
                   ),
@@ -182,7 +182,7 @@ class _GroceryDiscoveryViewState extends State<GroceryDiscoveryView> {
               ChoiceChip(
                 selectedColor: customerColor(
                   context,
-                  const Color(0xFFE4F1E8),
+                  const Color(0xFFE4F1F1),
                   role: CustomerColorRole.surface,
                 ),
                 checkmarkColor: customerColor(
@@ -206,7 +206,7 @@ class _GroceryDiscoveryViewState extends State<GroceryDiscoveryView> {
               ChoiceChip(
                 selectedColor: customerColor(
                   context,
-                  const Color(0xFFE4F1E8),
+                  const Color(0xFFE4F1F1),
                   role: CustomerColorRole.surface,
                 ),
                 checkmarkColor: customerColor(

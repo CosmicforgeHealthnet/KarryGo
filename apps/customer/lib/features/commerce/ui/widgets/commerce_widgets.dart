@@ -95,7 +95,7 @@ class StatusPill extends StatelessWidget {
       PillTone.bad => (const Color(0xFFFDECEC), const Color(0xFFC62828)),
       PillTone.neutral => (
         CustomerFigmaColors.primaryPale,
-        const Color(0xFF006E64),
+        const Color(0xFF009595),
       ),
     };
     return Container(
@@ -368,7 +368,7 @@ class StorefrontCard extends StatelessWidget {
                                           const Color(0xFFE6EDD8),
                                         ]
                                       : [
-                                          const Color(0xFFDDEDE7),
+                                          const Color(0xFFDDEDED),
                                           const Color(0xFFE8E3F3),
                                         ],
                                 ),
@@ -420,7 +420,7 @@ class StorefrontCard extends StatelessWidget {
                             color: customerColor(
                               context,
                               s.canOrder
-                                  ? const Color(0xFF006E5B)
+                                  ? const Color(0xFF009595)
                                   : const Color(0xFF9E4C22),
                               role: CustomerColorRole.foreground,
                             ),
@@ -549,7 +549,7 @@ class QuantityStepper extends StatelessWidget {
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         backgroundColor: customerColor(
           context,
-          const Color(0xFFEDF2EF),
+          const Color(0xFFEDF2F2),
           role: CustomerColorRole.surface,
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

@@ -309,7 +309,7 @@ class _CustomerWalletScreenState extends State<CustomerWalletScreen> {
                                       style: TextStyle(
                                         color: customerColor(
                                           context,
-                                          const Color(0xFF006E64),
+                                          const Color(0xFF009595),
                                           role: CustomerColorRole.foreground,
                                         ),
                                         fontSize: 13,

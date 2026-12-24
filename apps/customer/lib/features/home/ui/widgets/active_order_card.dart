@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../../shared/design/customer_colors.dart';
 
 // Colours from the approved reference.
-const _deep = Color(0xFF0B6B3A);
-const _mint = Color(0xFF9BD9BE);
-const _pill = Color(0xFFE3F4EA);
-const _soft = Color(0xFFEBF4EF);
+const _deep = Color(0xFF009595);
+const _mint = Color(0xFF9BD9D9);
+const _pill = Color(0xFFE3F4F4);
+const _soft = Color(0xFFEBF4F4);
 
 /// A home section title: near-black, with a compact "See all" link so the
 /// row adds no hidden height. Every home section uses it.
@@ -146,7 +146,7 @@ class ActiveOrderCard extends StatelessWidget {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: dark ? const Color(0xFF15281F) : _pill,
+                            color: dark ? const Color(0xFF152828) : _pill,
                             borderRadius: BorderRadius.circular(99),
                           ),
                           child: Text(
@@ -156,7 +156,7 @@ class ActiveOrderCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: dark ? const Color(0xFF4CC38A) : _deep,
+                              color: dark ? const Color(0xFF4CC3C3) : _deep,
                             ),
                           ),
                         ),
@@ -196,7 +196,7 @@ class ActiveOrderCard extends StatelessWidget {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: dark ? const Color(0xFF15281F) : _soft,
+                      color: dark ? const Color(0xFF152828) : _soft,
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
@@ -234,14 +234,14 @@ class ActiveOrderPicture extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF15281F) : _soft,
+        color: dark ? const Color(0xFF152828) : _soft,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Center(
         child: Icon(
           icon,
           size: 36,
-          color: dark ? const Color(0xFF4CC38A) : const Color(0xFF037A3D),
+          color: dark ? const Color(0xFF4CC3C3) : const Color(0xFF009595),
         ),
       ),
     );
@@ -302,7 +302,7 @@ class _ProgressLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final deep = dark ? const Color(0xFF4CC38A) : _deep;
+    final deep = dark ? const Color(0xFF4CC3C3) : _deep;
     return Semantics(
       label: 'Progress ${(value * 100).round()} percent',
       child: SizedBox(

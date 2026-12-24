@@ -125,7 +125,7 @@ class _ProfilePainter extends CustomPainter {
         const Rect.fromLTWH(19, 14, 182, 130),
         const Radius.circular(42),
       ),
-      Paint()..color = const Color(0xFFEDF4EF),
+      Paint()..color = const Color(0xFFEDF4F4),
     );
     if (places) {
       final map = Path()
@@ -143,7 +143,7 @@ class _ProfilePainter extends CustomPainter {
       canvas.drawLine(
         const Offset(80, 30),
         const Offset(80, 117),
-        line..color = const Color(0xFFC7DCD0),
+        line..color = const Color(0xFFC7DCDC),
       );
       canvas.drawLine(const Offset(135, 48), const Offset(135, 135), line);
       canvas.drawPath(
@@ -185,7 +185,7 @@ class _ProfilePainter extends CustomPainter {
       canvas.drawCircle(
         const Offset(35, 30),
         12,
-        Paint()..color = const Color(0xFFBBDDCF),
+        Paint()..color = const Color(0xFFBBDDDD),
       );
       canvas.drawPath(
         Path()

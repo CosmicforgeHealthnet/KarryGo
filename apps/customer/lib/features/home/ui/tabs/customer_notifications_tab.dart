@@ -85,7 +85,7 @@ class _CustomerNotificationsTabState extends State<CustomerNotificationsTab> {
                       showCheckmark: false,
                       selectedColor: customerColor(
                         context,
-                        const Color(0xFFE4F3EE),
+                        const Color(0xFFE4F3F3),
                         role: CustomerColorRole.surface,
                       ),
                       backgroundColor: customerColor(
@@ -97,7 +97,7 @@ class _CustomerNotificationsTabState extends State<CustomerNotificationsTab> {
                         color: customerColor(
                           context,
                           _filter == label
-                              ? const Color(0xFFB8DCD0)
+                              ? const Color(0xFFB8DCDC)
                               : const Color(0xFFE1E8E4),
                           role: CustomerColorRole.border,
                         ),
@@ -132,7 +132,7 @@ class _CustomerNotificationsTabState extends State<CustomerNotificationsTab> {
                   ),
                   backgroundColor: customerColor(
                     context,
-                    Color(0xFFE4F3EE),
+                    Color(0xFFE4F3F3),
                     role: CustomerColorRole.surface,
                   ),
                 ),
@@ -260,12 +260,12 @@ class _AlertCard extends StatelessWidget {
     final color = problem
         ? const Color(0xFFA34B51)
         : complete
-        ? const Color(0xFF397660)
+        ? const Color(0xFF397676)
         : const Color(0xFF4D6B80);
     final tint = problem
         ? const Color(0xFFFBEEEF)
         : complete
-        ? const Color(0xFFEDF5EF)
+        ? const Color(0xFFEDF5F5)
         : const Color(0xFFEEF3F7);
     final symbol = problem
         ? CustomerSymbol.alert
@@ -294,7 +294,7 @@ class _AlertCard extends StatelessWidget {
         border: Border.all(
           color: customerColor(
             context,
-            unread ? const Color(0xFFC1DED3) : const Color(0xFFE4EAE6),
+            unread ? const Color(0xFFC1DEDE) : const Color(0xFFE4EAE6),
             role: CustomerColorRole.border,
           ),
         ),
@@ -353,7 +353,7 @@ class _AlertCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: customerColor(
                       context,
-                      const Color(0xFFEDF5EF),
+                      const Color(0xFFEDF5F5),
                       role: CustomerColorRole.surface,
                     ),
                     borderRadius: BorderRadius.circular(8),
@@ -365,7 +365,7 @@ class _AlertCard extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                       color: customerColor(
                         context,
-                        Color(0xFF397660),
+                        Color(0xFF397676),
                         role: CustomerColorRole.foreground,
                       ),
                     ),
@@ -444,7 +444,7 @@ class _FeedState extends StatelessWidget {
           decoration: BoxDecoration(
             color: customerColor(
               context,
-              failed ? const Color(0xFFFBEEEF) : const Color(0xFFE7F2ED),
+              failed ? const Color(0xFFFBEEEF) : const Color(0xFFE7F2F2),
               role: CustomerColorRole.surface,
             ),
             borderRadius: BorderRadius.circular(30),

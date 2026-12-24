@@ -85,14 +85,14 @@ class _RideOption extends StatelessWidget {
           decoration: BoxDecoration(
             color: customerColor(
               context,
-              selected ? const Color(0xFFE1F2E8) : Colors.white,
+              selected ? const Color(0xFFE1F2F2) : Colors.white,
               role: CustomerColorRole.surface,
             ),
             borderRadius: BorderRadius.circular(25),
             border: Border.all(
               color: customerColor(
                 context,
-                selected ? const Color(0xFF3DAD90) : const Color(0xFFDBE5DE),
+                selected ? const Color(0xFF3DADAD) : const Color(0xFFDBE5E5),
                 role: CustomerColorRole.border,
               ),
               width: selected ? 1.8 : 1,
@@ -189,7 +189,7 @@ class _RideOption extends StatelessWidget {
                             size: 22,
                             color: customerColor(
                               context,
-                              Color(0xFF167C63),
+                              Color(0xFF009595),
                               role: CustomerColorRole.foreground,
                             ),
                           ),

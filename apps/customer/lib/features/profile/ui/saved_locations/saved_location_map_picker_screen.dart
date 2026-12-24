@@ -348,7 +348,7 @@ class _SavedLocationMapPickerScreenState
                   child: const Icon(
                     Icons.location_pin,
                     size: 44,
-                    color: Color(0xFF007F6D),
+                    color: Color(0xFF009595),
                   ),
                 ),
               ),

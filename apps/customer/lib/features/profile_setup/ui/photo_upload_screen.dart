@@ -83,7 +83,7 @@ class PhotoUploadScreen extends StatelessWidget {
 
   Widget _placeholder(BuildContext context, {bool failed = false}) =>
       ColoredBox(
-        color: customerColor(context, const Color(0xFFE6EEE8), role: CustomerColorRole.surface),
+        color: customerColor(context, const Color(0xFFE6EEEE), role: CustomerColorRole.surface),
         child: Center(
           child: Text(
             failed ? 'Photo unavailable' : _initials,
@@ -162,7 +162,7 @@ class PhotoUploadScreen extends StatelessWidget {
                   height: 84,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: customerColor(context, const Color(0xFFC8EAE0), role: CustomerColorRole.surface),
+                      color: customerColor(context, const Color(0xFFC8EAEA), role: CustomerColorRole.surface),
                       borderRadius: BorderRadius.circular(22),
                     ),
                   ),

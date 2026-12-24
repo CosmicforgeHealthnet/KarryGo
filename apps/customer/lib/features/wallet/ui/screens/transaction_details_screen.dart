@@ -47,7 +47,7 @@ class TransactionDetailsScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: customerColor(
                     context,
-                    const Color(0xFFEDF5EF),
+                    const Color(0xFFEDF5F5),
                     role: CustomerColorRole.surface,
                   ),
                   borderRadius: BorderRadius.circular(22),
@@ -73,7 +73,7 @@ class TransactionDetailsScreen extends StatelessWidget {
                   fontSize: 34,
                   color: customerColor(
                     context,
-                    txn.isCredit ? const Color(0xFF397660) : journeyInk,
+                    txn.isCredit ? const Color(0xFF397676) : journeyInk,
                     role: CustomerColorRole.foreground,
                   ),
                 ),
@@ -160,7 +160,7 @@ class TransactionDetailsScreen extends StatelessWidget {
             side: BorderSide(
               color: customerColor(
                 context,
-                Color(0xFFD6E1DA),
+                Color(0xFFD6E1E1),
                 role: CustomerColorRole.border,
               ),
             ),

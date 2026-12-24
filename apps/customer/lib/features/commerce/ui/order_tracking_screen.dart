@@ -697,7 +697,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         decoration: BoxDecoration(
           color: customerColor(
             context,
-            const Color(0xFFF6F8F4),
+            const Color(0xFFF4F8F8),
             role: CustomerColorRole.surface,
           ),
           borderRadius: BorderRadius.circular(12),
@@ -893,7 +893,7 @@ class _Banner extends StatelessWidget {
               decoration: BoxDecoration(
                 color: customerColor(
                   context,
-                  warning ? const Color(0xFFFCF2E8) : const Color(0xFFEDF4EC),
+                  warning ? const Color(0xFFFCF2E8) : const Color(0xFFECF4F4),
                   role: CustomerColorRole.surface,
                 ),
                 borderRadius: BorderRadius.circular(18),

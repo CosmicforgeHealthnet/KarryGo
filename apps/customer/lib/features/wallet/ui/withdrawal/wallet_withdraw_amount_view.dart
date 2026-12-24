@@ -21,7 +21,9 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
   @override
   void initState() {
     super.initState();
-    _amount = TextEditingController(text: widget.controller.amountText);
+    _amount = TextEditingController(
+      text: formatAmountInput(widget.controller.amountText),
+    );
   }
 
   @override
@@ -181,6 +183,11 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
               controller: _amount,
               enabled: !busy,
               onChanged: c.setAmount,
+              error: c.amountText.isNotEmpty && !c.amountValid
+                  ? (c.amountKobo > c.availableKobo
+                        ? 'That’s more than you have'
+                        : 'The least you can withdraw is ${formatKobo(WalletWithdrawalController.minimumKobo)}')
+                  : null,
               caption: c.pendingKobo > 0
                   ? 'Available ${formatKobo(c.availableKobo)} · ${formatKobo(c.pendingKobo)} pending'
                   : 'Available ${formatKobo(c.availableKobo)}',
@@ -190,7 +197,7 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
               amountKobo: c.amountKobo,
               enabled: !busy,
               onSelected: (amount) {
-                _amount.text = '$amount';
+                _amount.text = formatAmountInput('$amount');
                 c.setAmount('$amount');
               },
             ),
@@ -222,16 +229,6 @@ class _WalletWithdrawAmountViewState extends State<WalletWithdrawAmountView> {
               Padding(
                 padding: const EdgeInsets.only(top: 16),
                 child: JourneyNotice(err, tone: JourneyTone.error),
-              )
-            else if (c.amountText.isNotEmpty && !c.amountValid)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(
-                  c.amountKobo > c.availableKobo
-                      ? 'This is more than your available balance.'
-                      : 'Enter at least \u20a6100.',
-                  style: TextStyle(color: scheme.error, fontSize: 14),
-                ),
               ),
             const SizedBox(height: 24),
             Row(

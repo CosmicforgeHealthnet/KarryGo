@@ -420,7 +420,7 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                     borderSide: BorderSide(
                       color: customerColor(
                         context,
-                        Color(0xFFDBE5DE),
+                        Color(0xFFDBE5E5),
                         role: CustomerColorRole.border,
                       ),
                     ),
@@ -430,7 +430,7 @@ class _JourneyPackageEditorState extends State<JourneyPackageEditor> {
                     borderSide: BorderSide(
                       color: customerColor(
                         context,
-                        Color(0xFFDBE5DE),
+                        Color(0xFFDBE5E5),
                         role: CustomerColorRole.border,
                       ),
                     ),

@@ -407,12 +407,12 @@ class _CustomerTripsTabState extends State<CustomerTripsTab>
                             selected: _service == entry.$1,
                             selectedColor: customerColor(
                               context,
-                              const Color(0xFFE6F2E8),
+                              const Color(0xFFE6F2F2),
                               role: CustomerColorRole.surface,
                             ),
                             checkmarkColor: customerColor(
                               context,
-                              const Color(0xFF326F60),
+                              const Color(0xFF326F6F),
                               role: CustomerColorRole.surface,
                             ),
                             labelStyle: TextStyle(
@@ -447,7 +447,7 @@ class _CustomerTripsTabState extends State<CustomerTripsTab>
                   ),
                   indicatorColor: customerColor(
                     context,
-                    const Color(0xFF438773),
+                    const Color(0xFF438787),
                     role: CustomerColorRole.surface,
                   ),
                   dividerColor: customerColor(
@@ -499,7 +499,7 @@ class _CustomerTripsTabState extends State<CustomerTripsTab>
     return RefreshIndicator(
       color: customerColor(
         context,
-        const Color(0xFF438773),
+        const Color(0xFF438787),
         role: CustomerColorRole.surface,
       ),
       onRefresh: _load,

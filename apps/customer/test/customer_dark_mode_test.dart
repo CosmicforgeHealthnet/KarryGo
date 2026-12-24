@@ -34,7 +34,7 @@ void main() {
                 role: CustomerColorRole.brandSurface,
               );
               final neutral = customerColor(context, Colors.white);
-              expect(brand, const Color(0xFF123C38));
+              expect(brand, const Color(0xFF123C3C));
               expect(neutral, const Color(0xFF202124));
               expect(
                 customerColor(context, const Color(0xFF00BFAE)),

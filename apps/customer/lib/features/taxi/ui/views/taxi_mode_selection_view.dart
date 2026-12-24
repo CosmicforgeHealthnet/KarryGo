@@ -28,7 +28,7 @@ class TaxiModeSelectionView extends StatelessWidget {
           child: JourneyCard(
             tint: customerColor(
               context,
-              mode.isParcel ? const Color(0xFFF5EDDF) : const Color(0xFFE4F1E8),
+              mode.isParcel ? const Color(0xFFF5EDDF) : const Color(0xFFE4F1F1),
               role: CustomerColorRole.surface,
             ),
             onTap: () => controller.selectMode(mode),

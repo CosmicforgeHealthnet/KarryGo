@@ -20,10 +20,10 @@ class TripStatusLabel extends StatelessWidget {
     final (bg, ink) = cancelled
         ? (const Color(0xFFF9EEE9), const Color(0xFF985445))
         : done
-        ? (const Color(0xFFECF5EC), const Color(0xFF356B4D))
+        ? (const Color(0xFFECF5F5), const Color(0xFF356B6B))
         : scheduled
         ? (const Color(0xFFEEF1F8), const Color(0xFF4C6285))
-        : (const Color(0xFFEDF4F1), const Color(0xFF326F60));
+        : (const Color(0xFFEDF4F4), const Color(0xFF326F6F));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
@@ -131,7 +131,7 @@ class TripHistoryCard extends StatelessWidget {
               height: 1,
               color: customerColor(
                 context,
-                Color(0xFFE7EDE5),
+                Color(0xFFE5EDED),
                 role: CustomerColorRole.border,
               ),
             ),
@@ -323,7 +323,7 @@ class TripReviewFields extends StatelessWidget {
                       context,
                       i <= rating
                           ? const Color(0xFFE9C677)
-                          : const Color(0xFFF0F3EE),
+                          : const Color(0xFFEEF3F3),
                       role: CustomerColorRole.foreground,
                     ),
                   ),
@@ -360,7 +360,7 @@ class TripReviewFields extends StatelessWidget {
                 selected: recommends == v,
                 selectedColor: customerColor(
                   context,
-                  const Color(0xFFE5F1E8),
+                  const Color(0xFFE5F1F1),
                   role: CustomerColorRole.surface,
                 ),
                 labelStyle: TextStyle(

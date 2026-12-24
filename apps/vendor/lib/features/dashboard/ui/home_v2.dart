@@ -32,11 +32,11 @@ class _Look {
   Color get muted => dark ? const Color(0xFFBABDC3) : const Color(0xFF586B76);
   Color get card => dark ? scheme.surface : Colors.white;
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
-  Color get green => dark ? const Color(0xFF00AAAA) : const Color(0xFF009595);
-  Color get fill => const Color(0xFF00AAAA);
+  Color get green => dark ? const Color(0xFF00A3A3) : const Color(0xFF009595);
+  Color get fill => const Color(0xFF00A3A3);
   Color get tealInk => green;
   Color get tint => dark ? const Color(0xFF103A3A) : const Color(0xFFDDF5F5);
-  Color get up => dark ? const Color(0xFF00AAAA) : const Color(0xFF009595);
+  Color get up => dark ? const Color(0xFF00A3A3) : const Color(0xFF009595);
   Color get amber => dark ? const Color(0xFFF5B85C) : const Color(0xFFB45309);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
 
@@ -860,7 +860,7 @@ class _V2StatsState extends State<V2Stats> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: l.dark
-                ? const [Color(0xFF00AAAA), Color(0xFF009595)]
+                ? const [Color(0xFF00A3A3), Color(0xFF009595)]
                 : const [Color(0xFF0EB2B2), Color(0xFF009E9E)],
           ),
         ),
