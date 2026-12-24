@@ -321,6 +321,7 @@ class _EarningsTabState extends State<EarningsTab> {
   Widget _balance(_E m) {
     const white = Colors.white;
     final soft = Colors.white.withValues(alpha: .85);
+    final brand = m.dark ? const Color(0xFF0E6B62) : const Color(0xFF00808A);
     final loading =
         !_sample &&
         !c.fresh.contains('summary') &&
@@ -331,9 +332,10 @@ class _EarningsTabState extends State<EarningsTab> {
       DateTime(now.year, now.month, now.day + 1),
     );
     final latest = _transactions.firstOrNull;
+    final tx = latest == null ? null : _Tx(latest, c);
     final noBank =
         !_sample && !c.loading.contains('banks') && c.activeBanks.isEmpty;
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
         color: m.tint,
         borderRadius: BorderRadius.circular(22),
@@ -341,10 +343,11 @@ class _EarningsTabState extends State<EarningsTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // The balance: label and eye together, the one action flush right.
           Container(
-            padding: const EdgeInsets.fromLTRB(18, 14, 14, 18),
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
             decoration: BoxDecoration(
-              color: m.dark ? const Color(0xFF0E6B62) : const Color(0xFF00808A),
+              color: brand,
               borderRadius: BorderRadius.circular(22),
             ),
             child: Column(
@@ -352,100 +355,107 @@ class _EarningsTabState extends State<EarningsTab> {
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.verified_user_rounded,
-                      size: 18,
-                      color: white,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Available balance',
-                        style: m.t(14, w: FontWeight.w600, c: white),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: _show ? 'Hide amounts' : 'Show amounts',
-                      onPressed: widget.runtime.toggleBalances,
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        _show
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        size: 18,
-                        color: soft,
-                      ),
-                    ),
                     Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: OutlinedButton.icon(
-                          onPressed: noBank ? _bank : _withdraw,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: white,
-                            side: BorderSide(
-                              color: Colors.white.withValues(alpha: .55),
-                            ),
-                            shape: const StadiumBorder(),
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            textStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Available balance',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: m.t(14, w: FontWeight.w500, c: soft),
                             ),
                           ),
-                          icon: Icon(
-                            noBank
-                                ? Icons.add_rounded
-                                : Icons.north_east_rounded,
-                            size: 17,
+                          const SizedBox(width: 6),
+                          Semantics(
+                            button: true,
+                            label: _show ? 'Hide amounts' : 'Show amounts',
+                            child: Tooltip(
+                              message: _show ? 'Hide amounts' : 'Show amounts',
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: widget.runtime.toggleBalances,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Icon(
+                                    _show
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    size: 18,
+                                    color: soft,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                          label: Text(noBank ? 'Add bank' : 'Withdraw'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: OutlinedButton.icon(
+                            onPressed: noBank ? _bank : _withdraw,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: white,
+                              side: BorderSide(
+                                color: Colors.white.withValues(alpha: .6),
+                              ),
+                              shape: const StadiumBorder(),
+                              minimumSize: const Size(0, 36),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            icon: Icon(
+                              noBank
+                                  ? Icons.add_rounded
+                                  : Icons.north_east_rounded,
+                              size: 17,
+                            ),
+                            label: Text(noBank ? 'Add bank' : 'Withdraw'),
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                InkWell(
-                  onTap: _history,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      loading
-                          ? const SizedBox.square(
-                              dimension: 24,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.4,
-                                color: white,
-                              ),
-                            )
-                          : Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  _money(_available),
-                                  style: const TextStyle(
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -.8,
-                                    color: white,
-                                    height: 1.15,
-                                  ),
-                                ),
-                              ),
-                            ),
-                      const SizedBox(width: 4),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        color: white,
-                        size: 26,
+                loading
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: SizedBox.square(
+                          dimension: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: white,
+                          ),
+                        ),
+                      )
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _money(_available),
+                          style: const TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -.9,
+                            color: white,
+                            height: 1.1,
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
                   'Earned today ${_money(_sum(today, 'earned_minor'))}',
                   style: m.t(14, w: FontWeight.w500, c: soft),
@@ -453,13 +463,14 @@ class _EarningsTabState extends State<EarningsTab> {
               ],
             ),
           ),
+          // The latest movement, spread across the card's width.
           InkWell(
             onTap: _history,
             borderRadius: const BorderRadius.vertical(
               bottom: Radius.circular(22),
             ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
               child: Row(
                 children: [
                   Icon(
@@ -467,23 +478,42 @@ class _EarningsTabState extends State<EarningsTab> {
                     size: 20,
                     color: m.teal,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      latest == null
-                          ? 'No transactions yet'
-                          : '${_Tx(latest, c).title}  ${_show ? '${_Tx(latest, c).credit ? '+' : '\u2212'}${naira(_Tx(latest, c).amount)}' : '\u20a6\u2022\u2022\u2022\u2022'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: m.t(14, w: FontWeight.w500),
-                    ),
+                    child: tx == null
+                        ? Text(
+                            'No transactions yet',
+                            style: m.t(14, c: m.muted),
+                          )
+                        : Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  tx.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: m.t(14, w: FontWeight.w500),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    _show
+                                        ? '${tx.credit ? '+' : '\u2212'}${naira(tx.amount)}'
+                                        : '\u20a6\u2022\u2022\u2022\u2022',
+                                    style: m.t(14, w: FontWeight.w600),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Transactions', style: m.t(14, c: m.muted)),
-                    ),
-                  ),
+                  const SizedBox(width: 12),
+                  if (MediaQuery.sizeOf(context).width >= 360 &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 16)
+                    Text('Transactions', style: m.t(14, c: m.muted)),
                   Icon(Icons.chevron_right_rounded, size: 20, color: m.muted),
                 ],
               ),
@@ -495,6 +525,7 @@ class _EarningsTabState extends State<EarningsTab> {
   }
 
   Widget _actions(_E m) {
+    final brand = m.dark ? const Color(0xFF0E6B62) : const Color(0xFF00808A);
     Widget action(IconData icon, String label, VoidCallback onTap) => Expanded(
       child: InkWell(
         onTap: onTap,
@@ -502,24 +533,20 @@ class _EarningsTabState extends State<EarningsTab> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: m.dark
-                      ? const Color(0xFF0E6B62)
-                      : const Color(0xFF00808A),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: Colors.white, size: 25),
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(color: brand, shape: BoxShape.circle),
+                child: Icon(icon, color: Colors.white, size: 24),
               ),
               const SizedBox(height: 8),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: m.t(14, w: FontWeight.w500),
+                style: m.t(13, w: FontWeight.w600),
               ),
             ],
           ),
@@ -527,7 +554,7 @@ class _EarningsTabState extends State<EarningsTab> {
       ),
     );
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
       decoration: m.box(),
       child: Row(
         children: [
@@ -658,7 +685,7 @@ class _EarningsTabState extends State<EarningsTab> {
             child: Column(
               children: [
                 for (var i = 0; i < math.min(5, rows.length); i++) ...[
-                  if (i > 0) Divider(height: 1, indent: 66, color: m.line),
+                  if (i > 0) Divider(height: 1, indent: 70, color: m.line),
                   _TransactionRow(
                     runtime: widget.runtime,
                     controller: c,
@@ -714,7 +741,7 @@ class _EarningsTabState extends State<EarningsTab> {
             child: Column(
               children: [
                 for (var i = 0; i < math.min(5, rows.length); i++) ...[
-                  if (i > 0) Divider(height: 1, indent: 16, color: m.line),
+                  if (i > 0) Divider(height: 1, indent: 18, color: m.line),
                   _OrderRow(row: rows[i], show: _show, onOpen: _openOrder),
                 ],
               ],
@@ -814,12 +841,12 @@ class _TransactionRow extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
         child: Row(
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
                 color: tx.credit ? m.tint : m.soft,
                 shape: BoxShape.circle,
@@ -910,7 +937,9 @@ class _Tx {
       : refund
       ? 'Refund to customer'
       : credit
-      ? 'Order payment'
+      ? (order == null
+            ? 'Order payment'
+            : 'Order #${shortOrderId(order!).substring(math.max(0, shortOrderId(order!).length - 4))} paid')
       : 'Money out';
 
   IconData get icon => withdrawal
@@ -1175,7 +1204,7 @@ class _OrderRow extends StatelessWidget {
     return InkWell(
       onTap: () => onOpen(row),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
         child: Row(
           children: [
             Expanded(
