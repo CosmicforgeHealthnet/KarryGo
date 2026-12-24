@@ -623,7 +623,7 @@ class _PriceResult extends StatelessWidget {
             data[food ? 'effective_unit_price_minor' : 'total_price_minor'];
     final valid = food || data['order_rules_satisfied'] == true;
     return SettingsCard(
-      color: (valid ? const Color(0xFFEAF8F7) : const Color(0xFFFFF6E8))
+      color: (valid ? const Color(0xFFEAF8F8) : const Color(0xFFFFF6E8))
           .forSurface(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

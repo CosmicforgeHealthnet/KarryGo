@@ -38,7 +38,7 @@ class CatalogueWeekdays extends StatelessWidget {
                   side: BorderSide(
                     color:
                         (days.contains(day)
-                                ? const Color(0xFF91DCD6)
+                                ? const Color(0xFF91DCDC)
                                 : const Color(0xFFDDE7E3))
                             .forOutline(context),
                   ),

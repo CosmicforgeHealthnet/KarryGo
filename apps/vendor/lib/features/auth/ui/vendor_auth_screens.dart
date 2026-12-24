@@ -719,7 +719,7 @@ class VendorSessionScreen extends StatelessWidget {
                   color:
                       (denied
                               ? KarryamColors.error.withValues(alpha: .22)
-                              : const Color(0xFFCCF3F0))
+                              : const Color(0xFFCCF3F3))
                           .forOutline(context),
                 ),
               ),

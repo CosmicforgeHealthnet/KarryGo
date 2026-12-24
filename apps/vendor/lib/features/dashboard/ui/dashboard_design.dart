@@ -201,8 +201,8 @@ class DashboardBalance extends StatelessWidget {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Color(0xFFDEFAF8).forSurface(context),
-          Color(0xFFC7F2EE).forSurface(context),
+          Color(0xFFDEFAFA).forSurface(context),
+          Color(0xFFC7F2F2).forSurface(context),
         ],
       ),
     ),

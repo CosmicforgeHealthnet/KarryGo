@@ -1828,7 +1828,7 @@ class _SetupFormState extends State<_SetupForm> {
         subject?['id'] == _selectedSubject['id'];
     final color =
         (done
-                ? const Color(0xFF00968B)
+                ? const Color(0xFF009595)
                 : attention
                 ? const Color(0xFFC45145)
                 : pending

@@ -757,9 +757,9 @@ class _W {
   Color get line => dark ? const Color(0xFF43464D) : const Color(0xFFE3E4E8);
   Color get card => dark ? const Color(0xFF202124) : Colors.white;
   Color get canvas => dark ? const Color(0xFF141517) : const Color(0xFFF8FAF8);
-  Color get teal => dark ? const Color(0xFF00AB9C) : const Color(0xFF00968B);
-  Color get fill => const Color(0xFF00AB9C);
-  Color get tint => dark ? const Color(0xFF103A36) : const Color(0xFFDDF5F2);
+  Color get teal => dark ? const Color(0xFF00AAAA) : const Color(0xFF009595);
+  Color get fill => const Color(0xFF00AAAA);
+  Color get tint => dark ? const Color(0xFF103A3A) : const Color(0xFFDDF5F5);
   Color get red => dark ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
   Color get onTeal => Colors.white;
   Color get soft => dark ? const Color(0xFF2A2C30) : const Color(0xFFF0F3F4);

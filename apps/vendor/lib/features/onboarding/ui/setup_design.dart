@@ -406,7 +406,7 @@ class SetupChapterHeader extends StatelessWidget {
                     width: 96,
                     height: 96,
                     decoration: BoxDecoration(
-                      color: Color(0xFFDCEEED).forSurface(context),
+                      color: Color(0xFFDCEEEE).forSurface(context),
                       borderRadius: BorderRadius.circular(30),
                     ),
                   ),
